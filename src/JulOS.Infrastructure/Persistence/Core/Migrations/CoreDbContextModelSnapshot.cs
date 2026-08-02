@@ -815,6 +815,156 @@ namespace JulOS.Infrastructure.Persistence.Core.Migrations
                     b.ToTable("notifications", "core");
                 });
 
+            modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.OperationProgressEventRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CurrentStep")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("current_step");
+
+                    b.Property<DateTimeOffset>("OccurredAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at_utc");
+
+                    b.Property<Guid>("OperationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("operation_id");
+
+                    b.Property<int?>("ProgressPercent")
+                        .HasColumnType("integer")
+                        .HasColumnName("progress_percent");
+
+                    b.HasKey("Id")
+                        .HasName("pk_operation_progress_events");
+
+                    b.HasIndex("OperationId", "OccurredAtUtc", "Id")
+                        .HasDatabaseName("ix_operation_progress_events_order");
+
+                    b.ToTable("operation_progress_events", "core", t =>
+                        {
+                            t.HasCheckConstraint("ck_operation_progress_events_progress", "progress_percent IS NULL OR progress_percent BETWEEN 0 AND 100");
+                        });
+                });
+
+            modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.OperationRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("CancellationRequestedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cancellation_requested_at_utc");
+
+                    b.Property<DateTimeOffset?>("CompletedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at_utc");
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("correlation_id");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("CurrentStep")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("current_step");
+
+                    b.Property<string>("FailureCode")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("failure_code");
+
+                    b.Property<string>("FailureDetail")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)")
+                        .HasColumnName("failure_detail");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<string>("OperationType")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("operation_type");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_user_id");
+
+                    b.Property<int?>("ProgressPercent")
+                        .HasColumnType("integer")
+                        .HasColumnName("progress_percent");
+
+                    b.Property<string>("RequestFingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .HasColumnName("request_fingerprint")
+                        .IsFixedLength();
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
+
+                    b.Property<string>("SourcePackageId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("source_package_id");
+
+                    b.Property<DateTimeOffset?>("StartedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at_utc");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("state");
+
+                    b.Property<string>("TargetReference")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("target_reference");
+
+                    b.HasKey("Id")
+                        .HasName("pk_operations");
+
+                    b.HasIndex("OwnerUserId", "CreatedAtUtc")
+                        .HasDatabaseName("ix_operations_owner_created_at_utc");
+
+                    b.HasIndex("OwnerUserId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_operations_owner_idempotency");
+
+                    b.ToTable("operations", "core", t =>
+                        {
+                            t.HasCheckConstraint("ck_operations_lifecycle", "(state = 'Queued' AND started_at_utc IS NULL AND completed_at_utc IS NULL AND failure_code IS NULL AND failure_detail IS NULL) OR (state = 'Running' AND started_at_utc IS NOT NULL AND completed_at_utc IS NULL AND failure_code IS NULL AND failure_detail IS NULL) OR (state = 'Succeeded' AND started_at_utc IS NOT NULL AND completed_at_utc IS NOT NULL AND failure_code IS NULL AND failure_detail IS NULL) OR (state = 'Failed' AND started_at_utc IS NOT NULL AND completed_at_utc IS NOT NULL AND failure_code IS NOT NULL AND failure_detail IS NOT NULL) OR (state = 'Cancelled' AND completed_at_utc IS NOT NULL AND failure_code IS NULL AND failure_detail IS NULL)");
+
+                            t.HasCheckConstraint("ck_operations_progress", "progress_percent IS NULL OR progress_percent BETWEEN 0 AND 100");
+
+                            t.HasCheckConstraint("ck_operations_revision", "revision >= 1");
+
+                            t.HasCheckConstraint("ck_operations_state", "state IN ('Queued', 'Running', 'Succeeded', 'Failed', 'Cancelled')");
+                        });
+                });
+
             modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.PackageInstallationRow", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1334,6 +1484,26 @@ namespace JulOS.Infrastructure.Persistence.Core.Migrations
                         .HasConstraintName("fk_launch_targets_application");
                 });
 
+            modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.OperationProgressEventRow", b =>
+                {
+                    b.HasOne("JulOS.Infrastructure.Persistence.Core.OperationRow", null)
+                        .WithMany("ProgressEvents")
+                        .HasForeignKey("OperationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_operation_progress_events_operation");
+                });
+
+            modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.OperationRow", b =>
+                {
+                    b.HasOne("JulOS.Infrastructure.Authentication.LocalUser", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_operations_owner_user");
+                });
+
             modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.WidgetPlacementRow", b =>
                 {
                     b.HasOne("JulOS.Infrastructure.Persistence.Core.DesktopLayoutRow", null)
@@ -1405,6 +1575,11 @@ namespace JulOS.Infrastructure.Persistence.Core.Migrations
                     b.Navigation("Widgets");
 
                     b.Navigation("Windows");
+                });
+
+            modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.OperationRow", b =>
+                {
+                    b.Navigation("ProgressEvents");
                 });
 #pragma warning restore 612, 618
         }

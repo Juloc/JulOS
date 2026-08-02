@@ -295,6 +295,230 @@ namespace JulOS.Infrastructure.Persistence.Core.Migrations
                         });
                 });
 
+            modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.AgentCommandRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AgentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("agent_id");
+
+                    b.Property<string>("CommandType")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("command_type");
+
+                    b.Property<DateTimeOffset?>("CompletedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at_utc");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("error_code");
+
+                    b.Property<DateTimeOffset>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at_utc");
+
+                    b.Property<string>("OperationKey")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("operation_key");
+
+                    b.Property<string>("PayloadJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("payload_json");
+
+                    b.Property<string>("ResultJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("result_json");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
+
+                    b.Property<DateTimeOffset?>("StartedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at_utc");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("state");
+
+                    b.HasKey("Id")
+                        .HasName("pk_agent_commands");
+
+                    b.HasIndex("AgentId", "OperationKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_agent_commands_agent_operation_key");
+
+                    b.HasIndex("AgentId", "State", "CreatedAtUtc")
+                        .HasDatabaseName("ix_agent_commands_agent_state_created");
+
+                    b.ToTable("agent_commands", "core", t =>
+                        {
+                            t.HasCheckConstraint("ck_agent_commands_expiry", "expires_at_utc > created_at_utc");
+
+                            t.HasCheckConstraint("ck_agent_commands_revision", "revision >= 1");
+
+                            t.HasCheckConstraint("ck_agent_commands_state", "state IN ('queued', 'running', 'succeeded', 'failed', 'expired', 'cancelled')");
+                        });
+                });
+
+            modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.AgentCredentialRow", b =>
+                {
+                    b.Property<Guid>("AgentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("agent_id");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<byte[]>("CredentialHash")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("bytea")
+                        .HasColumnName("credential_hash");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
+
+                    b.Property<DateTimeOffset?>("RevokedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at_utc");
+
+                    b.Property<DateTimeOffset?>("RotatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("rotated_at_utc");
+
+                    b.HasKey("AgentId")
+                        .HasName("pk_agent_credentials");
+
+                    b.ToTable("agent_credentials", "core", t =>
+                        {
+                            t.HasCheckConstraint("ck_agent_credentials_revision", "revision >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.AgentEnrollmentTokenRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("description");
+
+                    b.Property<DateTimeOffset>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at_utc");
+
+                    b.Property<DateTimeOffset?>("RedeemedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("redeemed_at_utc");
+
+                    b.Property<Guid?>("RedeemedByAgentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("redeemed_by_agent_id");
+
+                    b.Property<byte[]>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("bytea")
+                        .HasColumnName("token_hash");
+
+                    b.HasKey("Id")
+                        .HasName("pk_agent_enrollment_tokens");
+
+                    b.HasIndex("RedeemedByAgentId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ux_agent_enrollment_tokens_hash");
+
+                    b.ToTable("agent_enrollment_tokens", "core", t =>
+                        {
+                            t.HasCheckConstraint("ck_agent_enrollment_tokens_expiry", "expires_at_utc > created_at_utc");
+
+                            t.HasCheckConstraint("ck_agent_enrollment_tokens_redemption", "(redeemed_at_utc IS NULL AND redeemed_by_agent_id IS NULL) OR (redeemed_at_utc IS NOT NULL AND redeemed_by_agent_id IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.AgentMetricSampleRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AgentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("agent_id");
+
+                    b.Property<string>("LabelsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("labels_json");
+
+                    b.Property<string>("MetricName")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("metric_name");
+
+                    b.Property<DateTimeOffset>("ObservedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("observed_at_utc");
+
+                    b.Property<DateTimeOffset>("ReceivedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("received_at_utc");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("unit");
+
+                    b.Property<double?>("Value")
+                        .HasColumnType("double precision")
+                        .HasColumnName("value");
+
+                    b.HasKey("Id")
+                        .HasName("pk_agent_metric_samples");
+
+                    b.HasIndex("AgentId", "MetricName", "ObservedAtUtc")
+                        .HasDatabaseName("ix_agent_metric_samples_agent_metric_time");
+
+                    b.ToTable("agent_metric_samples", "core");
+                });
+
             modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.AgentRow", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1516,6 +1740,45 @@ namespace JulOS.Infrastructure.Persistence.Core.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_agent_capabilities_agent");
+                });
+
+            modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.AgentCommandRow", b =>
+                {
+                    b.HasOne("JulOS.Infrastructure.Persistence.Core.AgentRow", null)
+                        .WithMany()
+                        .HasForeignKey("AgentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_agent_commands_agent");
+                });
+
+            modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.AgentCredentialRow", b =>
+                {
+                    b.HasOne("JulOS.Infrastructure.Persistence.Core.AgentRow", null)
+                        .WithOne()
+                        .HasForeignKey("JulOS.Infrastructure.Persistence.Core.AgentCredentialRow", "AgentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_agent_credentials_agent");
+                });
+
+            modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.AgentEnrollmentTokenRow", b =>
+                {
+                    b.HasOne("JulOS.Infrastructure.Persistence.Core.AgentRow", null)
+                        .WithMany()
+                        .HasForeignKey("RedeemedByAgentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_agent_enrollment_tokens_agent");
+                });
+
+            modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.AgentMetricSampleRow", b =>
+                {
+                    b.HasOne("JulOS.Infrastructure.Persistence.Core.AgentRow", null)
+                        .WithMany()
+                        .HasForeignKey("AgentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_agent_metric_samples_agent");
                 });
 
             modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.ApplicationViewportRow", b =>

@@ -1157,6 +1157,89 @@ namespace JulOS.Infrastructure.Persistence.Core.Migrations
                         });
                 });
 
+            modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.SecretReferenceRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<byte[]>("AuthenticationTag")
+                        .HasColumnType("bytea")
+                        .HasColumnName("authentication_tag");
+
+                    b.Property<byte[]>("Ciphertext")
+                        .HasColumnType("bytea")
+                        .HasColumnName("ciphertext");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<DateTimeOffset?>("DeletedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at_utc");
+
+                    b.Property<string>("EncryptionKeyId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("encryption_key_id");
+
+                    b.Property<byte[]>("Nonce")
+                        .HasColumnType("bytea")
+                        .HasColumnName("nonce");
+
+                    b.Property<string>("OwningScopeId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("owning_scope_id");
+
+                    b.Property<string>("OwningScopeType")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("owning_scope_type");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("purpose");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
+
+                    b.Property<DateTimeOffset?>("RotatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("rotated_at_utc");
+
+                    b.Property<string>("StorageProvider")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("storage_provider");
+
+                    b.HasKey("Id")
+                        .HasName("pk_secret_references");
+
+                    b.HasIndex("OwningScopeType", "OwningScopeId", "Purpose")
+                        .HasDatabaseName("ix_secret_references_scope_purpose");
+
+                    b.ToTable("secret_references", "core", t =>
+                        {
+                            t.HasCheckConstraint("ck_secret_references_deletion", "deleted_at_utc IS NULL OR deleted_at_utc >= created_at_utc");
+
+                            t.HasCheckConstraint("ck_secret_references_protected_value", "(deleted_at_utc IS NULL AND encryption_key_id IS NOT NULL AND nonce IS NOT NULL AND octet_length(nonce) = 12 AND ciphertext IS NOT NULL AND octet_length(ciphertext) > 0 AND authentication_tag IS NOT NULL AND octet_length(authentication_tag) = 16) OR (deleted_at_utc IS NOT NULL AND encryption_key_id IS NULL AND nonce IS NULL AND ciphertext IS NULL AND authentication_tag IS NULL)");
+
+                            t.HasCheckConstraint("ck_secret_references_revision", "revision >= 1");
+
+                            t.HasCheckConstraint("ck_secret_references_rotation", "rotated_at_utc IS NULL OR rotated_at_utc >= created_at_utc");
+
+                            t.HasCheckConstraint("ck_secret_references_scope", "(owning_scope_type = 'System' AND owning_scope_id IS NULL) OR (owning_scope_type = 'Package' AND owning_scope_id IS NOT NULL)");
+                        });
+                });
+
             modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.SessionReferenceRow", b =>
                 {
                     b.Property<Guid>("Id")

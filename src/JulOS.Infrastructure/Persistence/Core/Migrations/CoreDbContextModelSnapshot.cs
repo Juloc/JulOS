@@ -145,6 +145,12 @@ namespace JulOS.Infrastructure.Persistence.Core.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("lockout_end_utc");
 
+                    b.Property<string>("Motion")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("motion");
+
                     b.Property<string>("NormalizedEmail")
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)")
@@ -219,7 +225,9 @@ namespace JulOS.Infrastructure.Persistence.Core.Migrations
 
                     b.ToTable("users", "core", t =>
                         {
-                            t.HasCheckConstraint("ck_users_language", "char_length(preferred_language) BETWEEN 2 AND 32");
+                            t.HasCheckConstraint("ck_users_language", "preferred_language IN ('en', 'de')");
+
+                            t.HasCheckConstraint("ck_users_motion", "motion IN ('enabled', 'reduced')");
 
                             t.HasCheckConstraint("ck_users_revision", "revision >= 1");
 

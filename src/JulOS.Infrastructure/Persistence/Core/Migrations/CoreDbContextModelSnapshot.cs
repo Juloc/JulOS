@@ -66,6 +66,12 @@ namespace JulOS.Infrastructure.Persistence.Core.Migrations
                         .HasColumnType("text")
                         .HasColumnName("concurrency_stamp");
 
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("description");
+
                     b.Property<bool>("IsSystemRole")
                         .HasColumnType("boolean")
                         .HasColumnName("is_system_role");
@@ -896,6 +902,8 @@ namespace JulOS.Infrastructure.Persistence.Core.Migrations
                     b.HasIndex("SubjectKind", "SubjectId", "Permission", "ScopeKind", "ScopeId")
                         .IsUnique()
                         .HasDatabaseName("ux_permission_assignments_grant");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("SubjectKind", "SubjectId", "Permission", "ScopeKind", "ScopeId"), false);
 
                     b.ToTable("permission_assignments", "core", t =>
                         {

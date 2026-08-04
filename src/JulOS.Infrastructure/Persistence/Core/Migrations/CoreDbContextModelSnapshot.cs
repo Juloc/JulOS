@@ -1381,6 +1381,205 @@ namespace JulOS.Infrastructure.Persistence.Core.Migrations
                         });
                 });
 
+            modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.RemoteSessionRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CallerPackageId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("caller_package_id");
+
+                    b.Property<string>("CancellationOperationKey")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("cancellation_operation_key");
+
+                    b.Property<string>("CancellationReason")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("cancellation_reason");
+
+                    b.Property<DateTimeOffset?>("ConnectedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("connected_at_utc");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<decimal>("DeviceScaleFactor")
+                        .HasPrecision(4, 2)
+                        .HasColumnType("numeric(4,2)")
+                        .HasColumnName("device_scale_factor");
+
+                    b.Property<string>("DisplayContractVersion")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("display_contract_version");
+
+                    b.Property<string>("DisplayEndpoint")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)")
+                        .HasColumnName("display_endpoint");
+
+                    b.Property<DateTimeOffset?>("DisplayExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("display_expires_at_utc");
+
+                    b.Property<string>("DisplayKind")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("display_kind");
+
+                    b.Property<DateTimeOffset?>("EndedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ended_at_utc");
+
+                    b.Property<DateTimeOffset>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at_utc");
+
+                    b.Property<string>("FailureCode")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("failure_code");
+
+                    b.Property<string>("FailureDetail")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)")
+                        .HasColumnName("failure_detail");
+
+                    b.Property<bool?>("FailureRetryable")
+                        .HasColumnType("boolean")
+                        .HasColumnName("failure_retryable");
+
+                    b.Property<int>("IdleTimeoutSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("idle_timeout_seconds");
+
+                    b.Property<DateTimeOffset>("LastActivityAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_activity_at_utc");
+
+                    b.Property<int>("MaximumSessionSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("maximum_session_seconds");
+
+                    b.Property<Guid?>("NetworkProfileId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("network_profile_id");
+
+                    b.Property<string>("OperationKey")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("operation_key");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_user_id");
+
+                    b.Property<Guid?>("ProfileId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("profile_id");
+
+                    b.Property<string>("Protocol")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("protocol");
+
+                    b.Property<string>("RequestIdentity")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("request_identity");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
+
+                    b.Property<string>("RuntimeId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("runtime_id");
+
+                    b.Property<Guid>("SecretReferenceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("secret_reference_id");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("state");
+
+                    b.Property<string>("TargetHost")
+                        .IsRequired()
+                        .HasMaxLength(253)
+                        .HasColumnType("character varying(253)")
+                        .HasColumnName("target_host");
+
+                    b.Property<int>("TargetPort")
+                        .HasColumnType("integer")
+                        .HasColumnName("target_port");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<int>("ViewportHeight")
+                        .HasColumnType("integer")
+                        .HasColumnName("viewport_height");
+
+                    b.Property<int>("ViewportWidth")
+                        .HasColumnType("integer")
+                        .HasColumnName("viewport_width");
+
+                    b.HasKey("Id")
+                        .HasName("pk_remote_sessions");
+
+                    b.HasIndex("RuntimeId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_remote_sessions_runtime")
+                        .HasFilter("runtime_id IS NOT NULL");
+
+                    b.HasIndex("OwnerUserId", "CallerPackageId", "Id")
+                        .HasDatabaseName("ix_remote_sessions_owner_package_page");
+
+                    b.HasIndex("OwnerUserId", "CallerPackageId", "OperationKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_remote_sessions_owner_package_operation");
+
+                    b.ToTable("remote_sessions", "core", t =>
+                        {
+                            t.HasCheckConstraint("ck_remote_sessions_cancellation", "(state = 'cancelled' AND cancellation_operation_key IS NOT NULL) OR (state <> 'cancelled' AND cancellation_operation_key IS NULL AND cancellation_reason IS NULL)");
+
+                            t.HasCheckConstraint("ck_remote_sessions_display", "(display_kind IS NULL AND display_contract_version IS NULL AND display_endpoint IS NULL AND display_expires_at_utc IS NULL) OR (state = 'connected' AND display_kind IS NOT NULL AND display_contract_version IS NOT NULL AND display_endpoint IS NOT NULL AND display_expires_at_utc IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_remote_sessions_failure", "(state = 'failed' AND failure_code IS NOT NULL AND failure_detail IS NOT NULL AND failure_retryable IS NOT NULL) OR (state <> 'failed' AND failure_code IS NULL AND failure_detail IS NULL AND failure_retryable IS NULL)");
+
+                            t.HasCheckConstraint("ck_remote_sessions_revision", "revision >= 1");
+
+                            t.HasCheckConstraint("ck_remote_sessions_state", "state IN ('requested', 'provisioning', 'connecting', 'connected', 'disconnecting', 'disconnected', 'cancelled', 'expired', 'failed')");
+
+                            t.HasCheckConstraint("ck_remote_sessions_target_port", "target_port BETWEEN 1 AND 65535");
+
+                            t.HasCheckConstraint("ck_remote_sessions_terminal_time", "(state IN ('disconnected', 'cancelled', 'expired', 'failed') AND ended_at_utc IS NOT NULL) OR (state NOT IN ('disconnected', 'cancelled', 'expired', 'failed') AND ended_at_utc IS NULL)");
+
+                            t.HasCheckConstraint("ck_remote_sessions_timeouts", "idle_timeout_seconds BETWEEN 60 AND 86400 AND maximum_session_seconds BETWEEN 300 AND 604800 AND idle_timeout_seconds <= maximum_session_seconds");
+
+                            t.HasCheckConstraint("ck_remote_sessions_timestamps", "updated_at_utc >= created_at_utc AND last_activity_at_utc >= created_at_utc AND expires_at_utc > created_at_utc");
+
+                            t.HasCheckConstraint("ck_remote_sessions_viewport", "viewport_width BETWEEN 320 AND 7680 AND viewport_height BETWEEN 240 AND 4320 AND device_scale_factor BETWEEN 0.5 AND 4");
+                        });
+                });
+
             modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.SecretReferenceRow", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1848,6 +2047,16 @@ namespace JulOS.Infrastructure.Persistence.Core.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_operations_owner_user");
+                });
+
+            modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.RemoteSessionRow", b =>
+                {
+                    b.HasOne("JulOS.Infrastructure.Authentication.LocalUser", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_remote_sessions_owner");
                 });
 
             modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.WidgetPlacementRow", b =>

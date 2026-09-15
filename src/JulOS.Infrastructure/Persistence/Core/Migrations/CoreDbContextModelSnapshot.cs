@@ -865,6 +865,9 @@ namespace JulOS.Infrastructure.Persistence.Core.Migrations
                     b.HasKey("Id")
                         .HasName("pk_client_devices");
 
+                    b.HasAlternateKey("OwnerUserId", "Id")
+                        .HasName("ak_client_devices_owner_device");
+
                     b.HasIndex("ClientInstanceKeyHash")
                         .IsUnique()
                         .HasDatabaseName("ux_client_devices_key_hash");
@@ -890,9 +893,13 @@ namespace JulOS.Infrastructure.Persistence.Core.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
-                    b.Property<bool>("IsDefault")
-                        .HasColumnType("boolean")
-                        .HasColumnName("is_default");
+                    b.Property<Guid?>("ClientDeviceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_device_id");
+
+                    b.Property<int>("DisplayCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("display_count");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -900,10 +907,28 @@ namespace JulOS.Infrastructure.Persistence.Core.Migrations
                         .HasColumnType("character varying(128)")
                         .HasColumnName("name");
 
+                    b.Property<string>("PresentationMode")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("presentation_mode");
+
+                    b.Property<Guid?>("PrimaryWindowId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("primary_window_id");
+
                     b.Property<int>("Revision")
                         .IsConcurrencyToken()
                         .HasColumnType("integer")
                         .HasColumnName("revision");
+
+                    b.Property<Guid?>("SecondaryWindowId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("secondary_window_id");
+
+                    b.Property<int?>("SplitRatioPermille")
+                        .HasColumnType("integer")
+                        .HasColumnName("split_ratio_permille");
 
                     b.Property<DateTimeOffset>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone")
@@ -913,26 +938,36 @@ namespace JulOS.Infrastructure.Persistence.Core.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("user_id");
 
-                    b.Property<string>("ViewportClass")
+                    b.Property<string>("WorkspaceClass")
                         .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
-                        .HasColumnName("viewport_class");
+                        .HasColumnName("workspace_class");
 
                     b.HasKey("Id")
                         .HasName("pk_desktop_layouts");
 
-                    b.HasIndex("UserId", "ViewportClass")
-                        .IsUnique()
-                        .HasDatabaseName("ux_desktop_layouts_default_per_viewport")
-                        .HasFilter("is_default");
+                    b.HasAlternateKey("Id", "WorkspaceClass")
+                        .HasName("ak_desktop_layouts_id_workspace_class");
 
-                    b.HasIndex("UserId", "ViewportClass", "Name")
+                    b.HasIndex("UserId", "WorkspaceClass")
                         .IsUnique()
-                        .HasDatabaseName("ux_desktop_layouts_user_viewport_name");
+                        .HasDatabaseName("ux_desktop_layouts_shared")
+                        .HasFilter("client_device_id IS NULL");
+
+                    b.HasIndex("UserId", "ClientDeviceId", "WorkspaceClass")
+                        .IsUnique()
+                        .HasDatabaseName("ux_desktop_layouts_device")
+                        .HasFilter("client_device_id IS NOT NULL");
 
                     b.ToTable("desktop_layouts", "core", t =>
                         {
+                            t.HasCheckConstraint("ck_desktop_layouts_display_count", "display_count >= 1 AND (workspace_class = 'DesktopMulti' OR display_count = 1)");
+
+                            t.HasCheckConstraint("ck_desktop_layouts_mode_class", "(workspace_class = 'Phone' AND presentation_mode IN ('PhoneEmpty', 'PhoneSingle', 'PhoneSplit')) OR (workspace_class <> 'Phone' AND presentation_mode IN ('Freeform', 'Tiled'))");
+
+                            t.HasCheckConstraint("ck_desktop_layouts_presentation_state", "(presentation_mode IN ('Freeform', 'Tiled', 'PhoneEmpty') AND primary_window_id IS NULL AND secondary_window_id IS NULL AND split_ratio_permille IS NULL) OR (presentation_mode = 'PhoneSingle' AND primary_window_id IS NOT NULL AND secondary_window_id IS NULL AND split_ratio_permille IS NULL) OR (presentation_mode = 'PhoneSplit' AND primary_window_id IS NOT NULL AND secondary_window_id IS NOT NULL AND primary_window_id <> secondary_window_id AND split_ratio_permille BETWEEN 250 AND 750)");
+
                             t.HasCheckConstraint("ck_desktop_layouts_revision", "revision >= 1");
                         });
                 });
@@ -954,6 +989,10 @@ namespace JulOS.Infrastructure.Persistence.Core.Migrations
                     b.Property<Guid>("DesktopLayoutId")
                         .HasColumnType("uuid")
                         .HasColumnName("desktop_layout_id");
+
+                    b.Property<int>("DisplaySlot")
+                        .HasColumnType("integer")
+                        .HasColumnName("display_slot");
 
                     b.Property<int>("Height")
                         .HasColumnType("integer")
@@ -1002,6 +1041,12 @@ namespace JulOS.Infrastructure.Persistence.Core.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("width");
 
+                    b.Property<string>("WorkspaceClass")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("workspace_class");
+
                     b.Property<int>("X")
                         .HasColumnType("integer")
                         .HasColumnName("x");
@@ -1023,6 +1068,8 @@ namespace JulOS.Infrastructure.Persistence.Core.Migrations
 
                     b.HasIndex("SessionReferenceId");
 
+                    b.HasIndex("DesktopLayoutId", "WorkspaceClass");
+
                     b.HasIndex("DesktopLayoutId", "ZIndex")
                         .IsUnique()
                         .HasDatabaseName("ux_desktop_windows_layout_z_index");
@@ -1030,6 +1077,8 @@ namespace JulOS.Infrastructure.Persistence.Core.Migrations
                     b.ToTable("desktop_windows", "core", t =>
                         {
                             t.HasCheckConstraint("ck_desktop_windows_bounds", "width BETWEEN 1 AND 16384 AND height BETWEEN 1 AND 16384 AND restore_width BETWEEN 1 AND 16384 AND restore_height BETWEEN 1 AND 16384 AND abs(x) <= 65536 AND abs(y) <= 65536 AND abs(restore_x) <= 65536 AND abs(restore_y) <= 65536");
+
+                            t.HasCheckConstraint("ck_desktop_windows_display_slot", "display_slot >= 0 AND (workspace_class = 'DesktopMulti' OR display_slot = 0)");
 
                             t.HasCheckConstraint("ck_desktop_windows_revision", "revision >= 1");
 
@@ -2159,6 +2208,16 @@ namespace JulOS.Infrastructure.Persistence.Core.Migrations
                         .HasConstraintName("fk_application_viewports_application");
                 });
 
+            modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.DesktopLayoutRow", b =>
+                {
+                    b.HasOne("JulOS.Infrastructure.Persistence.Core.ClientDeviceRow", null)
+                        .WithMany()
+                        .HasForeignKey("UserId", "ClientDeviceId")
+                        .HasPrincipalKey("OwnerUserId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_desktop_layouts_device");
+                });
+
             modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.DesktopWindowRow", b =>
                 {
                     b.HasOne("JulOS.Infrastructure.Persistence.Core.ApplicationDefinitionRow", null)
@@ -2167,13 +2226,6 @@ namespace JulOS.Infrastructure.Persistence.Core.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_desktop_windows_application");
-
-                    b.HasOne("JulOS.Infrastructure.Persistence.Core.DesktopLayoutRow", null)
-                        .WithMany("Windows")
-                        .HasForeignKey("DesktopLayoutId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_desktop_windows_layout");
 
                     b.HasOne("JulOS.Infrastructure.Persistence.Core.LaunchTargetRow", null)
                         .WithMany()
@@ -2186,6 +2238,14 @@ namespace JulOS.Infrastructure.Persistence.Core.Migrations
                         .HasForeignKey("SessionReferenceId")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_desktop_windows_session");
+
+                    b.HasOne("JulOS.Infrastructure.Persistence.Core.DesktopLayoutRow", null)
+                        .WithMany("Windows")
+                        .HasForeignKey("DesktopLayoutId", "WorkspaceClass")
+                        .HasPrincipalKey("Id", "WorkspaceClass")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_desktop_windows_layout");
                 });
 
             modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.DeviceWorkspacePreferenceRow", b =>

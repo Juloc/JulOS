@@ -662,6 +662,64 @@ namespace JulOS.Infrastructure.Persistence.Core.Migrations
                         });
                 });
 
+            modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.ApplicationExecutionPreferenceRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ApplicationDefinitionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("application_definition_id");
+
+                    b.Property<string>("BackgroundMode")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("background_mode");
+
+                    b.Property<Guid?>("ClientDeviceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_device_id");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_user_id");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
+
+                    b.Property<string>("WorkspaceClass")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("workspace_class");
+
+                    b.HasKey("Id")
+                        .HasName("pk_application_execution_preferences");
+
+                    b.HasIndex("ClientDeviceId");
+
+                    b.HasIndex("OwnerUserId", "ApplicationDefinitionId", "WorkspaceClass")
+                        .IsUnique()
+                        .HasDatabaseName("ux_application_execution_preferences_shared")
+                        .HasFilter("client_device_id IS NULL");
+
+                    b.HasIndex("OwnerUserId", "ApplicationDefinitionId", "WorkspaceClass", "ClientDeviceId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_application_execution_preferences_device")
+                        .HasFilter("client_device_id IS NOT NULL");
+
+                    b.ToTable("application_execution_preferences", "core", t =>
+                        {
+                            t.HasCheckConstraint("ck_application_execution_preferences_mode", "background_mode IN ('Suspend', 'KeepSurfaceActive')");
+
+                            t.HasCheckConstraint("ck_application_execution_preferences_revision", "revision >= 1");
+                        });
+                });
+
             modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.ApplicationViewportRow", b =>
                 {
                     b.Property<Guid>("ApplicationDefinitionId")
@@ -756,6 +814,74 @@ namespace JulOS.Infrastructure.Persistence.Core.Migrations
                         .HasDatabaseName("ix_audit_events_occurred_at_utc");
 
                     b.ToTable("audit_events", "core");
+                });
+
+            modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.ClientDeviceRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ClientInstanceKeyHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("client_instance_key_hash");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("display_name");
+
+                    b.Property<string>("LastDetectedWorkspaceClass")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("last_detected_workspace_class");
+
+                    b.Property<DateTimeOffset>("LastSeenAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_seen_at_utc");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_user_id");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
+
+                    b.Property<string>("WorkspaceClassOverride")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("workspace_class_override");
+
+                    b.HasKey("Id")
+                        .HasName("pk_client_devices");
+
+                    b.HasIndex("ClientInstanceKeyHash")
+                        .IsUnique()
+                        .HasDatabaseName("ux_client_devices_key_hash");
+
+                    b.HasIndex("OwnerUserId")
+                        .HasDatabaseName("ix_client_devices_owner");
+
+                    b.ToTable("client_devices", "core", t =>
+                        {
+                            t.HasCheckConstraint("ck_client_devices_override", "workspace_class_override IS NULL OR workspace_class_override IN ('Phone', 'Tablet', 'DesktopSingle')");
+
+                            t.HasCheckConstraint("ck_client_devices_revision", "revision >= 1");
+
+                            t.HasCheckConstraint("ck_client_devices_seen", "last_seen_at_utc >= created_at_utc");
+
+                            t.HasCheckConstraint("ck_client_devices_workspace", "last_detected_workspace_class IN ('Phone', 'Tablet', 'DesktopSingle')");
+                        });
                 });
 
             modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.DesktopLayoutRow", b =>
@@ -908,6 +1034,40 @@ namespace JulOS.Infrastructure.Persistence.Core.Migrations
                             t.HasCheckConstraint("ck_desktop_windows_revision", "revision >= 1");
 
                             t.HasCheckConstraint("ck_desktop_windows_z_index", "z_index >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.DeviceWorkspacePreferenceRow", b =>
+                {
+                    b.Property<Guid>("ClientDeviceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_device_id");
+
+                    b.Property<string>("WorkspaceClass")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("workspace_class");
+
+                    b.Property<string>("LayoutScope")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("layout_scope");
+
+                    b.Property<string>("RestoreMode")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("restore_mode");
+
+                    b.HasKey("ClientDeviceId", "WorkspaceClass")
+                        .HasName("pk_device_workspace_preferences");
+
+                    b.ToTable("device_workspace_preferences", "core", t =>
+                        {
+                            t.HasCheckConstraint("ck_device_workspace_preferences_restore", "restore_mode IN ('Resume', 'Fresh')");
+
+                            t.HasCheckConstraint("ck_device_workspace_preferences_scope", "layout_scope IN ('Shared', 'Device')");
                         });
                 });
 
@@ -1980,6 +2140,15 @@ namespace JulOS.Infrastructure.Persistence.Core.Migrations
                         .HasConstraintName("fk_agent_metric_samples_agent");
                 });
 
+            modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.ApplicationExecutionPreferenceRow", b =>
+                {
+                    b.HasOne("JulOS.Infrastructure.Persistence.Core.ClientDeviceRow", null)
+                        .WithMany()
+                        .HasForeignKey("ClientDeviceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_application_execution_preferences_device");
+                });
+
             modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.ApplicationViewportRow", b =>
                 {
                     b.HasOne("JulOS.Infrastructure.Persistence.Core.ApplicationDefinitionRow", null)
@@ -2017,6 +2186,16 @@ namespace JulOS.Infrastructure.Persistence.Core.Migrations
                         .HasForeignKey("SessionReferenceId")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_desktop_windows_session");
+                });
+
+            modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.DeviceWorkspacePreferenceRow", b =>
+                {
+                    b.HasOne("JulOS.Infrastructure.Persistence.Core.ClientDeviceRow", null)
+                        .WithMany("Preferences")
+                        .HasForeignKey("ClientDeviceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_device_workspace_preferences_device");
                 });
 
             modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.LaunchTargetRow", b =>
@@ -2123,6 +2302,11 @@ namespace JulOS.Infrastructure.Persistence.Core.Migrations
             modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.ApplicationDefinitionRow", b =>
                 {
                     b.Navigation("SupportedViewports");
+                });
+
+            modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.ClientDeviceRow", b =>
+                {
+                    b.Navigation("Preferences");
                 });
 
             modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.DesktopLayoutRow", b =>

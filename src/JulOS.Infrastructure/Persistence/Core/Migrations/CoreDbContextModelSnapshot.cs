@@ -829,6 +829,197 @@ namespace JulOS.Infrastructure.Persistence.Core.Migrations
                     b.ToTable("audit_events", "core");
                 });
 
+            modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.CatalogPublisherKeyRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("AdministratorDecisionAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("administrator_decision_at_utc");
+
+                    b.Property<Guid?>("AdministratorDecisionByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("administrator_decision_by_user_id");
+
+                    b.Property<string>("AdministratorTrustState")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("administrator_trust_state");
+
+                    b.Property<string>("Algorithm")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("algorithm");
+
+                    b.Property<Guid>("CatalogSourceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("catalog_source_id");
+
+                    b.Property<int>("FirstObservedSourceRevision")
+                        .HasColumnType("integer")
+                        .HasColumnName("first_observed_source_revision");
+
+                    b.Property<string>("KeyId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("key_id");
+
+                    b.Property<int>("LastObservedSourceRevision")
+                        .HasColumnType("integer")
+                        .HasColumnName("last_observed_source_revision");
+
+                    b.Property<string>("PublicKeyFingerprint")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("public_key_fingerprint");
+
+                    b.Property<string>("PublicKeySpki")
+                        .IsRequired()
+                        .HasMaxLength(4096)
+                        .HasColumnType("character varying(4096)")
+                        .HasColumnName("public_key_spki");
+
+                    b.Property<string>("PublisherId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("publisher_id");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
+
+                    b.Property<DateTimeOffset?>("RevokedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at_utc");
+
+                    b.Property<DateTimeOffset>("ValidFromUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("valid_from_utc");
+
+                    b.Property<DateTimeOffset?>("ValidUntilUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("valid_until_utc");
+
+                    b.HasKey("Id")
+                        .HasName("pk_catalog_publisher_keys");
+
+                    b.HasIndex("CatalogSourceId", "PublisherId", "KeyId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_catalog_publisher_keys_identity");
+
+                    b.ToTable("catalog_publisher_keys", "core", t =>
+                        {
+                            t.HasCheckConstraint("ck_catalog_publisher_keys_decision", "(administrator_trust_state = 'Unknown' AND administrator_decision_by_user_id IS NULL AND administrator_decision_at_utc IS NULL) OR (administrator_trust_state <> 'Unknown' AND administrator_decision_by_user_id IS NOT NULL AND administrator_decision_at_utc IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_catalog_publisher_keys_revision", "revision >= 1");
+
+                            t.HasCheckConstraint("ck_catalog_publisher_keys_trust", "administrator_trust_state IN ('Unknown', 'Trusted', 'Distrusted')");
+
+                            t.HasCheckConstraint("ck_catalog_publisher_keys_validity", "valid_until_utc IS NULL OR valid_until_utc > valid_from_utc");
+                        });
+                });
+
+            modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.CatalogSourceRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("AuthenticationSecretReferenceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("authentication_secret_reference_id");
+
+                    b.Property<DateTimeOffset?>("DeletedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at_utc");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("display_name");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("LastFailureCode")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("last_failure_code");
+
+                    b.Property<DateTimeOffset?>("LastRefreshAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_refresh_at_utc");
+
+                    b.Property<string>("LastRefreshState")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("last_refresh_state");
+
+                    b.Property<string>("LastSuccessfulDigest")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("last_successful_digest");
+
+                    b.Property<int?>("LastSuccessfulRevision")
+                        .HasColumnType("integer")
+                        .HasColumnName("last_successful_revision");
+
+                    b.Property<string>("Location")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("location");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
+
+                    b.Property<string>("TrustLevel")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("trust_level");
+
+                    b.HasKey("Id")
+                        .HasName("pk_catalog_sources");
+
+                    b.HasIndex("Location")
+                        .IsUnique()
+                        .HasDatabaseName("ux_catalog_sources_location")
+                        .HasFilter("deleted_at_utc IS NULL");
+
+                    b.ToTable("catalog_sources", "core", t =>
+                        {
+                            t.HasCheckConstraint("ck_catalog_sources_kind", "kind IN ('Official', 'Https', 'Git', 'Oci', 'Local')");
+
+                            t.HasCheckConstraint("ck_catalog_sources_refresh_evidence", "(last_refresh_state = 'Never' AND last_successful_revision IS NULL) OR (last_refresh_state <> 'Never' AND last_successful_revision IS NOT NULL AND last_successful_digest IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_catalog_sources_refresh_state", "last_refresh_state IN ('Never', 'Fresh', 'Stale')");
+
+                            t.HasCheckConstraint("ck_catalog_sources_revision", "revision >= 1");
+
+                            t.HasCheckConstraint("ck_catalog_sources_trust_level", "(kind = 'Official' AND trust_level = 'Official') OR (kind <> 'Official' AND trust_level IN ('AdministratorTrusted', 'Custom'))");
+                        });
+                });
+
             modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.ClientDeviceRow", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2229,6 +2420,16 @@ namespace JulOS.Infrastructure.Persistence.Core.Migrations
                         .HasConstraintName("fk_application_viewports_application");
                 });
 
+            modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.CatalogPublisherKeyRow", b =>
+                {
+                    b.HasOne("JulOS.Infrastructure.Persistence.Core.CatalogSourceRow", null)
+                        .WithMany("PublisherKeys")
+                        .HasForeignKey("CatalogSourceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_catalog_publisher_keys_source");
+                });
+
             modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.DesktopLayoutRow", b =>
                 {
                     b.HasOne("JulOS.Infrastructure.Persistence.Core.ClientDeviceRow", null)
@@ -2383,6 +2584,11 @@ namespace JulOS.Infrastructure.Persistence.Core.Migrations
             modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.ApplicationDefinitionRow", b =>
                 {
                     b.Navigation("SupportedViewports");
+                });
+
+            modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.CatalogSourceRow", b =>
+                {
+                    b.Navigation("PublisherKeys");
                 });
 
             modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.ClientDeviceRow", b =>

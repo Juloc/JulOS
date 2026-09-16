@@ -829,6 +829,102 @@ namespace JulOS.Infrastructure.Persistence.Core.Migrations
                     b.ToTable("audit_events", "core");
                 });
 
+            modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.CatalogEntryCacheRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AppId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("app_id");
+
+                    b.Property<DateTimeOffset>("CachedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cached_at_utc");
+
+                    b.Property<Guid>("CatalogSourceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("catalog_source_id");
+
+                    b.Property<string>("Definition")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("definition");
+
+                    b.Property<string>("DefinitionDigest")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("definition_digest");
+
+                    b.Property<string>("PublicKeyFingerprint")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("public_key_fingerprint");
+
+                    b.Property<string>("PublisherId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("publisher_id");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
+
+                    b.Property<string>("SignatureKeyId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("signature_key_id");
+
+                    b.Property<string>("SignatureState")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("signature_state");
+
+                    b.Property<string>("SourceDigest")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("source_digest");
+
+                    b.Property<int>("SourceRevision")
+                        .HasColumnType("integer")
+                        .HasColumnName("source_revision");
+
+                    b.Property<string>("TrustAssessmentDigest")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("trust_assessment_digest");
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_catalog_entry_cache");
+
+                    b.HasIndex("CatalogSourceId", "AppId", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("ux_catalog_entry_cache_identity");
+
+                    b.ToTable("catalog_entry_cache", "core", t =>
+                        {
+                            t.HasCheckConstraint("ck_catalog_entry_cache_revision", "revision >= 1");
+
+                            t.HasCheckConstraint("ck_catalog_entry_cache_signature_state", "signature_state IN ('TrustedSigned', 'UnknownSigned', 'NotSigned', 'InvalidSignature')");
+
+                            t.HasCheckConstraint("ck_catalog_entry_cache_signer", "(signature_state = 'NotSigned' AND publisher_id IS NULL AND signature_key_id IS NULL AND public_key_fingerprint IS NULL) OR (signature_state <> 'NotSigned' AND publisher_id IS NOT NULL AND signature_key_id IS NOT NULL AND public_key_fingerprint IS NOT NULL)");
+                        });
+                });
+
             modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.CatalogPublisherKeyRow", b =>
                 {
                     b.Property<Guid>("Id")
@@ -991,6 +1087,11 @@ namespace JulOS.Infrastructure.Persistence.Core.Migrations
                         .IsConcurrencyToken()
                         .HasColumnType("integer")
                         .HasColumnName("revision");
+
+                    b.Property<string>("SourceIdentity")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("source_identity");
 
                     b.Property<string>("TrustLevel")
                         .IsRequired()
@@ -2418,6 +2519,16 @@ namespace JulOS.Infrastructure.Persistence.Core.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_application_viewports_application");
+                });
+
+            modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.CatalogEntryCacheRow", b =>
+                {
+                    b.HasOne("JulOS.Infrastructure.Persistence.Core.CatalogSourceRow", null)
+                        .WithMany()
+                        .HasForeignKey("CatalogSourceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_catalog_entry_cache_source");
                 });
 
             modelBuilder.Entity("JulOS.Infrastructure.Persistence.Core.CatalogPublisherKeyRow", b =>

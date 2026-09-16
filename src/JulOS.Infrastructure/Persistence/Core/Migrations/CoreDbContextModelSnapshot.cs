@@ -1442,6 +1442,12 @@ namespace JulOS.Infrastructure.Persistence.Core.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("revision");
 
+                    b.Property<string>("SignatureState")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("signature_state");
+
                     b.Property<string>("State")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -1456,6 +1462,8 @@ namespace JulOS.Infrastructure.Persistence.Core.Migrations
                             t.HasCheckConstraint("ck_package_installations_fault_metadata", "(state = 'Faulted' AND fault_code IS NOT NULL AND fault_detail IS NOT NULL AND faulted_at_utc IS NOT NULL) OR (state <> 'Faulted' AND fault_code IS NULL AND fault_detail IS NULL AND faulted_at_utc IS NULL)");
 
                             t.HasCheckConstraint("ck_package_installations_revision", "revision >= 1");
+
+                            t.HasCheckConstraint("ck_package_installations_signature_state", "signature_state IN ('TrustedSigned', 'UnknownSigned', 'NotSigned')");
                         });
                 });
 

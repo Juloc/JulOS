@@ -647,6 +647,19 @@ namespace JulOS.Infrastructure.Persistence.Core.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("stable_key");
 
+                    b.Property<string>("SurfaceContractVersion")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("surface_contract_version");
+
+                    b.Property<bool>("SurfaceHandlesBack")
+                        .HasColumnType("boolean")
+                        .HasColumnName("surface_handles_back");
+
+                    b.Property<bool>("SurfaceSupportsKeepActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("surface_supports_keep_active");
+
                     b.HasKey("Id")
                         .HasName("pk_application_definitions");
 

@@ -9,7 +9,9 @@ if ! id ubuntu >/dev/null 2>&1; then
   echo 'xfce4-session' > /home/user/.xsession
   chown ubuntu:ubuntu /home/user/.xsession
 fi
-mkdir -p /home/user/julos-uploads
+mkdir -p /home/user/julos-uploads /run/user/1020
+chown ubuntu:ubuntu /run/user/1020
+chmod 700 /run/user/1020
 chown ubuntu:ubuntu /home/user /home/user/julos-uploads
 rm -f /var/run/xrdp/*.pid /var/run/xrdp-sesman.pid
 /usr/sbin/xrdp-sesman

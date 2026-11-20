@@ -5,6 +5,8 @@ using Npgsql;
 using JulOS.Backend.Logic;
 using JulOS.Backend.Modules;
 using JulOS.Frontend.Auth;
+using JulOS.Frontend.Integrations;
+using JulOS.Backend.Integrations;
 
 namespace JulOS.Frontend.Modules;
 
@@ -52,6 +54,7 @@ internal static class ModuleEndpoints
             return new DdnsUpdater(d, sp.GetRequiredService<DdnsMonitor>(), provider, sp.GetRequiredService<IDdnsHistory>(), sp.GetRequiredService<TimeProvider>());
         });
         services.AddHostedService<JulOS.Workers.DdnsAutoWorker>();
+        services.AddIntegrations(config);
         return services;
     }
 
@@ -60,10 +63,11 @@ internal static class ModuleEndpoints
         foreach (var w in app.Services.GetRequiredService<ModuleSettings>().Warnings) app.Logger.LogWarning("Module: {Message}", w);
 
         // Welche Module eingeschaltet sind (die Oberflaeche zeigt nur diese); verraet keine Einstellung ausser dem Schalter
-        app.MapGet("/api/modules", (ModuleSettings s) => Results.Json(
-            new ModulesResponse(Mode(s.Caddy.Mode), Mode(s.Ddns.Mode), Mode(s.Services.Mode)), AppJson.Default.ModulesResponse));
+        app.MapGet("/api/modules", (ModuleSettings s, IntegrationHub integrations) => Results.Json(
+            new ModulesResponse(Mode(s.Caddy.Mode), Mode(s.Ddns.Mode), Mode(s.Services.Mode), integrations.Offered()), AppJson.Default.ModulesResponse));
 
         app.MapServices();
+        app.MapIntegrations();
 
         app.MapGet("/api/modules/caddy/routes", async (HttpContext ctx, HitCounter hits, CaddyModule caddy, CancellationToken ct) =>
         {
@@ -146,4 +150,5 @@ internal static class ModuleEndpoints
 }
 
 internal sealed record DdnsHistoryResponse(DdnsHistoryEntry[] Entries);
-internal sealed record ModulesResponse(string Caddy, string Ddns, string Services);
+/// <summary>Integrations: Art -> hoechste Stufe, die der Server fuer sie erlaubt (die Obergrenze der Umgebung); Arten, die aus sind, fehlen.</summary>
+internal sealed record ModulesResponse(string Caddy, string Ddns, string Services, Dictionary<string, string> Integrations);

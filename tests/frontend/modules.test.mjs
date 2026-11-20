@@ -4,9 +4,12 @@ import assert from 'node:assert/strict';
 import { ddnsOutcomeText, ddnsOutcomeClass, historyRow, ddnsControlLine, certClass, certStateText, certDetail, certSummary, caddyHealthText, caddyHealthClass, logClass, TEMPLATES, templateById, fromTemplate, originOf, stateClass, stateText, errorText, msText, fmtMetric, fmtBytes, svcIcon, ICON_KEYS, loadModules, anyModule, routeParts, reachMap, reachText, reachClass, ddnsStateLabel, ddnsHeadline, ago, sourceLabel } from '../../src/JulOS.Frontend/wwwroot/modules.js';
 
 test('modules: only what the server switched on is shown, every error means off', async () => {
-  const off = { caddy: false, ddns: false, services: false, modes: { caddy: 'off', ddns: 'off', services: 'off' } };
+  const off = { caddy: false, ddns: false, services: false, docker: false, integrations: {}, modes: { caddy: 'off', ddns: 'off', services: 'off' } };
   assert.deepEqual(await loadModules(async () => ({ caddy: 'read', ddns: 'off', services: 'control' })),
-    { caddy: true, ddns: false, services: true, modes: { caddy: 'read', ddns: 'off', services: 'control' } });
+    { caddy: true, ddns: false, services: true, docker: false, integrations: {}, modes: { caddy: 'read', ddns: 'off', services: 'control' } });
+  assert.deepEqual(await loadModules(async () => ({ caddy: 'off', ddns: 'off', services: 'off', integrations: { docker: 'read', proxmox: 'off', x: 'write' } })),
+    { ...off, docker: true, integrations: { docker: 'read' } });                                                // Integrationen: nur was der Server anbietet, unbekannte Stufen gelten als aus
+  assert.equal(anyModule({ ...off, docker: true }), true);
   assert.deepEqual(await loadModules(async () => ({ caddy: 'off', ddns: 'off' })), off);          // ein Server ohne das Modul Dienste
   assert.deepEqual(await loadModules(async () => ({ caddy: 'write', ddns: 5, services: 'off' })), off);   // unbekannte Werte gelten als aus
   assert.deepEqual(await loadModules(async () => { throw Object.assign(new Error('Nicht angemeldet.'), { status: 401 }); }), off);

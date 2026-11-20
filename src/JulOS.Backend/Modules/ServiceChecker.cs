@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
-using System.Net.Sockets;
 using System.Text.Json;
 
 namespace JulOS.Backend.Modules;
@@ -49,27 +48,12 @@ public sealed class ServiceChecker(ServiceHosts hosts, HttpMessageHandler? handl
     public const int MaxBytes = 256 * 1024;
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(4);
 
-    private readonly HttpClient _http = OutboundHttp.Create(handler ?? Handler(hosts));
+    private readonly HttpClient _http = OutboundHttp.Create(handler ?? GuardedHttp.Handler(hosts));
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly ConcurrentDictionary<Guid, ServiceStatus> _cache = new();
     private readonly SemaphoreSlim _gate = new(8);
 
     public void Forget(Guid id) => _cache.TryRemove(id, out _);
-
-    private static SocketsHttpHandler Handler(ServiceHosts hosts) => new()
-    {
-        AllowAutoRedirect = false, UseProxy = false, ConnectTimeout = TimeSpan.FromSeconds(3),
-        ConnectCallback = async (context, ct) =>
-        {
-            var host = context.DnsEndPoint.Host;
-            var all = IPAddress.TryParse(host, out var literal) ? [literal] : await Dns.GetHostAddressesAsync(host, ct);
-            var allowed = all.Where(a => hosts.AllowsAddress(host, a)).ToArray();
-            if (allowed.Length == 0) throw new NotAllowedException();
-            var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
-            try { await socket.ConnectAsync(allowed, context.DnsEndPoint.Port, ct); return new NetworkStream(socket, ownsSocket: true); }
-            catch { socket.Dispose(); throw; }
-        },
-    };
 
     /// <param name="key">Liefert den entschluesselten Schluessel (wird nur aufgerufen, wenn wirklich gefragt wird).</param>
     /// <param name="force">true: das Ergebnis im Zwischenspeicher gilt nicht (Knopf "jetzt pruefen").</param>

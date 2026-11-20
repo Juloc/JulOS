@@ -7,6 +7,8 @@ using JulOS.Backend.Modules;
 using JulOS.Frontend.Files;
 using JulOS.Frontend.Folders;
 using JulOS.Frontend.Hosts;
+using JulOS.Frontend.Integrations;
+using JulOS.Backend.Integrations;
 using JulOS.Frontend.Modules;
 using JulOS.Frontend.Settings;
 using JulOS.Frontend.Tools;
@@ -92,4 +94,14 @@ namespace JulOS.Frontend;
 [JsonSerializable(typeof(ServicesResponse))]
 [JsonSerializable(typeof(ServiceStatusesResponse))]
 [JsonSerializable(typeof(ServiceRequest))]
+[JsonSerializable(typeof(IntegrationsResponse))]
+[JsonSerializable(typeof(IntegrationInfo))]
+[JsonSerializable(typeof(IntegrationConfigRequest))]
+[JsonSerializable(typeof(IntegrationStatus))]
+[JsonSerializable(typeof(IntegrationItemsResponse))]
+[JsonSerializable(typeof(IntegrationStatsResponse))]
+[JsonSerializable(typeof(IntegrationTest))]
+[JsonSerializable(typeof(IntegrationAuditResponse))]
+[JsonSerializable(typeof(UpdatesResponse))]
+[JsonSerializable(typeof(LogTail))]
 internal sealed partial class AppJson : JsonSerializerContext;

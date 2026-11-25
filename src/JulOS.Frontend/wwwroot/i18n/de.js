@@ -289,7 +289,7 @@ export default {
   "app.pasteImageHere": "Bild hier einfügen",
   "app.percent": "{n} %",
   "app.performance": "Leistung vor Aussehen",
-  "app.performanceHint": "Das Ziel lässt Hintergrundbild, Animationen, Themes und Schriftglättung weg: weniger zu zeichnen, schnellere Antwort. Wirkt beim nächsten Verbinden.",
+  "app.performanceHint": "Das Ziel lässt Hintergrundbild, Animationen, Themes und Schriftglättung weg: weniger zu zeichnen, schnellere Antwort. Wirkt beim nächsten Verbinden; xrdp beachtet es nur, wenn es dort erlaubt ist.",
   "app.photoClip": "Aus Zwischenablage einfügen",
   "app.photoHint": "Chrome auf Android nimmt Bilder direkt aus der Google-Tastatur nicht an (Meldung „unterstützt Bilder hier nicht“). Der Weg: Bild kopieren, dann „Aus Zwischenablage einfügen“ (oder die Taste mit dem Foto-Plus in „Funktionen“). Alternativ das Feld unten lange antippen und „Einfügen“ wählen. Das Bild wird sofort gesendet.",
   "app.photoPick": "Foto wählen (Galerie, Kamera)",

@@ -1,6 +1,7 @@
 namespace JulOS.Integrations.Display.Rdp;
 
-// Mouse and keyboard, to the server. Each call is one small message in the queue; nothing here waits.
+// Mouse and keyboard, to the server. Each call is one small message in the queue; nothing here waits. A move still waiting in the
+// queue is replaced by the next one (SendQueue); buttons, the wheel and keys always go out as they came.
 public sealed partial class RdpClient
 {
     private const int EventScancode = 0;
@@ -16,7 +17,7 @@ public sealed partial class RdpClient
     {
         _pointerX = Math.Clamp(x, 0, Math.Max(Width - 1, 0));
         _pointerY = Math.Clamp(y, 0, Math.Max(Height - 1, 0));
-        Input(EventMouse, 0, 0x0800, _pointerX, _pointerY);
+        Input(EventMouse, 0, 0x0800, _pointerX, _pointerY, move: true);
     }
 
     // Buttons as browsers number them: 0 left, 1 middle, 2 right, 3 back, 4 forward.
@@ -84,7 +85,7 @@ public sealed partial class RdpClient
         Input(EventSync, (scrollLock ? 1 : 0) | (numLock ? 2 : 0) | (capsLock ? 4 : 0), 0, 0, 0);
     }
 
-    private void Input(int code, int flags, int a, int x, int y)
+    private void Input(int code, int flags, int a, int x, int y, bool move = false)
     {
         if (!_active)
         {
@@ -116,7 +117,15 @@ public sealed partial class RdpClient
                     break;
             }
 
-            Send(message.ToArray());
+            if (move)
+            {
+                SendMove(message.ToArray());
+            }
+            else
+            {
+                Send(message.ToArray());
+            }
+
             return;
         }
 
@@ -139,6 +148,6 @@ public sealed partial class RdpClient
                 break;
         }
 
-        SendData(0x1C, input.Span);
+        SendData(0x1C, input.Span, move);
     }
 }

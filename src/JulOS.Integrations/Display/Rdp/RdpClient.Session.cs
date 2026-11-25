@@ -357,19 +357,28 @@ public sealed partial class RdpClient
     }
 
     // A message of the session with its "share control" header.
-    private void SendControl(int type, ReadOnlySpan<byte> body)
+    // A pointer move (move) may be merged with the next one while it waits in the queue.
+    private void SendControl(int type, ReadOnlySpan<byte> body, bool move = false)
     {
         var message = new WireWriter(body.Length + 6);
         message.U16(body.Length + 6).U16(type | 0x10).U16(_userChannel).Bytes(body);
-        Send(McsData(_ioChannel, message.Span));
+        var data = McsData(_ioChannel, message.Span);
+        if (move)
+        {
+            SendMove(data);
+        }
+        else
+        {
+            Send(data);
+        }
     }
 
     // A data message of the session: the share control header, the share data header, the content.
-    private void SendData(int type, ReadOnlySpan<byte> content)
+    private void SendData(int type, ReadOnlySpan<byte> content, bool move = false)
     {
         var body = new WireWriter(content.Length + 12);
         body.U32(_shareId).U8(0).U8(1).U16(content.Length + 4).U8(type).U8(0).U16(0).Bytes(content);
-        SendControl(0x07, body.Span);
+        SendControl(0x07, body.Span, move);
     }
 
     private void Data(ReadOnlySpan<byte> body)

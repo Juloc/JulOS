@@ -1,7 +1,6 @@
 using System.Buffers.Binary;
 using System.Net.Sockets;
 using System.Security.Authentication;
-using System.Threading.Channels;
 using JulOS.Integrations.Display.Rdp.Channels;
 
 namespace JulOS.Integrations.Display.Rdp;
@@ -21,7 +20,8 @@ public sealed partial class RdpClient : IScreenSource
     private readonly Action<string>? _log;
     private readonly List<StaticChannel> _channels = [];
     private readonly Dictionary<ushort, JoinedChannel> _channelsById = [];
-    private readonly Channel<byte[]> _outgoing = Channel.CreateUnbounded<byte[]>(new UnboundedChannelOptions { SingleReader = true });
+    // Bounded and with pointer moves merged (SendQueue). The limit holds the largest single answer: a clipboard range of 64 MB, cut into chunks.
+    private readonly SendQueue _outgoing = new(128L * 1024 * 1024);
     private readonly CancellationTokenSource _closing = new();
     // One message from the server at a time: a TPKT message has at most 65535 bytes, a fast-path one 32767.
     private readonly byte[] _pdu = new byte[65536];
@@ -31,6 +31,9 @@ public sealed partial class RdpClient : IScreenSource
     private Task? _writer;
     private bool _channelsOpened;
     private int _disposed;
+    private int _overflowed;
+
+    internal const string OverflowReason = "The server stopped taking input; the connection was closed.";
 
     public RdpClient(RdpOptions options, IRdpHandler handler, Action<string>? log = null)
     {
@@ -156,7 +159,7 @@ public sealed partial class RdpClient : IScreenSource
             Send([0x03, 0x00, 0x00, 0x09, 0x02, 0xF0, 0x80, 0x21, 0x80]);
         }
 
-        _outgoing.Writer.TryComplete();
+        _outgoing.Complete();
     }
 
     public async ValueTask DisposeAsync()
@@ -166,7 +169,7 @@ public sealed partial class RdpClient : IScreenSource
             return;
         }
 
-        _outgoing.Writer.TryComplete();
+        _outgoing.Complete();
         if (_writer is not null)
         {
             // What is queued (the goodbye) gets a moment to leave.
@@ -192,9 +195,30 @@ public sealed partial class RdpClient : IScreenSource
 
     private sealed class SessionEndedException : Exception;
 
-    private void Send(byte[] message)
+    private void Send(byte[] message) => Queued(_outgoing.Add(message));
+
+    private void SendMove(byte[] message) => Queued(_outgoing.AddMove(message));
+
+    // A full queue means the server stopped reading: the connection is given up instead of holding input nobody takes.
+    private void Queued(bool taken)
     {
-        _outgoing.Writer.TryWrite(message);
+        if (taken || !_outgoing.Overflowed || Interlocked.Exchange(ref _overflowed, 1) != 0)
+        {
+            return;
+        }
+
+        EndReason ??= OverflowReason;
+        _log?.Invoke("the server stopped reading what this client sends; giving the connection up");
+        if (Volatile.Read(ref _disposed) == 0)
+        {
+            try
+            {
+                _closing.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
     }
 
     private async Task WriteLoopAsync()
@@ -202,10 +226,10 @@ public sealed partial class RdpClient : IScreenSource
         var stream = _stream!;
         try
         {
-            await foreach (var message in _outgoing.Reader.ReadAllAsync(_closing.Token))
+            while (await _outgoing.TakeAsync(_closing.Token) is { } message)
             {
                 await stream.WriteAsync(message, _closing.Token);
-                if (!_outgoing.Reader.TryPeek(out _))
+                if (_outgoing.IsEmpty)
                 {
                     await stream.FlushAsync(_closing.Token);
                 }

@@ -2040,6 +2040,8 @@ export default {
   "statusbar.qAutoHint": "wie bisher: das Netz bestimmt das Tempo",
   "statusbar.qEco": "Sparsam",
   "statusbar.qEcoHint": "15 Bilder/s und weniger Daten (Mobilfunk, Akku)",
+  "statusbar.qFast": "Schnellste Reaktion",
+  "statusbar.qFastHint": "kleinster Puffer: Eingaben stehen früher im Bild, große Bildwechsel werden eher grob",
   // ---- stream ----
   "stream.audioFailed": "Der Ton lässt sich nicht starten: {reason}",
   "stream.audioUnsupported": "Dieser Browser kann keinen Ton ausgeben.",

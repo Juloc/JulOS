@@ -62,16 +62,17 @@ internal sealed class RateController
     internal const int Top = 70;
     private const int FinestMosaic = 46;
 
-    // Half a second of the bit rate, as the engine this replaces had it.
-    private const double BucketSeconds = 0.5;
+    // Half a second of the bit rate, as the engine this replaces had it. "Schnellste Reaktion" makes it shorter (SetBucketSeconds):
+    // less is held back, so an input shows sooner, and a large change gets coarse sooner.
+    private double _bucketSeconds = 0.5;
 
     // The bucket fills a little more slowly than allowed, so that the rate stays below the ceiling rather than
     // around it.
     private const double Margin = 0.95;
 
     // A picture that stands still is worth a little more than the ceiling: from the second repeat on it may
-    // borrow this many seconds of bit rate. The pictures after it pay it back.
-    private const double OverdraftSeconds = 0.25;
+    // borrow this part of a bucket. The pictures after it pay it back.
+    private const double OverdraftShare = 0.5;
 
     // How much of a bucket the debt may be before pictures that are larger than the inflow get coarser, and
     // from where on they get coarser quickly.
@@ -154,7 +155,7 @@ internal sealed class RateController
         _bitsPerMillisecond = maxKilobitsPerSecond * Margin;
         _paceMilliseconds = 1000.0 / framesPerSecond;
         _paceInflow = _paceMilliseconds * _bitsPerMillisecond;
-        _capacity = maxKilobitsPerSecond * 1000.0 * BucketSeconds;
+        _capacity = maxKilobitsPerSecond * 1000.0 * _bucketSeconds;
         _bucket = _capacity;
         _floor = floor;
         _level = floor;
@@ -171,9 +172,20 @@ internal sealed class RateController
     {
         _bitsPerMillisecond = maxKilobitsPerSecond * Margin;
         _paceInflow = _paceMilliseconds * _bitsPerMillisecond;
-        _capacity = maxKilobitsPerSecond * 1000.0 * BucketSeconds;
+        _capacity = maxKilobitsPerSecond * 1000.0 * _bucketSeconds;
         _bucket = Math.Clamp(_bucket, -_capacity, _capacity);
     }
+
+    // How many seconds of the bit rate the bucket holds. What is in it stays, but never more than it holds now.
+    public void SetBucketSeconds(double seconds)
+    {
+        var kilobits = _bitsPerMillisecond / Margin;
+        _bucketSeconds = Math.Clamp(seconds, 0.05, 2.0);
+        _capacity = kilobits * 1000.0 * _bucketSeconds;
+        _bucket = Math.Clamp(_bucket, -_capacity, _capacity);
+    }
+
+    internal double Capacity => _capacity;
 
     // Whether the viewer's picture is as sharp as it gets: encoding the same picture again changes nothing.
     public bool IsSharp => _picture <= _floor;
@@ -214,7 +226,7 @@ internal sealed class RateController
                 // Nothing moves, so nothing has to be kept back for the next picture - and nothing is gained
                 // by coding the picture more coarsely than the viewer already has it.
                 _repeats++;
-                var borrowed = _repeats >= 2 ? OverdraftSeconds * 1000 * _bitsPerMillisecond : 0;
+                var borrowed = _repeats >= 2 ? OverdraftShare * _bucketSeconds * 1000 * _bitsPerMillisecond : 0;
                 _share = 0;
                 _level = Fit(_floor, Math.Max(_floor, _picture), Math.Max(0, _bucket) + borrowed, key: false);
 

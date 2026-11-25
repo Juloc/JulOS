@@ -38,7 +38,7 @@ public sealed class RdpOptions
     public bool Sound { get; init; }
 
     // "Leistung vor Aussehen": the server is asked to spare the looks (no wallpaper, no animations, no themes, no font smoothing),
-    // so it draws less and the stream has less to encode. Windows honours this; how much xrdp does depends on its desktop.
+    // so it draws less and the stream has less to encode. Windows honours this; xrdp only with perf.allow_client_experiencesettings=true in xrdp.ini.
     public bool PreferSpeed { get; init; }
 }
 

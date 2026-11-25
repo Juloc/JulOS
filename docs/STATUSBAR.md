@@ -83,6 +83,14 @@ drei Runden kamen 2 von 15 Klicks nicht innerhalb von 3 s an (bei „Automatisch
 Statusleiste (Taste bis zum nächsten Bild) zeigt auf dem ruhenden Desktop beim Tippen 38 und 41 ms („Automatisch“) gegen 33 und 34 ms (je 30 Tasten); bei
 dauernder Bewegung misst sie nur den Abstand zum nächsten Bild und taugt nicht zum Vergleich.
 
+**Software-Dekodierung (Versuch, Schalter, standardmäßig aus):** `localStorage` `pd.softdec` = `"on"` lässt den Browser bei „Schnellste Reaktion“ H.264 mit
+`hardwareAcceleration: 'prefer-software'` dekodieren (nur, wenn `isConfigSupported` es bejaht; H.265 bleibt bei der Hardware). Der Gedanke: manche
+Hardware-Dekodierer halten Bilder zurück. Beim Wechsel der Stufe holt der Browser ein Schlüsselbild und öffnet den Dekodierer neu. **Ergebnis: ob es hilft,
+ist offen.** Im Browser der Messung gibt es keinen Hardware-Dekodierer für H.264 (`isConfigSupported` mit `prefer-hardware`: nein), er dekodiert also ohnehin
+in Software; entsprechend kein Unterschied (langsame Leitung wie oben, je zwei Runden: mit Schalter 276 und 255 ms, ohne 284 und 239 ms). Eine erste Reihe verlor in der Runde direkt nach dem Ausschalten alle 15 Klicks, die Wiederholung mit
+längerer Wartezeit keinen; der Wechsel selbst (Schlüsselbild, Dekodierer neu, Bilder laufen weiter) war einzeln geprüft in Ordnung, die Ursache ist offen. Messen lässt es
+sich nur auf einem Gerät mit Hardware-Dekodierer (Handy, PC mit GPU); bis dahin bleibt der Schalter aus.
+
 **Leistung vor Aussehen** (je Verbindung, siehe [ARCHITECTURE.md](ARCHITECTURE.md)) ist davon getrennt: es ändert, was das Ziel zeichnet, nicht den Strom.
 Der xrdp der Test-Instanz (Debian-Paket) übergeht die Wünsche des Clients, solange in `/etc/xrdp/xrdp.ini` `perf.allow_client_experiencesettings=true`
 nicht gesetzt ist; dort ändert die Option also nichts, gemessen wurde sie deshalb nicht. Windows wertet sie aus (nicht geprüft).

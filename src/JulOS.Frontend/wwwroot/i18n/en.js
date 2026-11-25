@@ -288,6 +288,8 @@ export default {
   "app.pasteHere": "Paste here",
   "app.pasteImageHere": "Paste image here",
   "app.percent": "{n}%",
+  "app.performance": "Speed over looks",
+  "app.performanceHint": "The target leaves out wallpaper, animations, themes and font smoothing: less to draw, a faster response. Takes effect on the next connect.",
   "app.photoClip": "Paste from clipboard",
   "app.photoHint": "Chrome on Android does not accept images directly from the Google keyboard (message \"does not support images here\"). The way: copy the image, then \"Paste from clipboard\" (or the key with the photo plus in \"Functions\"). Alternatively, long-press the field below and choose \"Paste\". The image is sent immediately.",
   "app.photoPick": "Choose photo (gallery, camera)",

@@ -285,7 +285,7 @@ $('#connDriveWrite').addEventListener('change', showDriveChoice);
 $('#addConn').addEventListener('click', () => editDialog(null));
 
 // Domäne und Tastaturlayout gibt es nur beim Desktop (RDP)
-function showDesktopFields() { const on = $('#connKind').value === 'desktop'; $('#connDomainRow').hidden = !on; $('#connLayoutRow').hidden = !on; showProgramFields(); }
+function showDesktopFields() { const on = $('#connKind').value === 'desktop'; $('#connDomainRow').hidden = !on; $('#connLayoutRow').hidden = !on; $('#connPerfRow').hidden = !on; showProgramFields(); }
 
 // Startprogramm, Arbeitsverzeichnis und tmux gibt es nur beim Terminal (docs/CLI-SESSIONS.md)
 function showProgramFields() {
@@ -310,7 +310,7 @@ function editDialog(c, kind) {
   $('#connUser').value = c ? c.username : '';
   $('#connProgram').value = c && c.program ? c.program : 'shell'; $('#connCustom').value = c ? c.customCommand || '' : '';
   $('#connWorkdir').value = c ? c.workDir || '' : ''; $('#connKeep').checked = !!(c && c.keepAlive);
-  $('#connDomain').value = c ? c.domain || '' : ''; $('#connLayout').value = c && c.layout ? c.layout : 'de'; $('#connNotes').value = c ? c.notes || '' : '';
+  $('#connDomain').value = c ? c.domain || '' : ''; $('#connLayout').value = c && c.layout ? c.layout : 'de'; $('#connPerf').checked = !!(c && c.performance); $('#connNotes').value = c ? c.notes || '' : '';
   showDesktopFields();
   fillHostSelect(c ? c.hostId : undefined);
   fillFolderSelect(c ? c.folderId : '');
@@ -420,7 +420,7 @@ $('#connForm').addEventListener('submit', async (e) => {
   const portText = $('#connPort').value.trim();
   if (portText && !/^\d{1,5}$/.test(portText)) return setMsg(msg, t('shell.portNumber'));
   const body = { name: $('#connName').value, kind: $('#connKind').value, host: $('#connHost').value, port: portText ? Number(portText) : null, username: $('#connUser').value, notes: $('#connNotes').value };
-  if (body.kind === 'desktop') { body.domain = $('#connDomain').value; body.layout = $('#connLayout').value; }
+  if (body.kind === 'desktop') { body.domain = $('#connDomain').value; body.layout = $('#connLayout').value; body.performance = $('#connPerf').checked; }
   if (body.kind === 'terminal') {
     body.program = $('#connProgram').value; body.workDir = $('#connWorkdir').value; body.keepAlive = $('#connKeep').checked; body.customCommand = body.program === 'custom' ? $('#connCustom').value : '';
     if (!validWorkDir(body.workDir)) return setMsg(msg, t('shell.workdirInvalid'));

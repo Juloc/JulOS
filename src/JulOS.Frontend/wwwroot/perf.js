@@ -93,6 +93,7 @@ export const QUALITIES = [
   { id: '60', label: t('statusbar.q60'), byte: 1, hint: t('statusbar.q60Hint') },
   { id: '30', label: t('statusbar.q30'), byte: 2, hint: t('statusbar.q30Hint') },
   { id: 'eco', label: t('statusbar.qEco'), byte: 3, hint: t('statusbar.qEcoHint') },
+  { id: 'fast', label: t('statusbar.qFast'), byte: 4, hint: t('statusbar.qFastHint') },
 ];
 
 export const normalizeQuality = (id) => (QUALITIES.some((q) => q.id === id) ? id : 'auto');

@@ -2040,6 +2040,8 @@ export default {
   "statusbar.qAutoHint": "as before: the network sets the pace",
   "statusbar.qEco": "Economy",
   "statusbar.qEcoHint": "15 frames/s and less data (mobile network, battery)",
+  "statusbar.qFast": "Fastest response",
+  "statusbar.qFastHint": "smallest buffer: input shows sooner, large changes get coarse sooner",
   // ---- stream ----
   "stream.audioFailed": "Sound cannot be started: {reason}",
   "stream.audioUnsupported": "This browser cannot play sound.",

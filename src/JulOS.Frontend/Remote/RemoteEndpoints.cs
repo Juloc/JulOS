@@ -133,6 +133,7 @@ internal static class RemoteEndpoints
             {
                 Host = c.Host, Port = c.Port, UserName = string.IsNullOrWhiteSpace(body.Username) ? loginUser : body.Username.Trim(), Password = password, Width = w & ~1, Height = h & ~1,
                 Domain = body.Domain is null ? c.Domain : body.Domain.Trim(), KeyboardLayout = KeyboardLayouts.WindowsId(c.KeyboardLayout), CertificateCheck = trust.Check, Sound = true,
+                PreferSpeed = c.Performance,
             };
             // Laufwerk: nur, wenn die Verbindung es verlangt (beide Schalter standardmaessig aus) und der Server eine Wurzel hat; die Wurzel kommt nur aus der Server-Einstellung
             var drive = c.DriveShare ? drives.For(c.DriveWrite) : null;

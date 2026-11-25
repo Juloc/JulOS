@@ -9,6 +9,9 @@ Wie eine Version veröffentlicht wird, steht in [docs/RELEASING.md](docs/RELEASI
 ### Neu
 - **Übergabe an ein anderes Gerät** ([docs/SESSION-KEEP.md](docs/SESSION-KEEP.md), Schritt 3; [docs/SESSIONS.md](docs/SESSIONS.md)): ist der Desktop am PC offen und man öffnet ihn am Handy, fragt das Handy „Diese Sitzung ist woanders offen … Hierher holen / Neue Sitzung / Abbrechen“. Hierher holen übernimmt die laufende Sitzung (kein neuer Login, `POST /api/remote/kept/take` mit `confirm`); der PC zeigt „Die Sitzung ist jetzt auf einem anderen Gerät … geöffnet“ mit **Zurückholen** und verbindet sich nicht von selbst neu. Eine wartende Sitzung, die dasselbe Gerät zuletzt hatte, kommt weiter still zurück.
 
+### Neu
+- **„Leistung vor Aussehen“ je Desktop-Verbindung** (Verbindungsdialog, nur RDP, Standard aus; [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)): das Ziel lässt Hintergrundbild, Animationen, Themes und Schriftglättung weg (RDP-Performance-Merker `0x6F` statt `0x180`), zeichnet also weniger. Wirkt beim nächsten Verbinden. Migration 028 (Spalte `connections.performance`).
+
 ### Geändert
 - **Eingaben zum Ziel stauen sich nicht mehr** ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), Maus und Tastatur): RDP- und VNC-Client schrieben alles für das Ziel in eine unbegrenzte Warteschlange. Jetzt ersetzt eine noch wartende Zeigerbewegung die vorige (ein langsames Ziel bekommt den Zeiger, wo er jetzt ist, nicht seine Spur); Tasten, Knöpfe und das Rad gehen nie verloren. Die Warteschlange ist begrenzt (RDP 128 MiB, VNC 8 MiB); liest das Ziel nicht mehr, wird die Verbindung mit einer Meldung geschlossen. Neuer Test `SendQueueTests`.
 

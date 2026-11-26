@@ -219,8 +219,11 @@ public sealed partial class AgentLinkTests
             Assert.DoesNotMatch("(?i)run|exec|command|shell|approve|allow|confirm|prepare|propose|restart|reboot|update_|set_|settings|level|key|login|password", t.GetProperty("name").GetString()!);
         }
         // und wer eins aufruft, das es nicht gibt, bekommt einen Fehler, keinen Weg dorthin
-        foreach (var name in new[] { "action_propose", "action_run", "approve", "shell", "exec", "settings_set", "client_level_set", "logs_read", "run_command", "TOOLS_LIST" })
+        foreach (var name in new[] { "action_run", "approve", "shell", "exec", "settings_set", "client_level_set", "run_command", "TOOLS_LIST" })
             Assert.Equal("unknown_tool", (await McpTool(r.Http, key, name, new { host = r.Host })).ErrorCode);
+        // die Werkzeuge der Stufe 2 gibt es, aber nicht fuer einen Zugang, der nur liest
+        foreach (var name in new[] { "action_propose", "action_state", "logs_read" })
+            Assert.Equal("not_permitted", (await McpTool(r.Http, key, name, new { host = r.Host, action = "docker.restart", target = "x", proposal = Guid.NewGuid() })).ToolJson.GetProperty("error").GetString());
         Assert.Equal("method_not_found", (await McpPost(r.Http, key, new { jsonrpc = "2.0", id = 3, method = "resources/list" })).ErrorCode);
         // Meldungen ohne id (notifications/initialized) werden nur angenommen
         Assert.Equal(HttpStatusCode.Accepted, (await McpPost(r.Http, key, new { jsonrpc = "2.0", method = "notifications/initialized" })).Status);

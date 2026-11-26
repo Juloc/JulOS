@@ -34,6 +34,7 @@ public sealed class RouteSecurityTests
         ["GET /api/ai/v1/models"] = "KI-API der Apps: Schluessel der App statt Sitzung (docs/AI-GATEWAY.md)",
         ["GET /api/ai/v1/usage"] = "KI-API der Apps: Schluessel der App statt Sitzung",
         ["POST /api/ai/v1/chat"] = "KI-API der Apps: Schluessel der App statt Sitzung",
+        ["POST /api/mcp/v1"] = "Zugang fuer KI-Agenten (MCP, docs/MCP.md): Schluessel des Zugangs statt Sitzung, nur Lesen; aus per Vorgabe (503), falsche Schluessel je Adresse begrenzt, Ratenlimit je Zugang",
         // Anmelde-Zentrale (docs/SIGN-IN.md): die begruendete Ausnahme, jeder Weg schuetzt sich selbst (OidcTests prueft jeden einzeln)
         ["GET /.well-known/openid-configuration"] = "OIDC: Beschreibung der Zentrale (oeffentlich, nur lesen; dazu der Anzeigename \"julos_display_name\", damit Apps den Knopf ohne Sitzung beschriften; Ratenlimit 120/min; keine Version, kein Host)",
         ["GET /oidc/jwks"] = "OIDC: oeffentliche Schluessel (nur der oeffentliche Teil)",
@@ -129,6 +130,7 @@ public sealed class RouteSecurityTests
             if (method is "GET" or "HEAD") continue;
             if (pattern.StartsWith("/api/agent-link")) continue;                 // der Agent ist kein Browser: Token statt Cookie und Origin
             if (pattern.StartsWith("/api/ai/v1/")) continue;                     // Apps der Familie: Schluessel statt Cookie, kein Browser, kein Origin
+            if (pattern == "/api/mcp/v1") continue;                              // KI-Agenten: Schluessel statt Cookie, kein Browser, kein Origin (McpTests prueft jeden Fehlerfall)
             // Anmelde-Zentrale: nur diese drei, namentlich: token/userinfo haben kein Cookie (kein CSRF), end-session prueft den Origin selbst (OidcLogoutTests). Ein kuenftiger POST unter /oidc/ faellt hier auf.
             if (pattern is "/oidc/token" or "/oidc/userinfo" or "/oidc/end-session") continue;
             foreach (var (name, tweak) in new (string, Action<HttpRequestMessage>)[]

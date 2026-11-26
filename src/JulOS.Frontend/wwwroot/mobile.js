@@ -676,7 +676,8 @@ function renderProfile() {
 }
 const SETTING_ACTIONS = { touch: () => openTouchSettings(), iconOver: () => resetAppearance('iconsOver'), appearanceReset: () => { resetAllAppearance(); applyShellTheme(); }, password: () => ctx.account(), security: () => ctx.security(), oidcApps: () => import('./oidc-apps.js').then((m) => m.openOidcApps(ctx)), devices: () => ctx.devices(), folders: () => ctx.folders(), nettools: () => ctx.nettools(), alerts: () => ctx.alerts(), signout: () => ctx.signOut(),
   claude: () => launchProgram('claude'), codex: () => launchProgram('codex'),
-  ai: () => import('./ai.js').then((m) => m.openAi({ api: ctx.api, esc })) };     // KI-Zugang (ai.js), erst beim Oeffnen geladen
+  ai: () => import('./ai.js').then((m) => m.openAi({ api: ctx.api, esc })),
+  mcp: () => import('./mcp.js').then((m) => m.openMcp({ api: ctx.api, esc })) };     // KI-Zugang (ai.js), erst beim Oeffnen geladen
 function settingAction(id) { const f = SETTING_ACTIONS[id]; if (f) f(); }
 /** Claude oder Codex starten (wie der Schnellstart auf der Verbindungen-Seite) */
 function launchProgram(program) {

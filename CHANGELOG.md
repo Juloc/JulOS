@@ -6,6 +6,9 @@ Wie eine Version veröffentlicht wird, steht in [docs/RELEASING.md](docs/RELEASI
 
 ## [Unveröffentlicht]
 
+### Neu
+- **Zugang für KI-Agenten, Stufe 1: nur Lesen** ([docs/MCP.md](docs/MCP.md)): Einstellungen, *KI*, *Zugang für KI-Agenten* (aus per Vorgabe). Ein Agent wie Claude Code auf dem Entwicklungsrechner liest über `POST /api/mcp/v1` (MCP, von Hand geschrieben, ohne SDK) den Zustand der Hosts, die der Besitzer ihm gibt: Liste der Hosts, Systemwerte, Updates, Dienste, Docker, Verlauf der Aktionen und die letzten Meldungen. Jeder Zugang hat einen eigenen Schlüssel (256 Bit, einmal gezeigt, nur als SHA-256 gespeichert), eine Liste von Hosts mit der Stufe „kein Zugriff“ oder „lesen“, ein optionales Enddatum und lässt sich sperren, mit einem neuen Schlüssel versehen und löschen; jede Änderung braucht den zweiten Faktor und steht im Sicherheitsverlauf. Falsche Schlüssel werden je Adresse begrenzt, jeder Zugang hat ein Ratenlimit, Antworten sind begrenzt und alles, was wie ein Passwort, Token oder Schlüssel aussieht, wird herausgeschnitten; gespeicherte Logins und der Schlüssel des Servers kommen nie in eine Antwort. Jeder Aufruf steht mit Zugang, Werkzeug, Host und Ergebniscode im Verlauf (nie ein Inhalt). Es gibt kein Werkzeug zum Ausführen, Freigeben oder Ändern, und noch keine Logs (die kommen mit Stufe 2). Migration 029.
+
 ## [0.32.0] - 2026-11-25
 
 ### Neu

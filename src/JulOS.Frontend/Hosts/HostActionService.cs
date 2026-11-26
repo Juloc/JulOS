@@ -198,28 +198,55 @@ internal sealed class HostActionService(AgentLinks links, AgentStore agents, Hos
 
     // ---------------------------------------------------------------- Schritt 1: Bestaetigung
 
-    public async Task<(ActionConfirmation? Value, ActionDenied? Denied)> PrepareAsync(SessionIdentity who, Guid hostId, string? actionName, string? target, int? lines, CancellationToken ct)
+    private sealed record Evaluated(Gate Gate, string? Target, string? Name, string[] Warnings, ActionOptions? Options, ConfirmInfo Confirm, string? Typed);
+
+    /// <summary>Alle Pruefungen von Schritt 1 ohne Bestaetigung: Gate, Ziel in der Liste des Agenten, Stufe der Bestaetigung. Gemeinsam fuer <see cref="PrepareAsync"/> und <see cref="PreviewAsync"/>.</summary>
+    private async Task<(Evaluated? Ok, ActionDenied? Denied)> EvaluateAsync(SessionIdentity who, Guid hostId, string? actionName, string? target, bool refuseSelfPower, CancellationToken ct)
     {
         target = string.IsNullOrWhiteSpace(target) ? null : target;
         var (gate, denied) = await GateAsync(who, hostId, actionName, target, ct);
         if (gate is null) return (null, denied);
         var (name, warnings, options0, bad, julos) = await CheckTargetAsync(who.UserId, gate, target, ct);
         if (bad is not null) { await TryAudit(who.UserId, gate.Host, gate.Def.Name, target, "denied", bad.Code, null, ct); return (null, bad); }
+        var asks = gate.Def.Name == "power.poweroff" || refuseSelfPower && gate.Def.Name == "power.reboot";       // nur dort ist die Frage noetig (die Liste wird dafuer gelesen)
+        var runsJulOs = asks && await RunsJulOsAsync(who.UserId, gate, ct);
+        // Ein Agent darf nicht den Rechner ausschalten oder neu starten, auf dem JulOS selbst laeuft: der muesste seinen Vorschlag ja selbst freigeben (docs/MCP-PHASE2.md)
+        if (refuseSelfPower && runsJulOs) { await TryAudit(who.UserId, gate.Host, gate.Def.Name, null, "denied", "not_permitted", null, ct); return (null, new(403, "not_permitted")); }
+        var confirm = ConfirmPolicy.ForHostAction(gate.Def.Name, security.ConfirmMode, new HostFacts(gate.Def.Name == "power.poweroff" && runsJulOs, julos));
+        return (new Evaluated(gate, target, name, warnings, options0, confirm, confirm.Demand == ConfirmDemand.Type ? HostName(gate) : null), null);
+    }
+
+    public async Task<(ActionConfirmation? Value, ActionDenied? Denied)> PrepareAsync(SessionIdentity who, Guid hostId, string? actionName, string? target, int? lines, CancellationToken ct)
+    {
+        var (ev, denied) = await EvaluateAsync(who, hostId, actionName, target, false, ct);
+        if (ev is null) return (null, denied);
+        var (gate, tgt, name, warnings, options0, confirm, typed) = ev;
 
         var now = time.GetUtcNow();
         foreach (var (key, p) in _confirmations) if (p.Expires <= now) _confirmations.TryRemove(key, out _);       // abgelaufene vergessen
         if (_confirmations.Count(c => c.Value.UserId == who.UserId) >= MaxPendingPerUser) return (null, new(429, "too_many"));
 
-        var runsJulOs = gate.Def.Name == "power.poweroff" && await RunsJulOsAsync(who.UserId, gate, ct);
-        var confirm = ConfirmPolicy.ForHostAction(gate.Def.Name, security.ConfirmMode, new HostFacts(runsJulOs, julos));
-        var typed = confirm.Demand == ConfirmDemand.Type ? HostName(gate) : null;
         var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).Replace('+', '-').Replace('/', '_').TrimEnd('=');
         var expires = now + options.ConfirmLifetime;
         var n = Math.Clamp(lines ?? 100, 10, 200);
-        _confirmations[Hash(token)] = new Pending(who.UserId, who.Id, hostId, gate.Def.Name, target, typed, confirm, n, expires);
-        await TryAudit(who.UserId, gate.Host, gate.Def.Name, AuditTarget(target, name), "prepared", null, null, ct);
-        return (new ActionConfirmation(token, (int)options.ConfirmLifetime.TotalSeconds, gate.Def.Name, target, name, gate.Host.Name, typed, warnings, gate.Def.ReadOnly, confirm, options0), null);
+        _confirmations[Hash(token)] = new Pending(who.UserId, who.Id, hostId, gate.Def.Name, tgt, typed, confirm, n, expires);
+        await TryAudit(who.UserId, gate.Host, gate.Def.Name, AuditTarget(tgt, name), "prepared", null, null, ct);
+        return (new ActionConfirmation(token, (int)options.ConfirmLifetime.TotalSeconds, gate.Def.Name, tgt, name, gate.Host.Name, typed, warnings, gate.Def.ReadOnly, confirm, options0), null);
     }
+
+    /// <summary>
+    /// Was Schritt 1 sagen wuerde, ohne Bestaetigung auszustellen (Token leer, kein Eintrag "prepared"): fuer Vorschlaege von Agenten (Ziel pruefen, dem Besitzer Stufe und Warnungen zeigen).
+    /// refuseSelfPower: Ausschalten und Neustart des Rechners, auf dem JulOS laeuft, sind abgelehnt (not_permitted).
+    /// </summary>
+    public async Task<(ActionConfirmation? Value, ActionDenied? Denied)> PreviewAsync(Guid userId, Guid hostId, string? actionName, string? target, bool refuseSelfPower, CancellationToken ct)
+    {
+        var (ev, denied) = await EvaluateAsync(OwnerIdentity(userId), hostId, actionName, target, refuseSelfPower, ct);
+        if (ev is null) return (null, denied);
+        return (new ActionConfirmation("", 0, ev.Gate.Def.Name, ev.Target, ev.Name, ev.Gate.Host.Name, ev.Typed, ev.Warnings, ev.Gate.Def.ReadOnly, ev.Confirm, ev.Options), null);
+    }
+
+    /// <summary>Die Kennung, unter der der Server fuer den Besitzer handelt (freie Logs): keine Sitzung, daher eine eigene leere Sitzungskennung; Bestaetigungen daran gelten nur fuer diese eine Anfrage.</summary>
+    public static SessionIdentity OwnerIdentity(Guid userId) => new(userId, "mcp", "", null, Guid.Empty);
 
     /// <summary>Der Name, den der Benutzer zur Bestaetigung tippen soll: der Rechnername, den der Agent meldet, sonst der Name des Hosts in JulOS.</summary>
     private static string HostName(Gate g) => g.Link.Hostname ?? g.Host.Name;
@@ -228,7 +255,7 @@ internal sealed class HostActionService(AgentLinks links, AgentStore agents, Hos
 
     // ---------------------------------------------------------------- Schritt 2: ausfuehren
 
-    public async Task<(HostActionJob? Job, ActionDenied? Denied)> RunAsync(SessionIdentity who, Guid hostId, string? token, string? actionName, string? target, string? typed, bool acknowledged, bool full, CancellationToken ct)
+    public async Task<(HostActionJob? Job, ActionDenied? Denied)> RunAsync(SessionIdentity who, Guid hostId, string? token, string? actionName, string? target, string? typed, bool acknowledged, bool full, CancellationToken ct, string? via = null)
     {
         target = string.IsNullOrWhiteSpace(target) ? null : target;
         if (await hosts.GetAsync(who.UserId, hostId, ct) is not { } host) return (null, new(404, "host_not_found"));
@@ -263,7 +290,7 @@ internal sealed class HostActionService(AgentLinks links, AgentStore agents, Hos
         var id = Guid.NewGuid().ToString("N");
         if (!_busy.TryAdd(hostId, id)) return await No(409, "busy");
         var job = new HostActionJob(id, hostId, who.UserId, gate.Def.Name, p.Target, name, time.GetUtcNow(), host.Name, useFull);
-        try { await audit.AddAsync(who.UserId, hostId, host.Name, gate.Def.Name, AuditTargetOf(job), "started", p.Confirm.Audit, id, ct); }
+        try { await audit.AddAsync(who.UserId, hostId, host.Name, gate.Def.Name, AuditTargetOf(job), "started", via is null ? p.Confirm.Audit : p.Confirm.Audit + " via " + via, id, ct); }
         catch (Exception e) when (e is Npgsql.NpgsqlException or InvalidOperationException)
         {
             _busy.TryRemove(hostId, out _);                      // ohne Eintrag im Verlauf geschieht nichts
@@ -457,10 +484,12 @@ internal sealed class HostActionService(AgentLinks links, AgentStore agents, Hos
     // ---------------------------------------------------------------- Auftrag abfragen, Verlauf
 
     /// <summary>Der Auftrag, wenn er diesem Benutzer und diesem Host gehoert. Ein verlorener Auftrag versucht sofort, sein Ergebnis beim Agenten abzuholen.</summary>
-    public async Task<HostActionJob?> GetJobAsync(SessionIdentity who, Guid hostId, string job, CancellationToken ct)
+    public Task<HostActionJob?> GetJobAsync(SessionIdentity who, Guid hostId, string job, CancellationToken ct) => GetJobAsync(who.UserId, hostId, job, ct);
+
+    public async Task<HostActionJob?> GetJobAsync(Guid userId, Guid hostId, string job, CancellationToken ct)
     {
-        if (!_jobs.TryGetValue(job, out var j) || j.UserId != who.UserId || j.HostId != hostId) return null;
-        if (j.State == "lost" && await hosts.GetAsync(who.UserId, hostId, ct) is { } host && HostActions.Find(j.Action) is { } def) await TryReconcileOnceAsync(host, def, j);
+        if (!_jobs.TryGetValue(job, out var j) || j.UserId != userId || j.HostId != hostId) return null;
+        if (j.State == "lost" && await hosts.GetAsync(userId, hostId, ct) is { } host && HostActions.Find(j.Action) is { } def) await TryReconcileOnceAsync(host, def, j);
         return j;
     }
 

@@ -118,7 +118,7 @@ export function confirmHtml(conf, esc) {
   const levelBox = (m.warn ? callout(t('confirm.warnTitle'), esc, 'warn', m.warn) : '') + (m.criticalWarn ? callout(t('confirm.criticalTitle'), esc, 'bad', m.criticalWarn) : '');
   const ack = m.needsCheck ? `<label class="hu-check hact-ack"><input type="checkbox" id="hostActAck"><span class="hu-cb" aria-hidden="true"></span><span>${esc(t('confirm.ack'))}</span></label>` : '';
   const typed = m.typed ? `<label class="hu-field hact-typed"><span>${esc(t('hostact.typePrompt', { name: m.typed }))}</span><input id="hostActTyped" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="${esc(t('hostact.typeLabel'))}"></label>` : '';
-  return callout(m.sentence, esc, 'info') + dl(m.rows, esc) + levelBox + warn + full + removals + ack + typed + noteP(t('hostact.expires', { n: m.expiresIn }), esc);
+  return callout(m.sentence, esc, 'info') + dl(m.rows, esc) + levelBox + warn + full + removals + ack + typed + (m.expiresIn > 0 ? noteP(t('hostact.expires', { n: m.expiresIn }), esc) : '');       // ohne Ablauf (Vorschlag eines Agenten, mcp.js) keine Zeile
 }
 
 /* ---------- Fehler ---------- */
@@ -133,6 +133,7 @@ const ERR = {
   docker_denied: tk('hostact.err.docker_denied'), docker_unavailable: tk('hostact.err.docker_unavailable'), docker_failed: tk('hostact.err.docker_failed'), pull_failed: tk('hostact.err.pull_failed'),
   no_registry_image: tk('hostact.err.no_registry_image'), helper_unavailable: tk('hostact.err.helper_unavailable'), helper_closed: tk('hostact.err.helper_closed'), not_implemented: tk('hostact.err.not_implemented'),
   interrupted: tk('hostact.err.interrupted'), duplicate_job: tk('hostact.err.duplicate_job'), not_installed: tk('hostact.err.not_installed'), update_check_failed: tk('hostact.err.update_check_failed'),
+  not_waiting: tk('hostact.err.not_waiting'), expired: tk('hostact.err.expired'), client_withdrawn: tk('hostact.err.client_withdrawn'), proposal_not_found: tk('hostact.err.proposal_not_found'),
   timeout: tk('hostact.err.timeout'), invalid_answer: tk('hostact.err.invalid_answer'), agent_error: tk('hostact.err.agent_error'),
 };
 /** Fehlercode (vom Server oder Agenten) in der Sprache der Oberflaeche; Unbekanntes wird allgemein gemeldet, nie roh angezeigt */

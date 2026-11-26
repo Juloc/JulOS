@@ -5,3 +5,8 @@
 #mcpDlg legend { color: var(--muted); font-size: .85rem; padding: 0; margin-bottom: 2px; }
 .mcp-host { display: grid; grid-template-columns: 1fr minmax(120px, 40%); align-items: center; gap: 10px; margin: 4px 0; }
 .mcp-host span { overflow-wrap: anywhere; }
+.mcp-free { display: flex; gap: 8px; align-items: center; margin: 0 0 6px; color: var(--muted); font-size: .85rem; }
+.mcp-prop { border: 1px solid var(--md-outline-variant, var(--md-outline)); border-radius: 12px; padding: 10px 12px; margin: 6px 0; overflow-wrap: anywhere; }
+.mcp-reason { border-left: 3px solid var(--md-outline); padding: 2px 10px; margin: 8px 0; }
+.mcp-reason q { display: block; font-style: italic; quotes: "„" "“"; }
+#mcpPropDlg { width: min(94vw, 560px); }

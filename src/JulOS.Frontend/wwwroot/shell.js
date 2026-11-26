@@ -16,7 +16,7 @@ import { initSecurity } from './security.js';
 import { initStepUp, withStepUp } from './stepup.js';
 import { initLoginPasskeys, confirmWithPasskey, showPasskeyHint } from './passkeys.js';
 import { initNetTools } from './nettools.js';
-import { initAlerts, parseHostLink } from './alerts.js';
+import { initAlerts, parseHostLink, parseProposalLink } from './alerts.js';
 import { qrSvg } from './qr.js';
 import { showDialog, focusField } from './desktop-window.js';
 import { t, tp, tk, relativeTime, getPref, isPref } from './i18n.js';
@@ -627,6 +627,12 @@ const openNetTools = initNetTools({ api, setMsg, connections: () => state.connec
 const openAlerts = initAlerts({ api, setMsg, esc, deviceLabel: () => describeAgent(navigator.userAgent), openHost: (id) => { const h = state.hosts.find((x) => x.id === id); if (h) openHostInfo(h); } });
 // Ein Tipp auf eine Push-Meldung oeffnet die App auf der Seite des Hosts (/#host=<Kennung>): beim Start, bei offener App ueber hashchange und die Nachricht des Service Workers
 function openLinkedHost() {
+  const proposal = parseProposalLink(location.hash);
+  if (proposal && state.user) {           // ein Vorschlag eines KI-Agenten (docs/MCP-PHASE2.md): das Blatt zum Erlauben oder Ablehnen
+    history.replaceState(history.state, '', location.pathname + location.search);
+    import('./mcp.js').then((m) => m.openProposal({ api, esc, id: proposal }));
+    return;
+  }
   const id = parseHostLink(location.hash);
   if (!id || !state.user) return;
   history.replaceState(history.state, '', location.pathname + location.search);

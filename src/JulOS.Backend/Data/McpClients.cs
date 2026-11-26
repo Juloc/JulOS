@@ -137,26 +137,26 @@ public sealed record McpCall(long Id, DateTimeOffset At, string Client, string T
 
 /// <summary>
 /// Verlauf der Aufrufe der Zugaenge (Tabelle mcp_audit): wer, welches Werkzeug, welcher Host, welches Ergebnis (kurzer Code). Nie ein Inhalt einer Anfrage oder Antwort, nie ein Schluessel.
-/// Es bleiben die letzten <see cref="Keep"/> Eintraege. Eigene Tabelle: viele Aufrufe eines Agenten sollen die Eintraege des Sicherheitsverlaufs nicht verdraengen.
+/// Jeder Benutzer sieht nur seinen eigenen Verlauf; es bleiben die letzten <see cref="Keep"/> Eintraege je Benutzer. Eigene Tabelle: viele Aufrufe eines Agenten sollen die Eintraege des Sicherheitsverlaufs nicht verdraengen.
 /// </summary>
 public sealed class McpAuditStore(NpgsqlDataSource db, TimeProvider time)
 {
     public const int Keep = 2000;
 
-    public async Task AddAsync(string client, string tool, string? host, string result, CancellationToken ct = default)
+    public async Task AddAsync(Guid userId, string client, string tool, string? host, string result, CancellationToken ct = default)
     {
         await using var conn = await db.OpenConnectionAsync(ct);
-        await using (var ins = conn.Cmd(null, "insert into mcp_audit (at, client_name, tool, host, result) values ($1, $2, $3, $4, $5)", time.GetUtcNow(), Cut(client, 60)!, Cut(tool, 40)!, Cut(host, 80), Cut(result, 60)!))
+        await using (var ins = conn.Cmd(null, "insert into mcp_audit (user_id, at, client_name, tool, host, result) values ($1, $2, $3, $4, $5, $6)", userId, time.GetUtcNow(), Cut(client, 60)!, Cut(tool, 40)!, Cut(host, 80), Cut(result, 60)!))
             await ins.ExecuteNonQueryAsync(ct);
-        await using var prune = conn.Cmd(null, "delete from mcp_audit where id < coalesce((select min(id) from (select id from mcp_audit order by id desc limit $1) k), 0)", Keep);
+        await using var prune = conn.Cmd(null, "delete from mcp_audit where user_id = $1 and id < coalesce((select min(id) from (select id from mcp_audit where user_id = $1 order by id desc limit $2) k), 0)", userId, Keep);
         await prune.ExecuteNonQueryAsync(ct);
     }
 
     private static string? Cut(string? s, int max) => s is null ? null : s.Length <= max ? s : s[..max];
 
-    public async Task<IReadOnlyList<McpCall>> ListAsync(int limit, CancellationToken ct = default)
+    public async Task<IReadOnlyList<McpCall>> ListAsync(Guid userId, int limit, CancellationToken ct = default)
     {
-        await using var cmd = db.Cmd("select id, at, client_name, tool, host, result from mcp_audit order by id desc limit $1", Math.Clamp(limit, 1, 200));
+        await using var cmd = db.Cmd("select id, at, client_name, tool, host, result from mcp_audit where user_id = $1 order by id desc limit $2", userId, Math.Clamp(limit, 1, 200));
         await using var r = await cmd.ExecuteReaderAsync(ct);
         var list = new List<McpCall>();
         while (await r.ReadAsync(ct)) list.Add(new McpCall(r.GetInt64(0), r.GetFieldValue<DateTimeOffset>(1), r.GetString(2), r.GetString(3), r.IsDBNull(4) ? null : r.GetString(4), r.GetString(5)));

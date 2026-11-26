@@ -2,8 +2,10 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using JulOS.Backend.Data;
 using JulOS.Backend.Logic;
 using JulOS.Frontend.Auth;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace JulOS.Backend.Tests;
 
@@ -319,6 +321,77 @@ public sealed partial class AgentLinkTests
         var stale = await McpAdmin(r.Http, r.Cookie, HttpMethod.Put, "/api/mcp/enabled", new { enabled = true });
         Assert.Equal(HttpStatusCode.Forbidden, stale.StatusCode);
         Assert.Equal("step_up_required", (await Json(stale)).GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task One_user_sees_nothing_of_the_clients_hosts_and_calls_of_another()
+    {
+        await using var db = await TestDb.CreateAsync();
+        await using var app = new Server(db, settings: McpEnv);
+        await using var r = await RigAsync(db, app);
+        await McpOn(r.Http, r.Cookie);
+        var (idA, keyA) = await McpClientFor(r.Http, r.Cookie, "Claude Code", (r.Host, "read"));
+        await McpTool(r.Http, keyA, "host_status", new { host = r.Host });                      // ein Aufruf von A im Verlauf
+
+        // ein zweiter Benutzer mit eigener Sitzung (frische Freigabe) und eigenem Host
+        var other = await db.ScalarAsync<Guid>("insert into users (name, password_hash, totp_secret, totp_confirmed) values ('fremd', 'x', 'x', true) returning id");
+        var token = await app.Services.GetRequiredService<SessionStore>().CreateAsync(other, null, null, TestContext.Current.CancellationToken, stepUpUntil: DateTimeOffset.UtcNow.AddMinutes(10));
+        var cookieB = "julos_sid=" + token;
+        var hostB = await SecondHost(r.Http, cookieB, "Host von B");
+
+        var state = await Json(await McpAdmin(r.Http, cookieB, HttpMethod.Get, "/api/mcp"));
+        Assert.Equal(0, state.GetProperty("clients").GetArrayLength());                          // keine Zugaenge von A
+        Assert.DoesNotContain("Mein", state.GetProperty("hosts").ToString());                    // keine Hosts von A
+        var calls = await Json(await McpAdmin(r.Http, cookieB, HttpMethod.Get, "/api/mcp/calls"));
+        Assert.Equal(0, calls.GetProperty("calls").GetArrayLength());                            // keine Aufrufe von A
+        Assert.True((await Json(await McpAdmin(r.Http, r.Cookie, HttpMethod.Get, "/api/mcp/calls"))).GetProperty("calls").GetArrayLength() > 0);
+
+        // ändern, sperren, neu verschluesseln, loeschen: 404, und A merkt nichts davon
+        Assert.Equal(HttpStatusCode.NotFound, (await McpAdmin(r.Http, cookieB, HttpMethod.Put, $"/api/mcp/clients/{idA}", new { name = "Gekapert", hosts = Array.Empty<object>() })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await McpAdmin(r.Http, cookieB, HttpMethod.Put, $"/api/mcp/clients/{idA}/active", new { active = false })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await McpAdmin(r.Http, cookieB, HttpMethod.Post, $"/api/mcp/clients/{idA}/key")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await McpAdmin(r.Http, cookieB, HttpMethod.Delete, $"/api/mcp/clients/{idA}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await McpTool(r.Http, keyA, "hosts_list")).Status);        // der Schluessel von A gilt noch, der Zugang ist unveraendert
+        Assert.Equal(1, await db.ScalarAsync<long>("select count(*) from mcp_clients where name = 'Claude Code' and active"));
+
+        // einen Host von A kann B keinem Zugang geben (unknown_host), einen eigenen schon
+        var steal = await McpAdmin(r.Http, cookieB, HttpMethod.Post, "/api/mcp/clients", new { name = "Dieb", hosts = new[] { new { host = r.Host, level = "read" } } });
+        Assert.Equal(HttpStatusCode.BadRequest, steal.StatusCode);
+        Assert.Equal("unknown_host", (await Json(steal)).GetProperty("code").GetString());
+        // der Name ist je Benutzer eindeutig: B darf "Claude Code" auch nehmen und erfaehrt an name_taken nichts ueber A
+        var (_, keyB) = await McpClientFor(r.Http, cookieB, "Claude Code", (hostB, "read"));
+        Assert.Equal(1, (await McpTool(r.Http, keyB, "hosts_list")).ToolJson.GetProperty("hosts").GetArrayLength());
+        Assert.True((await McpTool(r.Http, keyB, "host_status", new { host = r.Host })).IsToolError);   // der Schluessel von B oeffnet den Host von A nicht
+        // die Grenze der Zugaenge gilt je Benutzer: ist A voll, kann B weiter anlegen
+        await db.ExecAsync("insert into mcp_clients (user_id, name, key_hash, key_hint) select (select id from users where name <> 'fremd'), 'c' || i, sha256(convert_to('k' || i, 'UTF8')), 'x' from generate_series(1, 60) i");
+        Assert.Equal(HttpStatusCode.Conflict, (await McpAdmin(r.Http, r.Cookie, HttpMethod.Post, "/api/mcp/clients", new { name = "Noch einer", hosts = Array.Empty<object>() })).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await McpAdmin(r.Http, cookieB, HttpMethod.Post, "/api/mcp/clients", new { name = "Zweiter", hosts = Array.Empty<object>() })).StatusCode);
+
+        // der Verlauf wird je Benutzer gekuerzt: viele Zeilen von B lassen die von A stehen
+        var aRows = await db.ScalarAsync<long>("select count(*) from mcp_audit where user_id <> $1", other);
+        await db.ExecAsync("insert into mcp_audit (user_id, client_name, tool, result) select $1, 'x', 't', 'ok' from generate_series(1, 2100)", other);
+        await McpTool(r.Http, keyB, "hosts_list");
+        Assert.Equal(McpAuditStore.Keep, await db.ScalarAsync<long>("select count(*) from mcp_audit where user_id = $1", other));
+        Assert.Equal(aRows, await db.ScalarAsync<long>("select count(*) from mcp_audit where user_id <> $1", other));
+    }
+
+    [Fact]
+    public async Task Without_a_history_entry_no_host_data_leaves_the_gate_but_initialize_still_answers()
+    {
+        await using var db = await TestDb.CreateAsync();
+        await using var app = new Server(db, settings: McpEnv);
+        await using var r = await RigAsync(db, app);
+        await McpOn(r.Http, r.Cookie);
+        var (_, key) = await McpClientFor(r.Http, r.Cookie, "Claude Code", (r.Host, "read"));
+        Assert.Equal(HttpStatusCode.OK, (await McpTool(r.Http, key, "host_status", new { host = r.Host })).Status);
+
+        await db.ExecAsync("alter table mcp_audit rename to mcp_audit_weg");                       // das Schreiben des Verlaufs schlaegt jetzt fehl
+        var failed = await McpTool(r.Http, key, "host_status", new { host = r.Host });
+        Assert.True(failed.IsToolError);
+        Assert.Equal("internal_error", failed.ToolJson.GetProperty("error").GetString());
+        Assert.DoesNotContain("srv-01", failed.Raw);                                               // keine Daten des Hosts
+        Assert.DoesNotContain("srv-01", (await McpTool(r.Http, key, "hosts_list")).Raw + (await McpTool(r.Http, key, "host_docker", new { host = r.Host })).Raw);
+        Assert.Equal(HttpStatusCode.OK, (await McpPost(r.Http, key, new { jsonrpc = "2.0", id = 1, method = "tools/list" })).Status);   // dort stehen keine Daten eines Hosts
     }
 
     [Fact]

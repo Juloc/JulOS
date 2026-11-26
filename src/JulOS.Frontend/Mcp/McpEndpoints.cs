@@ -85,7 +85,7 @@ internal static class McpEndpoints
         app.MapGet("/api/mcp/calls", async (HttpContext ctx, McpAuditStore audit) =>
         {
             var limit = int.TryParse(ctx.Request.Query["limit"], out var n) ? n : 30;
-            return Results.Json(new McpCallsDto([.. (await audit.ListAsync(limit, ctx.RequestAborted)).Select(c => new McpCallDto(c.At, c.Client, c.Tool, c.Host, c.Result))]), McpJson.Default.McpCallsDto);
+            return Results.Json(new McpCallsDto([.. (await audit.ListAsync(Who(ctx).UserId, limit, ctx.RequestAborted)).Select(c => new McpCallDto(c.At, c.Client, c.Tool, c.Host, c.Result))]), McpJson.Default.McpCallsDto);
         });
 
         app.MapPut("/api/mcp/enabled", async (EnabledRequest body, HttpContext ctx, McpSettings settings, SecurityAuditStore audit, HitCounter hits) =>
@@ -102,7 +102,7 @@ internal static class McpEndpoints
             if (Limited(ctx, hits)) return TooMany();
             var (name, map, fail) = await Check(body, ctx, hosts, time);
             if (fail is not null) return fail;
-            if ((await clients.ListAsync(ctx.RequestAborted)).Count >= MaxClients) return Error(409, "Zu viele Zugänge.", "too_many");
+            if ((await clients.ListAsync(ctx.RequestAborted)).Count(c => c.UserId == Who(ctx).UserId) >= MaxClients) return Error(409, "Zu viele Zugänge.", "too_many");
             var (created, key) = await clients.CreateAsync(Who(ctx).UserId, name!, body.ExpiresAt, map!, ctx.RequestAborted);
             if (created is null) return Error(409, "Einen Zugang mit diesem Namen gibt es schon.", "name_taken");
             var names = (await hosts.ListAsync(Who(ctx).UserId, ctx.RequestAborted)).ToDictionary(h => h.Id, h => h.Name);

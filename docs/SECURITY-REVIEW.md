@@ -149,6 +149,7 @@ Every endpoint of the application (all `Map*` calls, 92 registrations, plus WebS
 | `GET /api/auth/me`, `POST /api/auth/login` | answers | session probe; login (rate limited, same answer for every failure) |
 | `GET /agent-files/{name}` | answers | agent sources and `SHA256SUMS` (fixed allow-list, no secret) |
 | `POST /api/agent-link/enroll`, `/api/agent-link` (WebSocket) | check their own code/token | the agent has no cookie (limits above) |
+| `POST /api/mcp/v1` | **503** while the switch is off, else 401 without a valid key | the access for AI agents ([MCP.md](MCP.md)): key of the client instead of a session, the second reasoned exception next to `/api/ai/v1`; `ApiGuard` lets exactly this path through |
 | everything else (incl. `/api/remote/screen`, `/api/remote/ssh`, `/api/remote/clip/{ticket}`, all `/api/hosts/...`, host actions, files, modules, tools, settings, `/api/upload*`, `/api/log`) | **401** | |
 
 The test fails when a new route answers anything but 401 without being added to the explicit allow list (with its reason), and when an allow-list entry no longer exists. Further tests in the same class:
@@ -333,6 +334,19 @@ New: a remote desktop (RDP, VNC) that was only left by the browser (reload, clos
 - **While nobody watches:** encoding stopped, sound off, browser events discarded, **all keys and mouse buttons released on the target** (this was **missing**: `Park` did not do it, a key held at the moment the line broke would have stuck; fixed with `ScreenStream.ReleaseInput`, tested), nothing sent to the clipboard.
 - **Lost on a server restart or update** (the connection to the target lives in the process); nothing is written to disk.
 - **Not verified here:** a real phone, a killed installed app, VNC, Windows targets, the memory used by a kept session (not measured).
+
+## Access for AI agents, MCP phase 1 (review of the branch `claude/mcp-stufe-1-fdbb66`, 2026-11-26, written by the author, not yet reviewed by another person)
+
+New: an endpoint that lets a client with a key read the state of chosen hosts ([MCP.md](MCP.md)). Read only: no tool runs, approves or changes anything.
+
+- **The exception:** `ApiGuard` lets `POST /api/mcp/v1` through without a session, exactly this path (`McpGateway.IsPath`, equality, no prefix). The key opens this path and nothing else: tested against `/api/mcp`, `/api/hosts`, `/api/ai`, `/api/connections`, `/api/security`, `/api/auth/sessions`; a session cookie is no access to it either. `RouteSecurityTests` lists the path with its reason and skips it only in the check for the page header (a client is no browser).
+- **Order of the checks:** switch (`503`), block after wrong keys per address (before a key is compared, as in the AI gateway: a right key does not get through a block), key (all hashes compared in constant time), blocked, expired, rate limit, body. Settings changes sit behind the session **and** the second factor (`StepUpPolicy`, `api/mcp/**`), and are in the security history without a key.
+- **F-48 (Medium, mitigated by design): `read` gives away the installation.** A client sees host names, addresses (in `host_status`), container names, images and versions of its hosts. Mitigations: off by default, a list of hosts per client with `none` as the default, end date, block and new key at once, a rate limit, and the call history. The owner must give each client only the hosts it needs and must not put what it read into a public place. What the answers hold is only what the host page holds.
+- **F-49 (Low, mitigated): text that comes from a host reaches an agent.** Container names, package names and unit descriptions are written on the machines, possibly by someone else, and an agent might take them for instructions. They were already cut by the report parsers (length, control characters); in addition `McpRedact` cuts what looks like a secret, and `initialize` tells the client to treat them as data. No tool reads such text back to act on it. This does not make a hostile name harmless for a careless agent; it only removes the secrets and keeps the answers small.
+- **Redaction is a filter, not a proof.** It is regular expressions: a secret in an unusual shape passes. The real protection is that stored logins, the server key and the keys of other clients are never put into any answer in the first place (the tool code does not read them; the test saves a login with a password and looks for it, the server key and the client's own key in every answer).
+- **History does not hold content:** `mcp_audit` stores client, tool, host name and a short code; the test looks for the host text the client asked for and for a piece of the answer. A call with an unknown tool name is written as `unknown`, so text from the client does not end up in the table. The table is separate from `security_audit` (500 rows) on purpose.
+- **A level that is not `read` has no effect** in this phase, even if it is in the database (tested): `propose` and `command` cannot be switched on by an edit in the table alone.
+- **Not verified here:** a real Claude Code session, behind a real proxy, several users, a hostile agent on a real host.
 
 ## Not verified here
 

@@ -34,6 +34,10 @@ internal static class StepUpPolicy
         ("PUT", "api/ai/**"),
         ("POST", "api/ai/**"),
         ("DELETE", "api/ai/**"),
+        // Zugang fuer KI-Agenten: Schalter, Zugaenge, Schluessel, Hosts und Stufen aendern (der Weg der Agenten, api/mcp/v1, geht nie hierher: er hat keine Sitzung)
+        ("PUT", "api/mcp/**"),
+        ("POST", "api/mcp/**"),
+        ("DELETE", "api/mcp/**"),
     ];
 
     // Die Vorschau der Zielhosts aendert nichts und braucht keine Freigabe

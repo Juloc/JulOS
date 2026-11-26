@@ -189,8 +189,8 @@ public sealed partial class AgentLinkTests
             Assert.True((await McpTool(r.Http, key, tool, new { host = r.Host })).Status == HttpStatusCode.OK);
         }
         Assert.DoesNotContain(r.Agent.Requests, q => q.Path.Contains(other.ToString()));
-        // Stufen, die es noch nicht gibt, sind in Stufe 1 weder waehlbar noch wirksam
-        var tooMuch = await McpAdmin(r.Http, r.Cookie, HttpMethod.Post, "/api/mcp/clients", new { name = "Mehr", hosts = new[] { new { host = r.Host, level = "propose" } } });
+        // "command" (Stufe 3) gibt es noch nicht: weder waehlbar noch wirksam
+        var tooMuch = await McpAdmin(r.Http, r.Cookie, HttpMethod.Post, "/api/mcp/clients", new { name = "Mehr", hosts = new[] { new { host = r.Host, level = "command" } } });
         Assert.Equal(HttpStatusCode.BadRequest, tooMuch.StatusCode);
         await db.ExecAsync("insert into mcp_client_hosts (client_id, host_id, level) select id, $1, 'command' from mcp_clients limit 1", other);      // gespeichert, aber ohne Wirkung
         Assert.True((await McpTool(r.Http, key, "host_status", new { host = other })).IsToolError);

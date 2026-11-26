@@ -10,8 +10,24 @@ public static class McpRules
 {
     public const string KeyPrefix = "jos_mcp_";
 
-    /// <summary>Die einzige Stufe, die Stufe 1 anbietet und beachtet. "none" ist kein Eintrag. Spaeter kommen "propose" und "command" dazu (in der Datenbank erlaubt, hier noch nicht waehlbar und ohne Wirkung).</summary>
+    /// <summary>Stufe 1: nur lesen. "none" ist kein Eintrag.</summary>
     public const string ReadLevel = "read";
+
+    /// <summary>Stufe 2: lesen und Aktionen vorschlagen (der Besitzer erlaubt jede einzeln, docs/MCP-PHASE2.md). "command" (Stufe 3) ist in der Datenbank erlaubt, hier noch nicht waehlbar und ohne Wirkung.</summary>
+    public const string ProposeLevel = "propose";
+
+    public const int MaxReason = 200, MaxWaitingPerClient = 5, MaxWaitingPerUser = 20, KeepProposals = 500;
+    public static readonly TimeSpan ProposalLifetime = TimeSpan.FromHours(24);
+
+    /// <summary>Der Grund des Agenten: Steuerzeichen weg, nach 200 Zeichen gekappt, Geheimnisse herausgeschnitten; leer wird null. Er wird dem Besitzer als Text des Agenten gezeigt, nie als Anweisung.</summary>
+    public static string? CleanReason(string? text)
+    {
+        if (text is null) return null;
+        var s = new string([.. text.Where(c => !char.IsControl(c) || c == ' ')]).Trim();
+        if (s.Length > MaxReason) s = s[..MaxReason];
+        s = McpRedact.Clean(s);
+        return s.Length == 0 ? null : s;
+    }
 
     public const int MaxHosts = 100;
     public const int RatePerMinute = 60;
@@ -24,19 +40,21 @@ public static class McpRules
     public static string NewKey() => KeyPrefix + Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
     /// <summary>
-    /// Die Hosts eines Zugangs aus der Eingabe (Host und Stufe): "none" faellt weg, "read" bleibt; jede andere Stufe (auch die kuenftigen) ist in Stufe 1 ein Fehler, nie ein stilles Ergebnis.
-    /// Gibt die Liste (Host, Stufe) oder einen Fehlertext zurueck.
+    /// Die Hosts eines Zugangs aus der Eingabe (Host, Stufe, Logs ohne Nachfrage): "none" faellt weg, "read" und "propose" bleiben; jede andere Stufe (auch "command") ist ein Fehler, nie ein stilles Ergebnis.
+    /// "Logs ohne Nachfrage" gilt nur mit "propose". Gibt die Stufen und die Hosts mit freien Logs oder einen Fehlertext zurueck.
     /// </summary>
-    public static (Dictionary<Guid, string>? Hosts, string? Error) ValidateHosts(IEnumerable<(Guid Host, string? Level)>? input)
+    public static (Dictionary<Guid, string>? Hosts, HashSet<Guid>? LogsFree, string? Error) ValidateHosts(IEnumerable<(Guid Host, string? Level, bool LogsFree)>? input)
     {
         var map = new Dictionary<Guid, string>();
-        foreach (var (host, level) in input ?? [])
+        var free = new HashSet<Guid>();
+        foreach (var (host, level, logsFree) in input ?? [])
         {
-            if (level is "none") { map.Remove(host); continue; }
-            if (level is not ReadLevel) return (null, "Diese Stufe gibt es noch nicht (none oder read).");
+            if (level is "none") { map.Remove(host); free.Remove(host); continue; }
+            if (level is not (ReadLevel or ProposeLevel)) return (null, null, "Diese Stufe gibt es nicht (none, read oder propose).");
             map[host] = level;
+            if (logsFree && level == ProposeLevel) free.Add(host); else free.Remove(host);
         }
-        return map.Count > MaxHosts ? (null, "Zu viele Hosts.") : (map, null);
+        return map.Count > MaxHosts ? (null, null, "Zu viele Hosts.") : (map, free, null);
     }
 
     /// <summary>Das Enddatum: leer heisst ohne; ein Datum in der Vergangenheit macht keinen Sinn (der Zugang waere von Anfang an abgelaufen).</summary>

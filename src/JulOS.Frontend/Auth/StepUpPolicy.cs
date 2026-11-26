@@ -43,6 +43,9 @@ internal static class StepUpPolicy
     // Die Vorschau der Zielhosts aendert nichts und braucht keine Freigabe
     private static readonly string[] Exempt = ["api/security/hosts/preview"];
 
+    // Einen Vorschlag eines KI-Agenten ablehnen ist die sichere Richtung und braucht keine Freigabe (Erlauben schon: es faellt unter api/mcp/**)
+    private static readonly string[] ExemptPatterns = ["api/mcp/proposals/*/deny"];
+
     /// <summary>
     /// Wege, die die Freigabe auch dann verlangen, wenn der Schalter "zweiter Faktor fuer Aktionen" aus ist: die Verwaltung der Anmelde-Zentrale (Apps, Geheimnisse, Rueckkehr-Adressen, Rollen).
     /// Der Eigentuemer ist in jeder App admin; mit einem gestohlenen Cookie ohne diese Sperre liesse sich eine App umbiegen und dort als admin anmelden.
@@ -57,6 +60,7 @@ internal static class StepUpPolicy
         var segments = (path.Value ?? "").Trim('/').Split('/');
         var joined = string.Join('/', segments);
         if (Exempt.Contains(joined, StringComparer.OrdinalIgnoreCase)) return false;
+        if (string.Equals(method, "POST", StringComparison.OrdinalIgnoreCase) && ExemptPatterns.Any(p => Matches(p.Split('/'), segments))) return false;
         foreach (var (m, pattern) in Rules)
             if (string.Equals(m, method, StringComparison.OrdinalIgnoreCase) && Matches(pattern.Split('/'), segments)) return true;
         return false;

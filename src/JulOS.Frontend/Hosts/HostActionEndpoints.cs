@@ -48,12 +48,13 @@ internal static class HostActionEndpoints
         ["confirmation_invalid"] = "Die Bestätigung gilt nicht (mehr).", ["confirmation_expired"] = "Die Bestätigung ist abgelaufen.", ["confirmation_mismatch"] = "Die Bestätigung gehört zu etwas anderem.",
         ["typed_mismatch"] = "Der getippte Name stimmt nicht.", ["confirm_required"] = "Bitte erst bestätigen (Haken setzen oder den Namen tippen).", ["audit_failed"] = "Der Verlauf ließ sich nicht schreiben, die Aktion wurde nicht ausgeführt.", ["invalid_level"] = "Ungültige Stufe.",
         ["rate_limited"] = "Zu viele Anfragen, bitte kurz warten.", ["job_not_found"] = "Auftrag nicht gefunden.",
+        ["proposal_not_found"] = "Vorschlag nicht gefunden.", ["not_waiting"] = "Über diesen Vorschlag ist schon entschieden.", ["expired"] = "Der Vorschlag ist abgelaufen.", ["client_withdrawn"] = "Der Zugang des Agenten ist inzwischen gesperrt oder herabgestuft.", ["not_permitted"] = "Nicht erlaubt.",
         ["proxmox_whole"] = "Proxmox wird nur als Ganzes aktualisiert, nicht Paket für Paket.",
     };
 
-    private static IResult Fail(ActionDenied d) => Fail(d.Status, d.Code);
+    internal static IResult Fail(ActionDenied d) => Fail(d.Status, d.Code);
 
-    private static IResult Fail(int status, string code) =>
+    internal static IResult Fail(int status, string code) =>
         Results.Text(JsonSerializer.Serialize(new ActionError(Messages.GetValueOrDefault(code, "Abgelehnt."), code), AppJson.Default.ActionError), "application/json", Encoding.UTF8, status);
 
     private static ActionJobResponse Describe(HostActionJob j)

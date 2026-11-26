@@ -1,6 +1,6 @@
-# Access for AI agents (MCP): phase 1 built, the rest planned
+# Access for AI agents (MCP): phases 1 and 2 built, the rest planned
 
-Status: **phase 1 (read) is built on a branch, not released** (owner's wish 2026-11-26); phases 1b, 2 and 3 are planned and **not built**. See [What is built](#what-is-built-phase-1). This opens the tool server that [ASSISTANT.md](ASSISTANT.md) plans for the assistant ("exposing it to the outside is later; it is the same server") to an outside client: Claude Code on a development machine, with a key of its own.
+Status: **phases 1 (read) and 2 (propose) are built on branches, not released** (owner's wish 2026-11-26); phases 1b and 3 are planned and **not built**. See [What is built](#what-is-built-phase-1) and [phase 2](#what-is-built-phase-2). This opens the tool server that [ASSISTANT.md](ASSISTANT.md) plans for the assistant ("exposing it to the outside is later; it is the same server") to an outside client: Claude Code on a development machine, with a key of its own.
 
 ## Why
 
@@ -85,7 +85,7 @@ claude mcp add --transport http julos https://julos.example/api/mcp/v1 --header 
 |---|---|---|
 | 1 | switch, clients and keys in Settings, the endpoint, the seven read tools, history | Claude Code on the development machine lists the hosts and reads their state without a browser |
 | 1b | pairing by code | a client is connected without anyone copying a key |
-| 2 | proposals with push and the approval sheet, `logs_read` | an agent asks to restart a container; the owner taps *Erlauben* on the phone; the result comes back to the agent |
+| 2 (built, see [below](#what-is-built-phase-2)) | proposals with push and the approval sheet, `logs_read` | an agent asks to restart a container; the owner taps *Erlauben* on the phone; the result comes back to the agent |
 | 3 | commands (with the assistant) | see above; own review first |
 
 ## What is built (phase 1)
@@ -104,6 +104,21 @@ Settings, *KI*, *Zugang für KI-Agenten* (`mcp.js`); server in `src/JulOS.Fronte
 - **Text from a host is data:** `initialize` tells the client so in its `instructions`; no tool acts on text it found.
 - **Left out on purpose:** logs (phase 2), proposals and approvals (phase 2), commands (phase 3), pairing by code (phase 1b), a per-client rate setting, a stream (`GET /api/mcp/v1` answers 405).
 - **Not verified:** Claude Code itself connecting to the endpoint (checked with `curl` only, see the report of the build), several users, a real agent on a real host (the tests use a fake agent in memory), the settings page on a real phone.
+
+## What is built (phase 2)
+
+Build plan: [MCP-PHASE2.md](MCP-PHASE2.md). Migration `030_mcp_proposals.sql` (table `mcp_proposals`, column `mcp_client_hosts.logs_free`), `Data/McpProposals.cs`, `Mcp/McpProposals.cs` (the three tools and the owner's side), `Mcp/McpProposalEndpoints.cs` (routes and the minute timer). Tests: `McpProposalTests.cs`, `tests/frontend/mcp.test.mjs`.
+
+- **Level `propose`** is selectable per host in the settings (*Vorschlagen*). `read` and `propose` can read; only `propose` has the three tools below, and `tools/list` shows them only to a client with `propose` on at least one host. Any other client calling them gets `not_permitted`. `command` is still refused by the server. The host's own action level (`agents.control`) still decides: with `read` there, `action_propose` answers `not_permitted`.
+- **`action_propose {host, action, target?, reason?, lines?}`:** the host must be one the client has `propose` on (else `host_not_found`). The server runs the checks of `prepare` (pause switch, level, agent version and capability, the agent's own word, the target in the list the agent reported) as the owner, **without issuing a confirmation**, then stores the proposal (`waiting`, 24 hours), writes the push message and answers `{proposal, state: "waiting", expiresAt}`. At most **5 waiting per client and 20 per user** (`too_many_proposals`). `power.reboot` and `power.poweroff` on the host JulOS itself runs on (recognised by its container or service) are `not_permitted`. The `reason` is cut to 200 characters, stripped of control characters and passed through `McpRedact`; the owner sees it marked as text from the agent.
+- **`action_state {proposal}`:** only a proposal of this client (else `not_found`). State, times, and once a job exists: job state, progress, the last 20 output lines (through `McpRedact`), result code, `rebootRequired`.
+- **`logs_read {host, target, lines}`:** `target` is a service unit or a container id, `lines` 10 to 200 (default 100). Without *Logs ohne Nachfrage* for that host (settings, per host, off by default, only with `propose`) it is a proposal like `action_propose` (`logs.unit` or `logs.container`). With it, the logs run at once through the action service as the owner would have started them (history entry with `via mcp:<client>`) and come back redacted, at most 40,000 characters (oldest lines first dropped), waiting up to 30 seconds for the agent.
+- **The owner's side:** a push message ("KI-Agent fragt: …", see [PUSH.md](PUSH.md): sent even during quiet hours, because the owner is waiting) and an entry of kind `mcp.proposal` in the message list; a tap opens `#/mcp/proposal/<id>`, the sheet with host, action, target, the client, the reason and the same warning, tick or name field as the action sheet. The same list sits in the settings (*Offene Vorschläge*, and the last 20 decided). Routes (behind the session): `GET /api/mcp/proposals`, `GET /api/mcp/proposals/{id}`, `POST …/approve {acknowledged?, typed?, full?}` (needs the fresh second factor), `POST …/deny` (does not need it: it is the safe direction).
+- **Approve** re-checks that the proposal is waiting, not expired and the client still active with `propose` on the host (else `cancelled`), reads the confirmation level, refuses without the tick or the typed name (`confirm_required`, `typed_mismatch`; the proposal stays `waiting` so the owner can tap again), then calls `PrepareAsync` and `RunAsync` of the action service **with the owner's session** in one request. Any other denial of the action service ends the proposal as `failed` with its code. A double tap is refused (`not_waiting`).
+- **After the run:** the proposal goes `running`, then `ok` or `failed` (result code = the action's code). Chosen way: no hook in the action service; whoever looks (`action_state`, the lists) and a one-minute timer (`McpProposalWorker`, which also marks waiting proposals past 24 hours `expired`) copy the end of the job. If the job is gone from memory (server restart) the proposal becomes `failed` with `job_unknown`.
+- **History:** `mcp_audit` gets `action_propose`, `action_state`, `logs_read` with the result code (`waiting`, `ok`, the refusal code); `host_audit` is written by the action service as always, with the owner as user and `via mcp:<client>` in the detail of `started`; the security history gets `mcp.proposal.approve|deny` with the proposal id and action, never output. The last 500 proposals per user are kept.
+- **Left out on purpose:** commands (phase 3), pairing by code (phase 1b), approving from the agent's side (there is no such tool), cancelling a proposal by the agent.
+- **Not verified:** the browser tests (`deploy/dev/e2e.sh` needs `/dev/fuse`), a real phone with push, a real Claude Code client.
 
 ## Not covered
 

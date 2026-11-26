@@ -198,6 +198,7 @@ export const SERVER_TEXTS = {
   "Das Enddatum liegt in der Vergangenheit.": "err.mcp.expiryPast",
   "Unbekannter Host.": "err.mcp.unknownHost",
   "Diese Stufe gibt es noch nicht (none oder read).": "err.mcp.level",
+  "Diese Stufe gibt es nicht (none, read oder propose).": "err.mcp.level2",
   // Passkeys
   "Anmeldung mit Passkey fehlgeschlagen.": "err.pk.login",
   "Der Passkey konnte nicht eingerichtet werden.": "err.pk.register",

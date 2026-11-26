@@ -9,7 +9,7 @@ const $ = (s) => document.querySelector(s);
 const STORE_KEY = 'pd.push.id';        // die Kennung dieses Geraets beim Server (der Server nennt dem Browser keine Endpunkte)
 
 export const RULES = ['security', 'disk', 'service', 'offline', 'reboot'];
-const RULE_TEXT = { security: tk('alerts.r.security'), disk: tk('alerts.r.disk'), service: tk('alerts.r.service'), offline: tk('alerts.r.offline'), reboot: tk('alerts.r.reboot'), test: tk('alerts.r.test') };
+const RULE_TEXT = { security: tk('alerts.r.security'), disk: tk('alerts.r.disk'), service: tk('alerts.r.service'), offline: tk('alerts.r.offline'), reboot: tk('alerts.r.reboot'), test: tk('alerts.r.test'), proposal: tk('alerts.r.proposal') };
 const OK_TEXT = { offline: tk('alerts.ok.offline'), disk: tk('alerts.ok.disk'), service: tk('alerts.ok.service') };
 const STATE_TEXT = { pending: tk('alerts.state.pending'), sent: tk('alerts.state.sent'), none: tk('alerts.state.none'), dropped: tk('alerts.state.dropped') };
 
@@ -18,6 +18,9 @@ export const eventText = (row) => t((row.kind === 'ok' && OK_TEXT[row.rule]) || 
 
 /** /#host=<Kennung> (aus einer Push-Nachricht): die Kennung oder null. */
 export const parseHostLink = (hash) => { const m = /^#host=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(hash || ''); return m ? m[1].toLowerCase() : null; };
+
+/** #/mcp/proposal/<Kennung> (aus der Push-Nachricht, wenn ein KI-Agent eine Aktion vorschlaegt, docs/MCP-PHASE2.md): die Kennung oder null. */
+export const parseProposalLink = (hash) => { const m = /^#\/mcp\/proposal\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(hash || ''); return m ? m[1].toLowerCase() : null; };
 
 /** ok | nohttps | nopush: kann dieser Browser Push empfangen? */
 export function pushSupport(w = globalThis.window) {

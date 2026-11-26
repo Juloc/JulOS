@@ -296,6 +296,7 @@ After a reload of the page the app finds running and recently finished tasks aga
 
 Table `host_audit` (migration 018): time, user, host (id and name of that time), action, target (the container as `name (id)`), `event` and a short `detail` code. Events: `prepared` (a confirmation was requested), `denied` (with the reason: `control_off`, `paused`,
 `agent_not_permitted`, `confirmation_invalid|expired|mismatch`, `typed_mismatch`, `unknown_target`, ...), `started` (with `detail` = `level:mode`, for example `dangerous:check`, never a content), `ok`, `failed` (error code), `accepted`, `lost`, and `control.set` when you change the level. `confirm_required` and `typed_mismatch` are `denied` reasons. **No secret and no content**: no token, no log lines, no command output.
+Actions can also be **proposed by an AI agent** ([MCP.md](MCP.md), phase 2): the owner approves in his own session and the run is exactly as if he had started it (his user in the history, the same confirmation level), with `via mcp:<client name>` added to the detail of `started`.
 The entry `started` is written **before** the action is sent; if it cannot be written, the action is not run (`audit_failed`). The last 500 entries per host are kept; the history survives deleting the host. It is shown in the dialog Host-Details under "Verlauf" (`GET .../audit`).
 
 ### The root helper

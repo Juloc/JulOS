@@ -4,7 +4,9 @@
 --   mcp_client_hosts  welche Hosts ein Zugang sehen darf und mit welcher Stufe. "none" ist keine Zeile. Erlaubt sind schon die spaeteren Stufen (propose, command), die Stufe 1 weder
 --                     anbietet noch beachtet: dort gilt nur "read".
 --   mcp_audit         jeder Aufruf eines Zugangs: Name, Werkzeug, Host, Ergebnis als kurzer Code, nie ein Inhalt. Eigene Tabelle, damit ein Agent mit vielen Aufrufen den
---                     Sicherheitsverlauf (security_audit, nur die letzten 500) nicht verdraengen kann. Ohne Fremdschluessel: ein geloeschter Zugang bleibt im Verlauf sichtbar.
+--                     Sicherheitsverlauf (security_audit, nur die letzten 500) nicht verdraengen kann. user_id: wem der Verlauf gehoert (jeder sieht nur seinen eigenen; die Grenze
+--                     von 2000 Zeilen gilt je Benutzer). Kein Fremdschluessel auf den Zugang: ein geloeschter Zugang bleibt im Verlauf sichtbar. Fremdschluessel auf den Benutzer mit
+--                     on delete cascade: wird der Benutzer geloescht, gehen auch seine Zeilen, sonst blieben sie fuer immer liegen (niemand sieht sie, kein Aufraeumen erreicht sie).
 -- Der Schalter (an oder aus, aus ist der Anfang) steht in instance_settings (mcp.enabled).
 create table mcp_clients (
   id            uuid primary key default gen_random_uuid(),
@@ -17,7 +19,8 @@ create table mcp_clients (
   created_at    timestamptz not null default now(),
   last_used_at  timestamptz
 );
-create unique index mcp_clients_name on mcp_clients (lower(name));
+-- Der Name ist je Benutzer eindeutig, nicht ueber alle: sonst liesse sich an "name_taken" erraten, wie fremde Zugaenge heissen.
+create unique index mcp_clients_name on mcp_clients (user_id, lower(name));
 
 create table mcp_client_hosts (
   client_id  uuid not null references mcp_clients (id) on delete cascade,
@@ -29,9 +32,11 @@ create index mcp_client_hosts_host on mcp_client_hosts (host_id);
 
 create table mcp_audit (
   id           bigserial primary key,
+  user_id      uuid not null references users (id) on delete cascade,
   at           timestamptz not null default now(),
   client_name  text not null,
   tool         text not null,
   host         text,
   result       text not null
 );
+create index mcp_audit_user on mcp_audit (user_id, id desc);

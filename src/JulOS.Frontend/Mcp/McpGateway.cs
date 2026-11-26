@@ -59,10 +59,11 @@ internal sealed class McpGateway(McpSettings settings, McpClientStore clients, M
         });
     }
 
-    private async Task Audit(McpClient c, string tool, string? host, string result)
+    /// <summary>Schreibt den Eintrag in den Verlauf; false, wenn das nicht ging. Wo keine Daten eines Hosts folgen, darf der Aufruf trotzdem weitergehen (initialize, tools/list, Ablehnungen).</summary>
+    private async Task<bool> Audit(McpClient c, string tool, string? host, string result)
     {
-        try { await audit.AddAsync(c.Name, tool, host, result, CancellationToken.None); }
-        catch (Exception e) when (e is Npgsql.NpgsqlException or InvalidOperationException) { log.LogError(e, "MCP: Verlauf konnte nicht geschrieben werden"); }
+        try { await audit.AddAsync(c.UserId, c.Name, tool, host, result, CancellationToken.None); return true; }
+        catch (Exception e) when (e is Npgsql.NpgsqlException or InvalidOperationException) { log.LogError(e, "MCP: Verlauf konnte nicht geschrieben werden"); return false; }
     }
 
     // ---------------------------------------------------------------- Anfrage
@@ -175,7 +176,8 @@ internal sealed class McpGateway(McpSettings settings, McpClientStore clients, M
             log.LogWarning("MCP: {Client} {Tool} fehlgeschlagen ({Type})", client.Name, name, e.GetType().Name);
             outcome = new McpOutcome("internal_error", null, """{"error":"internal_error"}""", true);
         }
-        await Audit(client, name!, outcome.Host, outcome.Code);
+        // Ohne Eintrag im Verlauf verlassen keine Daten das Tor (wie bei den Aktionen auf Hosts: ohne Eintrag keine Aktion)
+        if (!await Audit(client, name!, outcome.Host, outcome.Code)) outcome = new McpOutcome("internal_error", null, """{"error":"internal_error"}""", true);
         await Write(ctx, 200, w =>
         {
             WriteId(w, id);

@@ -38,7 +38,7 @@ public sealed partial class AgentLinkTests
     private static async Task<McpReply> StateOf(HostRig r, string key, Guid id, Func<string, bool> done)
     {
         McpReply last = null!;
-        await Eventually(async () => { last = await McpTool(r.Http, key, "action_state", new { proposal = id }); Assert.True(done(last.ToolJson.GetProperty("state").GetString()!), last.Raw); });
+        await Eventually(async () => { last = await McpTool(r.Http, key, "action_state", new { proposal = id }); return done(last.ToolJson.GetProperty("state").GetString()!); });
         return last;
     }
 
@@ -177,10 +177,10 @@ public sealed partial class AgentLinkTests
         await using var app = new Server(db, settings: McpEnv);
         await using var r = await ProposeRigAsync(db, app);
         var (_, key) = await ProposeClient(r);
-        var id = await Proposed(r, key, "docker.restart", "bbbbbbbbbbbb");                    // der Container von JulOS selbst: gefaehrlich
+        var id = await Proposed(r, key, "docker.restart", "bbbbbbbbbbbb");                    // der Container von JulOS selbst: sehr gefaehrlich
 
         var detail = await Json(await McpAdmin(r.Http, r.Cookie, HttpMethod.Get, $"/api/mcp/proposals/{id}"));
-        Assert.Equal("dangerous", detail.GetProperty("confirmLevel").GetString());
+        Assert.Equal("critical", detail.GetProperty("confirmLevel").GetString());
         Assert.Equal("check", detail.GetProperty("confirmMode").GetString());
         var no = await Approve(r, id, new { acknowledged = false });
         Assert.Equal(HttpStatusCode.BadRequest, no.StatusCode);

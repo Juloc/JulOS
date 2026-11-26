@@ -43,6 +43,10 @@ Status: **built** (first stage). Decisions from the owner's interview on 2026-11
 - **Not built (later):** per-host rules, snooze, a button inside the notification, AI-written summaries, the `pushsubscriptionchange` re-registration (a device whose browser rotated the subscription is simply removed on the next 404/410 and switched on again).
 - **Verified here:** the encryption against the RFC 8291 vectors, the signature of the VAPID token, the rules, the delivery path (retry, dead subscription, limit) against a fake push service in memory, the page on phone and desktop layout. **Not verified here:** a real phone and a real push service (Google, Mozilla, Apple); the first real message is the test button.
 
+## Proposals of AI agents
+
+When an AI agent proposes an action ([MCP.md](MCP.md), phase 2) the owner gets one message of the rule `proposal`: title "KI-Agent fragt: <action> auf <host>", body "<client>: <target>" and the agent's reason in quotes, a tap opens the approval sheet (`#/mcp/proposal/<id>`). **Quiet hours do not apply** (the owner is waiting for it); the limit of 30 sends per hour still does. This is the one message that carries more than names and codes: client name, target name and the reason (at most 120 characters, text written by the agent, shown to you as such) travel in the encrypted payload; the action is a code the device turns into text. The list of messages shows it as kind `mcp.proposal`; AI agents cannot read these entries (`alerts_recent` leaves them out).
+
 ## Privacy and security
 
 Details in [SECURITY-REVIEW.md](SECURITY-REVIEW.md#push-messages-review-of-the-branch-push-meldungen-2026-11-20). In short: every route needs a session (and header and origin for changes), a subscription belongs to the user who created it, the server only connects to public addresses (checked again when connecting, against DNS tricks), and the private VAPID key is encrypted at rest.

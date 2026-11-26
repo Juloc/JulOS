@@ -348,6 +348,21 @@ New: an endpoint that lets a client with a key read the state of chosen hosts ([
 - **A level that is not `read` has no effect** in this phase, even if it is in the database (tested): `propose` and `command` cannot be switched on by an edit in the table alone.
 - **Not verified here:** a real Claude Code session, behind a real proxy, several users, a hostile agent on a real host.
 
+## Access for AI agents, MCP phase 2 (proposals, branch `claude/mcp-stufe-2-d721bf`, 2026-11-26, written by the author, not yet reviewed by another person)
+
+New: a client with level `propose` can ask for an existing host action; the owner approves in his own session ([MCP.md](MCP.md#what-is-built-phase-2), plan [MCP-PHASE2.md](MCP-PHASE2.md)).
+
+- **The client never approves.** There is no tool that approves, runs, cancels or changes a level (the test of phase 1 still looks for such names). The routes of the owner's side sit behind the session; the key of a client reaches none of them (tested: `401`). Approve needs the fresh second factor (`StepUpPolicy`: it falls under `POST api/mcp/**`; only `…/deny` is exempt, which is the safe direction, tested).
+- **The run is the owner's.** Approve calls the same `PrepareAsync` and `RunAsync` as the page with the owner's session: pause switch, level, agent version and word, one action at a time, confirmation level (tick or typed name), history. A proposal is a stored request, not a token: no confirmation exists before the tap. Proposing runs the checks without issuing one (`PreviewAsync`).
+- **Two keys still hold.** `propose` on a host with action level `read` is `not_permitted`; a client blocked, expired or lowered after proposing makes its proposals `cancelled` at approve time.
+- **F-50 (Medium, mitigated): text from the agent reaches the owner.** The reason and the proposal's client name are written by the agent or the owner of the client. Mitigations: the reason is cut (200 characters), control characters removed, secrets redacted, and shown marked as the agent's text; the sheet shows the exact action, host and target taken from the server's own lists, never from the agent's description; the confirmation level is computed by the server from the action. Remaining risk: a persuasive reason. The owner decides.
+- **F-51 (Low, mitigated): flooding the owner.** At most 5 waiting proposals per client and 20 per user, checked in one SQL statement; 60 calls a minute per client; push limit of 30 an hour. Proposals expire after 24 hours; the last 500 are kept.
+- **F-52 (Low, mitigated): the agent switches off its own approver.** `power.reboot` and `power.poweroff` on the machine JulOS runs on are refused for agents when the machine is recognisable (container or service of JulOS in the agent's report); unrecognised is not "no", the owner's own confirmation level for the action still applies.
+- **Free logs (`logs_free`) are a real grant:** logs can hold secrets that no filter recognises. Off by default, per host, only with `propose`; every run is in the host history with `via mcp:<client>`; answers are redacted and capped. Tested: with the flag the lines come back redacted; without it the same call is a proposal and nothing reaches the agent.
+- **History holds no output:** `mcp_audit`, `security_audit` (`mcp.proposal.approve|deny`: id and action) and `mcp_proposals` (result code only) are checked in the test for a piece of the output.
+- **Push payload** now also carries client name, target name and the reason for the rule `proposal` (encrypted, at most 120 characters of reason); documented in [PUSH.md](PUSH.md).
+- **Not verified here:** the browser tests, a real phone with push, a real Claude Code client, several owners.
+
 ## Not verified here
 
 - The live setup: Caddy configuration and version, firewall, the values of `JULOS_ALLOWED_HOSTS` / `JULOS_TRUSTED_PROXIES`, tag and branch protection on GitHub, the patch level of the running image, the host `core_pattern`. No scan, no login attempt, no load against the live address.

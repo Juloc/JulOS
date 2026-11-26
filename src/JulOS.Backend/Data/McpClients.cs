@@ -3,13 +3,24 @@ using Npgsql;
 
 namespace JulOS.Backend.Data;
 
-/// <summary>Ein Zugang fuer KI-Agenten (Tabelle mcp_clients). Hosts: die Hosts, die er sehen darf, mit ihrer Stufe (Stufe 1: nur "read"); ein Host ohne Eintrag ist fuer ihn nicht da.</summary>
-public sealed record McpClient(Guid Id, Guid UserId, string Name, string KeyHint, bool Active, DateTimeOffset? ExpiresAt, DateTimeOffset CreatedAt, DateTimeOffset? LastUsedAt, IReadOnlyDictionary<Guid, string> Hosts)
+/// <summary>
+/// Ein Zugang fuer KI-Agenten (Tabelle mcp_clients). Hosts: die Hosts, die er sehen darf, mit ihrer Stufe ("read" oder "propose"); ein Host ohne Eintrag ist fuer ihn nicht da.
+/// LogsFree: Hosts, von denen er Logs ohne Nachfrage lesen darf (nur mit "propose").
+/// </summary>
+public sealed record McpClient(Guid Id, Guid UserId, string Name, string KeyHint, bool Active, DateTimeOffset? ExpiresAt, DateTimeOffset CreatedAt, DateTimeOffset? LastUsedAt, IReadOnlyDictionary<Guid, string> Hosts, IReadOnlySet<Guid>? LogsFree = null)
 {
     public bool IsExpired(DateTimeOffset now) => ExpiresAt is { } e && e <= now;
 
-    /// <summary>Darf der Zugang diesen Host lesen? Nur die Stufe "read" zaehlt (Stufe 1); spaetere Stufen sind gespeichert, wirken aber noch nicht.</summary>
-    public bool CanRead(Guid host) => Hosts.TryGetValue(host, out var level) && level == McpRules.ReadLevel;
+    /// <summary>Darf der Zugang diesen Host lesen? Die Stufen "read" und "propose"; "command" ist gespeichert, wirkt aber noch nicht.</summary>
+    public bool CanRead(Guid host) => Hosts.TryGetValue(host, out var level) && level is McpRules.ReadLevel or McpRules.ProposeLevel;
+
+    /// <summary>Darf der Zugang auf diesem Host Aktionen vorschlagen? Nur die Stufe "propose".</summary>
+    public bool CanPropose(Guid host) => Hosts.TryGetValue(host, out var level) && level == McpRules.ProposeLevel;
+
+    /// <summary>Hat der Zugang auf mindestens einem Host die Stufe "propose"? Nur dann zeigt tools/list die Werkzeuge zum Vorschlagen.</summary>
+    public bool CanProposeAnywhere => Hosts.Values.Any(l => l == McpRules.ProposeLevel);
+
+    public bool CanReadLogsFree(Guid host) => CanPropose(host) && (LogsFree?.Contains(host) ?? false);
 }
 
 /// <summary>
@@ -24,21 +35,24 @@ public sealed class McpClientStore(NpgsqlDataSource db, TimeProvider time)
     private static Row ReadRow(NpgsqlDataReader r, int o = 0) => new(r.GetGuid(o), r.GetGuid(o + 1), r.GetString(o + 2), r.GetString(o + 3), r.GetBoolean(o + 4),
         r.IsDBNull(o + 5) ? null : r.GetFieldValue<DateTimeOffset>(o + 5), r.GetFieldValue<DateTimeOffset>(o + 6), r.IsDBNull(o + 7) ? null : r.GetFieldValue<DateTimeOffset>(o + 7));
 
-    private async Task<Dictionary<Guid, Dictionary<Guid, string>>> HostsAsync(CancellationToken ct)
+    private sealed record HostRows(Dictionary<Guid, Dictionary<Guid, string>> Levels, Dictionary<Guid, HashSet<Guid>> LogsFree);
+
+    private async Task<HostRows> HostsAsync(CancellationToken ct)
     {
-        await using var cmd = db.Cmd("select client_id, host_id, level from mcp_client_hosts");
+        await using var cmd = db.Cmd("select client_id, host_id, level, logs_free from mcp_client_hosts");
         await using var r = await cmd.ExecuteReaderAsync(ct);
-        var all = new Dictionary<Guid, Dictionary<Guid, string>>();
+        var all = new HostRows([], []);
         while (await r.ReadAsync(ct))
         {
-            if (!all.TryGetValue(r.GetGuid(0), out var m)) all[r.GetGuid(0)] = m = [];
+            if (!all.Levels.TryGetValue(r.GetGuid(0), out var m)) all.Levels[r.GetGuid(0)] = m = [];
             m[r.GetGuid(1)] = r.GetString(2);
+            if (r.GetBoolean(3)) { if (!all.LogsFree.TryGetValue(r.GetGuid(0), out var f)) all.LogsFree[r.GetGuid(0)] = f = []; f.Add(r.GetGuid(1)); }
         }
         return all;
     }
 
-    private static McpClient With(Row r, Dictionary<Guid, Dictionary<Guid, string>> hosts) =>
-        new(r.Id, r.UserId, r.Name, r.KeyHint, r.Active, r.ExpiresAt, r.CreatedAt, r.LastUsedAt, hosts.GetValueOrDefault(r.Id) ?? []);
+    private static McpClient With(Row r, HostRows hosts) =>
+        new(r.Id, r.UserId, r.Name, r.KeyHint, r.Active, r.ExpiresAt, r.CreatedAt, r.LastUsedAt, hosts.Levels.GetValueOrDefault(r.Id) ?? [], hosts.LogsFree.GetValueOrDefault(r.Id) ?? []);
 
     public async Task<IReadOnlyList<McpClient>> ListAsync(CancellationToken ct = default)
     {
@@ -53,7 +67,7 @@ public sealed class McpClientStore(NpgsqlDataSource db, TimeProvider time)
     public async Task<McpClient?> GetAsync(Guid id, CancellationToken ct = default) => (await ListAsync(ct)).FirstOrDefault(c => c.Id == id);
 
     /// <summary>Legt einen Zugang mit seinen Hosts an und gibt ihn mit dem Schluessel zurueck (Client ist null, wenn der Name schon vergeben ist).</summary>
-    public async Task<(McpClient? Client, string? Key)> CreateAsync(Guid userId, string name, DateTimeOffset? expiresAt, IReadOnlyDictionary<Guid, string> hosts, CancellationToken ct = default)
+    public async Task<(McpClient? Client, string? Key)> CreateAsync(Guid userId, string name, DateTimeOffset? expiresAt, IReadOnlyDictionary<Guid, string> hosts, IReadOnlySet<Guid> logsFree, CancellationToken ct = default)
     {
         var key = McpRules.NewKey();
         await using var conn = await db.OpenConnectionAsync(ct);
@@ -64,22 +78,22 @@ public sealed class McpClientStore(NpgsqlDataSource db, TimeProvider time)
             await using (var ins = conn.Cmd(tx, "insert into mcp_clients (user_id, name, key_hash, key_hint, expires_at) values ($1, $2, $3, $4, $5) returning id",
                 userId, name.Trim(), AiRules.HashKey(key), AiRules.KeyHint(key), expiresAt))
                 id = (Guid)(await ins.ExecuteScalarAsync(ct))!;
-            await WriteHostsAsync(conn, tx, id, hosts, ct);
+            await WriteHostsAsync(conn, tx, id, hosts, logsFree, ct);
             await tx.CommitAsync(ct);
             return (await GetAsync(id, ct), key);
         }
         catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation) { return (null, null); }
     }
 
-    private static async Task WriteHostsAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid id, IReadOnlyDictionary<Guid, string> hosts, CancellationToken ct)
+    private static async Task WriteHostsAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid id, IReadOnlyDictionary<Guid, string> hosts, IReadOnlySet<Guid> logsFree, CancellationToken ct)
     {
         await using (var del = conn.Cmd(tx, "delete from mcp_client_hosts where client_id = $1", id)) await del.ExecuteNonQueryAsync(ct);
         foreach (var (host, level) in hosts)
-            await using (var ins = conn.Cmd(tx, "insert into mcp_client_hosts (client_id, host_id, level) values ($1, $2, $3)", id, host, level)) await ins.ExecuteNonQueryAsync(ct);
+            await using (var ins = conn.Cmd(tx, "insert into mcp_client_hosts (client_id, host_id, level, logs_free) values ($1, $2, $3, $4)", id, host, level, logsFree.Contains(host))) await ins.ExecuteNonQueryAsync(ct);
     }
 
     /// <summary>Aendert Name, Enddatum und Hosts (nicht den Schluessel). Found false: unbekannter Zugang; Conflict: der Name ist schon vergeben.</summary>
-    public async Task<(bool Found, bool Conflict)> UpdateAsync(Guid id, string name, DateTimeOffset? expiresAt, IReadOnlyDictionary<Guid, string> hosts, CancellationToken ct = default)
+    public async Task<(bool Found, bool Conflict)> UpdateAsync(Guid id, string name, DateTimeOffset? expiresAt, IReadOnlyDictionary<Guid, string> hosts, IReadOnlySet<Guid> logsFree, CancellationToken ct = default)
     {
         await using var conn = await db.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
@@ -87,7 +101,7 @@ public sealed class McpClientStore(NpgsqlDataSource db, TimeProvider time)
         {
             await using (var upd = conn.Cmd(tx, "update mcp_clients set name = $2, expires_at = $3 where id = $1", id, name.Trim(), expiresAt))
                 if (await upd.ExecuteNonQueryAsync(ct) != 1) return (false, false);
-            await WriteHostsAsync(conn, tx, id, hosts, ct);
+            await WriteHostsAsync(conn, tx, id, hosts, logsFree, ct);
             await tx.CommitAsync(ct);
             return (true, false);
         }

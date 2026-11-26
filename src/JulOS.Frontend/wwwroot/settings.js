@@ -52,6 +52,7 @@ export const GROUPS = [
   ] },
   { id: 'ai', title: tk('ai.setTitle'), help: tk('ai.setHelp'), rows: [
     { id: 'ai', ctl: 'button', label: tk('ai.setPage'), help: tk('ai.setPageHelp'), action: tk('set.open') },
+    { id: 'mcp', ctl: 'button', label: tk('mcp.setPage'), help: tk('mcp.setPageHelp'), action: tk('set.open') },
   ] },
   { id: 'sync', title: tk('set.sync'), help: tk('set.syncHelp'), rows: [
     { id: 'clipboard', ctl: 'note', label: tk('set.clipboard'), help: tk('set.clipboardHelp') },

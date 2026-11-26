@@ -1,0 +1,7 @@
+/* Zugang fuer KI-Agenten (mcp.js): nutzt die Bausteine von ai.css und des Sicherheits-Dialogs (sec-*), hier nur die Zeile eines Hosts. */
+#mcpDlg { width: min(94vw, 640px); }
+#mcpDlg input[type=text], #mcpDlg input[type=date], #mcpDlg select { width: 100%; box-sizing: border-box; background: var(--md-surface-container-high, var(--bg)); color: var(--text); border: 1px solid var(--md-outline); border-radius: 12px; padding: 10px 12px; font: inherit; }
+#mcpDlg fieldset { border: 0; margin: 8px 0 4px; padding: 0; }
+#mcpDlg legend { color: var(--muted); font-size: .85rem; padding: 0; margin-bottom: 2px; }
+.mcp-host { display: grid; grid-template-columns: 1fr minmax(120px, 40%); align-items: center; gap: 10px; margin: 4px 0; }
+.mcp-host span { overflow-wrap: anywhere; }

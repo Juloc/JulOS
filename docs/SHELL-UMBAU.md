@@ -268,3 +268,36 @@ The chief does the following:
 3. Gives the owner the whole rebuild in the dev stack to test.
 
 Only with his yes does it go into `main` and into a release.
+
+## 10. Full screen session and the dock as a slim bar (owner, 2026-11-27, after seeing the build)
+
+The owner compared the build with his mockup. A remote program should fill the screen with **only JulOS's system bar on top**. Nothing else of its own should show: no JulOS window frame and no panel of the VM. The dock becomes a **slim bar at the bottom** that focuses on the programs of the open session. His answers:
+1. **Full screen is the default for every desktop session.**
+   - A desktop (RDP) session window opens in a new state `full`: it fills everything between the system bar and the dock bar, without a title bar or frame.
+   - The window buttons move into the system bar on the right: minimise, *Wiederherstellen* (back to a floating window, today's look) and close. The session's menus already live there (Tasten, Kombinationen, Ansicht, Fenster, Ton).
+   - The VM's own panels hide through the agent's `apps` mode, as the dock already does.
+   - VNC and terminal windows keep today's floating default.
+   - Immersive (item 3) stays as the step beyond: it also hides the system bar and the dock bar.
+   - `full` is stored in the workspace document like `max`; the server check allows the new value.
+2. **The dock is a bar,** 44 px high and the full width of the screen, docked at the bottom (no floating, no gap), in the family look.
+   - Left: launcher/search button and the workspace chip.
+   - Middle: the programs.
+   - Right: the status of the focused session (the short line the control centre shows: CPU/RAM/link if available), the control centre button, the bell and the clock. These move from the system bar to the dock bar, so the system bar keeps the brand, the session's menus, the keyboard chip, the session chip and the window buttons.
+   - The dock modes (auto/always/toggle) and dock sizes still apply to the bar; auto hides it to the bottom edge as today.
+3. **Programs of the session come first.** The Linux programs of the focused session (running and pinned, `remote-apps.js`) sit in the middle at full size; the active one is clearly highlighted (accent background and dot). JulOS's own apps (Home, Files, Hosts, settings, modules …) are a compact group to their left, smaller, behind a thin separator. With no remote session in focus, the JulOS apps take the middle at full size as today.
+4. **Tablet (item 8)** gets the same bar with 44 px targets.
+5. **Phone (item 9)** is not changed by this item.
+
+Tests:
+- The pure parts need tests: the state `full` in the workspace model and in the server rules, and which group comes first in the bar (a small pure function).
+- Plain display gets no test.
+
+Done means:
+- By hand at 1300×820 `?desktop`, with screenshots:
+  - a desktop session opens full with only the system bar and the dock bar
+  - the Linux programs sit in the middle with the active one highlighted
+  - *Wiederherstellen* gives the floating window
+  - immersive hides both bars
+  - with Home in focus, the JulOS apps take the middle
+- Tablet width with touch.
+- Frontend tests, and the backend suite once.

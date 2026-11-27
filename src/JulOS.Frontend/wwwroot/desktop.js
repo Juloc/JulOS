@@ -11,7 +11,7 @@ import { connectionState, dotClass, stateText, hostSections, hostStatusText, tog
 import { t, tk, tp, fmtNumber, fmtDate, fmtTime, fmtDay, getPref, LANG_CHOICES } from './i18n.js';
 import { serverMsg } from './i18n-errors.js';
 import { tileKind } from './terminal-programs.js';
-import { hostCardHtml, menuOpen } from './hostview.js';
+import { hostCardHtml, menuOpen, meters } from './hostview.js';
 import { barText, barPercent, barTone, chipText, panelHtml, finishNotice } from './hosttasks.js';
 import { jobFinal } from './hostactions.js';
 import { loginUser, loginSaved } from './hostlogin.js';
@@ -24,7 +24,7 @@ import { createTaskbar } from './desktop-taskbar.js';
 import { createRemoteApps } from './desktop-remote-apps.js';
 import { createControlCentre, createNoticeCentre } from './desktop-centre.js';
 import { createNotices, badgeText, shouldToast, connectionNotice } from './notices.js';
-import { groupWindows, matchApp, validPins, togglePin, movePin, iconSrc, PIN_LIMITS } from './remote-apps.js';
+import { groupWindows, matchApp, validPins, togglePin, movePin, iconSrc, barLayout, PIN_LIMITS } from './remote-apps.js';
 import { normalize as normalizeSpaces, nextName, addSpace, renameSpace, removeSpace, selectSpace, spaceOf, onCurrent, spaceName, MAX_SPACES, MAX_NAME } from './workspaces.js';
 import { search, flatten, moveSelection, settingsEntries } from './search.js';
 import { createLongPress } from './files-core.js';
@@ -219,7 +219,9 @@ function showPanel(anchor, panel) {
   root.appendChild(panel); menuEl = panel;
   const r = anchor.getBoundingClientRect(), w = panel.offsetWidth;
   panel.style.left = clamp(r.right - w, 8, innerWidth - w - 8) + 'px';
-  panel.style.top = (r.bottom + 4) + 'px';
+  // aus der Dock-Leiste (Punkt 10) geht es nach oben auf (am unteren Rand verankert: waechst der Inhalt, waechst es nach oben), sonst unter dem Knopf
+  if (anchor.closest('.dk-dockrow')) { panel.style.bottom = (root.clientHeight - r.top + 6) + 'px'; panel.style.maxHeight = Math.max(160, r.top - BAR_H - 12) + 'px'; }
+  else panel.style.top = (r.bottom + 4) + 'px';
   syncKeys();
 }
 document.addEventListener('pointerdown', (e) => {
@@ -322,10 +324,20 @@ function minimizeWin(w) {
   renderDock(); renderBar();
 }
 function restoreWin(w) { w.minimized = false; w.el.classList.remove('min'); if (w.opts.onVisible) w.opts.onVisible(true); focusWin(w); renderDock(); }
-/** Maximiert (CSS-Klasse max) oder nicht; die Knopf-Beschriftung folgt. Wer maximiert oder wiederherstellt, ruft toggleMax: der Fenstermanager merkt sich dabei den Zustand davor. */
-function setMax(w, on) {
-  w.maximized = on; w.el.classList.toggle('max', on);
+/** Maximiert (CSS-Klasse max) oder nicht; die Knopf-Beschriftung folgt. Wer maximiert oder wiederherstellt, ruft toggleMax: der Fenstermanager merkt sich dabei den Zustand davor.
+ *  full (docs/SHELL-UMBAU.md Punkt 10): maximiert ohne Titelleiste und Rahmen (Klasse dk-full); die Fenstertasten stehen dann in der Systemleiste. */
+function setMax(w, on, full = false) {
+  const was = !!w.full;
+  w.maximized = on; w.full = on && full && canFull(w); w.el.classList.toggle('max', on); w.el.classList.toggle('dk-full', w.full);
   w.bMax.innerHTML = ic(on ? 'restore' : 'square'); w.bMax.setAttribute('aria-label', on ? t('desktop.restore') : t('desktop.maximize'));
+  if (was !== w.full) { renderWinCtl(); if (w.session && w.session.resize) setTimeout(() => w.session.resize(), 50); }      // ohne Titelleiste ist die Bildflaeche hoeher
+}
+/** Desktop-Sitzungen (RDP) und ihre Platzhalter "Wieder verbinden" kennen full; VNC und Terminal bleiben frei schwebend */
+function canFull(w) {
+  if (!w || w.dialog) return false;
+  if (w.session) return w.session.conn.kind === 'desktop';
+  const c = w.reconnect && ctx.state.connections.find((x) => x.id === w.reconnect.connId);
+  return !!(c && c.kind === 'desktop');
 }
 const toggleMax = (w) => wm.toggleMax(w);
 /** Schliesst ein Fenster samt seinen Dialog-Fenstern. Ohne force fragt jeder Dialog erst (onRequestClose: false = bleibt offen, zum Beispiel der Editor mit ungespeicherten Aenderungen); dann bleibt auch das Fenster offen. */
@@ -337,7 +349,10 @@ function closeWin(w, force = false) {
   }
   w.opts.onClose && w.opts.onClose(w);
   if (w === immWin) { immWin = null; syncImmersive(); }
-  w.el.remove(); wins.delete(w.id); renderDock(); renderBar();
+  const back = w.dialog && w.el.classList.contains('active') && w.owner && wins.has(w.owner.id) && !w.owner.minimized && !w.owner.off ? w.owner : null;
+  w.el.remove(); wins.delete(w.id);
+  if (back) focusWin(back);           // ein Dialog mit dem Fokus gibt ihn seinem Fenster zurueck (ein Fenster in full zeigt sonst die Leiste von JulOS statt seiner Menues)
+  renderDock(); renderBar();
 }
 const saveRect = (w) => { if (!w.maximized && !w.dialog && !w.snap && !w.reconnect) ls.set('rect.' + w.id, { x: w.el.offsetLeft, y: w.el.offsetTop, w: w.el.offsetWidth, h: w.el.offsetHeight }); };
 
@@ -473,15 +488,8 @@ function buildBar() {
   const menus = el('div', 'dk-menus'); menus.id = 'dkMenus';
   bar.appendChild(menus);
   bar.appendChild(el('div', 'dk-sp'));
-  const space = btn('dk-ic dk-space', ic('grid') + '<span></span>', t('desktop.spaces')); space.id = 'dkSpace'; space.addEventListener('click', () => showMenu(space, spaceItems()));
   const sess = btn('dk-ic dk-sess', '<span></span>'); sess.hidden = true; sess.id = 'dkSess'; sess.addEventListener('click', () => sessionMenu2(sess));
-  const search = btn('dk-ic', ic('search'), t('common.search')); search.dataset.launcher = '1'; search.addEventListener('click', () => (launcher ? closeLauncher() : openLauncher()));
-  // Kontrollzentrum (docs/SHELL-UMBAU.md, Punkt 6): links neben der Uhr
-  const cc = btn('dk-ic', ic('toggles'), t('centre.title')); cc.dataset.panel = 'cc'; cc.title = t('centre.title'); cc.addEventListener('click', () => openControl(cc));
-  // Mitteilungen (Punkt 7): Glocke mit der Zahl der ungelesenen
-  const bell = btn('dk-ic dk-bell', ic('bell') + '<span class="dk-badge" hidden></span>', t('notices.title')); bell.id = 'dkBell'; bell.dataset.panel = 'nc'; bell.title = t('notices.title');
-  bell.addEventListener('click', () => openNotices(bell));
-  const clock = el('div', 'dk-clock'); clock.id = 'dkClock';
+  // Arbeitsflaeche, Suche, Kontrollzentrum, Glocke und Uhr stehen in der Dock-Leiste (docs/SHELL-UMBAU.md Punkt 10, buildDock)
   const user = btn('dk-ic', '<span class="dk-avatar"></span>', t('desktop.account')); user.id = 'dkUser';
   user.addEventListener('click', () => showMenu(user, [
     { cap: ctx.state.user || '' },
@@ -497,8 +505,30 @@ function buildBar() {
   tasks.addEventListener('click', () => tasksMenu(tasks));
   const immx = btn('dk-ic dk-immx', ic('restore') + '<span></span>'); immx.id = 'dkImmx'; immx.hidden = true; immx.lastElementChild.textContent = t('desktop.immersiveOff');
   immx.addEventListener('click', () => { if (immWin) setImmersive(immWin, false); });
-  bar.append(keys, tasks, immx, space, sess, search, cc, bell, clock, user);
+  bar.append(keys, tasks, immx, sess, user, buildWinCtl());
   return bar;
+}
+/* ---------- Fenstertasten in der Systemleiste (Punkt 10): ein Fenster in full hat keine Titelleiste; Minimieren, Wiederherstellen und Schliessen stehen dann hier ---------- */
+/** Das Fenster in full, dem der Fokus gehoert (auch wenn gerade einer seiner Dialoge vorn ist); sonst null */
+function fullFront() {
+  const a = [...wins.values()].find((o) => o.el.classList.contains('active') && !o.minimized && !o.off);
+  const r = a ? rootOf(a) : null;
+  return r && r.full && !r.immersive && !r.minimized ? r : null;
+}
+function buildWinCtl() {
+  const box = el('div', 'dk-winctl'); box.id = 'dkWinCtl'; box.hidden = true; box.setAttribute('role', 'group'); box.setAttribute('aria-label', t('desktop.windowButtons'));
+  const act = (cls, icon, label, run) => { const b = btn('dk-ic ' + cls, ic(icon), label); b.title = label; b.addEventListener('click', () => { const w = fullFront(); if (w) run(w); }); box.appendChild(b); return b; };
+  act('dk-po', 'popout', t('desktop.openOwnWindow'), (w) => { if (w.session.popped) w.session.popBack(); else w.session.popOut(); });
+  act('', 'minus', t('desktop.minimize'), (w) => minimizeWin(w));
+  act('', 'restore', t('desktop.restoreFloating'), (w) => toggleMax(w));
+  act('dk-cl', 'x', t('common.close'), (w) => closeWin(w));
+  return box;
+}
+function renderWinCtl() {
+  const box = root && $('#dkWinCtl', root); if (!box) return;
+  const w = fullFront();
+  box.hidden = !w;
+  if (w) box.querySelector('.dk-po').hidden = !(w.session && typeof w.session.popOut === 'function');
 }
 
 /* ---------- Hintergrund-Aufgaben (hosttasks.js) ----------
@@ -711,11 +741,13 @@ function renderMenus() {
 }
 function renderBar() {
   renderSpaceChip();
+  renderWinCtl();
   renderMenus();
   renderPills();
   syncRemoteApps();
   syncTaskbar();
   syncKeys();
+  renderDockStatus();
   const s = $('#dkSess', root); if (!s) return;
   const n = sessWins.size, a = Sessions.active;
   s.hidden = !n;
@@ -769,7 +801,7 @@ function setImmersive(w, on, quiet = false) {
   if (on) {
     if (immWin && immWin !== w) setImmersive(immWin, false);
     if (w.minimized) restoreWin(w);
-    w.immBefore = w.maximized ? 'max' : w.snap || null;          // dahin geht es beim Beenden zurueck
+    w.immBefore = w.maximized ? (w.full ? 'full' : 'max') : w.snap || null;          // dahin geht es beim Beenden zurueck
     w.immersive = true; immWin = w;
     if (!w.maximized) wm.apply(w, 'max');
     w.el.classList.add('dk-imm');
@@ -778,7 +810,7 @@ function setImmersive(w, on, quiet = false) {
   } else {
     w.immersive = false; if (immWin === w) immWin = null;
     w.el.classList.remove('dk-imm');
-    if (w.immBefore !== 'max') wm.apply(w, w.immBefore || 'restore');
+    if (w.immBefore !== 'max' && w.immBefore !== 'full') wm.apply(w, w.immBefore || 'restore');       // aus max und full ist das Fenster noch maximiert (full behaelt seine Klasse)
     w.immBefore = null;
   }
   syncImmersive(); applyDock(); renderBar();
@@ -956,9 +988,11 @@ function renderSpaceChip() {
 /* =====================================================================
  *  Dock
  * ===================================================================== */
+/* Die Dock-Leiste (docs/SHELL-UMBAU.md Punkt 10): ueber die ganze Breite am unteren Rand. Links Launcher und Arbeitsflaeche, in der Mitte die Programme
+ * (die der Sitzung mit dem Fokus gross, die Apps von JulOS dann klein daneben: barLayout in remote-apps.js), rechts der Zustand der Sitzung, Kontrollzentrum, Glocke und Uhr. */
 function buildDock() {
   const row = el('div', 'dk-dockrow');
-  const dock = el('nav', 'dk-dock'); dock.setAttribute('aria-label', t('desktop.dock'));
+  const dock = el('nav', 'dk-dock'); dock.setAttribute('aria-label', t('desktop.dock')); dock.dataset.lead = 'julos';
   const item = (id, name, a, extra) => {
     const b = btn('dk-di', `${ic(a.ic)}<span class="dk-dot"></span><span class="dk-tip"></span>`, name);
     b.querySelector('.dk-tip').textContent = name; b.dataset.dock = id; b.style.setProperty('--g1', a.g[0]); b.style.setProperty('--g2', a.g[1]);
@@ -966,8 +1000,11 @@ function buildDock() {
     if (extra) b.dataset.launcher = '1';
     return b;
   };
-  dock.append(
-    item('launcher', t('desktop.launcher'), withIcon({ id: 'launcher' }), true),
+  const left = el('div', 'dk-dl');
+  const space = btn('dk-ic dk-space', ic('grid') + '<span></span>', t('desktop.spaces')); space.id = 'dkSpace'; space.addEventListener('click', () => showMenu(space, spaceItems(), 'above'));
+  left.append(item('launcher', t('desktop.launcher'), withIcon({ id: 'launcher' }), true), space);
+  const jo = el('div', 'dk-jo'); jo.setAttribute('role', 'group'); jo.setAttribute('aria-label', t('desktop.julosApps'));
+  jo.append(
     item('home', t('desktop.start'), appById('home')),
     item('files', t('desktop.files'), appById('files')),
     item('hosts', t('desktop.hosts'), appById('hosts')),
@@ -980,12 +1017,40 @@ function buildDock() {
     modDock(item),
     el('div', 'dk-dsep'),
     item('settings', t('desktop.settings'), appById('settings')),
-    rapps.el,
   );
-  dock.addEventListener('contextmenu', (e) => { e.preventDefault(); dockMenu(dock); });
+  const mid = el('div', 'dk-dm'); mid.append(jo, rapps.el);
+  const right = el('div', 'dk-dr');
+  // Zustand der Sitzung im Fokus: die kurze Zeile des Kontrollzentrums; ein Klick oeffnet es (dort steht alles)
+  const stat = btn('dk-ic dk-stat', '<span class="dk-sdot"></span><span class="dk-st"></span>'); stat.id = 'dkStat'; stat.hidden = true; stat.dataset.panel = 'cc';
+  stat.addEventListener('click', () => openControl(stat));
+  // Kontrollzentrum (Punkt 6) und Mitteilungen (Punkt 7, Glocke mit der Zahl der ungelesenen), dann die Uhr
+  const cc = btn('dk-ic', ic('toggles'), t('centre.title')); cc.dataset.panel = 'cc'; cc.title = t('centre.title'); cc.addEventListener('click', () => openControl(cc));
+  const bell = btn('dk-ic dk-bell', ic('bell') + '<span class="dk-badge" hidden></span>', t('notices.title')); bell.id = 'dkBell'; bell.dataset.panel = 'nc'; bell.title = t('notices.title');
+  bell.addEventListener('click', () => openNotices(bell));
+  const clock = el('div', 'dk-clock'); clock.id = 'dkClock';
+  right.append(stat, cc, bell, clock);
+  dock.append(left, mid, right);
+  dock.addEventListener('contextmenu', (e) => { if (e.target.closest('.dk-dr')) return; e.preventDefault(); dockMenu(dock); });
   dock.addEventListener('focusin', showDock);
   row.append(dock);
   return row;
+}
+/** Die kurze Zeile der Sitzung im Fokus (rechts in der Dock-Leiste): CPU und RAM des Hosts, wenn die Hosts-Ansicht sie schon geladen hat (hier wird nichts abgefragt),
+ *  Bilder je Sekunde, Reaktion und Abbrueche der Leitung; die ganze Zeile des Kontrollzentrums steht im Tooltip. */
+function renderDockStatus() {
+  const b = root && $('#dkStat', root); if (!b) return;
+  const st = remoteApi.status(), w = Sessions.active && sessWins.get(Sessions.active.id);
+  b.hidden = !st || !w;
+  if (b.hidden) return;
+  const c = ctx.state.connections.find((x) => x.id === st.conn.id), e = c && c.hostId ? ctx.info.get(c.hostId) : null;
+  const parts = meters(e && e.status && e.status.info).filter((m) => m.id === 'cpu' || m.id === 'ram').map((m) => `${m.short} ${m.value}`);
+  if (st.sample) { parts.push(`${Math.round(st.sample.fps)} ${t('statusbar.perfFps')}`); if (st.sample.reaction !== null) parts.push(`${st.sample.reaction} ms`); }
+  if (st.link && st.link.count) parts.push(`${t('link.label')} ${st.link.count}`);
+  b.querySelector('.dk-st').textContent = parts.join(' · ') || st.state;
+  b.querySelector('.dk-sdot').className = w.dot ? w.dot.className : 'dk-sdot';
+  const tip = [st.title, statusLine(st)].filter(Boolean).join(' – ');
+  b.title = tip; b.setAttribute('aria-label', tip);
+  b.classList.toggle('dim', !remoteActive());
 }
 /** Caddy und DDNS im Dock: erst sichtbar, wenn der Server das Modul eingeschaltet hat (applyModules) */
 function modDock(item) {
@@ -1071,10 +1136,18 @@ function syncRemoteApps() {
 function renderRemoteApps() {
   const s = raSess;
   if (!rapps) return;
-  if (!s) { rapps.update({ entries: [] }); return; }
+  if (!s) { rapps.update({ entries: [] }); applyBarLayout(barLayout(0, false)); return; }
   const entries = groupWindows(s.W.list, s.W.apps, raPins[s.conn.id] || [], raPrev);
   raPrev = entries.map((e) => e.key);
   rapps.update({ host: s.title || s.conn.name || '', entries, dim: !raFocused(s) });
+  applyBarLayout(barLayout(entries.length, raFocused(s)));
+}
+/** Wer in der Mitte der Dock-Leiste gross steht (barLayout): die Programme der Sitzung mit dem Fokus, sonst die Apps von JulOS */
+function applyBarLayout(l) {
+  const dock = root && $('.dk-dock', root); if (!dock) return;
+  dock.dataset.lead = l.lead;
+  $('.dk-jo', dock).classList.toggle('compact', l.julos === 'compact');
+  rapps.el.classList.toggle('compact', l.remote === 'compact');
 }
 /** Das Sitzungsfenster nach vorn (ein Klick im Dock gilt dem Fern-Desktop, also soll man ihn auch sehen) */
 function raFront(s) { const w = sessWins.get(s.id); if (!w) return; if (w.minimized) restoreWin(w); else if (!raFocused(s)) focusWin(w); }
@@ -1139,6 +1212,7 @@ function applyDock() {
   knob.hidden = dockMode !== 'toggle'; knob.classList.toggle('closed', dockCollapsed);
   knob.setAttribute('aria-label', dockCollapsed ? t('desktop.dockExpand') : t('desktop.dockCollapse')); knob.setAttribute('aria-expanded', dockCollapsed ? 'false' : 'true');
   root.style.setProperty('--dk-reserve', dockReserve() + 'px');
+  root.style.setProperty('--dk-dock-h', dockHeight(dockSize()) + 'px');        // Hoehe der Dock-Leiste (Groesse unter Darstellung, Tablet gross)
   const ti = taskbar ? taskbar.inset() : { top: 0, right: 0, bottom: 0, left: 0 };       // Platz, den die Taskleiste der VM belegt (desktop-taskbar.js)
   for (const [k, v] of [['t', ti.top], ['r', ti.right], ['b', ti.bottom], ['l', ti.left]]) root.style.setProperty('--dk-tb-' + k, v + 'px');
   root.dataset.dock = dockMode;
@@ -1782,7 +1856,8 @@ export function sessionOpened(session, n) {
   let lastState = '';
   session.addEventListener('statechange', (e) => { dot.className = 'dk-sdot ' + stateClass(e.detail.state); dot.title = e.detail.text; noteConnection(session, e.detail, lastState); lastState = e.detail.state; });
   session.mount(w.body);
-  takePlaceholder(w, c.id);
+  // Eine Desktop-Sitzung oeffnet in full (Punkt 10), ausser sie nimmt den Platz eines Platzhalters ein: dann gilt dessen Zustand. Wiederherstellen gibt das schwebende Fenster.
+  if (!takePlaceholder(w, c.id) && canFull(w)) wm.apply(w, 'full');
   renderBar(); renderDock(); renderHome_ifOpen();
 }
 /** Verbindungsereignisse in die Mitteilungen (notices.js connectionNotice, dieselbe Regel wie am Handy). Nur in die Liste, ohne Hinweis: das Sitzungsfenster zeigt den Zustand selbst. */
@@ -1822,7 +1897,7 @@ function placeWindows(list, rects) {
 function tileSessions() {
   const list = [...sessWins.values()].filter((w) => !w.minimized && inSpace(w));
   if (!list.length) return;
-  const v = viewport(), gap = 8, top = BAR_H + gap, bottom = v.h - 110, width = v.w - gap * 2;
+  const v = viewport(), gap = 8, top = BAR_H + gap, bottom = v.h - Math.max(dockReserve(), dockHeight(dockSize())) - gap, width = v.w - gap * 2;      // ueber der Dock-Leiste
   const cols = list.length <= 3 ? list.length : Math.ceil(Math.sqrt(list.length)), rowsN = Math.ceil(list.length / cols);
   const cw = Math.floor((width - gap * (cols - 1)) / cols), ch = Math.floor((bottom - top - gap * (rowsN - 1)) / rowsN);
   placeWindows(list, list.map((_, i) => ({ x: gap + (i % cols) * (cw + gap), y: top + Math.floor(i / cols) * (ch + gap), w: cw, h: ch })));
@@ -1858,7 +1933,7 @@ function workspaceList() {
     const conn = w.session ? w.session.conn.id : w.reconnect ? w.reconnect.connId : null, app = conn ? null : appToken(w);
     if (!conn && !app) continue;
     out.push({ id: w.id, kind: conn ? 'connection' : 'app', app, connectionId: conn, ...styleRect(w), z: parseInt(w.el.style.zIndex, 10) || 0,
-      minimized: w.minimized, maximized: w.maximized, snap: w.maximized ? 'max' : w.snap, restore: w.restore, active: w.el.classList.contains('active') && inSpace(w), space: w.space, immersive: !!w.immersive });
+      minimized: w.minimized, maximized: w.maximized, full: !!w.full, snap: w.maximized ? 'max' : w.snap, restore: w.restore, active: w.el.classList.contains('active') && inSpace(w), space: w.space, immersive: !!w.immersive });
   }
   return out;
 }
@@ -1876,8 +1951,8 @@ function placeFromDoc(w, e, view) {
   wm.forget(w);
   Object.assign(w.el.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' });
   saveRect(w);
-  const zone = e.state === 'max' ? 'max' : e.snap;
-  if ((e.state === 'max' || e.state === 'snapped' || e.state === 'min') && (zone === 'max' || isZone(zone))) wm.apply(w, zone);
+  const zone = e.state === 'max' ? 'max' : e.state === 'full' ? 'full' : e.snap;
+  if ((e.state === 'max' || e.state === 'full' || e.state === 'snapped' || e.state === 'min') && (zone === 'max' || zone === 'full' || isZone(zone))) wm.apply(w, zone);      // full nur, wo canFull: sonst macht der Fenstermanager max daraus
   if (e.state === 'min') minimizeWin(w);
   if (e.state === 'immersive' && canImmersive(w)) setImmersive(w, true, true);
   w.space = spaceOf(spaces, e.space);          // erst jetzt: Einrasten holt das Fenster nach vorn, und das wuerde vorher auf seine Flaeche wechseln
@@ -1927,11 +2002,11 @@ function reconnectWin(w) {
 /** Eine neue Sitzung nimmt den Platz eines Platzhalters ihrer Verbindung ein (zuerst den, dessen Knopf gedrueckt wurde) und ersetzt ihn */
 function takePlaceholder(w, connId) {
   const ph = [...wins.values()].filter((o) => o.reconnect && o.reconnect.connId === connId).sort((a, b) => (b.reconnect.clicked ? 1 : 0) - (a.reconnect.clicked ? 1 : 0))[0];
-  if (!ph) return;
+  if (!ph) return false;
   const r = styleRect(ph);
   Object.assign(w.el.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' });
   w.snap = ph.snap; w.restore = ph.restore; w.space = ph.space;
-  if (ph.maximized) setMax(w, true);
+  if (ph.maximized) setMax(w, true, ph.full);
   if (ph.minimized) minimizeWin(w);
   ph.replacedBy = w;
   const before = [...wins.values()], imm = ph.immersive, immBefore = ph.immBefore;
@@ -1942,6 +2017,7 @@ function takePlaceholder(w, connId) {
   const order = before.filter((o) => o !== w).map((o) => (o === ph ? w : o));       // die Sitzung steht in der Reihenfolge der Pillen dort, wo der Platzhalter stand
   wins.clear(); for (const o of order) wins.set(o.id, o);
   renderPills();
+  return true;
 }
 
 /** Einstellungen, "Dieses Geraet vergessen" */
@@ -1975,8 +2051,11 @@ export async function init(context) {
   wm = createWM({ root, wins, barH: BAR_H, view: viewport, area: () => { const v = viewport(), ti = taskbar.inset(); return { x: ti.left, y: BAR_H + ti.top, w: v.w - ti.left - ti.right, h: v.h - BAR_H - ti.top - dockReserve() }; }, fit: fitRect,
     focusWin, minimizeWin, restoreWin, closeWin: (w) => closeWin(w), rootOf, setMax, saveRect, keysToRemote: () => keysToRemote(), notify: (m, ms) => notify(m, ms), ls, syncKeys: () => syncKeys(),
     inSpace: (w) => inSpace(w), menuExtras: (w) => windowMenuExtras(w),
-    chooserExtras: (w) => (canImmersive(w) ? [{ id: 'immersive', label: t('desktop.immersive'), icon: ic('monitor'), on: !!w.immersive, run: () => setImmersive(w, true) }] : []),
-    leaveImmersive: (w) => setImmersive(w, false), touch: TOUCH, snapEdge: TOUCH ? 20 : 8 });
+    chooserExtras: (w) => [
+      ...(canFull(w) ? [{ id: 'full', label: t('desktop.full'), icon: ic('square'), on: !!w.full, run: () => wm.apply(w, 'full') }] : []),
+      ...(canImmersive(w) ? [{ id: 'immersive', label: t('desktop.immersive'), icon: ic('monitor'), on: !!w.immersive, run: () => setImmersive(w, true) }] : []),
+    ],
+    leaveImmersive: (w) => setImmersive(w, false), canFull, touch: TOUCH, snapEdge: TOUCH ? 20 : 8 });
   pills = createPills({ label: t('desktop.pillsLabel'), onClick: pillClick, onMenu: pillMenu });
   rapps = buildRemoteApps();
   ws = createWorkspace({ root, ls, storage: localStorage, channel: (id) => (typeof BroadcastChannel === 'function' ? new BroadcastChannel('julos-workspace-' + id) : null),
@@ -2000,6 +2079,7 @@ export async function init(context) {
   // Ein Klick auf einen Knopf, die Leiste, den Dock oder eine Titelleiste darf den Fokus nicht vom Tastaturfeld wegnehmen
   root.addEventListener('mousedown', (e) => { if (e.target.closest && e.target.closest('button, .dk-bar, .dk-dockrow, .dk-wh, .dk-menu') && !e.target.closest('input, textarea, select, [contenteditable="true"]')) e.preventDefault(); });
   setInterval(tickClock, 15000); tickClock();
+  setInterval(() => { if (root && !root.hidden && document.visibilityState === 'visible' && !$('.dk-dockrow', root).classList.contains('away')) renderDockStatus(); }, 2000);   // nur lokale Werte, nichts geht ans Netz
   // Beim Wegklicken auf den Hintergrund: Menues zu (Fenster nehmen den Fokus selbst)
   wp.addEventListener('pointerdown', () => { for (const w of wins.values()) w.el.classList.remove('active'); renderBar(); });
 }

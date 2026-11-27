@@ -34,7 +34,7 @@ Everything the machine decides is written to the client log as `gest` (kind, fin
 
 ## Tablet desktop
 
-A touch tablet at least 1000 px wide gets the desktop layout in a touch variant ([SHELL-UMBAU.md](SHELL-UMBAU.md) item 8): 44 px targets, long press (500 ms) as right click on JulOS's own elements, windows dragged by the title bar, a large dock. Inside a session window everything on this page applies unchanged: the tablet mode gestures and the key bar at the bottom of the window (the control centre can hide the bar). The setting *Tablet* under Appearance switches the device to the phone layout at the next load.
+A touch tablet at least 1000 px wide gets the desktop layout in a touch variant ([SHELL-UMBAU.md](SHELL-UMBAU.md) item 8): 44 px targets, long press (500 ms) as right click on JulOS's own elements, windows dragged by the title bar, a large dock (the dock bar of [SHELL-UMBAU.md](SHELL-UMBAU.md) item 10 at 52 px with 44 px targets). Inside a session window everything on this page applies unchanged: the tablet mode gestures and the key bar at the bottom of the window (the control centre can hide the bar). The setting *Tablet* under Appearance switches the device to the phone layout at the next load.
 
 ## How finely can it scroll? (measured)
 

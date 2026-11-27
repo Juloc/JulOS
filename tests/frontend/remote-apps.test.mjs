@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { groupWindows, matchApp, clickAction, validPins, togglePin, movePin, iconSrc, PIN_LIMITS, ICON_MAX_BYTES } from '../../src/JulOS.Frontend/wwwroot/remote-apps.js';
+import { groupWindows, matchApp, clickAction, validPins, togglePin, movePin, iconSrc, barLayout, PIN_LIMITS, ICON_MAX_BYTES } from '../../src/JulOS.Frontend/wwwroot/remote-apps.js';
 
 const APPS = [
   { id: 'chromium.desktop', name: 'Chromium Web Browser', icon: 'QUJD', wmclass: 'Chromium' },
@@ -92,4 +92,11 @@ test('iconSrc: nur sauberes Base64 bis 16 KB', () => {
   const full = Math.floor(ICON_MAX_BYTES / 3);
   assert.ok(iconSrc('A'.repeat(full * 4) + 'AA=='));                   // 16383 + 1 = 16384 Bytes genau
   assert.equal(iconSrc('A'.repeat(full * 4) + 'AAA='), null);           // 16385 Bytes
+});
+
+test('Dock-Leiste: die Programme der Sitzung mit dem Fokus stehen vorn, JulOS klein; ohne Fokus oder ohne Programme steht JulOS gross', () => {
+  assert.deepEqual(barLayout(3, true), { lead: 'remote', julos: 'compact', remote: 'full' });
+  assert.deepEqual(barLayout(3, false), { lead: 'julos', julos: 'full', remote: 'compact' });
+  assert.deepEqual(barLayout(0, true), { lead: 'julos', julos: 'full', remote: 'none' });
+  assert.deepEqual(barLayout(undefined, false), { lead: 'julos', julos: 'full', remote: 'none' });
 });

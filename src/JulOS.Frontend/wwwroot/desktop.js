@@ -1,4 +1,4 @@
-import { remoteApi, getScheme, setTheme, setLanguage, getAppearance, setAppearance, resetAppearance, resetAllAppearance } from './app.js';
+import { remoteApi, statusLine, getScheme, setTheme, setLanguage, getAppearance, setAppearance, resetAppearance, resetAllAppearance } from './app.js';
 import { SCHEMES } from './scheme.js';
 import { glyph, appIconFor, hostIconFor, connectionIcon } from './icons.js';
 import { ACCENTS, ACCENT_LABEL, WALLPAPERS, SIZES, SIZE_LABEL, ICON_STYLES, STYLE_LABEL, isDefaultArea, dockHeight, wallpaperCss } from './appearance.js';
@@ -23,11 +23,12 @@ import { createWorkspace, fitIntoView, isZone } from './desktop-workspace.js';
 import { createTaskbar } from './desktop-taskbar.js';
 import { createRemoteApps } from './desktop-remote-apps.js';
 import { createControlCentre, createNoticeCentre } from './desktop-centre.js';
-import { createNotices, badgeText, shouldToast } from './notices.js';
-import { linkSummary } from './link-health.js';
+import { createNotices, badgeText, shouldToast, connectionNotice } from './notices.js';
 import { groupWindows, matchApp, validPins, togglePin, movePin, iconSrc, PIN_LIMITS } from './remote-apps.js';
 import { normalize as normalizeSpaces, nextName, addSpace, renameSpace, removeSpace, selectSpace, spaceOf, onCurrent, spaceName, MAX_SPACES, MAX_NAME } from './workspaces.js';
 import { search, flatten, moveSelection, settingsEntries } from './search.js';
+import { createLongPress } from './files-core.js';
+import { openTouchSettings } from './touch-settings.js';
 import DE from './i18n/de.js';
 import EN from './i18n/en.js';
 
@@ -39,7 +40,9 @@ import EN from './i18n/en.js';
  * ===================================================================== */
 
 const $ = (s, r = document) => r.querySelector(s);
-const BAR_H = 34;
+// Touch-Variante fuer Tablets (docs/SHELL-UMBAU.md Punkt 8): shell.js setzt html.dk-touch vor dem Laden. Ziele mindestens 44 px, langes Druecken = Rechtsklick, Dock gross.
+const TOUCH = document.documentElement.classList.contains('dk-touch');
+const BAR_H = TOUCH ? 44 : 34;
 let ctx = null;            // von shell.js: { state, esc, api, connect, edit, add, quick, folders, editHost, addHost, hostInfo, info, devices, account, nettools, alerts, signOut }
 let root = null;
 let wm = null;             // Fenstermanager (desktop-wm.js): Einrasten, Tastatur, Maustasten 4 und 5
@@ -574,26 +577,19 @@ let cc = null, ccTimer = null;
 const CC_TEXT = { title: tk('centre.title'), noSession: tk('centre.noSession'), sound: tk('app.menuSound'), volume: tk('app.menuVolume'), mic: tk('app.menuMic'), quick: tk('centre.quick') };
 /** Name des Hosts einer Sitzung: die Sitzung kennt nur die Kennung der Verbindung, der Host steht an der gespeicherten Verbindung */
 const hostName = (conn) => { const c = conn && ctx.state.connections.find((x) => x.id === conn.id); return (c && ctx.state.hosts.find((h) => h.id === c.hostId) || {}).name || ''; };
-const LINK_REASON = { silence: tk('link.reason.silence'), closed: tk('link.reason.closed'), dropped: tk('link.reason.dropped'), hidden: tk('link.reason.hidden'), restart: tk('link.reason.restart') };
-/** Eine Zeile aus den Werten der Statusleiste: Zustand, Bilder/s, Reaktion, Neuverbindungen */
-function linkLine(st) {
-  const parts = [st.state];
-  if (st.sample) { parts.push(`${Math.round(st.sample.fps)} ${t('statusbar.perfFps')}`); if (st.sample.reaction !== null) parts.push(`${t('statusbar.perfReaction')} ${st.sample.reaction} ms`); }
-  if (st.link) parts.push(`${t('link.label')}: ${linkSummary(st.link, (r) => (LINK_REASON[r] ? t(LINK_REASON[r]) : '')) || t('link.none')}`);
-  return parts.filter(Boolean).join(' · ');
-}
 function controlModel() {
   const st = remoteApi.status(), a = remoteApi.audio(), ap = getAppearance();
   const reason = !st ? t('centre.noSessionWhy') : !a ? t('audio.none') : a.vnc ? t('audio.vnc') : '';
   const dark = document.documentElement.dataset.scheme === 'dark';
   return {
-    session: st ? { title: [st.title, hostName(st.conn)].filter(Boolean).join(' · '), detail: linkLine(st) } : null,
+    session: st ? { title: [st.title, hostName(st.conn)].filter(Boolean).join(' · '), detail: statusLine(st) } : null,
     sound: { on: !!(a && a.on), volume: a ? Math.round(a.volume * 100) : 0, hint: a && a.values ? a.values.sound : '', reason },
     mic: { on: !!(a && a.micOn), hint: a && a.values ? a.values.mic : '', reason },
     switches: [
       { id: 'dark', label: t('centre.dark'), icon: 'moon', on: dark, run: () => { setTheme({ scheme: dark ? 'light' : 'dark' }); refreshControl(); } },
       { id: 'dockRemote', label: t('set.dockRemote'), icon: 'linux', on: ap.dock.remote !== false, run: () => { setDockRemote(ap.dock.remote === false); refreshControl(); } },
       { id: 'dnd', label: t('notices.dnd'), icon: 'bell', on: dnd, run: () => { setDnd(!dnd); refreshControl(); } },
+      ...(TOUCH ? [{ id: 'keybar', label: t('centre.keybar'), icon: 'keyboard', on: keybarOn, run: () => { setKeybar(!keybarOn); refreshControl(); } }] : []),     // nur wo es die Leiste gibt (Tablet)
       { id: 'dock', label: t('set.dock'), icon: 'layers', choices: DOCK_MODES, value: dockMode, pick: (m) => { setDockMode(m); refreshControl(); } },
     ],
   };
@@ -745,7 +741,7 @@ function sessionMenu2(anchor) {
 }
 const fmtClock = () => fmtDate(new Date(), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 function tickClock() {
-  const c = $('#dkClock', root); if (c) c.textContent = fmtClock();
+  const c = $('#dkClock', root); if (c) c.textContent = TOUCH ? fmtTime(new Date()) : fmtClock();      // Tablet: nur die Uhrzeit, die Leiste braucht den Platz fuer 44-px-Ziele
   const d = new Date();
   for (const el0 of root.querySelectorAll('.dk-hero-time')) el0.textContent = fmtTime(d);
   for (const el0 of root.querySelectorAll('.dk-hero-date')) el0.textContent = fmtDay(d, { weekday: 'long', day: 'numeric', month: 'long' });
@@ -817,6 +813,54 @@ function wireImmersivePeek() {
     if (e.clientY - swipe.y >= PEEK_SWIPE) { swipe = null; peek(true); }
   }, true);
   document.addEventListener('pointerup', () => { swipe = null; }, true);
+}
+
+/* =====================================================================
+ *  Touch-Variante (Tablet, docs/SHELL-UMBAU.md Punkt 8): langes Druecken (500 ms) wirkt auf den eigenen Elementen wie ein Rechtsklick.
+ *  Es loest dasselbe contextmenu-Ereignis aus, das die Maus ausloest: jede Stelle mit einem Kontextmenue (Titelleiste, Dock, Pillen, Dateien ...) bekommt es ohne eigenen Code.
+ *  Die Fernsitzung (.sv) hat ihre eigenen Gesten (app.js, Tablet-Modus) und bleibt aussen vor, ebenso Textfelder (dort gilt das Menue des Browsers)
+ *  und die Linux-Programme im Dock (desktop-remote-apps.js hat schon ein langes Druecken).
+ * ===================================================================== */
+const LONG_MS = 500;
+const PRESS_SKIP = '.sv, .dk-ra-i, .dk-tb, input, textarea, select, [contenteditable="true"]';
+let lastPointer = 'mouse';
+function wireLongPress() {
+  let fired = false, swallowUntil = 0;
+  const lp = createLongPress({ delay: LONG_MS, slop: 10, onFire: (target, x, y) => {
+    if (!target.isConnected) return;
+    fired = true;
+    if (navigator.vibrate) navigator.vibrate(12);
+    target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 2 }));
+  } });
+  const ours = (e) => !!(root && !root.hidden && e.target.closest && root.contains(e.target) && !e.target.closest(PRESS_SKIP));
+  document.addEventListener('pointerdown', (e) => {
+    lastPointer = e.pointerType; fired = false;
+    if (e.pointerType !== 'touch' || !e.isPrimary || !ours(e)) { lp.cancel(); return; }
+    lp.down(e.clientX, e.clientY, e.target);
+  }, true);
+  document.addEventListener('pointermove', (e) => { if (e.pointerType === 'touch') lp.move(e.clientX, e.clientY); }, true);
+  const end = () => { lp.cancel(); if (fired) { fired = false; swallowUntil = performance.now() + 600; } };
+  document.addEventListener('pointerup', end, true); document.addEventListener('pointercancel', end, true);
+  // der Klick nach einem langen Druck gehoert dazu: er loest nichts aus (sonst ginge das Menue sofort wieder zu oder die Taste darunter an)
+  document.addEventListener('click', (e) => { if (performance.now() < swallowUntil) { swallowUntil = 0; e.preventDefault(); e.stopPropagation(); } }, true);
+  // der Browser macht aus einem langen Druck selbst einen Rechtsklick (Android): den verwerfen, sonst kaeme das Menue doppelt
+  document.addEventListener('contextmenu', (e) => { if (e.isTrusted && lastPointer === 'touch' && ours(e)) { e.preventDefault(); e.stopPropagation(); } }, true);
+}
+/** Dock "automatisch" auf dem Tablet: ohne Maus gibt es kein Verweilen am Rand. Ein Tippen am unteren Rand holt ihn, ein Tippen anderswo laesst ihn wieder gehen. */
+const TOUCH_EDGE = 24;
+function wireDockTouch() {
+  document.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch' || dockMode !== 'auto' || !root || root.hidden || immWin) return;
+    if (e.clientY >= innerHeight - TOUCH_EDGE - taskbar.inset().bottom) { showDock(); return; }
+    if (dockShown && !(e.target.closest && e.target.closest('.dk-dockrow, .dk-pills, .dk-menu, .dk-launch')) && !hideTimer) hideTimer = setTimeout(hideDock, HIDE_DELAY);
+  }, true);
+}
+/** Tastenleiste in den Sitzungsfenstern (nur Tablet): dieselbe Leiste wie am Handy (app.js); der Schalter im Kontrollzentrum blendet sie je Geraet aus */
+let keybarOn = ls.get('keybar', true);
+function setKeybar(on) {
+  keybarOn = !!on; ls.set('keybar', keybarOn);
+  if (root) root.classList.toggle('dk-nokeybar', !keybarOn);
+  dispatchEvent(new Event('resize'));          // die Sitzungen messen ihre Bildflaeche neu
 }
 
 /* =====================================================================
@@ -1085,7 +1129,9 @@ function migrateDockMode() {
   if (DOCK_MODES.some((m) => m[0] === old) && old !== 'auto' && isDefaultArea(a, 'dock')) setAppearance({ ...a, dock: { ...a.dock, mode: old } });
 }
 /** Platz am unteren Rand, den Fenster freihalten (maximiert und beim Oeffnen): nur wenn der Dock dort steht */
-function dockReserve() { return (dockMode === 'always' || (dockMode === 'toggle' && !dockCollapsed) ? dockHeight(getAppearance().dock.size) : dockMode === 'toggle' ? 30 : PILL_STRIP) + (taskbar ? taskbar.inset().bottom : 0); }
+/** Groesse des Docks: auf dem Tablet immer gross (Ziele ab 44 px), sonst die Wahl unter Darstellung */
+const dockSize = () => (TOUCH ? 'l' : getAppearance().dock.size);
+function dockReserve() { return (dockMode === 'always' || (dockMode === 'toggle' && !dockCollapsed) ? dockHeight(dockSize()) : dockMode === 'toggle' ? 30 : PILL_STRIP) + (taskbar ? taskbar.inset().bottom : 0); }
 function applyDock() {
   const dock = $('.dk-dockrow', root), knob = $('.dk-knob', root); if (!dock) return;
   const away = dockMode === 'auto' ? !dockShown : dockMode === 'toggle' && dockCollapsed;
@@ -1207,7 +1253,7 @@ function searchItems() {
   for (const c of ctx.state.connections) items.push({ group: 'connections', label: c.name, keys: [c.host, subName(c)], sub: subName(c), g: appOf(c).g, ic: appOf(c).ic, run: () => ctx.connect(c) });
   for (const h of ctx.state.hosts) items.push({ group: 'hosts', label: h.name, keys: [h.hostname].filter(Boolean), sub: stateText(!!h.online), g: appById('hosts').g, ic: hostIconFor(h).key, run: () => openHost(h) });
   for (const a of shownApps()) if (a.mod) items.push({ group: 'services', label: a.name, keys: [a.sub].filter(Boolean), sub: a.sub || '', g: a.g, ic: a.ic, run: (anchor) => runApp(a.id, anchor) });
-  for (const e of settingsEntries(GROUPS, 'desktop', { de: DE, en: EN }, t)) items.push({ ...e, g: appById('settings').g, ic: 'sliders', run: () => openSetting(e.id) });
+  for (const e of settingsEntries(GROUPS, 'desktop', { de: DE, en: EN }, t, (g) => rowsFor(g, 'desktop', rowOpts()))) items.push({ ...e, g: appById('settings').g, ic: 'sliders', run: () => openSetting(e.id) });
   return items;
 }
 /** Ein Element in seinem Rollbereich zeigen (mittig oder nur so weit wie noetig); scrollIntoView wuerde auch #desktop verschieben und die Leiste wegrollen */
@@ -1542,6 +1588,10 @@ const dkAccent = (ap, label) => `<span class="dk-btns" role="group" aria-label="
 /** Hintergruende als kleine Vorschauen mit Namen */
 const dkBackgrounds = (ap, label) => `<span class="dk-btns" role="group" aria-label="${ctx.esc(label)}">${WALLPAPERS.map((w) => `<button type="button" class="dk-b dk-btn${w.id === ap.bg ? ' pri' : ''}" data-pick-bg="${w.id}" aria-pressed="${w.id === ap.bg}"><span class="dk-bgchip" style="background:${w.light ? wallpaperCss(w.id, document.documentElement.dataset.scheme === 'dark') : 'var(--dk-hero-bg)'}"></span>${t(w.label)}</button>`).join('')}</span>`;
 const dkDef = (area) => isDefaultArea(getAppearance(), area);
+/** Welche Zeilen die Einstellungen hier zeigen: die Touch-Zeile auf dem Tablet, die Wahl "Tablet" nur auf einem Geraet, das eines sein kann */
+const rowOpts = () => ({ touch: TOUCH, tablet: !!(ctx && ctx.tablet && ctx.tablet.capable) });
+/** Wahl "Tablet": gilt erst nach dem Neuladen (nie mitten in einer Sitzung) */
+function pickTablet(v) { ctx.tablet.set(v); notify(t('set.tabletReload'), 6000); renderHome_ifOpen(); }
 function dkSettingRow(r, ab) {
   const label = t(r.label); let help = t(r.help), ctl = '', reset = '';
   const ap = getAppearance();
@@ -1550,13 +1600,14 @@ function dkSettingRow(r, ab) {
     case 'scheme': ctl = dkChoice('scheme', SCHEMES, getScheme(), label); reset = dkReset('scheme', getScheme() === 'auto'); break;
     case 'lang': ctl = dkChoice('lang', LANG_CHOICES.map(([id, l]) => [id, id === 'system' ? t('lang.system') : l]), getPref(), label); break;
     case 'dock': ctl = dkChoice('dockmode', DOCK_MODES, dockMode, label); reset = dkReset('dock', dkDef('dock')); break;
-    case 'dockSize': ctl = dkChoice('pick-docksize', SIZES.map((v) => [v, t(SIZE_LABEL[v])]), ap.dock.size, label); reset = dkReset('dock', dkDef('dock')); break;
+    case 'dockSize': if (TOUCH) { help = t('set.dockSizeTouch'); break; } ctl = dkChoice('pick-docksize', SIZES.map((v) => [v, t(SIZE_LABEL[v])]), ap.dock.size, label); reset = dkReset('dock', dkDef('dock')); break;
     case 'dockRemote': ctl = dkChoice('pick-dockremote', [['on', t('set.on')], ['off', t('set.off')]], ap.dock.remote ? 'on' : 'off', label); reset = dkReset('dock', dkDef('dock')); break;
     case 'iconSize': ctl = dkChoice('pick-iconsize', SIZES.map((v) => [v, t(SIZE_LABEL[v])]), ap.icons.size, label); reset = dkReset('icons', dkDef('icons')); break;
     case 'iconStyle': ctl = dkChoice('pick-iconstyle', ICON_STYLES.map((v) => [v, t(STYLE_LABEL[v])]), ap.icons.style, label); reset = dkReset('icons', dkDef('icons')); break;
     case 'accent': ctl = dkAccent(ap, label); reset = dkReset('accent', dkDef('accent')); break;
     case 'bg': ctl = dkBackgrounds(ap, label); reset = dkReset('bg', dkDef('bg')); break;
     case 'iconOver': { const n = Object.keys(ap.icons.over).length; help = n ? t('set.iconOverN', { n }) : t('set.iconOverNone'); ctl = n ? `<button type="button" class="dk-b dk-btn" data-act="iconOver" aria-label="${ctx.esc(label + ': ' + t(r.action))}">${t(r.action)}</button>` : ''; break; }
+    case 'tablet': ctl = dkChoice('pick-tablet', [['desktop', t('set.tabletDesktop')], ['phone', t('set.tabletPhone')]], ctx.tablet.get(), label); break;
     case 'wsRemember': ctl = dkChoice('ws', [['remember:on', t('set.on')], ['remember:off', t('set.off')]], 'remember:' + ws.option('remember'), label); break;
     case 'wsReconnect': ctl = dkChoice('ws', [['reconnect:ask', t('set.wsAsk')], ['reconnect:auto', t('set.wsAuto')]], 'reconnect:' + ws.option('reconnect'), label); break;
     case 'backup': case 'backupCopy': {
@@ -1575,7 +1626,7 @@ const dkBackupNotes = (ab) => [ab.backup, ab.copy].filter((i) => i && (i.next ||
 function renderSettings(m) {
   const ab = aboutValues(aboutCache);
   m.innerHTML = `<h3 style="margin-top:14px">${t('desktop.settings')}</h3>${GROUPS.map((g) => {
-    const rows = rowsFor(g, 'desktop').map((r) => dkSettingRow(r, ab)).filter(Boolean);
+    const rows = rowsFor(g, 'desktop', rowOpts()).map((r) => dkSettingRow(r, ab)).filter(Boolean);
     if (!rows.length) return '';
     return `<section class="dk-sg${g.danger ? ' dk-danger-zone' : ''}" aria-labelledby="dk-set-${g.id}"><h4 id="dk-set-${g.id}">${ctx.esc(t(g.title))}</h4><p class="dk-sh">${ctx.esc(t(g.help))}</p><div class="dk-card dk-rows">${rows.join('')}</div>${g.id === 'backup' ? dkBackupNotes(ab) : ''}</section>`;
   }).join('')}`;
@@ -1592,7 +1643,7 @@ function renderSettings(m) {
 /** Eigene Akzentfarbe: erst wenn die Auswahl geschlossen wird (change), nicht bei jedem Zug im Farbfeld */
 function onMainChange(e) { const i = e.target.closest && e.target.closest('[data-pick-accent-own]'); if (i) setAppearance({ ...getAppearance(), accent: i.value }); }
 function onMainClick(e) {
-  const t = e.target.closest('[data-conn],[data-edit],[data-extra],[data-act],[data-go],[data-app],[data-dockmode],[data-ws],[data-scheme],[data-lang],[data-pick-accent],[data-pick-bg],[data-pick-docksize],[data-pick-dockremote],[data-pick-iconsize],[data-pick-iconstyle],[data-reset-area],[data-hostfilter],[data-folderfilter],[data-groupby],[data-hostclose],[data-fav],[data-hostedit],[data-hostagent],[data-hostinfo],[data-hcact]'); if (!t || t === document.documentElement) return;      // html selbst traegt data-scheme, data-bg ... und ist kein Knopf
+  const t = e.target.closest('[data-conn],[data-edit],[data-extra],[data-act],[data-go],[data-app],[data-dockmode],[data-ws],[data-scheme],[data-lang],[data-pick-accent],[data-pick-bg],[data-pick-docksize],[data-pick-dockremote],[data-pick-tablet],[data-pick-iconsize],[data-pick-iconstyle],[data-reset-area],[data-hostfilter],[data-folderfilter],[data-groupby],[data-hostclose],[data-fav],[data-hostedit],[data-hostagent],[data-hostinfo],[data-hcact]'); if (!t || t === document.documentElement) return;      // html selbst traegt data-scheme, data-bg ... und ist kein Knopf
   const find = (id) => ctx.state.connections.find((c) => c.id === id);
   const host = (id) => ctx.state.hosts.find((h) => h.id === id);
   if (t.dataset.lang) { if (t.dataset.lang !== getPref()) setLanguage(t.dataset.lang); }
@@ -1602,6 +1653,7 @@ function onMainClick(e) {
   else if (t.dataset.pickBg) setAppearance({ ...getAppearance(), bg: t.dataset.pickBg });
   else if (t.dataset.pickDocksize) { const a = getAppearance(); setAppearance({ ...a, dock: { ...a.dock, size: t.dataset.pickDocksize } }); }
   else if (t.dataset.pickDockremote) setDockRemote(t.dataset.pickDockremote === 'on');
+  else if (t.dataset.pickTablet) pickTablet(t.dataset.pickTablet);
   else if (t.dataset.pickIconsize) { const a = getAppearance(); setAppearance({ ...a, icons: { ...a.icons, size: t.dataset.pickIconsize } }); }
   else if (t.dataset.pickIconstyle) { const a = getAppearance(); setAppearance({ ...a, icons: { ...a.icons, style: t.dataset.pickIconstyle } }); }
   else if (t.dataset.resetArea) { if (t.dataset.resetArea === 'scheme') setTheme({ scheme: 'auto' }); else resetAppearance(t.dataset.resetArea); }
@@ -1634,6 +1686,7 @@ function onMainClick(e) {
   else if (t.dataset.act === 'ai') import('./ai.js').then((m) => m.openAi({ api: ctx.api, esc: ctx.esc }));     // KI-Zugang (ai.js), erst beim Oeffnen geladen
   else if (t.dataset.act === 'oidcApps') import('./oidc-apps.js').then((m) => m.openOidcApps(ctx));
   else if (t.dataset.act === 'signout') ctx.signOut();
+  else if (t.dataset.act === 'touch') openTouchSettings();
   else if (t.dataset.act === 'settings') goto('einstellungen');
   else if (t.dataset.act === 'desktop' || t.dataset.act === 'terminal' || t.dataset.act === 'vnc') pickConnection(t.dataset.act, t);
   else if (t.dataset.act === 'claude' || t.dataset.act === 'codex') runApp(t.dataset.act, t);
@@ -1732,14 +1785,8 @@ export function sessionOpened(session, n) {
   takePlaceholder(w, c.id);
   renderBar(); renderDock(); renderHome_ifOpen();
 }
-/** Verbindungsereignisse in die Mitteilungen (Gruppe Verbindungen): Abriss, Neuverbinden, Fehler, Uebernahme, und wieder verbunden danach.
- *  Nur in die Liste, ohne Hinweis: das Sitzungsfenster zeigt den Zustand selbst. Derselbe Zustand zweimal hintereinander zaehlt einmal. */
-const CONN_EVENTS = ['reconnecting', 'disconnected', 'error', 'taken'];
-function noteConnection(session, { state, text }, prev) {
-  if (state === prev || !text) return;
-  if (!CONN_EVENTS.includes(state) && !(state === 'connected' && CONN_EVENTS.includes(prev))) return;
-  notices.add({ group: 'connections', text: `${session.title}: ${text}`, error: state === 'error' || state === 'taken' });
-}
+/** Verbindungsereignisse in die Mitteilungen (notices.js connectionNotice, dieselbe Regel wie am Handy). Nur in die Liste, ohne Hinweis: das Sitzungsfenster zeigt den Zustand selbst. */
+function noteConnection(session, detail, prev) { const e = connectionNotice(session.title, detail, prev); if (e) notices.add(e); }
 /** Die aktive Sitzung hat sich geaendert (Klick auf ein Fenster, neue Sitzung, anderes Fenster nach dem Schliessen). reveal = soll gezeigt werden. */
 export function sessionActivated(session, reveal) {
   const w = sessWins.get(session.id); if (!w) return;
@@ -1929,7 +1976,7 @@ export async function init(context) {
     focusWin, minimizeWin, restoreWin, closeWin: (w) => closeWin(w), rootOf, setMax, saveRect, keysToRemote: () => keysToRemote(), notify: (m, ms) => notify(m, ms), ls, syncKeys: () => syncKeys(),
     inSpace: (w) => inSpace(w), menuExtras: (w) => windowMenuExtras(w),
     chooserExtras: (w) => (canImmersive(w) ? [{ id: 'immersive', label: t('desktop.immersive'), icon: ic('monitor'), on: !!w.immersive, run: () => setImmersive(w, true) }] : []),
-    leaveImmersive: (w) => setImmersive(w, false) });
+    leaveImmersive: (w) => setImmersive(w, false), touch: TOUCH, snapEdge: TOUCH ? 20 : 8 });
   pills = createPills({ label: t('desktop.pillsLabel'), onClick: pillClick, onMenu: pillMenu });
   rapps = buildRemoteApps();
   ws = createWorkspace({ root, ls, storage: localStorage, channel: (id) => (typeof BroadcastChannel === 'function' ? new BroadcastChannel('julos-workspace-' + id) : null),
@@ -1945,6 +1992,7 @@ export async function init(context) {
   document.addEventListener('julos:appearance', onAppearance);
   root.append(wp, buildBar(), buildDock(), pills.el, taskbar.el, buildKnob());
   applyDock(); renderBar(); renderBell(); wireDockHover(); wireImmersivePeek();
+  if (TOUCH) { wireLongPress(); wireDockTouch(); root.classList.toggle('dk-nokeybar', !keybarOn); }
   remoteApi.setKeyOwner((e) => keysToRemote() && !(e && wm.claims(e)), () => setTimeout(markKeys, 0));   // die Tasten zum Wechseln des Fensters gehen nie ins Fernfenster (kein Tastaturfang)
   document.addEventListener('focusin', () => setTimeout(markKeys, 0));
   document.addEventListener('focusout', () => setTimeout(markKeys, 0));

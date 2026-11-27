@@ -68,13 +68,13 @@ export function moveSelection(index, delta, total) {
 /**
  * Statischer Index der Einstellungen: eine Zeile je Einstellung (settings.js GROUPS, nur die dieser Oberflaeche), gefunden ueber die Beschriftung
  * in jeder Sprache, den Titel der Gruppe und die Stichworte der Zeile (kw, deutsch und englisch). dicts: { de, en } (Schluessel -> Text), t: Text in der gewaehlten Sprache.
+ * rowsOf(group): die Zeilen, die diese Oberflaeche zeigt (settings.js rowsFor mit Touch und Tablet); ohne nur nach only.
  */
-export function settingsEntries(groups, platform, dicts, t) {
+export function settingsEntries(groups, platform, dicts, t, rowsOf = (g) => (g.rows || []).filter((r) => !r.only || r.only === platform)) {
   const all = (key) => Object.values(dicts || {}).map((d) => d && d[key]).filter(Boolean);
   const out = [];
   for (const g of groups || []) {
-    for (const r of g.rows || []) {
-      if (r.only && r.only !== platform) continue;
+    for (const r of rowsOf(g)) {
       out.push({ group: 'settings', id: r.id, area: g.id, label: t(r.label), sub: t(g.title),
         keys: [...all(r.label), ...all(g.title), ...String(r.kw || '').split(/\s+/).filter(Boolean)] });
     }

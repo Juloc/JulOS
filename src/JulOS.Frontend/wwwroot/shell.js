@@ -22,6 +22,7 @@ import { showDialog, focusField } from './desktop-window.js';
 import { t, tp, tk, relativeTime, getPref, isPref } from './i18n.js';
 import { serverMsg } from './i18n-errors.js';
 import { setTerminalApi } from './terminal-session.js';      // Sitzungsart 'terminal' (natives SSH-Terminal)
+import { pickShell, tabletCapable, normalizeTabletPref, TABLET_PREF_KEY } from './shell-pick.js';
 setTerminalApi((path, options) => api(path, options));      // Dateien einfuegen im Terminal: dieselbe Abfrage mit zweitem Faktor
 
 /* =====================================================================
@@ -33,10 +34,22 @@ setTerminalApi((path, options) => api(path, options));      // Dateien einfuegen
 const $ = (s) => document.querySelector(s);
 const SCREENS = ['boot', 'setup', 'login', 'home', 'remote'];
 
-// Breiter Bildschirm mit Maus: die Desktop-Oberflaeche (desktop.js) ersetzt Startseite und Fernsteuerungs-Ansicht. Auf dem Handy wird sie nicht geladen.
-// ?desktop und ?phone erzwingen eine der beiden Ansichten (zum Testen, zum Beispiel in einem Browser ohne "feinen" Zeiger)
+// Breiter Bildschirm: die Desktop-Oberflaeche (desktop.js) ersetzt Startseite und Fernsteuerungs-Ansicht; auf einem Touch-Tablet in der Touch-Variante (html.dk-touch).
+// Auf dem Handy wird sie nicht geladen. Entschieden wird nur hier beim Laden (shell-pick.js), nie mitten in einer Sitzung.
+// ?desktop, ?tablet und ?phone erzwingen eine Ansicht (zum Testen, zum Beispiel in einem Browser ohne "feinen" Zeiger)
 const FORCE = new URLSearchParams(location.search);
-const WIDE = FORCE.has('phone') ? false : FORCE.has('desktop') ? innerWidth >= 1000 : matchMedia('(min-width: 1000px) and (pointer: fine)').matches;
+const mq = (q) => { try { return matchMedia(q).matches; } catch { return false; } };
+const POINTER = { fine: mq('(pointer: fine)'), coarse: mq('(pointer: coarse)') };
+const TABLET = { capable: FORCE.has('tablet') || tabletCapable({ ...POINTER, screenMax: Math.max(screen.width, screen.height, innerWidth) }), pref: normalizeTabletPref((() => { try { return localStorage.getItem(TABLET_PREF_KEY); } catch { return null; } })()) };
+const SHELL = pickShell({ force: { phone: FORCE.has('phone'), desktop: FORCE.has('desktop'), tablet: FORCE.has('tablet') }, width: innerWidth, ...POINTER, tabletPref: TABLET.pref });
+if (SHELL === 'tablet') document.documentElement.classList.add('dk-touch');      // vor dem Laden von desktop.js: es liest die Klasse (Hoehe der Leiste, Dock)
+/** Die Wahl "Tablet" unter Darstellung (nur auf Geraeten, die ein Tablet sein koennen): gespeichert je Geraet, wirkt erst beim naechsten Laden */
+const tabletChoice = {
+  capable: TABLET.capable, shell: SHELL,
+  get: () => TABLET.pref,
+  set(v) { TABLET.pref = normalizeTabletPref(v); try { if (TABLET.pref === 'phone') localStorage.setItem(TABLET_PREF_KEY, 'phone'); else localStorage.removeItem(TABLET_PREF_KEY); } catch { /* egal */ } },
+};
+const WIDE = SHELL !== 'phone';
 const D = WIDE ? await import('./desktop.js').catch(() => null) : null;
 // Handy-Oberflaeche (Material 3, mobile.js): auf allem, was nicht die Desktop-Oberflaeche bekommt. ?classic zeigt die schlichte alte Startseite.
 const M = !D && !FORCE.has('classic') ? await import('./mobile.js').catch(() => null) : null;
@@ -188,7 +201,7 @@ async function showHome(user, message = '') {
   syncPrefs(true);
   await loadConnections();
   if (D) D.userChanged(user, message);
-  if (securityUi) securityUi.check().then((unset) => { if (unset && D && D.proxyHint) D.proxyHint(); });      // Desktop: auch in den Mitteilungen (docs/SHELL-UMBAU.md Punkt 7)
+  if (securityUi) securityUi.check().then((unset) => { if (unset && ui() && ui().proxyHint) ui().proxyHint(); });      // auch in den Mitteilungen (docs/SHELL-UMBAU.md Punkt 7 und 9)
   openLinkedHost();
 }
 
@@ -601,14 +614,15 @@ Sessions.addEventListener('closed', (e) => {
   if (reason === 'auth') return showLogin(message);
   if (D) return;
   if (M) M.ended(message, reason);
-  if (!Sessions.count) { if (remoteShown) goHome(); else if (M) M.sessionsChanged(); if (message) { M ? M.snack(message) : setMsg($('#homeMsg'), message); } return; }
+  if (!Sessions.count) { if (remoteShown) goHome(); else if (M) M.sessionsChanged(); if (message) { M ? M.snack(message, null, { group: 'connections' }) : setMsg($('#homeMsg'), message); } return; }
   // noch andere offen: bei der Ansicht bleiben (der Verwalter hat die naechste aktiviert), die Meldung zeigen
   phoneVisibility();
-  if (message) { M ? M.snack(message) : setMsg($('#homeMsg'), message); }
+  if (message) { M ? M.snack(message, null, { group: 'connections' }) : setMsg($('#homeMsg'), message); }
   if (M) M.sessionsChanged();
 });
 Sessions.addEventListener('home', () => { if (!D) goHome(); });
 Sessions.addEventListener('switcher', () => { if (M) M.openSwitcher(); else goHome(); });
+Sessions.addEventListener('centre', () => { if (M) M.openControl(); });      // Kontrollzentrum aus der Sitzung (Handy: Blatt von unten)
 
 const hostInfo = createHostInfoStore({ api, onChange: () => { if (D && D.hostInfoChanged) D.hostInfoChanged(); if (M && M.hostInfoChanged) M.hostInfoChanged(); } });
 // Hintergrund-Aufgaben auf Hosts (hosttasks.js): eine bestaetigte Aktion laeuft hier weiter, ohne etwas zu sperren; Leiste und Panel zeichnen Desktop und Handy
@@ -636,8 +650,8 @@ function openLinkedHost() {
 }
 window.addEventListener('hashchange', openLinkedHost);
 if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.julos === 'open' && typeof e.data.hash === 'string' && e.data.hash) location.hash = e.data.hash; });
-if (M) await M.init({ state, api, esc, describeAgent, ago, connect: startDialog, edit: editDialog, add: (kind) => editDialog(null, kind), program: launchProgram, quick: quickDialog, folders: openFolders, editHost: (h) => hostDialog(h), addHost: () => hostDialog(null), hostInfo: openHostInfo, hostPage, hostAction: openHostAction, info: hostInfo, tasks, signOut, home: goHome, account: openAccount, security: openSecurity, devices: openDevices, nettools: openNetTools, alerts: openAlerts });
-if (D) await D.init({ state, esc, api, connect: startDialog, edit: editDialog, add: () => editDialog(null), program: launchProgram, quick: quickDialog, folders: openFolders, editHost: (h) => hostDialog(h), addHost: () => hostDialog(null), hostInfo: openHostInfo, hostPage, hostAction: openHostAction, info: hostInfo, tasks, devices: openDevices, account: openAccount, security: openSecurity, nettools: openNetTools, alerts: openAlerts, signOut });
+if (M) await M.init({ state, api, esc, describeAgent, ago, connect: startDialog, edit: editDialog, add: (kind) => editDialog(null, kind), program: launchProgram, quick: quickDialog, folders: openFolders, editHost: (h) => hostDialog(h), addHost: () => hostDialog(null), hostInfo: openHostInfo, hostPage, hostAction: openHostAction, info: hostInfo, tasks, signOut, home: goHome, account: openAccount, security: openSecurity, devices: openDevices, nettools: openNetTools, alerts: openAlerts, tablet: tabletChoice });
+if (D) await D.init({ state, esc, api, connect: startDialog, edit: editDialog, add: () => editDialog(null), program: launchProgram, quick: quickDialog, folders: openFolders, editHost: (h) => hostDialog(h), addHost: () => hostDialog(null), hostInfo: openHostInfo, hostPage, hostAction: openHostAction, info: hostInfo, tasks, devices: openDevices, account: openAccount, security: openSecurity, nettools: openNetTools, alerts: openAlerts, signOut, tablet: tabletChoice });
 
 /* ---------- Geraete und Sitzungen ---------- */
 function describeAgent(ua) {

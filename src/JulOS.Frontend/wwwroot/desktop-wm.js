@@ -6,13 +6,14 @@ import { t, tk } from './i18n.js';
  * Fenstermanager, Teil mit dem Browser (docs/MULTI-SCREEN.md, Schritt 1): Ziehen mit Einrasten (Vorschau, Haelfte, Viertel, maximieren), Tastatur wie bei Windows
  * (Strg+Alt statt der Windows-Taste, die dem Betriebssystem gehoert), Maustasten 4 und 5 (zurueck und vor) im Fenster mit dem Fokus.
  * Gerechnet wird in desktop-snap.js und desktop-keys.js (getestet); hier steht nur das Verdrahten. desktop.js legt den Fenstermanager mit createWM an und gibt ihm, was es
- * ueber Fenster weiss (h): root, wins, barH, view(), area(), fit(), focusWin, minimizeWin, restoreWin, closeWin, rootOf, setMax(w, an), saveRect, keysToRemote(), notify, ls.
+ * ueber Fenster weiss (h): root, wins, barH, view(), area(), fit(), focusWin, minimizeWin, restoreWin, closeWin, rootOf, setMax(w, an), saveRect, keysToRemote(), notify, ls;
+ * fuer das Tablet (Touch-Variante) touch (groessere Auswahl) und snapEdge (breiterer Rand zum Einrasten, Pixel).
  * Ein Fenster hat hier zwei Felder: snap (null oder die Zone, in der es steht) und restore (das Rechteck davor, solange es eingerastet oder maximiert ist).
  * ===================================================================== */
 
 const KEY_STEP = 32, MOVE_STEP = 24;     // Pixel je Tastendruck: Groesse, Verschieben
 const CHOOSER_DELAY = 400, CHOOSER_LEAVE = 250;   // Verweilen auf der Maximieren-Taste bis zur Auswahl; Gnadenfrist, wenn die Maus von der Taste in die Auswahl wechselt
-const CELL = { w: 64, h: 42, gap: 2 };   // ein kleines Raster der Auswahl
+const CELL_MOUSE = { w: 64, h: 42, gap: 2 }, CELL_TOUCH = { w: 150, h: 100, gap: 4 };   // ein Raster der Auswahl; auf dem Tablet so gross, dass ein Drittel 44 px breit ist
 const LAYOUT_LABEL = { halves: tk('desktop.layoutHalves'), quarters: tk('desktop.layoutQuarters'), thirds: tk('desktop.layoutThirds'), twoOne: tk('desktop.layoutTwoOne'), oneTwo: tk('desktop.layoutOneTwo'), max: tk('desktop.layoutMax') };
 const ZONE_LABEL = { left: tk('desktop.snapLeft'), right: tk('desktop.snapRight'), tl: tk('desktop.zoneTl'), tr: tk('desktop.zoneTr'), bl: tk('desktop.zoneBl'), br: tk('desktop.zoneBr'),
   l3: tk('desktop.zoneL3'), c3: tk('desktop.zoneC3'), r3: tk('desktop.zoneR3'), l23: tk('desktop.zoneL23'), r23: tk('desktop.zoneR23'), max: tk('desktop.layoutMax') };
@@ -20,6 +21,7 @@ const DRAG_START = 4;                    // ein eingerastetes Fenster loest sich
 const MODIFIER_CODE = /^(Shift|Control|Alt|Meta)(Left|Right)$/;
 
 export function createWM(h) {
+  const CELL = h.touch ? CELL_TOUCH : CELL_MOUSE;
   const windows = () => [...h.wins.values()].filter((w) => !w.dialog && (!h.inSpace || h.inSpace(w)));      // nur die der aktuellen Arbeitsflaeche
   const activeAny = () => [...h.wins.values()].find((w) => w.el.classList.contains('active') && !w.minimized) || null;
   const activeWin = () => { const a = activeAny(); return a && !a.dialog ? a : null; };
@@ -101,7 +103,7 @@ export function createWM(h) {
         }
         const p = dragPosition(origin, { dx: m.clientX - sx, dy: m.clientY - sy }, { w: w.el.offsetWidth }, h.view(), { barH: h.barH });
         w.el.style.left = p.x + 'px'; w.el.style.top = p.y + 'px';
-        if (!w.dialog) { zone = zoneAt({ x: m.clientX, y: m.clientY }, h.area()); showPreview(w, zone); }
+        if (!w.dialog) { zone = zoneAt({ x: m.clientX, y: m.clientY }, h.area(), { edge: h.snapEdge || 8 }); showPreview(w, zone); }
       };
       const up = (e) => {
         head.removeEventListener('pointermove', move); head.removeEventListener('pointerup', up); head.removeEventListener('pointercancel', up);
@@ -183,6 +185,8 @@ export function createWM(h) {
     });
     btn.addEventListener('pointerleave', () => { clearTimeout(hover); hover = null; });
     btn.addEventListener('pointerdown', () => { clearTimeout(hover); hover = null; closeChooser(); });
+    // Rechtsklick auf die Taste, auf dem Tablet langes Druecken (desktop.js macht daraus contextmenu): die Auswahl statt des Fenstermenues
+    btn.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); openChooser(w, btn); });
     // Enter: kurz = maximieren oder zurueck (wie ein Klick), gehalten = Auswahl. Der Browser loest den Klick sonst schon beim Druecken aus.
     btn.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter') return;

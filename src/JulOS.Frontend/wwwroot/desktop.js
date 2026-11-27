@@ -248,7 +248,12 @@ function createWindow(opts) {
   bMin.addEventListener('click', () => minimizeWin(w));
   bMax.addEventListener('click', () => toggleMax(w));
   bCl.addEventListener('click', () => { if (!w.dialog) closeWin(w); else if (!w.opts.onRequestClose || w.opts.onRequestClose()) closeWin(w, true); });   // Dialog: Schliessen ist eine Abbruch-Anfrage, die der Dialog ablehnen darf
-  if (!opts.dialog) head.addEventListener('dblclick', (ev) => { if (!ev.target.closest('button, input')) toggleMax(w); });
+  if (!opts.dialog) {
+    head.addEventListener('dblclick', (ev) => { if (!ev.target.closest('button, input')) toggleMax(w); });
+    // Rechtsklick auf die Titelleiste: das Fenstermenue (dasselbe wie an der Pille)
+    head.addEventListener('contextmenu', (ev) => { if (ev.target.closest('input')) return; ev.preventDefault(); focusWin(w); showMenu(title, [{ cap: e.getAttribute('aria-label') || opts.title }, ...wm.menuItems(w)]); });
+    wm.wireChooser(w, bMax);
+  }
   wm.wireDrag(w, head); wireResize(w);
   focusWin(w);
   renderDock();
@@ -527,7 +532,7 @@ export function taskStarted(task) { if (root) notify(t('hosttask.started', { act
  * Solange ein Fernfenster das aktive Fenster ist (und kein Menue oder Launcher offen), gehen alle Tasten in die Fernsteuerung: app.js nimmt dazu das
  * versteckte Tastaturfeld in den Fokus (auch wenn der Fokus auf einem Knopf lag). Hier wird der Fokus nach jedem Wechsel zurueckgegeben oder genommen
  * und gezeigt, wohin getippt wird. */
-const keysToRemote = () => remoteActive() && !menuEl && !launcher;
+const keysToRemote = () => remoteActive() && !menuEl && !launcher && !(wm && wm.chooserOpen());
 function syncKeys() {
   setTimeout(() => {
     if (!root) return;
@@ -1562,7 +1567,7 @@ export async function init(context) {
   root.replaceChildren();
   taskbar = createTaskbar({ barH: BAR_H, focusRemote: () => remoteApi.focus(), notify: (m, ms) => notify(m, ms), onInset: () => applyDock() });
   wm = createWM({ root, wins, barH: BAR_H, view: viewport, area: () => { const v = viewport(), ti = taskbar.inset(); return { x: ti.left, y: BAR_H + ti.top, w: v.w - ti.left - ti.right, h: v.h - BAR_H - ti.top - dockReserve() }; }, fit: fitRect,
-    focusWin, minimizeWin, restoreWin, closeWin: (w) => closeWin(w), rootOf, setMax, saveRect, keysToRemote: () => keysToRemote(), notify: (m, ms) => notify(m, ms), ls });
+    focusWin, minimizeWin, restoreWin, closeWin: (w) => closeWin(w), rootOf, setMax, saveRect, keysToRemote: () => keysToRemote(), notify: (m, ms) => notify(m, ms), ls, syncKeys: () => syncKeys() });
   pills = createPills({ label: t('desktop.pillsLabel'), onClick: pillClick, onMenu: pillMenu });
   rapps = buildRemoteApps();
   ws = createWorkspace({ root, ls, storage: localStorage, channel: (id) => (typeof BroadcastChannel === 'function' ? new BroadcastChannel('julos-workspace-' + id) : null),

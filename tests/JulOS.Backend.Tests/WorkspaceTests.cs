@@ -47,6 +47,17 @@ public sealed class WorkspaceTests
     }
 
     [Fact]
+    public void Every_zone_of_the_window_manager_is_allowed_thirds_included()
+    {
+        foreach (var z in new[] { "left", "right", "tl", "tr", "bl", "br", "l3", "c3", "r3", "l23", "r23", "max" })
+        {
+            var (doc, error) = WorkspaceRules.Parse(J(Doc($"[{Win("w1", state: "snapped", extra: $",\"snap\":\"{z}\"")}]")));
+            Assert.Null(error);
+            Assert.Equal(z, doc!.Windows[0].Snap);
+        }
+    }
+
+    [Fact]
     public void Bad_documents_are_refused()
     {
         string Many(int n, Func<int, string> one) => "[" + string.Join(",", Enumerable.Range(0, n).Select(one)) + "]";
@@ -61,7 +72,7 @@ public sealed class WorkspaceTests
             Doc($"[{Win("w1", "script")}]"), Doc($"[{Win("w1", state: "full")}]"),                                    // Art, Zustand
             Doc($"[{Win("w1", who: "\"app\":\"Files!\"")}]"), Doc($"[{Win("w1", who: "\"x\":1")}]"),                   // App fehlt oder ungueltig
             Doc($"[{Win("w1", "connection", "\"connectionId\":\"nicht-uuid\"")}]"), Doc($"[{Win("w1", "connection", "\"app\":\"files\"")}]"),
-            Doc($"[{Win("w1", extra: ",\"snap\":\"a b\"")}]"),
+            Doc($"[{Win("w1", extra: ",\"snap\":\"a b\"")}]"), Doc($"[{Win("w1", extra: ",\"snap\":\"l4\"")}]"),          // Zone ungueltig oder unbekannt
             Doc("""[{"id":"w1","kind":"app","app":"files","x":"1","y":0,"w":1,"h":1,"z":0,"state":"normal"}]"""),     // Zahl als Text
             Doc("""[{"id":"w1","kind":"app","app":"files","y":0,"w":1,"h":1,"z":0,"state":"normal"}]"""),            // x fehlt
             Doc(extra: ",\"focus\":\"a b\""), Doc(extra: ",\"dock\":{\"side\":\"mitte\"}"), Doc(extra: ",\"dock\":{\"order\":[1]}"),

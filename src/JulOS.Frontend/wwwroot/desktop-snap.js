@@ -4,21 +4,44 @@
  * area = der nutzbare Bereich { x, y, w, h } (unter der Menueleiste, ueber dem Dock-Streifen), Rechtecke sind { x, y, w, h } in Pixeln des Desktops.
  * ===================================================================== */
 
-/** Die Zonen: linke und rechte Haelfte, vier Viertel (Ecken) und das ganze Bild */
-export const ZONES = ['left', 'right', 'tl', 'tr', 'bl', 'br', 'max'];
+/** Die Zonen: linke und rechte Haelfte, vier Viertel (Ecken), drei Drittel (l3, c3, r3), zwei Drittel links oder rechts (l23, r23) und das ganze Bild */
+export const ZONES = ['left', 'right', 'tl', 'tr', 'bl', 'br', 'l3', 'c3', 'r3', 'l23', 'r23', 'max'];
 
-/** Das Rechteck einer Zone. Hälften und Viertel fuellen den Bereich ohne Luecke (bei ungerader Breite bekommt die rechte, bei ungerader Hoehe die untere Seite den Rest). */
+/**
+ * Das Rechteck einer Zone. Haelften, Viertel und Drittel fuellen den Bereich ohne Luecke (bei ungerader Breite bekommt die rechte, bei ungerader Hoehe die untere Seite den Rest).
+ * Die Drittel teilen an denselben zwei Linien wie die zwei Drittel, so passen l23 + r3 und l3 + r23 genau aneinander.
+ */
 export function zoneRect(zone, area) {
   const lw = Math.floor(area.w / 2), th = Math.floor(area.h / 2);
+  const t1 = Math.floor(area.w / 3), t2 = Math.floor((area.w * 2) / 3);
   const col = (right) => (right ? { x: area.x + lw, w: area.w - lw } : { x: area.x, w: lw });
   const row = (bottom) => (bottom ? { y: area.y + th, h: area.h - th } : { y: area.y, h: th });
+  const span = (a, b) => ({ x: area.x + a, w: b - a, y: area.y, h: area.h });
   switch (zone) {
     case 'max': return { x: area.x, y: area.y, w: area.w, h: area.h };
     case 'left': case 'right': return { ...col(zone === 'right'), y: area.y, h: area.h };
     case 'tl': case 'tr': case 'bl': case 'br': return { ...col(zone[1] === 'r'), ...row(zone[0] === 'b') };
+    case 'l3': return span(0, t1);
+    case 'c3': return span(t1, t2);
+    case 'r3': return span(t2, area.w);
+    case 'l23': return span(0, t2);
+    case 'r23': return span(t1, area.w);
     default: return null;
   }
 }
+
+/**
+ * Die Layouts der Auswahl an der Maximieren-Taste (desktop-wm.js zeichnet sie als kleine Raster): je Layout seine Felder, jedes Feld eine Zone.
+ * Ein Klick auf ein Feld rastet das Fenster dort ein. Die Reihenfolge ist die der Auswahl.
+ */
+export const LAYOUTS = [
+  { id: 'halves', zones: ['left', 'right'] },
+  { id: 'quarters', zones: ['tl', 'tr', 'bl', 'br'] },
+  { id: 'thirds', zones: ['l3', 'c3', 'r3'] },
+  { id: 'twoOne', zones: ['l23', 'r3'] },
+  { id: 'oneTwo', zones: ['l3', 'r23'] },
+  { id: 'max', zones: ['max'] },
+];
 
 /**
  * Welche Zone gehoert zu einer Mausposition beim Ziehen? Am linken oder rechten Rand die Haelfte, in einer Ecke das Viertel, am oberen Rand (Mitte) das ganze Bild,
@@ -53,6 +76,8 @@ const STEP = {
   bl: { left: 'bl', right: 'br', up: 'tl', down: 'restore' },
   br: { left: 'bl', right: 'br', up: 'tr', down: 'restore' },
 };
+// Die Drittel erreicht man nur mit der Maus (Auswahl, Menue); die Pfeile springen nie hinein. Aus einem Drittel geht es wie aus dem ganzen Bild weiter.
+for (const z of ['l3', 'c3', 'r3', 'l23', 'r23']) STEP[z] = STEP.max;
 export function snapStep(zone, dir) {
   const row = STEP[zone || 'free'];
   return row && row[dir] ? row[dir] : null;

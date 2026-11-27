@@ -566,3 +566,13 @@ html.desktop dialog ::placeholder { color: var(--dk-hint); opacity: 1; }
 .dk-ra-x { flex: 0 0 auto; width: 28px; height: 28px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; color: var(--dk-hint); }
 .dk-ra-x svg { width: 15px; height: 15px; }
 #desktop .dk-ra-x:hover { background: var(--dk-hover); color: var(--dk-t1); }
+
+/* ---------- Auswahl an der Maximieren-Taste (desktop-wm.js, docs/SHELL-UMBAU.md Punkt 1): Layouts als kleine Raster ---------- */
+.dk-snapchoose { position: absolute; display: grid; grid-template-columns: repeat(3, auto); gap: 8px; padding: 10px; border-radius: 14px; background: var(--dk-glass-strong); backdrop-filter: blur(26px) saturate(1.5);
+  border: 1px solid var(--dk-edge); box-shadow: var(--dk-shadow); animation: dkpop .14s ease-out; }
+.dk-snapchoose .dk-slay { position: relative; width: 64px; height: 42px; border-radius: 7px; background: var(--dk-hover-n); }
+#desktop .dk-snapchoose .dk-scell { position: absolute; padding: 0; border-radius: 5px; background: var(--dk-field); border: 1px solid var(--dk-ctl-edge); color: var(--dk-t2); display: flex; align-items: center; justify-content: center; }
+#desktop .dk-snapchoose .dk-scell:hover, #desktop .dk-snapchoose .dk-scell:focus-visible { background: var(--dk-sel); border-color: var(--dk-accent); color: var(--dk-accent-strong); outline: none; }
+#desktop .dk-snapchoose .dk-scell.on { background: var(--dk-sel); border-color: var(--dk-accent); }
+.dk-snapchoose .dk-scell svg { width: 16px; height: 16px; }
+@media (prefers-reduced-motion: reduce) { .dk-snapchoose { animation: none; } }

@@ -22,11 +22,13 @@ public static partial class WorkspaceRules
     public const int CoordLimit = 100_000, SizeLimit = 100_000, MaxZ = 100_000;
 
     private static readonly string[] Kinds = ["app", "connection"], States = ["normal", "min", "max", "snapped"], Sides = ["bottom", "top", "left", "right"];
+    /// <summary>Die Zonen des Fenstermanagers (desktop-snap.js ZONES): Haelften, Viertel, Drittel, zwei Drittel, ganz</summary>
+    public static readonly string[] Zones = ["left", "right", "tl", "tr", "bl", "br", "l3", "c3", "r3", "l23", "r23", "max"];
     private static readonly JsonWriterOptions Plain = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     [GeneratedRegex(@"^[0-9A-Za-z_\-]{8,64}$")] private static partial Regex DeviceIdPattern();
     [GeneratedRegex(@"^[0-9A-Za-z_\-:.]{1,64}$")] private static partial Regex IdPattern();      // Kennung eines Fensters oder Bildschirms (vom Browser vergeben)
-    [GeneratedRegex(@"^[a-z0-9_\-]{1,30}$")] private static partial Regex Token();                // Name einer App, Art des Einrastens
+    [GeneratedRegex(@"^[a-z0-9_\-]{1,30}$")] private static partial Regex Token();                // Name einer App
 
     public static bool IsDeviceId(string? id) => id is not null && DeviceIdPattern().IsMatch(id);
 
@@ -77,7 +79,7 @@ public static partial class WorkspaceRules
                 string? app = null; Guid? connection = null;
                 if (kind == "app") app = TokenOf(w, "app");
                 else connection = Guid.TryParse(Str(w, "connectionId", 36), out var g) ? g : throw new FormatException("Feld connectionId ist keine Kennung.");
-                var snap = w.TryGetProperty("snap", out _) ? TokenOf(w, "snap") : null;
+                var snap = w.TryGetProperty("snap", out _) ? OneOf(w, "snap", Zones) : null;
                 WorkspaceRect? restore = w.TryGetProperty("restore", out var rs) && rs.ValueKind == JsonValueKind.Object ? Rect(rs) : null;
                 windows.Add(new WorkspaceWindow(id, kind, app, connection, Rect(w), Num(w, "z", 0, MaxZ), OneOf(w, "state", States), snap, restore));
             }

@@ -8,7 +8,7 @@ import { looksLikeAddress } from './quick.js';
 import { filterByFolder, groupByFolder, recentList, folderIconSvg, folderName, setFavorite } from './folders.js';
 import { remoteMenuNames, remoteMenuItems, remoteMenuLabel, sessionMenu } from './desktop-remote.js';
 import { connectionState, dotClass, stateText, hostSections, hostStatusText, toggleClosed, readClosed, writeClosed } from './hosts.js';
-import { t, tk, fmtNumber, fmtDate, fmtTime, fmtDay, getPref, LANG_CHOICES } from './i18n.js';
+import { t, tk, tp, fmtNumber, fmtDate, fmtTime, fmtDay, getPref, LANG_CHOICES } from './i18n.js';
 import { serverMsg } from './i18n-errors.js';
 import { tileKind } from './terminal-programs.js';
 import { hostCardHtml, menuOpen } from './hostview.js';
@@ -21,6 +21,8 @@ import { createWM } from './desktop-wm.js';
 import { createPills } from './desktop-pills.js';
 import { createWorkspace, fitIntoView, isZone } from './desktop-workspace.js';
 import { createTaskbar } from './desktop-taskbar.js';
+import { createRemoteApps } from './desktop-remote-apps.js';
+import { groupWindows, validPins, togglePin, movePin, PIN_LIMITS } from './remote-apps.js';
 
 /* =====================================================================
  * Desktop-Oberflaeche (breite Bildschirme mit Maus): Menueleiste, Dock, Launcher, Home-Fenster und ein Fenster
@@ -38,6 +40,7 @@ let pills = null;          // duenne Pillen des eingeklappten Docks (desktop-pil
 let ws = null;             // Workspace pro Geraet (desktop-workspace.js): merkt sich die Fenster, stellt sie beim Start wieder her
 let modulesReady = Promise.resolve();   // die Module (Caddy, DDNS ...) sind geladen: erst dann weiss das Wiederherstellen, welche Fenster es gibt
 let taskbar = null;        // Taskleiste der VM im Dock (desktop-taskbar.js)
+let rapps = null;          // Linux-Programme im Dock (desktop-remote-apps.js, docs/DOCK.md)
 const wins = new Map();    // id -> Fenster
 let zTop = 10;
 const sessWins = new Map(); // Sitzungskennung -> Fenster (jede Sitzung ein Fenster)
@@ -588,6 +591,7 @@ function renderMenus() {
 function renderBar() {
   renderMenus();
   renderPills();
+  syncRemoteApps();
   syncTaskbar();
   syncKeys();
   const s = $('#dkSess', root); if (!s) return;
@@ -648,6 +652,7 @@ function buildDock() {
     modDock(item),
     el('div', 'dk-dsep'),
     item('settings', t('desktop.settings'), appById('settings')),
+    rapps.el,
   );
   dock.addEventListener('contextmenu', (e) => { e.preventDefault(); dockMenu(dock); });
   dock.addEventListener('focusin', showDock);
@@ -704,6 +709,82 @@ function pillMenu(id, anchor) {
   showMenu(anchor, [{ cap: w.el.getAttribute('aria-label') || w.opts.title }, ...wm.menuItems(w), { sep: true }, { cap: t('desktop.dock') }, ...dockItems()], 'above');
 }
 
+/* =====================================================================
+ *  Linux-Programme im Dock (docs/DOCK.md): die Programme des Fern-Desktops mit dem Fokus. remote-apps.js rechnet, desktop-remote-apps.js zeichnet;
+ *  hier steht nur, welche Sitzung es ist und was die Aktionen tun. Abgefragt wird mit dem Zeitgeber der Sitzung (pollWindows), kein eigener.
+ * ===================================================================== */
+let raSess = null;         // die Sitzung, deren Programme der Dock zeigt
+let raPrev = [];           // Schluessel der letzten Eintraege: die Reihenfolge bleibt zwischen den Abfragen stehen
+let raPins = {};           // Einstellung dock.pins (Server, je Benutzer): { Verbindung: [Programm, ...] }
+const raOn = () => getAppearance().dock.remote !== false;
+/** Nur Desktop-Sitzungen (RDP) mit Agent; ohne Agent bleibt es bei der Taskleiste aus dem Bild (desktop-taskbar.js) */
+const raUsable = (s) => !!(s && s.conn && s.conn.kind === 'desktop' && !s.conn.quick && s.W && s.W.available && s.setDockWatch && sessWins.has(s.id));
+const raFocused = (s) => !!s && remoteActive() && Sessions.active === s;
+/** Welche Sitzung: die mit dem Fokus; hat ein Fenster von JulOS (Home, Dateien ...) oder ein Terminal den Fokus, bleibt die letzte, abgeblendet. */
+function syncRemoteApps() {
+  if (!rapps) return;
+  const a = remoteActive() ? Sessions.active : null;
+  const next = !raOn() ? null : raUsable(a) ? a : raUsable(raSess) ? raSess : null;
+  if (next !== raSess) {
+    const old = raSess;
+    if (old) { old.setDockWatch(false); if (!raOn()) old.setAgentMode('desktop'); }       // Schalter aus: die Leiste der VM kommt gleich zurueck, nicht erst nach 90 s
+    raSess = next; raPrev = []; rapps.close();
+    if (next) {
+      next.setDockWatch(true);
+      next.setAgentMode('apps');                  // die Leiste der VM blendet sich aus; ohne Anfragen kommt sie nach 90 s von selbst zurueck (Agent)
+      next.loadApps().then(() => { if (raSess === next) renderRemoteApps(); });
+    }
+  }
+  renderRemoteApps();
+}
+function renderRemoteApps() {
+  const s = raSess;
+  if (!rapps) return;
+  if (!s) { rapps.update({ entries: [] }); return; }
+  const entries = groupWindows(s.W.list, s.W.apps, raPins[s.conn.id] || [], raPrev);
+  raPrev = entries.map((e) => e.key);
+  rapps.update({ host: s.title || s.conn.name || '', entries, dim: !raFocused(s) });
+}
+/** Das Sitzungsfenster nach vorn (ein Klick im Dock gilt dem Fern-Desktop, also soll man ihn auch sehen) */
+function raFront(s) { const w = sessWins.get(s.id); if (!w) return; if (w.minimized) restoreWin(w); else if (!raFocused(s)) focusWin(w); }
+function setPins(list) {
+  const s = raSess; if (!s) return;
+  const next = { ...raPins };
+  if (list.length) next[s.conn.id] = list; else delete next[s.conn.id];
+  if (!validPins(next)) { notify(t('dock.raPinsFull')); return; }
+  raPins = next; renderRemoteApps();
+  ctx.api('/api/settings/dock.pins', Object.keys(next).length ? { method: 'PUT', body: { value: next } } : { method: 'DELETE' }).catch(() => notify(t('dock.raPinsFail')));
+}
+function loadPins() {
+  ctx.api('/api/settings').then((d) => { const p = d && d.settings && d.settings['dock.pins']; raPins = validPins(p) ? p : {}; renderRemoteApps(); }, () => { /* ohne Server bleiben die Pins leer */ });
+}
+const RA_TEXT = {
+  group: () => t('dock.raGroup'), entry: (v) => tp('dock.raEntry', v.n, { name: v.name }), entryPinned: (v) => t('dock.raEntryPinned', v),
+  closeWindow: (v) => t('dock.raCloseWindow', v), pin: () => t('dock.raPin'), unpin: () => t('dock.raUnpin'), newWindow: () => t('dock.raNewWindow'),
+  left: () => t('dock.raLeft'), right: () => t('dock.raRight'), untitled: () => t('dock.raUntitled'),
+};
+function buildRemoteApps() {
+  const pins = () => (raSess && raPins[raSess.conn.id]) || [];
+  return createRemoteApps({
+    layer: root,
+    text: (key, v = {}) => RA_TEXT[key] ? RA_TEXT[key](v) : '',
+    glyph: (n) => ic(n),
+    genericIcon: tile(appIconFor('launcher').g, 'grid'),
+    actions: {
+      launch: (e) => { const s = raSess; if (s && e.appId) { raFront(s); s.launchApp({ id: e.appId, name: e.name }); } },
+      // nach vorn, ohne zu maximieren: der Dock holt nur das Fenster, die Groesse bleibt wie in der VM
+      activate: (e, id) => { const s = raSess; if (s) { raFront(s); s.activateWindow(id, false); } },
+      minimize: (e, id) => { const s = raSess; if (!s) return; if (!raFocused(s)) raFront(s); else s.windowAction(id, 'minimize'); },
+      close: (e, id) => { if (raSess) raSess.windowAction(id, 'close'); },
+      togglePin: (e) => {
+        const list = pins();
+        if (!list.includes(e.appId) && list.length >= PIN_LIMITS.ids) { notify(t('dock.raPinsFull')); return; }
+        setPins(togglePin(list, e.appId));
+      },
+      move: (e, index) => setPins(movePin(pins(), e.appId, index)),
+    },
+  });
+}
 
 /* ---------- Dock: drei Modi (localStorage "pd.dockMode"): auto = erscheint am unteren Rand (Standard), always = immer sichtbar, toggle = per Knopf einklappbar ---------- */
 const DOCK_MODES = [['auto', t('desktop.dockAuto')], ['always', t('desktop.dockAlways')], ['toggle', t('desktop.dockToggle')]];
@@ -739,7 +820,7 @@ function onAppearance() {
   if (!root) return;
   const m = getAppearance().dock.mode;
   if (m !== dockMode) { dockMode = m; dockShown = m !== 'auto'; clearTimeout(edgeTimer); clearTimeout(hideTimer); edgeTimer = hideTimer = null; }
-  applyDock(); renderDock();
+  applyDock(); renderDock(); syncRemoteApps();
   for (const w of sessWins.values()) {            // Fenstertitel der Sitzungen: das Symbol kann sich geaendert haben
     w.opts.icon = sessionIcon(w.session.conn);
     const old = w.el.querySelector('.dk-wt > .dk-ti'); if (old) old.outerHTML = w.opts.icon;
@@ -1128,6 +1209,7 @@ function dkSettingRow(r, ab) {
     case 'lang': ctl = dkChoice('lang', LANG_CHOICES.map(([id, l]) => [id, id === 'system' ? t('lang.system') : l]), getPref(), label); break;
     case 'dock': ctl = dkChoice('dockmode', DOCK_MODES, dockMode, label); reset = dkReset('dock', dkDef('dock')); break;
     case 'dockSize': ctl = dkChoice('pick-docksize', SIZES.map((v) => [v, t(SIZE_LABEL[v])]), ap.dock.size, label); reset = dkReset('dock', dkDef('dock')); break;
+    case 'dockRemote': ctl = dkChoice('pick-dockremote', [['on', t('set.on')], ['off', t('set.off')]], ap.dock.remote ? 'on' : 'off', label); reset = dkReset('dock', dkDef('dock')); break;
     case 'iconSize': ctl = dkChoice('pick-iconsize', SIZES.map((v) => [v, t(SIZE_LABEL[v])]), ap.icons.size, label); reset = dkReset('icons', dkDef('icons')); break;
     case 'iconStyle': ctl = dkChoice('pick-iconstyle', ICON_STYLES.map((v) => [v, t(STYLE_LABEL[v])]), ap.icons.style, label); reset = dkReset('icons', dkDef('icons')); break;
     case 'accent': ctl = dkAccent(ap, label); reset = dkReset('accent', dkDef('accent')); break;
@@ -1167,7 +1249,7 @@ function renderSettings(m) {
 /** Eigene Akzentfarbe: erst wenn die Auswahl geschlossen wird (change), nicht bei jedem Zug im Farbfeld */
 function onMainChange(e) { const i = e.target.closest && e.target.closest('[data-pick-accent-own]'); if (i) setAppearance({ ...getAppearance(), accent: i.value }); }
 function onMainClick(e) {
-  const t = e.target.closest('[data-conn],[data-edit],[data-extra],[data-act],[data-go],[data-app],[data-dockmode],[data-ws],[data-scheme],[data-lang],[data-pick-accent],[data-pick-bg],[data-pick-docksize],[data-pick-iconsize],[data-pick-iconstyle],[data-reset-area],[data-hostfilter],[data-folderfilter],[data-groupby],[data-hostclose],[data-fav],[data-hostedit],[data-hostagent],[data-hostinfo],[data-hcact]'); if (!t || t === document.documentElement) return;      // html selbst traegt data-scheme, data-bg ... und ist kein Knopf
+  const t = e.target.closest('[data-conn],[data-edit],[data-extra],[data-act],[data-go],[data-app],[data-dockmode],[data-ws],[data-scheme],[data-lang],[data-pick-accent],[data-pick-bg],[data-pick-docksize],[data-pick-dockremote],[data-pick-iconsize],[data-pick-iconstyle],[data-reset-area],[data-hostfilter],[data-folderfilter],[data-groupby],[data-hostclose],[data-fav],[data-hostedit],[data-hostagent],[data-hostinfo],[data-hcact]'); if (!t || t === document.documentElement) return;      // html selbst traegt data-scheme, data-bg ... und ist kein Knopf
   const find = (id) => ctx.state.connections.find((c) => c.id === id);
   const host = (id) => ctx.state.hosts.find((h) => h.id === id);
   if (t.dataset.lang) { if (t.dataset.lang !== getPref()) setLanguage(t.dataset.lang); }
@@ -1176,6 +1258,7 @@ function onMainClick(e) {
   else if (t.dataset.pickAccent) setAppearance({ ...getAppearance(), accent: t.dataset.pickAccent });
   else if (t.dataset.pickBg) setAppearance({ ...getAppearance(), bg: t.dataset.pickBg });
   else if (t.dataset.pickDocksize) { const a = getAppearance(); setAppearance({ ...a, dock: { ...a.dock, size: t.dataset.pickDocksize } }); }
+  else if (t.dataset.pickDockremote) { const a = getAppearance(); setAppearance({ ...a, dock: { ...a.dock, remote: t.dataset.pickDockremote === 'on' } }); }
   else if (t.dataset.pickIconsize) { const a = getAppearance(); setAppearance({ ...a, icons: { ...a.icons, size: t.dataset.pickIconsize } }); }
   else if (t.dataset.pickIconstyle) { const a = getAppearance(); setAppearance({ ...a, icons: { ...a.icons, style: t.dataset.pickIconstyle } }); }
   else if (t.dataset.resetArea) { if (t.dataset.resetArea === 'scheme') setTheme({ scheme: 'auto' }); else resetAppearance(t.dataset.resetArea); }
@@ -1299,6 +1382,7 @@ export function sessionOpened(session, n) {
   w.dot = dot;
   session.addEventListener('titlechange', (e) => { w.head.querySelector('.dk-wt span:last-child').textContent = e.detail.title; w.el.setAttribute('aria-label', e.detail.title); renderBar(); });
   session.addEventListener('taskbarchange', () => renderBar());
+  session.addEventListener('windowschange', () => syncRemoteApps());        // neue Fensterliste (alle 2 s) oder der Agent ist jetzt da
   session.addEventListener('statechange', (e) => { dot.className = 'dk-sdot ' + stateClass(e.detail.state); dot.title = e.detail.text; });
   session.mount(w.body);
   takePlaceholder(w, c.id);
@@ -1318,6 +1402,7 @@ export function sessionActivated(session, reveal) {
 export function sessionClosed(session, message) {
   const w = sessWins.get(session.id);
   sessWins.delete(session.id);
+  if (session === raSess && session.setAgentMode) session.setAgentMode('desktop');      // die Leiste der VM kommt zurueck (best effort)
   if (w) { w.opts.onClose = null; closeWin(w); }
   renderBar(); renderDock(); renderHome_ifOpen();
   const a = Sessions.active; const aw = a && sessWins.get(a.id);
@@ -1479,6 +1564,7 @@ export async function init(context) {
   wm = createWM({ root, wins, barH: BAR_H, view: viewport, area: () => { const v = viewport(), ti = taskbar.inset(); return { x: ti.left, y: BAR_H + ti.top, w: v.w - ti.left - ti.right, h: v.h - BAR_H - ti.top - dockReserve() }; }, fit: fitRect,
     focusWin, minimizeWin, restoreWin, closeWin: (w) => closeWin(w), rootOf, setMax, saveRect, keysToRemote: () => keysToRemote(), notify: (m, ms) => notify(m, ms), ls });
   pills = createPills({ label: t('desktop.pillsLabel'), onClick: pillClick, onMenu: pillMenu });
+  rapps = buildRemoteApps();
   ws = createWorkspace({ root, ls, storage: localStorage, channel: (id) => (typeof BroadcastChannel === 'function' ? new BroadcastChannel('julos-workspace-' + id) : null),
     collect: () => ({ list: workspaceList(), view: viewport(), collapsed: dockCollapsed }), appKey, connectionIds: () => new Set(ctx.state.connections.map((c) => c.id.toLowerCase())),
     whenReady: () => modulesReady.catch(() => {}), openApp: openAppByToken, openConnection: openReconnect, reconnect: reconnectWin,
@@ -1506,6 +1592,7 @@ export function userChanged(user, message) {
   modulesReady = import('./modules.js').then((m) => m.loadModules(ctx.api)).then((m) => { modules = m; applyModules(); const hw = wins.get('home'); if (hw && nav.view === 'start') mountHeim(hw.main); });
   const av = $('#dkUser .dk-avatar', root); if (av) av.textContent = (user || '?').slice(0, 1);
   migrateDockMode();
+  loadPins();
   if (!wins.size) startWorkspace();
   if (dockMode === 'auto' && !dockHinted) { dockHinted = true; showDock(); hideTimer = setTimeout(hideDock, 3500); }
   notify(message);
@@ -1530,6 +1617,7 @@ export function reset() {
   closeMenu(); closeLauncher(); wm.endMove();
   for (const w of [...wins.values()]) { if (!w.dialog) w.opts.onClose = null; closeWin(w, true); }     // ein Dialog-Fenster meldet beim Schliessen "abgebrochen" (sein Versprechen endet)
   sessWins.clear(); taskWins.clear(); renderTaskChip();
+  raPins = {}; syncRemoteApps();
   modules = { caddy: false, ddns: false, services: false }; applyModules();
   heimCtl?.destroy(); heimCtl = null; import('./heimnetz.js').then((h) => h.resetHeimnetz());
   nav.view = 'start'; nav.back = []; nav.fwd = [];

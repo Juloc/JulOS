@@ -25,6 +25,7 @@ export const GROUPS = [
     { id: 'bg', ctl: 'choice', only: 'desktop', label: tk('set.bg'), help: tk('set.bgHelp') },
     { id: 'dock', ctl: 'choice', only: 'desktop', label: tk('set.dock'), help: tk('set.dockHelp') },
     { id: 'dockSize', ctl: 'choice', only: 'desktop', label: tk('set.dockSize'), help: tk('set.dockSizeHelp') },
+    { id: 'dockRemote', ctl: 'choice', only: 'desktop', label: tk('set.dockRemote'), help: tk('set.dockRemoteHelp') },
     { id: 'iconSize', ctl: 'choice', label: tk('set.iconSize'), help: tk('set.iconSizeHelp') },
     { id: 'iconStyle', ctl: 'choice', label: tk('set.iconStyle'), help: tk('set.iconStyleHelp') },
     { id: 'iconOver', ctl: 'button', label: tk('set.iconOver'), help: tk('set.iconOverHelp'), action: tk('set.iconOverAction') },

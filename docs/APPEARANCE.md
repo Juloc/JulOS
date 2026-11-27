@@ -9,7 +9,7 @@ The brightness (light, dark, system) stays in [THEME.md](THEME.md).
 | Brightness | yes | yes | `theme.scheme`, as before |
 | Accent colour | 8 fixed colours and a custom one | the colour of the phone theme (as before) | see below |
 | Background | the painted mountain scene, six gradients, two patterns | no | no own picture, see below |
-| Dock | mode (always, automatic, collapsible) and size (small, medium, large), **at the bottom only** | no | |
+| Dock | mode (always, automatic, collapsible), size (small, medium, large) and *Linux programs in the dock* (on, off), **at the bottom only** | no | the switch: [DOCK.md](DOCK.md) |
 | Icons | size (small, medium, large) and style (outline, filled) | size and style | override per connection: [ICONS.md](ICONS.md) |
 
 Each row with a changed value has **Reset** (per area), and "Reset appearance" resets everything (brightness, colours, background, dock, icons, own icons).
@@ -19,7 +19,7 @@ Each row with a changed value has **Reset** (per area), and "Reset appearance" r
 Only differences from the default are stored; a missing field means default, so resetting an area removes its field and an all-default value deletes the key.
 
 ```json
-{ "accent": "#2f6fe0", "bg": "ocean", "dock": { "mode": "always", "size": "l" },
+{ "accent": "#2f6fe0", "bg": "ocean", "dock": { "mode": "always", "size": "l", "remote": false },
   "icons": { "size": "s", "style": "filled", "over": { "<connection id>": { "k": "database", "c": "red" } } } }
 ```
 
@@ -45,7 +45,7 @@ real, small file endpoint later (IDEAS.md).
 ## Dock
 
 Mode as before (`always`, `auto`, `toggle`; "automatic" is the thin pills that open at the bottom edge, [MULTI-SCREEN.md](MULTI-SCREEN.md)) and now also **size**, which scales the dock icons, the launcher and
-the space that maximised windows keep free. An old per-device choice (`localStorage` `pd.dockMode`) moves into the setting once after sign-in. **A dock at the left or right is not built:** the bottom edge is
+the space that maximised windows keep free. **Linux programs in the dock** (`dock.remote`, on by default, stored only when off) shows the programs of the focused remote Linux desktop in the dock ([DOCK.md](DOCK.md)); off means the dock behaves exactly as before. An old per-device choice (`localStorage` `pd.dockMode`) moves into the setting once after sign-in. **A dock at the left or right is not built:** the bottom edge is
 wired into window sizes, snapping, the taskbar of a remote desktop and the edge hover; moving it is a bigger change (BACKLOG).
 
 ## Files

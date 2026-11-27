@@ -7,10 +7,10 @@ const ID = '3f2b8a52-6d1e-4c9a-9a57-0c1c2a7e9d10';
 
 test('normalisieren: Unbekanntes und Ungueltiges faellt weg, der Rest bekommt den Standard', () => {
   const d = normalizeAppearance(undefined);
-  assert.deepEqual(d, { accent: null, bg: 'scene', dock: { mode: 'auto', size: 'm' }, icons: { size: 'm', style: 'outline', over: {} } });
+  assert.deepEqual(d, { accent: null, bg: 'scene', dock: { mode: 'auto', size: 'm', remote: true }, icons: { size: 'm', style: 'outline', over: {} } });
   for (const bad of [null, 5, 'x', [1], { accent: 'red' }, { accent: '#fff' }, { bg: 'neon', dock: 'x', icons: [] }, { dock: { mode: 'weg', size: 'xl' }, icons: { size: 9, style: 'neon' } }]) assert.deepEqual(normalizeAppearance(bad), d, JSON.stringify(bad));
   const n = normalizeAppearance({ accent: '#2F6FE0', bg: 'ocean', evil: 1, dock: { mode: 'always', size: 'l', x: 1 }, icons: { size: 's', style: 'filled', over: { [ID]: { k: 'database', c: 'red', z: 1 }, 'a b': { k: 'bolt' }, [ID + 'x']: { k: 'nix' } } } });
-  assert.equal(n.accent, '#2f6fe0'); assert.equal(n.bg, 'ocean'); assert.deepEqual(n.dock, { mode: 'always', size: 'l' });
+  assert.equal(n.accent, '#2f6fe0'); assert.equal(n.bg, 'ocean'); assert.deepEqual(n.dock, { mode: 'always', size: 'l', remote: true });
   assert.deepEqual(n.icons, { size: 's', style: 'filled', over: { [ID]: { k: 'database', c: 'red' } } });
   assert.equal('evil' in n, false);
 });
@@ -23,6 +23,8 @@ test('Ueberschreibungen sind begrenzt', () => {
 test('gespeichert wird nur, was vom Standard abweicht', () => {
   assert.equal(compactAppearance(null), null);
   assert.equal(compactAppearance({ bg: 'scene', dock: { mode: 'auto' } }), null);
+  assert.equal(compactAppearance({ dock: { remote: true } }), null);
+  assert.deepEqual(compactAppearance({ dock: { remote: false } }), { dock: { remote: false } });           // Linux-Programme im Dock aus: nur dann gespeichert
   assert.deepEqual(compactAppearance({ accent: '#2f6fe0', dock: { mode: 'always', size: 'm' }, icons: { style: 'filled' } }), { accent: '#2f6fe0', dock: { mode: 'always' }, icons: { style: 'filled' } });
   const a = normalizeAppearance({ accent: '#2f6fe0', bg: 'dots' });
   assert.deepEqual(normalizeAppearance(compactAppearance(a)), a);       // hin und zurueck
@@ -32,7 +34,7 @@ test('Zuruecksetzen je Bereich und insgesamt; Symbole je Verbindung nur auf eige
   const a = withOverride({ accent: '#2f6fe0', bg: 'dots', dock: { mode: 'always', size: 'l' }, icons: { size: 's', style: 'filled' } }, ID, { k: 'bolt' });
   assert.equal(resetArea(a, 'accent').accent, null); assert.equal(resetArea(a, 'accent').bg, 'dots');
   assert.equal(resetArea(a, 'bg').bg, 'scene');
-  assert.deepEqual(resetArea(a, 'dock').dock, { mode: 'auto', size: 'm' });
+  assert.deepEqual(resetArea(a, 'dock').dock, { mode: 'auto', size: 'm', remote: true });
   const i = resetArea(a, 'icons'); assert.deepEqual([i.icons.size, i.icons.style], ['m', 'outline']); assert.ok(i.icons.over[ID]);
   assert.deepEqual(resetArea(a, 'iconsOver').icons.over, {});
   assert.deepEqual(resetArea(a, 'all'), normalizeAppearance(null));

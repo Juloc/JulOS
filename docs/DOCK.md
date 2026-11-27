@@ -1,6 +1,6 @@
 # Linux programs in the JulOS dock (build plan)
 
-Status: **plan for the build** (2026-11-27). Written by the JulOS chief chat for a build session; every decision below is made by the owner (interactive, 2026-11-27) or by the chief. If something here does not fit the code, ask the chief before choosing. Context: the owner's desktop mockup ("JulOS – Complete Desktop Shell", not in the repo: it holds private names) and its comparison with today's JulOS, summarised in [IDEAS.md](IDEAS.md) "Desktop shell after the owner's mockup".
+Status: **built** (2026-11-27, not released yet). Planned by the JulOS chief chat; every decision below is made by the owner (interactive, 2026-11-27) or by the chief. How it was built, and the small choices the plan left open, are in [As built](#as-built) at the end. Context: the owner's desktop mockup ("JulOS – Complete Desktop Shell", not in the repo: it holds private names) and its comparison with today's JulOS, summarised in [IDEAS.md](IDEAS.md) "Desktop shell after the owner's mockup".
 
 ## Goal in one sentence
 
@@ -65,3 +65,14 @@ Appearance, Dock: *Linux-Programme im Dock* (on by default for desktop sessions 
 - Tests green (frontend suite, backend suite once through `devq`).
 - Run by hand in the dev stack (test desktop with the agent): Chromium and the terminal appear in the dock while their windows are open; pin Chromium, close it, start it from the dock; two terminal windows show two dots and a title list; reorder two pins and reload: order kept; the VM panel hides and comes back after turning the switch off. Report it with screenshots.
 - Not verified, say so: the real dev desktop of the owner, the phone (not part of this build), the browser e2e suite unless run.
+
+## As built
+
+- **Files:** `remote-apps.js` (pure, `tests/frontend/remote-apps.test.mjs`), `desktop-remote-apps.js` (the dock part; it imports only `remote-apps.js` and gets `layer`, `text`, `glyph`, `genericIcon` and the actions passed in), the glue in `desktop.js` (section "Linux-Programme im Dock"), small session helpers in `app.js` (`loadApps`, `launchApp`, `windowAction`, `setAgentMode`, `setDockWatch`, event `windowschange` after each `pollWindows`).
+- **Stable order:** `groupWindows(windows, apps, pins, prev)` takes an optional fourth argument, the keys of the previous poll; entries already shown keep their place, new ones go to the end.
+- **Icon check:** `iconSrc` accepts clean base64 (length a multiple of 4) whose decoded PNG is at most 16 KB (16384 bytes).
+- **Pins:** `dock.pins` refuses empty and duplicate ids besides the limits above (browser and server alike); the server drops empty lists. Pinning a 25th program shows a notice instead.
+- **The switch** is `appearance.dock.remote` (default on, stored only as `false`), so it follows the user like the other dock choices and *Reset* of the dock area turns it back on.
+- **Activate from the dock** brings the window forward without maximising it (the window bar in Apps mode still maximises), and also brings the JulOS session window forward; a click on the active program while a JulOS window has the focus brings the session forward instead of minimising.
+- **Switching machines:** when the focus moves to another desktop session, the previous one keeps its mode (its own window bar keeps polling while it is visible, so its panel stays hidden until the 90 s fallback or the switch is turned off). `POST /mode {desktop}` is sent when the switch is turned off or the session showing in the dock closes.
+- **Apps mode side effects** stay as before: per-program zoom profiles apply in Apps mode.

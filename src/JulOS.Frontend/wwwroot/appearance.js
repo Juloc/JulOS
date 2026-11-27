@@ -41,7 +41,7 @@ export const WALLPAPERS = [
 ];
 const WALL_IDS = WALLPAPERS.map((w) => w.id);
 
-export const DEFAULTS = Object.freeze({ accent: null, bg: 'scene', dock: { mode: 'auto', size: 'm' }, icons: { size: 'm', style: 'outline', over: {} } });
+export const DEFAULTS = Object.freeze({ accent: null, bg: 'scene', dock: { mode: 'auto', size: 'm', remote: true }, icons: { size: 'm', style: 'outline', over: {} } });
 const pick = (v, list, d) => (list.includes(v) ? v : d);
 const HEX = /^#[0-9a-f]{6}$/i;
 const CONN_ID = /^[0-9A-Za-z_-]{1,64}$/;
@@ -61,7 +61,7 @@ export function normalizeAppearance(raw) {
   return {
     accent: typeof r.accent === 'string' && HEX.test(r.accent) ? r.accent.toLowerCase() : null,
     bg: pick(r.bg, WALL_IDS, DEFAULTS.bg),
-    dock: { mode: pick(dock.mode, DOCK_MODES, 'auto'), size: pick(dock.size, SIZES, 'm') },
+    dock: { mode: pick(dock.mode, DOCK_MODES, 'auto'), size: pick(dock.size, SIZES, 'm'), remote: dock.remote !== false },      // remote: Linux-Programme im Dock (docs/DOCK.md)
     icons: { size: pick(icons.size, SIZES, 'm'), style: pick(icons.style, ICON_STYLES, 'outline'), over },
   };
 }
@@ -71,7 +71,7 @@ export function compactAppearance(a) {
   const n = normalizeAppearance(a), out = {};
   if (n.accent) out.accent = n.accent;
   if (n.bg !== DEFAULTS.bg) out.bg = n.bg;
-  const dock = {}; if (n.dock.mode !== 'auto') dock.mode = n.dock.mode; if (n.dock.size !== 'm') dock.size = n.dock.size;
+  const dock = {}; if (n.dock.mode !== 'auto') dock.mode = n.dock.mode; if (n.dock.size !== 'm') dock.size = n.dock.size; if (!n.dock.remote) dock.remote = false;
   if (Object.keys(dock).length) out.dock = dock;
   const icons = {}; if (n.icons.size !== 'm') icons.size = n.icons.size; if (n.icons.style !== 'outline') icons.style = n.icons.style; if (Object.keys(n.icons.over).length) icons.over = n.icons.over;
   if (Object.keys(icons).length) out.icons = icons;

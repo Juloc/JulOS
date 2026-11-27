@@ -542,3 +542,27 @@ html.desktop dialog ::placeholder { color: var(--dk-hint); opacity: 1; }
 #desktop .dk-st .dk-reset { align-self: flex-start; margin: 5px 0 0; padding: 2px 0; font-size: 12px; font-weight: 600; color: var(--dk-accent-text); text-decoration: underline; border-radius: 4px; }
 #desktop .dk-st .dk-reset:focus-visible { outline: 2px solid var(--dk-accent-ring); outline-offset: 2px; }
 .dk-gh-t > svg.dk-hg { width: 17px; height: 17px; margin: 0 7px 0 0; color: var(--dk-t2); }
+
+/* ---------- Linux-Programme im Dock (desktop-remote-apps.js, docs/DOCK.md): dieselben Kacheln wie die Apps von JulOS, Symbol vom Agenten auf Glas ---------- */
+.dk-ra { display: flex; align-items: flex-end; gap: 10px; transition: opacity .15s; }
+.dk-ra[hidden] { display: none; }
+.dk-ra.dim { opacity: .55; }
+.dk-ra-host { align-self: center; max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--dk-hint); }
+.dk-ra-i { background: var(--dk-glass-strong); }
+.dk-ra-i img { width: calc(32px * var(--dk-dock-s, 1)); height: calc(32px * var(--dk-dock-s, 1)); pointer-events: none; }
+.dk-ra-gen .dk-ti { width: calc(34px * var(--dk-dock-s, 1)); height: calc(34px * var(--dk-dock-s, 1)); border-radius: 10px; }
+.dk-ra-dots { position: absolute; left: 50%; bottom: -7px; transform: translateX(-50%); display: flex; gap: 3px; }
+.dk-ra-d { width: 5px; height: 5px; border-radius: 3px; background: var(--dk-accent-text); }
+.dk-ra-i.act .dk-ra-d:first-child { width: 12px; }
+.dk-ra-i.hid .dk-ra-d { opacity: .45; }
+.dk-ra-i.drag { opacity: .75; z-index: 2; cursor: grabbing; }
+.dk-ra-i.open .dk-tip, .dk-ra-i.drag .dk-tip { opacity: 0; }
+.dk-ra-pop { position: fixed; max-width: 380px; }
+.dk-ra-w { display: flex; align-items: center; gap: 2px; }
+.dk-ra-w .dk-it { flex: 1; min-width: 0; }
+.dk-ra-w .dk-it span { overflow: hidden; text-overflow: ellipsis; }
+.dk-ra-w.act .dk-it { font-weight: 600; }
+.dk-ra-w.min .dk-it { color: var(--dk-hint); }
+.dk-ra-x { flex: 0 0 auto; width: 28px; height: 28px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; color: var(--dk-hint); }
+.dk-ra-x svg { width: 15px; height: 15px; }
+#desktop .dk-ra-x:hover { background: var(--dk-hover); color: var(--dk-t1); }

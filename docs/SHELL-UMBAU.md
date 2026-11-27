@@ -72,9 +72,10 @@ Look: unchanged in this rebuild. The family style from `base` comes as its own s
 - The server is strict: more than 6, a doubled id, a name outside 1 to 24 characters (Unicode characters, so an emoji counts once), a control character, a blank name, a `current` or a window `space` that names no workspace are `invalid_doc`. Without `spaces` it drops `current` and `space`.
 - Rename and delete act on the current workspace (the list switches first). Rename opens a small dialog window. Deleting needs no confirmation (nothing is lost, the windows move).
 - The default name is translated: *Arbeitsfläche 1* in German, *Workspace 1* in English.
-- Bringing a window of another workspace forward switches there (macOS-like), so nothing opens invisibly.
+- Bringing a window of another workspace forward switches there (macOS-like), so nothing opens invisibly. A new session that takes the place of a "Reconnect" placeholder on another workspace goes there and switches with it.
 - *Auf Arbeitsfläche …* also offers *Neue Arbeitsfläche*, which creates one and moves the window there without switching.
 - Found while checking: an entry of any desktop submenu closed its own submenu on mouse-enter, so submenus (*Auf Arbeitsfläche …*, but also *Ton → Lautstärke*) could not be clicked with the mouse. Fixed in `menuBody` (only main-menu entries close a submenu).
+- *Alle Fenster minimieren*, *Alle Fenster anzeigen*, *Sitzungen nebeneinander* and *überlappend* act on the current workspace only (added with item 4).
 - A hidden window uses `visibility: hidden` instead of `display: none`, so its geometry stays readable for saving.
 
 ## 3. Immersive mode
@@ -110,6 +111,16 @@ Look: unchanged in this rebuild. The family style from `base` comes as its own s
   - The display size menu (*Anzeigegröße*) is greyed out with a tooltip.
 - VNC usually cannot ask for a size; there the setting only turns off resize requests and scales the picture.
 - Reuse the scaling that the phone's tablet mode uses (`touch-gestures.js` `clampView`/`zoomAbout`, `app.js` `fitDisplay`) instead of a second path.
+
+**As built (lane A):**
+- The letterbox math is `letterbox` (and `parseResolution`) in `touch-gestures.js` next to `clampView`, tested; `app.js fitDisplay` uses it for the scale, and the border goes into the existing base offset of `applyPan`, so the tablet zoom (`clampView`/`zoomAbout`) and the touch mapping (`toVm` over the picture's rectangle) work unchanged. The desktop mouse subtracts the border itself and clamps a point in the border to the picture's edge.
+- When the 1:1 rule of `fitDisplay` applies (scale within 2 % of one screen pixel) it keeps that scale and only the borders are computed.
+- With a fixed resolution the VM taskbar is not moved into the dock (the VM keeps its panel in the picture); the strip would change the VM's size.
+- The display size entries of *Ansicht* stay visible but grey, with the tooltip and a caption *Feste Auflösung …*; the keyboard bar's zoom on touch shows a short note instead of changing anything.
+- The setting is in the connection dialog under the keyboard layout, for desktop and VNC.
+- A resumed session (the server kept it) or a target that ignored the size at connect still has its old size; the session then asks once per connection for the fixed size (`fixedAsked`), never again, so VNC that cannot resize does not loop.
+- The setting takes effect at the next connect of a session (a running one keeps what it started with).
+- Found while checking: `fitDisplay` measured the stage with `getBoundingClientRect` while a new window's opening animation still scaled it (`scale(.965)`); a transform fires no resize event, so the picture stayed about 3.5 % too small until the next resize. It now uses the layout size (`offsetWidth/Height`); this also helps windows that follow the window size.
 
 ## 5. One launcher that also searches
 

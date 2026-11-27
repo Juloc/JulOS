@@ -163,7 +163,10 @@ function menuBody(items, isSub) {
     b.setAttribute('role', 'menuitem'); b.querySelector('span:not(.dk-hint)').textContent = it.label;
     if (it.hint) b.querySelector('.dk-hint').textContent = it.hint;
     if (it.sub) b.querySelector('.dk-hint').innerHTML = ic('right');
-    if (it.disabled) b.disabled = true;
+    if (it.tip) { b.title = it.tip; b.setAttribute('aria-description', it.tip); }
+    // grau: ohne Hinweis echt disabled; mit Hinweis nur so gezeichnet und ohne Aktion, denn ein disabled-Knopf zeigt keinen Tooltip
+    if (it.disabled && it.tip) { b.setAttribute('aria-disabled', 'true'); b.classList.add('dk-dis'); b.addEventListener('mouseenter', closeSub); }
+    else if (it.disabled) b.disabled = true;
     else if (it.sub) {
       const open = () => {
         if (subEl && subEl.dataset.owner === it.label) return;
@@ -391,8 +394,8 @@ const MENU_LABELS = { Desktop: tk('desktop.desktop'), Hosts: tk('desktop.hosts')
 const MENUS = () => ({
   Desktop: [
     { label: t('desktop.openStart'), icon: 'home', run: () => openHome() },
-    { label: t('desktop.minimizeAll'), icon: 'minus', run: () => wins.forEach((w) => !w.dialog && minimizeWin(w)) },
-    { label: t('desktop.showAll'), icon: 'restore', run: () => wins.forEach((w) => w.minimized && restoreWin(w)) },
+    { label: t('desktop.minimizeAll'), icon: 'minus', run: () => wins.forEach((w) => !w.dialog && inSpace(w) && minimizeWin(w)) },
+    { label: t('desktop.showAll'), icon: 'restore', run: () => wins.forEach((w) => w.minimized && inSpace(w) && restoreWin(w)) },
     { label: t('desktop.sessionsSideBySide'), icon: 'grid', run: () => tileSessions(), disabled: sessWins.size < 2 },
     { label: t('desktop.sessionsOverlap'), icon: 'restore', run: () => cascadeSessions(), disabled: sessWins.size < 2 },
     { sep: true },
@@ -1597,7 +1600,7 @@ function placeWindows(list, rects) {
   });
 }
 function tileSessions() {
-  const list = [...sessWins.values()].filter((w) => !w.minimized);
+  const list = [...sessWins.values()].filter((w) => !w.minimized && inSpace(w));
   if (!list.length) return;
   const v = viewport(), gap = 8, top = BAR_H + gap, bottom = v.h - 110, width = v.w - gap * 2;
   const cols = list.length <= 3 ? list.length : Math.ceil(Math.sqrt(list.length)), rowsN = Math.ceil(list.length / cols);
@@ -1605,7 +1608,7 @@ function tileSessions() {
   placeWindows(list, list.map((_, i) => ({ x: gap + (i % cols) * (cw + gap), y: top + Math.floor(i / cols) * (ch + gap), w: cw, h: ch })));
 }
 function cascadeSessions() {
-  const list = [...sessWins.values()].filter((w) => !w.minimized);
+  const list = [...sessWins.values()].filter((w) => !w.minimized && inSpace(w));
   const r0 = defaultRect('session', SESSION_RECT.w, SESSION_RECT.h, -80, -20);
   placeWindows(list, list.map((_, i) => fitRect({ x: r0.x + i * 36, y: r0.y + i * 36, w: r0.w, h: r0.h }, 520, 360)));
   list.forEach((w) => focusWin(w));
@@ -1715,6 +1718,7 @@ function takePlaceholder(w, connId) {
   closeWin(ph, true);
   applySpaces();
   if (imm) { setImmersive(w, true, true); w.immBefore = immBefore; }      // der Platzhalter war immersiv: die Sitzung ist es auch, mit dem Zustand davor
+  if (w.off && !w.minimized) focusWin(w);          // der Platzhalter lag auf einer anderen Arbeitsflaeche: dorthin wechseln, die neue Sitzung soll man sehen
   const order = before.filter((o) => o !== w).map((o) => (o === ph ? w : o));       // die Sitzung steht in der Reihenfolge der Pillen dort, wo der Platzhalter stand
   wins.clear(); for (const o of order) wins.set(o.id, o);
   renderPills();

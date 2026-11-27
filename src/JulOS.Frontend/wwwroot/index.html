@@ -231,6 +231,12 @@
             <option value="fr" data-i18n="app.layoutFr">Französisch</option><option value="es" data-i18n="app.layoutEs">Spanisch</option><option value="it" data-i18n="app.layoutIt">Italienisch</option>
           </select>
         </label>
+        <label id="connResRow"><span data-i18n="app.resolution">Auflösung <span class="opt" data-i18n="app.resolutionOpt">(Desktop und VNC)</span></span>
+          <select id="connRes">
+            <option value="" data-i18n="app.resFollow">Folgt dem Fenster</option><option value="1280x720">1280×720</option><option value="1600x900">1600×900</option>
+            <option value="1920x1080">1920×1080</option><option value="2560x1440">2560×1440</option>
+          </select>
+        </label>
         <label id="connPwRow"><span data-i18n="app.password">Passwort <span class="opt" data-i18n="app.optional">(optional)</span></span>
           <input id="connPw" type="password" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="leer = bei jeder Verbindung tippen" data-i18n-placeholder="app.connPwPh">
         </label>

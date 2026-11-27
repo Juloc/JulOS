@@ -171,6 +171,23 @@ public sealed class LogicTests
     }
 
     [Fact]
+    public void A_fixed_resolution_is_one_of_four_sizes_for_desktop_and_vnc_only()
+    {
+        Assert.Equal("", ConnectionRules.Validate("PC", "desktop", "ziel", null, "u").Value!.Resolution);        // Standard: folgt dem Fenster
+        foreach (var r in new[] { "1280x720", "1600x900", "1920x1080", "2560x1440" })
+        {
+            Assert.Equal(r, ConnectionRules.Validate("PC", "desktop", "ziel", null, "u", resolution: r).Value!.Resolution);
+            Assert.Equal(r, ConnectionRules.Validate("Alt", "vnc", "ziel", null, "", resolution: r).Value!.Resolution);
+        }
+        foreach (var bad in new[] { "1280x721", "1920X1080", "3840x2160", " 1280x720", "auto", "1280×720" })
+            Assert.NotNull(ConnectionRules.Validate("PC", "desktop", "ziel", null, "u", resolution: bad).Error);
+        Assert.Equal("", ConnectionRules.Validate("T", "terminal", "ziel", null, "u", resolution: "1280x720").Value!.Resolution);   // ein Terminal hat keine
+        // ohne Angabe bleibt der bisherige Wert, "" setzt zurueck
+        Assert.Equal("1600x900", ConnectionRules.Validate("PC", "desktop", "ziel", null, "u", currentResolution: "1600x900").Value!.Resolution);
+        Assert.Equal("", ConnectionRules.Validate("PC", "desktop", "ziel", null, "u", resolution: "", currentResolution: "1600x900").Value!.Resolution);
+    }
+
+    [Fact]
     public void Drive_switches_default_to_off_belong_to_desktops_and_writing_needs_the_share()
     {
         var plain = ConnectionRules.Validate("PC", "desktop", "ziel", null, "u").Value!;

@@ -2,7 +2,7 @@
  * Symbolfamilie und Zuordnung (docs/ICONS.md): welches Symbol und welche Farbe ein Programm, eine Verbindung oder ein Host bekommt.
  *  - GLYPHS: eigene, einfache Strichsymbole (24 px, mit currentColor gezeichnet), alle von Hand gemalt; keine Marken-Logos. Formen mit Flaeche tragen
  *    class="f", damit der Stil "gefuellt" sie tonen kann (icons.css).
- *  - iconFor / appIconFor / hostIconFor: die EINE Stelle, die das Symbol bestimmt (Kacheln, Dock, Pillen, Fenstertitel, Handy). Reine Funktionen, kein DOM,
+ *  - iconFor / appIconFor / hostIconFor: die EINE Stelle, die das Symbol bestimmt (Kacheln, Dock, Fenstertitel, Handy). Reine Funktionen, kein DOM,
  *    getestet in tests/frontend/icons.test.mjs.
  *  - Der Nutzer kann je Verbindung Symbol und Farbe ueberschreiben (Einstellung "appearance", icons.over); ohne Ueberschreibung gilt "automatisch".
  * ===================================================================== */

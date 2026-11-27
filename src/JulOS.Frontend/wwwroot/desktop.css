@@ -127,7 +127,8 @@ html.desktop #micLive { top: 42px; z-index: 4000; }
 .dk-menu .dk-it { width: 100%; display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; border-radius: 8px; color: var(--dk-t1); white-space: nowrap; }
 #desktop .dk-menu button.dk-it:hover:not(:disabled) { background: var(--dk-hover); }
 .dk-menu .dk-it .dk-hint { margin-left: auto; padding-left: 18px; font-size: 11.5px; color: var(--dk-hint); }
-.dk-menu .dk-it:disabled { color: var(--dk-dis); }
+.dk-menu .dk-it:disabled, .dk-menu .dk-it.dk-dis { color: var(--dk-dis); }
+#desktop .dk-menu button.dk-it.dk-dis:hover { background: none; cursor: default; }
 .dk-menu .dk-sepl { height: 1px; margin: 5px 6px; background: var(--dk-hover-n); }
 .dk-menu .dk-cap { padding: 6px 10px 2px; font-size: 11.5px; color: var(--dk-hint); letter-spacing: .02em; }
 @keyframes dkpop { from { opacity: 0; transform: translateY(4px) scale(.98); } to { opacity: 1; transform: none; } }

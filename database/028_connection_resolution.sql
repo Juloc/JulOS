@@ -1,0 +1,3 @@
+-- Feste Aufloesung je Verbindung (docs/SHELL-UMBAU.md, Punkt 4): '' = folgt dem Fenster (wie bisher), sonst eine der festen Groessen "1280x720" ...
+-- Nur Desktop und VNC; die erlaubten Werte prueft der Server (Logic/ConnectionRules.cs), nicht die Datenbank. Bestehende Verbindungen aendern nichts.
+alter table connections add column resolution text not null default '';

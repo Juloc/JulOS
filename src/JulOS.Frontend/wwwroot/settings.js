@@ -54,6 +54,7 @@ export const GROUPS = [
   ] },
   { id: 'ai', title: tk('ai.setTitle'), help: tk('ai.setHelp'), rows: [
     { id: 'ai', kw: 'ki schluessel modell ai key model', ctl: 'button', label: tk('ai.setPage'), help: tk('ai.setPageHelp'), action: tk('set.open') },
+    { id: 'mcp', kw: 'mcp agent claude codex zugang access', ctl: 'button', label: tk('mcp.setPage'), help: tk('mcp.setPageHelp'), action: tk('set.open') },
   ] },
   { id: 'sync', title: tk('set.sync'), help: tk('set.syncHelp'), rows: [
     { id: 'clipboard', kw: 'zwischenablage kopieren clipboard copy paste', ctl: 'note', label: tk('set.clipboard'), help: tk('set.clipboardHelp') },

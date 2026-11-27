@@ -178,11 +178,11 @@ export function createRemoteApps({ layer, text, glyph, genericIcon, actions }) {
     }
     const e = entryOf(b);
     if (ev.pointerType !== 'mouse' || ev.button !== 0 || !e || !e.pinned) return;
-    const start = { x: ev.clientX, id: ev.pointerId };
+    const start = { x: ev.clientX };
     const move = (m) => {
       if (!drag) {
         if (Math.abs(m.clientX - start.x) < DRAG_PX) return;
-        drag = { b, key: e.key }; b.setPointerCapture(start.id); b.classList.add('drag'); closePop();
+        drag = { b, key: e.key }; b.classList.add('drag'); closePop();
       }
       // die angehefteten Nachbarn: die Taste wandert an die Stelle, ueber deren Mitte der Zeiger steht
       const pinned = [...box.querySelectorAll('.dk-ra-i.pin')];
@@ -195,7 +195,7 @@ export function createRemoteApps({ layer, text, glyph, genericIcon, actions }) {
       }
     };
     const up = () => {
-      b.removeEventListener('pointermove', move); b.removeEventListener('pointerup', up); b.removeEventListener('pointercancel', up);
+      removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
       if (!drag) return;
       const index = [...box.querySelectorAll('.dk-ra-i.pin')].indexOf(b);
       b.classList.remove('drag'); drag = null; swallowClick = true; setTimeout(() => { swallowClick = false; }, 0);
@@ -203,7 +203,8 @@ export function createRemoteApps({ layer, text, glyph, genericIcon, actions }) {
       if (pending) { const p = pending; pending = null; update(p); }
       if (index >= 0 && index !== before) actions.move(e, index); else update({ host: host.title, entries, dim: box.classList.contains('dim') });
     };
-    b.addEventListener('pointermove', move); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
+    // am Fenster, nicht an der Taste: bis zur Schwelle kann der Zeiger schon ueber dem Nachbarn stehen
+    addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
   }
 
   return {

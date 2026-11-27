@@ -320,5 +320,35 @@ class OperationTests(unittest.TestCase):
         self.assertEqual(mod.LOG_FILE, "/home/jemand/.local/state/julos/agent.log")
 
 
+class AppsTests(unittest.TestCase):
+    """/v1/apps nennt je Programm die Fensterklasse (wmclass, ab 0.10.0): damit ordnet der Dock offene Fenster dem Programm zu (docs/DOCK.md)."""
+
+    class FakeApp:
+        def __init__(self, app_id, name, wm=None, show=True):
+            self.app_id, self.name, self.wm, self.show = app_id, name, wm, show
+
+        def should_show(self): return self.show
+        def get_id(self): return self.app_id
+        def get_name(self): return self.name
+        def get_icon(self): return None
+
+    class PlainApp(FakeApp):
+        """Ein AppInfo ohne .desktop-Datei: kennt get_startup_wm_class nicht."""
+
+    def test_list_apps_names_the_wm_class_or_an_empty_string(self):
+        FakeApp = self.FakeApp
+
+        class DesktopApp(FakeApp):
+            def get_startup_wm_class(self): return self.wm
+
+        apps = [DesktopApp("chromium.desktop", "Chromium", "chromium-browser"), DesktopApp("xterm.desktop", "XTerm", None),
+                self.PlainApp("plain", "Plain"), DesktopApp("hidden.desktop", "Hidden", "x", show=False)]
+        fake_gio = mock.Mock(); fake_gio.AppInfo.get_all.return_value = apps
+        with mock.patch.object(agent, "Gio", fake_gio, create=True), mock.patch.object(agent, "gicon_b64", lambda g: ""), \
+                mock.patch.dict(agent.apps_cache, {"t": 0, "data": []}):
+            out = agent.list_apps()
+        self.assertEqual([(a["id"], a["wmclass"]) for a in out], [("chromium.desktop", "chromium-browser"), ("plain", ""), ("xterm.desktop", "")])
+
+
 if __name__ == "__main__":
     unittest.main()

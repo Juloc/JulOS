@@ -42,7 +42,7 @@ if sys.version_info < MIN_PYTHON:
 import argparse, base64, hashlib, hmac, http.client, http.server, json, logging, logging.handlers, os, queue, random, re, shutil, signal, socket, socketserver, ssl, stat, struct, subprocess, tempfile, threading, time
 import urllib.error, urllib.parse, urllib.request
 
-AGENT_VERSION = "0.9.1"      # der Server lehnt aeltere ab (AgentLinks.MinAgentVersion); ab 0.4.0 aktualisiert er sich auf Anweisung selbst; ab 0.5.0 gibt es den Host-Modus; ab 0.6.0 Schreib-Aktionen; ab 0.7.0 beantwortet auch der Desktop-Agent die Host-Anfragen (hello: caps desktop/host); ab 0.8.0 Dateien als root (Wort files-root, /v1/host/files/*); ab 0.9.1 erkennt der Agent eine tote Verbindung in rund 10 s (Ping alle 5 s, Frist 10 s, hello: hb) und verbindet mit zufaellig gestreutem Abstand neu
+AGENT_VERSION = "0.10.0"     # der Server lehnt aeltere ab (AgentLinks.MinAgentVersion); ab 0.4.0 aktualisiert er sich auf Anweisung selbst; ab 0.5.0 gibt es den Host-Modus; ab 0.6.0 Schreib-Aktionen; ab 0.7.0 beantwortet auch der Desktop-Agent die Host-Anfragen (hello: caps desktop/host); ab 0.8.0 Dateien als root (Wort files-root, /v1/host/files/*); ab 0.9.1 erkennt der Agent eine tote Verbindung in rund 10 s (Ping alle 5 s, Frist 10 s, hello: hb) und verbindet mit zufaellig gestreutem Abstand neu; ab 0.10.0 nennt /v1/apps je Programm die Fensterklasse (wmclass) fuer den Dock
 API_VERSION = 1
 PLATFORM = "linux-x11"         # im Host-Modus "linux-host" (HOST_PLATFORM)
 HOST_PLATFORM = "linux-host"
@@ -2092,10 +2092,19 @@ def list_apps():
     for a in Gio.AppInfo.get_all():
         if not a.should_show():
             continue
-        out.append({"id": a.get_id(), "name": a.get_name(), "icon": gicon_b64(a.get_icon())})
+        out.append({"id": a.get_id(), "name": a.get_name(), "icon": gicon_b64(a.get_icon()), "wmclass": startup_wm_class(a)})
     out.sort(key=lambda x: x["name"].lower())
     apps_cache.update(t=time.time(), data=out)
     return out
+
+
+def startup_wm_class(a):
+    """StartupWMClass der .desktop-Datei: so ordnet der Dock offene Fenster dem Programm zu (docs/DOCK.md). Leer, wenn die Datei keine nennt."""
+    get = getattr(a, "get_startup_wm_class", None)       # nur DesktopAppInfo kennt sie
+    try:
+        return (get() if get else None) or ""
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 def launch_app(app_id):

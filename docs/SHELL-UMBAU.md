@@ -388,3 +388,38 @@ Done means:
   - Linux programs of the session show their VM icon on a uniform neutral tile (`--dk-ra-tile`); the active one has a stronger tile and its wide dot (the accent ring of item 10 is gone). An app whose window has the focus has a stronger tile and a wide dot.
 - **Tablet:** the same, the island is 60 px high with 44 px targets. The phone is unchanged.
 - **The window pills are gone** (owner, after testing item 11): the row of thin pills above the dock (`desktop-pills.js`, one per open window) duplicated the dock, which already shows open apps and sessions. File, CSS and string removed; with *automatisch* nothing is left at the bottom edge until the pointer comes there, so maximised windows reach the edge (`dockReserve` 0 instead of the 10 px pill strip). The window menu stays on the title bar.
+
+## 12. One full screen for everything, the island always, no "Desktop" app (owner, 2026-11-27, after testing item 11)
+
+The owner tested item 11. His answers:
+
+1. **No "Desktop" app.**
+   - A session is a connection to one particular machine, so the launcher, dock, menus and window titles never show a generic "Desktop" (or "VNC", "Terminal") app.
+   - A running session appears under its connection: the connection's name and its own icon and colour, as on the connection's tile.
+   - Opening sessions goes through *Verbindungen* and the launcher's search hits for connections.
+2. **Every window can be `full`, and all `full` windows behave the same.**
+   - Today `canFull` allows only desktop (RDP) sessions. Now JulOS apps, VNC and terminal windows can be `full` too: no frame, the window buttons in the system bar, the same look in the system bar and the dock.
+   - Desktop (RDP) sessions still open `full` by default.
+   - **JulOS apps open floating, but remember their last state per app:** full or floating, plus the floating rectangle. They reopen that way. The same applies to VNC and terminal windows, per connection.
+3. **The dock is always the island**, also while a window is `full`.
+   - The full-width bar of item 10 goes away; `dockLook` and its tests change accordingly.
+   - While a `full` window is in front, the island hides and comes back when the pointer reaches the bottom edge, whatever the dock mode. The `full` window then fills everything below the system bar.
+   - The island keeps item 10's grouping: the session's Linux programs first, the JulOS apps beside them.
+   - Icons keep their full size in every state; nothing in the dock may shrink or look cut off.
+4. **Tablet:** the same, with 44 px targets; the island comes back with a swipe up from the bottom edge. **Phone:** unchanged.
+
+Tests:
+- Pure parts only:
+  - `dockLook` (or its replacement): when the island hides
+  - `canFull` for every kind
+  - remembering an app's last state
+- Plain display gets no test.
+
+Done means:
+- By hand at 1300×820 `?desktop`, with screenshots:
+  - Einstellungen maximised to `full` looks exactly like a full desktop session (system bar on top, no frame, island hidden until the bottom edge)
+  - closing and reopening Einstellungen brings it back `full`
+  - no "Desktop" app anywhere; a running session shows under its connection's name and icon
+  - the island's icons are crisp and full size with a session in front
+- Tablet width with touch.
+- Frontend tests.

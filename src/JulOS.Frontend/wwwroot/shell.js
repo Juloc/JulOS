@@ -201,7 +201,7 @@ async function showHome(user, message = '') {
   syncPrefs(true);
   await loadConnections();
   if (D) D.userChanged(user, message);
-  if (securityUi) securityUi.check().then((unset) => { if (unset && D && D.proxyHint) D.proxyHint(); });      // Desktop: auch in den Mitteilungen (docs/SHELL-UMBAU.md Punkt 7)
+  if (securityUi) securityUi.check().then((unset) => { if (unset && ui() && ui().proxyHint) ui().proxyHint(); });      // auch in den Mitteilungen (docs/SHELL-UMBAU.md Punkt 7 und 9)
   openLinkedHost();
 }
 
@@ -614,14 +614,15 @@ Sessions.addEventListener('closed', (e) => {
   if (reason === 'auth') return showLogin(message);
   if (D) return;
   if (M) M.ended(message, reason);
-  if (!Sessions.count) { if (remoteShown) goHome(); else if (M) M.sessionsChanged(); if (message) { M ? M.snack(message) : setMsg($('#homeMsg'), message); } return; }
+  if (!Sessions.count) { if (remoteShown) goHome(); else if (M) M.sessionsChanged(); if (message) { M ? M.snack(message, null, { group: 'connections' }) : setMsg($('#homeMsg'), message); } return; }
   // noch andere offen: bei der Ansicht bleiben (der Verwalter hat die naechste aktiviert), die Meldung zeigen
   phoneVisibility();
-  if (message) { M ? M.snack(message) : setMsg($('#homeMsg'), message); }
+  if (message) { M ? M.snack(message, null, { group: 'connections' }) : setMsg($('#homeMsg'), message); }
   if (M) M.sessionsChanged();
 });
 Sessions.addEventListener('home', () => { if (!D) goHome(); });
 Sessions.addEventListener('switcher', () => { if (M) M.openSwitcher(); else goHome(); });
+Sessions.addEventListener('centre', () => { if (M) M.openControl(); });      // Kontrollzentrum aus der Sitzung (Handy: Blatt von unten)
 
 const hostInfo = createHostInfoStore({ api, onChange: () => { if (D && D.hostInfoChanged) D.hostInfoChanged(); if (M && M.hostInfoChanged) M.hostInfoChanged(); } });
 // Hintergrund-Aufgaben auf Hosts (hosttasks.js): eine bestaetigte Aktion laeuft hier weiter, ohne etwas zu sperren; Leiste und Panel zeichnen Desktop und Handy

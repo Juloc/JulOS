@@ -7,9 +7,11 @@ namespace JulOS.Backend.Logic;
 
 public sealed record WorkspaceRect(int X, int Y, int W, int H);
 public sealed record WorkspaceScreen(string Id, WorkspaceRect Rect);
-public sealed record WorkspaceWindow(string Id, string Kind, string? App, Guid? ConnectionId, WorkspaceRect Rect, int Z, string State, string? Snap, WorkspaceRect? Restore);
+public sealed record WorkspaceWindow(string Id, string Kind, string? App, Guid? ConnectionId, WorkspaceRect Rect, int Z, string State, string? Snap, WorkspaceRect? Restore, string? Space = null);
 public sealed record WorkspaceDock(bool? Collapsed, string? Side, IReadOnlyList<string> Order);
-public sealed record Workspace(IReadOnlyList<WorkspaceScreen> Screens, IReadOnlyList<WorkspaceWindow> Windows, string? Focus, WorkspaceDock? Dock);
+/// <summary>Eine benannte Arbeitsflaeche (docs/SHELL-UMBAU.md, Punkt 2)</summary>
+public sealed record WorkspaceSpace(string Id, string Name);
+public sealed record Workspace(IReadOnlyList<WorkspaceScreen> Screens, IReadOnlyList<WorkspaceWindow> Windows, string? Focus, WorkspaceDock? Dock, IReadOnlyList<WorkspaceSpace>? Spaces = null, string? Current = null);
 
 /// <summary>
 /// Der Arbeitsplatz eines Geraets (docs/MULTI-SCREEN.md): Bildschirme (Browserfenster) und Fenster in Desktop-Koordinaten. Wie bei SettingsRules prueft und schreibt der
@@ -20,6 +22,7 @@ public static partial class WorkspaceRules
 {
     public const int MaxWindows = 32, MaxScreens = 8, MaxDockOrder = 64, MaxDevices = 16, MaxNameLength = 40, MaxBytes = 64 * 1024;
     public const int CoordLimit = 100_000, SizeLimit = 100_000, MaxZ = 100_000;
+    public const int MaxSpaces = 6, MaxSpaceName = 24;
 
     private static readonly string[] Kinds = ["app", "connection"], States = ["normal", "min", "max", "snapped"], Sides = ["bottom", "top", "left", "right"];
     /// <summary>Die Zonen des Fenstermanagers (desktop-snap.js ZONES): Haelften, Viertel, Drittel, zwei Drittel, ganz</summary>
@@ -65,6 +68,27 @@ public static partial class WorkspaceRules
             }
         }
 
+        // Arbeitsflaechen: hoechstens 6, Kennungen wie Fensterkennungen und eindeutig, Namen 1 bis 24 Zeichen ohne Steuerzeichen. Ohne (altes Dokument) gibt es eine.
+        List<WorkspaceSpace>? spaces = null;
+        if (v.TryGetProperty("spaces", out var sp) && sp.ValueKind == JsonValueKind.Array && sp.GetArrayLength() > 0)
+        {
+            if (sp.GetArrayLength() > MaxSpaces) throw new FormatException("Zu viele Arbeitsflächen.");
+            spaces = [];
+            foreach (var s in sp.EnumerateArray())
+            {
+                if (s.ValueKind != JsonValueKind.Object) throw new FormatException("Arbeitsfläche ungültig.");
+                var id = Id(s, "id");
+                if (spaces.Any(x => x.Id == id)) throw new FormatException("Kennung der Arbeitsfläche doppelt.");
+                spaces.Add(new WorkspaceSpace(id, SpaceName(s)));
+            }
+        }
+        string? current = null;
+        if (spaces is not null && v.TryGetProperty("current", out _))
+        {
+            current = Id(v, "current");
+            if (!spaces.Any(x => x.Id == current)) throw new FormatException("Feld current nennt keine Arbeitsfläche.");
+        }
+
         var windows = new List<WorkspaceWindow>();
         if (v.TryGetProperty("windows", out var ws) && ws.ValueKind == JsonValueKind.Array)
         {
@@ -81,7 +105,14 @@ public static partial class WorkspaceRules
                 else connection = Guid.TryParse(Str(w, "connectionId", 36), out var g) ? g : throw new FormatException("Feld connectionId ist keine Kennung.");
                 var snap = w.TryGetProperty("snap", out _) ? OneOf(w, "snap", Zones) : null;
                 WorkspaceRect? restore = w.TryGetProperty("restore", out var rs) && rs.ValueKind == JsonValueKind.Object ? Rect(rs) : null;
-                windows.Add(new WorkspaceWindow(id, kind, app, connection, Rect(w), Num(w, "z", 0, MaxZ), OneOf(w, "state", States), snap, restore));
+                // Die Arbeitsflaeche des Fensters muss es geben; ohne Arbeitsflaechen im Dokument faellt die Angabe weg
+                string? space = null;
+                if (spaces is not null && w.TryGetProperty("space", out _))
+                {
+                    space = Id(w, "space");
+                    if (!spaces.Any(x => x.Id == space)) throw new FormatException("Feld space nennt keine Arbeitsfläche.");
+                }
+                windows.Add(new WorkspaceWindow(id, kind, app, connection, Rect(w), Num(w, "z", 0, MaxZ), OneOf(w, "state", States), snap, restore, space));
             }
         }
 
@@ -106,7 +137,15 @@ public static partial class WorkspaceRules
             }
             dock = new WorkspaceDock(collapsed, side, order);
         }
-        return new Workspace(screens, windows, focus, dock);
+        return new Workspace(screens, windows, focus, dock, spaces, current);
+    }
+
+    private static string SpaceName(JsonElement o)
+    {
+        var s = Str(o, "name", MaxSpaceName * 2);       // Zeichen ausserhalb der Grundebene zaehlen als eines, in UTF-16 als zwei
+        var n = s.EnumerateRunes().Count();
+        if (n is < 1 or > MaxSpaceName || s.Any(char.IsControl) || string.IsNullOrWhiteSpace(s)) throw new FormatException($"Der Name einer Arbeitsfläche muss 1 bis {MaxSpaceName} Zeichen haben, ohne Steuerzeichen.");
+        return s;
     }
 
     /// <summary>Entfernt Fenster mit einer Verbindung, die dem Benutzer nicht (mehr) gehoert, und den Fokus auf ein fehlendes Fenster. So bleibt nichts Fremdes oder Totes stehen.</summary>
@@ -136,10 +175,18 @@ public static partial class WorkspaceRules
                 WriteRect(j, x.Rect); j.WriteNumber("z", x.Z); j.WriteString("state", x.State);
                 if (x.Snap is not null) j.WriteString("snap", x.Snap);
                 if (x.Restore is { } r) { j.WritePropertyName("restore"); j.WriteStartObject(); WriteRect(j, r); j.WriteEndObject(); }
+                if (x.Space is not null) j.WriteString("space", x.Space);
                 j.WriteEndObject();
             }
             j.WriteEndArray();
             if (w.Focus is not null) j.WriteString("focus", w.Focus);
+            if (w.Spaces is { Count: > 0 } sps)
+            {
+                j.WritePropertyName("spaces"); j.WriteStartArray();
+                foreach (var s in sps) { j.WriteStartObject(); j.WriteString("id", s.Id); j.WriteString("name", s.Name); j.WriteEndObject(); }
+                j.WriteEndArray();
+                if (w.Current is not null) j.WriteString("current", w.Current);
+            }
             if (w.Dock is { } d)
             {
                 j.WritePropertyName("dock"); j.WriteStartObject();

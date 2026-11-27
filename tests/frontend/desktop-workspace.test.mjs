@@ -98,3 +98,12 @@ test('Dokument: die Drittel und zwei Drittel bleiben als Zone stehen, eine unbek
   assert.deepEqual(doc.windows.map((w) => [w.state, w.snap]), [['snapped', 'l3'], ['snapped', 'r23'], ['normal', undefined]]);
   assert.ok(isZone('c3') && isZone('l23') && !isZone('diagonal'));
 });
+
+test('Dokument mit Arbeitsflaechen: Liste, aktuelle, jedes Fenster nennt seine (unbekannte = die erste); ohne Modell bleibt alles wie bisher', () => {
+  const spaces = { spaces: [{ id: 'ws1', name: 'Arbeitsfläche 1' }, { id: 'ws2', name: 'Mail' }], current: 'ws2' };
+  const doc = buildDoc([app('a', 'files', { space: 'ws2' }), app('b', 'about', { space: 'weg' }), app('c', 'home')], VIEW, false, spaces);
+  assert.deepEqual(doc.spaces, spaces.spaces); assert.equal(doc.current, 'ws2');
+  assert.deepEqual(doc.windows.map((w) => w.space), ['ws2', 'ws1', 'ws1']);
+  const old = buildDoc([app('a', 'files', { space: 'ws2' })], VIEW);
+  assert.equal(old.spaces, undefined); assert.equal(old.windows[0].space, undefined);
+});

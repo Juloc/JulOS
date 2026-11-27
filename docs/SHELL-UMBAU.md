@@ -67,6 +67,16 @@ Look: unchanged in this rebuild. The family style from `base` comes as its own s
 - The Linux programs in the dock follow the focused session as before; a session on another workspace is not focused.
 - Pure model (add, rename, delete, move, the visible windows) in `desktop-workspace.js` or a new `workspaces.js`, tested.
 
+**As built (lane A):**
+- The pure model is the new `workspaces.js` (tested); `desktop-workspace.js` writes it into the document. Ids are `ws1`, `ws2` … (first free number).
+- The server is strict: more than 6, a doubled id, a name outside 1 to 24 characters (Unicode characters, so an emoji counts once), a control character, a blank name, a `current` or a window `space` that names no workspace are `invalid_doc`. Without `spaces` it drops `current` and `space`.
+- Rename and delete act on the current workspace (the list switches first). Rename opens a small dialog window. Deleting needs no confirmation (nothing is lost, the windows move).
+- The default name is translated: *Arbeitsfläche 1* in German, *Workspace 1* in English.
+- Bringing a window of another workspace forward switches there (macOS-like), so nothing opens invisibly.
+- *Auf Arbeitsfläche …* also offers *Neue Arbeitsfläche*, which creates one and moves the window there without switching.
+- Found while checking: an entry of any desktop submenu closed its own submenu on mouse-enter, so submenus (*Auf Arbeitsfläche …*, but also *Ton → Lautstärke*) could not be clicked with the mouse. Fixed in `menuBody` (only main-menu entries close a submenu).
+- A hidden window uses `visibility: hidden` instead of `display: none`, so its geometry stays readable for saving.
+
 ## 3. Immersive mode
 
 - **What it is:** a window state for remote session windows, next to maximised and browser fullscreen. The window fills the whole page and JulOS's menu bar and dock are hidden; the browser stays in its normal window.

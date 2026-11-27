@@ -108,6 +108,15 @@ test('Dokument mit Arbeitsflaechen: Liste, aktuelle, jedes Fenster nennt seine (
   assert.equal(old.spaces, undefined); assert.equal(old.windows[0].space, undefined);
 });
 
+test('Dokument: full (Desktop-Sitzung ohne Rahmen) ist ein eigener Zustand mit dem Rechteck davor; minimiert merkt es sich snap full', () => {
+  const doc = buildDoc([conn('s:a', C1, { maximized: true, full: true, snap: 'max', restore: { x: 5, y: 6, w: 700, h: 500 } }), conn('s:b', C1, { minimized: true, maximized: true, full: true, snap: 'max' }),
+    conn('s:c', C1, { full: true }), conn('s:d', C1, { maximized: true, snap: 'max' })], VIEW);
+  assert.deepEqual(doc.windows.map((w) => w.state), ['full', 'min', 'normal', 'max']);       // full ohne maximiert gibt es nicht
+  assert.deepEqual(doc.windows[0].restore, { x: 5, y: 6, w: 700, h: 500 });
+  assert.equal(doc.windows[1].snap, 'full');
+  assert.equal(doc.windows[3].snap, undefined);
+});
+
 test('Dokument: ein immersives Fenster hat den Zustand immersive und merkt sich das Rechteck davor; minimiert geht vor', () => {
   const doc = buildDoc([conn('s:a', C1, { maximized: true, immersive: true, restore: { x: 5, y: 6, w: 700, h: 500 } }), conn('s:b', C1, { minimized: true, immersive: true })], VIEW);
   assert.deepEqual(doc.windows.map((w) => w.state), ['immersive', 'min']);

@@ -57,6 +57,19 @@ public sealed class WorkspaceTests
     }
 
     [Fact]
+    public void Full_is_a_window_state_and_a_minimised_window_remembers_it_as_snap()
+    {
+        var (doc, error) = WorkspaceRules.Parse(J(Doc($"[{Win("w1", "connection", $"\"connectionId\":\"{Mine}\"", "full", ",\"restore\":{\"x\":1,\"y\":2,\"w\":300,\"h\":200}")},{Win("w2", "connection", $"\"connectionId\":\"{Mine}\"", "min", ",\"snap\":\"full\"")}]")));
+        Assert.Null(error);
+        Assert.Equal("full", doc!.Windows[0].State);
+        Assert.Equal(300, doc.Windows[0].Restore!.W);
+        Assert.Equal("full", doc.Windows[1].Snap);
+        Assert.Contains("\"state\":\"full\"", WorkspaceRules.Write(doc));
+        Assert.NotNull(WorkspaceRules.Parse(J(Doc($"[{Win("w1", state: "fullscreen")}]"))).Error);
+        Assert.NotNull(WorkspaceRules.Parse(J(Doc($"[{Win("w1", state: "min", extra: ",\"snap\":\"Full\"")}]"))).Error);
+    }
+
+    [Fact]
     public void Every_zone_of_the_window_manager_is_allowed_thirds_included()
     {
         foreach (var z in new[] { "left", "right", "tl", "tr", "bl", "br", "l3", "c3", "r3", "l23", "r23", "max" })
@@ -123,7 +136,7 @@ public sealed class WorkspaceTests
             Doc($"[{Win("w1")},{Win("w1")}]"),                                                                        // doppelte Kennung
             Doc(screens: """[{"id":"s","x":0,"y":0,"w":1,"h":1},{"id":"s","x":0,"y":0,"w":1,"h":1}]"""),
             Doc($"[{Win("w 1")}]"), Doc($"[{Win(new string('a', 65))}]"),                                             // Kennung ungueltig
-            Doc($"[{Win("w1", "script")}]"), Doc($"[{Win("w1", state: "full")}]"),                                    // Art, Zustand
+            Doc($"[{Win("w1", "script")}]"), Doc($"[{Win("w1", state: "fullscreen")}]"),                                    // Art, Zustand
             Doc($"[{Win("w1", who: "\"app\":\"Files!\"")}]"), Doc($"[{Win("w1", who: "\"x\":1")}]"),                   // App fehlt oder ungueltig
             Doc($"[{Win("w1", "connection", "\"connectionId\":\"nicht-uuid\"")}]"), Doc($"[{Win("w1", "connection", "\"app\":\"files\"")}]"),
             Doc($"[{Win("w1", extra: ",\"snap\":\"a b\"")}]"), Doc($"[{Win("w1", extra: ",\"snap\":\"l4\"")}]"),          // Zone ungueltig oder unbekannt

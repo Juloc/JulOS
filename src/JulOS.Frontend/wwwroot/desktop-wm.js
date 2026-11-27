@@ -8,6 +8,7 @@ import { t, tk } from './i18n.js';
  * Gerechnet wird in desktop-snap.js und desktop-keys.js (getestet); hier steht nur das Verdrahten. desktop.js legt den Fenstermanager mit createWM an und gibt ihm, was es
  * ueber Fenster weiss (h): root, wins, barH, view(), area(), fit(), focusWin, minimizeWin, restoreWin, closeWin, rootOf, setMax(w, an), saveRect, keysToRemote(), notify, ls;
  * fuer das Tablet (Touch-Variante) touch (groessere Auswahl) und snapEdge (breiterer Rand zum Einrasten, Pixel).
+ * canFull(w): darf das Fenster "full" (docs/SHELL-UMBAU.md Punkt 10: Desktop-Sitzung ohne Rahmen zwischen Systemleiste und Dock-Leiste)? setMax(w, an, full) setzt dann beides.
  * Ein Fenster hat hier zwei Felder: snap (null oder die Zone, in der es steht) und restore (das Rechteck davor, solange es eingerastet oder maximiert ist).
  * ===================================================================== */
 
@@ -42,7 +43,7 @@ export function createWM(h) {
     if (r) place(w, h.fit(r, minSize(w).w, minSize(w).h));
     h.saveRect(w);
   }
-  /** Eine Zone (siehe desktop-snap.js ZONES), 'restore' oder 'minimize' auf ein Fenster anwenden */
+  /** Eine Zone (siehe desktop-snap.js ZONES), 'full' (maximiert ohne Rahmen, nur wo canFull), 'restore' oder 'minimize' auf ein Fenster anwenden */
   function apply(w, zone) {
     if (!w || w.dialog || !zone) return;
     if (w.immersive && zone !== 'max' && h.leaveImmersive) { h.leaveImmersive(w); if (zone === 'restore') return; }      // erst aus Immersiv heraus (das stellt den Zustand davor her)
@@ -50,13 +51,14 @@ export function createWM(h) {
     if (w.minimized) h.restoreWin(w);
     if (zone === 'restore') { unsnap(w); h.focusWin(w); return; }
     if (!w.restore) w.restore = inline(w);          // der freie Zustand, zu dem "wiederherstellen" zurueckkehrt (inline: bei maximiert stehen dort noch Ort und Groesse davor)
-    if (zone === 'max') { w.snap = null; h.setMax(w, true); }
+    if (zone === 'full' && !(h.canFull && h.canFull(w))) zone = 'max';
+    if (zone === 'max' || zone === 'full') { w.snap = null; h.setMax(w, true, zone === 'full'); }
     else { h.setMax(w, false); w.snap = zone; place(w, zoneRect(zone, h.area())); }
     h.focusWin(w);
   }
   const step = (w, dir) => apply(w, snapStep(zoneOf(w), dir));
-  /** Maximieren-Taste und Doppelklick auf die Titelleiste: eingerastet oder maximiert heisst zurueck, frei heisst maximieren */
-  const toggleMax = (w) => apply(w, zoneOf(w) ? 'restore' : 'max');
+  /** Maximieren-Taste und Doppelklick auf die Titelleiste: eingerastet oder maximiert heisst zurueck, frei heisst maximieren (eine Desktop-Sitzung: full) */
+  const toggleMax = (w) => apply(w, zoneOf(w) ? 'restore' : h.canFull && h.canFull(w) ? 'full' : 'max');
   /** Die Anzeige wird kleiner oder groesser: ein eingerastetes Fenster bleibt in seiner Zone */
   function reflow(w) { if (w.snap) place(w, zoneRect(w.snap, h.area())); }
 
@@ -141,7 +143,7 @@ export function createWM(h) {
     if (!w || w.dialog || !h.wins.has(w.id)) return;
     const el = document.createElement('div');
     el.className = 'dk-snapchoose'; el.setAttribute('role', 'menu'); el.setAttribute('aria-label', t('desktop.arrange'));
-    const current = zoneOf(w);
+    const current = w.full ? 'full' : zoneOf(w);          // full ist kein Feld der Raster (es hat ein eigenes, chooserExtras)
     for (const l of LAYOUTS) {
       const g = document.createElement('div'); g.className = 'dk-slay'; g.setAttribute('role', 'group'); g.setAttribute('aria-label', t(LAYOUT_LABEL[l.id]));
       for (const z of l.zones) { const c = chooserCell(z, t(ZONE_LABEL[z]), () => apply(w, z)); if (z === current) c.classList.add('on'); g.appendChild(c); }

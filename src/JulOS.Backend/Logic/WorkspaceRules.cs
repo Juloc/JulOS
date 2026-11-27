@@ -24,9 +24,11 @@ public static partial class WorkspaceRules
     public const int CoordLimit = 100_000, SizeLimit = 100_000, MaxZ = 100_000;
     public const int MaxSpaces = 6, MaxSpaceName = 24;
 
-    private static readonly string[] Kinds = ["app", "connection"], States = ["normal", "min", "max", "snapped", "immersive"], Sides = ["bottom", "top", "left", "right"];
+    private static readonly string[] Kinds = ["app", "connection"], States = ["normal", "min", "max", "snapped", "immersive", "full"], Sides = ["bottom", "top", "left", "right"];
     /// <summary>Die Zonen des Fenstermanagers (desktop-snap.js ZONES): Haelften, Viertel, Drittel, zwei Drittel, ganz</summary>
     public static readonly string[] Zones = ["left", "right", "tl", "tr", "bl", "br", "l3", "c3", "r3", "l23", "r23", "max"];
+    /// <summary>snap kennt dazu "full": ein minimiertes Fenster, das vorher im Zustand full war (Desktop-Sitzung ohne Rahmen, docs/SHELL-UMBAU.md Punkt 10)</summary>
+    private static readonly string[] SnapValues = [.. Zones, "full"];
     private static readonly JsonWriterOptions Plain = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     [GeneratedRegex(@"^[0-9A-Za-z_\-]{8,64}$")] private static partial Regex DeviceIdPattern();
@@ -103,7 +105,7 @@ public static partial class WorkspaceRules
                 string? app = null; Guid? connection = null;
                 if (kind == "app") app = TokenOf(w, "app");
                 else connection = Guid.TryParse(Str(w, "connectionId", 36), out var g) ? g : throw new FormatException("Feld connectionId ist keine Kennung.");
-                var snap = w.TryGetProperty("snap", out _) ? OneOf(w, "snap", Zones) : null;
+                var snap = w.TryGetProperty("snap", out _) ? OneOf(w, "snap", SnapValues) : null;
                 WorkspaceRect? restore = w.TryGetProperty("restore", out var rs) && rs.ValueKind == JsonValueKind.Object ? Rect(rs) : null;
                 // Die Arbeitsflaeche des Fensters muss es geben; ohne Arbeitsflaechen im Dokument faellt die Angabe weg
                 string? space = null;

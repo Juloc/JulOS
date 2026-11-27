@@ -45,8 +45,8 @@ real, small file endpoint later (IDEAS.md).
 
 ## Dock
 
-Mode as before (`always`, `auto`, `toggle`; "automatic" is the thin pills that open at the bottom edge, [MULTI-SCREEN.md](MULTI-SCREEN.md)) and now also **size**, which scales the dock icons, the launcher and
-the space that maximised windows keep free. **Linux programs in the dock** (`dock.remote`, on by default, stored only when off) shows the programs of the focused remote Linux desktop in the dock ([DOCK.md](DOCK.md)); off means the dock behaves exactly as before. An old per-device choice (`localStorage` `pd.dockMode`) moves into the setting once after sign-in. **A dock at the left or right is not built:** the bottom edge is
+Mode as before (`always`, `auto`, `toggle`; "automatic" is the thin pills that open at the bottom edge, [MULTI-SCREEN.md](MULTI-SCREEN.md)) and now also **size**. The dock is a bar across the full width at the bottom ([SHELL-UMBAU.md](SHELL-UMBAU.md) item 10); the size is its height (small 38 px, medium 44 px, large 52 px, `dockHeight` in `appearance.js`), which is also
+the space that maximised and full windows keep free when the dock always shows. The touch tablet always uses large, with 44 px targets. **Linux programs in the dock** (`dock.remote`, on by default, stored only when off) shows the programs of the focused remote Linux desktop in the dock ([DOCK.md](DOCK.md)); off means the dock behaves exactly as before. An old per-device choice (`localStorage` `pd.dockMode`) moves into the setting once after sign-in. **A dock at the left or right is not built:** the bottom edge is
 wired into window sizes, snapping, the taskbar of a remote desktop and the edge hover; moving it is a bigger change (BACKLOG).
 
 ## Tablet

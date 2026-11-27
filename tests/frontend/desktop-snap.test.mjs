@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ZONES, zoneRect, zoneAt, snapStep, resizeRect, dragPosition, unsnapAt, nextWindow } from '../../src/JulOS.Frontend/wwwroot/desktop-snap.js';
+import { ZONES, LAYOUTS, zoneRect, zoneAt, snapStep, resizeRect, dragPosition, unsnapAt, nextWindow } from '../../src/JulOS.Frontend/wwwroot/desktop-snap.js';
 import { DEFAULT_BINDINGS, resolveBindings, matchBinding, firesInTextField, moveKey, bindingLabel } from '../../src/JulOS.Frontend/wwwroot/desktop-keys.js';
 
 const AREA = { x: 0, y: 34, w: 1501, h: 855 };     // ungerade Masse: die Haelften duerfen keine Luecke lassen
@@ -14,6 +14,27 @@ test('Haelften und Viertel fuellen den Bereich ohne Luecke und ohne Ueberlappung
   assert.deepEqual(zoneRect('max', AREA), AREA);
   assert.equal(zoneRect('nope', AREA), null);
   assert.deepEqual(ZONES.map((z) => zoneRect(z, AREA) !== null), ZONES.map(() => true));
+});
+
+test('Drittel und zwei Drittel: ohne Luecke, an denselben Linien, ueber die ganze Hoehe', () => {
+  const [l3, c3, r3, l23, r23] = ['l3', 'c3', 'r3', 'l23', 'r23'].map((z) => zoneRect(z, AREA));
+  assert.equal(l3.x, AREA.x); assert.equal(l3.x + l3.w, c3.x); assert.equal(c3.x + c3.w, r3.x); assert.equal(r3.x + r3.w, AREA.x + AREA.w);
+  assert.deepEqual([l3.w, c3.w, r3.w], [500, 500, 501], 'ungerade Breite: das rechte Drittel bekommt den Rest');
+  for (const r of [l3, c3, r3, l23, r23]) { assert.equal(r.y, AREA.y); assert.equal(r.h, AREA.h); }
+  assert.equal(l23.x, AREA.x); assert.equal(l23.x + l23.w, r3.x, 'zwei Drittel links + ein Drittel rechts passen genau');
+  assert.equal(r23.x, c3.x); assert.equal(r23.x + r23.w, AREA.x + AREA.w, 'ein Drittel links + zwei Drittel rechts passen genau');
+  assert.equal(l3.x + l3.w, r23.x);
+  const off = zoneRect('c3', { x: 100, y: 0, w: 900, h: 600 });
+  assert.deepEqual(off, { x: 400, y: 0, w: 300, h: 600 }, 'der Bereich darf versetzt sein');
+});
+
+test('Layouts der Auswahl: jede Zone bekannt, die Felder eines Layouts ueberlappen nicht und fuellen den Bereich', () => {
+  assert.deepEqual(LAYOUTS.map((l) => l.id), ['halves', 'quarters', 'thirds', 'twoOne', 'oneTwo', 'max']);
+  for (const l of LAYOUTS) {
+    for (const z of l.zones) assert.ok(ZONES.includes(z), z);
+    const area = l.zones.map((z) => zoneRect(z, AREA)).reduce((n, r) => n + r.w * r.h, 0);
+    assert.equal(area, AREA.w * AREA.h, l.id);
+  }
 });
 
 test('Zone unter der Maus: Rand, Ecke, oben Mitte, unten nur Ecken', () => {
@@ -38,9 +59,12 @@ test('Pfeile wie bei Windows: Haelften, Ecken, maximieren, wiederherstellen, min
   assert.equal(snapStep('left', 'up'), 'tl'); assert.equal(snapStep('left', 'down'), 'bl'); assert.equal(snapStep('left', 'right'), 'right');
   assert.equal(snapStep('tl', 'up'), 'max'); assert.equal(snapStep('tl', 'right'), 'tr'); assert.equal(snapStep('br', 'down'), 'restore');
   // Jeder Zustand kennt jede Richtung, und das Ergebnis ist immer ein bekannter Zustand
-  for (const z of [null, 'max', 'left', 'right', 'tl', 'tr', 'bl', 'br']) for (const d of ['left', 'right', 'up', 'down']) {
+  // Drittel: die Pfeile fuehren hinaus wie aus dem ganzen Bild, nie hinein
+  assert.equal(snapStep('l3', 'left'), 'left'); assert.equal(snapStep('c3', 'right'), 'right'); assert.equal(snapStep('r23', 'up'), 'max'); assert.equal(snapStep('l23', 'down'), 'restore');
+  for (const z of [null, 'max', ...ZONES]) for (const d of ['left', 'right', 'up', 'down']) {
     const n = snapStep(z, d);
     assert.ok(ZONES.includes(n) || n === 'restore' || n === 'minimize', `${z} ${d} -> ${n}`);
+    assert.ok(!['l3', 'c3', 'r3', 'l23', 'r23'].includes(n), `${z} ${d} fuehrt nicht in ein Drittel`);
   }
   assert.equal(snapStep('left', 'sideways'), null);
 });

@@ -44,6 +44,13 @@ Look: unchanged in this rebuild. The family style from `base` comes as its own s
 - Dragging to the screen edges and Ctrl+Alt+arrows keep working as today. `snapStep` does not cycle through thirds.
 - The workspace document already stores `snap`. The new zone names must pass the server check (`MULTI-SCREEN.md`, workspace rules): extend the allowed list, with a test.
 
+**As built (lane A):**
+- The thirds split at the same two lines as the two thirds (`floor(w/3)`, `floor(2w/3)`), so `l23` + `r3` and `l3` + `r23` meet exactly; the right third takes the odd pixel.
+- The server had no list for `snap`, only a token pattern. It now has one (`WorkspaceRules.Zones`, same as `ZONES` in `desktop-snap.js`); an unknown zone is `invalid_doc`. `desktop-workspace.js` takes its zone list from `desktop-snap.js` instead of a copy.
+- "Window menu" is the menu of a window's pill; a right click on the title bar now opens the same menu. *Anordnen …* is in it.
+- Keyboard: Enter on the maximise button acts on release; released before 400 ms it maximises or restores as before, held it opens the chooser with the focus on the current zone (or the first cell). In the chooser the arrows move, Enter picks, Escape closes and returns to the button. While the chooser is open the keys do not go to a remote window.
+- From a third, `Ctrl+Alt+arrows` behave as from a maximised window (left/right half, up maximise, down restore).
+
 ## 2. Named virtual workspaces
 
 - **Limits:** up to 6 workspaces per device, each with a name of 1 to 24 characters. The default is one workspace called *Arbeitsfläche 1*.

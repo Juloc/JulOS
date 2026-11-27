@@ -1,3 +1,5 @@
+import { ZONES } from './desktop-snap.js';
+
 /* =====================================================================
  * Workspace pro Geraet, Seite des Browsers (docs/MULTI-SCREEN.md, "Workspace on the server"): JulOS merkt sich, welche Fenster und Verbindungen auf diesem Geraet
  * offen sind und wo sie liegen, und stellt sie beim naechsten Oeffnen wieder her.
@@ -13,7 +15,6 @@ export const MAX_WAIT_MS = 6000;         // bei ununterbrochenem Ziehen spaetest
 const MAX_WINDOWS = 32;
 const ID = /^[A-Za-z0-9_:.-]{1,64}$/, TOKEN = /^[a-z0-9_-]{1,30}$/, DEVICE = /^[A-Za-z0-9_-]{8,64}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const ZONES = ['left', 'right', 'tl', 'tr', 'bl', 'br', 'max'];
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-';   // 64 Zeichen: ein Byte & 63 ist ohne Verzerrung
 
 /* ---------- Geraet ---------- */

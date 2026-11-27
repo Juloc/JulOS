@@ -1,0 +1,189 @@
+# Desktop shell rebuild after the owner's mockup (build plan)
+
+Status: **plan for the build** (2026-11-27). Written by the JulOS chief chat. The owner asked for every item of the mockup comparison ([IDEAS.md](IDEAS.md), "Desktop shell after the owner's mockup") to be built, and will test the whole rebuild at once before anything goes to `main` or live. The first step, the Linux programs in the dock ([DOCK.md](DOCK.md)), is built. The owner set the direction; the chief made the detailed decisions below. If something here does not fit the code, ask the chief before choosing.
+
+## How the work is split
+
+The integration branch is `claude/shell-umbau`. It starts at the dock branch. Every build chat starts from it and works on its own branch. The chief reviews each branch and merges it into `claude/shell-umbau`. The owner tests the result. Only then does it go into `main` and into a release.
+
+At most two build chats run at the same time (shared dev machine, CPU limits).
+
+| Lane | Items | Main files |
+| --- | --- | --- |
+| A, windows | 1 snap thirds and chooser, 2 named workspaces, 3 immersive mode, 4 fixed resolutions | `desktop-snap.js`, `desktop-wm.js`, `desktop-workspace.js`, `desktop.js`, `app.js`, the workspace and connection rules on the server |
+| B, centres | 5 launcher search, 6 control centre, 7 notification centre | `desktop.js` (launcher, menu bar), new `search.js`, `notices.js`, `desktop-centre.js` |
+| C, touch (after A or B) | 8 tablet desktop, 9 phone gets the new functions | `shell.js`, `desktop*.js` (touch), `mobile.js` |
+
+Lanes A and B both touch `desktop.js`, i18n, the CHANGELOG and `sw.js`. Keep changes there small and local; the chief resolves conflicts when merging.
+
+Look: unchanged in this rebuild. The family style from `base` comes as its own step once `base` is ready.
+
+## Rules for every item
+
+- Plain JS, no framework.
+- Pure logic goes in files without DOM, with tests in `tests/frontend`. No tests for plain display.
+- Anything the server stores is validated in the backend, with a test for the limits.
+- No shortcut that the remote needs: Alt+Tab and Alt+Space stay with the remote, Ctrl+Alt+arrows stay snap. New actions are reached by menu, button or chooser.
+- Content stays out of storage: no window titles, notification texts or clipboard in localStorage or on the server, unless an item says otherwise.
+- Docs, README, CHANGELOG under *Unveröffentlicht*, i18n de and en, and the service worker version and file list change in the same commit as the behaviour.
+
+## 1. Snap layouts with thirds and a hover chooser
+
+- **New zones** in `desktop-snap.js`:
+  - `l3`, `c3` and `r3` are thirds.
+  - `l23` and `r23` are two thirds.
+  - The existing halves, quarters and `max` stay as they are.
+- `zoneRect` computes the new zones, with tests.
+- **Chooser:** hovering the maximise button of a window for 400 ms opens a small panel with these layouts:
+  - halves
+  - quarters
+  - thirds
+  - two thirds + one third, both ways
+  - maximised
+  Each layout is drawn as a mini grid. Clicking a cell snaps the window there, and the panel closes when the pointer leaves it. The keyboard reaches the panel too: focus the button, Enter on a long press, or the window menu entry *Anordnen …*.
+- Dragging to the screen edges and Ctrl+Alt+arrows keep working as today. `snapStep` does not cycle through thirds.
+- The workspace document already stores `snap`. The new zone names must pass the server check (`MULTI-SCREEN.md`, workspace rules): extend the allowed list, with a test.
+
+## 2. Named virtual workspaces
+
+- **Limits:** up to 6 workspaces per device, each with a name of 1 to 24 characters. The default is one workspace called *Arbeitsfläche 1*.
+- **Storage:** they live in the existing workspace document per device on the server.
+  - The document gets `spaces: [{ id, name }]` and `current`.
+  - Every window entry gets `space` (an id).
+  - The server checks the ids, the count, the name length and the absence of control characters, with tests at the limits.
+  - An old document without `spaces` means one workspace.
+- **Switching:** a name chip in the menu bar, left of the session chip, opens a list. From it you switch, rename, add, or delete (the windows of a deleted workspace move to the first one).
+- The dock's context menu has the same list.
+- There is no new keyboard shortcut.
+- **Moving a window:** window menu, *Auf Arbeitsfläche …*.
+- **Hidden workspaces:** their windows are hidden like minimised ones. Remote sessions keep their connection (as today when minimised), and the dock and pills show only the current workspace.
+- The Linux programs in the dock follow the focused session as before; a session on another workspace is not focused.
+- Pure model (add, rename, delete, move, the visible windows) in `desktop-workspace.js` or a new `workspaces.js`, tested.
+
+## 3. Immersive mode
+
+- **What it is:** a window state for remote session windows, next to maximised and browser fullscreen. The window fills the whole page and JulOS's menu bar and dock are hidden; the browser stays in its normal window.
+- **Turning it on:** in the window menu or the session's *Ansicht* menu, entry *Immersiv*, and in the hover chooser of item 1 as its own cell.
+- **The way out must not depend on keys,** because the keys belong to the remote:
+  - Moving the pointer to the top edge (2 px) for 400 ms slides the menu bar in, and it has a button *Immersiv beenden*.
+  - On touch, a swipe down from the top edge does the same.
+- Leaving the top edge hides the bar again after 1 s.
+- The state is stored per device in the workspace document like `maximized`, as a new value `immersive`, which the server check allows.
+
+## 4. Fixed resolutions
+
+- **The setting:** per connection, *Auflösung*. Choices:
+  - *Folgt dem Fenster* (default, today's behaviour)
+  - 1280×720
+  - 1600×900
+  - 1920×1080
+  - 2560×1440
+- It is stored with the connection on the server (desktop and VNC kinds only). The server allows only these values and checks them, with a test.
+- **With a fixed value:**
+  - The session asks for exactly that size when it connects, and sends no resize on window changes.
+  - The picture is scaled to fit the window with letterboxing, keeping its proportions.
+  - Pointer coordinates are mapped through the scale.
+  - The display size menu (*Anzeigegröße*) is greyed out with a tooltip.
+- VNC usually cannot ask for a size; there the setting only turns off resize requests and scales the picture.
+- Reuse the scaling that the phone's tablet mode uses (`touch-gestures.js` `clampView`/`zoomAbout`, `app.js` `fitDisplay`) instead of a second path.
+
+## 5. One launcher that also searches
+
+- **One field:** the existing launcher gets one search field that searches, in this order of groups:
+  - open windows: JulOS windows and, for the focused remote session, its windows from `W.list`
+  - programs: JulOS apps and the Linux programs of the focused session from `W.apps`
+  - connections
+  - hosts
+  - services (modules such as Caddy, DDNS)
+  - settings rows (from a static index of the settings pages, label plus keywords, de and en)
+- **No new server API:** all of this is already loaded in the page, so search stays in the browser.
+- **Pure ranking** in `search.js`, tested:
+  - prefix before word start before substring, ignoring case and accents
+  - at most 6 hits per group
+  - the arrow keys move across groups
+  - Enter runs the first hit
+- **Actions:**
+  - a window is activated; a remote window is activated through the agent and its session window comes forward
+  - a program is started
+  - a connection is opened
+  - a host or service opens its page
+  - a settings row opens Settings at that row and highlights it for 2 s
+- The menu bar search button and the existing launcher key open the same launcher.
+
+## 6. Control centre
+
+- **The button:** a menu bar button (icon *Schalter*) left of the clock opens a panel. Contents:
+  - **Sound** of the focused remote session: on/off and volume. Reuse the existing *Ton* menu actions; nothing new is sent to the target.
+  - **Microphone** of that session: on/off. If the browser has not granted it yet, the browser's own prompt appears and nothing else is done.
+  - **Quick switches:**
+    - light/dark
+    - *Linux-Programme im Dock*
+    - dock mode
+    - *Nicht stören* (item 7)
+    - the keyboard bar
+  - **A short line about the focused session:** host label and connection quality. Use the existing status bar data.
+- With no remote session, the sound and microphone rows are disabled with a reason.
+- Every switch calls the same code as its existing place; nothing is duplicated.
+
+## 7. Notification centre
+
+- **Collecting:** everything that today goes through `notify()` / toast is also recorded in a list:
+  - host task results
+  - connection events
+  - errors
+  - the hints such as "trusted proxies not set"
+  Each entry has a source group (*Hosts-Aufgaben*, *Verbindungen*, *System*), a time and its action button, if it had one.
+- **Panel:**
+  - A bell in the menu bar shows the unread count, at most "9+".
+  - Its panel lists the entries grouped and newest first; an entry can be cleared, or a whole group, or all.
+  - Opening the panel marks everything as read.
+- **Storage:** the page's memory only, at most 100 entries. A reload empties it, the same rule as the clipboard.
+- **Nicht stören:** toasts do not pop up but are still listed; errors that need an action still pop up.
+- Not in this build: notifications from the Linux side. They would carry window content through the agent, which `AGENT_API.md` rule 2 forbids. The chief will ask the owner separately.
+- Pure store (add, group, cap at 100, unread, clear) in `notices.js`, tested.
+
+## 8. Tablet desktop
+
+- **Who gets it:** a touch device with a wide screen (at least 1000 px wide in landscape) now gets the desktop shell in a touch variant instead of the phone shell. The rule is in `shell.js`, `WIDE`.
+  - A new setting under Darstellung, *Tablet*, chooses between *Desktop* (default when wide) and *Handy-Ansicht*.
+  - `?desktop` and `?phone` still force a shell.
+- **Touch variant of the desktop:**
+  - Hit targets are at least 44 px: menu bar height, dock size `l`, window buttons.
+  - A long press (500 ms) acts as a right click on JulOS's own elements.
+  - Windows can be dragged by the title bar with a finger.
+  - The snap zones work by dragging to the edges, and the chooser of item 1 opens by a long press on the maximise button.
+  - The Linux programs in the dock already have long press.
+  - Inside a remote session the existing tablet mode of `app.js` applies (gestures, keyboard bar), unchanged.
+- Turning the device to portrait below 1000 px switches to the phone shell only after a reload, never in the middle of a session.
+
+## 9. Phone gets the new functions
+
+- **Look:** the phone keeps its shell and look (Material 3, `mobile.js`), brought a little closer to the desktop, with the same names and icons for the same things.
+- **New:**
+  - The window strip of a remote session uses `remote-apps.js`: grouped by program, pins from `dock.pins` (the same server setting), and long press for the title list.
+  - The launcher search of item 5 lives in the home search field (same `search.js`).
+  - The control centre of item 6 is a bottom sheet, opened from the session's top bar.
+  - The notification centre of item 7 is reached by a bell on the home screen with the unread count, as a full screen list.
+- Snap, workspaces and immersive mode stay desktop and tablet only.
+
+## Done means, per lane
+
+- The lane's tests are green (frontend suite, backend suite once through `devq` if the server changed).
+- Every item is run by hand in the dev stack with screenshots:
+  - desktop at 1300×820 with `?desktop`
+  - for lane C also a touch tablet (the browser pane at 1180×820 with touch) and the phone (375×812)
+- A short report to the chief:
+  - branch and commits
+  - tests
+  - hand checks
+  - what was not verified
+  - any decision you had to take yourself, written into the "As built" section of this file under the item
+
+## After all lanes
+
+The chief does the following:
+1. Merges the lanes into `claude/shell-umbau`.
+2. Runs the full backend suite and the e2e core (`deploy/dev/e2e.sh`) once.
+3. Gives the owner the whole rebuild in the dev stack to test.
+
+Only with his yes does it go into `main` and into a release.

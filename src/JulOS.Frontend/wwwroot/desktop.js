@@ -22,6 +22,8 @@ import { createPills } from './desktop-pills.js';
 import { createWorkspace, fitIntoView, isZone } from './desktop-workspace.js';
 import { createTaskbar } from './desktop-taskbar.js';
 import { createRemoteApps } from './desktop-remote-apps.js';
+import { createControlCentre } from './desktop-centre.js';
+import { linkSummary } from './link-health.js';
 import { groupWindows, matchApp, validPins, togglePin, movePin, iconSrc, PIN_LIMITS } from './remote-apps.js';
 import { search, flatten, moveSelection, settingsEntries } from './search.js';
 import DE from './i18n/de.js';
@@ -196,8 +198,17 @@ function showMenu(anchor, items, pos = 'below') {
   menuOwner?.classList.add('open');
   syncKeys();
 }
+/** Ein Panel (Kontrollzentrum, Mitteilungen) wie ein Menue zeigen: rechtsbuendig unter dem Knopf; Klick daneben und Escape schliessen es wie ein Menue */
+function showPanel(anchor, panel) {
+  closeMenu(); closeLauncher();
+  root.appendChild(panel); menuEl = panel;
+  const r = anchor.getBoundingClientRect(), w = panel.offsetWidth;
+  panel.style.left = clamp(r.right - w, 8, innerWidth - w - 8) + 'px';
+  panel.style.top = (r.bottom + 4) + 'px';
+  syncKeys();
+}
 document.addEventListener('pointerdown', (e) => {
-  if (menuEl && !e.target.closest('.dk-menu') && !e.target.closest('.dk-mi')) closeMenu();
+  if (menuEl && !e.target.closest('.dk-menu') && !e.target.closest('.dk-mi') && !e.target.closest('[data-panel]')) closeMenu();
   else if (subEl && !e.target.closest('.dk-menu.sub') && !e.target.closest('.dk-it')) closeSub();
   if (launcher && !e.target.closest('.dk-launch') && !e.target.closest('[data-launcher]')) closeLauncher();
 }, true);
@@ -439,6 +450,8 @@ function buildBar() {
   bar.appendChild(el('div', 'dk-sp'));
   const sess = btn('dk-ic dk-sess', '<span></span>'); sess.hidden = true; sess.id = 'dkSess'; sess.addEventListener('click', () => sessionMenu2(sess));
   const search = btn('dk-ic', ic('search'), t('common.search')); search.dataset.launcher = '1'; search.addEventListener('click', () => (launcher ? closeLauncher() : openLauncher()));
+  // Kontrollzentrum (docs/SHELL-UMBAU.md, Punkt 6): links neben der Uhr
+  const cc = btn('dk-ic', ic('toggles'), t('centre.title')); cc.dataset.panel = 'cc'; cc.title = t('centre.title'); cc.addEventListener('click', () => openControl(cc));
   const clock = el('div', 'dk-clock'); clock.id = 'dkClock';
   const user = btn('dk-ic', '<span class="dk-avatar"></span>', t('desktop.account')); user.id = 'dkUser';
   user.addEventListener('click', () => showMenu(user, [
@@ -453,7 +466,7 @@ function buildBar() {
   // Hintergrund-Aufgaben (hosttasks.js): ein dezenter Eintrag mit Fortschrittsbalken; ein Klick oeffnet das Panel (eine Aufgabe) oder eine Liste (mehrere)
   const tasks = btn('dk-ic dk-tasks', '<span class="dk-tt"></span><span class="dk-tbar"><i></i></span>'); tasks.hidden = true; tasks.id = 'dkTasks';
   tasks.addEventListener('click', () => tasksMenu(tasks));
-  bar.append(keys, tasks, sess, search, clock, user);
+  bar.append(keys, tasks, sess, search, cc, clock, user);
   return bar;
 }
 
@@ -525,6 +538,50 @@ export function taskFinished(task) {
 }
 /** Eine Aufgabe wurde gestartet: ein kurzer Hinweis, dass sie im Hintergrund laeuft */
 export function taskStarted(task) { if (root) notify(t('hosttask.started', { action: chipText(task) }), 4200, { label: t('hosttask.show'), run: () => openTask(task) }); }
+
+/* ---------- Kontrollzentrum (desktop-centre.js, docs/SHELL-UMBAU.md Punkt 6) ----------
+ * Ton und Mikrofon der Fern-Sitzung im Fokus ueber dieselben Haken wie das Menue "Ton" (remoteApi), die Schnellschalter ueber denselben Code wie in den
+ * Einstellungen und im Dock-Menue. Nichts Neues geht an das Ziel. */
+let cc = null, ccTimer = null;
+const CC_TEXT = { title: tk('centre.title'), noSession: tk('centre.noSession'), sound: tk('app.menuSound'), volume: tk('app.menuVolume'), mic: tk('app.menuMic'), quick: tk('centre.quick') };
+/** Name des Hosts einer Sitzung: die Sitzung kennt nur die Kennung der Verbindung, der Host steht an der gespeicherten Verbindung */
+const hostName = (conn) => { const c = conn && ctx.state.connections.find((x) => x.id === conn.id); return (c && ctx.state.hosts.find((h) => h.id === c.hostId) || {}).name || ''; };
+const LINK_REASON = { silence: tk('link.reason.silence'), closed: tk('link.reason.closed'), dropped: tk('link.reason.dropped'), hidden: tk('link.reason.hidden'), restart: tk('link.reason.restart') };
+/** Eine Zeile aus den Werten der Statusleiste: Zustand, Bilder/s, Reaktion, Neuverbindungen */
+function linkLine(st) {
+  const parts = [st.state];
+  if (st.sample) { parts.push(`${Math.round(st.sample.fps)} ${t('statusbar.perfFps')}`); if (st.sample.reaction !== null) parts.push(`${t('statusbar.perfReaction')} ${st.sample.reaction} ms`); }
+  if (st.link) parts.push(`${t('link.label')}: ${linkSummary(st.link, (r) => (LINK_REASON[r] ? t(LINK_REASON[r]) : '')) || t('link.none')}`);
+  return parts.filter(Boolean).join(' · ');
+}
+function controlModel() {
+  const st = remoteApi.status(), a = remoteApi.audio(), ap = getAppearance();
+  const reason = !st ? t('centre.noSessionWhy') : !a ? t('audio.none') : a.vnc ? t('audio.vnc') : '';
+  const dark = document.documentElement.dataset.scheme === 'dark';
+  return {
+    session: st ? { title: [st.title, hostName(st.conn)].filter(Boolean).join(' · '), detail: linkLine(st) } : null,
+    sound: { on: !!(a && a.on), volume: a ? Math.round(a.volume * 100) : 0, hint: a && a.values ? a.values.sound : '', reason },
+    mic: { on: !!(a && a.micOn), hint: a && a.values ? a.values.mic : '', reason },
+    switches: [
+      { id: 'dark', label: t('centre.dark'), icon: 'moon', on: dark, run: () => { setTheme({ scheme: dark ? 'light' : 'dark' }); refreshControl(); } },
+      { id: 'dockRemote', label: t('set.dockRemote'), icon: 'linux', on: ap.dock.remote !== false, run: () => { setDockRemote(ap.dock.remote === false); refreshControl(); } },
+      { id: 'dock', label: t('set.dock'), icon: 'layers', choices: DOCK_MODES, value: dockMode, pick: (m) => { setDockMode(m); refreshControl(); } },
+    ],
+  };
+}
+function refreshControl() { if (cc && menuEl === cc.el) cc.update(controlModel()); }
+function openControl(anchor) {
+  if (cc && menuEl === cc.el) { closeMenu(); return; }
+  cc = createControlCentre({ text: (k) => t(CC_TEXT[k]), glyph: (n) => ic(n), actions: {
+    sound: () => Promise.resolve(remoteApi.audioAct('sound')).finally(refreshControl),
+    volume: (p) => remoteApi.setVolume(p / 100),
+    mic: () => Promise.resolve(remoteApi.audioAct('mic')).finally(refreshControl),
+  } });
+  cc.update(controlModel());
+  showPanel(anchor, cc.el);
+  // die Leitung aendert sich laufend: einmal je Sekunde nachziehen, solange das Panel offen ist
+  clearInterval(ccTimer); ccTimer = setInterval(() => { if (cc && menuEl === cc.el) cc.detail(controlModel()); else { clearInterval(ccTimer); ccTimer = null; } }, 1000);
+}
 
 /* ---------- Tastatur: wer bekommt die Tasten? ----------
  * Solange ein Fernfenster das aktive Fenster ist (und kein Menue oder Launcher offen), gehen alle Tasten in die Fernsteuerung: app.js nimmt dazu das
@@ -720,6 +777,8 @@ let raSess = null;         // die Sitzung, deren Programme der Dock zeigt
 let raPrev = [];           // Schluessel der letzten Eintraege: die Reihenfolge bleibt zwischen den Abfragen stehen
 let raPins = {};           // Einstellung dock.pins (Server, je Benutzer): { Verbindung: [Programm, ...] }
 const raOn = () => getAppearance().dock.remote !== false;
+/** Schalter "Linux-Programme im Dock" (Einstellungen und Kontrollzentrum) */
+function setDockRemote(on) { const a = getAppearance(); setAppearance({ ...a, dock: { ...a.dock, remote: !!on } }); }
 /** Nur Desktop-Sitzungen (RDP) mit Agent; ohne Agent bleibt es bei der Taskleiste aus dem Bild (desktop-taskbar.js) */
 const raUsable = (s) => !!(s && s.conn && s.conn.kind === 'desktop' && !s.conn.quick && s.W && s.W.available && s.setDockWatch && sessWins.has(s.id));
 const raFocused = (s) => !!s && remoteActive() && Sessions.active === s;
@@ -1317,7 +1376,7 @@ function onMainClick(e) {
   else if (t.dataset.pickAccent) setAppearance({ ...getAppearance(), accent: t.dataset.pickAccent });
   else if (t.dataset.pickBg) setAppearance({ ...getAppearance(), bg: t.dataset.pickBg });
   else if (t.dataset.pickDocksize) { const a = getAppearance(); setAppearance({ ...a, dock: { ...a.dock, size: t.dataset.pickDocksize } }); }
-  else if (t.dataset.pickDockremote) { const a = getAppearance(); setAppearance({ ...a, dock: { ...a.dock, remote: t.dataset.pickDockremote === 'on' } }); }
+  else if (t.dataset.pickDockremote) setDockRemote(t.dataset.pickDockremote === 'on');
   else if (t.dataset.pickIconsize) { const a = getAppearance(); setAppearance({ ...a, icons: { ...a.icons, size: t.dataset.pickIconsize } }); }
   else if (t.dataset.pickIconstyle) { const a = getAppearance(); setAppearance({ ...a, icons: { ...a.icons, style: t.dataset.pickIconstyle } }); }
   else if (t.dataset.resetArea) { if (t.dataset.resetArea === 'scheme') setTheme({ scheme: 'auto' }); else resetAppearance(t.dataset.resetArea); }

@@ -574,3 +574,23 @@ html.desktop dialog ::placeholder { color: var(--dk-hint); opacity: 1; }
 .dk-ra-x { flex: 0 0 auto; width: 28px; height: 28px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; color: var(--dk-hint); }
 .dk-ra-x svg { width: 15px; height: 15px; }
 #desktop .dk-ra-x:hover { background: var(--dk-hover); color: var(--dk-t1); }
+
+/* Kontrollzentrum (desktop-centre.js, docs/SHELL-UMBAU.md Punkt 6): ein Menue-Panel; die Schalter sind Menuezeilen mit einem kleinen Knopf rechts */
+.dk-menu.dk-cc { width: 320px; }
+.dk-cc .dk-cc-sess { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px 8px; }
+.dk-cc .dk-cc-sess b { font-size: 13px; color: var(--dk-t1); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-cc .dk-cc-sess span { font-size: 11.5px; color: var(--dk-hint); line-height: 1.35; }
+.dk-cc .dk-cc-sw .dk-hint { padding-left: 8px; }
+.dk-cc .dk-cc-sw > span:not(.dk-hint):not(.dk-cc-knob) { overflow: hidden; text-overflow: ellipsis; }
+.dk-cc .dk-cc-knob { position: relative; flex-shrink: 0; width: 30px; height: 17px; margin-left: auto; border-radius: 999px; background: var(--dk-line2); transition: background .15s; }
+.dk-cc .dk-hint + .dk-cc-knob { margin-left: 10px; }
+.dk-cc .dk-cc-knob::after { content: ''; position: absolute; left: 2px; top: 2px; width: 13px; height: 13px; border-radius: 50%; background: var(--dk-pri-fg); transition: left .15s; }
+.dk-cc .dk-cc-knob.on { background: var(--dk-accent); }
+.dk-cc .dk-cc-knob.on::after { left: 15px; }
+.dk-cc .dk-it:disabled .dk-cc-knob { opacity: .45; }
+.dk-cc .dk-cc-vol { display: flex; flex-direction: row; margin: 0; align-items: center; gap: 10px; height: 32px; padding: 0 10px 0 38px; font-size: 12px; color: var(--dk-t2); }
+.dk-cc .dk-cc-vol input { flex: 1; accent-color: var(--dk-accent); }
+.dk-cc .dk-cc-vol input:disabled { opacity: .45; }
+.dk-cc .dk-cc-why { margin: 2px 10px 6px; font-size: 11.5px; line-height: 1.4; color: var(--dk-hint); }
+.dk-cc .dk-cc-ch { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; color: var(--dk-t1); }
+.dk-cc .dk-cc-opt { padding-left: 28px !important; height: 30px !important; font-size: 12.5px; }

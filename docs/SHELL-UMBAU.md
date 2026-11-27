@@ -161,6 +161,15 @@ Look: unchanged in this rebuild. The family style from `base` comes as its own s
 - Not in this build: notifications from the Linux side. They would carry window content through the agent, which `AGENT_API.md` rule 2 forbids. The chief will ask the owner separately.
 - Pure store (add, group, cap at 100, unread, clear) in `notices.js`, tested.
 
+### As built (item 7)
+
+- `notices.js` (pure, `tests/frontend/notices.test.mjs`): `createNotices()` with `add`, `list`, `grouped` (fixed group order tasks, connections, system; newest first inside), `unread`, `markRead`, `remove`, `clearGroup`, `clear`, `subscribe`; at most 100 entries, text cut at 500 characters, unknown groups become *System*. `badgeText` (empty, 1 to 9, "9+") and `shouldToast(entry, dnd)` are pure too. The panel is the second component in `desktop-centre.js` (`createNoticeCentre`); entry texts are set only as text.
+- `notify(msg, ms, action, { group, error })` in `desktop.js` records every notice before it decides whether to show the toast. Host task results and starts go to *Hosts-Aufgaben* (a failed one is an error with its *Ansehen* action, so it still pops up with *Nicht stören*); a session ending with a message goes to *Verbindungen*; everything else (shell notices, errors, hints) to *System*.
+- **Connection events:** today a dropped or taken session does not reach `notify` (the session window shows its own state). The desktop now lists a session's state changes to *reconnecting*, *disconnected*, *error*, *taken*, and *connected* after one of them, in *Verbindungen*, without a toast (the window already shows them). The small toasts inside a session window (zoom, copied, file sent) stay where they are and are not listed: they are feedback on what you just did, not events.
+- **The proxy hint:** `security.js` `check()` now returns whether the trusted proxies are unset; `shell.js` then calls `proxyHint()`, which lists the hint once per sign-in in *System* with *Jetzt einstellen* (opens Security), without a toast (the start screen already shows it).
+- **Nicht stören** is a switch in the control centre (and the bell is dimmed while it is on). It is a per-device choice in `localStorage` (`pd.dk.dnd`), not content; the entries themselves stay in the page's memory only. Signing out clears the list.
+- Opening the panel marks everything read; entries that arrive while it is open count as read at once.
+
 ## 8. Tablet desktop
 
 - **Who gets it:** a touch device with a wide screen (at least 1000 px wide in landscape) now gets the desktop shell in a touch variant instead of the phone shell. The rule is in `shell.js`, `WIDE`.

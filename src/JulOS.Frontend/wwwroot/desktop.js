@@ -22,7 +22,8 @@ import { createPills } from './desktop-pills.js';
 import { createWorkspace, fitIntoView, isZone } from './desktop-workspace.js';
 import { createTaskbar } from './desktop-taskbar.js';
 import { createRemoteApps } from './desktop-remote-apps.js';
-import { createControlCentre } from './desktop-centre.js';
+import { createControlCentre, createNoticeCentre } from './desktop-centre.js';
+import { createNotices, badgeText, shouldToast } from './notices.js';
 import { linkSummary } from './link-health.js';
 import { groupWindows, matchApp, validPins, togglePin, movePin, iconSrc, PIN_LIMITS } from './remote-apps.js';
 import { search, flatten, moveSelection, settingsEntries } from './search.js';
@@ -102,8 +103,15 @@ const btn = (cls, html, label) => { const b = el('button', 'dk-b ' + (cls || '')
 
 let dockHinted = false;
 let toastTimer = null;
-function notify(msg, ms = 3200, action = null) {
+/* Mitteilungen (notices.js, docs/SHELL-UMBAU.md Punkt 7): jeder Hinweis steht auch in der Liste hinter der Glocke, nur im Speicher der Seite.
+ * "Nicht stoeren" (je Geraet, pd.dk.dnd) haelt die Hinweise zurueck; Fehler, die eine Aktion brauchen, kommen trotzdem. */
+const notices = createNotices();
+let dnd = ls.get('dnd', false);
+/** Hinweis unten links und Eintrag in den Mitteilungen. opts.group: 'tasks' | 'connections' | 'system' (Standard), opts.error: ein Fehler */
+function notify(msg, ms = 3200, action = null, { group = 'system', error = false } = {}) {
   if (!msg) return;
+  const entry = notices.add({ group, text: msg, action, error });
+  if (!root || !shouldToast(entry, dnd)) return;
   $('.dk-toast', root)?.remove();
   const t = el('div', 'dk-toast'); t.setAttribute('role', 'status');
   const span = el('span'); span.textContent = msg; t.appendChild(span);
@@ -452,6 +460,9 @@ function buildBar() {
   const search = btn('dk-ic', ic('search'), t('common.search')); search.dataset.launcher = '1'; search.addEventListener('click', () => (launcher ? closeLauncher() : openLauncher()));
   // Kontrollzentrum (docs/SHELL-UMBAU.md, Punkt 6): links neben der Uhr
   const cc = btn('dk-ic', ic('toggles'), t('centre.title')); cc.dataset.panel = 'cc'; cc.title = t('centre.title'); cc.addEventListener('click', () => openControl(cc));
+  // Mitteilungen (Punkt 7): Glocke mit der Zahl der ungelesenen
+  const bell = btn('dk-ic dk-bell', ic('bell') + '<span class="dk-badge" hidden></span>', t('notices.title')); bell.id = 'dkBell'; bell.dataset.panel = 'nc'; bell.title = t('notices.title');
+  bell.addEventListener('click', () => openNotices(bell));
   const clock = el('div', 'dk-clock'); clock.id = 'dkClock';
   const user = btn('dk-ic', '<span class="dk-avatar"></span>', t('desktop.account')); user.id = 'dkUser';
   user.addEventListener('click', () => showMenu(user, [
@@ -466,7 +477,7 @@ function buildBar() {
   // Hintergrund-Aufgaben (hosttasks.js): ein dezenter Eintrag mit Fortschrittsbalken; ein Klick oeffnet das Panel (eine Aufgabe) oder eine Liste (mehrere)
   const tasks = btn('dk-ic dk-tasks', '<span class="dk-tt"></span><span class="dk-tbar"><i></i></span>'); tasks.hidden = true; tasks.id = 'dkTasks';
   tasks.addEventListener('click', () => tasksMenu(tasks));
-  bar.append(keys, tasks, sess, search, cc, clock, user);
+  bar.append(keys, tasks, sess, search, cc, bell, clock, user);
   return bar;
 }
 
@@ -534,10 +545,10 @@ export function tasksChanged() {
 export function taskFinished(task) {
   if (!root) return;
   const n = finishNotice(task);
-  notify(n.detail ? `${n.text} – ${n.detail}` : n.text, 12000, { label: t('hosttask.show'), run: () => openTask(task) });
+  notify(n.detail ? `${n.text} – ${n.detail}` : n.text, 12000, { label: t('hosttask.show'), run: () => openTask(task) }, { group: 'tasks', error: task.state === 'failed' });
 }
 /** Eine Aufgabe wurde gestartet: ein kurzer Hinweis, dass sie im Hintergrund laeuft */
-export function taskStarted(task) { if (root) notify(t('hosttask.started', { action: chipText(task) }), 4200, { label: t('hosttask.show'), run: () => openTask(task) }); }
+export function taskStarted(task) { if (root) notify(t('hosttask.started', { action: chipText(task) }), 4200, { label: t('hosttask.show'), run: () => openTask(task) }, { group: 'tasks' }); }
 
 /* ---------- Kontrollzentrum (desktop-centre.js, docs/SHELL-UMBAU.md Punkt 6) ----------
  * Ton und Mikrofon der Fern-Sitzung im Fokus ueber dieselben Haken wie das Menue "Ton" (remoteApi), die Schnellschalter ueber denselben Code wie in den
@@ -565,6 +576,7 @@ function controlModel() {
     switches: [
       { id: 'dark', label: t('centre.dark'), icon: 'moon', on: dark, run: () => { setTheme({ scheme: dark ? 'light' : 'dark' }); refreshControl(); } },
       { id: 'dockRemote', label: t('set.dockRemote'), icon: 'linux', on: ap.dock.remote !== false, run: () => { setDockRemote(ap.dock.remote === false); refreshControl(); } },
+      { id: 'dnd', label: t('notices.dnd'), icon: 'bell', on: dnd, run: () => { setDnd(!dnd); refreshControl(); } },
       { id: 'dock', label: t('set.dock'), icon: 'layers', choices: DOCK_MODES, value: dockMode, pick: (m) => { setDockMode(m); refreshControl(); } },
     ],
   };
@@ -581,6 +593,40 @@ function openControl(anchor) {
   showPanel(anchor, cc.el);
   // die Leitung aendert sich laufend: einmal je Sekunde nachziehen, solange das Panel offen ist
   clearInterval(ccTimer); ccTimer = setInterval(() => { if (cc && menuEl === cc.el) cc.detail(controlModel()); else { clearInterval(ccTimer); ccTimer = null; } }, 1000);
+}
+
+/* ---------- Mitteilungen (notices.js, desktop-centre.js) ---------- */
+let nc = null;
+const NC_TEXT = { title: tk('notices.title'), none: tk('notices.none'), clear: tk('notices.clear'), clearGroup: tk('notices.clearGroup'), clearAll: tk('notices.clearAll') };
+const NC_GROUP = { tasks: tk('notices.groupTasks'), connections: tk('notices.groupConnections'), system: tk('notices.groupSystem') };
+function setDnd(on) { dnd = !!on; ls.set('dnd', dnd); renderBell(); }
+function renderBell() {
+  const b = root && $('#dkBell', root); if (!b) return;
+  const n = notices.unread(), badge = b.querySelector('.dk-badge');
+  badge.hidden = !n; badge.textContent = badgeText(n);
+  b.classList.toggle('dnd', dnd);
+  const label = n ? t('notices.titleN', { n }) : t('notices.title');
+  b.setAttribute('aria-label', dnd ? label + ' – ' + t('notices.dnd') : label); b.title = b.getAttribute('aria-label');
+}
+const ncOpen = () => !!(nc && menuEl === nc.el);
+notices.subscribe(() => {
+  if (ncOpen()) { notices.markRead(); nc.update(notices.grouped()); }       // offen = gelesen
+  renderBell();
+});
+function openNotices(anchor) {
+  if (ncOpen()) { closeMenu(); return; }
+  nc = createNoticeCentre({ text: (k) => t(NC_TEXT[k]), glyph: (n) => ic(n), time: (at) => fmtTime(new Date(at)), groupLabel: (g) => t(NC_GROUP[g]),
+    actions: { run: (e) => { closeMenu(); e.action.run(); }, remove: (id) => notices.remove(id), clearGroup: (g) => notices.clearGroup(g), clearAll: () => notices.clear() } });
+  nc.update(notices.grouped());
+  showPanel(anchor, nc.el);
+  notices.markRead();
+}
+/** Ein Hinweis, der nur in die Liste gehoert (er steht schon anderswo, zum Beispiel auf dem Start-Bildschirm): shell.js nach der Pruefung der Proxy-Adressen */
+let proxyNoted = false;
+export function proxyHint() {
+  if (!root || proxyNoted) return;
+  proxyNoted = true;
+  notices.add({ group: 'system', text: t('sec.hint'), action: { label: t('sec.hintOpen'), run: () => ctx.security() } });
 }
 
 /* ---------- Tastatur: wer bekommt die Tasten? ----------
@@ -1388,7 +1434,7 @@ function onMainClick(e) {
   else if (t.dataset.folderfilter !== undefined) { folderFilter.id = t.dataset.folderfilter; renderHome(); }
   else if (t.dataset.groupby) { folderFilter.by = t.dataset.groupby; renderHome(); }
   else if (t.dataset.hostclose !== undefined) { const mm = wins.get('home')?.main, y = mm ? mm.scrollTop : 0; writeClosed(localStorage, toggleClosed(readClosed(localStorage), t.dataset.hostclose)); renderHome(); if (mm) mm.scrollTop = y; }
-  else if (t.dataset.fav) { const c = find(t.dataset.fav); c && setFavorite(ctx.api, c, !c.favorite).then(() => renderHome(), (err) => notify(serverMsg(err.message))); }
+  else if (t.dataset.fav) { const c = find(t.dataset.fav); c && setFavorite(ctx.api, c, !c.favorite).then(() => renderHome(), (err) => notify(serverMsg(err.message), undefined, null, { error: true })); }
   else if (t.dataset.act === 'folders') ctx.folders();
   else if (t.dataset.hostedit || t.dataset.hostagent) { const h = host(t.dataset.hostedit || t.dataset.hostagent); h && ctx.editHost(h); }
   else if (t.dataset.hcact) { const h = host(t.dataset.host); h && ctx.hostAction(h, t.dataset.hcact, t.dataset.htarget || null, { onDone: () => ctx.info.load(h, { fresh: true }) }); }
@@ -1501,10 +1547,19 @@ export function sessionOpened(session, n) {
   session.addEventListener('titlechange', (e) => { w.head.querySelector('.dk-wt span:last-child').textContent = e.detail.title; w.el.setAttribute('aria-label', e.detail.title); renderBar(); });
   session.addEventListener('taskbarchange', () => renderBar());
   session.addEventListener('windowschange', () => syncRemoteApps());        // neue Fensterliste (alle 2 s) oder der Agent ist jetzt da
-  session.addEventListener('statechange', (e) => { dot.className = 'dk-sdot ' + stateClass(e.detail.state); dot.title = e.detail.text; });
+  let lastState = '';
+  session.addEventListener('statechange', (e) => { dot.className = 'dk-sdot ' + stateClass(e.detail.state); dot.title = e.detail.text; noteConnection(session, e.detail, lastState); lastState = e.detail.state; });
   session.mount(w.body);
   takePlaceholder(w, c.id);
   renderBar(); renderDock(); renderHome_ifOpen();
+}
+/** Verbindungsereignisse in die Mitteilungen (Gruppe Verbindungen): Abriss, Neuverbinden, Fehler, Uebernahme, und wieder verbunden danach.
+ *  Nur in die Liste, ohne Hinweis: das Sitzungsfenster zeigt den Zustand selbst. Derselbe Zustand zweimal hintereinander zaehlt einmal. */
+const CONN_EVENTS = ['reconnecting', 'disconnected', 'error', 'taken'];
+function noteConnection(session, { state, text }, prev) {
+  if (state === prev || !text) return;
+  if (!CONN_EVENTS.includes(state) && !(state === 'connected' && CONN_EVENTS.includes(prev))) return;
+  notices.add({ group: 'connections', text: `${session.title}: ${text}`, error: state === 'error' || state === 'taken' });
 }
 /** Die aktive Sitzung hat sich geaendert (Klick auf ein Fenster, neue Sitzung, anderes Fenster nach dem Schliessen). reveal = soll gezeigt werden. */
 export function sessionActivated(session, reveal) {
@@ -1525,7 +1580,7 @@ export function sessionClosed(session, message) {
   renderBar(); renderDock(); renderHome_ifOpen();
   const a = Sessions.active; const aw = a && sessWins.get(a.id);
   if (aw && !aw.minimized) { focusWin(aw); a.focus(); }
-  notify(message);
+  notify(message, undefined, null, { group: 'connections' });
 }
 export function sessionsChanged() { renderBar(); renderHome_ifOpen(); }
 const renderHome_ifOpen = () => { if (wins.has('home')) renderHome(); };
@@ -1694,7 +1749,7 @@ export async function init(context) {
   dockMode = getAppearance().dock.mode; dockCollapsed = ls.get('dockCollapsed', false); dockShown = dockMode !== 'auto';
   document.addEventListener('julos:appearance', onAppearance);
   root.append(wp, buildBar(), buildDock(), pills.el, taskbar.el, buildKnob());
-  applyDock(); renderBar(); wireDockHover();
+  applyDock(); renderBar(); renderBell(); wireDockHover();
   remoteApi.setKeyOwner((e) => keysToRemote() && !(e && wm.claims(e)), () => setTimeout(markKeys, 0));   // die Tasten zum Wechseln des Fensters gehen nie ins Fernfenster (kein Tastaturfang)
   document.addEventListener('focusin', () => setTimeout(markKeys, 0));
   document.addEventListener('focusout', () => setTimeout(markKeys, 0));
@@ -1736,6 +1791,7 @@ export function reset() {
   for (const w of [...wins.values()]) { if (!w.dialog) w.opts.onClose = null; closeWin(w, true); }     // ein Dialog-Fenster meldet beim Schliessen "abgebrochen" (sein Versprechen endet)
   sessWins.clear(); taskWins.clear(); renderTaskChip();
   raPins = {}; syncRemoteApps();
+  notices.clear(); proxyNoted = false;          // ein anderer Benutzer sieht die Mitteilungen des vorigen nicht
   modules = { caddy: false, ddns: false, services: false }; applyModules();
   heimCtl?.destroy(); heimCtl = null; import('./heimnetz.js').then((h) => h.resetHeimnetz());
   nav.view = 'start'; nav.back = []; nav.fwd = [];

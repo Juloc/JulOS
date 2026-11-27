@@ -2,13 +2,16 @@ using System.Text.RegularExpressions;
 
 namespace JulOS.Backend.Logic;
 
-public sealed record ConnectionInput(string Name, string Kind, string Host, int Port, string Username, bool DriveShare = false, bool DriveWrite = false, string Domain = "", string Notes = "", string Layout = KeyboardLayouts.Default);
+public sealed record ConnectionInput(string Name, string Kind, string Host, int Port, string Username, bool DriveShare = false, bool DriveWrite = false, string Domain = "", string Notes = "", string Layout = KeyboardLayouts.Default, string Resolution = "");
 
 /// <summary>Pruefung und Bereinigung der Eingaben fuer eine gespeicherte Verbindung.</summary>
 public static partial class ConnectionRules
 {
     public const int MaxPerUser = 50;
     public const int MaxNotes = 500;
+
+    /// <summary>Feste Aufloesungen (docs/SHELL-UMBAU.md, Punkt 4); leer heisst "folgt dem Fenster"</summary>
+    public static readonly string[] Resolutions = ["", "1280x720", "1600x900", "1920x1080", "2560x1440"];
 
     // Namen, IPv4/IPv6-Adressen: Buchstaben, Ziffern, Punkt, Bindestrich, Unterstrich, Doppelpunkt. Keine Leerzeichen, keine Pfade.
     [GeneratedRegex(@"^[A-Za-z0-9._:\-]{1,253}$")] private static partial Regex HostPattern();
@@ -18,7 +21,8 @@ public static partial class ConnectionRules
 
     /// <returns>Die bereinigte Eingabe, oder eine verstaendliche Fehlermeldung.</returns>
     public static (ConnectionInput? Value, string? Error) Validate(string? name, string? kind, string? host, int? port, string? username, bool? driveShare = null, bool? driveWrite = null, bool currentDriveShare = false, bool currentDriveWrite = false,
-        string? domain = null, string? notes = null, string? layout = null, string currentDomain = "", string currentNotes = "", string currentLayout = KeyboardLayouts.Default)
+        string? domain = null, string? notes = null, string? layout = null, string currentDomain = "", string currentNotes = "", string currentLayout = KeyboardLayouts.Default,
+        string? resolution = null, string currentResolution = "")
     {
         name = name?.Trim() ?? "";
         host = host?.Trim() ?? "";
@@ -43,10 +47,15 @@ public static partial class ConnectionRules
         if (!KeyboardLayouts.IsKnown(lay)) return (null, "Tastaturlayout unbekannt.");
         if (kind != "desktop") { dom = ""; lay = KeyboardLayouts.Default; }
 
+        // Feste Aufloesung: nur Bildverbindungen (Desktop, VNC), nur die Werte der Liste; ohne Angabe bleibt der bisherige Wert
+        var res = resolution ?? currentResolution;
+        if (!Resolutions.Contains(res)) return (null, "Auflösung unbekannt.");
+        if (kind == "terminal") res = "";
+
         // Notizen: freier Text fuer die Person selbst, mit Zeilenumbruechen, ohne andere Steuerzeichen
         var note = (notes ?? currentNotes).Replace("\r\n", "\n").Replace('\r', '\n').Trim();
         if (note.Length > MaxNotes) return (null, $"Die Notizen sind zu lang (höchstens {MaxNotes} Zeichen).");
         if (note.Any(c => char.IsControl(c) && c != '\n' && c != '\t')) return (null, "Die Notizen enthalten ungültige Zeichen.");
-        return (new ConnectionInput(name, kind, host, p, username, share, write, dom, note, lay), null);
+        return (new ConnectionInput(name, kind, host, p, username, share, write, dom, note, lay, res), null);
     }
 }

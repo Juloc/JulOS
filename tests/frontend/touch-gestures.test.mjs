@@ -1,7 +1,7 @@
 // Tests der Gesten-Zustandsmaschine mit Zeitreihen (reine Logik, keine Optik): node --test tests/frontend
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TouchGestures, normalizeTouch, compactTouch, TOUCH_DEFAULTS, HOLD_MIN, HOLD_MAX, WheelAccum, scrollStep, padDelta } from '../../src/JulOS.Frontend/wwwroot/touch-gestures.js';
+import { TouchGestures, normalizeTouch, compactTouch, TOUCH_DEFAULTS, HOLD_MIN, HOLD_MAX, WheelAccum, scrollStep, padDelta, parseResolution, letterbox, RESOLUTIONS, toVm } from '../../src/JulOS.Frontend/wwwroot/touch-gestures.js';
 
 /** Spielt eine Folge ab: [t, 'down'|'move'|'up'|'tick'|'cancel', id, x, y]; gibt alle Aktionen mit Zeit zurueck. Zwischen den Ereignissen laeuft die Zeit wie im Browser: der Zeitgeber weckt tick() zur Frist. */
 function run(g, steps) {
@@ -336,4 +336,33 @@ test('Zeigerbeschleunigung: maessig, langsam = Grundfaktor, schnell hoechstens 1
   const fast = padDelta(100, 0, 10, 1);
   assert.ok(fast.dx > 100 && fast.dx <= 145.0001);
   assert.deepEqual(padDelta(0, 0, 0, 1), { dx: 0, dy: 0 });
+});
+
+test('Feste Aufloesung: nur die vier Groessen der Liste, alles andere folgt dem Fenster', () => {
+  assert.deepEqual(RESOLUTIONS, ['1280x720', '1600x900', '1920x1080', '2560x1440']);
+  assert.deepEqual(parseResolution('1280x720'), { w: 1280, h: 720 });
+  assert.deepEqual(parseResolution('2560x1440'), { w: 2560, h: 1440 });
+  for (const bad of ['', null, undefined, '1280x721', '1366x768', '1280X720', ' 1280x720']) assert.equal(parseResolution(bad), null, String(bad));
+});
+
+test('Letterbox: das ganze Bild ohne Verzerrung, mittig; die Maus trifft ueber das verschobene Rechteck dieselbe Stelle', () => {
+  // breites Fenster: Raender links und rechts
+  const a = letterbox({ w: 1300, h: 600 }, { w: 1280, h: 720 });
+  assert.equal(a.scale, 600 / 720); assert.equal(a.y, 0); assert.ok(Math.abs(a.x - (1300 - 1280 * a.scale) / 2) < 1e-9);
+  // hohes Fenster: Raender oben und unten
+  const b = letterbox({ w: 1000, h: 900 }, { w: 1920, h: 1080 });
+  assert.equal(b.scale, 1000 / 1920); assert.equal(b.x, 0); assert.ok(b.y > 0);
+  // genau passend: kein Rand
+  assert.deepEqual(letterbox({ w: 1280, h: 720 }, { w: 1280, h: 720 }), { scale: 1, x: 0, y: 0 });
+  // Rechnung der Maus: Mitte der Flaeche = Mitte des Bildes, Ecke des Bildes = (0,0) und (w-1,h-1)
+  const rect = { left: 100 + a.x, top: 50 + a.y };
+  assert.deepEqual(toVm(100 + 650, 50 + 300, rect, a.scale), { x: 640, y: 360 });
+  assert.deepEqual(toVm(rect.left, rect.top, rect, a.scale), { x: 0, y: 0 });
+  // nichts zu zeigen: neutral
+  assert.deepEqual(letterbox({ w: 0, h: 0 }, { w: 1280, h: 720 }), { scale: 1, x: 0, y: 0 });
+});
+
+test('Letterbox mit festem Massstab (1:1 auf dem Schirm): nur die Raender', () => {
+  assert.deepEqual(letterbox({ w: 1300, h: 800 }, { w: 1280, h: 720 }, 1), { scale: 1, x: 10, y: 40 });
+  assert.deepEqual(letterbox({ w: 1000, h: 600 }, { w: 1280, h: 720 }, 1), { scale: 1, x: 0, y: 0 }, 'groesser als die Flaeche: kein negativer Rand');
 });

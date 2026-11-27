@@ -23,7 +23,7 @@ public sealed partial class VncClient
         {
             _pointerX = Math.Clamp(x, 0, Math.Max(Width - 1, 0));
             _pointerY = Math.Clamp(y, 0, Math.Max(Height - 1, 0));
-            SendPointer(_buttons);
+            SendPointer(_buttons, move: true);
         }
     }
 
@@ -81,14 +81,22 @@ public sealed partial class VncClient
         }
     }
 
-    private void SendPointer(int mask)
+    // A move (same buttons as before) may take the place of one still waiting in the queue; a change of the buttons never does.
+    private void SendPointer(int mask, bool move = false)
     {
         var message = new byte[6];
         message[0] = 5;
         message[1] = (byte)mask;
         BinaryPrimitives.WriteUInt16BigEndian(message.AsSpan(2), (ushort)_pointerX);
         BinaryPrimitives.WriteUInt16BigEndian(message.AsSpan(4), (ushort)_pointerY);
-        Send(message);
+        if (move)
+        {
+            SendMove(message);
+        }
+        else
+        {
+            Send(message);
+        }
     }
 
     /// <summary>A key by its X11 keysym (what the browser sends: the character that was typed, whatever the layout).</summary>

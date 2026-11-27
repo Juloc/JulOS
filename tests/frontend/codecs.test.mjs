@@ -61,3 +61,9 @@ test('the decoder is configured from the codec text: annexb for both, hardware p
   assert.equal(c.hardwareAcceleration, 'prefer-hardware');
   assert.equal(c.avc, undefined);
 });
+
+test('software decoding is asked for only for H.264 and only when wanted (switch pd.softdec)', () => {
+  assert.equal(decoderConfig('avc1.640028', true).hardwareAcceleration, 'prefer-software');
+  assert.equal(decoderConfig('avc1.640028', false).hardwareAcceleration, undefined);
+  assert.equal(decoderConfig('hvc1.1.6.L123.90', true).hardwareAcceleration, 'prefer-hardware');
+});

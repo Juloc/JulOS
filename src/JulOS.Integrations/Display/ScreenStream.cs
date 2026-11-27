@@ -1160,7 +1160,9 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
 
                 if (hasChange)
                 {
-                    var due = needKey ? now : lastEncodedAt + Math.Max(encoder.SuggestedInterval(pixels), StreamQualityPolicy.MinIntervalMs(Quality));
+                    var quality = Quality;
+                    var advised = StreamQualityPolicy.FollowsEncoderInterval(quality) ? encoder.SuggestedInterval(pixels) : 0;
+                    var due = needKey ? now : lastEncodedAt + Math.Max(advised, StreamQualityPolicy.MinIntervalMs(quality));
                     if (now >= due)
                     {
                         // Take the area and clear it in one step, before converting: an update that the RDP or VNC reader reports while the
@@ -1280,7 +1282,21 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
             _encoder?.TrySetBitrate(kilobits);
         }
 
-        _window.Max = window;
+        if (qualityChanged)
+        {
+            ApplyBucket();
+        }
+
+        _window.Max = Math.Min(window, StreamQualityPolicy.MaxInFlight((StreamQuality)quality));
+    }
+
+    // Der Eimer des Kodierers nach der Stufe ("Schnellste Reaktion": kuerzer); nur der eigene Software-Kodierer hat einen.
+    private void ApplyBucket()
+    {
+        if (_encoder is H264Encoder software)
+        {
+            software.SetBucketSeconds(StreamQualityPolicy.BucketSeconds((StreamQuality)_appliedQuality));
+        }
     }
 
     // Kacheln, die der Browser nachgebessert hat und die sich wieder geaendert haben, werden dort gestrichen, bevor das Bild mit der Aenderung
@@ -1508,6 +1524,7 @@ public sealed class ScreenStream : IRdpHandler, IAsyncDisposable
         var choice = _selector.Choose(new EncoderRequest(width, height, FramesPerSecond, _kilobits, ClientCodecs), _noHardware);
         _encoder = choice.Encoder;
         _encoderBackend = choice.Backend;
+        ApplyBucket();
         foreach (var line in choice.Skipped)
         {
             _log?.LogInformation("Kodierer uebersprungen: {Reason}", line);

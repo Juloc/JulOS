@@ -292,6 +292,8 @@ export default {
   "app.pasteHere": "Paste here",
   "app.pasteImageHere": "Paste image here",
   "app.percent": "{n}%",
+  "app.performance": "Speed over looks",
+  "app.performanceHint": "The target leaves out wallpaper, animations, themes and font smoothing: less to draw, a faster response. Takes effect on the next connect; xrdp only follows it where that is allowed.",
   "app.photoClip": "Paste from clipboard",
   "app.photoHint": "Chrome on Android does not accept images directly from the Google keyboard (message \"does not support images here\"). The way: copy the image, then \"Paste from clipboard\" (or the key with the photo plus in \"Functions\"). Alternatively, long-press the field below and choose \"Paste\". The image is sent immediately.",
   "app.photoPick": "Choose photo (gallery, camera)",
@@ -2117,6 +2119,8 @@ export default {
   "statusbar.qAutoHint": "as before: the network sets the pace",
   "statusbar.qEco": "Economy",
   "statusbar.qEcoHint": "15 frames/s and less data (mobile network, battery)",
+  "statusbar.qFast": "Fastest response",
+  "statusbar.qFastHint": "smallest buffer: input shows sooner, large changes get coarse sooner",
   // ---- stream ----
   "stream.audioFailed": "Sound cannot be started: {reason}",
   "stream.audioUnsupported": "This browser cannot play sound.",

@@ -1,6 +1,5 @@
 using System.Net.Sockets;
 using System.Security.Authentication;
-using System.Threading.Channels;
 using JulOS.Integrations.Display.Rdp;
 
 namespace JulOS.Integrations.Display.Vnc;
@@ -17,7 +16,8 @@ public sealed partial class VncClient : IScreenSource
     private readonly VncOptions _options;
     private readonly IScreenHandler _handler;
     private readonly Action<string>? _log;
-    private readonly Channel<byte[]> _outgoing = Channel.CreateUnbounded<byte[]>(new UnboundedChannelOptions { SingleReader = true });
+    // Bounded and with pointer moves merged (SendQueue). The largest message is the clipboard (1 MB); the rest is input and requests.
+    private readonly SendQueue _outgoing = new(8L * 1024 * 1024);
     private readonly CancellationTokenSource _closing = new();
     private readonly VncDecoders.Inflation _zrle = new();
     private readonly VncDecoders.Inflation _zlib = new();
@@ -28,6 +28,7 @@ public sealed partial class VncClient : IScreenSource
     private Task? _writer;
     private RfbCanvas _back = new(0, 0);
     private int _disposed;
+    private int _overflowed;
     private bool _certificateRefused;
     private bool _certificateDeclined;
     private string? _presentedFingerprint;
@@ -71,7 +72,7 @@ public sealed partial class VncClient : IScreenSource
             return;
         }
 
-        _outgoing.Writer.TryComplete();
+        _outgoing.Complete();
         if (_writer is not null)
         {
             // What is queued gets a moment to leave.
@@ -97,7 +98,7 @@ public sealed partial class VncClient : IScreenSource
     }
 
     // VNC has no goodbye message: closing the connection is it.
-    public void Disconnect() => _outgoing.Writer.TryComplete();
+    public void Disconnect() => _outgoing.Complete();
 
     // Closes the sockets, which ends blocking reads and writes with an exception.
     private void Abort()
@@ -121,17 +122,32 @@ public sealed partial class VncClient : IScreenSource
         _tcp?.Dispose();
     }
 
-    private void Send(byte[] message) => _outgoing.Writer.TryWrite(message);
+    private void Send(byte[] message) => Queued(_outgoing.Add(message));
+
+    private void SendMove(byte[] message) => Queued(_outgoing.AddMove(message));
+
+    // A full queue means the server stopped reading: the connection is closed (which ends the blocking read) instead of holding input nobody takes.
+    private void Queued(bool taken)
+    {
+        if (taken || !_outgoing.Overflowed || Interlocked.Exchange(ref _overflowed, 1) != 0)
+        {
+            return;
+        }
+
+        EndReason ??= RdpClient.OverflowReason;
+        _log?.Invoke("the server stopped reading what this client sends; giving the connection up");
+        Abort();
+    }
 
     private async Task WriteLoopAsync()
     {
         var stream = _stream!;
         try
         {
-            await foreach (var message in _outgoing.Reader.ReadAllAsync(_closing.Token))
+            while (await _outgoing.TakeAsync(_closing.Token) is { } message)
             {
                 await stream.WriteAsync(message, _closing.Token);
-                if (!_outgoing.Reader.TryPeek(out _))
+                if (_outgoing.IsEmpty)
                 {
                     await stream.FlushAsync(_closing.Token);
                 }

@@ -19,6 +19,12 @@ public enum StreamQuality : byte
 
     /// <summary>Sparsam: bis zu 15 Bilder je Sekunde und ein gutes Drittel der Bitrate (Mobilfunk, schwacher Akku).</summary>
     Economy = 3,
+
+    /// <summary>
+    /// Schnellste Reaktion: der Kodierer haelt nur 0,15 s Bitrate vor (statt 0,5 s), hoechstens 2 Bilder sind unterwegs, und die Schleife wartet nie
+    /// auf den Rat des Kodierers. Weniger Puffer heisst: eine Eingabe steht frueher im Bild, dafuer wird ein grosser Bildwechsel eher grob.
+    /// </summary>
+    Fastest = 4,
 }
 
 /// <summary>Die Zahlen hinter den Stufen von <see cref="StreamQuality"/>; reine Rechnung (getestet in StreamQualityTests).</summary>
@@ -38,6 +44,15 @@ public static class StreamQualityPolicy
         StreamQuality.Economy => 66,
         _ => 0,
     };
+
+    /// <summary>Wie viele Sekunden Bitrate der Kodierer vorhaelt (der Eimer des RateControllers); 0,5 ist das bisherige Mass.</summary>
+    public static double BucketSeconds(StreamQuality quality) => quality == StreamQuality.Fastest ? 0.15 : 0.5;
+
+    /// <summary>Wie viele Bilder hoechstens unbestaetigt unterwegs sind (die Leitungsmessung darf weniger erlauben).</summary>
+    public static int MaxInFlight(StreamQuality quality) => quality == StreamQuality.Fastest ? 2 : ScreenStream.MaxPicturesInFlight;
+
+    /// <summary>Ob die Schleife den Rat des Kodierers befolgt, bei viel Bewegung zu warten (SuggestedInterval); die schnellste Stufe wartet nie.</summary>
+    public static bool FollowsEncoderInterval(StreamQuality quality) => quality != StreamQuality.Fastest;
 
     /// <summary>
     /// Die Bitrate (kbit/s), die gelten soll: die von der Leitungsmessung erlaubte (<paramref name="paced"/>), hoechstens die der Stufe

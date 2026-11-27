@@ -292,6 +292,8 @@ export default {
   "app.pasteHere": "Hier einfügen",
   "app.pasteImageHere": "Bild hier einfügen",
   "app.percent": "{n} %",
+  "app.performance": "Leistung vor Aussehen",
+  "app.performanceHint": "Das Ziel lässt Hintergrundbild, Animationen, Themes und Schriftglättung weg: weniger zu zeichnen, schnellere Antwort. Wirkt beim nächsten Verbinden; xrdp beachtet es nur, wenn es dort erlaubt ist.",
   "app.photoClip": "Aus Zwischenablage einfügen",
   "app.photoHint": "Chrome auf Android nimmt Bilder direkt aus der Google-Tastatur nicht an (Meldung „unterstützt Bilder hier nicht“). Der Weg: Bild kopieren, dann „Aus Zwischenablage einfügen“ (oder die Taste mit dem Foto-Plus in „Funktionen“). Alternativ das Feld unten lange antippen und „Einfügen“ wählen. Das Bild wird sofort gesendet.",
   "app.photoPick": "Foto wählen (Galerie, Kamera)",
@@ -2117,6 +2119,8 @@ export default {
   "statusbar.qAutoHint": "wie bisher: das Netz bestimmt das Tempo",
   "statusbar.qEco": "Sparsam",
   "statusbar.qEcoHint": "15 Bilder/s und weniger Daten (Mobilfunk, Akku)",
+  "statusbar.qFast": "Schnellste Reaktion",
+  "statusbar.qFastHint": "kleinster Puffer: Eingaben stehen früher im Bild, große Bildwechsel werden eher grob",
   // ---- stream ----
   "stream.audioFailed": "Der Ton lässt sich nicht starten: {reason}",
   "stream.audioUnsupported": "Dieser Browser kann keinen Ton ausgeben.",

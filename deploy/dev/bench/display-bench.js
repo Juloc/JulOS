@@ -4,9 +4,10 @@
 // Die Bildrate dieser Schleife ist durch die Abtastung (getImageData) auf etwa 11 je Sekunde gedeckelt: nur die Reaktionszeit zaehlt.
 window.__bench = async function (o) {
   o = Object.assign({ n: 15, fpsSeconds: 6, px: 620, py: 90, vx: 200, vy: 120, video: true }, o || {});
-  const S = window.__pd.S, c = S.client;
-  const cv = S.display.flatten();
-  const ctx = cv.getContext('2d', { willReadFrequently: true });
+  // Die laufende Sitzung (die Seite mit ?debug); gelesen wird der Video-Canvas selbst, nicht flatten() (das ist eine Momentaufnahme)
+  const S = window.__pd.cur(), c = S.client;
+  const cv = S.display.canvas;
+  const ctx = S.display.ctx;
   const mc = new MessageChannel(); const yieldNow = () => new Promise((r) => { mc.port1.onmessage = () => r(); mc.port2.postMessage(0); });
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const st = (x, y, l) => ({ x, y, left: !!l, middle: false, right: false, up: false, down: false });

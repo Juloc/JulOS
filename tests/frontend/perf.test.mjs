@@ -69,9 +69,9 @@ test('the items hold what the bar shows, with dashes where nothing is known yet'
 });
 
 test('the steps match the bytes of message 31 and unknown names fall back to automatic', () => {
-  assert.deepEqual(QUALITIES.map((q) => [q.id, q.byte]), [['auto', 0], ['60', 1], ['30', 2], ['eco', 3]]);
+  assert.deepEqual(QUALITIES.map((q) => [q.id, q.byte]), [['auto', 0], ['60', 1], ['30', 2], ['eco', 3], ['fast', 4]]);
   assert.equal(normalizeQuality('30'), '30');
   assert.equal(normalizeQuality('120'), 'auto'); assert.equal(normalizeQuality(null), 'auto');
   assert.equal(qualityOf('eco').label, 'Sparsam');
-  assert.equal(nextQuality('auto'), '60'); assert.equal(nextQuality('eco'), 'auto');
+  assert.equal(nextQuality('auto'), '60'); assert.equal(nextQuality('eco'), 'fast'); assert.equal(nextQuality('fast'), 'auto');
 });

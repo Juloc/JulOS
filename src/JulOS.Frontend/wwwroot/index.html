@@ -238,6 +238,10 @@
             <option value="1920x1080">1920×1080</option><option value="2560x1440">2560×1440</option>
           </select>
         </label>
+        <div id="connPerfRow">
+          <label class="check" data-i18n="app.performance"><input id="connPerf" type="checkbox"> Leistung vor Aussehen</label>
+          <p class="hint" data-i18n="app.performanceHint">Das Ziel lässt Hintergrundbild, Animationen, Themes und Schriftglättung weg: weniger zu zeichnen, schnellere Antwort. Wirkt beim nächsten Verbinden; xrdp beachtet es nur, wenn es dort erlaubt ist.</p>
+        </div>
         <label id="connPwRow"><span data-i18n="app.password">Passwort <span class="opt" data-i18n="app.optional">(optional)</span></span>
           <input id="connPw" type="password" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="leer = bei jeder Verbindung tippen" data-i18n-placeholder="app.connPwPh">
         </label>

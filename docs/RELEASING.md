@@ -10,7 +10,9 @@ and the Docker image tag.
    Optional but worth the minute before a tag: `deploy/dev/e2e.sh` (browser tests: setup and login, connections, RDP picture, keyboard and mouse, SSH terminal, phone and desktop layout; see [DEVELOPMENT.md](DEVELOPMENT.md#browser-tests-real-browser-playwright-in-docker)).
 4. Tag it with the same number and push: `git tag vX.Y.Z && git push origin main vX.Y.Z`. The workflow `docker` **refuses a tag that does not
    match `<Version>`**, and builds `ghcr.io/juloc/julos:X.Y.Z` (amd64 and arm64) with the commit and the build time in "Über JulOS".
-5. Roll out: change the image tag in `JulOS/docker-compose.yml` of the stack repository and sync the stack in Dockhand. A deploy cuts open
+   The same workflow builds the second image `ghcr.io/juloc/julos-codex:X.Y.Z` (Codex in its own container, `deploy/codex/Dockerfile`,
+   [CODEX-SIDECAR.md](CODEX-SIDECAR.md)) with the same tags and the same refusal; the build fails if the Codex archive does not match its pinned hash.
+5. Roll out: change the image tag in `JulOS/docker-compose.yml` of the stack repository (both images, `julos` and `julos-codex`, carry the same tag) and sync the stack in Dockhand. A deploy cuts open
    connections for a moment: tell the user first.
 
 Builds of `main` without a tag are published as `latest` and `main` and show the version of the file with the commit behind it.
@@ -20,7 +22,7 @@ Builds of `main` without a tag are published as `latest` and `main` and show the
 A running JulOS keeps getting older even when the code does not change: the fixes for .NET, the Ubuntu base image (`libssl`, `libicu`, ...), `libopenh264`, the GPU driver and PostgreSQL arrive in the **images**, not in the repository. So:
 
 1. **Rebuild and roll out at least once a month, and after every .NET servicing release** (second Tuesday of the month, Microsoft publishes 10.0.x): a patch release (`0.x.y`) with an unchanged code base is fine, the tag builds the image on fresh base layers. Then `docker compose pull` for PostgreSQL and recreate. Check the version in "Über JulOS" (runtime) afterwards.
-2. **Dependabot** (`.github/dependabot.yml`) opens pull requests weekly for NuGet packages, GitHub Actions (pinned to commit SHAs, the comment names the version), Dockerfile and Compose images. Read them, run the tests, merge. Security updates arrive at once, outside the schedule.
+2. **Dependabot** (`.github/dependabot.yml`) opens one grouped pull request a month for each kind: NuGet packages, GitHub Actions (pinned to commit SHAs, the comment names the version), Dockerfile and Compose images. Read them, run the tests, merge. Immediate security pull requests only come if Dependabot alerts and security updates are turned on in the repository settings (off today); the weekly `supply-chain` check below still reports known NuGet vulnerabilities.
 3. **Weekly check** `supply-chain` (`.github/workflows/supply-chain.yml`): `dotnet list package --vulnerable --include-transitive`; it fails when a package has a known vulnerability, so a red run means: update the package (or its parent, for a transitive one) and release a patch version. The list of outdated packages is in the run summary.
 4. **Vendored JavaScript** (`wwwroot/lib/xterm`, see `lib/README.txt`) is not covered by Dependabot: on each release look at the xterm.js releases and advisories.
 5. The **host agents** update only on your command (or automatically if you switched that on per host); they come from the server's image, so the monthly rebuild also refreshes what the hosts get. Python on the hosts is the distribution's: keep it patched there.

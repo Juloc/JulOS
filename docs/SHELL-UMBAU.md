@@ -343,6 +343,13 @@ The owner tested the combined build. Too much sits in the dock, and the Start wi
    - **After sign-in the desktop shows only the wallpaper and the dock.** Everything that opened Start opens the launcher instead: the menu entry, the shortcut, the dock's home icon (which goes away) and an empty desktop.
    - **Saved workspaces may still hold the old `home` window.** On restore it opens the app of the area it showed, or nothing for the start view. The server rules must accept the new window ids.
 5. **Tablet (item 8)** gets the same, with 44 px targets. **The phone (item 9)** keeps its own start screen and is not changed.
+6. **Own app icons, filled and two-tone** (the owner: proper icons like the Jularr and FullWorth logos, no cheap strokes).
+   - **Glyphs:** every JulOS app and module gets a drawn glyph on the 24 px grid. Each glyph is filled, not a stroke; its main part is solid and its secondary part is at opacity .55.
+   - **Reference:** the owner approved the first five glyphs in [assets/dock-icons-reference.svg](assets/dock-icons-reference.svg): Verbindungen, Hosts, Dateien, Einstellungen, System. Draw the rest in the same hand, keep them all in one icon file, and replace today's gradient tiles.
+   - **Tile (style C):** a light tile in the app's colour, with the glyph in the deep tone of the same colour. The colours are violet for Verbindungen, green for Hosts, amber for Dateien, grey for Einstellungen and berry for System; the modules get their own.
+   - **The same icons everywhere:** dock, launcher, window titles and the system bar's menus.
+   - **Linux programs of the session** always show their VM icon on a uniform neutral tile of the same size.
+   - **The active program:** a dot under the tile and a slightly stronger tile.
 
 Tests:
 - Pure parts only:

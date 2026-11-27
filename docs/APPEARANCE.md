@@ -11,6 +11,7 @@ The brightness (light, dark, system) stays in [THEME.md](THEME.md).
 | Background | the painted mountain scene, six gradients, two patterns | no | no own picture, see below |
 | Dock | mode (always, automatic, collapsible), size (small, medium, large) and *Linux programs in the dock* (on, off), **at the bottom only** | no | the switch: [DOCK.md](DOCK.md) |
 | Icons | size (small, medium, large) and style (outline, filled) | size and style | override per connection: [ICONS.md](ICONS.md) |
+| Tablet | *Desktop* or *Handy-Ansicht* | the same | only on a touch device with a long side of at least 1000 px; per device, not on the server; takes effect at the next load (see below) |
 
 Each row with a changed value has **Reset** (per area), and "Reset appearance" resets everything (brightness, colours, background, dock, icons, own icons).
 
@@ -47,6 +48,10 @@ real, small file endpoint later (IDEAS.md).
 Mode as before (`always`, `auto`, `toggle`; "automatic" is the thin pills that open at the bottom edge, [MULTI-SCREEN.md](MULTI-SCREEN.md)) and now also **size**, which scales the dock icons, the launcher and
 the space that maximised windows keep free. **Linux programs in the dock** (`dock.remote`, on by default, stored only when off) shows the programs of the focused remote Linux desktop in the dock ([DOCK.md](DOCK.md)); off means the dock behaves exactly as before. An old per-device choice (`localStorage` `pd.dockMode`) moves into the setting once after sign-in. **A dock at the left or right is not built:** the bottom edge is
 wired into window sizes, snapping, the taskbar of a remote desktop and the edge hover; moving it is a bigger change (BACKLOG).
+
+## Tablet
+
+On a touch tablet the desktop layout comes in a touch variant ([SHELL-UMBAU.md](SHELL-UMBAU.md) item 8): 44 px targets, the dock always large (the size row shows a note instead), long press for context menus. **Tablet** chooses between that (*Desktop*, the default) and the phone layout (*Handy-Ansicht*). It is stored per device in `localStorage` `pd.shell.tablet` (only `phone` is written), because the layout is chosen before sign-in; it takes effect when the page loads next, never in a running session. The row only shows on a device that can be a tablet (`shell-pick.js` `tabletCapable`).
 
 ## Files
 

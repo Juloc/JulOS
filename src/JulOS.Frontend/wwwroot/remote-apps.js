@@ -121,3 +121,15 @@ export function iconSrc(b64) {
   const bytes = (b64.length / 4) * 3 - (b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0);
   return bytes > ICON_MAX_BYTES ? null : 'data:image/png;base64,' + b64;
 }
+
+/**
+ * Die Mitte der Dock-Leiste (docs/SHELL-UMBAU.md Punkt 10): welche Gruppe steht vorn und gross? Die Programme der Sitzung mit dem Fokus kommen zuerst
+ * (gross, in der Mitte), die Apps von JulOS sind dann eine kleine Gruppe links davon. Hat keine Fern-Sitzung den Fokus (zum Beispiel Home vorn) oder
+ * gibt es keine Programme, stehen die Apps von JulOS gross wie bisher; die Programme der zuletzt gewaehlten Sitzung bleiben dann klein daneben.
+ * remote: Zahl der Eintraege (groupWindows), focused: die Sitzung dieser Programme hat den Fokus.
+ * Ergebnis: { lead: 'remote' | 'julos', julos: 'full' | 'compact', remote: 'full' | 'compact' | 'none' }
+ */
+export function barLayout(remote, focused) {
+  if (!(remote > 0)) return { lead: 'julos', julos: 'full', remote: 'none' };
+  return focused ? { lead: 'remote', julos: 'compact', remote: 'full' } : { lead: 'julos', julos: 'full', remote: 'compact' };
+}

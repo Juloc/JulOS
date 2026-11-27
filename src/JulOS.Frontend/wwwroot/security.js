@@ -265,6 +265,7 @@ export function initSecurity({ api, esc }) {
   async function refreshHint() {
     try { unset = !!(state || await api('/api/security')).proxiesUnset; } catch { unset = false; }
     syncHint();
+    return unset;           // die Desktop-Oberflaeche nimmt den Hinweis auch in die Mitteilungen auf
   }
   if (hint) {
     $('#secHintOpen').addEventListener('click', () => open());

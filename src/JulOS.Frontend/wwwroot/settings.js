@@ -7,71 +7,71 @@
  * ===================================================================== */
 import { t, tk, fmtDate, fmtNumber } from './i18n.js';
 
-/** ctl: button | choice | swatches | value | status | link | note. only: 'phone' | 'desktop' (sonst beide). Eine Gruppe nur mit solchen Zeilen erscheint nur dort (die Fenster dieses Geraets gibt es nur am Desktop). */
+/** kw: Stichworte fuer die Suche des Launchers (search.js), deutsch und englisch, ohne Umlaute. ctl: button | choice | swatches | value | status | link | note. only: 'phone' | 'desktop' (sonst beide). Eine Gruppe nur mit solchen Zeilen erscheint nur dort (die Fenster dieses Geraets gibt es nur am Desktop). */
 export const GROUPS = [
   { id: 'account', title: tk('set.account'), help: tk('set.accountHelp'), rows: [
-    { id: 'user', ctl: 'value', label: tk('set.user'), help: tk('set.userHelp') },
-    { id: 'password', ctl: 'button', label: tk('set.password'), help: tk('set.passwordHelp'), action: tk('set.change') },
-    { id: 'devices', ctl: 'button', label: tk('set.devices'), help: tk('set.devicesHelp'), action: tk('set.show') },
+    { id: 'user', kw: 'konto benutzer name account user', ctl: 'value', label: tk('set.user'), help: tk('set.userHelp') },
+    { id: 'password', kw: 'passwort kennwort authenticator code password login', ctl: 'button', label: tk('set.password'), help: tk('set.passwordHelp'), action: tk('set.change') },
+    { id: 'devices', kw: 'geraete sitzungen abmelden devices sessions sign out', ctl: 'button', label: tk('set.devices'), help: tk('set.devicesHelp'), action: tk('set.show') },
   ] },
   { id: 'security', title: tk('set.security'), help: tk('set.securityHelp'), rows: [
-    { id: 'security', ctl: 'button', label: tk('set.securityPage'), help: tk('set.securityPageHelp'), action: tk('set.open') },
-    { id: 'oidcApps', ctl: 'button', label: tk('oidc.settingsLabel'), help: tk('oidc.settingsHelp'), action: tk('oidc.settingsOpen') },
+    { id: 'security', kw: 'sicherheit proxy proxies zielhosts zweiter faktor security trusted hosts second factor', ctl: 'button', label: tk('set.securityPage'), help: tk('set.securityPageHelp'), action: tk('set.open') },
+    { id: 'oidcApps', kw: 'anmelden apps oidc sso login single sign-on', ctl: 'button', label: tk('oidc.settingsLabel'), help: tk('oidc.settingsHelp'), action: tk('oidc.settingsOpen') },
   ] },
   { id: 'appearance', title: tk('set.appearance'), help: tk('set.appearanceHelp'), rows: [
-    { id: 'scheme', ctl: 'choice', label: tk('set.scheme'), help: tk('set.schemeHelp') },
-    { id: 'accent', ctl: 'swatches', only: 'desktop', label: tk('set.accent'), help: tk('set.accentHelp') },
-    { id: 'color', ctl: 'swatches', only: 'phone', label: tk('set.color'), help: tk('set.colorHelp') },
-    { id: 'bg', ctl: 'choice', only: 'desktop', label: tk('set.bg'), help: tk('set.bgHelp') },
-    { id: 'dock', ctl: 'choice', only: 'desktop', label: tk('set.dock'), help: tk('set.dockHelp') },
-    { id: 'dockSize', ctl: 'choice', only: 'desktop', label: tk('set.dockSize'), help: tk('set.dockSizeHelp') },
-    { id: 'dockRemote', ctl: 'choice', only: 'desktop', label: tk('set.dockRemote'), help: tk('set.dockRemoteHelp') },
-    { id: 'iconSize', ctl: 'choice', label: tk('set.iconSize'), help: tk('set.iconSizeHelp') },
-    { id: 'iconStyle', ctl: 'choice', label: tk('set.iconStyle'), help: tk('set.iconStyleHelp') },
-    { id: 'iconOver', ctl: 'button', label: tk('set.iconOver'), help: tk('set.iconOverHelp'), action: tk('set.iconOverAction') },
-    { id: 'lang', ctl: 'choice', label: tk('set.lang'), help: tk('set.langHelp') },
-    { id: 'appearanceReset', ctl: 'button', label: tk('set.appearanceReset'), help: tk('set.appearanceResetHelp'), action: tk('set.resetAll') },
+    { id: 'scheme', kw: 'hell dunkel modus thema light dark mode theme', ctl: 'choice', label: tk('set.scheme'), help: tk('set.schemeHelp') },
+    { id: 'accent', kw: 'farbe akzent accent colour color', ctl: 'swatches', only: 'desktop', label: tk('set.accent'), help: tk('set.accentHelp') },
+    { id: 'color', kw: 'farbe color colour', ctl: 'swatches', only: 'phone', label: tk('set.color'), help: tk('set.colorHelp') },
+    { id: 'bg', kw: 'hintergrund bild wallpaper background', ctl: 'choice', only: 'desktop', label: tk('set.bg'), help: tk('set.bgHelp') },
+    { id: 'dock', kw: 'dock leiste automatisch immer einklappen taskbar auto always collapse', ctl: 'choice', only: 'desktop', label: tk('set.dock'), help: tk('set.dockHelp') },
+    { id: 'dockSize', kw: 'dock groesse size', ctl: 'choice', only: 'desktop', label: tk('set.dockSize'), help: tk('set.dockSizeHelp') },
+    { id: 'dockRemote', kw: 'linux programme dock fenster agent linux programs windows', ctl: 'choice', only: 'desktop', label: tk('set.dockRemote'), help: tk('set.dockRemoteHelp') },
+    { id: 'iconSize', kw: 'symbole groesse icons size', ctl: 'choice', label: tk('set.iconSize'), help: tk('set.iconSizeHelp') },
+    { id: 'iconStyle', kw: 'symbole stil icons style', ctl: 'choice', label: tk('set.iconStyle'), help: tk('set.iconStyleHelp') },
+    { id: 'iconOver', kw: 'symbole eigene icons custom', ctl: 'button', label: tk('set.iconOver'), help: tk('set.iconOverHelp'), action: tk('set.iconOverAction') },
+    { id: 'lang', kw: 'sprache deutsch englisch language german english', ctl: 'choice', label: tk('set.lang'), help: tk('set.langHelp') },
+    { id: 'appearanceReset', kw: 'zuruecksetzen standard reset default', ctl: 'button', label: tk('set.appearanceReset'), help: tk('set.appearanceResetHelp'), action: tk('set.resetAll') },
   ] },
   { id: 'workspace', title: tk('set.workspace'), help: tk('set.workspaceHelp'), rows: [
-    { id: 'wsRemember', ctl: 'choice', only: 'desktop', label: tk('set.wsRemember'), help: tk('set.wsRememberHelp') },
-    { id: 'wsReconnect', ctl: 'choice', only: 'desktop', label: tk('set.wsReconnect'), help: tk('set.wsReconnectHelp') },
-    { id: 'wsForget', ctl: 'button', only: 'desktop', label: tk('set.wsForget'), help: tk('set.wsForgetHelp'), action: tk('set.wsForgetAction') },
+    { id: 'wsRemember', kw: 'arbeitsflaeche fenster merken workspace windows remember', ctl: 'choice', only: 'desktop', label: tk('set.wsRemember'), help: tk('set.wsRememberHelp') },
+    { id: 'wsReconnect', kw: 'wieder verbinden automatisch reconnect auto', ctl: 'choice', only: 'desktop', label: tk('set.wsReconnect'), help: tk('set.wsReconnectHelp') },
+    { id: 'wsForget', kw: 'geraet vergessen forget device', ctl: 'button', only: 'desktop', label: tk('set.wsForget'), help: tk('set.wsForgetHelp'), action: tk('set.wsForgetAction') },
   ] },
   { id: 'connections', title: tk('set.connections'), help: tk('set.connectionsHelp'), rows: [
-    { id: 'folders', ctl: 'button', label: tk('set.folders'), help: tk('set.foldersHelp'), action: tk('set.manage') },
-    { id: 'remote', ctl: 'note', only: 'desktop', label: tk('desktop.remoteControl'), help: tk('desktop.remoteControlText') },
+    { id: 'folders', kw: 'ordner favoriten folders favourites favorites', ctl: 'button', label: tk('set.folders'), help: tk('set.foldersHelp'), action: tk('set.manage') },
+    { id: 'remote', kw: 'fernsteuerung tastatur remote control keyboard', ctl: 'note', only: 'desktop', label: tk('desktop.remoteControl'), help: tk('desktop.remoteControlText') },
   ] },
   { id: 'touch', title: tk('touch.setGroup'), help: tk('touch.setGroupHelp'), rows: [
-    { id: 'touch', ctl: 'button', only: 'phone', label: tk('touch.setRow'), help: tk('touch.setRowHelp'), action: tk('touch.open') },
+    { id: 'touch', kw: 'touch tablet gesten gestures', ctl: 'button', only: 'phone', label: tk('touch.setRow'), help: tk('touch.setRowHelp'), action: tk('touch.open') },
   ] },
   { id: 'programs', title: tk('set.programs'), help: tk('set.programsHelp'), rows: [
-    { id: 'claude', ctl: 'button', label: tk('set.claude'), help: tk('set.claudeHelp'), action: tk('set.start') },
-    { id: 'codex', ctl: 'button', label: tk('set.codex'), help: tk('set.codexHelp'), action: tk('set.start') },
+    { id: 'claude', kw: 'claude ki ai', ctl: 'button', label: tk('set.claude'), help: tk('set.claudeHelp'), action: tk('set.start') },
+    { id: 'codex', kw: 'codex ki ai', ctl: 'button', label: tk('set.codex'), help: tk('set.codexHelp'), action: tk('set.start') },
   ] },
   { id: 'alerts', title: tk('set.alertsGroup'), help: tk('set.alertsGroupHelp'), rows: [
-    { id: 'alerts', ctl: 'button', label: tk('set.alerts'), help: tk('set.alertsHelp'), action: tk('set.manage') },
+    { id: 'alerts', kw: 'warnungen benachrichtigungen push alerts notifications', ctl: 'button', label: tk('set.alerts'), help: tk('set.alertsHelp'), action: tk('set.manage') },
   ] },
   { id: 'ai', title: tk('ai.setTitle'), help: tk('ai.setHelp'), rows: [
-    { id: 'ai', ctl: 'button', label: tk('ai.setPage'), help: tk('ai.setPageHelp'), action: tk('set.open') },
+    { id: 'ai', kw: 'ki schluessel modell ai key model', ctl: 'button', label: tk('ai.setPage'), help: tk('ai.setPageHelp'), action: tk('set.open') },
   ] },
   { id: 'sync', title: tk('set.sync'), help: tk('set.syncHelp'), rows: [
-    { id: 'clipboard', ctl: 'note', label: tk('set.clipboard'), help: tk('set.clipboardHelp') },
-    { id: 'sound', ctl: 'note', label: tk('set.sound'), help: tk('set.soundHelp') },
+    { id: 'clipboard', kw: 'zwischenablage kopieren clipboard copy paste', ctl: 'note', label: tk('set.clipboard'), help: tk('set.clipboardHelp') },
+    { id: 'sound', kw: 'ton mikrofon audio sound microphone', ctl: 'note', label: tk('set.sound'), help: tk('set.soundHelp') },
   ] },
   { id: 'backup', title: tk('set.backup'), help: tk('set.backupHelp'), rows: [
-    { id: 'backup', ctl: 'status', label: tk('set.lastBackup'), help: tk('set.lastBackupHelp') },
-    { id: 'backupCopy', ctl: 'status', label: tk('set.backupCopy'), help: tk('set.backupCopyHelp'), optional: true },
+    { id: 'backup', kw: 'sicherung backup', ctl: 'status', label: tk('set.lastBackup'), help: tk('set.lastBackupHelp') },
+    { id: 'backupCopy', kw: 'sicherung kopie backup copy', ctl: 'status', label: tk('set.backupCopy'), help: tk('set.backupCopyHelp'), optional: true },
   ] },
   { id: 'about', title: tk('set.about'), help: tk('set.aboutHelp'), rows: [
-    { id: 'version', ctl: 'value', label: tk('set.version'), help: tk('set.versionHelp') },
-    { id: 'build', ctl: 'value', label: tk('set.build'), help: tk('set.buildHelp'), optional: true },
-    { id: 'transfer', ctl: 'value', label: tk('set.transfer'), help: tk('set.transferHelp') },
-    { id: 'nettools', ctl: 'button', label: tk('set.nettools'), help: tk('set.nettoolsHelp'), action: tk('set.open') },
-    { id: 'licenses', ctl: 'link', label: tk('set.licenses'), help: tk('set.licensesHelp'), action: tk('set.open') },
-    { id: 'source', ctl: 'link', label: tk('set.source'), help: tk('set.sourceHelp'), action: tk('set.open') },
+    { id: 'version', kw: 'version', ctl: 'value', label: tk('set.version'), help: tk('set.versionHelp') },
+    { id: 'build', kw: 'build commit', ctl: 'value', label: tk('set.build'), help: tk('set.buildHelp'), optional: true },
+    { id: 'transfer', kw: 'uebertragung video h264 transfer stream', ctl: 'value', label: tk('set.transfer'), help: tk('set.transferHelp') },
+    { id: 'nettools', kw: 'netzwerk ping dns network tools', ctl: 'button', label: tk('set.nettools'), help: tk('set.nettoolsHelp'), action: tk('set.open') },
+    { id: 'licenses', kw: 'lizenzen licenses', ctl: 'link', label: tk('set.licenses'), help: tk('set.licensesHelp'), action: tk('set.open') },
+    { id: 'source', kw: 'quelltext github source code', ctl: 'link', label: tk('set.source'), help: tk('set.sourceHelp'), action: tk('set.open') },
   ] },
   { id: 'danger', danger: true, title: tk('set.signOutTitle'), help: tk('set.signOutHelp'), rows: [
-    { id: 'signout', ctl: 'button', danger: true, label: tk('set.signOutHere'), help: tk('set.signOutHereHelp'), action: tk('set.signOut') },
+    { id: 'signout', kw: 'abmelden sign out logout', ctl: 'button', danger: true, label: tk('set.signOutHere'), help: tk('set.signOutHereHelp'), action: tk('set.signOut') },
   ] },
 ];
 

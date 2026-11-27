@@ -145,6 +145,16 @@ Look: unchanged in this rebuild. The family style from `base` comes as its own s
   - a settings row opens Settings at that row and highlights it for 2 s
 - The menu bar search button and the existing launcher key open the same launcher.
 
+### As built (item 5)
+
+- `search.js` (pure, `tests/frontend/search.test.mjs`): `search(query, items)` → groups in the order windows, programs, connections, hosts, services, settings, at most 6 each; `fold` (case, accents, ß); a hit in the name beats the same kind of hit in the keywords; ties keep the given order. `flatten` and `moveSelection` for the arrow keys (they stop at the ends, no wrap). `settingsEntries(GROUPS, platform, {de, en}, t)` is the static settings index: every row with its label in both languages, its group title and a new `kw` field per row in `settings.js` (German and English keywords without umlauts). No DOM, nothing desktop-specific: the phone can use it as is.
+- "The focused remote session" is the one whose programs the dock shows, else the active desktop session with an agent; its Linux programs come from `loadApps` (loaded once when the launcher opens, if the dock has not loaded them yet).
+- Services are the module apps (Services/widgets, Caddy, DDNS) when the server has them on; they are not repeated under programs.
+- "The existing launcher key" is the launcher button in the dock; there is no keyboard shortcut for it (none existed), and none was added.
+- The quick connect entry for an address stays, after the groups.
+- A settings hit scrolls only the settings pane (not with `scrollIntoView`, which also moved the whole desktop under the menu bar); the highlight survives the redraw after `/api/about`.
+- Found by hand, not changed (not this item): when the test desktop's agent starts a moment after the first connect, the session keeps "no agent" until it reconnects (`startWindowBar` asks once).
+
 ## 6. Control centre
 
 - **The button:** a menu bar button (icon *Schalter*) left of the clock opens a panel. Contents:
@@ -159,6 +169,15 @@ Look: unchanged in this rebuild. The family style from `base` comes as its own s
   - **A short line about the focused session:** host label and connection quality. Use the existing status bar data.
 - With no remote session, the sound and microphone rows are disabled with a reason.
 - Every switch calls the same code as its existing place; nothing is duplicated.
+
+### As built (item 6)
+
+- `desktop-centre.js` draws the panel (no JulOS globals: texts, glyphs, the model and the actions are passed in, like `desktop-remote-apps.js`), so the phone's bottom sheet (item 9) can reuse it. The glue is in `desktop.js` ("Kontrollzentrum"); it opens like a menu (click beside it or Escape closes it, the keys stay out of the remote while it is open).
+- Sound and microphone go through `remoteApi.audio`, `audioAct('sound' | 'mic')` and `setVolume`, the same hooks as the *Ton* menu; the volume is a slider instead of the menu's five steps (the same `setVolume`). "The focused remote session" is the active session (`Sessions.active`), which stays the last desktop session while a JulOS window has the focus, as for the *Ton* menu.
+- The session line uses a new read-only hook `remoteApi.status()` (title, state text, the status bar's `perf.sample` and `LinkStats`): state, frames per second, reaction, reconnects. It is refreshed once a second while the panel is open; the rest of the panel is redrawn only after an action or when the session or sound state changes.
+- Quick switches: dark calls `setTheme({ scheme })` (as the settings buttons; it sets light or dark, not "system"), *Linux-Programme im Dock* calls the new `setDockRemote`, which the settings row now uses too, the dock mode calls `setDockMode` (the dock menu's code). *Nicht stören* comes with item 7.
+- **The keyboard bar switch is left out on the desktop:** the desktop layout has no keyboard bar (its keys are the *Tasten* and *Kombinationen* menus, and DEVELOPMENT.md rules out a keyboard mode). Lane C adds the switch where a key bar exists (tablet desktop, phone sheet).
+- New glyphs in `icons.js`: `toggles` (the button), `moon`, `volume`, `mic`, `bell` (item 7).
 
 ## 7. Notification centre
 
@@ -176,6 +195,15 @@ Look: unchanged in this rebuild. The family style from `base` comes as its own s
 - **Nicht stören:** toasts do not pop up but are still listed; errors that need an action still pop up.
 - Not in this build: notifications from the Linux side. They would carry window content through the agent, which `AGENT_API.md` rule 2 forbids. The chief will ask the owner separately.
 - Pure store (add, group, cap at 100, unread, clear) in `notices.js`, tested.
+
+### As built (item 7)
+
+- `notices.js` (pure, `tests/frontend/notices.test.mjs`): `createNotices()` with `add`, `list`, `grouped` (fixed group order tasks, connections, system; newest first inside), `unread`, `markRead`, `remove`, `clearGroup`, `clear`, `subscribe`; at most 100 entries, text cut at 500 characters, unknown groups become *System*. `badgeText` (empty, 1 to 9, "9+") and `shouldToast(entry, dnd)` are pure too. The panel is the second component in `desktop-centre.js` (`createNoticeCentre`); entry texts are set only as text.
+- `notify(msg, ms, action, { group, error })` in `desktop.js` records every notice before it decides whether to show the toast. Host task results and starts go to *Hosts-Aufgaben* (a failed one is an error with its *Ansehen* action, so it still pops up with *Nicht stören*); a session ending with a message goes to *Verbindungen*; everything else (shell notices, errors, hints) to *System*.
+- **Connection events:** today a dropped or taken session does not reach `notify` (the session window shows its own state). The desktop now lists a session's state changes to *reconnecting*, *disconnected*, *error*, *taken*, and *connected* after one of them, in *Verbindungen*, without a toast (the window already shows them). The small toasts inside a session window (zoom, copied, file sent) stay where they are and are not listed: they are feedback on what you just did, not events.
+- **The proxy hint:** `security.js` `check()` now returns whether the trusted proxies are unset; `shell.js` then calls `proxyHint()`, which lists the hint once per sign-in in *System* with *Jetzt einstellen* (opens Security), without a toast (the start screen already shows it).
+- **Nicht stören** is a switch in the control centre (and the bell is dimmed while it is on). It is a per-device choice in `localStorage` (`pd.dk.dnd`), not content; the entries themselves stay in the page's memory only. Signing out clears the list.
+- Opening the panel marks everything read; entries that arrive while it is open count as read at once.
 
 ## 8. Tablet desktop
 

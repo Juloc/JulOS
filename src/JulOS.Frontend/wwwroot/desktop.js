@@ -22,8 +22,14 @@ import { createPills } from './desktop-pills.js';
 import { createWorkspace, fitIntoView, isZone } from './desktop-workspace.js';
 import { createTaskbar } from './desktop-taskbar.js';
 import { createRemoteApps } from './desktop-remote-apps.js';
-import { groupWindows, validPins, togglePin, movePin, PIN_LIMITS } from './remote-apps.js';
+import { createControlCentre, createNoticeCentre } from './desktop-centre.js';
+import { createNotices, badgeText, shouldToast } from './notices.js';
+import { linkSummary } from './link-health.js';
+import { groupWindows, matchApp, validPins, togglePin, movePin, iconSrc, PIN_LIMITS } from './remote-apps.js';
 import { normalize as normalizeSpaces, nextName, addSpace, renameSpace, removeSpace, selectSpace, spaceOf, onCurrent, spaceName, MAX_SPACES, MAX_NAME } from './workspaces.js';
+import { search, flatten, moveSelection, settingsEntries } from './search.js';
+import DE from './i18n/de.js';
+import EN from './i18n/en.js';
 
 /* =====================================================================
  * Desktop-Oberflaeche (breite Bildschirme mit Maus): Menueleiste, Dock, Launcher, Home-Fenster und ein Fenster
@@ -98,8 +104,15 @@ const btn = (cls, html, label) => { const b = el('button', 'dk-b ' + (cls || '')
 
 let dockHinted = false;
 let toastTimer = null;
-function notify(msg, ms = 3200, action = null) {
+/* Mitteilungen (notices.js, docs/SHELL-UMBAU.md Punkt 7): jeder Hinweis steht auch in der Liste hinter der Glocke, nur im Speicher der Seite.
+ * "Nicht stoeren" (je Geraet, pd.dk.dnd) haelt die Hinweise zurueck; Fehler, die eine Aktion brauchen, kommen trotzdem. */
+const notices = createNotices();
+let dnd = ls.get('dnd', false);
+/** Hinweis unten links und Eintrag in den Mitteilungen. opts.group: 'tasks' | 'connections' | 'system' (Standard), opts.error: ein Fehler */
+function notify(msg, ms = 3200, action = null, { group = 'system', error = false } = {}) {
   if (!msg) return;
+  const entry = notices.add({ group, text: msg, action, error });
+  if (!root || !shouldToast(entry, dnd)) return;
   $('.dk-toast', root)?.remove();
   const t = el('div', 'dk-toast'); t.setAttribute('role', 'status');
   const span = el('span'); span.textContent = msg; t.appendChild(span);
@@ -197,8 +210,17 @@ function showMenu(anchor, items, pos = 'below') {
   menuOwner?.classList.add('open');
   syncKeys();
 }
+/** Ein Panel (Kontrollzentrum, Mitteilungen) wie ein Menue zeigen: rechtsbuendig unter dem Knopf; Klick daneben und Escape schliessen es wie ein Menue */
+function showPanel(anchor, panel) {
+  closeMenu(); closeLauncher();
+  root.appendChild(panel); menuEl = panel;
+  const r = anchor.getBoundingClientRect(), w = panel.offsetWidth;
+  panel.style.left = clamp(r.right - w, 8, innerWidth - w - 8) + 'px';
+  panel.style.top = (r.bottom + 4) + 'px';
+  syncKeys();
+}
 document.addEventListener('pointerdown', (e) => {
-  if (menuEl && !e.target.closest('.dk-menu') && !e.target.closest('.dk-mi')) closeMenu();
+  if (menuEl && !e.target.closest('.dk-menu') && !e.target.closest('.dk-mi') && !e.target.closest('[data-panel]')) closeMenu();
   else if (subEl && !e.target.closest('.dk-menu.sub') && !e.target.closest('.dk-it')) closeSub();
   if (launcher && !e.target.closest('.dk-launch') && !e.target.closest('[data-launcher]')) closeLauncher();
 }, true);
@@ -451,6 +473,11 @@ function buildBar() {
   const space = btn('dk-ic dk-space', ic('grid') + '<span></span>', t('desktop.spaces')); space.id = 'dkSpace'; space.addEventListener('click', () => showMenu(space, spaceItems()));
   const sess = btn('dk-ic dk-sess', '<span></span>'); sess.hidden = true; sess.id = 'dkSess'; sess.addEventListener('click', () => sessionMenu2(sess));
   const search = btn('dk-ic', ic('search'), t('common.search')); search.dataset.launcher = '1'; search.addEventListener('click', () => (launcher ? closeLauncher() : openLauncher()));
+  // Kontrollzentrum (docs/SHELL-UMBAU.md, Punkt 6): links neben der Uhr
+  const cc = btn('dk-ic', ic('toggles'), t('centre.title')); cc.dataset.panel = 'cc'; cc.title = t('centre.title'); cc.addEventListener('click', () => openControl(cc));
+  // Mitteilungen (Punkt 7): Glocke mit der Zahl der ungelesenen
+  const bell = btn('dk-ic dk-bell', ic('bell') + '<span class="dk-badge" hidden></span>', t('notices.title')); bell.id = 'dkBell'; bell.dataset.panel = 'nc'; bell.title = t('notices.title');
+  bell.addEventListener('click', () => openNotices(bell));
   const clock = el('div', 'dk-clock'); clock.id = 'dkClock';
   const user = btn('dk-ic', '<span class="dk-avatar"></span>', t('desktop.account')); user.id = 'dkUser';
   user.addEventListener('click', () => showMenu(user, [
@@ -467,7 +494,7 @@ function buildBar() {
   tasks.addEventListener('click', () => tasksMenu(tasks));
   const immx = btn('dk-ic dk-immx', ic('restore') + '<span></span>'); immx.id = 'dkImmx'; immx.hidden = true; immx.lastElementChild.textContent = t('desktop.immersiveOff');
   immx.addEventListener('click', () => { if (immWin) setImmersive(immWin, false); });
-  bar.append(keys, tasks, immx, space, sess, search, clock, user);
+  bar.append(keys, tasks, immx, space, sess, search, cc, bell, clock, user);
   return bar;
 }
 
@@ -535,10 +562,89 @@ export function tasksChanged() {
 export function taskFinished(task) {
   if (!root) return;
   const n = finishNotice(task);
-  notify(n.detail ? `${n.text} – ${n.detail}` : n.text, 12000, { label: t('hosttask.show'), run: () => openTask(task) });
+  notify(n.detail ? `${n.text} – ${n.detail}` : n.text, 12000, { label: t('hosttask.show'), run: () => openTask(task) }, { group: 'tasks', error: task.state === 'failed' });
 }
 /** Eine Aufgabe wurde gestartet: ein kurzer Hinweis, dass sie im Hintergrund laeuft */
-export function taskStarted(task) { if (root) notify(t('hosttask.started', { action: chipText(task) }), 4200, { label: t('hosttask.show'), run: () => openTask(task) }); }
+export function taskStarted(task) { if (root) notify(t('hosttask.started', { action: chipText(task) }), 4200, { label: t('hosttask.show'), run: () => openTask(task) }, { group: 'tasks' }); }
+
+/* ---------- Kontrollzentrum (desktop-centre.js, docs/SHELL-UMBAU.md Punkt 6) ----------
+ * Ton und Mikrofon der Fern-Sitzung im Fokus ueber dieselben Haken wie das Menue "Ton" (remoteApi), die Schnellschalter ueber denselben Code wie in den
+ * Einstellungen und im Dock-Menue. Nichts Neues geht an das Ziel. */
+let cc = null, ccTimer = null;
+const CC_TEXT = { title: tk('centre.title'), noSession: tk('centre.noSession'), sound: tk('app.menuSound'), volume: tk('app.menuVolume'), mic: tk('app.menuMic'), quick: tk('centre.quick') };
+/** Name des Hosts einer Sitzung: die Sitzung kennt nur die Kennung der Verbindung, der Host steht an der gespeicherten Verbindung */
+const hostName = (conn) => { const c = conn && ctx.state.connections.find((x) => x.id === conn.id); return (c && ctx.state.hosts.find((h) => h.id === c.hostId) || {}).name || ''; };
+const LINK_REASON = { silence: tk('link.reason.silence'), closed: tk('link.reason.closed'), dropped: tk('link.reason.dropped'), hidden: tk('link.reason.hidden'), restart: tk('link.reason.restart') };
+/** Eine Zeile aus den Werten der Statusleiste: Zustand, Bilder/s, Reaktion, Neuverbindungen */
+function linkLine(st) {
+  const parts = [st.state];
+  if (st.sample) { parts.push(`${Math.round(st.sample.fps)} ${t('statusbar.perfFps')}`); if (st.sample.reaction !== null) parts.push(`${t('statusbar.perfReaction')} ${st.sample.reaction} ms`); }
+  if (st.link) parts.push(`${t('link.label')}: ${linkSummary(st.link, (r) => (LINK_REASON[r] ? t(LINK_REASON[r]) : '')) || t('link.none')}`);
+  return parts.filter(Boolean).join(' · ');
+}
+function controlModel() {
+  const st = remoteApi.status(), a = remoteApi.audio(), ap = getAppearance();
+  const reason = !st ? t('centre.noSessionWhy') : !a ? t('audio.none') : a.vnc ? t('audio.vnc') : '';
+  const dark = document.documentElement.dataset.scheme === 'dark';
+  return {
+    session: st ? { title: [st.title, hostName(st.conn)].filter(Boolean).join(' · '), detail: linkLine(st) } : null,
+    sound: { on: !!(a && a.on), volume: a ? Math.round(a.volume * 100) : 0, hint: a && a.values ? a.values.sound : '', reason },
+    mic: { on: !!(a && a.micOn), hint: a && a.values ? a.values.mic : '', reason },
+    switches: [
+      { id: 'dark', label: t('centre.dark'), icon: 'moon', on: dark, run: () => { setTheme({ scheme: dark ? 'light' : 'dark' }); refreshControl(); } },
+      { id: 'dockRemote', label: t('set.dockRemote'), icon: 'linux', on: ap.dock.remote !== false, run: () => { setDockRemote(ap.dock.remote === false); refreshControl(); } },
+      { id: 'dnd', label: t('notices.dnd'), icon: 'bell', on: dnd, run: () => { setDnd(!dnd); refreshControl(); } },
+      { id: 'dock', label: t('set.dock'), icon: 'layers', choices: DOCK_MODES, value: dockMode, pick: (m) => { setDockMode(m); refreshControl(); } },
+    ],
+  };
+}
+function refreshControl() { if (cc && menuEl === cc.el) cc.update(controlModel()); }
+function openControl(anchor) {
+  if (cc && menuEl === cc.el) { closeMenu(); return; }
+  cc = createControlCentre({ text: (k) => t(CC_TEXT[k]), glyph: (n) => ic(n), actions: {
+    sound: () => Promise.resolve(remoteApi.audioAct('sound')).finally(refreshControl),
+    volume: (p) => remoteApi.setVolume(p / 100),
+    mic: () => Promise.resolve(remoteApi.audioAct('mic')).finally(refreshControl),
+  } });
+  cc.update(controlModel());
+  showPanel(anchor, cc.el);
+  // die Leitung aendert sich laufend: einmal je Sekunde nachziehen, solange das Panel offen ist
+  clearInterval(ccTimer); ccTimer = setInterval(() => { if (cc && menuEl === cc.el) cc.detail(controlModel()); else { clearInterval(ccTimer); ccTimer = null; } }, 1000);
+}
+
+/* ---------- Mitteilungen (notices.js, desktop-centre.js) ---------- */
+let nc = null;
+const NC_TEXT = { title: tk('notices.title'), none: tk('notices.none'), clear: tk('notices.clear'), clearGroup: tk('notices.clearGroup'), clearAll: tk('notices.clearAll') };
+const NC_GROUP = { tasks: tk('notices.groupTasks'), connections: tk('notices.groupConnections'), system: tk('notices.groupSystem') };
+function setDnd(on) { dnd = !!on; ls.set('dnd', dnd); renderBell(); }
+function renderBell() {
+  const b = root && $('#dkBell', root); if (!b) return;
+  const n = notices.unread(), badge = b.querySelector('.dk-badge');
+  badge.hidden = !n; badge.textContent = badgeText(n);
+  b.classList.toggle('dnd', dnd);
+  const label = n ? t('notices.titleN', { n }) : t('notices.title');
+  b.setAttribute('aria-label', dnd ? label + ' – ' + t('notices.dnd') : label); b.title = b.getAttribute('aria-label');
+}
+const ncOpen = () => !!(nc && menuEl === nc.el);
+notices.subscribe(() => {
+  if (ncOpen()) { notices.markRead(); nc.update(notices.grouped()); }       // offen = gelesen
+  renderBell();
+});
+function openNotices(anchor) {
+  if (ncOpen()) { closeMenu(); return; }
+  nc = createNoticeCentre({ text: (k) => t(NC_TEXT[k]), glyph: (n) => ic(n), time: (at) => fmtTime(new Date(at)), groupLabel: (g) => t(NC_GROUP[g]),
+    actions: { run: (e) => { closeMenu(); e.action.run(); }, remove: (id) => notices.remove(id), clearGroup: (g) => notices.clearGroup(g), clearAll: () => notices.clear() } });
+  nc.update(notices.grouped());
+  showPanel(anchor, nc.el);
+  notices.markRead();
+}
+/** Ein Hinweis, der nur in die Liste gehoert (er steht schon anderswo, zum Beispiel auf dem Start-Bildschirm): shell.js nach der Pruefung der Proxy-Adressen */
+let proxyNoted = false;
+export function proxyHint() {
+  if (!root || proxyNoted) return;
+  proxyNoted = true;
+  notices.add({ group: 'system', text: t('sec.hint'), action: { label: t('sec.hintOpen'), run: () => ctx.security() } });
+}
 
 /* ---------- Tastatur: wer bekommt die Tasten? ----------
  * Solange ein Fernfenster das aktive Fenster ist (und kein Menue oder Launcher offen), gehen alle Tasten in die Fernsteuerung: app.js nimmt dazu das
@@ -896,6 +1002,8 @@ let raSess = null;         // die Sitzung, deren Programme der Dock zeigt
 let raPrev = [];           // Schluessel der letzten Eintraege: die Reihenfolge bleibt zwischen den Abfragen stehen
 let raPins = {};           // Einstellung dock.pins (Server, je Benutzer): { Verbindung: [Programm, ...] }
 const raOn = () => getAppearance().dock.remote !== false;
+/** Schalter "Linux-Programme im Dock" (Einstellungen und Kontrollzentrum) */
+function setDockRemote(on) { const a = getAppearance(); setAppearance({ ...a, dock: { ...a.dock, remote: !!on } }); }
 /** Nur Desktop-Sitzungen (RDP) mit Agent; ohne Agent bleibt es bei der Taskleiste aus dem Bild (desktop-taskbar.js) */
 const raUsable = (s) => !!(s && s.conn && s.conn.kind === 'desktop' && !s.conn.quick && s.W && s.W.available && s.setDockWatch && sessWins.has(s.id) && inSpace(sessWins.get(s.id)));
 const raFocused = (s) => !!s && remoteActive() && Sessions.active === s;
@@ -1077,22 +1185,73 @@ function pickConnection(kind, anchor) {
 }
 
 /* =====================================================================
- *  Launcher
+ *  Launcher: Programme als Raster, mit Eingabe eine Suche ueber alles, was die Seite schon kennt (search.js, docs/SHELL-UMBAU.md Punkt 5):
+ *  offene Fenster (auch die der Fern-Sitzung im Fokus), Programme (auch die Linux-Programme), Verbindungen, Hosts, Dienste, Einstellungen.
  * ===================================================================== */
 let launcher = null;
 function closeLauncher() { launcher?.remove(); launcher = null; syncKeys(); }
+/** Die Fern-Sitzung, deren Fenster und Programme die Suche zeigt: die des Docks, sonst die aktive Desktop-Sitzung mit Agent */
+const searchSession = () => raSess || (raUsable(Sessions.active) ? Sessions.active : null);
+const GROUP_LABEL = { windows: tk('search.windows'), programs: tk('search.programs'), connections: tk('search.connections'), hosts: tk('search.hosts'), services: tk('search.services'), settings: tk('search.settings') };
+/** Alles, was die Suche kennt, als Eintraege fuer search.js; run(anchor) fuehrt den Treffer aus */
+function searchItems() {
+  const items = [], s = searchSession();
+  for (const w of wins.values()) {
+    if (w.dialog) continue;
+    items.push({ group: 'windows', label: w.el.getAttribute('aria-label') || w.opts.title, sub: w.minimized ? t('desktop.minimized') : t('search.window'), html: w.opts.icon || '', run: () => (w.minimized ? restoreWin(w) : focusWin(w)) });
+  }
+  if (s) for (const x of s.W.list) items.push({ group: 'windows', label: x.title || x.app || '?', keys: [x.app, x.class].filter(Boolean), sub: s.title, img: matchApp(x, s.W.apps || [])?.icon,
+    run: () => { raFront(s); s.activateWindow(x.id, false); } });         // nach vorn wie aus dem Dock: das Fenster ueber den Agenten, das Sitzungsfenster in JulOS
+  for (const a of shownApps()) if (!a.mod) items.push({ group: 'programs', label: a.name, keys: [a.sub].filter(Boolean), sub: a.soon ? t('desktop.soonAvail') : a.sub || t('desktop.program'), g: a.g, ic: a.ic, soon: a.soon, run: (anchor) => runApp(a.id, anchor) });
+  if (s && s.W.apps) for (const a of s.W.apps) items.push({ group: 'programs', label: a.name, keys: [a.id], sub: s.title, img: a.icon, run: () => { raFront(s); s.launchApp({ id: a.id, name: a.name }); } });
+  for (const c of ctx.state.connections) items.push({ group: 'connections', label: c.name, keys: [c.host, subName(c)], sub: subName(c), g: appOf(c).g, ic: appOf(c).ic, run: () => ctx.connect(c) });
+  for (const h of ctx.state.hosts) items.push({ group: 'hosts', label: h.name, keys: [h.hostname].filter(Boolean), sub: stateText(!!h.online), g: appById('hosts').g, ic: hostIconFor(h).key, run: () => openHost(h) });
+  for (const a of shownApps()) if (a.mod) items.push({ group: 'services', label: a.name, keys: [a.sub].filter(Boolean), sub: a.sub || '', g: a.g, ic: a.ic, run: (anchor) => runApp(a.id, anchor) });
+  for (const e of settingsEntries(GROUPS, 'desktop', { de: DE, en: EN }, t)) items.push({ ...e, g: appById('settings').g, ic: 'sliders', run: () => openSetting(e.id) });
+  return items;
+}
+/** Ein Element in seinem Rollbereich zeigen (mittig oder nur so weit wie noetig); scrollIntoView wuerde auch #desktop verschieben und die Leiste wegrollen */
+function scrollInside(box, item, center) {
+  const b = box.getBoundingClientRect(), r = item.getBoundingClientRect();
+  if (center) box.scrollTop += r.top - b.top - (box.clientHeight - r.height) / 2;
+  else if (r.top < b.top) box.scrollTop += r.top - b.top;
+  else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom;
+}
+/** Einstellungen an einer Zeile oeffnen und sie 2 s hervorheben (die Ansicht zeichnet sich nach /api/about neu: markRow setzt es dann wieder) */
+let rowHl = null;          // { id, until }
+function openSetting(id) {
+  rowHl = { id, until: Date.now() + 2000 };
+  openHome('einstellungen');
+  const w = wins.get('home'), row = w && w.main.querySelector(`[data-row="${id}"]`);
+  if (row) scrollInside(w.main, row, true);
+  markRow();
+}
+function markRow() {
+  const w = wins.get('home'), left = rowHl ? rowHl.until - Date.now() : 0;
+  if (!w || left <= 0) { rowHl = null; return; }
+  const row = w.main.querySelector(`[data-row="${rowHl.id}"]`); if (!row) return;
+  row.classList.add('dk-hl'); setTimeout(() => row.classList.remove('dk-hl'), left);
+}
+/** Symbol eines Treffers: Kachel, Symbol des Fensters oder das Bild des Agenten (nur nach der Pruefung in iconSrc) */
+function hitIcon(h) {
+  const src = h.img ? iconSrc(h.img) : null;
+  if (src) { const img = el('img', 'dk-ti dk-timg'); img.alt = ''; img.src = src; return img; }
+  return el('span', 'dk-hic', h.html || tile(h.g || appIconFor('launcher').g, h.ic || 'grid'));
+}
 function openLauncher() {
   closeMenu(); closeLauncher();
   const L = el('div', 'dk-launch'); L.setAttribute('role', 'dialog'); L.setAttribute('aria-label', t('desktop.launcherTitle'));
   L.innerHTML = `<h2>${LOGO}<span>${t('desktop.launcherTitle')}</span></h2>
-    <label class="dk-q">${ic('search')}<input type="text" placeholder="${t('desktop.searchPlaceholder')}" autocomplete="off" spellcheck="false"></label>
+    <label class="dk-q">${ic('search')}<input type="text" placeholder="${t('desktop.searchPlaceholder')}" aria-label="${t('desktop.searchPlaceholder')}" autocomplete="off" spellcheck="false"></label>
     <div class="dk-res"></div>
     <div class="dk-foot"><button type="button" class="dk-b" data-f="signout" aria-label="${t('desktop.signOut')}" title="${t('desktop.signOut')}">${ic('power')}</button><button type="button" class="dk-b" data-f="devices" aria-label="${t('desktop.devices')}" title="${t('desktop.devices')}">${ic('user')}</button></div>`;
   root.appendChild(L); launcher = L; syncKeys();
   const input = $('input', L), res = $('.dk-res', L);
   let sel = 0, hits = [];
+  const s = searchSession();
+  if (s && !s.W.apps) s.loadApps().then(() => { if (launcher === L && input.value.trim()) render(); });      // die Linux-Programme kommen nach (einmal je Sitzung)
   const render = () => {
-    const q = input.value.trim().toLowerCase();
+    const q = input.value.trim();
     res.replaceChildren();
     if (!q) {
       const g = el('div', 'dk-grid'); hits = [];
@@ -1104,26 +1263,30 @@ function openLauncher() {
       }
       res.appendChild(g); return;
     }
-    hits = [
-      ...shownApps().filter((a) => a.name.toLowerCase().includes(q) || (a.sub || '').toLowerCase().includes(q)).map((a) => ({ name: a.name, sub: a.soon ? t('desktop.soonAvail') : a.sub || t('desktop.program'), g: a.g, ic: a.ic, soon: a.soon, run: (anchor) => runApp(a.id, anchor) })),
-      ...ctx.state.connections.filter((c) => (c.name + ' ' + c.host).toLowerCase().includes(q)).map((c) => ({ name: c.name, sub: subName(c), g: appOf(c).g, ic: appOf(c).ic, run: () => ctx.connect(c) })),
-      // Sieht die Eingabe nach einer Adresse aus: Quick Connect ohne Speichern anbieten
-      ...(looksLikeAddress(input.value) ? [{ name: t('desktop.quickConnectTo', { address: input.value.trim() }), sub: t('desktop.withoutSaving'), g: appById('desktop').g, ic: 'plus', run: () => ctx.quick(input.value) }] : []),
-    ];
-    sel = clamp(sel, 0, Math.max(0, hits.length - 1));
+    const groups = search(q, searchItems());
+    // Sieht die Eingabe nach einer Adresse aus: Quick Connect ohne Speichern anbieten (zuletzt, nach den Gruppen)
+    const quick = looksLikeAddress(q) ? [{ label: t('desktop.quickConnectTo', { address: q }), sub: t('desktop.withoutSaving'), g: appById('desktop').g, ic: 'plus', run: () => ctx.quick(q) }] : [];
+    hits = [...flatten(groups), ...quick];
+    sel = moveSelection(sel, 0, hits.length);
     if (!hits.length) { res.appendChild(el('div', 'dk-none')).textContent = t('desktop.nothingFound'); return; }
-    const l = el('div', 'dk-sl');
-    hits.forEach((h, i) => {
-      const b = btn(i === sel ? 'sel' : '', tile(h.g, h.ic) + '<span></span><i></i>'); b.querySelector('span:not(.dk-ti)').textContent = h.name; b.querySelector('i').textContent = h.sub;
+    const l = el('div', 'dk-sl'); l.setAttribute('role', 'listbox'); l.setAttribute('aria-label', t('search.results'));
+    let i = 0;
+    const row = (h) => {
+      const n = i++;
+      const b = btn(n === sel ? 'sel' : '', '<span class="dk-sn"></span><i></i>'); b.setAttribute('role', 'option'); b.setAttribute('aria-selected', String(n === sel));
+      b.prepend(hitIcon(h)); b.querySelector('.dk-sn').textContent = h.label; b.querySelector('i').textContent = h.sub || '';
       if (h.soon) b.style.opacity = '.55';
       b.addEventListener('click', () => { closeLauncher(); h.run(b); });
       l.appendChild(b);
-    });
+    };
+    for (const g of groups) { l.appendChild(el('div', 'dk-sgh')).textContent = t(GROUP_LABEL[g.group]); g.hits.forEach(row); }
+    if (quick.length) quick.forEach(row);
     res.appendChild(l);
+    const cur = l.querySelector('.sel'); if (cur) scrollInside(l, cur, false);
   };
   input.addEventListener('input', () => { sel = 0; render(); });
   input.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sel = clamp(sel + (e.key === 'ArrowDown' ? 1 : -1), 0, Math.max(0, hits.length - 1)); render(); }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sel = moveSelection(sel, e.key === 'ArrowDown' ? 1 : -1, hits.length); render(); }
     else if (e.key === 'Enter' && hits[sel]) { e.preventDefault(); const h = hits[sel]; closeLauncher(); h.run($('.dk-dock', root)); }
   });
   L.addEventListener('click', (e) => {
@@ -1406,7 +1569,7 @@ function dkSettingRow(r, ab) {
     case 'source': if (!ab.repository) return ''; ctl = `<a class="dk-btn" href="${ctx.esc(ab.repository)}" target="_blank" rel="noopener" aria-label="${ctx.esc(label + ': ' + t(r.action))}">${t(r.action)}</a>`; break;
     default: if (r.ctl === 'button') ctl = `<button type="button" class="dk-b dk-btn${r.danger ? ' dk-danger' : ''}" data-act="${r.id === 'password' ? 'account' : r.id}" aria-label="${ctx.esc(label + ': ' + t(r.action))}">${t(r.action)}</button>`;
   }
-  return `<div class="dk-srow"><div class="dk-st"><b>${ctx.esc(label)}</b><i>${ctx.esc(help)}</i>${reset}</div>${ctl ? `<div class="dk-sc">${ctl}</div>` : ''}</div>`;
+  return `<div class="dk-srow" data-row="${r.id}"><div class="dk-st"><b>${ctx.esc(label)}</b><i>${ctx.esc(help)}</i>${reset}</div>${ctl ? `<div class="dk-sc">${ctl}</div>` : ''}</div>`;
 }
 const dkBackupNotes = (ab) => [ab.backup, ab.copy].filter((i) => i && (i.next || i.details)).map((i) => `<div class="dk-msg dk-t-${i.tone}" role="${i.tone === 'error' ? 'alert' : 'status'}"><b>${ctx.esc(i.line)}</b>${i.next ? `<span>${ctx.esc(i.next)}</span>` : ''}${i.details ? `<details><summary>${t('set.details')}</summary><pre>${ctx.esc(i.details)}</pre></details>` : ''}</div>`).join('');
 function renderSettings(m) {
@@ -1416,6 +1579,7 @@ function renderSettings(m) {
     if (!rows.length) return '';
     return `<section class="dk-sg${g.danger ? ' dk-danger-zone' : ''}" aria-labelledby="dk-set-${g.id}"><h4 id="dk-set-${g.id}">${ctx.esc(t(g.title))}</h4><p class="dk-sh">${ctx.esc(t(g.help))}</p><div class="dk-card dk-rows">${rows.join('')}</div>${g.id === 'backup' ? dkBackupNotes(ab) : ''}</section>`;
   }).join('')}`;
+  markRow();
   if (!aboutCache || Date.now() - aboutAt > 60000) {
     aboutAt = Date.now();
     ctx.api('/api/about').then((a) => {
@@ -1437,7 +1601,7 @@ function onMainClick(e) {
   else if (t.dataset.pickAccent) setAppearance({ ...getAppearance(), accent: t.dataset.pickAccent });
   else if (t.dataset.pickBg) setAppearance({ ...getAppearance(), bg: t.dataset.pickBg });
   else if (t.dataset.pickDocksize) { const a = getAppearance(); setAppearance({ ...a, dock: { ...a.dock, size: t.dataset.pickDocksize } }); }
-  else if (t.dataset.pickDockremote) { const a = getAppearance(); setAppearance({ ...a, dock: { ...a.dock, remote: t.dataset.pickDockremote === 'on' } }); }
+  else if (t.dataset.pickDockremote) setDockRemote(t.dataset.pickDockremote === 'on');
   else if (t.dataset.pickIconsize) { const a = getAppearance(); setAppearance({ ...a, icons: { ...a.icons, size: t.dataset.pickIconsize } }); }
   else if (t.dataset.pickIconstyle) { const a = getAppearance(); setAppearance({ ...a, icons: { ...a.icons, style: t.dataset.pickIconstyle } }); }
   else if (t.dataset.resetArea) { if (t.dataset.resetArea === 'scheme') setTheme({ scheme: 'auto' }); else resetAppearance(t.dataset.resetArea); }
@@ -1449,7 +1613,7 @@ function onMainClick(e) {
   else if (t.dataset.folderfilter !== undefined) { folderFilter.id = t.dataset.folderfilter; renderHome(); }
   else if (t.dataset.groupby) { folderFilter.by = t.dataset.groupby; renderHome(); }
   else if (t.dataset.hostclose !== undefined) { const mm = wins.get('home')?.main, y = mm ? mm.scrollTop : 0; writeClosed(localStorage, toggleClosed(readClosed(localStorage), t.dataset.hostclose)); renderHome(); if (mm) mm.scrollTop = y; }
-  else if (t.dataset.fav) { const c = find(t.dataset.fav); c && setFavorite(ctx.api, c, !c.favorite).then(() => renderHome(), (err) => notify(serverMsg(err.message))); }
+  else if (t.dataset.fav) { const c = find(t.dataset.fav); c && setFavorite(ctx.api, c, !c.favorite).then(() => renderHome(), (err) => notify(serverMsg(err.message), undefined, null, { error: true })); }
   else if (t.dataset.act === 'folders') ctx.folders();
   else if (t.dataset.hostedit || t.dataset.hostagent) { const h = host(t.dataset.hostedit || t.dataset.hostagent); h && ctx.editHost(h); }
   else if (t.dataset.hcact) { const h = host(t.dataset.host); h && ctx.hostAction(h, t.dataset.hcact, t.dataset.htarget || null, { onDone: () => ctx.info.load(h, { fresh: true }) }); }
@@ -1562,10 +1726,19 @@ export function sessionOpened(session, n) {
   session.addEventListener('titlechange', (e) => { w.head.querySelector('.dk-wt span:last-child').textContent = e.detail.title; w.el.setAttribute('aria-label', e.detail.title); renderBar(); });
   session.addEventListener('taskbarchange', () => renderBar());
   session.addEventListener('windowschange', () => syncRemoteApps());        // neue Fensterliste (alle 2 s) oder der Agent ist jetzt da
-  session.addEventListener('statechange', (e) => { dot.className = 'dk-sdot ' + stateClass(e.detail.state); dot.title = e.detail.text; });
+  let lastState = '';
+  session.addEventListener('statechange', (e) => { dot.className = 'dk-sdot ' + stateClass(e.detail.state); dot.title = e.detail.text; noteConnection(session, e.detail, lastState); lastState = e.detail.state; });
   session.mount(w.body);
   takePlaceholder(w, c.id);
   renderBar(); renderDock(); renderHome_ifOpen();
+}
+/** Verbindungsereignisse in die Mitteilungen (Gruppe Verbindungen): Abriss, Neuverbinden, Fehler, Uebernahme, und wieder verbunden danach.
+ *  Nur in die Liste, ohne Hinweis: das Sitzungsfenster zeigt den Zustand selbst. Derselbe Zustand zweimal hintereinander zaehlt einmal. */
+const CONN_EVENTS = ['reconnecting', 'disconnected', 'error', 'taken'];
+function noteConnection(session, { state, text }, prev) {
+  if (state === prev || !text) return;
+  if (!CONN_EVENTS.includes(state) && !(state === 'connected' && CONN_EVENTS.includes(prev))) return;
+  notices.add({ group: 'connections', text: `${session.title}: ${text}`, error: state === 'error' || state === 'taken' });
 }
 /** Die aktive Sitzung hat sich geaendert (Klick auf ein Fenster, neue Sitzung, anderes Fenster nach dem Schliessen). reveal = soll gezeigt werden. */
 export function sessionActivated(session, reveal) {
@@ -1586,7 +1759,7 @@ export function sessionClosed(session, message) {
   renderBar(); renderDock(); renderHome_ifOpen();
   const a = Sessions.active; const aw = a && sessWins.get(a.id);
   if (aw && !aw.minimized) { focusWin(aw); a.focus(); }
-  notify(message);
+  notify(message, undefined, null, { group: 'connections' });
 }
 export function sessionsChanged() { renderBar(); renderHome_ifOpen(); }
 const renderHome_ifOpen = () => { if (wins.has('home')) renderHome(); };
@@ -1771,7 +1944,7 @@ export async function init(context) {
   dockMode = getAppearance().dock.mode; dockCollapsed = ls.get('dockCollapsed', false); dockShown = dockMode !== 'auto';
   document.addEventListener('julos:appearance', onAppearance);
   root.append(wp, buildBar(), buildDock(), pills.el, taskbar.el, buildKnob());
-  applyDock(); renderBar(); wireDockHover(); wireImmersivePeek();
+  applyDock(); renderBar(); renderBell(); wireDockHover(); wireImmersivePeek();
   remoteApi.setKeyOwner((e) => keysToRemote() && !(e && wm.claims(e)), () => setTimeout(markKeys, 0));   // die Tasten zum Wechseln des Fensters gehen nie ins Fernfenster (kein Tastaturfang)
   document.addEventListener('focusin', () => setTimeout(markKeys, 0));
   document.addEventListener('focusout', () => setTimeout(markKeys, 0));
@@ -1813,6 +1986,7 @@ export function reset() {
   for (const w of [...wins.values()]) { if (!w.dialog) w.opts.onClose = null; closeWin(w, true); }     // ein Dialog-Fenster meldet beim Schliessen "abgebrochen" (sein Versprechen endet)
   sessWins.clear(); taskWins.clear(); renderTaskChip();
   raPins = {}; syncRemoteApps();
+  notices.clear(); proxyNoted = false;          // ein anderer Benutzer sieht die Mitteilungen des vorigen nicht
   modules = { caddy: false, ddns: false, services: false }; applyModules();
   heimCtl?.destroy(); heimCtl = null; import('./heimnetz.js').then((h) => h.resetHeimnetz());
   nav.view = 'start'; nav.back = []; nav.fwd = [];

@@ -38,7 +38,7 @@ const int = (n, lo, hi) => Math.min(hi, Math.max(lo, Math.round(Number.isFinite(
 const rectOf = (r) => ({ x: int(r.x, -100000, 100000), y: int(r.y, -100000, 100000), w: int(r.w, 1, 100000), h: int(r.h, 1, 100000) });
 
 /**
- * Das Dokument aus der Liste der offenen Fenster (in der Reihenfolge der Pillen). Ein Eintrag der Liste:
+ * Das Dokument aus der Liste der offenen Fenster (in der Reihenfolge des Oeffnens). Ein Eintrag der Liste:
  * { id, kind: 'app' | 'connection', app | connectionId, x, y, w, h, z (Stapelwert, nur die Reihenfolge zaehlt), minimized, maximized, snap (Zone oder null), restore ({x,y,w,h} oder null), active }.
  * Eintraege, die der Server ablehnen wuerde (Kennung, App, keine UUID, ueber 32), fallen hier schon weg; Verbindungen ohne UUID sind Quick Connect und gehoeren nicht ins Dokument.
  * view: { w, h } der Anzeige; collapsed: der Dock ist eingeklappt. spaces: das Modell der Arbeitsflaechen (workspaces.js) oder nichts; dann nennt jedes Fenster

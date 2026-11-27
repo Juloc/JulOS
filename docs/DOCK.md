@@ -18,7 +18,7 @@ The programs of the remote Linux desktop that has the focus appear in the JulOS 
 ## What exists and must be reused
 
 - `app.js` `RemoteSession`: `W` (window state), `pollWindows` (every 2 s while the window bar is on), `activateWindow`, the window menu (minimise, close), the apps list and launch (`/apps`, `/apps/launch`), the mode switch (`/mode`).
-- `desktop.js` builds the dock (JulOS apps, `desktop-pills.js` for collapsed pills); `desktop-taskbar.js` cuts the VM's own taskbar from the picture ([DOCK-REMOTE-TASKBAR.md](DOCK-REMOTE-TASKBAR.md)): keep it; it is the fallback for machines without an agent.
+- `desktop.js` builds the dock (JulOS apps; the collapsed pills were removed in [SHELL-UMBAU.md](SHELL-UMBAU.md) item 11); `desktop-taskbar.js` cuts the VM's own taskbar from the picture ([DOCK-REMOTE-TASKBAR.md](DOCK-REMOTE-TASKBAR.md)): keep it; it is the fallback for machines without an agent.
 - Settings per user: `GET/PUT /api/settings/{key}` with `SettingsRules` (`src/JulOS.Backend/Logic/SettingsRules.cs`) validating every key.
 
 ## Agent (0.9.1 → 0.10.0)

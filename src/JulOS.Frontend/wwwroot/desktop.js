@@ -20,7 +20,6 @@ import { loginUser, loginSaved } from './hostlogin.js';
 import { filesWindowSize } from './files-explorer.js';
 import { setDialogHost, openDialogWindow } from './desktop-window.js';
 import { createWM } from './desktop-wm.js';
-import { createPills } from './desktop-pills.js';
 import { createWorkspace, fitIntoView, isZone } from './desktop-workspace.js';
 import { createTaskbar } from './desktop-taskbar.js';
 import { createRemoteApps } from './desktop-remote-apps.js';
@@ -48,7 +47,6 @@ const BAR_H = TOUCH ? 44 : 34;
 let ctx = null;            // von shell.js: { state, esc, api, connect, edit, add, quick, folders, editHost, addHost, hostInfo, info, devices, account, nettools, alerts, signOut }
 let root = null;
 let wm = null;             // Fenstermanager (desktop-wm.js): Einrasten, Tastatur, Maustasten 4 und 5
-let pills = null;          // duenne Pillen des eingeklappten Docks (desktop-pills.js)
 let ws = null;             // Workspace pro Geraet (desktop-workspace.js): merkt sich die Fenster, stellt sie beim Start wieder her
 let modulesReady = Promise.resolve();   // die Module (Caddy, DDNS ...) sind geladen: erst dann weiss das Wiederherstellen, welche Fenster es gibt
 let taskbar = null;        // Taskleiste der VM im Dock (desktop-taskbar.js)
@@ -104,7 +102,7 @@ let modules = { caddy: false, ddns: false, services: false };   // vom Server (G
 const shownApps = () => APPS.filter((a) => !a.mod || modules[a.mod]);
 /** Kachel einer Verbindung oder eines Hosts im Stil der App-Kacheln (Punkt 11): hell in ihrer Farbe, das Strichsymbol im tiefen Ton */
 const tile = (g, icon, cls = 'dk-ti') => `<span class="${cls} dk-at" style="--at:${g[1]}">${ic(icon)}</span>`;
-/** Kachel einer App von JulOS (app-icons.js); klein fuer Fenstertitel und Pillen */
+/** Kachel einer App von JulOS (app-icons.js); klein fuer Fenstertitel und Menues */
 const appIcon = (id) => appTileHtml(id);
 const titleIcon = (id) => appTileHtml(id, 'dk-ti dk-tsm');
 
@@ -288,7 +286,7 @@ function createWindow(opts) {
   bCl.addEventListener('click', () => { if (!w.dialog) closeWin(w); else if (!w.opts.onRequestClose || w.opts.onRequestClose()) closeWin(w, true); });   // Dialog: Schliessen ist eine Abbruch-Anfrage, die der Dialog ablehnen darf
   if (!opts.dialog) {
     head.addEventListener('dblclick', (ev) => { if (!ev.target.closest('button, input')) toggleMax(w); });
-    // Rechtsklick auf die Titelleiste: das Fenstermenue (dasselbe wie an der Pille)
+    // Rechtsklick auf die Titelleiste: das Fenstermenue
     head.addEventListener('contextmenu', (ev) => { if (ev.target.closest('input')) return; ev.preventDefault(); focusWin(w); showMenu(title, [{ cap: e.getAttribute('aria-label') || opts.title }, ...wm.menuItems(w)]); });
     wm.wireChooser(w, bMax);
   }
@@ -799,7 +797,7 @@ function tickClock() {
 const PEEK_EDGE = 2, PEEK_DWELL = 400, PEEK_HIDE = 1000, PEEK_SWIPE = 40;
 let immWin = null;
 const canImmersive = (w) => !!(w && !w.dialog && (w.session || w.reconnect));
-/** Leiste, Dock und Pillen folgen: nur wenn das immersive Fenster auf dieser Arbeitsflaeche sichtbar ist */
+/** Leiste und Dock folgen: nur wenn das immersive Fenster auf dieser Arbeitsflaeche sichtbar ist */
 function syncImmersive() {
   if (!root) return;
   const on = !!immWin && !immWin.off && !immWin.minimized;
@@ -861,7 +859,7 @@ function wireImmersivePeek() {
 
 /* =====================================================================
  *  Touch-Variante (Tablet, docs/SHELL-UMBAU.md Punkt 8): langes Druecken (500 ms) wirkt auf den eigenen Elementen wie ein Rechtsklick.
- *  Es loest dasselbe contextmenu-Ereignis aus, das die Maus ausloest: jede Stelle mit einem Kontextmenue (Titelleiste, Dock, Pillen, Dateien ...) bekommt es ohne eigenen Code.
+ *  Es loest dasselbe contextmenu-Ereignis aus, das die Maus ausloest: jede Stelle mit einem Kontextmenue (Titelleiste, Dock, Dateien ...) bekommt es ohne eigenen Code.
  *  Die Fernsitzung (.sv) hat ihre eigenen Gesten (app.js, Tablet-Modus) und bleibt aussen vor, ebenso Textfelder (dort gilt das Menue des Browsers)
  *  und die Linux-Programme im Dock (desktop-remote-apps.js hat schon ein langes Druecken).
  * ===================================================================== */
@@ -896,7 +894,7 @@ function wireDockTouch() {
   document.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'touch' || dockMode !== 'auto' || !root || root.hidden || immWin) return;
     if (e.clientY >= innerHeight - TOUCH_EDGE - taskbar.inset().bottom) { showDock(); return; }
-    if (dockShown && !(e.target.closest && e.target.closest('.dk-dockrow, .dk-pills, .dk-menu, .dk-launch')) && !hideTimer) hideTimer = setTimeout(hideDock, HIDE_DELAY);
+    if (dockShown && !(e.target.closest && e.target.closest('.dk-dockrow, .dk-menu, .dk-launch')) && !hideTimer) hideTimer = setTimeout(hideDock, HIDE_DELAY);
   }, true);
 }
 /** Tastenleiste in den Sitzungsfenstern (nur Tablet): dieselbe Leiste wie am Handy (app.js); der Schalter im Kontrollzentrum blendet sie je Geraet aus */
@@ -909,7 +907,7 @@ function setKeybar(on) {
 
 /* =====================================================================
  *  Benannte Arbeitsflaechen (workspaces.js, docs/SHELL-UMBAU.md Punkt 2): bis zu 6 je Geraet, jedes Fenster gehoert zu einer.
- *  Die Fenster der anderen Flaechen sind versteckt wie minimierte (eine Sitzung bleibt verbunden und pausiert), Dock und Pillen zeigen nur die aktuelle.
+ *  Die Fenster der anderen Flaechen sind versteckt wie minimierte (eine Sitzung bleibt verbunden und pausiert), der Dock zeigt nur die aktuelle.
  *  Gespeichert wird im Arbeitsplatz-Dokument des Geraets (desktop-workspace.js); Fenstertitel stehen nie darin, nur Namen, die der Benutzer gibt.
  * ===================================================================== */
 const defaultSpaceName = () => t('desktop.spaceN', { n: 1 });
@@ -1080,7 +1078,6 @@ function renderDock() {
     b.classList.toggle('act', !!w && !w.minimized && w.el.classList.contains('active'));
   }
   syncDockLook();
-  renderPills();
 }
 /** Leiste oder Insel (dockLook): wechselt das Aussehen, aendert sich der Platz unten, und eingerastete Fenster folgen */
 function syncDockLook() {
@@ -1091,23 +1088,6 @@ function syncDockLook() {
   const row = $('.dk-dockrow', root);
   if (row) { row.classList.remove('morph'); void row.offsetWidth; row.classList.add('morph'); }        // kurz einblenden, damit der Wechsel nicht springt
   for (const w of wins.values()) if (w.snap && !w.maximized) wm.reflow(w);
-}
-/** Pillen: eine je Fenster (ohne Dialog-Fenster), in der Reihenfolge des Oeffnens; Verbindungen (Sitzungen) sind farblich abgesetzt */
-function renderPills() {
-  if (!pills) return;
-  const list = [...wins.values()].filter((w) => !w.dialog && inSpace(w));
-  pills.update(list.map((w) => ({ id: w.id, title: w.el.getAttribute('aria-label') || w.opts.title, icon: w.opts.icon || '', remote: !!w.session || !!w.reconnect, active: w.el.classList.contains('active') && !w.minimized, minimized: w.minimized, hint: w.minimized ? t('desktop.minimized') : '' })));
-  root.classList.toggle('dk-haspills', list.length > 0);
-}
-/** Klick auf eine Pille: ein minimiertes Fenster kommt zurueck, das aktive wird minimiert, jedes andere kommt nach vorn */
-function pillClick(id) {
-  const w = wins.get(id); if (!w) return;
-  if (w.minimized) restoreWin(w); else if (w.el.classList.contains('active')) minimizeWin(w); else focusWin(w);
-}
-/** Rechtsklick auf eine Pille: Aktionen fuer dieses Fenster, darunter das Menue des Docks wie bisher */
-function pillMenu(id, anchor) {
-  const w = wins.get(id); if (!w) return;
-  showMenu(anchor, [{ cap: w.el.getAttribute('aria-label') || w.opts.title }, ...wm.menuItems(w), { sep: true }, { cap: t('desktop.dock') }, ...dockItems()], 'above');
 }
 
 /* =====================================================================
@@ -1203,7 +1183,6 @@ function buildRemoteApps() {
 /* ---------- Dock: drei Modi (localStorage "pd.dockMode"): auto = erscheint am unteren Rand (Standard), always = immer sichtbar, toggle = per Knopf einklappbar ---------- */
 const DOCK_MODES = [['auto', t('desktop.dockAuto')], ['always', t('desktop.dockAlways')], ['toggle', t('desktop.dockToggle')]];
 const EDGE_PX = 6, EDGE_DWELL = 300, HIDE_DELAY = 700;
-const PILL_STRIP = 10;     // Streifen am unteren Rand fuer die duennen Pillen (5 px und etwas Luft); maximierte und eingerastete Fenster enden darueber
 let dockMode = 'auto', dockCollapsed = false, dockShown = false, edgeTimer = null, hideTimer = null;
 /** Modus und Groesse des Docks stehen im Aussehen (Server, je Benutzer, docs/APPEARANCE.md). Die alte Wahl dieses Geraets (pd.dockMode) gilt einmal weiter und wandert dorthin. */
 function migrateDockMode() {
@@ -1217,18 +1196,18 @@ const dockSize = () => (TOUCH ? 'l' : getAppearance().dock.size);
 /** Die Insel (Punkt 11) schwebt mit Abstand ueber dem Rand; die Leiste liegt auf ihm. Hoehe und Abstand folgen dem Aussehen, das gerade gilt. */
 const ISLAND_GAP = 10;
 const dockTop = () => dockHeight(dockSize(), look) + (look === 'island' ? ISLAND_GAP : 0);
-function dockReserve() { return (dockMode === 'always' || (dockMode === 'toggle' && !dockCollapsed) ? dockTop() : dockMode === 'toggle' ? 30 : PILL_STRIP) + (taskbar ? taskbar.inset().bottom : 0); }
+function dockReserve() { return (dockMode === 'always' || (dockMode === 'toggle' && !dockCollapsed) ? dockTop() : dockMode === 'toggle' ? 30 : 0) + (taskbar ? taskbar.inset().bottom : 0); }
 function applyDock() {
   const dock = $('.dk-dockrow', root), knob = $('.dk-knob', root); if (!dock) return;
   const away = dockMode === 'auto' ? !dockShown : dockMode === 'toggle' && dockCollapsed;
-  dock.classList.toggle('away', away); root.classList.toggle('dk-folded', away);      // eingeklappt: nur die duennen Pillen
+  dock.classList.toggle('away', away); root.classList.toggle('dk-folded', away);      // eingeklappt: unten ist nichts, der Rand holt den Dock
   dock.classList.toggle('island', look === 'island'); root.dataset.look = look;
   knob.hidden = dockMode !== 'toggle'; knob.classList.toggle('closed', dockCollapsed);
   knob.setAttribute('aria-label', dockCollapsed ? t('desktop.dockExpand') : t('desktop.dockCollapse')); knob.setAttribute('aria-expanded', dockCollapsed ? 'false' : 'true');
   root.style.setProperty('--dk-reserve', dockReserve() + 'px');
   root.style.setProperty('--dk-dock-h', dockHeight(dockSize(), look) + 'px');        // Hoehe des Docks (Groesse unter Darstellung, Tablet gross; die Insel etwas hoeher)
   root.style.setProperty('--dk-dock-gap', (look === 'island' ? ISLAND_GAP : 0) + 'px');
-  root.style.setProperty('--dk-dock-top', dockTop() + 'px'); document.documentElement.style.setProperty('--dk-dock-top', dockTop() + 'px');                   // vom unteren Rand bis zur Oberkante des Docks: Launcher, Hinweise, Pillen stehen darueber
+  root.style.setProperty('--dk-dock-top', dockTop() + 'px'); document.documentElement.style.setProperty('--dk-dock-top', dockTop() + 'px');                   // vom unteren Rand bis zur Oberkante des Docks: Launcher und Hinweise stehen darueber
   const ti = taskbar ? taskbar.inset() : { top: 0, right: 0, bottom: 0, left: 0 };       // Platz, den die Taskleiste der VM belegt (desktop-taskbar.js)
   for (const [k, v] of [['t', ti.top], ['r', ti.right], ['b', ti.bottom], ['l', ti.left]]) root.style.setProperty('--dk-tb-' + k, v + 'px');
   root.dataset.dock = dockMode;
@@ -1248,7 +1227,6 @@ function onAppearance() {
     w.opts.icon = sessionIcon(w.session.conn);
     const old = w.el.querySelector('.dk-wt > .dk-ti'); if (old) old.outerHTML = w.opts.icon;
   }
-  renderPills();
   refreshApps();
 }
 function showDock() { if (dockMode !== 'auto') return; clearTimeout(hideTimer); hideTimer = null; if (!dockShown) { dockShown = true; applyDock(); } }       // auch ein schon geplantes Ausblenden entfaellt (Tastaturfokus im Dock)
@@ -1264,7 +1242,7 @@ function wireDockHover() {
   document.addEventListener('pointermove', (e) => {
     if (dockMode !== 'auto' || !root || root.hidden || immWin) return;          // immersiv: kein Dock
     const edge = e.clientY >= innerHeight - EDGE_PX - taskbar.inset().bottom && !(e.target.closest && e.target.closest('.dk-tb'));      // mit Taskleiste unten: der schmale Streifen ueber ihr ist der Rand, nicht sie selbst
-    const keep = edge || (e.target.closest && e.target.closest('.dk-dockrow, .dk-pills, .dk-menu, .dk-launch'));
+    const keep = edge || (e.target.closest && e.target.closest('.dk-dockrow, .dk-menu, .dk-launch'));
     if (dockShown) {
       if (keep) { clearTimeout(hideTimer); hideTimer = null; } else if (!hideTimer) hideTimer = setTimeout(hideDock, HIDE_DELAY);
     } else if (edge && e.buttons === 0) { if (!edgeTimer) edgeTimer = setTimeout(() => { edgeTimer = null; showDock(); }, EDGE_DWELL); }
@@ -1272,7 +1250,7 @@ function wireDockHover() {
   }, true);
   document.documentElement.addEventListener('mouseleave', () => { clearTimeout(edgeTimer); edgeTimer = null; if (dockShown && !hideTimer) hideTimer = setTimeout(hideDock, HIDE_DELAY); });
 }
-/** Die Eintraege des Dock-Menues (Modus waehlen, einklappen); auch unter dem Menue einer Pille */
+/** Die Eintraege des Dock-Menues (Modus waehlen, einklappen) */
 function dockItems() {
   const items = DOCK_MODES.map(([id, label]) => ({ label, icon: id === dockMode ? 'check' : 'blank', run: () => setDockMode(id) }));
   if (dockMode === 'toggle') items.push({ sep: true }, { label: dockCollapsed ? t('desktop.expand') : t('desktop.collapse'), icon: 'blank', run: toggleDockCollapsed });
@@ -1876,7 +1854,7 @@ const appToken = (w) => (APP_WINS[w.id] || ['files', 'about', 'caddy', 'ddns'].i
 const appKey = (token) => { const id = restoreApp(token); return (id === 'caddy' || id === 'ddns') && !modules[id] ? null : id; };
 const styleRect = (w) => ({ x: parseFloat(w.el.style.left) || 0, y: parseFloat(w.el.style.top) || 0, w: parseFloat(w.el.style.width) || w.el.offsetWidth, h: parseFloat(w.el.style.height) || w.el.offsetHeight });
 
-/** Die offenen Fenster fuers Dokument: Apps, Sitzungen und Platzhalter, in der Reihenfolge der Pillen (kein Dialog, keine Aufgaben-Panels) */
+/** Die offenen Fenster fuers Dokument: Apps, Sitzungen und Platzhalter, in der Reihenfolge des Oeffnens (kein Dialog, keine Aufgaben-Panels) */
 function workspaceList() {
   const out = [];
   for (const w of wins.values()) {
@@ -1911,7 +1889,7 @@ function placeFromDoc(w, e, view) {
   applySpaces();
 }
 
-/** Nach dem Wiederherstellen: Reihenfolge der Pillen, Stapelfolge und Fokus wie gespeichert */
+/** Nach dem Wiederherstellen: Reihenfolge der Fenster, Stapelfolge und Fokus wie gespeichert */
 let restoringFocus = false;      // waehrend finishRestore die Stapelfolge setzt, beendet das Nach-vorn-Holen kein Immersiv
 function finishRestore(entries, order, focusId) {
   restoringFocus = true;
@@ -1928,7 +1906,6 @@ function finishRestoreFocus(entries, order, focusId) {
   const f = list.find((x) => x.id === focusId);
   if (f && !f.w.minimized && inSpace(f.w)) focusWin(f.w);
   else { for (const o of wins.values()) o.el.classList.remove('active'); renderBar(); }       // nichts hatte den Fokus
-  renderPills();
 }
 
 /* ---------- Platzhalter "Wieder verbinden" ---------- */
@@ -1966,9 +1943,8 @@ function takePlaceholder(w, connId) {
   applySpaces();
   if (imm) { setImmersive(w, true, true); w.immBefore = immBefore; }      // der Platzhalter war immersiv: die Sitzung ist es auch, mit dem Zustand davor
   if (w.off && !w.minimized) focusWin(w);          // der Platzhalter lag auf einer anderen Arbeitsflaeche: dorthin wechseln, die neue Sitzung soll man sehen
-  const order = before.filter((o) => o !== w).map((o) => (o === ph ? w : o));       // die Sitzung steht in der Reihenfolge der Pillen dort, wo der Platzhalter stand
+  const order = before.filter((o) => o !== w).map((o) => (o === ph ? w : o));       // die Sitzung steht in der Reihenfolge der Fenster dort, wo der Platzhalter stand
   wins.clear(); for (const o of order) wins.set(o.id, o);
-  renderPills();
   return true;
 }
 
@@ -2006,7 +1982,6 @@ export async function init(context) {
       ...(canImmersive(w) ? [{ id: 'immersive', label: t('desktop.immersive'), icon: ic('monitor'), on: !!w.immersive, run: () => setImmersive(w, true) }] : []),
     ],
     leaveImmersive: (w) => setImmersive(w, false), canFull, touch: TOUCH, snapEdge: TOUCH ? 20 : 8 });
-  pills = createPills({ label: t('desktop.pillsLabel'), onClick: pillClick, onMenu: pillMenu });
   rapps = buildRemoteApps();
   ws = createWorkspace({ root, ls, storage: localStorage, channel: (id) => (typeof BroadcastChannel === 'function' ? new BroadcastChannel('julos-workspace-' + id) : null),
     collect: () => ({ list: workspaceList(), view: viewport(), collapsed: dockCollapsed, spaces }),
@@ -2014,12 +1989,11 @@ export async function init(context) {
     whenReady: () => modulesReady.catch(() => {}), openApp: openAppByToken, openConnection: openReconnect, reconnect: reconnectWin,
     canAutoConnect: (id) => { const c = ctx.state.connections.find((x) => x.id.toLowerCase() === id); return !!c && c.kind !== 'vnc' && loginSaved(c); },     // nur mit gespeichertem Passwort: sonst braucht es den Benutzer
     place: placeFromDoc, finish: finishRestore });
-  pills.el.addEventListener('focusin', showDock);          // mit der Tastatur auf eine Pille: der Dock klappt auf
   const wp = el('div', 'dk-wp'); wp.innerHTML = scene(true);
   root.insertAdjacentHTML('afterbegin', DEFS);
   dockMode = getAppearance().dock.mode; dockCollapsed = ls.get('dockCollapsed', false); dockShown = dockMode !== 'auto';
   document.addEventListener('julos:appearance', onAppearance);
-  root.append(wp, buildBar(), buildDock(), pills.el, taskbar.el, buildKnob());
+  root.append(wp, buildBar(), buildDock(), taskbar.el, buildKnob());
   applyDock(); renderBar(); renderBell(); wireDockHover(); wireImmersivePeek();
   if (TOUCH) { wireLongPress(); wireDockTouch(); root.classList.toggle('dk-nokeybar', !keybarOn); }
   remoteApi.setKeyOwner((e) => keysToRemote() && !(e && wm.claims(e)), () => setTimeout(markKeys, 0));   // die Tasten zum Wechseln des Fensters gehen nie ins Fernfenster (kein Tastaturfang)

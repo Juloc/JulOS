@@ -88,3 +88,37 @@ export function createControlCentre({ text, glyph, actions }) {
     },
   };
 }
+
+/* =====================================================================
+ * Mitteilungen (docs/SHELL-UMBAU.md, Punkt 7): das Panel unter der Glocke. Die Eintraege kommen aus notices.js (grouped), gezeichnet wird hier.
+ * deps: { text(key), glyph(name), time(ms) -> Text, groupLabel(group), actions: { run(entry), remove(id), clearGroup(group), clearAll() } }
+ * Texte der Eintraege werden nur als textContent gesetzt (sie koennen von einem Host oder Ziel stammen).
+ * ===================================================================== */
+export function createNoticeCentre({ text, glyph, time, groupLabel, actions }) {
+  const el = document.createElement('div');
+  el.className = 'dk-menu dk-nc'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', text('title'));
+  const h = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; };
+  const small = (label, icon, run) => { const b = h('button', 'dk-b dk-nc-x'); b.type = 'button'; b.setAttribute('aria-label', label); b.title = label; b.innerHTML = glyph(icon); b.addEventListener('click', run); return b; };
+
+  function render(groups) {
+    el.replaceChildren();
+    const head = h('div', 'dk-nc-head'); head.append(h('b', '', text('title')));
+    if (groups.length) { const all = h('button', 'dk-b dk-nc-all', text('clearAll')); all.type = 'button'; all.addEventListener('click', () => actions.clearAll()); head.append(all); }
+    el.append(head);
+    if (!groups.length) { el.append(h('p', 'dk-nc-none', text('none'))); return; }
+    const list = h('div', 'dk-nc-list');
+    for (const g of groups) {
+      const gh = h('div', 'dk-nc-gh'); gh.append(h('span', '', groupLabel(g.group)), small(text('clearGroup') + ': ' + groupLabel(g.group), 'x', () => actions.clearGroup(g.group)));
+      list.append(gh);
+      for (const e of g.entries) {
+        const row = h('div', 'dk-nc-e' + (e.error ? ' err' : '') + (e.read ? '' : ' new'));
+        const body = h('div', 'dk-nc-b'); body.append(h('span', 'dk-nc-t', e.text), h('i', '', time(e.at)));
+        if (e.action) { const b = h('button', 'dk-b dk-btn dk-nc-act', e.action.label); b.type = 'button'; b.addEventListener('click', () => actions.run(e)); body.append(b); }
+        row.append(body, small(text('clear'), 'x', () => actions.remove(e.id)));
+        list.append(row);
+      }
+    }
+    el.append(list);
+  }
+  return { el, update: (groups) => { const top = el.querySelector('.dk-nc-list')?.scrollTop || 0; render(groups); const l = el.querySelector('.dk-nc-list'); if (l) l.scrollTop = top; } };
+}

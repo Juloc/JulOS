@@ -8,7 +8,7 @@ import { t, tk } from './i18n.js';
  * Gerechnet wird in desktop-snap.js und desktop-keys.js (getestet); hier steht nur das Verdrahten. desktop.js legt den Fenstermanager mit createWM an und gibt ihm, was es
  * ueber Fenster weiss (h): root, wins, barH, view(), area(), fit(), focusWin, minimizeWin, restoreWin, closeWin, rootOf, setMax(w, an), saveRect, keysToRemote(), notify, ls;
  * fuer das Tablet (Touch-Variante) touch (groessere Auswahl) und snapEdge (breiterer Rand zum Einrasten, Pixel).
- * canFull(w): darf das Fenster "full" (docs/SHELL-UMBAU.md Punkt 10: Desktop-Sitzung ohne Rahmen zwischen Systemleiste und Dock-Leiste)? setMax(w, an, full) setzt dann beides.
+ * canFull(w): darf das Fenster "full" (docs/SHELL-UMBAU.md Punkt 10 und 12: ohne Rahmen unter der Systemleiste; jedes Fenster ausser einem Dialog)? setMax(w, an, full) setzt dann beides.
  * Ein Fenster hat hier zwei Felder: snap (null oder die Zone, in der es steht) und restore (das Rechteck davor, solange es eingerastet oder maximiert ist).
  * ===================================================================== */
 

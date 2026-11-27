@@ -2,12 +2,13 @@
  * Die Apps des Desktops und der Dock (docs/SHELL-UMBAU.md Punkt 11): reine Regeln ohne DOM, getestet in tests/frontend/desktop-apps.test.mjs.
  *  - Jeder Bereich des frueheren Start-Fensters ist eine eigene App mit eigenem Fenster: Verbindungen, Hosts, Dateien, System, Einstellungen.
  *  - Welche Apps im Dock stehen: die angehefteten (Standard: Verbindungen, Hosts, Dateien, Einstellungen), dahinter die offenen, die nicht angeheftet sind.
- *  - Welches Aussehen der Dock hat: die Leiste ueber die ganze Breite, solange ein Fenster in full auf dieser Arbeitsflaeche sichtbar ist, sonst die schwebende Insel.
+ *  - Der Dock ist immer die schwebende Insel (Punkt 12). Steht ein Fenster in full vorn, geht sie weg und kommt am unteren Rand wieder, in jedem Modus (dockAway).
+ *  - Jedes Fenster ausser einem Dialog kann full sein (canFull); Desktop-Sitzungen (RDP) oeffnen full, Apps, VNC und Terminal so, wie sie zuletzt waren (opensFull, rememberedState).
  *  - Ein gemerkter Arbeitsplatz kann noch das alte Start-Fenster (home) enthalten: es kommt als die App seines Bereichs zurueck, die Startansicht als nichts.
  * ===================================================================== */
 
 /** Apps, die man anheften kann, in der Reihenfolge des Launchers */
-export const PINNABLE = ['connections', 'hosts', 'files', 'system', 'settings', 'desktop', 'vnc', 'terminal', 'claude', 'codex', 'widgets', 'caddy', 'ddns'];
+export const PINNABLE = ['connections', 'hosts', 'files', 'system', 'settings', 'claude', 'codex', 'widgets', 'caddy', 'ddns'];     // keine allgemeine "Desktop"-, "VNC"- oder "Terminal"-App (Punkt 12): eine Sitzung steht unter ihrer Verbindung
 export const DEFAULT_PINS = ['connections', 'hosts', 'files', 'settings'];
 /** Schluessel in der Einstellung dock.pins (dort stehen sonst die Linux-Programme je Verbindung): die angehefteten Apps von JulOS */
 export const PINS_KEY = 'julos';
@@ -32,12 +33,25 @@ export function dockApps(pins, running, shown = () => true) {
 }
 
 /**
- * Das Aussehen des Docks: 'bar' (die Leiste von Punkt 10), solange ein Fenster in full auf der aktuellen Arbeitsflaeche steht und nicht minimiert ist, sonst 'island'.
- * windows: [{ full, minimized, off (andere Arbeitsflaeche), dialog }]
+ * Ist der Dock weg? Steht ein Fenster in full vorn (fullFront), verhaelt er sich in jedem Modus wie "automatisch": weg, bis der Rand ihn holt (shown).
+ * Sonst: auto = weg, solange er nicht geholt ist; toggle = eingeklappt; always = nie.
  */
-export function dockLook(windows) {
-  return (windows || []).some((w) => w && w.full && !w.minimized && !w.off && !w.dialog) ? 'bar' : 'island';
+export function dockAway({ mode, shown = false, collapsed = false, fullFront = false }) {
+  if (fullFront || mode === 'auto') return !shown;
+  return mode === 'toggle' ? !!collapsed : false;
 }
+
+/**
+ * Welche Fenster full sein koennen (Punkt 12): alle ausser Dialogen. kind: 'app' (Apps von JulOS, Dateien, Module), 'desktop' (RDP), 'vnc', 'terminal',
+ * 'placeholder' ("Wieder verbinden"), 'task' (Fortschritt einer Host-Aufgabe), 'dialog'.
+ */
+export const canFull = (kind) => !!kind && kind !== 'dialog';
+
+/** Was sich ein Fenster beim Schliessen und bei jedem Wechsel merkt: 'full' oder 'float'; nichts fuer Dialoge, Platzhalter und Desktop-Sitzungen (die oeffnen immer full) */
+export const rememberedState = (kind, full) => (kind === 'app' || kind === 'vnc' || kind === 'terminal' ? (full ? 'full' : 'float') : null);
+
+/** Oeffnet ein Fenster full? Desktop-Sitzungen immer, Apps, VNC und Terminal, wenn sie zuletzt full waren (saved: der gemerkte Zustand oder nichts) */
+export const opensFull = (kind, saved) => kind === 'desktop' || (rememberedState(kind, true) !== null && saved === 'full');
 
 /* Die Fenster der Apps im Arbeitsplatz-Dokument: die Kennung des Fensters ist die App. Das alte Start-Fenster stand als App seines Bereichs darin
  * (services = Verbindungen, hosts, system, settings; home = die Startansicht, apps = die App-Uebersicht, die jetzt der Launcher ist). */

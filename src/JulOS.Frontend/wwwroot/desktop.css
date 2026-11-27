@@ -251,19 +251,16 @@ svg.ag { fill: currentColor; stroke: none; flex: 0 0 auto; }
 .dk-app span.dk-n { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 
-/* ---------- Dock (docs/SHELL-UMBAU.md Punkt 10 und 11): links der Launcher, in der Mitte die Programme, rechts Kontrollzentrum, Glocke, Uhr.
- * Mit einem Fenster in full die Leiste ueber die ganze Breite am unteren Rand, sonst die Insel (.island) in der Mitte mit Abstand zum Rand.
+/* ---------- Dock (docs/SHELL-UMBAU.md Punkt 10 bis 12): links der Launcher, in der Mitte die Programme, rechts Kontrollzentrum, Glocke, Uhr.
+ * Immer die Insel in der Mitte mit Abstand zum Rand; mit einem Fenster in full vorn geht sie weg und kommt am Rand wieder (desktop.js, dockAway).
  * Hoehe --dk-dock-h, Abstand --dk-dock-gap (desktop.js nach Aussehen und Groesse unter Darstellung). ---------- */
 .dk-dockrow { position: absolute; left: 0; right: 0; bottom: var(--dk-tb-b, 0px); z-index: 4500; display: flex; justify-content: center; padding-bottom: var(--dk-dock-gap, 0px); pointer-events: none; }
 .dk-dock { --dkb-h: var(--dk-dock-h, 44px); --dkb-it: calc(var(--dkb-h) - 10px); --dkb-sm: calc(var(--dkb-h) * .5); position: relative; height: var(--dkb-h); box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding: 0 10px;
   background: var(--dk-dock); backdrop-filter: blur(26px) saturate(1.6); border-top: 1px solid var(--dk-dock-edge); box-shadow: 0 -6px 22px rgba(var(--dk-shw), .12); color: var(--dk-t1); font-size: 13px; }
-.dk-dock { flex: 1 1 auto; min-width: 0; pointer-events: auto; }
-.dk-dockrow.island .dk-dock { flex: 0 1 auto; max-width: calc(100% - 32px); padding: 0 8px; gap: 6px; border: 1px solid var(--dk-dock-edge); border-radius: 18px; box-shadow: 0 12px 32px rgba(var(--dk-shw), .22), 0 1px 3px rgba(var(--dk-shw), .12); }
-.dk-dockrow.island .dk-dl, .dk-dockrow.island .dk-dr { flex: 0 0 auto; }
-.dk-dockrow.island .dk-dl { padding-right: 6px; border-right: 1px solid var(--dk-line2); }
-.dk-dockrow.island .dk-dr { padding-left: 4px; border-left: 1px solid var(--dk-line2); }
-.dk-dockrow.morph .dk-dock { animation: dkmorph .22s ease-out; }
-@keyframes dkmorph { from { opacity: .35; transform: translateY(8px); } }
+.dk-dock { flex: 0 1 auto; min-width: 0; pointer-events: auto; max-width: calc(100% - 32px); padding: 0 8px; gap: 6px; border: 1px solid var(--dk-dock-edge); border-radius: 18px; box-shadow: 0 12px 32px rgba(var(--dk-shw), .22), 0 1px 3px rgba(var(--dk-shw), .12); }
+.dk-dock .dk-dl, .dk-dock .dk-dr { flex: 0 0 auto; }
+.dk-dock .dk-dl { padding-right: 6px; border-right: 1px solid var(--dk-line2); }
+.dk-dock .dk-dr { padding-left: 4px; border-left: 1px solid var(--dk-line2); }
 .dk-dl, .dk-dr { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 4px; }
 .dk-dr { justify-content: flex-end; }
 .dk-dm { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; overflow-x: auto; overflow-y: visible; scrollbar-width: none; padding: 0 2px; }
@@ -272,6 +269,8 @@ svg.ag { fill: currentColor; stroke: none; flex: 0 0 auto; }
   background: linear-gradient(145deg, var(--g1, #7b78ee), var(--g2, #5160e6)); box-shadow: 0 2px 6px rgba(var(--dk-tshw), .25), inset 0 1px 0 rgba(255, 255, 255, .4); }
 .dk-di svg { width: calc(var(--dkb-it) * .52); height: calc(var(--dkb-it) * .52); }
 .dk-di.dk-at svg.ag { width: 64%; height: 64%; }
+#desktop .dk-di svg.dk-i { width: 54%; height: 54%; }          /* Strichsymbol einer offenen Verbindung (Punkt 12) */
+#desktop .dk-mic svg.dk-i { width: 13px; height: 13px; stroke-width: 2.2; }
 /* die App, deren Fenster den Fokus hat: Punkt darunter und eine etwas kraeftigere Kachel */
 #desktop .dk-di.dk-at.act { background: color-mix(in srgb, var(--at) var(--dk-at-k2), var(--dk-at-base)); }
 .dk-di.act .dk-dot { width: 10px; margin-left: -5px; border-radius: 2px; }
@@ -281,12 +280,6 @@ svg.ag { fill: currentColor; stroke: none; flex: 0 0 auto; }
 .dk-di .dk-tip { position: absolute; bottom: calc(100% + 12px); left: 50%; transform: translateX(-50%); padding: 4px 10px; border-radius: 8px; background: var(--dk-tip-bg); color: var(--dk-tip-fg); font-size: 12px; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .12s; }
 .dk-di:hover .dk-tip { opacity: 1; }
 .dk-dsep { flex: 0 0 auto; width: 1px; height: calc(var(--dkb-h) * .5); align-self: center; background: var(--dk-line2); margin: 0 2px; }
-/* die kleine Gruppe (barLayout): die Apps von JulOS, solange die Programme der Sitzung im Fokus vorn stehen; die Programme, solange JulOS vorn steht */
-.dk-jo.compact, .dk-ra.compact { gap: 4px; }
-.dk-jo.compact .dk-di, .dk-ra.compact .dk-di { width: var(--dkb-sm); height: var(--dkb-sm); border-radius: calc(var(--dkb-sm) * .28); }
-.dk-jo.compact .dk-di svg { width: calc(var(--dkb-sm) * .64); height: calc(var(--dkb-sm) * .64); }
-.dk-jo.compact .dk-dsep { height: calc(var(--dkb-h) * .34); margin: 0; }
-.dk-jo.compact .dk-di .dk-dot { bottom: -4px; }
 .dk-dock .dk-ic { height: calc(var(--dkb-h) - 12px); min-width: 30px; padding: 0 8px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 0 0 auto; }
 #desktop .dk-dock button.dk-ic:hover, #desktop .dk-dock button.dk-ic.open { background: var(--dk-hover); }
 .dk-dock .dk-clock { padding: 0 6px 0 8px; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -407,7 +400,7 @@ svg.ag { fill: currentColor; stroke: none; flex: 0 0 auto; }
 #desktop button.dk-knob:hover { background: var(--dk-card-hi); }
 .dk-win:fullscreen { border-radius: 0; }
 .dk-win:fullscreen .dk-wh, .dk-win:fullscreen .dk-rz { display: none; }
-@media (prefers-reduced-motion: reduce) { .dk-dockrow, .dk-knob { transition: none; } .dk-dockrow.morph .dk-dock { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .dk-dockrow, .dk-knob { transition: none; } }
 
 /* ---------- Tastatur: wohin wird getippt ---------- */
 .dk-keys { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px; margin-right: 4px; border-radius: 99px; font-size: 12px; color: var(--dk-sub); background: var(--dk-hover-lo); white-space: nowrap; }
@@ -534,11 +527,10 @@ html.desktop dialog ::placeholder { color: var(--dk-hint); opacity: 1; }
 .dk-ra { display: flex; align-items: center; gap: 6px; transition: opacity .15s; }
 .dk-ra[hidden] { display: none; }
 .dk-ra.dim { opacity: .55; }
-.dk-ra-host { align-self: center; max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--dk-hint); }
+.dk-ra-host { display: none; }          /* der Name des Rechners: die Kachel seiner Verbindung steht schon davor (Punkt 12) */
 .dk-ra-i { background: var(--dk-ra-tile); box-shadow: inset 0 0 0 1px var(--dk-ra-edge); }
 .dk-ra-i img { width: 72%; height: 72%; pointer-events: none; }
 .dk-ra-gen .dk-ti { width: calc(var(--dkb-it) * .78); height: calc(var(--dkb-it) * .78); border-radius: 9px; }
-.dk-ra.compact .dk-ra-gen .dk-ti { width: calc(var(--dkb-sm) * .78); height: calc(var(--dkb-sm) * .78); border-radius: 7px; }
 .dk-ra-dots { position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%); display: flex; gap: 3px; }
 .dk-ra-d { width: 5px; height: 5px; border-radius: 3px; background: var(--dk-accent-text); }
 .dk-ra-i.act .dk-ra-d:first-child { width: 12px; }
@@ -574,6 +566,9 @@ html.desktop dialog ::placeholder { color: var(--dk-hint); opacity: 1; }
 
 /* ---------- full (docs/SHELL-UMBAU.md Punkt 10): eine Desktop-Sitzung fuellt die Flaeche zwischen Systemleiste und Dock-Leiste (Geometrie von .max), ohne Titelleiste und Rahmen.
  * Die Fenstertasten stehen dann rechts in der Systemleiste (#dkWinCtl). ---------- */
+/* full (Punkt 10 und 12): jedes Fenster ausser Dialogen; es fuellt alles unter der Systemleiste, der Dock schwebt bei Bedarf darueber */
+#desktop .dk-win.max.dk-full { height: calc(100% - 34px - var(--dk-tb-t, 0px) - var(--dk-tb-b, 0px)) !important; }
+html.dk-touch #desktop .dk-win.max.dk-full { height: calc(100% - 44px - var(--dk-tb-t, 0px) - var(--dk-tb-b, 0px)) !important; }
 .dk-win.dk-full { border: 0; border-radius: 0; box-shadow: none; backdrop-filter: none; animation: none; }
 .dk-win.dk-full .dk-wh, .dk-win.dk-full .dk-rz { display: none; }
 .dk-win.dk-full .dk-wb { border-radius: 0; }

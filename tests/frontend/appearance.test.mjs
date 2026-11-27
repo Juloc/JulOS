@@ -73,6 +73,6 @@ test('Variablen: Groessen und Hintergrund; ohne Akzent keine Akzentvariablen', (
   const v = appearanceVars({ accent: '#2f6fe0', bg: 'dots', dock: { size: 'l' }, icons: { size: 's', style: 'filled' } }, true);
   assert.equal(v.vars['--ic-s'], '0.85'); assert.equal(v.vars['--dk-dock-s'], '1.2'); assert.match(v.vars['--dk-bg-image'], /radial-gradient/); assert.ok(v.vars['--dk-accent']);
   assert.equal(v.attrs['data-icon-style'], 'filled');
-  assert.equal(dockHeight('m'), 96); assert.ok(dockHeight('l') > 96 && dockHeight('s') < 96);
+  assert.equal(dockHeight('m'), 44); assert.ok(dockHeight('l') >= 52 && dockHeight('s') < 44); assert.equal(dockHeight('x'), 44);      // die Dock-Leiste; gross hat Platz fuer 44-px-Ziele
   for (const w of WALLPAPERS.filter((x) => x.light)) for (const dark of [false, true]) assert.match(appearanceVars({ bg: w.id }, dark).vars['--dk-bg-image'], /gradient/);
 });

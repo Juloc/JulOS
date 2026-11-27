@@ -1,6 +1,6 @@
 # Appearance
 
-Settings, section **Appearance** (desktop: Start > Settings, phone: Profile). The choice is saved **per user on the server** (setting `appearance`, next to `theme`, `lang` and `keybar`, see
+Settings, section **Appearance** (desktop: the Settings app, phone: Profile). The choice is saved **per user on the server** (setting `appearance`, next to `theme`, `lang` and `keybar`, see
 [FOLDERS.md](FOLDERS.md)), with `localStorage` `pd.appearance` as the local fallback, and it takes effect **at once** without a reload (CSS variables set on `html`).
 The brightness (light, dark, system) stays in [THEME.md](THEME.md).
 

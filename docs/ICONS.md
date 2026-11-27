@@ -23,8 +23,17 @@ Tiles, the dock, the thin pills, window titles, the connection lists of the desk
    Windows symbol; a shell on Proxmox, Home Assistant, Synology or Windows gets the symbol of the host; a plain Debian or Ubuntu shell stays a terminal (that says nothing new).
    Programs keep their own icon on every host.
 
-`appIconFor(id)` does the same for the programs of the desktop (Start, Files, Hosts, Settings ...), `hostIconFor(host)` gives a host its icon by operating system (host cards and the
+`appIconFor(id)` does the same for the programs on the phone (Claude Code, Codex ...); the desktop's own apps have their own filled two-tone glyphs in `app-icons.js` (below), `hostIconFor(host)` gives a host its icon by operating system (host cards and the
 section headers of the connection list), `connectionIcon(conn, hosts, appearance)` is the one-liner that desktop and phone call.
+
+## App icons of the desktop (style C)
+
+The desktop's own apps (Connections, Hosts, Files, Settings, System, the launcher, Desktop, VNC, Terminal, Claude Code, Codex and the modules) have **filled, two-tone glyphs** in
+`wwwroot/app-icons.js`: the main part solid, the secondary part at opacity .55, 24 px grid, `currentColor`. The first five follow the owner's reference
+([assets/dock-icons-reference.svg](assets/dock-icons-reference.svg)), the rest are drawn in the same hand. A tile carries only the deep tone of its app (`--at`); `.dk-at` in
+`desktop.css` mixes the light tile and the glyph colour from it for light and dark. The same tile style holds the stroke symbols of connections and hosts on the desktop
+(their colour from `COLORS`, deep end), so the desktop has no gradient tiles any more; the phone and the icon picker keep theirs. Linux programs of a session keep their own
+picture on a uniform neutral tile. See [SHELL-UMBAU.md](SHELL-UMBAU.md) item 11.
 
 ## Overrides
 

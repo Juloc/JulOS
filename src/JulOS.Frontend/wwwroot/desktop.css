@@ -300,11 +300,19 @@ html.desktop .sv .sv-overlay .box { border-radius: 20px; background: var(--dk-ov
 .dk-launch input::placeholder { color: var(--dk-hint); }
 .dk-launch .dk-grid { grid-template-columns: repeat(4, 1fr); gap: 2px; padding-top: 10px; }
 .dk-launch .dk-app .dk-ti { width: calc(50px * var(--ic-s, 1)); height: calc(50px * var(--ic-s, 1)); }
-.dk-launch .dk-sl { margin-top: 8px; display: flex; flex-direction: column; gap: 2px; max-height: 300px; overflow-y: auto; }
+.dk-launch .dk-sl { margin-top: 8px; display: flex; flex-direction: column; gap: 2px; max-height: 360px; overflow-y: auto; }
 .dk-launch .dk-sl button { display: flex; align-items: center; gap: 11px; height: 44px; padding: 0 8px; border-radius: 10px; width: 100%; color: var(--dk-t1); }
 #desktop .dk-launch .dk-sl button:hover:not(:disabled), #desktop .dk-launch .dk-sl button.sel { background: var(--dk-hover); }
 .dk-launch .dk-sl .dk-ti { width: calc(30px * var(--ic-s, 1)); height: calc(30px * var(--ic-s, 1)); border-radius: 9px; } .dk-launch .dk-sl .dk-ti svg { width: calc(17px * var(--ic-s, 1)); height: calc(17px * var(--ic-s, 1)); }
 .dk-launch .dk-sl i { margin-left: auto; font-style: normal; font-size: 12px; color: var(--dk-hint); }
+.dk-launch .dk-sl .dk-sgh { padding: 8px 8px 2px; font-size: 11.5px; font-weight: 600; color: var(--dk-hint); }
+.dk-launch .dk-sl .dk-sgh:first-child { padding-top: 2px; }
+.dk-launch .dk-sl .dk-sn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.dk-launch .dk-sl i { flex-shrink: 0; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-launch .dk-sl .dk-hic { display: inline-flex; flex-shrink: 0; }
+.dk-launch .dk-sl img.dk-timg { flex-shrink: 0; object-fit: contain; background: none; box-shadow: none; }
+/* Treffer der Suche in den Einstellungen: die Zeile leuchtet kurz auf */
+#desktop .dk-srow.dk-hl { background: var(--dk-hover); box-shadow: inset 0 0 0 2px var(--dk-accent-ring); border-radius: 10px; transition: background .3s; }
 .dk-launch .dk-none { padding: 22px 6px 10px; text-align: center; color: var(--dk-hint); }
 .dk-launch .dk-foot { display: flex; align-items: center; gap: 4px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--dk-line); }
 .dk-launch .dk-foot button { width: 32px; height: 32px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; color: var(--dk-t3); }
@@ -596,3 +604,44 @@ html.desktop dialog ::placeholder { color: var(--dk-hint); opacity: 1; }
 #desktop.dk-immersive .dk-keys { display: none; }          /* Platz fuer "Immersiv beenden"; die Tastatur gehoert ohnehin dem Fernfenster */
 .dk-bar .dk-immx[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { #desktop.dk-immersive .dk-bar { transition: none; } }
+
+/* Kontrollzentrum (desktop-centre.js, docs/SHELL-UMBAU.md Punkt 6): ein Menue-Panel; die Schalter sind Menuezeilen mit einem kleinen Knopf rechts */
+.dk-menu.dk-cc { width: 320px; }
+.dk-cc .dk-cc-sess { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px 8px; }
+.dk-cc .dk-cc-sess b { font-size: 13px; color: var(--dk-t1); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-cc .dk-cc-sess span { font-size: 11.5px; color: var(--dk-hint); line-height: 1.35; }
+.dk-cc .dk-cc-sw .dk-hint { padding-left: 8px; }
+.dk-cc .dk-cc-sw > span:not(.dk-hint):not(.dk-cc-knob) { overflow: hidden; text-overflow: ellipsis; }
+.dk-cc .dk-cc-knob { position: relative; flex-shrink: 0; width: 30px; height: 17px; margin-left: auto; border-radius: 999px; background: var(--dk-line2); transition: background .15s; }
+.dk-cc .dk-hint + .dk-cc-knob { margin-left: 10px; }
+.dk-cc .dk-cc-knob::after { content: ''; position: absolute; left: 2px; top: 2px; width: 13px; height: 13px; border-radius: 50%; background: var(--dk-pri-fg); transition: left .15s; }
+.dk-cc .dk-cc-knob.on { background: var(--dk-accent); }
+.dk-cc .dk-cc-knob.on::after { left: 15px; }
+.dk-cc .dk-it:disabled .dk-cc-knob { opacity: .45; }
+.dk-cc .dk-cc-vol { display: flex; flex-direction: row; margin: 0; align-items: center; gap: 10px; height: 32px; padding: 0 10px 0 38px; font-size: 12px; color: var(--dk-t2); }
+.dk-cc .dk-cc-vol input { flex: 1; accent-color: var(--dk-accent); }
+.dk-cc .dk-cc-vol input:disabled { opacity: .45; }
+.dk-cc .dk-cc-why { margin: 2px 10px 6px; font-size: 11.5px; line-height: 1.4; color: var(--dk-hint); }
+.dk-cc .dk-cc-ch { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; color: var(--dk-t1); }
+.dk-cc .dk-cc-opt { padding-left: 28px !important; height: 30px !important; font-size: 12.5px; }
+
+/* Mitteilungen (desktop-centre.js, notices.js, docs/SHELL-UMBAU.md Punkt 7): Glocke mit Zahl, Panel mit Gruppen */
+.dk-bell { position: relative; }
+.dk-bell .dk-badge { position: absolute; top: 3px; right: 1px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 999px; background: var(--dk-accent); color: var(--dk-pri-fg); font-size: 10px; font-weight: 700; line-height: 15px; text-align: center; pointer-events: none; }
+.dk-bell.dnd svg { opacity: .55; }
+.dk-menu.dk-nc { width: 360px; display: flex; flex-direction: column; max-height: min(70vh, 560px); }
+.dk-nc .dk-nc-head { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 10px; }
+.dk-nc .dk-nc-head b { flex: 1; font-size: 13px; color: var(--dk-t1); }
+.dk-nc .dk-nc-all { height: 26px; padding: 0 9px; border-radius: 8px; font-size: 12px; color: var(--dk-t2); }
+#desktop .dk-nc button.dk-nc-all:hover, #desktop .dk-nc button.dk-nc-x:hover { background: var(--dk-hover); }
+.dk-nc .dk-nc-none { margin: 4px 10px 10px; font-size: 12px; line-height: 1.4; color: var(--dk-hint); }
+.dk-nc .dk-nc-list { overflow-y: auto; min-height: 0; }
+.dk-nc .dk-nc-gh { display: flex; align-items: center; justify-content: space-between; padding: 8px 6px 2px 10px; font-size: 11.5px; color: var(--dk-hint); }
+.dk-nc .dk-nc-x { flex-shrink: 0; width: 24px; height: 24px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; color: var(--dk-t3); }
+.dk-nc .dk-nc-x svg { width: 13px; height: 13px; }
+.dk-nc .dk-nc-e { display: flex; align-items: flex-start; gap: 6px; padding: 7px 6px 7px 10px; border-radius: 9px; }
+.dk-nc .dk-nc-e.err .dk-nc-t { color: var(--dk-t1); font-weight: 600; }
+.dk-nc .dk-nc-b { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.dk-nc .dk-nc-t { flex-basis: 100%; font-size: 12.5px; line-height: 1.4; color: var(--dk-t1); overflow-wrap: anywhere; }
+.dk-nc .dk-nc-b i { font-style: normal; font-size: 11px; color: var(--dk-hint); }
+.dk-nc .dk-nc-act { height: 26px; padding: 0 10px !important; font-size: 12px; }

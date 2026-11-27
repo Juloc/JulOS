@@ -15,6 +15,7 @@ JulOS carries the sound of a remote RDP desktop to the browser and the browser's
 
 * **Where the controls are.** Phone: the session menu (the dock) has "Sound from computer", "Volume", "Microphone" and "Sound and microphone: diagnosis".
   PC: the menu bar of the desktop view has a menu "Sound" with the same entries (it is shown for RDP and VNC sessions, not for terminals).
+  The control centre (switches button left of the clock) has sound on/off, a volume slider and the microphone for the active remote session; it calls the same code as the "Sound" menu, and without a desktop session (or for VNC) the rows are greyed out with the reason.
   While the microphone is on, a red "Microphone on" pill stays at the top of the page, whichever session is in front; tapping it switches the microphone off.
 * **Sound starts after an input.** Browsers keep an `AudioContext` locked until the user taps or presses a key on the page. Connecting a session counts
   (you clicked the tile), so normally sound simply runs. If it does not, the menu says "please tap", a hint appears once ("tap the picture or press a key") and the next

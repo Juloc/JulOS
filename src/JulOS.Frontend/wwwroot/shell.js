@@ -188,7 +188,7 @@ async function showHome(user, message = '') {
   syncPrefs(true);
   await loadConnections();
   if (D) D.userChanged(user, message);
-  if (securityUi) securityUi.check();
+  if (securityUi) securityUi.check().then((unset) => { if (unset && D && D.proxyHint) D.proxyHint(); });      // Desktop: auch in den Mitteilungen (docs/SHELL-UMBAU.md Punkt 7)
   openLinkedHost();
 }
 

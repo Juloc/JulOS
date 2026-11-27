@@ -17,11 +17,15 @@ public static partial class SettingsRules
     public const string Files = "files";
     public const string Appearance = "appearance";
     public const string Touch = "touch";
-    public static readonly IReadOnlyList<string> Keys = [Keybar, Theme, Lang, Files, Appearance, Touch];
+    public const string DockPins = "dock.pins";
+    public static readonly IReadOnlyList<string> Keys = [Keybar, Theme, Lang, Files, Appearance, Touch, DockPins];
 
     public const int MaxPins = 100, MaxClosed = 200, MaxIconOverrides = 200;
 
     public const int MaxRows = 12, MaxItemsPerRow = 60;
+
+    /// <summary>Angeheftete Linux-Programme im Dock (docs/DOCK.md): so viele Verbindungen, so viele Programme je Verbindung, so lang eine Programmkennung. Dieselben Grenzen hat remote-apps.js.</summary>
+    public const int MaxPinConnections = 20, MaxPinsPerConnection = 24, MaxPinIdLength = 200;
 
     // Ohne die Ersetzung von + und Umlauten: das Ergebnis ist JSON fuer die Datenbank und die API, kein HTML
     private static readonly JsonWriterOptions Plain = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
@@ -48,6 +52,7 @@ public static partial class SettingsRules
                 Files => (WriteFiles(value), null),
                 Appearance => (WriteAppearance(value), null),
                 Touch => (WriteTouch(value), null),
+                DockPins => (WriteDockPins(value), null),
                 _ => (null, "Unbekannte Einstellung."),
             };
         }
@@ -102,11 +107,13 @@ public static partial class SettingsRules
             if (v.TryGetProperty("dock", out var dock) && dock.ValueKind == JsonValueKind.Object)
             {
                 var mode = OneOf(dock, "mode", DockModes); var size = OneOf(dock, "size", Sizes, "m");
-                if (mode != "auto" || size != "m")
+                var remoteOff = dock.TryGetProperty("remote", out var remote) && remote.ValueKind == JsonValueKind.False;     // Linux-Programme im Dock (docs/DOCK.md), Standard an
+                if (mode != "auto" || size != "m" || remoteOff)
                 {
                     w.WritePropertyName("dock"); w.WriteStartObject();
                     if (mode != "auto") w.WriteString("mode", mode);
                     if (size != "m") w.WriteString("size", size);
+                    if (remoteOff) w.WriteBoolean("remote", false);
                     w.WriteEndObject();
                 }
             }
@@ -138,6 +145,38 @@ public static partial class SettingsRules
                     }
                     w.WriteEndObject();
                 }
+            }
+            w.WriteEndObject();
+        }
+        return Encoding.UTF8.GetString(ms.ToArray());
+    }
+
+    /// <summary>
+    /// Die angehefteten Linux-Programme im Dock (docs/DOCK.md): { "&lt;Verbindungskennung&gt;": ["chromium.desktop", ...] } in der Reihenfolge der Person.
+    /// Eine Kennung ist nur ein Name, den der Agent beim Start wieder prueft; sie gibt nichts frei. Zu viele, zu lange, leere, doppelte oder mit Steuerzeichen: abgelehnt.
+    /// </summary>
+    private static string WriteDockPins(JsonElement v)
+    {
+        if (v.ValueKind != JsonValueKind.Object) throw new FormatException("Angeheftete Programme erwarten ein Objekt.");
+        if (v.EnumerateObject().Count() > MaxPinConnections) throw new FormatException("Zu viele Verbindungen mit angehefteten Programmen.");
+        using var ms = new MemoryStream();
+        using (var w = new Utf8JsonWriter(ms, Plain))
+        {
+            w.WriteStartObject();
+            foreach (var conn in v.EnumerateObject())
+            {
+                if (!PlaceId().IsMatch(conn.Name) || conn.Value.ValueKind != JsonValueKind.Array) throw new FormatException("Verbindung ungültig.");
+                if (conn.Value.GetArrayLength() > MaxPinsPerConnection) throw new FormatException("Zu viele angeheftete Programme.");
+                if (conn.Value.GetArrayLength() == 0) continue;
+                var seen = new HashSet<string>();
+                w.WritePropertyName(conn.Name); w.WriteStartArray();
+                foreach (var id in conn.Value.EnumerateArray())
+                {
+                    if (id.ValueKind != JsonValueKind.String || id.GetString() is not { Length: > 0 and <= MaxPinIdLength } s || s.Any(char.IsControl) || !seen.Add(s))
+                        throw new FormatException("Programmkennung ungültig.");
+                    w.WriteStringValue(s);
+                }
+                w.WriteEndArray();
             }
             w.WriteEndObject();
         }

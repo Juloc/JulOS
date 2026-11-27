@@ -125,6 +125,33 @@ public sealed class SettingsTests
     }
 
     [Fact]
+    public void The_dock_pins_are_accepted_at_the_limits_and_refused_beyond()
+    {
+        string Ids(int n, int len = 10) => string.Join(",", Enumerable.Range(0, n).Select(i => "\"" + i.ToString().PadLeft(len, 'a') + "\""));
+        string Conns(int n) => "{" + string.Join(",", Enumerable.Range(0, n).Select(i => $"\"c{i}\":[\"x.desktop\"]")) + "}";
+        const string id = "3f2b8a52-6d1e-4c9a-9a57-0c1c2a7e9d10";
+
+        var (json, error) = SettingsRules.Validate("dock.pins", J($$"""{"{{id}}":["chromium.desktop","xfce4-terminal.desktop"],"empty":[]}"""));
+        Assert.Null(error);
+        Assert.Equal($$"""{"{{id}}":["chromium.desktop","xfce4-terminal.desktop"]}""", json);        // Reihenfolge bleibt, leere Listen fallen weg
+        Assert.Null(SettingsRules.Validate("dock.pins", J(Conns(SettingsRules.MaxPinConnections))).Error);
+        Assert.Null(SettingsRules.Validate("dock.pins", J("{\"c\":[" + Ids(SettingsRules.MaxPinsPerConnection, SettingsRules.MaxPinIdLength) + "]}")).Error);
+
+        var bad = new[] { "[1]", "\"x\"", Conns(SettingsRules.MaxPinConnections + 1), "{\"c\":[" + Ids(SettingsRules.MaxPinsPerConnection + 1) + "]}",
+            "{\"c\":[\"" + new string('x', SettingsRules.MaxPinIdLength + 1) + "\"]}", """{"c":["bad\nid"]}""", """{"c":["bad\u0085id"]}""", """{"c":[""]}""",
+            """{"c":["x","x"]}""", """{"c":[1]}""", """{"c":"x"}""", """{"bad key!":["x"]}""" };
+        foreach (var b in bad) Assert.NotNull(SettingsRules.Validate("dock.pins", J(b)).Error);
+    }
+
+    [Fact]
+    public void The_appearance_keeps_the_dock_switch_only_when_it_is_off()
+    {
+        Assert.Equal("""{"dock":{"remote":false}}""", SettingsRules.Validate("appearance", J("""{"dock":{"remote":false}}""")).Json);
+        Assert.Equal("{}", SettingsRules.Validate("appearance", J("""{"dock":{"remote":true}}""")).Json);
+        Assert.Equal("{}", SettingsRules.Validate("appearance", J("""{"dock":{"remote":"nein"}}""")).Json);
+    }
+
+    [Fact]
     public async Task The_settings_table_comes_with_the_migration_and_old_data_is_untouched()
     {
         await using var db = await FolderTests.CreateBeforeFoldersAsync();
@@ -204,6 +231,12 @@ public sealed class SettingsTests
         Assert.Equal(HttpStatusCode.BadRequest, (await c.SendAsync(Req(HttpMethod.Put, "/api/settings/theme", cookie, new { }))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await c.SendAsync(Req(HttpMethod.Put, "/api/settings/sonstwas", cookie, theme))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await c.SendAsync(Req(HttpMethod.Delete, "/api/settings/sonstwas", cookie))).StatusCode);
+
+        // der Schluessel mit Punkt (angeheftete Programme im Dock) geht durch dieselbe Route
+        var pins = new { value = new Dictionary<string, string[]> { ["c1"] = ["chromium.desktop"] } };
+        Assert.Equal(HttpStatusCode.NoContent, (await c.SendAsync(Req(HttpMethod.Put, "/api/settings/dock.pins", cookie, pins))).StatusCode);
+        Assert.Equal("chromium.desktop", (await Json(await c.SendAsync(Req(HttpMethod.Get, "/api/settings", cookie)))).GetProperty("settings").GetProperty("dock.pins").GetProperty("c1")[0].GetString());
+        Assert.Equal(HttpStatusCode.NoContent, (await c.SendAsync(Req(HttpMethod.Delete, "/api/settings/dock.pins", cookie))).StatusCode);
 
         Assert.Equal(HttpStatusCode.NoContent, (await c.SendAsync(Req(HttpMethod.Delete, "/api/settings/keybar", cookie))).StatusCode);
         Assert.False((await Json(await c.SendAsync(Req(HttpMethod.Get, "/api/settings", cookie)))).GetProperty("settings").TryGetProperty("keybar", out _));

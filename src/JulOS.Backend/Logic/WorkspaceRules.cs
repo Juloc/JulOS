@@ -24,7 +24,7 @@ public static partial class WorkspaceRules
     public const int CoordLimit = 100_000, SizeLimit = 100_000, MaxZ = 100_000;
     public const int MaxSpaces = 6, MaxSpaceName = 24;
 
-    private static readonly string[] Kinds = ["app", "connection"], States = ["normal", "min", "max", "snapped"], Sides = ["bottom", "top", "left", "right"];
+    private static readonly string[] Kinds = ["app", "connection"], States = ["normal", "min", "max", "snapped", "immersive"], Sides = ["bottom", "top", "left", "right"];
     /// <summary>Die Zonen des Fenstermanagers (desktop-snap.js ZONES): Haelften, Viertel, Drittel, zwei Drittel, ganz</summary>
     public static readonly string[] Zones = ["left", "right", "tl", "tr", "bl", "br", "l3", "c3", "r3", "l23", "r23", "max"];
     private static readonly JsonWriterOptions Plain = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };

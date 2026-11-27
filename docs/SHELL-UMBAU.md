@@ -87,6 +87,13 @@ Look: unchanged in this rebuild. The family style from `base` comes as its own s
 - Leaving the top edge hides the bar again after 1 s.
 - The state is stored per device in the workspace document like `maximized`, as a new value `immersive`, which the server check allows.
 
+**As built (lane A):**
+- Immersive is offered for every connection window, also for the "Reconnect" placeholder, so it survives a reload as a placeholder too; the new session takes it over.
+- Entering keeps the state before (free, snapped or maximised) and goes back to it on leaving; *Fenster wiederherstellen* or a snap zone on an immersive window first leaves immersive. Minimising leaves it.
+- The VM taskbar strip in the dock is off while immersive (`taskbar()` in `app.js` returns null like in full screen), so the VM shows its own panel.
+- While a window is immersive only it and dialog windows are shown. Bringing another window forward (session menu, window switch keys, a new session) leaves immersive.
+- A touch tap outside the slid-in bar hides it after 1 s.
+
 ## 4. Fixed resolutions
 
 - **The setting:** per connection, *Auflösung*. Choices:

@@ -47,6 +47,16 @@ public sealed class WorkspaceTests
     }
 
     [Fact]
+    public void Immersive_is_a_window_state_with_its_restore_rectangle()
+    {
+        var (doc, error) = WorkspaceRules.Parse(J(Doc($"[{Win("w1", "connection", $"\"connectionId\":\"{Mine}\"", "immersive", ",\"restore\":{\"x\":1,\"y\":2,\"w\":300,\"h\":200}")}]")));
+        Assert.Null(error);
+        Assert.Equal("immersive", doc!.Windows[0].State);
+        Assert.Contains("\"state\":\"immersive\"", WorkspaceRules.Write(doc));
+        Assert.NotNull(WorkspaceRules.Parse(J(Doc($"[{Win("w1", state: "immersiv")}]"))).Error);
+    }
+
+    [Fact]
     public void Every_zone_of_the_window_manager_is_allowed_thirds_included()
     {
         foreach (var z in new[] { "left", "right", "tl", "tr", "bl", "br", "l3", "c3", "r3", "l23", "r23", "max" })

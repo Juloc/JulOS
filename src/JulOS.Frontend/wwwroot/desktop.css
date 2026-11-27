@@ -583,3 +583,15 @@ html.desktop dialog ::placeholder { color: var(--dk-hint); opacity: 1; }
 .dk-bar .dk-space span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dk-bar .dk-space svg { width: 15px; height: 15px; flex: 0 0 auto; }
 .dk-spacename { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--dk-t2); margin-bottom: 12px; }
+
+/* ---------- Immersiv (docs/SHELL-UMBAU.md Punkt 3): ein Fernfenster fuellt die Seite, Leiste und Dock sind weg; die Leiste kommt vom oberen Rand herein (dk-peek) ---------- */
+#desktop .dk-win.dk-imm { left: 0 !important; top: 0 !important; width: 100% !important; height: 100% !important; border-radius: 0; border: 0; box-shadow: none; }
+.dk-win.dk-imm .dk-wh, .dk-win.dk-imm .dk-rz { display: none; }
+.dk-win.dk-imm .dk-wb { border-radius: 0; }
+#desktop.dk-immersive .dk-win:not(.dk-imm):not(.dk-dlgwin), #desktop.dk-immersive .dk-dockrow, #desktop.dk-immersive .dk-pills, #desktop.dk-immersive .dk-knob, #desktop.dk-immersive .dk-tb { display: none; }
+#desktop.dk-immersive .dk-bar { transform: translateY(-100%); transition: transform .2s ease-in; }
+#desktop.dk-immersive.dk-peek .dk-bar { transform: none; transition: transform .2s cubic-bezier(.2, .8, .3, 1); box-shadow: var(--dk-shadow); }
+.dk-bar .dk-immx { font-weight: 600; color: var(--dk-accent-text); white-space: nowrap; flex: 0 0 auto; }
+#desktop.dk-immersive .dk-keys { display: none; }          /* Platz fuer "Immersiv beenden"; die Tastatur gehoert ohnehin dem Fernfenster */
+.dk-bar .dk-immx[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { #desktop.dk-immersive .dk-bar { transition: none; } }

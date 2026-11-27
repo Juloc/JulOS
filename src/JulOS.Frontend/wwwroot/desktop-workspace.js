@@ -42,7 +42,7 @@ const rectOf = (r) => ({ x: int(r.x, -100000, 100000), y: int(r.y, -100000, 1000
  * { id, kind: 'app' | 'connection', app | connectionId, x, y, w, h, z (Stapelwert, nur die Reihenfolge zaehlt), minimized, maximized, snap (Zone oder null), restore ({x,y,w,h} oder null), active }.
  * Eintraege, die der Server ablehnen wuerde (Kennung, App, keine UUID, ueber 32), fallen hier schon weg; Verbindungen ohne UUID sind Quick Connect und gehoeren nicht ins Dokument.
  * view: { w, h } der Anzeige; collapsed: der Dock ist eingeklappt. spaces: das Modell der Arbeitsflaechen (workspaces.js) oder nichts; dann nennt jedes Fenster
- * seine Flaeche (space, eine unbekannte wird die erste).
+ * seine Flaeche (space, eine unbekannte wird die erste). Ein Fenster mit immersive: true (docs/SHELL-UMBAU.md Punkt 3) hat den Zustand "immersive".
  */
 export function buildDoc(list, view, collapsed = false, spaces = null) {
   const seen = new Set(), kept = [];
@@ -55,7 +55,7 @@ export function buildDoc(list, view, collapsed = false, spaces = null) {
   const rank = new Map([...kept].sort((a, b) => (a.z || 0) - (b.z || 0)).map((x, i) => [x.id, i + 1]));    // Stapelfolge als 1..n: kleine, stabile Zahlen
   const windows = kept.map((x) => {
     const zone = x.snap && (x.snap === 'max' || ZONES.includes(x.snap)) ? x.snap : null;
-    const state = x.minimized ? 'min' : x.maximized ? 'max' : zone ? 'snapped' : 'normal';
+    const state = x.minimized ? 'min' : x.immersive ? 'immersive' : x.maximized ? 'max' : zone ? 'snapped' : 'normal';
     const w = { id: x.id, kind: x.kind };
     if (x.kind === 'app') w.app = x.app; else w.connectionId = x.connectionId.toLowerCase();
     Object.assign(w, rectOf(x), { z: rank.get(x.id), state });

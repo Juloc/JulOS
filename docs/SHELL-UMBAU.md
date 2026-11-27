@@ -318,3 +318,45 @@ Done means:
 - **Dock modes stay:** the default is still *automatisch* (the bar slides in at the bottom edge, `full` then reaches down to the pill strip). With *Immer sichtbar* `full` ends at the bar. Changing the default was not part of the owner's answers; the chief may want to ask.
 - **Found while checking:** closing a dialog (for example *Programm starten* of the agent) left no window focused, so a `full` session lost its menus in the system bar. A dialog that had the focus now gives it back to its owner (`closeWin`). The proxy hint banner (`.sec-hint`, bottom left) sat on the launcher; on the desktop it now stands above the bar. The toast stands above the bar instead of 100 px up.
 - **Seen, not changed:** in apps mode the agent hides the XFCE panels by autohide, so the pointer at the VM's top edge (just below the system bar) slides the VM panel in for a moment. That is the agent's way of hiding and was the same with `max`.
+
+## 11. Calmer desktop: account in the JulOS menu, floating dock, no Start window (owner, 2026-11-27, after testing item 10)
+
+The owner tested the combined build. Too much sits in the dock, and the Start window that holds everything is not what he wants. His answers:
+
+1. **The account button leaves the top right.** Its entries (account, sign out, and what the account menu holds today) move into the JulOS menu at the left end of the system bar. The right end of the system bar then holds only the keyboard chip, the session chip and, for a `full` window, the window buttons.
+2. **Two dock looks, chosen by the screen.**
+   - **A window is `full` on the current workspace** (or immersive is left): the dock is the full-width bar from item 10.
+   - **Otherwise:** the dock is a **small floating island**, centred at the bottom with a gap to the screen edges and free space left and right, sized to its content. It uses the family look (rounded, light glass).
+   - The switch follows the focused or visible `full` window and animates briefly. The dock modes (auto/always/toggle) and sizes keep working for both looks; `--dk-reserve` follows the look that is shown.
+3. **Less in the dock.** It keeps exactly:
+   - left: the launcher button with search
+   - middle: the programs (item 10's rules: the session's Linux programs first, with JulOS's own apps compact beside them; with no session in focus, the JulOS apps)
+   - right: the control centre button, the bell and the clock
+   - **Out of the dock:**
+     - the workspace chip: switch workspaces through the *Desktop* menu in the system bar and the existing shortcuts
+     - the status line of the focused session (name, frames per second): the session chip and the control centre already show it
+4. **The Start window goes away.** There is no window with a side bar of areas any more. Each area becomes **its own app with its own window and its own dock icon**:
+   - *Verbindungen*, *Hosts* (with the host page), *Dateien*, *System*, *Einstellungen*
+   - *Apps* is the launcher, not a window
+   - The welcome card, "Deine Verbindungen" and "Zuletzt benutzt" go away; recent sessions are reached through the launcher and the *Verbindungen* app.
+   - **Default pins in the dock:** *Verbindungen*, *Hosts*, *Dateien*, *Einstellungen*. *System* and the modules are in the launcher and can be pinned.
+   - **After sign-in the desktop shows only the wallpaper and the dock.** Everything that opened Start opens the launcher instead: the menu entry, the shortcut, the dock's home icon (which goes away) and an empty desktop.
+   - **Saved workspaces may still hold the old `home` window.** On restore it opens the app of the area it showed, or nothing for the start view. The server rules must accept the new window ids.
+5. **Tablet (item 8)** gets the same, with 44 px targets. **The phone (item 9)** keeps its own start screen and is not changed.
+
+Tests:
+- Pure parts only:
+  - which dock look is shown, as a small pure function of the windows
+  - mapping an old `home` window to its app on restore
+  - the server's window ids, if they change
+- Plain display gets no test.
+
+Done means:
+- By hand at 1300×820 `?desktop`, with screenshots:
+  - after sign-in only the wallpaper and a floating island
+  - opening a desktop session switches to the full bar, and *Wiederherstellen* switches back to the island
+  - each app opens its own window from its dock icon and from the launcher
+  - the account entries sit in the JulOS menu
+  - an old workspace with a `home` window restores without errors
+- Tablet width with touch.
+- Frontend tests, and the backend suite once if the server changed.

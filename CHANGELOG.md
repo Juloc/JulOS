@@ -8,6 +8,7 @@ Wie eine Version veröffentlicht wird, steht in [docs/RELEASING.md](docs/RELEASI
 
 ### Neu
 - **Agent 0.10.0**: `/v1/apps` nennt je Programm die Fensterklasse aus der `.desktop`-Datei (`wmclass`, leer wenn keine), damit der Dock offene Fenster dem Programm zuordnen kann ([docs/DOCK.md](docs/DOCK.md)). Ältere Agenten gehen weiter; der Browser ordnet dann über die Programmkennung und den Namen zu.
+- **Einstellung `dock.pins`** (je Benutzer, auf dem Server): die im Dock angehefteten Linux-Programme je Verbindung. `SettingsRules` lehnt mehr als 20 Verbindungen, mehr als 24 Programme je Verbindung, Kennungen über 200 Zeichen, leere, doppelte und solche mit Steuerzeichen ab. Das Aussehen kennt den Schalter `dock.remote` (nur `false` wird gespeichert).
 
 ## [0.32.0] - 2026-11-25
 

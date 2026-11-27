@@ -52,6 +52,11 @@ export const GLYPHS = {
   download: '<path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"/>',
   up: '<path d="m18 15-6-6-6 6"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  toggles: '<rect x="2.5" y="4" width="19" height="7" rx="3.5"/><circle cx="16" cy="7.5" r="1.6"/><rect x="2.5" y="13" width="19" height="7" rx="3.5"/><circle cx="8" cy="16.5" r="1.6"/>',
+  moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4"/>',
+  volume: '<path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
   popout: '<path d="M14 4h6v6M20 4l-8.5 8.5M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/>',
   blank: '',
   // neu: Betriebssysteme, Hosts, Programme (neutrale Zeichen, keine Logos)

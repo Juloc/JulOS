@@ -135,6 +135,15 @@ Look: unchanged in this rebuild. The family style from `base` comes as its own s
 - With no remote session, the sound and microphone rows are disabled with a reason.
 - Every switch calls the same code as its existing place; nothing is duplicated.
 
+### As built (item 6)
+
+- `desktop-centre.js` draws the panel (no JulOS globals: texts, glyphs, the model and the actions are passed in, like `desktop-remote-apps.js`), so the phone's bottom sheet (item 9) can reuse it. The glue is in `desktop.js` ("Kontrollzentrum"); it opens like a menu (click beside it or Escape closes it, the keys stay out of the remote while it is open).
+- Sound and microphone go through `remoteApi.audio`, `audioAct('sound' | 'mic')` and `setVolume`, the same hooks as the *Ton* menu; the volume is a slider instead of the menu's five steps (the same `setVolume`). "The focused remote session" is the active session (`Sessions.active`), which stays the last desktop session while a JulOS window has the focus, as for the *Ton* menu.
+- The session line uses a new read-only hook `remoteApi.status()` (title, state text, the status bar's `perf.sample` and `LinkStats`): state, frames per second, reaction, reconnects. It is refreshed once a second while the panel is open; the rest of the panel is redrawn only after an action or when the session or sound state changes.
+- Quick switches: dark calls `setTheme({ scheme })` (as the settings buttons; it sets light or dark, not "system"), *Linux-Programme im Dock* calls the new `setDockRemote`, which the settings row now uses too, the dock mode calls `setDockMode` (the dock menu's code). *Nicht stören* comes with item 7.
+- **The keyboard bar switch is left out on the desktop:** the desktop layout has no keyboard bar (its keys are the *Tasten* and *Kombinationen* menus, and DEVELOPMENT.md rules out a keyboard mode). Lane C adds the switch where a key bar exists (tablet desktop, phone sheet).
+- New glyphs in `icons.js`: `toggles` (the button), `moon`, `volume`, `mic`, `bell` (item 7).
+
 ## 7. Notification centre
 
 - **Collecting:** everything that today goes through `notify()` / toast is also recorded in a list:

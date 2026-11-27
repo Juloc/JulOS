@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createNotices, badgeText, shouldToast, NOTICE_GROUPS, NOTICE_LIMIT, TEXT_MAX } from '../../src/JulOS.Frontend/wwwroot/notices.js';
+import { createNotices, badgeText, shouldToast, connectionNotice, NOTICE_GROUPS, NOTICE_LIMIT, TEXT_MAX } from '../../src/JulOS.Frontend/wwwroot/notices.js';
 
 const clock = () => { let t = 1000; return () => (t += 10); };
 
@@ -62,4 +62,14 @@ test('shouldToast: ohne Nicht stoeren immer; mit nur Fehler mit Aktion', () => {
   assert.equal(shouldToast(plain, true), false); assert.equal(shouldToast(errNoAct, true), false); assert.equal(shouldToast(okAct, true), false);
   assert.equal(shouldToast(errAct, true), true);
   assert.equal(shouldToast(null, false), false);
+});
+
+test('connectionNotice: Abriss, Neuverbinden, Fehler, Uebernahme und wieder verbunden danach; nichts doppelt', () => {
+  assert.deepEqual(connectionNotice('PC', { state: 'reconnecting', text: 'Verbinde neu' }, 'connected'), { group: 'connections', text: 'PC: Verbinde neu', error: false });
+  assert.equal(connectionNotice('PC', { state: 'taken', text: 'Woanders offen' }, 'connected').error, true);
+  assert.equal(connectionNotice('PC', { state: 'error', text: 'Fehler' }, '').error, true);
+  assert.equal(connectionNotice('PC', { state: 'connected', text: 'Verbunden' }, 'reconnecting').text, 'PC: Verbunden');
+  assert.equal(connectionNotice('PC', { state: 'connected', text: 'Verbunden' }, 'connecting'), null);       // der erste Aufbau ist kein Ereignis
+  assert.equal(connectionNotice('PC', { state: 'reconnecting', text: 'x' }, 'reconnecting'), null);
+  assert.equal(connectionNotice('PC', { state: 'disconnected', text: '' }, 'connected'), null);
 });

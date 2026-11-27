@@ -59,7 +59,7 @@ export class Session extends EventTarget {
   dispose() { this.disconnect(); this.unmount(); }
 }
 
-/** Der Verwalter: kennt die offenen Sitzungen und die aktive. Ereignisse: 'opened', 'closed', 'activated', 'statechange', 'switcher', 'home'. */
+/** Der Verwalter: kennt die offenen Sitzungen und die aktive. Ereignisse: 'opened', 'closed', 'activated', 'statechange', 'switcher', 'home', 'centre'. */
 class SessionManager extends EventTarget {
   constructor() {
     super();
@@ -145,6 +145,8 @@ class SessionManager extends EventTarget {
   /** Aus einer Sitzung heraus: den Umschalter zeigen / zur Startseite (die Huelle reagiert, die Sitzungen laufen weiter). */
   requestSwitcher() { this.emit('switcher', {}); }
   requestHome() { this.emit('home', {}); }
+  /** Das Kontrollzentrum zeigen (Handy: Blatt von unten, mobile.js) */
+  requestCentre() { this.emit('centre', {}); }
 }
 
 export const Sessions = new SessionManager();

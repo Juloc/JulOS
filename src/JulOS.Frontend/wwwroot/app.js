@@ -3,7 +3,7 @@ import { MouseInput, mouseState } from './mouse.js';
 import { normalizeTb, vmSize, workRect, displayOffset } from './desktop-taskbar-geom.js';
 import { Resume } from './resume.js';
 import { reclaim, remember as rememberKept, forget as forgetKept } from './kept.js';
-import { LinkStats } from './link-health.js';
+import { LinkStats, linkSummary } from './link-health.js';
 import { isLoginError, loginStep, userOfTarget, readLogin } from './login.js';
 import { StatusBar } from './statusbar.js';
 import { openPopout } from './popout-main.js';
@@ -30,6 +30,8 @@ import { TouchUi, bindSurface } from './touch-ui.js';
 import { bindTouchSettings, openTouchSettings } from './touch-settings.js';
 import { KbSync } from './kb-input.js';
 import { ClipPanel } from './clip-panel.js';
+import { groupWindows, clickAction, validPins, togglePin, iconSrc } from './remote-apps.js';
+import { glyph } from './icons.js';
 import { LIMITS, fmtSize, bmpFromImage, pngFromImage, agentImageEligible, pngFromBytes, filesFromTransfer, itemsFromFiles, planSend, topLevel, progressText, startDownload, saveBlob } from './clip.js';
 
 /* =====================================================================
@@ -90,6 +92,8 @@ function saveTheme() {
 
 /* ---------- Material-Icons (inline SVG, 24 px) ---------- */
 const ICONS = {
+  tune: 'M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 14v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z',
+  pin: 'M16 9V4h1c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1h1v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z',
   info: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z',
   volume: 'M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z',
   mic: 'M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z',
@@ -516,6 +520,26 @@ const ACTIONS = {
   sessions: () => Sessions.requestSwitcher(),
   home: () => Sessions.requestHome(),
 };
+
+/* =====================================================================
+ *  Angeheftete Linux-Programme (Einstellung dock.pins, je Benutzer auf dem Server; dieselbe wie der Dock am Desktop, docs/DOCK.md).
+ *  Die Fensterleiste des Handys zeigt sie vorn (docs/SHELL-UMBAU.md Punkt 9); am Desktop gehoeren sie dem Dock (desktop.js).
+ * ===================================================================== */
+let dockPins = {};
+const phoneStrip = () => !document.documentElement.classList.contains('desktop');
+async function loadDockPins() {
+  try {
+    const r = await fetch('/api/settings'); if (!r.ok) return;
+    const d = await r.json(), p = d && d.settings && d.settings['dock.pins'];
+    dockPins = validPins(p) ? p : {};
+  } catch { /* ohne Server bleiben sie, wie sie sind */ }
+}
+async function saveDockPins(next) {
+  dockPins = next;
+  const has = Object.keys(next).length;
+  const r = await fetch('/api/settings/dock.pins', { method: has ? 'PUT' : 'DELETE', headers: { 'Content-Type': 'application/json', 'X-JulOS': '1' }, body: has ? JSON.stringify({ value: next }) : undefined });
+  if (!r.ok) throw new Error('pins ' + r.status);
+}
 
 /* =====================================================================
  *  Programm starten (Fensterleiste): ein Dialog fuer alle Sitzungen, er gehoert der Sitzung, die ihn geoeffnet hat
@@ -1420,6 +1444,8 @@ export class RemoteSession extends Session {
     this.renderWindows();
     if (!W.available) return;
     this.pollWindows(); W.timer = setInterval(() => this.pollWindows(), 2000);
+    // Handy: die Leiste gruppiert nach Programm wie der Dock (remote-apps.js); dafuer die Programmliste und die angehefteten
+    if (phoneStrip()) Promise.all([loadDockPins(), this.loadApps()]).then(() => { if (gen === this.gen && !this.disposed) { this.winSig = ''; this.renderWindows(); } });
   }
   stopWindowBar() { const W = this.W; clearInterval(W.timer); W.timer = null; W.list = []; W.lastCls = null; W.candCls = null; this.winSig = ''; }
   async pollWindows() {
@@ -1454,12 +1480,15 @@ export class RemoteSession extends Session {
     if (this.W.mode !== 'apps' || !this.W.lastCls) return;
     profiles[this.W.lastCls] = this.k; store.set('profiles', profiles);
   }
+  /* Die Leiste oben (Handy): Modus, je Programm ein Chip wie im Dock des Desktops (remote-apps.js: gruppiert, angeheftete vorn, docs/SHELL-UMBAU.md Punkt 9),
+     Programm starten, Kontrollzentrum. Ein Tipp tut, was ein Klick im Dock tut (starten, nach vorn, minimieren, Liste); langes Druecken zeigt die Titel und Anheften. */
   renderWindows() {
     const W = this.W, row = this.el.rowWin, topbar = this.el.topbar;
     if (!W.available) { topbar.hidden = true; this.winSig = ''; return; }
+    const pins = dockPins[this.conn.id] || [];
     // Die Leiste wird alle 2 s abgefragt. Nur neu aufbauen, wenn sich etwas geaendert hat: sonst springt sie waehrenddessen an den Anfang
     // (Scrollstand weg), Symbole flackern und ein gerade begonnener Fingertipp trifft ein schon ersetztes Element.
-    const sig = W.mode + '|' + W.list.map((w) => [w.id, w.active ? 1 : 0, w.minimized ? 1 : 0, w.title, w.app, (w.icon || '').length].join(':')).join('|');
+    const sig = W.mode + '|' + pins.join(',') + '|' + (W.apps ? W.apps.length : -1) + '|' + W.list.map((w) => [w.id, w.active ? 1 : 0, w.minimized ? 1 : 0, w.title, w.app, w.class, (w.icon || '').length].join(':')).join('|');
     if (!topbar.hidden && sig === this.winSig) return;
     this.winSig = sig;
     const keepScroll = row.scrollLeft;
@@ -1467,21 +1496,53 @@ export class RemoteSession extends Session {
     const mode = document.createElement('div'); mode.className = 'chip mode'; mode.setAttribute('role', 'button');
     mode.innerHTML = ico(W.mode === 'apps' ? 'apps' : 'desktop') + `<span>${W.mode === 'apps' ? 'Apps' : 'Desktop'}</span>`;
     mode.addEventListener('click', () => this.toggleMode()); row.appendChild(mode);
-    for (const w of W.list) {
-      const c = document.createElement('div'); c.className = 'chip' + (w.active ? ' active' : '') + (w.minimized ? ' min' : ''); c.setAttribute('role', 'button');
-      const t = document.createElement('span'); t.textContent = (w.title || w.app || '?').slice(0, 40);
-      const img = iconImg(w.icon); if (img) c.appendChild(img);
-      c.appendChild(t);
+    const groups = groupWindows(W.list, W.apps, pins, this.winPrev || []);
+    this.winPrev = groups.map((g) => g.key);
+    for (const g of groups) {
+      const n = g.windows.length;
+      const c = document.createElement('div'); c.setAttribute('role', 'button'); c.tabIndex = 0;
+      c.className = 'chip' + (g.active ? ' active' : '') + (!g.running ? ' pin' : '') + (n && g.windows.every((w) => w.minimized) ? ' min' : '');
+      c.setAttribute('aria-label', g.running ? tp('dock.raEntry', n, { name: g.name }) : t('dock.raEntryPinned', { name: g.name }));
+      const src = iconSrc(g.icon);
+      if (src) { const img = document.createElement('img'); img.alt = ''; img.src = src; c.appendChild(img); }
+      const name = document.createElement('span'); name.textContent = String(g.name).slice(0, 40); c.appendChild(name);
+      if (n > 1) { const cnt = document.createElement('b'); cnt.className = 'cnt'; cnt.textContent = String(n); c.appendChild(cnt); }
+      if (g.pinned) c.insertAdjacentHTML('beforeend', `<i class="pinm">${ico('pin')}</i>`);
       let timer = null, longDone = false;
-      c.addEventListener('pointerdown', () => { longDone = false; timer = setTimeout(() => { longDone = true; this.openWinSheet(w); }, 480); });
+      c.addEventListener('pointerdown', () => { longDone = false; timer = setTimeout(() => { longDone = true; this.openWinSheet(g); }, 480); });
       const cancel = () => clearTimeout(timer);
       c.addEventListener('pointerup', cancel); c.addEventListener('pointercancel', cancel); c.addEventListener('pointerleave', cancel);
-      c.addEventListener('click', () => { if (longDone) { longDone = false; return; } this.activateWindow(w.id, W.mode === 'apps'); });
+      c.addEventListener('contextmenu', (e) => { e.preventDefault(); if (!longDone) { cancel(); longDone = true; this.openWinSheet(g); } });
+      c.addEventListener('click', () => { if (longDone) { longDone = false; return; } this.groupClick(g); });
       row.appendChild(c);
     }
-    const add = document.createElement('div'); add.className = 'chip add'; add.setAttribute('role', 'button'); add.innerHTML = ico('add');
+    const add = document.createElement('div'); add.className = 'chip add'; add.setAttribute('role', 'button'); add.setAttribute('aria-label', t('app.appsTitle')); add.innerHTML = ico('add');
     add.addEventListener('click', () => openApps(this)); row.appendChild(add);
+    if (phoneStrip()) {      // das Kontrollzentrum (mobile.js, Blatt von unten): Ton, Mikrofon, Schnellschalter
+      const cc = document.createElement('div'); cc.className = 'chip add cc'; cc.setAttribute('role', 'button'); cc.setAttribute('aria-label', t('centre.title')); cc.title = t('centre.title'); cc.innerHTML = glyph('toggles');
+      cc.addEventListener('click', () => Sessions.requestCentre()); row.appendChild(cc);
+    }
     row.scrollLeft = keepScroll;
+  }
+  /** Ein Tipp auf einen Chip: wie ein Klick im Dock (remote-apps.js clickAction) */
+  groupClick(g) {
+    const w = g.windows[0];
+    switch (clickAction(g)) {
+      case 'launch': if (g.appId) this.launchApp({ id: g.appId, name: g.name }); break;
+      case 'activate': this.activateWindow(w.id, this.W.mode === 'apps'); break;
+      case 'minimize': this.windowAction(w.id, 'minimize'); break;
+      default: this.openWinSheet(g);
+    }
+  }
+  /** Angeheftet oder geloest (je Verbindung, Einstellung dock.pins): sofort in der Leiste, gespeichert beim Server */
+  togglePinned(g) {
+    const id = this.conn.id, old = dockPins[id] || [], list = togglePin(old, g.appId);
+    if (list.length === old.length) { this.toast(t('dock.raPinsFull')); return; }       // schon 24
+    const next = { ...dockPins }; if (list.length) next[id] = list; else delete next[id];
+    if (!validPins(next)) { this.toast(t('dock.raPinsFull')); return; }
+    const before = dockPins;
+    saveDockPins(next).catch(() => { dockPins = before; this.winSig = ''; this.renderWindows(); this.toast(t('dock.raPinsFail')); });
+    this.winSig = ''; this.renderWindows();
   }
   /* ---------- fuer den Dock (Linux-Programme, docs/DOCK.md): dieselben Agent-Aufrufe wie die Fensterleiste ---------- */
   /** Programmliste des Agenten (einmal je Sitzung; ein Fehler wird nicht gemerkt, der naechste Aufruf versucht es nach 30 s wieder) */
@@ -1516,14 +1577,23 @@ export class RemoteSession extends Session {
     try { const d = await agent(this.conn.id, '/mode', 'POST', { mode: W.mode === 'apps' ? 'desktop' : 'apps' }); W.mode = d.mode; W.lastCls = null; this.renderWindows(); this.toast(W.mode === 'apps' ? t('app.modeAppsToast') : t('app.modeDesktopToast'), 2200); setTimeout(() => this.pollWindows(), 500); }
     catch (e) { this.toast(t('app.errMode', { msg: e.message })); }
   }
-  openWinSheet(w) {
+  /** Langes Druecken auf einen Chip: die Fenster des Programms (Tipp holt nach vorn, x schliesst ohne Rueckfrage wie im Dock), Neues Fenster, Anheften, Zoom merken */
+  openWinSheet(g) {
     const sh = this.el.winSheet; sh.replaceChildren();
-    const item = (ic, text, fn) => { const d = document.createElement('div'); d.className = 'mi'; d.setAttribute('role', 'menuitem'); d.innerHTML = `<span class="mic">${ico(ic)}</span><span class="mt">${text}</span>`; d.addEventListener('click', () => { this.closeWinSheet(); fn(); }); sh.appendChild(d); };
-    item('window', t('app.winFrontMax'), () => this.activateWindow(w.id, true));
-    item('window', t('app.winFront'), () => this.activateWindow(w.id, false));
-    item('minimize', t('app.winMinimise'), async () => { try { await agent(this.conn.id, `/windows/${w.id}/minimize`, 'POST', {}); setTimeout(() => this.pollWindows(), 300); } catch (e) { this.toast(e.message); } });
-    item('close', t('common.close'), async () => { try { await agent(this.conn.id, `/windows/${w.id}/close`, 'POST', {}); setTimeout(() => this.pollWindows(), 500); } catch (e) { this.toast(e.message); } });
-    item('palette', t('app.winRemember'), () => { profiles[w.class] = this.k; store.set('profiles', profiles); this.toast(t('app.rememberedFor', { pct: this.zoomPercent(), name: w.app || w.class })); });
+    const cap = document.createElement('div'); cap.className = 'wcap'; cap.textContent = g.name; sh.appendChild(cap);
+    const item = (ic, text, fn) => { const d = document.createElement('div'); d.className = 'mi'; d.setAttribute('role', 'menuitem'); d.innerHTML = `<span class="mic">${ico(ic)}</span><span class="mt"></span>`; d.querySelector('.mt').textContent = text; d.addEventListener('click', () => { this.closeWinSheet(); fn(); }); sh.appendChild(d); return d; };
+    for (const w of g.windows) {
+      const title = w.title || t('dock.raUntitled');
+      const d = item('window', title, () => this.activateWindow(w.id, this.W.mode === 'apps'));
+      if (w.active) d.classList.add('on');
+      const x = document.createElement('button'); x.type = 'button'; x.className = 'mx'; x.innerHTML = ico('close'); x.setAttribute('aria-label', t('dock.raCloseWindow', { title }));
+      x.addEventListener('click', (e) => { e.stopPropagation(); this.closeWinSheet(); this.windowAction(w.id, 'close'); });
+      d.appendChild(x);
+    }
+    if (g.appId) item('add', t('dock.raNewWindow'), () => this.launchApp({ id: g.appId, name: g.name }));
+    if (g.appId) item('pin', g.pinned ? t('dock.raUnpin') : t('dock.raPin'), () => this.togglePinned(g));
+    const first = g.windows.length && this.W.list.find((x) => x.id === g.windows[0].id);
+    if (first && first.class) item('palette', t('app.winRemember'), () => { profiles[first.class] = this.k; store.set('profiles', profiles); this.toast(t('app.rememberedFor', { pct: this.zoomPercent(), name: first.app || first.class })); });
     sh.hidden = false; this.el.scrim.hidden = false;
   }
   closeWinSheet() { this.el.winSheet.hidden = true; if (this.el.menu.hidden) this.el.scrim.hidden = true; }
@@ -1801,6 +1871,7 @@ export class RemoteSession extends Session {
     this.closeMenu();
     if (act === 'reconnect') { this.retry = 0; if (this.hasCredentials()) this.start(); }
     else if (act === 'switcher') Sessions.requestSwitcher();
+    else if (act === 'centre') Sessions.requestCentre();
     else if (act === 'home') Sessions.requestHome();
     else if (act === 'extra') Sessions.open(this.conn, { password: this.password, extra: true });
     else if (act === 'editKeys') { S.editing = true; renderAllRows(); toast(t('app.editKeysToast'), 3600); }
@@ -2628,6 +2699,15 @@ if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWor
  *  Auf dem PC steht die Leiste nicht unten; ihre Funktionen kommen als Menues in die obere Leiste. Alles wirkt auf die aktive Sitzung.
  * ===================================================================== */
 const none = { off: 'off' };
+const LINK_REASON = { silence: tk('link.reason.silence'), closed: tk('link.reason.closed'), dropped: tk('link.reason.dropped'), hidden: tk('link.reason.hidden'), restart: tk('link.reason.restart') };
+/** Eine Zeile aus den Werten der Statusleiste (remoteApi.status): Zustand, Bilder/s, Reaktion, Leitung. Kontrollzentrum am Desktop und am Handy. */
+export function statusLine(st) {
+  if (!st) return '';
+  const parts = [st.state];
+  if (st.sample) { parts.push(`${Math.round(st.sample.fps)} ${t('statusbar.perfFps')}`); if (st.sample.reaction !== null) parts.push(`${t('statusbar.perfReaction')} ${st.sample.reaction} ms`); }
+  if (st.link) parts.push(`${t('link.label')}: ${linkSummary(st.link, (r) => (LINK_REASON[r] ? t(LINK_REASON[r]) : '')) || t('link.none')}`);
+  return parts.filter(Boolean).join(' · ');
+}
 export const remoteApi = {
   /** Tasten senden, zum Beispiel 'esc', 'ctrl+alt+delete', 'f5' (die Schreibweise der Tasten-Editoren) */
   keys: (chord) => cur() && cur().activateKey({ type: 'chord', value: chord }),
@@ -2656,6 +2736,8 @@ export const remoteApi = {
   popped: () => !!(cur() && cur().popped), canPopOut: () => !!cur(),
   /** Ton und Mikrofon der aktiven Sitzung (Menue "Ton" der oberen Leiste; auf dem Handy steht dasselbe im Menue der Sitzung): Zustand, Aktion ('sound' | 'volume' | 'mic' | 'audioDiag'), Lautstaerke 0 bis 1 */
   audio: () => (cur() && cur().audioSummary ? cur().audioSummary() : null), audioAct: (act) => cur() && cur().audioAction && cur().audioAction(act), setVolume: (v) => cur() && cur().setVolumeValue && cur().setVolumeValue(v),
+  /** Zweite Reihe der Tastenleiste (Handy, Schalter im Kontrollzentrum): derselbe Schalter wie die Taste "Weitere Tasten" */
+  expanded: () => S.expanded, toggleExpanded: () => toggleExpanded(),
   /** Statusleiste und Bildrate */
   perfShown: () => S.perf, setPerf: (on) => setPerf(on),
   quality: () => (cur() ? cur().quality : 'auto'), setQuality: (id) => cur() && cur().setQualityMode(id), qualities: QUALITIES,

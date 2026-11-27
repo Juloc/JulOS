@@ -1,4 +1,4 @@
-import { remoteApi, getScheme, setTheme, setLanguage, getAppearance, setAppearance, resetAppearance, resetAllAppearance } from './app.js';
+import { remoteApi, statusLine, getScheme, setTheme, setLanguage, getAppearance, setAppearance, resetAppearance, resetAllAppearance } from './app.js';
 import { SCHEMES } from './scheme.js';
 import { glyph, appIconFor, hostIconFor, connectionIcon } from './icons.js';
 import { ACCENTS, ACCENT_LABEL, WALLPAPERS, SIZES, SIZE_LABEL, ICON_STYLES, STYLE_LABEL, isDefaultArea, dockHeight, wallpaperCss } from './appearance.js';
@@ -23,8 +23,7 @@ import { createWorkspace, fitIntoView, isZone } from './desktop-workspace.js';
 import { createTaskbar } from './desktop-taskbar.js';
 import { createRemoteApps } from './desktop-remote-apps.js';
 import { createControlCentre, createNoticeCentre } from './desktop-centre.js';
-import { createNotices, badgeText, shouldToast } from './notices.js';
-import { linkSummary } from './link-health.js';
+import { createNotices, badgeText, shouldToast, connectionNotice } from './notices.js';
 import { groupWindows, matchApp, validPins, togglePin, movePin, iconSrc, PIN_LIMITS } from './remote-apps.js';
 import { normalize as normalizeSpaces, nextName, addSpace, renameSpace, removeSpace, selectSpace, spaceOf, onCurrent, spaceName, MAX_SPACES, MAX_NAME } from './workspaces.js';
 import { search, flatten, moveSelection, settingsEntries } from './search.js';
@@ -578,20 +577,12 @@ let cc = null, ccTimer = null;
 const CC_TEXT = { title: tk('centre.title'), noSession: tk('centre.noSession'), sound: tk('app.menuSound'), volume: tk('app.menuVolume'), mic: tk('app.menuMic'), quick: tk('centre.quick') };
 /** Name des Hosts einer Sitzung: die Sitzung kennt nur die Kennung der Verbindung, der Host steht an der gespeicherten Verbindung */
 const hostName = (conn) => { const c = conn && ctx.state.connections.find((x) => x.id === conn.id); return (c && ctx.state.hosts.find((h) => h.id === c.hostId) || {}).name || ''; };
-const LINK_REASON = { silence: tk('link.reason.silence'), closed: tk('link.reason.closed'), dropped: tk('link.reason.dropped'), hidden: tk('link.reason.hidden'), restart: tk('link.reason.restart') };
-/** Eine Zeile aus den Werten der Statusleiste: Zustand, Bilder/s, Reaktion, Neuverbindungen */
-function linkLine(st) {
-  const parts = [st.state];
-  if (st.sample) { parts.push(`${Math.round(st.sample.fps)} ${t('statusbar.perfFps')}`); if (st.sample.reaction !== null) parts.push(`${t('statusbar.perfReaction')} ${st.sample.reaction} ms`); }
-  if (st.link) parts.push(`${t('link.label')}: ${linkSummary(st.link, (r) => (LINK_REASON[r] ? t(LINK_REASON[r]) : '')) || t('link.none')}`);
-  return parts.filter(Boolean).join(' · ');
-}
 function controlModel() {
   const st = remoteApi.status(), a = remoteApi.audio(), ap = getAppearance();
   const reason = !st ? t('centre.noSessionWhy') : !a ? t('audio.none') : a.vnc ? t('audio.vnc') : '';
   const dark = document.documentElement.dataset.scheme === 'dark';
   return {
-    session: st ? { title: [st.title, hostName(st.conn)].filter(Boolean).join(' · '), detail: linkLine(st) } : null,
+    session: st ? { title: [st.title, hostName(st.conn)].filter(Boolean).join(' · '), detail: statusLine(st) } : null,
     sound: { on: !!(a && a.on), volume: a ? Math.round(a.volume * 100) : 0, hint: a && a.values ? a.values.sound : '', reason },
     mic: { on: !!(a && a.micOn), hint: a && a.values ? a.values.mic : '', reason },
     switches: [
@@ -1794,14 +1785,8 @@ export function sessionOpened(session, n) {
   takePlaceholder(w, c.id);
   renderBar(); renderDock(); renderHome_ifOpen();
 }
-/** Verbindungsereignisse in die Mitteilungen (Gruppe Verbindungen): Abriss, Neuverbinden, Fehler, Uebernahme, und wieder verbunden danach.
- *  Nur in die Liste, ohne Hinweis: das Sitzungsfenster zeigt den Zustand selbst. Derselbe Zustand zweimal hintereinander zaehlt einmal. */
-const CONN_EVENTS = ['reconnecting', 'disconnected', 'error', 'taken'];
-function noteConnection(session, { state, text }, prev) {
-  if (state === prev || !text) return;
-  if (!CONN_EVENTS.includes(state) && !(state === 'connected' && CONN_EVENTS.includes(prev))) return;
-  notices.add({ group: 'connections', text: `${session.title}: ${text}`, error: state === 'error' || state === 'taken' });
-}
+/** Verbindungsereignisse in die Mitteilungen (notices.js connectionNotice, dieselbe Regel wie am Handy). Nur in die Liste, ohne Hinweis: das Sitzungsfenster zeigt den Zustand selbst. */
+function noteConnection(session, detail, prev) { const e = connectionNotice(session.title, detail, prev); if (e) notices.add(e); }
 /** Die aktive Sitzung hat sich geaendert (Klick auf ein Fenster, neue Sitzung, anderes Fenster nach dem Schliessen). reveal = soll gezeigt werden. */
 export function sessionActivated(session, reveal) {
   const w = sessWins.get(session.id); if (!w) return;

@@ -166,3 +166,56 @@ html.m3, html.m3 body { background: var(--m3-surface); }
 dialog.m3sheet input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), dialog.m3sheet select { min-height: 44px; }
 dialog.m3sheet label:has(> input[type="checkbox"], > input[type="radio"]) { min-height: 44px; padding-block: 6px; box-sizing: border-box; align-items: center; }
 dialog.m3sheet input[type="checkbox"], dialog.m3sheet input[type="radio"] { width: 24px; height: 24px; flex: none; }
+
+/* ---------- Docs/SHELL-UMBAU.md Punkt 9: Glocke, Suche auf Home, Kontrollzentrum (Blatt), Mitteilungen (Seite) ----------
+ * Die beiden Elemente aus desktop-centre.js (dk-cc, dk-nc) tragen ihre Desktop-Klassen; hier bekommen sie das Aussehen des Handys. */
+.m3-bell { position: relative; }
+.m3-bell svg.fi { width: 24px; height: 24px; }
+.m3-bell .badge { position: absolute; top: 6px; right: 4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px; background: var(--m3-error); color: var(--m3-on-error, #fff); font: 700 11px/18px system-ui, sans-serif; text-align: center; pointer-events: none; }
+.m3-bell .badge[hidden] { display: none; }
+.m3-bell.dnd { opacity: .6; }
+.m3-homeq { margin-top: var(--m3-sp-3, 12px); }
+.m3-hits .m3-sec:first-child { margin-top: var(--m3-sp-3, 12px); }
+.m3-hits .lead { display: inline-flex; align-items: center; justify-content: center; }
+.m3-hits .lead svg { width: 24px; height: 24px; }
+.m3-hits .lead.img img { width: 28px; height: 28px; border-radius: 7px; }
+.m3-row.m3-hl { background: color-mix(in oklab, var(--m3-primary) 16%, transparent); transition: background .3s; }
+
+/* Kontrollzentrum und Mitteilungen: gemeinsame Teile */
+:is(.m3-cc, .m3-ncpage) .dk-b { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; text-align: start; min-height: 0; padding: 0; }
+:is(.m3-cc, .m3-ncpage) svg.fi { width: 22px; height: 22px; flex: 0 0 auto; }
+.m3-cc .dk-cc { display: flex; flex-direction: column; gap: 2px; margin: 0 -8px; }
+.m3-cc .dk-cc-sess { display: flex; flex-direction: column; gap: 2px; padding: 0 12px 10px; }
+.m3-cc .dk-cc-sess b { font: var(--m3-title-s, 600 15px/20px inherit); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m3-cc .dk-cc-sess span { font-size: 13px; color: var(--m3-on-surface-variant); line-height: 1.35; }
+.m3-cc .dk-it { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 52px; padding: 0 12px; border-radius: 16px; }
+.m3-cc .dk-it:disabled { opacity: .5; }
+.m3-cc .dk-it > span:not(.dk-hint):not(.dk-cc-knob) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m3-cc .dk-hint { font-size: 12.5px; color: var(--m3-on-surface-variant); }
+.m3-cc .dk-cc-knob { position: relative; flex: 0 0 auto; width: 52px; height: 32px; border-radius: 99px; background: var(--m3-surface-highest, rgba(127,127,127,.25)); box-shadow: inset 0 0 0 2px var(--m3-outline, rgba(127,127,127,.6)); transition: background .15s; }
+.m3-cc .dk-cc-knob::after { content: ''; position: absolute; left: 8px; top: 8px; width: 16px; height: 16px; border-radius: 50%; background: var(--m3-outline, #888); transition: left .15s, width .15s, height .15s, top .15s; }
+.m3-cc .dk-cc-knob.on { background: var(--m3-primary); box-shadow: none; }
+.m3-cc .dk-cc-knob.on::after { left: 24px; top: 4px; width: 24px; height: 24px; background: var(--m3-on-primary); }
+dialog.m3sheet.m3-cc label.dk-cc-vol { display: flex; flex-direction: row; align-items: center; gap: 12px; min-height: 48px; margin: 0; padding: 0 12px 0 48px; border-radius: 0; background: none; box-shadow: none; font-size: 13px; color: var(--m3-on-surface-variant); }      /* kein Eingabefeld der Blaetter, nur eine Zeile mit Regler */
+dialog.m3sheet.m3-cc label.dk-cc-vol::after, dialog.m3sheet.m3-cc label.dk-cc-vol::before { display: none; }
+.m3-cc .dk-cc-vol input { flex: 1; accent-color: var(--m3-primary); min-height: 32px; }
+.m3-cc .dk-cc-why { margin: 2px 12px 6px; font-size: 13px; line-height: 1.4; color: var(--m3-on-surface-variant); }
+.m3-cc .dk-sepl { height: 1px; margin: 8px 12px; background: var(--m3-outline-variant, rgba(127,127,127,.3)); }
+.m3-cc .dk-cap { padding: 4px 12px; font: var(--m3-label-l, 600 13px/18px inherit); color: var(--m3-on-surface-variant); }
+
+/* Mitteilungen als ganze Seite (die Kopfzeile der Seite traegt den Titel) */
+.m3-ncpage .dk-nc-head { display: flex; justify-content: flex-end; }
+.m3-ncpage .dk-nc-head b { display: none; }
+.m3-ncpage .dk-nc-all { min-height: 44px; padding: 0 14px; border-radius: 99px; color: var(--m3-primary); font-weight: 600; }
+.m3-ncpage .dk-nc-none { margin: 40px 16px; text-align: center; color: var(--m3-on-surface-variant); }
+.m3-ncpage .dk-nc-gh { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 4px; font: var(--m3-title-s, 600 15px/20px inherit); color: var(--m3-on-surface-variant); }
+.m3-ncpage .dk-nc-e { display: flex; align-items: flex-start; gap: 6px; padding: 10px 4px 10px 14px; margin-bottom: 6px; border-radius: 16px; background: var(--m3-surface-container, rgba(127,127,127,.08)); }
+.m3-ncpage .dk-nc-e.new { box-shadow: inset 3px 0 0 var(--m3-primary); }
+.m3-ncpage .dk-nc-e.err { background: var(--m3-error-container); color: var(--m3-on-error-container); }
+.m3-ncpage .dk-nc-b { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.m3-ncpage .dk-nc-t { overflow-wrap: anywhere; }
+.m3-ncpage .dk-nc-b i { font-style: normal; font-size: 12.5px; opacity: .75; }
+.m3-ncpage .dk-nc-act { align-self: flex-start; min-height: 40px; padding: 0 16px; border-radius: 99px; background: var(--m3-secondary-container); color: var(--m3-on-secondary-container); font-weight: 600; }
+.m3-ncpage .dk-nc-x { flex: 0 0 auto; width: 44px; height: 44px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; }
+.m3-ncpage .dk-nc-x svg.fi { width: 20px; height: 20px; }
+html.m3-ncopen .sec-hint { display: none; }

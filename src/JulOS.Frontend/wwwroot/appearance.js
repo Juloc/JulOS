@@ -17,9 +17,10 @@ export const ICON_STYLES = ['outline', 'filled'];
 export const SIZE_LABEL = { s: tk('set.sizeS'), m: tk('set.sizeM'), l: tk('set.sizeL') };
 export const STYLE_LABEL = { outline: tk('set.styleOutline'), filled: tk('set.styleFilled') };
 const ICON_SCALE = { s: 0.85, m: 1, l: 1.2 }, DOCK_SCALE = { s: 0.8, m: 1, l: 1.2 };
-/** Hoehe der Dock-Leiste am unteren Rand (docs/SHELL-UMBAU.md Punkt 10), die Fenster freihalten: 44 px in der mittleren Groesse; gross passt ein 44-px-Ziel hinein (Tablet) */
+/** Hoehe des Docks (docs/SHELL-UMBAU.md Punkt 10 und 11): die Leiste 44 px in der mittleren Groesse, gross passt ein 44-px-Ziel hinein (Tablet);
+ *  die schwebende Insel ist 8 px hoeher, ihre Kacheln haben etwas mehr Luft. look: 'bar' | 'island' */
 const DOCK_BAR = { s: 38, m: 44, l: 52 };
-export const dockHeight = (size) => DOCK_BAR[size] || DOCK_BAR.m;
+export const dockHeight = (size, look = 'bar') => (DOCK_BAR[size] || DOCK_BAR.m) + (look === 'island' ? 8 : 0);
 
 /** Feste Akzentfarben (Name -> Grundton). Dazu kommt eine eigene Farbe. Die Farben der Oberflaeche werden daraus berechnet (accentVars). */
 export const ACCENTS = [['violet', '#6a58e6'], ['blue', '#2f6fe0'], ['teal', '#0f8f8a'], ['green', '#2e8b57'], ['amber', '#b8700c'], ['rose', '#d6457f'], ['red', '#d13438'], ['slate', '#5b6a8a']];

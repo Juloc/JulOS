@@ -22,7 +22,10 @@ import { createPills } from './desktop-pills.js';
 import { createWorkspace, fitIntoView, isZone } from './desktop-workspace.js';
 import { createTaskbar } from './desktop-taskbar.js';
 import { createRemoteApps } from './desktop-remote-apps.js';
-import { groupWindows, validPins, togglePin, movePin, PIN_LIMITS } from './remote-apps.js';
+import { groupWindows, matchApp, validPins, togglePin, movePin, iconSrc, PIN_LIMITS } from './remote-apps.js';
+import { search, flatten, moveSelection, settingsEntries } from './search.js';
+import DE from './i18n/de.js';
+import EN from './i18n/en.js';
 
 /* =====================================================================
  * Desktop-Oberflaeche (breite Bildschirme mit Maus): Menueleiste, Dock, Launcher, Home-Fenster und ein Fenster
@@ -898,22 +901,73 @@ function pickConnection(kind, anchor) {
 }
 
 /* =====================================================================
- *  Launcher
+ *  Launcher: Programme als Raster, mit Eingabe eine Suche ueber alles, was die Seite schon kennt (search.js, docs/SHELL-UMBAU.md Punkt 5):
+ *  offene Fenster (auch die der Fern-Sitzung im Fokus), Programme (auch die Linux-Programme), Verbindungen, Hosts, Dienste, Einstellungen.
  * ===================================================================== */
 let launcher = null;
 function closeLauncher() { launcher?.remove(); launcher = null; syncKeys(); }
+/** Die Fern-Sitzung, deren Fenster und Programme die Suche zeigt: die des Docks, sonst die aktive Desktop-Sitzung mit Agent */
+const searchSession = () => raSess || (raUsable(Sessions.active) ? Sessions.active : null);
+const GROUP_LABEL = { windows: tk('search.windows'), programs: tk('search.programs'), connections: tk('search.connections'), hosts: tk('search.hosts'), services: tk('search.services'), settings: tk('search.settings') };
+/** Alles, was die Suche kennt, als Eintraege fuer search.js; run(anchor) fuehrt den Treffer aus */
+function searchItems() {
+  const items = [], s = searchSession();
+  for (const w of wins.values()) {
+    if (w.dialog) continue;
+    items.push({ group: 'windows', label: w.el.getAttribute('aria-label') || w.opts.title, sub: w.minimized ? t('desktop.minimized') : t('search.window'), html: w.opts.icon || '', run: () => (w.minimized ? restoreWin(w) : focusWin(w)) });
+  }
+  if (s) for (const x of s.W.list) items.push({ group: 'windows', label: x.title || x.app || '?', keys: [x.app, x.class].filter(Boolean), sub: s.title, img: matchApp(x, s.W.apps || [])?.icon,
+    run: () => { raFront(s); s.activateWindow(x.id, false); } });         // nach vorn wie aus dem Dock: das Fenster ueber den Agenten, das Sitzungsfenster in JulOS
+  for (const a of shownApps()) if (!a.mod) items.push({ group: 'programs', label: a.name, keys: [a.sub].filter(Boolean), sub: a.soon ? t('desktop.soonAvail') : a.sub || t('desktop.program'), g: a.g, ic: a.ic, soon: a.soon, run: (anchor) => runApp(a.id, anchor) });
+  if (s && s.W.apps) for (const a of s.W.apps) items.push({ group: 'programs', label: a.name, keys: [a.id], sub: s.title, img: a.icon, run: () => { raFront(s); s.launchApp({ id: a.id, name: a.name }); } });
+  for (const c of ctx.state.connections) items.push({ group: 'connections', label: c.name, keys: [c.host, subName(c)], sub: subName(c), g: appOf(c).g, ic: appOf(c).ic, run: () => ctx.connect(c) });
+  for (const h of ctx.state.hosts) items.push({ group: 'hosts', label: h.name, keys: [h.hostname].filter(Boolean), sub: stateText(!!h.online), g: appById('hosts').g, ic: hostIconFor(h).key, run: () => openHost(h) });
+  for (const a of shownApps()) if (a.mod) items.push({ group: 'services', label: a.name, keys: [a.sub].filter(Boolean), sub: a.sub || '', g: a.g, ic: a.ic, run: (anchor) => runApp(a.id, anchor) });
+  for (const e of settingsEntries(GROUPS, 'desktop', { de: DE, en: EN }, t)) items.push({ ...e, g: appById('settings').g, ic: 'sliders', run: () => openSetting(e.id) });
+  return items;
+}
+/** Ein Element in seinem Rollbereich zeigen (mittig oder nur so weit wie noetig); scrollIntoView wuerde auch #desktop verschieben und die Leiste wegrollen */
+function scrollInside(box, item, center) {
+  const b = box.getBoundingClientRect(), r = item.getBoundingClientRect();
+  if (center) box.scrollTop += r.top - b.top - (box.clientHeight - r.height) / 2;
+  else if (r.top < b.top) box.scrollTop += r.top - b.top;
+  else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom;
+}
+/** Einstellungen an einer Zeile oeffnen und sie 2 s hervorheben (die Ansicht zeichnet sich nach /api/about neu: markRow setzt es dann wieder) */
+let rowHl = null;          // { id, until }
+function openSetting(id) {
+  rowHl = { id, until: Date.now() + 2000 };
+  openHome('einstellungen');
+  const w = wins.get('home'), row = w && w.main.querySelector(`[data-row="${id}"]`);
+  if (row) scrollInside(w.main, row, true);
+  markRow();
+}
+function markRow() {
+  const w = wins.get('home'), left = rowHl ? rowHl.until - Date.now() : 0;
+  if (!w || left <= 0) { rowHl = null; return; }
+  const row = w.main.querySelector(`[data-row="${rowHl.id}"]`); if (!row) return;
+  row.classList.add('dk-hl'); setTimeout(() => row.classList.remove('dk-hl'), left);
+}
+/** Symbol eines Treffers: Kachel, Symbol des Fensters oder das Bild des Agenten (nur nach der Pruefung in iconSrc) */
+function hitIcon(h) {
+  const src = h.img ? iconSrc(h.img) : null;
+  if (src) { const img = el('img', 'dk-ti dk-timg'); img.alt = ''; img.src = src; return img; }
+  return el('span', 'dk-hic', h.html || tile(h.g || appIconFor('launcher').g, h.ic || 'grid'));
+}
 function openLauncher() {
   closeMenu(); closeLauncher();
   const L = el('div', 'dk-launch'); L.setAttribute('role', 'dialog'); L.setAttribute('aria-label', t('desktop.launcherTitle'));
   L.innerHTML = `<h2>${LOGO}<span>${t('desktop.launcherTitle')}</span></h2>
-    <label class="dk-q">${ic('search')}<input type="text" placeholder="${t('desktop.searchPlaceholder')}" autocomplete="off" spellcheck="false"></label>
+    <label class="dk-q">${ic('search')}<input type="text" placeholder="${t('desktop.searchPlaceholder')}" aria-label="${t('desktop.searchPlaceholder')}" autocomplete="off" spellcheck="false"></label>
     <div class="dk-res"></div>
     <div class="dk-foot"><button type="button" class="dk-b" data-f="signout" aria-label="${t('desktop.signOut')}" title="${t('desktop.signOut')}">${ic('power')}</button><button type="button" class="dk-b" data-f="devices" aria-label="${t('desktop.devices')}" title="${t('desktop.devices')}">${ic('user')}</button></div>`;
   root.appendChild(L); launcher = L; syncKeys();
   const input = $('input', L), res = $('.dk-res', L);
   let sel = 0, hits = [];
+  const s = searchSession();
+  if (s && !s.W.apps) s.loadApps().then(() => { if (launcher === L && input.value.trim()) render(); });      // die Linux-Programme kommen nach (einmal je Sitzung)
   const render = () => {
-    const q = input.value.trim().toLowerCase();
+    const q = input.value.trim();
     res.replaceChildren();
     if (!q) {
       const g = el('div', 'dk-grid'); hits = [];
@@ -925,26 +979,30 @@ function openLauncher() {
       }
       res.appendChild(g); return;
     }
-    hits = [
-      ...shownApps().filter((a) => a.name.toLowerCase().includes(q) || (a.sub || '').toLowerCase().includes(q)).map((a) => ({ name: a.name, sub: a.soon ? t('desktop.soonAvail') : a.sub || t('desktop.program'), g: a.g, ic: a.ic, soon: a.soon, run: (anchor) => runApp(a.id, anchor) })),
-      ...ctx.state.connections.filter((c) => (c.name + ' ' + c.host).toLowerCase().includes(q)).map((c) => ({ name: c.name, sub: subName(c), g: appOf(c).g, ic: appOf(c).ic, run: () => ctx.connect(c) })),
-      // Sieht die Eingabe nach einer Adresse aus: Quick Connect ohne Speichern anbieten
-      ...(looksLikeAddress(input.value) ? [{ name: t('desktop.quickConnectTo', { address: input.value.trim() }), sub: t('desktop.withoutSaving'), g: appById('desktop').g, ic: 'plus', run: () => ctx.quick(input.value) }] : []),
-    ];
-    sel = clamp(sel, 0, Math.max(0, hits.length - 1));
+    const groups = search(q, searchItems());
+    // Sieht die Eingabe nach einer Adresse aus: Quick Connect ohne Speichern anbieten (zuletzt, nach den Gruppen)
+    const quick = looksLikeAddress(q) ? [{ label: t('desktop.quickConnectTo', { address: q }), sub: t('desktop.withoutSaving'), g: appById('desktop').g, ic: 'plus', run: () => ctx.quick(q) }] : [];
+    hits = [...flatten(groups), ...quick];
+    sel = moveSelection(sel, 0, hits.length);
     if (!hits.length) { res.appendChild(el('div', 'dk-none')).textContent = t('desktop.nothingFound'); return; }
-    const l = el('div', 'dk-sl');
-    hits.forEach((h, i) => {
-      const b = btn(i === sel ? 'sel' : '', tile(h.g, h.ic) + '<span></span><i></i>'); b.querySelector('span:not(.dk-ti)').textContent = h.name; b.querySelector('i').textContent = h.sub;
+    const l = el('div', 'dk-sl'); l.setAttribute('role', 'listbox'); l.setAttribute('aria-label', t('search.results'));
+    let i = 0;
+    const row = (h) => {
+      const n = i++;
+      const b = btn(n === sel ? 'sel' : '', '<span class="dk-sn"></span><i></i>'); b.setAttribute('role', 'option'); b.setAttribute('aria-selected', String(n === sel));
+      b.prepend(hitIcon(h)); b.querySelector('.dk-sn').textContent = h.label; b.querySelector('i').textContent = h.sub || '';
       if (h.soon) b.style.opacity = '.55';
       b.addEventListener('click', () => { closeLauncher(); h.run(b); });
       l.appendChild(b);
-    });
+    };
+    for (const g of groups) { l.appendChild(el('div', 'dk-sgh')).textContent = t(GROUP_LABEL[g.group]); g.hits.forEach(row); }
+    if (quick.length) quick.forEach(row);
     res.appendChild(l);
+    const cur = l.querySelector('.sel'); if (cur) scrollInside(l, cur, false);
   };
   input.addEventListener('input', () => { sel = 0; render(); });
   input.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sel = clamp(sel + (e.key === 'ArrowDown' ? 1 : -1), 0, Math.max(0, hits.length - 1)); render(); }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sel = moveSelection(sel, e.key === 'ArrowDown' ? 1 : -1, hits.length); render(); }
     else if (e.key === 'Enter' && hits[sel]) { e.preventDefault(); const h = hits[sel]; closeLauncher(); h.run($('.dk-dock', root)); }
   });
   L.addEventListener('click', (e) => {
@@ -1227,7 +1285,7 @@ function dkSettingRow(r, ab) {
     case 'source': if (!ab.repository) return ''; ctl = `<a class="dk-btn" href="${ctx.esc(ab.repository)}" target="_blank" rel="noopener" aria-label="${ctx.esc(label + ': ' + t(r.action))}">${t(r.action)}</a>`; break;
     default: if (r.ctl === 'button') ctl = `<button type="button" class="dk-b dk-btn${r.danger ? ' dk-danger' : ''}" data-act="${r.id === 'password' ? 'account' : r.id}" aria-label="${ctx.esc(label + ': ' + t(r.action))}">${t(r.action)}</button>`;
   }
-  return `<div class="dk-srow"><div class="dk-st"><b>${ctx.esc(label)}</b><i>${ctx.esc(help)}</i>${reset}</div>${ctl ? `<div class="dk-sc">${ctl}</div>` : ''}</div>`;
+  return `<div class="dk-srow" data-row="${r.id}"><div class="dk-st"><b>${ctx.esc(label)}</b><i>${ctx.esc(help)}</i>${reset}</div>${ctl ? `<div class="dk-sc">${ctl}</div>` : ''}</div>`;
 }
 const dkBackupNotes = (ab) => [ab.backup, ab.copy].filter((i) => i && (i.next || i.details)).map((i) => `<div class="dk-msg dk-t-${i.tone}" role="${i.tone === 'error' ? 'alert' : 'status'}"><b>${ctx.esc(i.line)}</b>${i.next ? `<span>${ctx.esc(i.next)}</span>` : ''}${i.details ? `<details><summary>${t('set.details')}</summary><pre>${ctx.esc(i.details)}</pre></details>` : ''}</div>`).join('');
 function renderSettings(m) {
@@ -1237,6 +1295,7 @@ function renderSettings(m) {
     if (!rows.length) return '';
     return `<section class="dk-sg${g.danger ? ' dk-danger-zone' : ''}" aria-labelledby="dk-set-${g.id}"><h4 id="dk-set-${g.id}">${ctx.esc(t(g.title))}</h4><p class="dk-sh">${ctx.esc(t(g.help))}</p><div class="dk-card dk-rows">${rows.join('')}</div>${g.id === 'backup' ? dkBackupNotes(ab) : ''}</section>`;
   }).join('')}`;
+  markRow();
   if (!aboutCache || Date.now() - aboutAt > 60000) {
     aboutAt = Date.now();
     ctx.api('/api/about').then((a) => {

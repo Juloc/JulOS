@@ -543,7 +543,7 @@ function renderApps(q) {
     d.append(iconImg(a.icon) || Object.assign(document.createElement('span'), { style: 'width:32px' }), name);
     d.addEventListener('click', async () => {
       $('#appsDlg').close();
-      try { await agent(s.conn.id, '/apps/launch', 'POST', { id: a.id }); s.toast(t('app.starting', { name: a.name }), 2200); setTimeout(() => s.pollWindows(), 1500); } catch (e) { s.toast(t('app.errStart', { msg: e.message })); }
+      s.launchApp(a);
     });
     list.appendChild(d);
   }
@@ -1407,13 +1407,15 @@ export class RemoteSession extends Session {
   stopWindowBar() { const W = this.W; clearInterval(W.timer); W.timer = null; W.list = []; W.lastCls = null; W.candCls = null; this.winSig = ''; }
   async pollWindows() {
     const W = this.W;
-    if (!this.connected || !W.available || document.hidden || !this.visible) return;     // im Hintergrund wird nicht abgefragt
+    // im Hintergrund wird nicht abgefragt; zeigt der Dock die Programme dieser Sitzung (dockWatch, docs/DOCK.md), fragt sie auch mit verstecktem Fenster
+    if (!this.connected || !W.available || document.hidden || !(this.visible || this.dockWatch)) return;
     const gen = this.gen;
     try {
       const d = await agent(this.conn.id, '/windows');
       if (gen !== this.gen) return;
       W.list = (d.windows || []).filter((w) => w && Number.isSafeInteger(w.id) && w.id >= 0); W.mode = d.mode || 'desktop';
       this.renderWindows(); this.applyProfile();
+      this.dispatchEvent(new CustomEvent('windowschange'));        // der Dock (desktop.js) zeichnet mit, ohne eigenen Zeitgeber
     } catch { /* naechster Versuch */ }
   }
   // Ein Programm wird erst nach zwei Abfragen (4 s) in Folge als aktiv gewertet und der Wechsel der Anzeigegroesse haelt mindestens 8 s Abstand.
@@ -1464,6 +1466,31 @@ export class RemoteSession extends Session {
     add.addEventListener('click', () => openApps(this)); row.appendChild(add);
     row.scrollLeft = keepScroll;
   }
+  /* ---------- fuer den Dock (Linux-Programme, docs/DOCK.md): dieselben Agent-Aufrufe wie die Fensterleiste ---------- */
+  /** Programmliste des Agenten (einmal je Sitzung; ein Fehler wird nicht gemerkt, der naechste Aufruf versucht es nach 30 s wieder) */
+  async loadApps() {
+    const W = this.W;
+    if (W.apps) return W.apps;
+    if (W.appsLoading) return W.appsLoading;
+    if (Date.now() - (W.appsFailedAt || 0) < 30000) return null;
+    W.appsLoading = agent(this.conn.id, '/apps').then((d) => (W.apps = Array.isArray(d.apps) ? d.apps : []), () => { W.appsFailedAt = Date.now(); return null; }).finally(() => { W.appsLoading = null; });
+    return W.appsLoading;
+  }
+  async launchApp(a) {
+    try { await agent(this.conn.id, '/apps/launch', 'POST', { id: a.id }); this.toast(t('app.starting', { name: a.name }), 2200); setTimeout(() => this.pollWindows(), 1500); } catch (e) { this.toast(t('app.errStart', { msg: e.message })); }
+  }
+  /** Fenster minimieren oder schliessen ('minimize' | 'close'), ohne Rueckfrage wie im Fenstermenue */
+  async windowAction(id, act) {
+    if (!Number.isSafeInteger(id) || !['minimize', 'close'].includes(act)) return;
+    try { await agent(this.conn.id, `/windows/${id}/${act}`, 'POST', {}); setTimeout(() => this.pollWindows(), act === 'close' ? 500 : 300); } catch (e) { this.toast(e.message); }
+  }
+  /** Modus des Agenten setzen ('apps' blendet die Leiste der VM aus, 'desktop' zeigt sie); still, ein Fehler aendert nichts. Geht auch nach dem Ende der Sitzung (der Agent gehoert zur Maschine). */
+  async setAgentMode(mode) {
+    try { const d = await agent(this.conn.id, '/mode', 'POST', { mode }); if (!this.disposed) { this.W.mode = d.mode; this.W.lastCls = null; this.renderWindows(); } } catch { /* best effort */ }
+  }
+  /** Der Dock zeigt die Programme dieser Sitzung: dann fragt sie die Fenster auch ab, wenn ihr Fenster nicht sichtbar ist */
+  setDockWatch(on) { this.dockWatch = !!on; if (on) this.pollWindows(); }
+
   async activateWindow(id, maximize) {
     try { await agent(this.conn.id, `/windows/${id}/activate`, 'POST', { maximize }); setTimeout(() => this.pollWindows(), 350); } catch (e) { this.toast(t('app.errWindow', { msg: e.message })); }
   }

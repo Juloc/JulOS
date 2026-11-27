@@ -33,6 +33,9 @@ internal sealed class ApiGuard(RequestDelegate next, AuthService auth)
         // Die KI-API der Apps der Familie hat ebenfalls kein Cookie: sie braucht den Schluessel der App (Authorization: Bearer), den das Tor pruefen muss (Ai/AiGateway.cs). Alles andere unter /api/ai bleibt hinter der Sitzung.
         if (Ai.AiEndpoints.IsAppPath(ctx.Request.Path)) { await next(ctx); return; }
 
+        // Der Zugang fuer KI-Agenten (MCP, docs/MCP.md) ist die zweite Ausnahme: Schluessel des Zugangs statt Cookie, den das Tor pruefen muss (Mcp/McpGateway.cs). Genau dieser eine Pfad; /api/mcp/* (Einstellungen) bleibt hinter der Sitzung.
+        if (Mcp.McpGateway.IsPath(ctx.Request.Path)) { await next(ctx); return; }
+
         if (!HttpMethods.IsGet(ctx.Request.Method) && !HttpMethods.IsHead(ctx.Request.Method))
         {
             if (ctx.Request.Headers["X-JulOS"] != "1" || !SameOrigin(ctx.Request)) { await Reject(ctx, 403, "Anfrage abgelehnt."); return; }

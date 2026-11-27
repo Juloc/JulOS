@@ -1758,6 +1758,7 @@ function onMainClick(e) {
   else if (t.dataset.act === 'account') ctx.account();
   else if (t.dataset.act === 'security') ctx.security();
   else if (t.dataset.act === 'ai') import('./ai.js').then((m) => m.openAi({ api: ctx.api, esc: ctx.esc }));     // KI-Zugang (ai.js), erst beim Oeffnen geladen
+  else if (t.dataset.act === 'mcp') import('./mcp.js').then((m) => m.openMcp({ api: ctx.api, esc: ctx.esc }));     // Zugang fuer KI-Agenten (mcp.js), erst beim Oeffnen geladen
   else if (t.dataset.act === 'oidcApps') import('./oidc-apps.js').then((m) => m.openOidcApps(ctx));
   else if (t.dataset.act === 'signout') ctx.signOut();
   else if (t.dataset.act === 'touch') openTouchSettings();

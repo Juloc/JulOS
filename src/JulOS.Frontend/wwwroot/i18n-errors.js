@@ -193,6 +193,13 @@ export const SERVER_TEXTS = {
   "Zu viele Einträge.": "err.ai.tooManyEntries",
   "Ein Budget muss größer als 0 sein (leer lassen für keine Grenze).": "err.ai.budgetPositive",
   "Das Tagesbudget darf nicht größer sein als das Monatsbudget.": "err.ai.budgetOrder",
+  // Zugang fuer KI-Agenten (mcp.js)
+  "Zugang nicht gefunden.": "err.mcp.notFound",
+  "Einen Zugang mit diesem Namen gibt es schon.": "err.mcp.nameTaken",
+  "Zu viele Zugänge.": "err.mcp.tooMany",
+  "Das Enddatum liegt in der Vergangenheit.": "err.mcp.expiryPast",
+  "Unbekannter Host.": "err.mcp.unknownHost",
+  "Diese Stufe gibt es noch nicht (none oder read).": "err.mcp.level",
   // Passkeys
   "Anmeldung mit Passkey fehlgeschlagen.": "err.pk.login",
   "Der Passkey konnte nicht eingerichtet werden.": "err.pk.register",

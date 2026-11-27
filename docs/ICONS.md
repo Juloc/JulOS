@@ -28,7 +28,7 @@ section headers of the connection list), `connectionIcon(conn, hosts, appearance
 
 ## App icons of the desktop (style C)
 
-The desktop's own apps (Connections, Hosts, Files, Settings, System, the launcher, Desktop, VNC, Terminal, Claude Code, Codex and the modules) have **filled, two-tone glyphs** in
+The desktop's own apps (Connections, Hosts, Files, Settings, System, the launcher, Claude Code, Codex and the modules; there is no generic Desktop, VNC or Terminal app, a session shows its connection's icon, item 12) have **filled, two-tone glyphs** in
 `wwwroot/app-icons.js`: the main part solid, the secondary part at opacity .55, 24 px grid, `currentColor`. The first five follow the owner's reference
 ([assets/dock-icons-reference.svg](assets/dock-icons-reference.svg)), the rest are drawn in the same hand. A tile carries only the deep tone of its app (`--at`); `.dk-at` in
 `desktop.css` mixes the light tile and the glyph colour from it for light and dark. The same tile style holds the stroke symbols of connections and hosts on the desktop

@@ -32,6 +32,10 @@ Everything the machine decides is written to the client log as `gest` (kind, fin
 **Default.** Tablet is the default mode. A device that never chose anything, and one that only had the old default "direct", get Tablet once (the old default could not be told apart from a choice);
 "pad" stays. After that a deliberate "Maus" is kept. A one-time toast on a phone announces it. On a PC with a mouse the setting has no effect (the mouse is used directly).
 
+## Tablet desktop
+
+A touch tablet at least 1000 px wide gets the desktop layout in a touch variant ([SHELL-UMBAU.md](SHELL-UMBAU.md) item 8): 44 px targets, long press (500 ms) as right click on JulOS's own elements, windows dragged by the title bar, a large dock. Inside a session window everything on this page applies unchanged: the tablet mode gestures and the key bar at the bottom of the window (the control centre can hide the bar). The setting *Tablet* under Appearance switches the device to the phone layout at the next load.
+
 ## How finely can it scroll? (measured)
 
 Against the test target (xrdp 0.10.1, xorgxrdp 0.10.2, XFCE terminal with mouse reporting on, 4 wheel messages of 30, 4 of 120, one of 120, one of 600 units):

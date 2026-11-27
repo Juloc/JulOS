@@ -645,3 +645,44 @@ html.desktop dialog ::placeholder { color: var(--dk-hint); opacity: 1; }
 .dk-nc .dk-nc-t { flex-basis: 100%; font-size: 12.5px; line-height: 1.4; color: var(--dk-t1); overflow-wrap: anywhere; }
 .dk-nc .dk-nc-b i { font-style: normal; font-size: 11px; color: var(--dk-hint); }
 .dk-nc .dk-nc-act { height: 26px; padding: 0 10px !important; font-size: 12px; }
+
+/* ---------- Tablet: die Touch-Variante (html.dk-touch, docs/SHELL-UMBAU.md Punkt 8) ----------
+ * Jedes Ziel mindestens 44 px: Menueleiste (BAR_H = 44 in desktop.js), Menue-Eintraege, Fenstertasten, Griffe; der Dock immer gross ('l').
+ * Langes Druecken ersetzt den Rechtsklick (desktop.js): der Browser soll dabei weder Text markieren noch sein eigenes Menue zeigen. */
+html.desktop.dk-touch { --dk-dock-s: 1.2 !important; }
+html.dk-touch #desktop .dk-bar, html.dk-touch #desktop .dk-dockrow, html.dk-touch #desktop .dk-pills, html.dk-touch #desktop .dk-wh, html.dk-touch #desktop .dk-menu,
+html.dk-touch #desktop .dk-snapchoose, html.dk-touch #desktop .dk-launch .dk-grid { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+html.dk-touch #desktop .dk-wh, html.dk-touch #desktop .dk-rz { touch-action: none; }      /* der Finger zieht das Fenster, die Seite rollt nicht mit */
+html.dk-touch .dk-bar { height: 44px; padding: 0 8px; }
+html.dk-touch .dk-bar .dk-mi { height: 44px; padding: 0 12px; white-space: nowrap; max-width: 180px; overflow: hidden; flex: 0 0 auto; }
+html.dk-touch #desktop .dk-keys { display: none; }        /* der Hinweis, wohin die Tasten gehen, gilt der Hardware-Tastatur; auf dem Tablet tippt man ueber die Tastenleiste im Fenster */
+html.dk-touch .dk-bar .dk-ic, html.dk-touch .dk-bar .dk-logo { height: 44px; min-width: 44px; }
+html.dk-touch .dk-bar .dk-tasks { height: 34px; }
+html.dk-touch.desktop #micLive { top: 52px; }
+html.dk-touch .dk-menu .dk-it, html.dk-touch .dk-cc .dk-cc-ch, html.dk-touch .dk-cc .dk-cc-vol { height: 44px; }
+html.dk-touch .dk-cc .dk-cc-opt { height: 44px !important; }
+html.dk-touch .dk-menu { max-height: 80vh; }
+html.dk-touch .dk-win.max { top: calc(44px + var(--dk-tb-t, 0px)) !important; height: calc(100% - 44px - var(--dk-tb-t, 0px) - var(--dk-reserve, 96px)) !important; }
+html.dk-touch .dk-wh { height: 48px; padding: 0 4px 0 14px; }
+html.dk-touch .dk-wc { gap: 0; }
+html.dk-touch .dk-wc button { width: 44px; height: 44px; border-radius: 10px; }
+html.dk-touch .dk-wc button svg { width: 18px; height: 18px; }
+html.dk-touch .dk-rz.n, html.dk-touch .dk-rz.s { height: 20px; } html.dk-touch .dk-rz.n { top: -10px; } html.dk-touch .dk-rz.s { bottom: -10px; }
+html.dk-touch .dk-rz.w, html.dk-touch .dk-rz.e { width: 20px; } html.dk-touch .dk-rz.w { left: -10px; } html.dk-touch .dk-rz.e { right: -10px; }
+html.dk-touch .dk-rz.nw, html.dk-touch .dk-rz.ne, html.dk-touch .dk-rz.sw, html.dk-touch .dk-rz.se { width: 36px; height: 36px; }
+html.dk-touch .dk-tb-top { top: 44px; }
+html.dk-touch .dk-tb-left, html.dk-touch .dk-tb-right { top: calc(44px + (100% - 44px) / 2); }
+html.dk-touch .dk-btn { height: 44px; }
+html.dk-touch .dk-btn.sq { width: 44px; }
+html.dk-touch .dk-launch .dk-q { height: 44px; }
+html.dk-touch .dk-ra-x, html.dk-touch .dk-nc-x { width: 44px; height: 44px; }
+html.dk-touch .dk-snapchoose .dk-slay { width: 150px; height: 100px; }
+html.dk-touch .dk-snapchoose .dk-scell svg { width: 22px; height: 22px; }
+/* Hover-Effekte bleiben auf dem Finger sonst haengen */
+html.dk-touch #desktop .dk-dock button.dk-di:hover { transform: none; }
+html.dk-touch .dk-di:hover .dk-tip { opacity: 0; }
+/* Sitzungsfenster: die Tastenleiste des Handys (app.js, Tablet-Modus) steht unten im Fenster; das Kontrollzentrum blendet sie je Geraet aus (dk-nokeybar).
+   Die Fensterleiste der VM bleibt aus: ihre Programme stehen im Dock. */
+html.desktop.dk-touch .sv .sv-dock { display: block !important; }
+html.desktop.dk-touch .sv .sv-rowsTop:not([hidden]) { display: block; }
+#desktop.dk-nokeybar .sv .sv-dock { display: none !important; }

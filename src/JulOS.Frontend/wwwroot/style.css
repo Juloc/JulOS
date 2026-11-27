@@ -358,3 +358,16 @@ label.check input { width: auto; }
 .sec-hint[hidden] { display: none; }
 .sec-hint span { flex: 1 1 220px; }
 .sec-hint button { min-height: 0; padding: 4px 10px; }
+
+/* Fensterleiste (Handy) gruppiert nach Programm wie der Dock (docs/SHELL-UMBAU.md Punkt 9): angeheftet ohne Fenster blass, Zahl der Fenster, Stecknadel */
+.chip.pin { background: transparent; box-shadow: inset 0 0 0 1px var(--md-outline-variant, rgba(127,127,127,.4)); }
+.chip .cnt { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--md-primary); color: var(--md-on-primary); font-size: .72rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+.chip .pinm { display: inline-flex; opacity: .7; flex: 0 0 auto; }
+.chip .pinm svg { width: 14px; height: 14px; fill: currentColor; }
+.chip.cc svg.fi { width: 20px; height: 20px; }
+.sv-winSheet .wcap { padding: 8px 14px 4px; font-size: .8rem; font-weight: 600; opacity: .75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv-winSheet .mi.on .mt { font-weight: 650; }
+.sv-winSheet .mi .mt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.sv-winSheet .mx { flex: 0 0 auto; width: 44px; height: 44px; min-height: 0; padding: 0; margin-right: -8px; border: 0; border-radius: 50%; background: transparent; color: inherit; display: inline-flex; align-items: center; justify-content: center; }
+.sv-winSheet .mx svg { width: 20px; height: 20px; fill: currentColor; }
+.sv-topbar .sv-winSheet { max-height: 60vh; overflow-y: auto; }

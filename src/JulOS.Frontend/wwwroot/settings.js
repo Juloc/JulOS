@@ -7,7 +7,7 @@
  * ===================================================================== */
 import { t, tk, fmtDate, fmtNumber } from './i18n.js';
 
-/** kw: Stichworte fuer die Suche des Launchers (search.js), deutsch und englisch, ohne Umlaute. ctl: button | choice | swatches | value | status | link | note. only: 'phone' | 'desktop' (sonst beide). Eine Gruppe nur mit solchen Zeilen erscheint nur dort (die Fenster dieses Geraets gibt es nur am Desktop). */
+/** kw: Stichworte fuer die Suche des Launchers (search.js), deutsch und englisch, ohne Umlaute. ctl: button | choice | swatches | value | status | link | note. only: 'phone' | 'desktop' (sonst beide); alsoTouch: eine Handy-Zeile gilt auch am Desktop in der Touch-Variante (Tablet); device: 'tablet' = nur auf einem Geraet, das ein Tablet sein kann. Eine Gruppe nur mit solchen Zeilen erscheint nur dort (die Fenster dieses Geraets gibt es nur am Desktop). */
 export const GROUPS = [
   { id: 'account', title: tk('set.account'), help: tk('set.accountHelp'), rows: [
     { id: 'user', kw: 'konto benutzer name account user', ctl: 'value', label: tk('set.user'), help: tk('set.userHelp') },
@@ -29,6 +29,7 @@ export const GROUPS = [
     { id: 'iconSize', kw: 'symbole groesse icons size', ctl: 'choice', label: tk('set.iconSize'), help: tk('set.iconSizeHelp') },
     { id: 'iconStyle', kw: 'symbole stil icons style', ctl: 'choice', label: tk('set.iconStyle'), help: tk('set.iconStyleHelp') },
     { id: 'iconOver', kw: 'symbole eigene icons custom', ctl: 'button', label: tk('set.iconOver'), help: tk('set.iconOverHelp'), action: tk('set.iconOverAction') },
+    { id: 'tablet', kw: 'tablet desktop handy ansicht oberflaeche phone view shell', ctl: 'choice', device: 'tablet', label: tk('set.tablet'), help: tk('set.tabletHelp') },
     { id: 'lang', kw: 'sprache deutsch englisch language german english', ctl: 'choice', label: tk('set.lang'), help: tk('set.langHelp') },
     { id: 'appearanceReset', kw: 'zuruecksetzen standard reset default', ctl: 'button', label: tk('set.appearanceReset'), help: tk('set.appearanceResetHelp'), action: tk('set.resetAll') },
   ] },
@@ -42,7 +43,7 @@ export const GROUPS = [
     { id: 'remote', kw: 'fernsteuerung tastatur remote control keyboard', ctl: 'note', only: 'desktop', label: tk('desktop.remoteControl'), help: tk('desktop.remoteControlText') },
   ] },
   { id: 'touch', title: tk('touch.setGroup'), help: tk('touch.setGroupHelp'), rows: [
-    { id: 'touch', kw: 'touch tablet gesten gestures', ctl: 'button', only: 'phone', label: tk('touch.setRow'), help: tk('touch.setRowHelp'), action: tk('touch.open') },
+    { id: 'touch', kw: 'touch tablet gesten gestures', ctl: 'button', only: 'phone', alsoTouch: true, label: tk('touch.setRow'), help: tk('touch.setRowHelp'), action: tk('touch.open') },
   ] },
   { id: 'programs', title: tk('set.programs'), help: tk('set.programsHelp'), rows: [
     { id: 'claude', kw: 'claude ki ai', ctl: 'button', label: tk('set.claude'), help: tk('set.claudeHelp'), action: tk('set.start') },
@@ -75,8 +76,8 @@ export const GROUPS = [
   ] },
 ];
 
-/** Die Zeilen einer Gruppe fuer eine Oberflaeche ('phone' oder 'desktop'). */
-export const rowsFor = (group, platform) => group.rows.filter((r) => !r.only || r.only === platform);
+/** Die Zeilen einer Gruppe fuer eine Oberflaeche ('phone' oder 'desktop'). opts.touch: Desktop in der Touch-Variante; opts.tablet: das Geraet kann ein Tablet sein (shell-pick.js). */
+export const rowsFor = (group, platform, opts = {}) => group.rows.filter((r) => (!r.only || r.only === platform || (r.alsoTouch && opts.touch && platform === 'desktop')) && (r.device !== 'tablet' || !!opts.tablet));
 
 const sizeText = (bytes) => (bytes < 1048576 ? t('set.kb', { n: Math.max(1, Math.round(bytes / 1024)) }) : t('set.mb', { n: fmtNumber(bytes / 1048576, 1) }));
 

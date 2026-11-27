@@ -18,6 +18,18 @@ export const badgeText = (n) => (!(n > 0) ? '' : n > 9 ? '9+' : String(Math.floo
 /** Soll der Hinweis aufpoppen? Mit "Nicht stoeren" nur Fehler, die eine Aktion brauchen (sie stehen trotzdem in der Liste). */
 export const shouldToast = (entry, dnd) => !!entry && (!dnd || (entry.error && !!entry.action));
 
+/** Zustaende einer Sitzung, die als Verbindungsereignis in die Liste gehoeren; "verbunden" nur, wenn davor einer davon war */
+export const CONN_EVENTS = ['reconnecting', 'disconnected', 'error', 'taken'];
+/**
+ * Ein Verbindungsereignis fuer die Liste (Gruppe Verbindungen) oder null: Abriss, Neuverbinden, Fehler, Uebernahme, und wieder verbunden danach.
+ * Derselbe Zustand zweimal hintereinander zaehlt einmal. Desktop und Handy nutzen dieselbe Regel.
+ */
+export function connectionNotice(title, { state, text } = {}, prev = '') {
+  if (!state || state === prev || !text) return null;
+  if (!CONN_EVENTS.includes(state) && !(state === 'connected' && CONN_EVENTS.includes(prev))) return null;
+  return { group: 'connections', text: `${title}: ${text}`, error: state === 'error' || state === 'taken' };
+}
+
 /** @param {{ now?: () => number, limit?: number }} [opts] */
 export function createNotices({ now = () => Date.now(), limit = NOTICE_LIMIT } = {}) {
   let items = [];          // aelteste zuerst

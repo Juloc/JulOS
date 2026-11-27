@@ -1,4 +1,4 @@
-import { ico, setTheme, setLanguage, getAppearance, setAppearance, resetAppearance, resetAllAppearance } from './app.js';
+import { ico, setTheme, setLanguage, getAppearance, setAppearance, resetAppearance, resetAllAppearance, remoteApi, statusLine } from './app.js';
 import { glyph, appIconFor, connectionIcon } from './icons.js';
 import { SIZES, SIZE_LABEL, ICON_STYLES, STYLE_LABEL, isDefaultArea } from './appearance.js';
 import { Sessions } from './sessions.js';
@@ -16,6 +16,12 @@ import { jobFinal } from './hostactions.js';
 import { icon as huIcon, button as huButton } from './hostui.js';
 import { connLabels } from './conn-names.js';
 import { loginUser, loginSaved } from './hostlogin.js';
+import { search, settingsEntries, SEARCH_GROUPS } from './search.js';
+import { createNotices, badgeText, shouldToast, connectionNotice } from './notices.js';
+import { createControlCentre, createNoticeCentre } from './desktop-centre.js';
+import { matchApp, iconSrc } from './remote-apps.js';
+import DE from './i18n/de.js';
+import EN from './i18n/en.js';
 
 /* =====================================================================
  * Handy-Oberflaeche im Stil von Material 3 (Expressive): Home, Dienste, Server, Monitoring, Profil.
@@ -118,12 +124,17 @@ function build() {
   root.innerHTML = `
     <header class="m3-bar" id="mBar">
       <div class="logo"><span class="m3-ic" style="width:30px;height:30px;display:block">${LOGO}</span><span class="bt" id="mBarName">JulOS</span><span class="bt sub" id="mBarTitle" aria-hidden="true"></span></div>
-      <button type="button" class="mb m3-iconbtn m3-state" id="mSearchBtn" aria-label="${esc(t('mobile.searchServices'))}">${icon('search')}</button>
+      <button type="button" class="mb m3-iconbtn m3-state m3-bell" id="mBell" aria-label="${esc(t('notices.title'))}">${glyph('bell')}<span class="badge" hidden></span></button>
+      <button type="button" class="mb m3-iconbtn m3-state" id="mSearchBtn" aria-label="${esc(t('common.search'))}">${icon('search')}</button>
       <button type="button" class="mb avatar m3-state" id="mAvatar" aria-label="${esc(t('mobile.profile'))}"></button>
     </header>
     <button type="button" class="m3-tasks m3-state" id="mTasks" hidden><span class="tt"></span><span class="tbar"><i></i></span></button>
     <div class="m3-stage" id="mStage">
-      <section class="m3-page" id="pg-home" data-page="home" aria-label="${esc(t('mobile.home'))}"></section>
+      <section class="m3-page" id="pg-home" data-page="home" aria-label="${esc(t('mobile.home'))}">
+        <div class="m3-searchrow m3-homeq"><label class="m3-search"><span class="m3-ic" aria-hidden="true">${icon('search')}</span><input id="mHomeQ" type="search" placeholder="${esc(t('mobile.homeSearch'))}" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go" aria-label="${esc(t('common.search'))}" aria-controls="mHomeHits"></label></div>
+        <div id="mHomeHits" class="m3-hits" role="region" aria-live="polite" aria-label="${esc(t('common.search'))}" hidden></div>
+        <div id="mHomeBody"></div>
+      </section>
       <section class="m3-page" id="pg-services" data-page="services" aria-label="${esc(t('mobile.services'))}" hidden></section>
       <section class="m3-page" id="pg-files" data-page="files" aria-label="${esc(t('mobile.files'))}" hidden></section>
       <section class="m3-page" id="pg-server" data-page="server" aria-label="${esc(t('mobile.server'))}" hidden></section>
@@ -131,6 +142,10 @@ function build() {
       <section class="m3-page" id="pg-profile" data-page="profile" aria-label="${esc(t('mobile.profile'))}" hidden></section>
     </div>
     <nav class="m3-nav" id="mNav" aria-label="${esc(t('mobile.mainNav'))}"></nav>
+    <section class="m3-taskpage m3-ncpage" id="mNoticePage" role="region" aria-label="${esc(t('notices.title'))}" hidden>
+      <header><button type="button" class="mb m3-iconbtn m3-state" id="mNoticeBack" aria-label="${esc(t('common.back'))}">${huIcon('back')}</button><h2>${esc(t('notices.title'))}</h2></header>
+      <div class="tpb" id="mNoticeBody"></div>
+    </section>
     <section class="m3-taskpage" id="mTaskPage" role="region" aria-label="${esc(t('hosttask.menuTitle'))}" hidden>
       <header><button type="button" class="mb m3-iconbtn m3-state" id="mTaskBack" aria-label="${esc(t('common.back'))}">${huIcon('back')}</button><h2 id="mTaskTitle"></h2></header>
       <div class="tpb" id="mTaskBody"></div>
@@ -147,7 +162,10 @@ function build() {
     if (i < 0) return;
     bs[(i + (e.key === 'ArrowRight' ? 1 : bs.length - 1)) % bs.length].focus(); e.preventDefault();
   });
-  $('#mSearchBtn').addEventListener('click', () => go('services', { focusSearch: true }));
+  $('#mSearchBtn').addEventListener('click', () => { go('home'); setTimeout(() => $('#mHomeQ').focus(), current === 'home' ? 0 : 330); });
+  $('#mBell').addEventListener('click', () => openNoticePage());
+  wireHomeSearch();
+  wireNoticePage();
   wireTasks();
   $('#mAvatar').addEventListener('click', () => go('profile'));
   for (const pg of $$('.m3-page')) {
@@ -189,7 +207,7 @@ export function setShown(on) {
     clearTimeout(overviewTimer);
   }
 }
-export function reset() { closeTaskPage(); renderTasks(); if (filesApp) { filesApp.destroy(); filesApp = null; } mods = { caddy: false, ddns: false, services: false }; modsPromise = null; srvActs = []; srvActsAt = 0; import('./heimnetz.js').then((h) => h.resetHeimnetz()); overview = null; overviewOk = null; user = ''; current = 'home'; view.q = ''; view.kind = 'all'; setShown(false); if (root) { root.hidden = true; root.removeAttribute('style'); } }
+export function reset() { closeTaskPage(); closeNoticePage(); notices.clear(); proxyNoted = false; sessStates.clear(); clearHomeSearch(); renderTasks(); if (filesApp) { filesApp.destroy(); filesApp = null; } mods = { caddy: false, ddns: false, services: false }; modsPromise = null; srvActs = []; srvActsAt = 0; import('./heimnetz.js').then((h) => h.resetHeimnetz()); overview = null; overviewOk = null; user = ''; current = 'home'; view.q = ''; view.kind = 'all'; setShown(false); if (root) { root.hidden = true; root.removeAttribute('style'); } }
 
 export function userChanged(name, message) {
   user = name;
@@ -253,8 +271,8 @@ function wireTasks() {
 /** Zustand der Aufgaben hat sich geaendert (shell.js) */
 export function tasksChanged() { if (root) renderTasks(); }
 /** Eine Aufgabe ist fertig: Hinweis mit Ergebnis und Weg zur Seite */
-export function taskFinished(task) { if (!root) return; const n = finishNotice(task); snack(n.detail ? `${n.text} – ${n.detail}` : n.text, { label: t('hosttask.show'), run: () => openTaskPage(task.job) }); }
-export function taskStarted(task) { if (root) snack(t('hosttask.started', { action: chipText(task) }), { label: t('hosttask.show'), run: () => openTaskPage(task.job) }); }
+export function taskFinished(task) { if (!root) return; const n = finishNotice(task); snack(n.detail ? `${n.text} – ${n.detail}` : n.text, { label: t('hosttask.show'), run: () => openTaskPage(task.job) }, { group: 'tasks', error: task.state === 'failed' }); }
+export function taskStarted(task) { if (root) snack(t('hosttask.started', { action: chipText(task) }), { label: t('hosttask.show'), run: () => openTaskPage(task.job) }, { group: 'tasks' }); }
 
 /** Die Seite eines Hosts (hostpage.js) mit Zurueck-Pfeil; der Pfeil geht einen Schritt zurueck (zur Liste der Hosts) */
 function renderHostPage() {
@@ -301,6 +319,7 @@ export function go(id, { push = true, focusSearch = false } = {}) {
     renderPage(id);
     const d = DEST.find((x) => x.id === id);
     $('#mBar').classList.toggle('home', id === 'home');
+    $('#mBell').hidden = id !== 'home';
     $('#mBarName').hidden = id !== 'home'; $('#mBarTitle').textContent = d.title ? t(d.title) : ''; $('#mBarTitle').hidden = id === 'home';
     $('#mBar').classList.remove('titled', 'scrolled');
     if (id === 'server' || id === 'home') pollOverview();
@@ -432,7 +451,7 @@ const PROG_NAME = { claude: tk('prog.claude'), codex: tk('prog.codex') };
 const programTile = (p) => `<button type="button" class="mb tile m3-state terminal k-${p}" data-act="prog" data-prog="${p}"><span class="ti" style="${tileStyle(appIconFor(p).g)}">${glyph(appIconFor(p).key)}</span><span class="tx"><span class="tn">${t(PROG_NAME[p])}</span><span class="th"><span>${t('mobile.progStart')}</span></span></span></button>`;
 
 function renderHome() {
-  const pg = $('#pg-home'), top = pg.scrollTop;
+  const pg = $('#pg-home'), body = $('#mHomeBody'), top = pg.scrollTop;
   const list = conns(), favs = favourites(), L = connLabels(list, hosts());
   // Server: nur eine kleine Zeile, die Zahlen stehen auf der Seite Hosts
   const hot = overviewOk && overview && ((overview.cpu ?? 0) >= 90 || (overview.ram ?? 0) >= 90 || (overview.disk ?? 0) >= 95);
@@ -445,7 +464,7 @@ function renderHome() {
   const acts = actsAll.length
     ? `<div class="m3-card acts">${activityRows(view.allActs ? 15 : 4)}</div><p class="m3-help" style="margin-top:var(--m3-sp-2)">${t('mobile.actsNote')}</p>`
     : `<div class="m3-card"><div class="m3-empty inline"><span class="ei">${icon('history')}</span><p>${t('mobile.actsEmpty')}</p></div></div>`;
-  pg.innerHTML = `
+  body.innerHTML = `
     <div class="m3-h" data-head><h1>${greeting()}, ${esc(user)}</h1></div>
     ${continueRow(L)}
     ${sessionsSection()}
@@ -629,6 +648,7 @@ function settingRow(r, ab) {
     case 'iconSize': stack = true; ctl = seg('mIconSize', SIZES.map((v) => [v, t(SIZE_LABEL[v])]), getAppearance().icons.size) + mReset('icons', isDefaultArea(getAppearance(), 'icons')); break;
     case 'iconStyle': stack = true; ctl = seg('mIconStyle', ICON_STYLES.map((v) => [v, t(STYLE_LABEL[v])]), getAppearance().icons.style) + mReset('icons', isDefaultArea(getAppearance(), 'icons')); break;
     case 'iconOver': { const n = Object.keys(getAppearance().icons.over).length; help = n ? t('set.iconOverN', { n }) : t('set.iconOverNone'); if (n) ctl = `<button type="button" class="mb m3-btn tonal sm m3-state" data-set="iconOver" aria-label="${esc(label + ': ' + t(r.action))}">${esc(t(r.action))}</button>`; break; }
+    case 'tablet': stack = true; ctl = seg('mTablet', [['desktop', t('set.tabletDesktop')], ['phone', t('set.tabletPhone')]], ctx.tablet.get()); break;
     case 'lang': stack = true; ctl = seg('mLang', LANG_CHOICES.map(([v, l]) => [v, v === 'system' ? t('lang.system') : l]), getPref()); break;
     case 'color': stack = true; ctl = `<div class="swatches2" role="radiogroup" aria-label="${esc(label)}" id="mSwatches">${SWATCHES.map(([h, n]) => `<button type="button" class="mb sw" role="radio" aria-checked="${h === curSeed()}" aria-label="${esc(t(n))}" data-seed="${h}" style="--c:${h}">${icon('check')}</button>`).join('')}</div>${mReset('color', curSeed() === DEFAULT_SEED)}`; break;
     case 'backup': case 'backupCopy': {
@@ -646,16 +666,18 @@ function settingRow(r, ab) {
     default:
       if (r.ctl === 'button') ctl = `<button type="button" class="mb m3-btn ${r.danger ? 'danger' : 'tonal'} sm m3-state" data-set="${r.id}" aria-label="${esc(label + ': ' + t(r.action))}">${esc(t(r.action))}</button>`;
   }
-  return `<div class="m3-row${stack ? ' stack' : ''}"><div class="rt">${esc(label)}<small>${esc(help)}</small></div>${ctl ? `<div class="rc">${ctl}</div>` : ''}</div>`;
+  return `<div class="m3-row${stack ? ' stack' : ''}" data-row="${r.id}"><div class="rt">${esc(label)}<small>${esc(help)}</small></div>${ctl ? `<div class="rc">${ctl}</div>` : ''}</div>`;
 }
 /** Unter einer Backup-Gruppe: was zu tun ist, der Rohtext des Servers nur hinter "Details" */
 function backupNotes(ab) {
   return [ab.backup, ab.copy].filter((i) => i && (i.next || i.details)).map((i) => `<div class="m3-msg ${i.tone === 'info' ? '' : i.tone}" role="${i.tone === 'error' ? 'alert' : 'status'}" style="margin-top:var(--m3-sp-2)"><span class="msg-i">${icon('info')}</span><div class="msg-t"><b>${esc(i.line)}</b>${i.next ? `<span>${esc(i.next)}</span>` : ''}${i.details ? `<details><summary>${t('set.details')}</summary><pre>${esc(i.details)}</pre></details>` : ''}</div></div>`).join('');
 }
+/** Die Wahl "Tablet" nur auf einem Geraet, das ein Tablet sein kann (shell.js, shell-pick.js) */
+const rowOpts = () => ({ tablet: !!(ctx && ctx.tablet && ctx.tablet.capable) });
 function renderProfile() {
   const pg = $('#pg-profile'), top = pg.scrollTop, ab = aboutValues(about);
   const groups = GROUPS.map((g) => {
-    const rows = rowsFor(g, 'phone').map((r) => settingRow(r, ab)).filter(Boolean);
+    const rows = rowsFor(g, 'phone', rowOpts()).map((r) => settingRow(r, ab)).filter(Boolean);
     if (!rows.length) return '';
     return `<section class="${g.danger ? 'm3-danger' : ''}" aria-labelledby="set-${g.id}"><h2 class="m3-sec" id="set-${g.id}">${esc(t(g.title))}</h2><p class="m3-help">${esc(t(g.help))}</p><div class="m3-card m3-rows">${rows.join('')}</div>${g.id === 'backup' ? backupNotes(ab) : ''}</section>`;
   }).join('');
@@ -663,6 +685,7 @@ function renderProfile() {
   pg.scrollTop = top;
   const on = (id, fn) => { const e = $(id); if (e) e.addEventListener('click', fn); };
   on('#mScheme', (e) => { const b = e.target.closest('[data-v]'); if (!b) return; setTheme({ scheme: b.dataset.v }); applyShellTheme(); renderProfile(); });
+  on('#mTablet', (e) => { const b = e.target.closest('[data-v]'); if (!b) return; ctx.tablet.set(b.dataset.v); renderProfile(); snack(t('set.tabletReload')); });       // gilt beim naechsten Laden (shell-pick.js)
   on('#mLang', (e) => { const b = e.target.closest('[data-v]'); if (b && b.dataset.v !== getPref()) setLanguage(b.dataset.v); });
   on('#mSwatches', (e) => { const b = e.target.closest('[data-seed]'); if (!b) return; setTheme({ seed: b.dataset.seed }); applyShellTheme(); renderProfile(); });
   on('#mIconSize', (e) => { const b = e.target.closest('[data-v]'); if (!b) return; const a = getAppearance(); setAppearance({ ...a, icons: { ...a.icons, size: b.dataset.v } }); });
@@ -672,6 +695,7 @@ function renderProfile() {
     applyShellTheme(); renderProfile();
   }));
   pg.querySelectorAll('[data-set]').forEach((b) => b.addEventListener('click', () => settingAction(b.dataset.set)));
+  if (rowHl) markRow();
   if (current === 'profile' && !about) loadAbout();
 }
 const SETTING_ACTIONS = { touch: () => openTouchSettings(), iconOver: () => resetAppearance('iconsOver'), appearanceReset: () => { resetAllAppearance(); applyShellTheme(); }, password: () => ctx.account(), security: () => ctx.security(), oidcApps: () => import('./oidc-apps.js').then((m) => m.openOidcApps(ctx)), devices: () => ctx.devices(), folders: () => ctx.folders(), nettools: () => ctx.nettools(), alerts: () => ctx.alerts(), signout: () => ctx.signOut(),
@@ -738,8 +762,12 @@ function actionSheet(c) {
   dlg.showModal();
 }
 
-export function snack(text, action) {
+/** Ein Hinweis: steht immer in den Mitteilungen (notices.js, wie am Desktop) und erscheint als Snackbar, ausser bei "Nicht stoeren" (Fehler mit Aktion kommen trotzdem).
+ *  opts: { group: 'tasks' | 'connections' | 'system', error } */
+export function snack(text, action, { group = 'system', error = false } = {}) {
   if (!text || !root) return;
+  const entry = notices.add({ group, text, action: action || null, error });
+  if (!shouldToast(entry, dnd)) return;
   const s = $('#mSnack'), b = $('#mSnackAct');
   $('#mSnackText').textContent = text;
   b.hidden = !action; if (action) { b.textContent = action.label; b.onclick = () => { s.classList.remove('show'); root.classList.remove('snacking'); action.run(); }; }
@@ -811,6 +839,7 @@ function buildStrip() {
 /** Wird bei jeder Aenderung der Sitzungen gerufen (neue, geschlossene, Zustand, Wechsel): Leiste, Startseite, Umschalter neu zeichnen. */
 export function sessionsChanged() {
   if (!root) return;
+  noteConnections();
   buildStrip();
   const list = Sessions.list();
   strip.hidden = list.length < 2;
@@ -843,4 +872,160 @@ export function openSwitcher() {
   }
   fillSwitcher(dlg);
   if (!dlg.open) dlg.showModal();
+}
+
+/* =====================================================================
+ * Mitteilungen (docs/SHELL-UMBAU.md Punkt 9, Logik notices.js wie am Desktop): jeder Hinweis der Snackbar, Ergebnisse von Host-Aufgaben,
+ * Verbindungsereignisse und Hinweise stehen in einer Liste hinter der Glocke auf Home (mit der Zahl der ungelesenen), als ganze Seite.
+ * Nur im Speicher der Seite, hoechstens 100; Abmelden leert sie. "Nicht stoeren" ist derselbe Schalter je Geraet wie am Desktop (pd.dk.dnd).
+ * ===================================================================== */
+const notices = createNotices();
+const DND_KEY = 'pd.dk.dnd';
+let dnd = (() => { try { return JSON.parse(localStorage.getItem(DND_KEY)) === true; } catch { return false; } })();
+function setDnd(on) { dnd = !!on; try { localStorage.setItem(DND_KEY, JSON.stringify(dnd)); } catch { /* egal */ } renderBell(); }
+let noticeOpen = false, nc = null, proxyNoted = false;
+const NC_TEXT = { title: tk('notices.title'), none: tk('notices.none'), clear: tk('notices.clear'), clearGroup: tk('notices.clearGroup'), clearAll: tk('notices.clearAll') };
+const NC_GROUP = { tasks: tk('notices.groupTasks'), connections: tk('notices.groupConnections'), system: tk('notices.groupSystem') };
+function renderBell() {
+  const b = $('#mBell'); if (!b) return;
+  const n = notices.unread(), badge = b.querySelector('.badge');
+  badge.textContent = badgeText(n); badge.hidden = !n;
+  b.classList.toggle('dnd', dnd);
+  const label = n ? t('notices.titleN', { n }) : t('notices.title');
+  b.setAttribute('aria-label', dnd ? label + ' – ' + t('notices.dnd') : label);
+}
+notices.subscribe(() => { if (noticeOpen) { notices.markRead(); nc.update(notices.grouped()); } renderBell(); });
+function wireNoticePage() {
+  nc = createNoticeCentre({ text: (k) => t(NC_TEXT[k]), glyph: (n) => glyph(n), time: (at) => fmtTime(new Date(at)), groupLabel: (g) => t(NC_GROUP[g]),
+    actions: { run: (e) => { closeNoticePage(); e.action.run(); }, remove: (id) => notices.remove(id), clearGroup: (g) => notices.clearGroup(g), clearAll: () => notices.clear() } });
+  $('#mNoticeBody').appendChild(nc.el);
+  $('#mNoticeBack').addEventListener('click', () => closeNoticePage());
+  window.addEventListener('popstate', () => closeNoticePage());
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && noticeOpen) closeNoticePage(); });
+  renderBell();
+}
+// Solange die Liste offen ist, steht der Hinweis zu den Proxy-Adressen nicht ueber ihr (er steht schon in der Liste)
+function openNoticePage() { noticeOpen = true; notices.markRead(); nc.update(notices.grouped()); $('#mNoticePage').hidden = false; document.documentElement.classList.add('m3-ncopen'); $('#mNoticeBack').focus(); }
+function closeNoticePage() { if (!noticeOpen) return; noticeOpen = false; const p = $('#mNoticePage'); if (p) p.hidden = true; document.documentElement.classList.remove('m3-ncopen'); }
+/** Der Hinweis zu den Proxy-Adressen (shell.js nach der Pruefung): nur in die Liste, der Start-Bildschirm zeigt ihn schon */
+export function proxyHint() {
+  if (!root || proxyNoted) return;
+  proxyNoted = true;
+  notices.add({ group: 'system', text: t('sec.hint'), action: { label: t('sec.hintOpen'), run: () => ctx.security() } });
+}
+/** Verbindungsereignisse (notices.js connectionNotice, dieselbe Regel wie am Desktop): nur in die Liste, die Sitzung zeigt ihren Zustand selbst */
+const sessStates = new Map();
+function noteConnections() {
+  const list = Sessions.list();
+  for (const s of list) {
+    if (!sessStates.has(s.id)) { sessStates.set(s.id, s.state); continue; }      // der erste Zustand einer neuen Sitzung ist kein Ereignis (am Desktop hoert die Sitzung erst danach zu)
+    const prev = sessStates.get(s.id);
+    if (prev !== s.state) { const e = connectionNotice(s.title, { state: s.state, text: s.stateText }, prev); if (e) notices.add(e); sessStates.set(s.id, s.state); }
+  }
+  for (const id of [...sessStates.keys()]) if (!list.some((s) => s.id === id)) sessStates.delete(id);
+}
+
+/* =====================================================================
+ * Kontrollzentrum als Blatt von unten (docs/SHELL-UMBAU.md Punkt 9): dasselbe Element wie am Desktop (desktop-centre.js), geoeffnet aus der Leiste
+ * oben in der Sitzung oder ihrem Menue. Ton und Mikrofon der aktiven Sitzung ueber dieselben Haken wie das Menue der Sitzung (remoteApi).
+ * Schnellschalter: Dunkel, Nicht stoeren, die zweite Reihe der Tastenleiste. Dock und Linux-Programme im Dock gibt es am Handy nicht.
+ * ===================================================================== */
+let cc = null, ccTimer = 0;
+const CC_TEXT = { title: tk('centre.title'), noSession: tk('centre.noSession'), sound: tk('app.menuSound'), volume: tk('app.menuVolume'), mic: tk('app.menuMic'), quick: tk('centre.quick') };
+const hostOf = (conn) => { const c = conn && conns().find((x) => x.id === conn.id); return (c && hosts().find((h) => h.id === c.hostId) || {}).name || ''; };
+function controlModel() {
+  const st = remoteApi.status(), a = remoteApi.audio();
+  const reason = !st ? t('centre.noSessionWhy') : !a ? t('audio.none') : a.vnc ? t('audio.vnc') : '';
+  const dark = document.documentElement.dataset.scheme === 'dark';
+  return {
+    session: st ? { title: [st.title, hostOf(st.conn)].filter(Boolean).join(' · '), detail: statusLine(st) } : null,
+    sound: { on: !!(a && a.on), volume: a ? Math.round(a.volume * 100) : 0, hint: a && a.values ? a.values.sound : '', reason },
+    mic: { on: !!(a && a.micOn), hint: a && a.values ? a.values.mic : '', reason },
+    switches: [
+      { id: 'dark', label: t('centre.dark'), icon: 'moon', on: dark, run: () => { setTheme({ scheme: dark ? 'light' : 'dark' }); applyShellTheme(); refreshControl(); } },
+      { id: 'dnd', label: t('notices.dnd'), icon: 'bell', on: dnd, run: () => { setDnd(!dnd); refreshControl(); } },
+      ...(st ? [{ id: 'keysMore', label: t('centre.keysMore'), icon: 'keyboard', on: !!remoteApi.expanded(), run: () => { remoteApi.toggleExpanded(); refreshControl(); } }] : []),
+    ],
+  };
+}
+function refreshControl() { const d = $('#mCcDlg'); if (cc && d && d.open) cc.update(controlModel()); }
+export function openControl() {
+  let dlg = $('#mCcDlg');
+  if (!dlg) {
+    dlg = document.createElement('dialog'); dlg.id = 'mCcDlg'; dlg.className = 'm3sheet m3-cc'; $('#app').appendChild(dlg); wireSheet(dlg);
+    cc = createControlCentre({ text: (k) => t(CC_TEXT[k]), glyph: (n) => glyph(n), actions: {
+      sound: () => Promise.resolve(remoteApi.audioAct('sound')).finally(refreshControl),
+      volume: (p) => remoteApi.setVolume(p / 100),
+      mic: () => Promise.resolve(remoteApi.audioAct('mic')).finally(refreshControl),
+    } });
+    dlg.innerHTML = `<h2>${esc(t('centre.title'))}</h2>`; dlg.appendChild(cc.el);
+    dlg.addEventListener('close', () => { clearInterval(ccTimer); ccTimer = 0; });
+  }
+  cc.update(controlModel());
+  if (!dlg.open) dlg.showModal();
+  clearInterval(ccTimer); ccTimer = setInterval(() => { if (dlg.open) cc.detail(controlModel()); }, 1000);     // die Leitung aendert sich laufend
+}
+
+/* =====================================================================
+ * Suche auf Home (docs/SHELL-UMBAU.md Punkt 9, dieselbe Rangfolge wie der Launcher am Desktop: search.js): offene Sitzungen und die Fenster des
+ * Linux-Desktops der aktiven Sitzung, Programme (Seiten, Claude, Codex, die Linux-Programme dieser Sitzung), Verbindungen, Hosts, Dienste, Einstellungen.
+ * Alles steht schon in der Seite; nichts geht an den Server. Enter fuehrt den ersten Treffer aus.
+ * ===================================================================== */
+const HIT_GROUP = { windows: tk('search.windows'), programs: tk('search.programs'), connections: tk('search.connections'), hosts: tk('search.hosts'), services: tk('search.services'), settings: tk('search.settings') };
+let hits = [];
+function searchItems() {
+  const items = [], a = Sessions.active, W = a && a.W && a.W.available ? a.W : null;
+  for (const s of Sessions.list()) items.push({ group: 'windows', label: s.title, keys: [s.conn.name, s.conn.host].filter(Boolean), sub: s.stateText, ic: connIcon(s.conn), run: () => Sessions.activate(s.id, { reveal: true }) });
+  if (W) for (const x of W.list) items.push({ group: 'windows', label: x.title || x.app || '?', keys: [x.app, x.class].filter(Boolean), sub: a.title, img: matchApp(x, W.apps || [])?.icon || x.icon,
+    run: () => { Sessions.activate(a.id, { reveal: true }); a.activateWindow(x.id, W.mode === 'apps'); } });
+  const pages = [['services', tk('mobile.services'), 'apps'], ['files', tk('mobile.files'), 'folder'], ['server', tk('mobile.hosts'), 'dns'], ['profile', tk('mobile.profile'), 'person']];
+  for (const [id, label, ic] of pages) items.push({ group: 'programs', label: t(label), sub: t('desktop.program'), ic: icon(ic), run: () => go(id) });
+  for (const p of ['claude', 'codex']) items.push({ group: 'programs', label: t(PROG_NAME[p]), keys: ['ssh', 'terminal'], sub: t('mobile.progStart'), ic: glyph(appIconFor(p).key), run: () => launchProgram(p) });
+  if (W && W.apps) for (const x of W.apps) items.push({ group: 'programs', label: x.name, keys: [x.id], sub: a.title, img: x.icon, run: () => { Sessions.activate(a.id, { reveal: true }); a.launchApp({ id: x.id, name: x.name }); } });
+  for (const c of conns()) items.push({ group: 'connections', label: c.name, keys: [c.host, connKindText(c)], sub: connKindText(c), ic: connIcon(c), run: () => ctx.connect(c) });
+  for (const h of hosts()) items.push({ group: 'hosts', label: h.name, keys: [h.hostname].filter(Boolean), sub: stateText(!!h.online), ic: icon('dns'), run: () => openHost(h) });
+  for (const [k, label] of [['services', 'desktop.widgets'], ['caddy', 'Caddy'], ['ddns', 'DDNS']]) if (mods[k]) items.push({ group: 'services', label: k === 'services' ? t(label) : label, keys: [k], sub: t('mobile.services'), ic: icon('apps'), run: () => (k === 'services' ? go('services') : openModSheet(k)) });
+  for (const e of settingsEntries(GROUPS, 'phone', { de: DE, en: EN }, t, (g) => rowsFor(g, 'phone', rowOpts()))) items.push({ ...e, ic: icon('tune'), run: () => openSettingRow(e.id) });
+  return items;
+}
+function hitLead(h) {
+  const src = h.img ? iconSrc(h.img) : null;
+  return src ? `<span class="lead img"><img alt="" src="${src}"></span>` : `<span class="lead">${h.ic || icon('search')}</span>`;
+}
+function renderHits() {
+  const q = $('#mHomeQ').value.trim(), box = $('#mHomeHits'), body = $('#mHomeBody');
+  box.hidden = !q; body.hidden = !!q;
+  if (!q) { hits = []; box.innerHTML = ''; return; }
+  ensureMods();
+  const groups = search(q, searchItems());
+  hits = groups.flatMap((g) => g.hits);
+  let i = 0;
+  box.innerHTML = groups.length
+    ? groups.map((g) => `<h2 class="m3-sec">${esc(t(HIT_GROUP[g.group]))}</h2><div class="m3-card acts">${g.hits.map((h) => `<button type="button" class="mb m3-li m3-state" data-hit="${i++}">${hitLead(h)}<span class="txt"><span class="hl">${esc(h.label)}</span>${h.sub ? `<span class="sl">${esc(h.sub)}</span>` : ''}</span>${icon('chevron_right')}</button>`).join('')}</div>`).join('')
+    : `<div class="m3-card"><div class="m3-empty inline"><span class="ei">${icon('search')}</span><p>${esc(t('mobile.homeSearchNone'))}</p></div></div>`;
+}
+function runHit(h) { if (!h) return; clearHomeSearch(); h.run(); }
+function clearHomeSearch() { const q = $('#mHomeQ'); if (!q) return; q.value = ''; q.blur(); renderHits(); }
+function wireHomeSearch() {
+  const q = $('#mHomeQ');
+  q.addEventListener('input', renderHits);
+  q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); runHit(hits[0]); } else if (e.key === 'Escape' && q.value) { e.preventDefault(); clearHomeSearch(); } });
+  $('#mHomeHits').addEventListener('click', (e) => { const b = e.target.closest('[data-hit]'); if (b) runHit(hits[Number(b.dataset.hit)]); });
+}
+/** Einstellungen an einer Zeile oeffnen und sie 2 s hervorheben (wie am Desktop); die Seite zeichnet sich nach /api/about neu, markRow setzt es dann wieder */
+let rowHl = null;          // { id, until }
+function openSettingRow(id) {
+  rowHl = { id, until: Date.now() + 2330 };
+  go('profile');
+  setTimeout(() => {
+    const pg = $('#pg-profile'), row = pg.querySelector(`[data-row="${id}"]`); if (!row) return;
+    pg.scrollTop += row.getBoundingClientRect().top - pg.getBoundingClientRect().top - pg.clientHeight / 3;
+    markRow();
+  }, 330);
+}
+function markRow() {
+  const left = rowHl ? rowHl.until - Date.now() : 0;
+  if (left <= 0) { rowHl = null; return; }
+  const row = $('#pg-profile').querySelector(`[data-row="${rowHl.id}"]`); if (!row) return;
+  row.classList.add('m3-hl'); setTimeout(() => row.classList.remove('m3-hl'), left);
 }

@@ -43,6 +43,7 @@ export function createWM(h) {
   /** Eine Zone (siehe desktop-snap.js ZONES), 'restore' oder 'minimize' auf ein Fenster anwenden */
   function apply(w, zone) {
     if (!w || w.dialog || !zone) return;
+    if (w.immersive && zone !== 'max' && h.leaveImmersive) { h.leaveImmersive(w); if (zone === 'restore') return; }      // erst aus Immersiv heraus (das stellt den Zustand davor her)
     if (zone === 'minimize') { h.minimizeWin(w); const next = [...windows()].filter((o) => !o.minimized).sort((a, b) => b.el.style.zIndex - a.el.style.zIndex)[0]; if (next) h.focusWin(next); return; }
     if (w.minimized) h.restoreWin(w);
     if (zone === 'restore') { unsnap(w); h.focusWin(w); return; }

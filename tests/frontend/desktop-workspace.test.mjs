@@ -107,3 +107,9 @@ test('Dokument mit Arbeitsflaechen: Liste, aktuelle, jedes Fenster nennt seine (
   const old = buildDoc([app('a', 'files', { space: 'ws2' })], VIEW);
   assert.equal(old.spaces, undefined); assert.equal(old.windows[0].space, undefined);
 });
+
+test('Dokument: ein immersives Fenster hat den Zustand immersive und merkt sich das Rechteck davor; minimiert geht vor', () => {
+  const doc = buildDoc([conn('s:a', C1, { maximized: true, immersive: true, restore: { x: 5, y: 6, w: 700, h: 500 } }), conn('s:b', C1, { minimized: true, immersive: true })], VIEW);
+  assert.deepEqual(doc.windows.map((w) => w.state), ['immersive', 'min']);
+  assert.deepEqual(doc.windows[0].restore, { x: 5, y: 6, w: 700, h: 500 });
+});

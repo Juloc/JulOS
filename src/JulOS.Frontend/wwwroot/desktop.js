@@ -273,6 +273,8 @@ function stackOrder(x, branch) {
 function focusWin(w) {
   if (w.minimized) return;
   if (!inSpace(w)) switchSpace(rootOf(w).space);          // ein Fenster einer anderen Arbeitsflaeche nach vorn holen heisst: dorthin wechseln
+  const takesOver = (x) => !!(x.opts.connId && immWin.reconnect && immWin.reconnect.connId === x.opts.connId);     // die Sitzung, die gleich den Platz des immersiven Platzhalters nimmt
+  if (immWin && !restoringFocus && rootOf(w) !== immWin && !w.dialog && !w.off && !takesOver(w)) setImmersive(immWin, false);     // ein anderes Fenster nach vorn: Immersiv endet (sonst laege es unsichtbar dahinter)
   const branch = new Set(); for (let o = w; o; o = o.owner && wins.has(o.owner.id) ? o.owner : null) branch.add(o);
   for (const o of stackOrder(rootOf(w), branch)) o.el.style.zIndex = ++zTop;
   for (const o of wins.values()) if (o.opts.top && !o.minimized) o.el.style.zIndex = ++zTop;      // eine Freigabe (zweiter Faktor) bleibt vor den anderen Fenstern
@@ -283,6 +285,7 @@ function focusWin(w) {
   renderBar();
 }
 function minimizeWin(w) {
+  if (w.immersive) setImmersive(w, false);
   w.minimized = true; w.el.classList.add('min'); w.el.classList.remove('active');
   if (w.opts.onVisible) w.opts.onVisible(false);          // Sitzung im Hintergrund: pausiert
   // eine andere sichtbare Sitzung bekommt die Tasten
@@ -305,6 +308,7 @@ function closeWin(w, force = false) {
     closeWin(k, true);
   }
   w.opts.onClose && w.opts.onClose(w);
+  if (w === immWin) { immWin = null; syncImmersive(); }
   w.el.remove(); wins.delete(w.id); renderDock(); renderBar();
 }
 const saveRect = (w) => { if (!w.maximized && !w.dialog && !w.snap && !w.reconnect) ls.set('rect.' + w.id, { x: w.el.offsetLeft, y: w.el.offsetTop, w: w.el.offsetWidth, h: w.el.offsetHeight }); };
@@ -458,7 +462,9 @@ function buildBar() {
   // Hintergrund-Aufgaben (hosttasks.js): ein dezenter Eintrag mit Fortschrittsbalken; ein Klick oeffnet das Panel (eine Aufgabe) oder eine Liste (mehrere)
   const tasks = btn('dk-ic dk-tasks', '<span class="dk-tt"></span><span class="dk-tbar"><i></i></span>'); tasks.hidden = true; tasks.id = 'dkTasks';
   tasks.addEventListener('click', () => tasksMenu(tasks));
-  bar.append(keys, tasks, space, sess, search, clock, user);
+  const immx = btn('dk-ic dk-immx', ic('restore') + '<span></span>'); immx.id = 'dkImmx'; immx.hidden = true; immx.lastElementChild.textContent = t('desktop.immersiveOff');
+  immx.addEventListener('click', () => { if (immWin) setImmersive(immWin, false); });
+  bar.append(keys, tasks, immx, space, sess, search, clock, user);
   return bar;
 }
 
@@ -568,6 +574,8 @@ const remoteDeps = {
     else w.el.requestFullscreen({ navigationUI: 'hide' }).catch(() => notify(t('desktop.fullscreenFail')));
   },
   end: () => { const w = activeW(); if (w) closeWin(w); },
+  immersive: () => { const w = activeW(); if (w) setImmersive(w, !w.immersive); },
+  isImmersive: () => { const w = activeW(); return !!(w && w.immersive); },
   /** Taskleiste der VM im Dock: Menue der Verbindung (desktop-remote.js) */
   taskbar: {
     session: () => { const w = activeW(); return w && w.session && w.session.setTaskbar && w.session.display ? w.session : null; },
@@ -635,6 +643,74 @@ function tickClock() {
 }
 
 /* =====================================================================
+ *  Immersiv (docs/SHELL-UMBAU.md Punkt 3): ein Fenster einer Verbindung fuellt die ganze Seite, Menueleiste und Dock sind weg; der Browser bleibt im normalen Fenster.
+ *  Der Weg hinaus haengt an keiner Taste (die gehoeren dem Fernrechner): die Maus 400 ms am oberen Rand (2 px) oder ein Wischen von oben schiebt die Leiste herein,
+ *  mit "Immersiv beenden". Verlaesst die Maus die Leiste, geht sie nach 1 s wieder. Gespeichert als Zustand "immersive" im Arbeitsplatz.
+ * ===================================================================== */
+const PEEK_EDGE = 2, PEEK_DWELL = 400, PEEK_HIDE = 1000, PEEK_SWIPE = 40;
+let immWin = null;
+const canImmersive = (w) => !!(w && !w.dialog && (w.session || w.reconnect));
+/** Leiste, Dock und Pillen folgen: nur wenn das immersive Fenster auf dieser Arbeitsflaeche sichtbar ist */
+function syncImmersive() {
+  if (!root) return;
+  const on = !!immWin && !immWin.off && !immWin.minimized;
+  root.classList.toggle('dk-immersive', on);
+  if (!on) { root.classList.remove('dk-peek'); clearTimeout(peekTimer); peekTimer = null; }
+  const b = $('#dkImmx', root); if (b) b.hidden = !on;
+}
+/** quiet: ohne Hinweis (beim Wiederherstellen) */
+function setImmersive(w, on, quiet = false) {
+  if (!canImmersive(w) || !!w.immersive === on) return;
+  if (on) {
+    if (immWin && immWin !== w) setImmersive(immWin, false);
+    if (w.minimized) restoreWin(w);
+    w.immBefore = w.maximized ? 'max' : w.snap || null;          // dahin geht es beim Beenden zurueck
+    w.immersive = true; immWin = w;
+    if (!w.maximized) wm.apply(w, 'max');
+    w.el.classList.add('dk-imm');
+    focusWin(w);
+    if (!quiet) notify(t('desktop.immersiveHint'), 4200);
+  } else {
+    w.immersive = false; if (immWin === w) immWin = null;
+    w.el.classList.remove('dk-imm');
+    if (w.immBefore !== 'max') wm.apply(w, w.immBefore || 'restore');
+    w.immBefore = null;
+  }
+  syncImmersive(); applyDock(); renderBar();
+  setTimeout(() => { if (w.session && w.session.resize) w.session.resize(); }, 50);       // die Flaeche des Bildes hat sich geaendert
+}
+let peekTimer = null;
+function peek(on) {
+  clearTimeout(peekTimer); peekTimer = null;
+  root.classList.toggle('dk-peek', on);
+}
+/** Maus am oberen Rand, Wischen von oben (Touch); die Leiste bleibt, solange die Maus auf ihr oder einem ihrer Menues ist */
+function wireImmersivePeek() {
+  document.addEventListener('pointermove', (e) => {
+    if (!root || !root.classList.contains('dk-immersive') || e.pointerType === 'touch') return;
+    const peeking = root.classList.contains('dk-peek');
+    const onBar = e.target.closest && e.target.closest('.dk-bar, .dk-menu');
+    if (peeking) {
+      if (onBar || menuEl || e.clientY <= PEEK_EDGE) { clearTimeout(peekTimer); peekTimer = null; }
+      else if (!peekTimer) peekTimer = setTimeout(() => { if (!menuEl) peek(false); else peekTimer = null; }, PEEK_HIDE);
+    } else if (e.clientY <= PEEK_EDGE && e.buttons === 0) { if (!peekTimer) peekTimer = setTimeout(() => peek(true), PEEK_DWELL); }
+    else { clearTimeout(peekTimer); peekTimer = null; }
+  }, true);
+  // Touch: Wischen von oben nach unten, das am oberen Rand beginnt; ein Tippen ausserhalb der Leiste blendet sie nach 1 s wieder aus
+  let swipe = null;
+  document.addEventListener('pointerdown', (e) => {
+    if (!root || !root.classList.contains('dk-immersive') || e.pointerType !== 'touch') return;
+    swipe = e.clientY <= 16 ? { id: e.pointerId, y: e.clientY } : null;
+    if (root.classList.contains('dk-peek') && !(e.target.closest && e.target.closest('.dk-bar, .dk-menu'))) { clearTimeout(peekTimer); peekTimer = setTimeout(() => { if (!menuEl) peek(false); }, PEEK_HIDE); }
+  }, true);
+  document.addEventListener('pointermove', (e) => {
+    if (!swipe || e.pointerId !== swipe.id) return;
+    if (e.clientY - swipe.y >= PEEK_SWIPE) { swipe = null; peek(true); }
+  }, true);
+  document.addEventListener('pointerup', () => { swipe = null; }, true);
+}
+
+/* =====================================================================
  *  Benannte Arbeitsflaechen (workspaces.js, docs/SHELL-UMBAU.md Punkt 2): bis zu 6 je Geraet, jedes Fenster gehoert zu einer.
  *  Die Fenster der anderen Flaechen sind versteckt wie minimierte (eine Sitzung bleibt verbunden und pausiert), Dock und Pillen zeigen nur die aktuelle.
  *  Gespeichert wird im Arbeitsplatz-Dokument des Geraets (desktop-workspace.js); Fenstertitel stehen nie darin, nur Namen, die der Benutzer gibt.
@@ -658,7 +734,7 @@ function applySpaces() {
     const top = [...wins.values()].filter((w) => !w.off && !w.minimized && !w.dialog).sort((a, b) => b.el.style.zIndex - a.el.style.zIndex)[0];
     if (top) focusWin(top);
   }
-  renderDock(); renderBar();
+  syncImmersive(); renderDock(); renderBar();
 }
 function switchSpace(id) {
   if (id === spaces.current || !spaces.spaces.some((s) => s.id === id)) return;
@@ -711,10 +787,11 @@ function moveToSpace(w, id) {
 /** Eintraege fuer das Fenstermenue (desktop-wm.js menuItems): "Auf Arbeitsflaeche …" */
 function windowMenuExtras(w) {
   if (w.dialog) return [];
+  const imm = canImmersive(w) ? [{ label: w.immersive ? t('desktop.immersiveOff') : t('desktop.immersive'), icon: w.immersive ? 'restore' : 'monitor', run: () => setImmersive(w, !w.immersive) }] : [];
   const other = spaces.spaces.filter((s) => s.id !== spaceOf(spaces, w.space));
   const sub = other.map((s) => ({ label: s.name, icon: 'blank', run: () => moveToSpace(w, s.id) }));
   if (spaces.spaces.length < MAX_SPACES) sub.push(...(sub.length ? [{ sep: true }] : []), { label: t('desktop.spaceNew'), icon: 'plus', run: () => { const cur = spaces.current, id = newSpace(); if (id) { switchSpace(cur); moveToSpace(w, id); } } });
-  return [{ label: t('desktop.moveToSpace'), icon: 'grid', sub }];
+  return [...imm, { label: t('desktop.moveToSpace'), icon: 'grid', sub }];
 }
 function renderSpaceChip() {
   const b = root && $('#dkSpace', root); if (!b) return;
@@ -938,7 +1015,7 @@ function hideDock() {
  *  Kein eigenes Element ueber dem Fenster, das Fernfenster bekommt die Maus bis zum letzten Pixel. */
 function wireDockHover() {
   document.addEventListener('pointermove', (e) => {
-    if (dockMode !== 'auto' || !root || root.hidden) return;
+    if (dockMode !== 'auto' || !root || root.hidden || immWin) return;          // immersiv: kein Dock
     const edge = e.clientY >= innerHeight - EDGE_PX - taskbar.inset().bottom && !(e.target.closest && e.target.closest('.dk-tb'));      // mit Taskleiste unten: der schmale Streifen ueber ihr ist der Rand, nicht sie selbst
     const keep = edge || (e.target.closest && e.target.closest('.dk-dockrow, .dk-pills, .dk-menu, .dk-launch'));
     if (dockShown) {
@@ -1465,7 +1542,7 @@ const stateClass = (st) => (st === 'connected' ? 'ok' : st === 'connecting' || s
 /** Wird bei jeder neuen Sitzung gerufen (vom Verwalter, vor dem Verbinden): Fenster anlegen, Sitzung einhaengen. n = wie viele Sitzungen es jetzt gibt. */
 export function sessionOpened(session, n) {
   const c = session.conn;
-  const w = createWindow({ id: 's:' + session.id, rectKey: 'session.' + c.id, title: session.title, cls: 'dk-session', icon: sessionIcon(c),
+  const w = createWindow({ id: 's:' + session.id, rectKey: 'session.' + c.id, connId: c.id, title: session.title, cls: 'dk-session', icon: sessionIcon(c),
     rect: defaultRect('session', SESSION_RECT.w, SESSION_RECT.h, 20, 0), cascade: Math.max(0, sessWins.size) * 36, minW: 520, minH: 360,
     onFocus: () => Sessions.activate(session.id),
     onVisible: (on) => session.setVisible(on),
@@ -1558,7 +1635,7 @@ function workspaceList() {
     const conn = w.session ? w.session.conn.id : w.reconnect ? w.reconnect.connId : null, app = conn ? null : appToken(w);
     if (!conn && !app) continue;
     out.push({ id: w.id, kind: conn ? 'connection' : 'app', app, connectionId: conn, ...styleRect(w), z: parseInt(w.el.style.zIndex, 10) || 0,
-      minimized: w.minimized, maximized: w.maximized, snap: w.maximized ? 'max' : w.snap, restore: w.restore, active: w.el.classList.contains('active') && inSpace(w), space: w.space });
+      minimized: w.minimized, maximized: w.maximized, snap: w.maximized ? 'max' : w.snap, restore: w.restore, active: w.el.classList.contains('active') && inSpace(w), space: w.space, immersive: !!w.immersive });
   }
   return out;
 }
@@ -1579,12 +1656,19 @@ function placeFromDoc(w, e, view) {
   const zone = e.state === 'max' ? 'max' : e.snap;
   if ((e.state === 'max' || e.state === 'snapped' || e.state === 'min') && (zone === 'max' || isZone(zone))) wm.apply(w, zone);
   if (e.state === 'min') minimizeWin(w);
+  if (e.state === 'immersive' && canImmersive(w)) setImmersive(w, true, true);
   w.space = spaceOf(spaces, e.space);          // erst jetzt: Einrasten holt das Fenster nach vorn, und das wuerde vorher auf seine Flaeche wechseln
   applySpaces();
 }
 
 /** Nach dem Wiederherstellen: Reihenfolge der Pillen, Stapelfolge und Fokus wie gespeichert */
+let restoringFocus = false;      // waehrend finishRestore die Stapelfolge setzt, beendet das Nach-vorn-Holen kein Immersiv
 function finishRestore(entries, order, focusId) {
+  restoringFocus = true;
+  try { finishRestoreFocus(entries, order, focusId); } finally { restoringFocus = false; }
+  if (immWin && !immWin.off) focusWin(immWin);
+}
+function finishRestoreFocus(entries, order, focusId) {
   const now = (w) => { while (w.replacedBy) w = w.replacedBy; return w; };       // ein Platzhalter kann schon durch seine Sitzung ersetzt sein
   const list = entries.map(({ win, entry }) => ({ w: now(win), id: entry.id, z: entry.z })).filter((x) => wins.has(x.w.id));
   const ordered = order.map((id) => list.find((x) => x.id === id)?.w).filter(Boolean);
@@ -1627,9 +1711,10 @@ function takePlaceholder(w, connId) {
   if (ph.maximized) setMax(w, true);
   if (ph.minimized) minimizeWin(w);
   ph.replacedBy = w;
-  const before = [...wins.values()];
+  const before = [...wins.values()], imm = ph.immersive, immBefore = ph.immBefore;
   closeWin(ph, true);
   applySpaces();
+  if (imm) { setImmersive(w, true, true); w.immBefore = immBefore; }      // der Platzhalter war immersiv: die Sitzung ist es auch, mit dem Zustand davor
   const order = before.filter((o) => o !== w).map((o) => (o === ph ? w : o));       // die Sitzung steht in der Reihenfolge der Pillen dort, wo der Platzhalter stand
   wins.clear(); for (const o of order) wins.set(o.id, o);
   renderPills();
@@ -1665,7 +1750,9 @@ export async function init(context) {
   taskbar = createTaskbar({ barH: BAR_H, focusRemote: () => remoteApi.focus(), notify: (m, ms) => notify(m, ms), onInset: () => applyDock() });
   wm = createWM({ root, wins, barH: BAR_H, view: viewport, area: () => { const v = viewport(), ti = taskbar.inset(); return { x: ti.left, y: BAR_H + ti.top, w: v.w - ti.left - ti.right, h: v.h - BAR_H - ti.top - dockReserve() }; }, fit: fitRect,
     focusWin, minimizeWin, restoreWin, closeWin: (w) => closeWin(w), rootOf, setMax, saveRect, keysToRemote: () => keysToRemote(), notify: (m, ms) => notify(m, ms), ls, syncKeys: () => syncKeys(),
-    inSpace: (w) => inSpace(w), menuExtras: (w) => windowMenuExtras(w) });
+    inSpace: (w) => inSpace(w), menuExtras: (w) => windowMenuExtras(w),
+    chooserExtras: (w) => (canImmersive(w) ? [{ id: 'immersive', label: t('desktop.immersive'), icon: ic('monitor'), on: !!w.immersive, run: () => setImmersive(w, true) }] : []),
+    leaveImmersive: (w) => setImmersive(w, false) });
   pills = createPills({ label: t('desktop.pillsLabel'), onClick: pillClick, onMenu: pillMenu });
   rapps = buildRemoteApps();
   ws = createWorkspace({ root, ls, storage: localStorage, channel: (id) => (typeof BroadcastChannel === 'function' ? new BroadcastChannel('julos-workspace-' + id) : null),
@@ -1680,7 +1767,7 @@ export async function init(context) {
   dockMode = getAppearance().dock.mode; dockCollapsed = ls.get('dockCollapsed', false); dockShown = dockMode !== 'auto';
   document.addEventListener('julos:appearance', onAppearance);
   root.append(wp, buildBar(), buildDock(), pills.el, taskbar.el, buildKnob());
-  applyDock(); renderBar(); wireDockHover();
+  applyDock(); renderBar(); wireDockHover(); wireImmersivePeek();
   remoteApi.setKeyOwner((e) => keysToRemote() && !(e && wm.claims(e)), () => setTimeout(markKeys, 0));   // die Tasten zum Wechseln des Fensters gehen nie ins Fernfenster (kein Tastaturfang)
   document.addEventListener('focusin', () => setTimeout(markKeys, 0));
   document.addEventListener('focusout', () => setTimeout(markKeys, 0));

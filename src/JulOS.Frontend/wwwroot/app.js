@@ -1279,8 +1279,8 @@ export class RemoteSession extends Session {
     const h = Math.max(300, Math.floor((r.h * dpr * this.k) / 2) * 2);
     return vmSize({ w, h }, this.taskbar());       // mit Taskleiste fragt die VM nach Fenster plus Leiste: ihr Panel bleibt, wie es ist
   }
-  /** Die Taskleiste, die gerade im Dock steht: nur im Desktop-Layout, nicht im Vollbild (das Dock liegt ausserhalb) und nicht im eigenen Fenster; sonst null und die VM zeigt ihre Leiste im Bild. */
-  taskbar() { return this.tb && document.documentElement.classList.contains('desktop') && !this.popped && !document.fullscreenElement ? this.tb : null; }
+  /** Die Taskleiste, die gerade im Dock steht: nur im Desktop-Layout, nicht im Vollbild oder immersiv (das Dock liegt ausserhalb oder ist weg) und nicht im eigenen Fenster; sonst null und die VM zeigt ihre Leiste im Bild. */
+  taskbar() { return this.tb && document.documentElement.classList.contains('desktop') && !this.popped && !document.fullscreenElement && !this.el.stage.closest('.dk-imm') ? this.tb : null; }      // immersiv (desktop.js): kein Dock, die VM zeigt ihre Leiste
   /** Markierung setzen (null = aus), merken und der VM die neue Groesse schicken. */
   setTaskbar(tb) {
     this.tb = normalizeTb(tb);

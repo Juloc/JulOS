@@ -91,6 +91,7 @@ function viewMenu(deps) {
     { sep: true },
     { label: w && w.maximized ? t('desktop.restoreWindow') : t('desktop.maximizeWindow'), icon: 'blank', run: () => deps.toggleMax() },
     { label: document.fullscreenElement ? t('desktop.exitFullscreen') : t('desktop.fullscreen'), icon: 'blank', run: () => deps.fullscreen() },
+    ...(deps.immersive ? [{ label: deps.isImmersive() ? t('desktop.immersiveOff') : t('desktop.immersive'), icon: deps.isImmersive() ? 'check' : 'blank', run: () => deps.immersive() }] : []),
   ];
 }
 

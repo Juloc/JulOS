@@ -158,11 +158,15 @@ const connectionId = async (page, name) => (await (await page.request.get('/api/
 test('4 Klick und Tastatur erreichen den Desktop im Ziel', async ({ browser }) => {
   const { context, page, errors } = await signedIn(browser);
   const sockets = watchSockets(page);
+  // Die Linux-Programme im Dock (docs/DOCK.md) blenden die Leiste der VM aus; dann oeffnet das Terminal woanders und der Klick unten trifft
+  // nicht. Dieser Test prueft Klick und Tastatur, nicht den Dock: hier aus, wie ohne Agent.
+  await page.request.put('/api/settings/appearance', { headers: API, data: { value: { dock: { remote: false } } } });
   await page.goto('/');
   const id = await connectionId(page, DESKTOP_CONN.name);
   await connect(page, DESKTOP_CONN.name, RDP.password);
   await waitForPicture(page, sockets);
   await expect.poll(async () => { const r = await page.request.get('/api/agent/health?c=' + id); return r.ok() && (await r.json()).available; }, { message: 'der Agent im Ziel meldet sich', timeout: 40_000 }).toBe(true);
+  await page.request.post(`/api/agent/mode?c=${id}`, { headers: API, data: { mode: 'desktop' } }).catch(() => {});   // eine fruehere Sitzung kann den Modus noch auf apps haben
   const terminals = async () => (await windowsOf(page, id)).filter((w) => /terminal/i.test(w.app));
   const closeAll = async () => { for (const w of await terminals()) await page.request.post(`/api/agent/windows/${w.id}/close`, { headers: API }); };
   await closeAll();                                                 // Fenster früherer Läufe (der Desktop des Ziels wird wieder aufgenommen) stören nicht

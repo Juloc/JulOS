@@ -17,7 +17,7 @@ internal static class ConnectionEndpoints
 
     /// <summary>Die Verbindung mit dem, was beim Verbinden gilt (Host-Login oder eigener Login, ohne ein Passwort zu nennen).</summary>
     private static ConnectionDto ToDto(ConnectionRecord c, LoginChoice choice) => new(c.Id, c.Name, c.Kind, c.Host, c.Port, c.Username, c.HasPassword, c.HostId, c.DriveShare, c.DriveWrite, c.Domain, c.Notes, c.KeyboardLayout, c.Program, c.WorkDir, c.KeepAlive, c.CustomCommand,
-        c.OwnLogin, choice.Source == LoginSource.Host ? "host" : "own", choice.Username, choice.PasswordStored, choice.AddressNotTrusted, c.Resolution);
+        c.OwnLogin, choice.Source == LoginSource.Host ? "host" : "own", choice.Username, choice.PasswordStored, choice.AddressNotTrusted, c.Resolution, c.Performance);
 
     private static async Task<ConnectionDto> ToDtoAsync(ConnectionRecord c, Guid userId, ConnectionStore store, CancellationToken ct) => ToDto(c, (await store.ChoicesAsync(userId, [c], ct))[c.Id]);
 
@@ -58,7 +58,7 @@ internal static class ConnectionEndpoints
             if (await store.CountAsync(id.UserId, ctx.RequestAborted) >= ConnectionRules.MaxPerUser) return Error(400, "Zu viele Verbindungen.");
             // Der Host muss dem Benutzer gehoeren; ohne Angabe kommt die Verbindung auf seinen ersten Host
             if (body.HostId is { } wanted && await hosts.GetAsync(id.UserId, wanted, ctx.RequestAborted) is null) return Error(404, "Host nicht gefunden.");
-            var c = await store.CreateAsync(id.UserId, v.Name, v.Kind, v.Host, v.Port, v.Username, body.HostId, ctx.RequestAborted, v.DriveShare, v.DriveWrite, v.Domain, v.Notes, v.Layout, Stored(launch), body.OwnLogin == true, v.Resolution);
+            var c = await store.CreateAsync(id.UserId, v.Name, v.Kind, v.Host, v.Port, v.Username, body.HostId, ctx.RequestAborted, v.DriveShare, v.DriveWrite, v.Domain, v.Notes, v.Layout, Stored(launch), body.OwnLogin == true, v.Resolution, v.Kind == "desktop" && body.Performance == true);
             if (!string.IsNullOrEmpty(body.Password))
             {
                 await store.SetSecretAsync(id.UserId, c.Id, box.Encrypt(body.Password, c.Id), ctx.RequestAborted);
@@ -82,7 +82,7 @@ internal static class ConnectionEndpoints
             var passwordError = CheckPassword(body.Password, box);
             if (passwordError is not null) return Error(400, passwordError);
             if (body.HostId is { } moveTo && await hosts.GetAsync(id.UserId, moveTo, ctx.RequestAborted) is null) return Error(404, "Host nicht gefunden.");
-            var c = await store.UpdateAsync(id.UserId, connection, v.Name, v.Kind, v.Host, v.Port, v.Username, body.HostId, ctx.RequestAborted, v.DriveShare, v.DriveWrite, v.Domain, v.Notes, v.Layout, Stored(launch), body.OwnLogin, v.Resolution);
+            var c = await store.UpdateAsync(id.UserId, connection, v.Name, v.Kind, v.Host, v.Port, v.Username, body.HostId, ctx.RequestAborted, v.DriveShare, v.DriveWrite, v.Domain, v.Notes, v.Layout, Stored(launch), body.OwnLogin, v.Resolution, v.Kind == "desktop" ? body.Performance : false);   // nur RDP kennt die Leistungs-Merker
             if (c is null) return Error(404, "Verbindung nicht gefunden.");
 
             // Ein gespeichertes Passwort gehoert zu genau diesem Ziel: wer Adresse, Port, Art oder Benutzer aendert, schickt es sonst an ein anderes Ziel

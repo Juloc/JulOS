@@ -576,3 +576,10 @@ html.desktop dialog ::placeholder { color: var(--dk-hint); opacity: 1; }
 #desktop .dk-snapchoose .dk-scell.on { background: var(--dk-sel); border-color: var(--dk-accent); }
 .dk-snapchoose .dk-scell svg { width: 16px; height: 16px; }
 @media (prefers-reduced-motion: reduce) { .dk-snapchoose { animation: none; } }
+
+/* ---------- Arbeitsflaechen (docs/SHELL-UMBAU.md Punkt 2): Fenster anderer Flaechen sind unsichtbar, Ort und Groesse bleiben (wie minimiert, ohne Animation) ---------- */
+.dk-win.dk-off { visibility: hidden; pointer-events: none; animation: none; }
+.dk-bar .dk-space { max-width: 180px; font-weight: 550; }
+.dk-bar .dk-space span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-bar .dk-space svg { width: 15px; height: 15px; flex: 0 0 auto; }
+.dk-spacename { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--dk-t2); margin-bottom: 12px; }

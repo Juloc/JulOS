@@ -20,7 +20,7 @@ const DRAG_START = 4;                    // ein eingerastetes Fenster loest sich
 const MODIFIER_CODE = /^(Shift|Control|Alt|Meta)(Left|Right)$/;
 
 export function createWM(h) {
-  const windows = () => [...h.wins.values()].filter((w) => !w.dialog);
+  const windows = () => [...h.wins.values()].filter((w) => !w.dialog && (!h.inSpace || h.inSpace(w)));      // nur die der aktuellen Arbeitsflaeche
   const activeAny = () => [...h.wins.values()].find((w) => w.el.classList.contains('active') && !w.minimized) || null;
   const activeWin = () => { const a = activeAny(); return a && !a.dialog ? a : null; };
   const inline = (w) => ({ x: parseFloat(w.el.style.left) || 0, y: parseFloat(w.el.style.top) || 0, w: parseFloat(w.el.style.width) || w.el.offsetWidth, h: parseFloat(w.el.style.height) || w.el.offsetHeight });
@@ -281,6 +281,7 @@ export function createWM(h) {
       { label: t('desktop.snapRight'), icon: 'right', hint: hint('snap.right'), run: () => apply(w, 'right') },
       { label: free ? t('desktop.maximizeWindow') : t('desktop.restoreWindow'), icon: free ? 'square' : 'restore', hint: free ? hint('snap.up') : hint('snap.down'), run: () => toggleMax(w) },
       { label: t('desktop.arrangeDots'), icon: 'grid', run: () => { if (w.minimized) h.restoreWin(w); openChooser(w, w.bMax, true); } },
+      ...(h.menuExtras ? h.menuExtras(w) : []),
       { sep: true },
       { label: t('common.close'), icon: 'x', run: () => h.closeWin(w) },
     ];

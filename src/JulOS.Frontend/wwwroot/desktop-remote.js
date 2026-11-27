@@ -77,11 +77,13 @@ function combosMenu() {
 function viewMenu(deps) {
   const pct = R.zoomPercent();
   const w = deps.win();
+  // Feste Aufloesung (docs/SHELL-UMBAU.md, Punkt 4): die Anzeigegroesse ist fest, die Eintraege sind grau und sagen warum
+  const fixed = R.fixedRes(), off = fixed ? { disabled: true, tip: t('desktop.fixedResTip', { res: fixed }) } : {};
   return [
-    { cap: t('desktop.zoomCap', { n: pct }) },
-    { label: t('desktop.zoomIn'), icon: 'blank', run: () => R.zoomIn() },
-    { label: t('desktop.zoomOut'), icon: 'blank', run: () => R.zoomOut() },
-    ...ZOOMS.map((p) => ({ label: t('desktop.percent', { n: p }), icon: Math.abs(pct - p) <= 3 ? 'check' : 'blank', run: () => R.setZoomPercent(p) })),
+    { cap: fixed ? t('desktop.fixedResCap', { res: fixed }) : t('desktop.zoomCap', { n: pct }) },
+    { label: t('desktop.zoomIn'), icon: 'blank', run: () => R.zoomIn(), ...off },
+    { label: t('desktop.zoomOut'), icon: 'blank', run: () => R.zoomOut(), ...off },
+    ...ZOOMS.map((p) => ({ label: t('desktop.percent', { n: p }), icon: !fixed && Math.abs(pct - p) <= 3 ? 'check' : 'blank', run: () => R.setZoomPercent(p), ...off })),
     { sep: true },
     { label: t('desktop.fitWindow'), icon: 'blank', run: () => R.fit() },
     { sep: true },
@@ -91,6 +93,7 @@ function viewMenu(deps) {
     { sep: true },
     { label: w && w.maximized ? t('desktop.restoreWindow') : t('desktop.maximizeWindow'), icon: 'blank', run: () => deps.toggleMax() },
     { label: document.fullscreenElement ? t('desktop.exitFullscreen') : t('desktop.fullscreen'), icon: 'blank', run: () => deps.fullscreen() },
+    ...(deps.immersive ? [{ label: deps.isImmersive() ? t('desktop.immersiveOff') : t('desktop.immersive'), icon: deps.isImmersive() ? 'check' : 'blank', run: () => deps.immersive() }] : []),
   ];
 }
 

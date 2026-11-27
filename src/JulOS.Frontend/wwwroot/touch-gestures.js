@@ -118,6 +118,26 @@ export function clampView(v, { stage, content, base = { x: 0, y: 0 } }) {
   };
   return { z, x: fit(v.x, stage.w, content.w, base.x), y: fit(v.y, stage.h, content.h, base.y) };
 }
+/* ---------- Feste Aufloesung (docs/SHELL-UMBAU.md, Punkt 4): das Bild behaelt seine Groesse und wird mit Raendern ins Fenster eingepasst ---------- */
+/** Die festen Groessen, wie der Server sie speichert (ConnectionRules.Resolutions); '' = folgt dem Fenster */
+export const RESOLUTIONS = ['1280x720', '1600x900', '1920x1080', '2560x1440'];
+/** "1280x720" -> { w: 1280, h: 720 }; alles andere (auch '') -> null */
+export function parseResolution(s) {
+  if (!RESOLUTIONS.includes(s)) return null;
+  const [w, h] = s.split('x').map(Number);
+  return { w, h };
+}
+/**
+ * Einpassen mit Raendern: das Bild (pic, Pixel der VM) so gross wie moeglich in die Flaeche (stage, Pixel des Schirms), ohne Verzerrung und mittig.
+ * Ergebnis: Massstab und die Verschiebung der linken oberen Ecke (Raender, nie negativ). Diese Verschiebung kommt in die Grundverschiebung (viewBase) der Sitzung, so rechnet die Maus
+ * ueber das Rechteck des Bildes (toVm) automatisch richtig, und clampView/zoomAbout arbeiten darauf wie bisher.
+ */
+export function letterbox(stage, pic, fixedScale = 0) {
+  if (!(pic.w > 0 && pic.h > 0 && stage.w > 0 && stage.h > 0)) return { scale: 1, x: 0, y: 0 };
+  const scale = fixedScale > 0 ? fixedScale : Math.min(stage.w / pic.w, stage.h / pic.h);       // fixedScale: der Massstab steht schon fest (1:1 auf dem Schirm), nur die Raender rechnen
+  const edge = (free) => (free > 1e-6 ? free / 2 : 0);          // Rundungsrest der Gleitkommarechnung ist kein Rand
+  return { scale, x: edge(stage.w - pic.w * scale), y: edge(stage.h - pic.h * scale) };
+}
 /** Pinch: neuer Faktor aus dem Verhaeltnis seit Beginn; der Bildpunkt, der zu Beginn unter der Mitte der Finger lag (from), liegt danach unter der aktuellen Mitte (to). Mitten in Bildflaechen-Pixeln. */
 export function zoomAbout(v0, ratio, from, to, b) {
   const z = clamp(v0.z * ratio, 1, ZOOM_MAX), base = b.base || { x: 0, y: 0 };

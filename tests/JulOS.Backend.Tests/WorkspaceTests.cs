@@ -47,6 +47,71 @@ public sealed class WorkspaceTests
     }
 
     [Fact]
+    public void Immersive_is_a_window_state_with_its_restore_rectangle()
+    {
+        var (doc, error) = WorkspaceRules.Parse(J(Doc($"[{Win("w1", "connection", $"\"connectionId\":\"{Mine}\"", "immersive", ",\"restore\":{\"x\":1,\"y\":2,\"w\":300,\"h\":200}")}]")));
+        Assert.Null(error);
+        Assert.Equal("immersive", doc!.Windows[0].State);
+        Assert.Contains("\"state\":\"immersive\"", WorkspaceRules.Write(doc));
+        Assert.NotNull(WorkspaceRules.Parse(J(Doc($"[{Win("w1", state: "immersiv")}]"))).Error);
+    }
+
+    [Fact]
+    public void Every_zone_of_the_window_manager_is_allowed_thirds_included()
+    {
+        foreach (var z in new[] { "left", "right", "tl", "tr", "bl", "br", "l3", "c3", "r3", "l23", "r23", "max" })
+        {
+            var (doc, error) = WorkspaceRules.Parse(J(Doc($"[{Win("w1", state: "snapped", extra: $",\"snap\":\"{z}\"")}]")));
+            Assert.Null(error);
+            Assert.Equal(z, doc!.Windows[0].Snap);
+        }
+    }
+
+    private static string Spaces(int n, Func<int, string>? name = null) =>
+        "[" + string.Join(",", Enumerable.Range(1, n).Select(i => $$"""{"id":"ws{{i}}","name":{{JsonSerializer.Serialize(name is null ? "Arbeitsfläche " + i : name(i))}}}""")) + "]";
+
+    [Fact]
+    public void Workspaces_are_kept_up_to_six_with_names_up_to_24_characters()
+    {
+        var names = Spaces(WorkspaceRules.MaxSpaces, i => i == 1 ? new string('x', 24) : i == 2 ? string.Concat(Enumerable.Repeat("😀", 24)) : "S" + i);
+        var full = Doc($"[{Win("w1", extra: ",\"space\":\"ws6\"")},{Win("w2")}]", extra: $",\"spaces\":{names},\"current\":\"ws6\"");
+        var (doc, error) = WorkspaceRules.Parse(J(full));
+        Assert.Null(error);
+        Assert.Equal(WorkspaceRules.MaxSpaces, doc!.Spaces!.Count);
+        Assert.Equal(("ws6", "ws6", (string?)null), (doc.Current, doc.Windows[0].Space, doc.Windows[1].Space));
+        var json = JsonDocument.Parse(WorkspaceRules.Write(doc)).RootElement;
+        Assert.Equal(string.Concat(Enumerable.Repeat("😀", 24)), json.GetProperty("spaces")[1].GetProperty("name").GetString());
+        Assert.Equal("ws6", json.GetProperty("current").GetString());
+        Assert.Equal("ws6", json.GetProperty("windows")[0].GetProperty("space").GetString());
+
+        // Ein altes Dokument ohne Arbeitsflaechen bleibt gueltig; eine Angabe space ohne Flaechen faellt weg
+        var (old, e2) = WorkspaceRules.Parse(J(Doc($"[{Win("w1", extra: ",\"space\":\"ws1\"")}]", extra: ",\"current\":\"ws1\"")));
+        Assert.Null(e2);
+        Assert.Null(old!.Spaces); Assert.Null(old.Current); Assert.Null(old.Windows[0].Space);
+        Assert.DoesNotContain("space", WorkspaceRules.Write(old));
+    }
+
+    [Fact]
+    public void Bad_workspaces_are_refused()
+    {
+        var bad = new[]
+        {
+            Doc(extra: $",\"spaces\":{Spaces(WorkspaceRules.MaxSpaces + 1)}"),                                          // sieben
+            Doc(extra: $",\"spaces\":{Spaces(1, _ => new string('x', 25))}"),                                          // Name zu lang
+            Doc(extra: $",\"spaces\":{Spaces(1, _ => string.Concat(Enumerable.Repeat("😀", 25)))}"),
+            Doc(extra: $",\"spaces\":{Spaces(1, _ => "")}"), Doc(extra: $",\"spaces\":{Spaces(1, _ => "  ")}"),        // leer
+            Doc(extra: $",\"spaces\":{Spaces(1, _ => "a\nb")}"), Doc(extra: $",\"spaces\":{Spaces(1, _ => "a\u0085b")}"),   // Steuerzeichen
+            Doc(extra: ",\"spaces\":[{\"id\":\"a\",\"name\":\"A\"},{\"id\":\"a\",\"name\":\"B\"}]"),                    // doppelte Kennung
+            Doc(extra: ",\"spaces\":[{\"id\":\"a b\",\"name\":\"A\"}]"), Doc(extra: ",\"spaces\":[{\"id\":\"a\"}]"), Doc(extra: ",\"spaces\":[1]"),
+            Doc(extra: ",\"spaces\":[{\"id\":\"a\",\"name\":7}]"),
+            Doc(extra: $",\"spaces\":{Spaces(2)},\"current\":\"ws3\""),                                                 // current unbekannt
+            Doc($"[{Win("w1", extra: ",\"space\":\"ws3\"")}]", extra: $",\"spaces\":{Spaces(2)}"),                      // Fenster auf unbekannter Flaeche
+            Doc($"[{Win("w1", extra: ",\"space\":7")}]", extra: $",\"spaces\":{Spaces(2)}"),
+        };
+        foreach (var b in bad) Assert.NotNull(WorkspaceRules.Parse(J(b)).Error);
+    }
+
+    [Fact]
     public void Bad_documents_are_refused()
     {
         string Many(int n, Func<int, string> one) => "[" + string.Join(",", Enumerable.Range(0, n).Select(one)) + "]";
@@ -61,7 +126,7 @@ public sealed class WorkspaceTests
             Doc($"[{Win("w1", "script")}]"), Doc($"[{Win("w1", state: "full")}]"),                                    // Art, Zustand
             Doc($"[{Win("w1", who: "\"app\":\"Files!\"")}]"), Doc($"[{Win("w1", who: "\"x\":1")}]"),                   // App fehlt oder ungueltig
             Doc($"[{Win("w1", "connection", "\"connectionId\":\"nicht-uuid\"")}]"), Doc($"[{Win("w1", "connection", "\"app\":\"files\"")}]"),
-            Doc($"[{Win("w1", extra: ",\"snap\":\"a b\"")}]"),
+            Doc($"[{Win("w1", extra: ",\"snap\":\"a b\"")}]"), Doc($"[{Win("w1", extra: ",\"snap\":\"l4\"")}]"),          // Zone ungueltig oder unbekannt
             Doc("""[{"id":"w1","kind":"app","app":"files","x":"1","y":0,"w":1,"h":1,"z":0,"state":"normal"}]"""),     // Zahl als Text
             Doc("""[{"id":"w1","kind":"app","app":"files","y":0,"w":1,"h":1,"z":0,"state":"normal"}]"""),            // x fehlt
             Doc(extra: ",\"focus\":\"a b\""), Doc(extra: ",\"dock\":{\"side\":\"mitte\"}"), Doc(extra: ",\"dock\":{\"order\":[1]}"),

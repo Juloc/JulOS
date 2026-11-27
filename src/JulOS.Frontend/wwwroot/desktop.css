@@ -127,7 +127,8 @@ html.desktop #micLive { top: 42px; z-index: 4000; }
 .dk-menu .dk-it { width: 100%; display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; border-radius: 8px; color: var(--dk-t1); white-space: nowrap; }
 #desktop .dk-menu button.dk-it:hover:not(:disabled) { background: var(--dk-hover); }
 .dk-menu .dk-it .dk-hint { margin-left: auto; padding-left: 18px; font-size: 11.5px; color: var(--dk-hint); }
-.dk-menu .dk-it:disabled { color: var(--dk-dis); }
+.dk-menu .dk-it:disabled, .dk-menu .dk-it.dk-dis { color: var(--dk-dis); }
+#desktop .dk-menu button.dk-it.dk-dis:hover { background: none; cursor: default; }
 .dk-menu .dk-sepl { height: 1px; margin: 5px 6px; background: var(--dk-hover-n); }
 .dk-menu .dk-cap { padding: 6px 10px 2px; font-size: 11.5px; color: var(--dk-hint); letter-spacing: .02em; }
 @keyframes dkpop { from { opacity: 0; transform: translateY(4px) scale(.98); } to { opacity: 1; transform: none; } }
@@ -566,3 +567,32 @@ html.desktop dialog ::placeholder { color: var(--dk-hint); opacity: 1; }
 .dk-ra-x { flex: 0 0 auto; width: 28px; height: 28px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; color: var(--dk-hint); }
 .dk-ra-x svg { width: 15px; height: 15px; }
 #desktop .dk-ra-x:hover { background: var(--dk-hover); color: var(--dk-t1); }
+
+/* ---------- Auswahl an der Maximieren-Taste (desktop-wm.js, docs/SHELL-UMBAU.md Punkt 1): Layouts als kleine Raster ---------- */
+.dk-snapchoose { position: absolute; display: grid; grid-template-columns: repeat(3, auto); gap: 8px; padding: 10px; border-radius: 14px; background: var(--dk-glass-strong); backdrop-filter: blur(26px) saturate(1.5);
+  border: 1px solid var(--dk-edge); box-shadow: var(--dk-shadow); animation: dkpop .14s ease-out; }
+.dk-snapchoose .dk-slay { position: relative; width: 64px; height: 42px; border-radius: 7px; background: var(--dk-hover-n); }
+#desktop .dk-snapchoose .dk-scell { position: absolute; padding: 0; border-radius: 5px; background: var(--dk-field); border: 1px solid var(--dk-ctl-edge); color: var(--dk-t2); display: flex; align-items: center; justify-content: center; }
+#desktop .dk-snapchoose .dk-scell:hover, #desktop .dk-snapchoose .dk-scell:focus-visible { background: var(--dk-sel); border-color: var(--dk-accent); color: var(--dk-accent-strong); outline: none; }
+#desktop .dk-snapchoose .dk-scell.on { background: var(--dk-sel); border-color: var(--dk-accent); }
+.dk-snapchoose .dk-scell svg { width: 16px; height: 16px; }
+@media (prefers-reduced-motion: reduce) { .dk-snapchoose { animation: none; } }
+
+/* ---------- Arbeitsflaechen (docs/SHELL-UMBAU.md Punkt 2): Fenster anderer Flaechen sind unsichtbar, Ort und Groesse bleiben (wie minimiert, ohne Animation) ---------- */
+.dk-win.dk-off { visibility: hidden; pointer-events: none; animation: none; }
+.dk-bar .dk-space { max-width: 180px; font-weight: 550; }
+.dk-bar .dk-space span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-bar .dk-space svg { width: 15px; height: 15px; flex: 0 0 auto; }
+.dk-spacename { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--dk-t2); margin-bottom: 12px; }
+
+/* ---------- Immersiv (docs/SHELL-UMBAU.md Punkt 3): ein Fernfenster fuellt die Seite, Leiste und Dock sind weg; die Leiste kommt vom oberen Rand herein (dk-peek) ---------- */
+#desktop .dk-win.dk-imm { left: 0 !important; top: 0 !important; width: 100% !important; height: 100% !important; border-radius: 0; border: 0; box-shadow: none; }
+.dk-win.dk-imm .dk-wh, .dk-win.dk-imm .dk-rz { display: none; }
+.dk-win.dk-imm .dk-wb { border-radius: 0; }
+#desktop.dk-immersive .dk-win:not(.dk-imm):not(.dk-dlgwin), #desktop.dk-immersive .dk-dockrow, #desktop.dk-immersive .dk-pills, #desktop.dk-immersive .dk-knob, #desktop.dk-immersive .dk-tb { display: none; }
+#desktop.dk-immersive .dk-bar { transform: translateY(-100%); transition: transform .2s ease-in; }
+#desktop.dk-immersive.dk-peek .dk-bar { transform: none; transition: transform .2s cubic-bezier(.2, .8, .3, 1); box-shadow: var(--dk-shadow); }
+.dk-bar .dk-immx { font-weight: 600; color: var(--dk-accent-text); white-space: nowrap; flex: 0 0 auto; }
+#desktop.dk-immersive .dk-keys { display: none; }          /* Platz fuer "Immersiv beenden"; die Tastatur gehoert ohnehin dem Fernfenster */
+.dk-bar .dk-immx[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { #desktop.dk-immersive .dk-bar { transition: none; } }

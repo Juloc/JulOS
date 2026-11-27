@@ -25,7 +25,7 @@ import { queryState, browserKind, readDeviceText, copyToDevice } from './clipper
 import { KS, MODSYM, MODNAME, charKeysym, parseChord, parseSequence, sequenceOps, heldAfter, textOps, chunk, TEMPLATES, LIMITS as KEY_LIMITS, validateKeyDef, keyApplies, looksLikeSecret } from './keys-shortcuts.js';
 import { StickyMods } from './keys-sticky.js';
 import { padStep } from './touch-pointer.js';
-import { TouchGestures, normalizeTouch, compactTouch, scrollStep, WheelAccum, VIEW_ONE, clampView, zoomAbout, panView, toVm, LOG_MAX } from './touch-gestures.js';
+import { TouchGestures, normalizeTouch, compactTouch, scrollStep, WheelAccum, VIEW_ONE, clampView, zoomAbout, panView, toVm, LOG_MAX, parseResolution, letterbox } from './touch-gestures.js';
 import { TouchUi, bindSurface } from './touch-ui.js';
 import { bindTouchSettings, openTouchSettings } from './touch-settings.js';
 import { KbSync } from './kb-input.js';
@@ -643,6 +643,7 @@ export class RemoteSession extends Session {
     this.wheel = new WheelAccum(scrollStep(S.touch.scrollSpeed));
     this.view = { ...VIEW_ONE };                   // optischer Zoom des Bildes im Tablet-Modus (touch-gestures.js: clampView/zoomAbout), die Aufloesung der VM bleibt
     this.viewBase = { x: 0, y: 0 };                // Grundverschiebung des Bildes (Taskleiste), siehe applyPan
+    this.lb = { x: 0, y: 0 };                      // Rand links und oben bei fester Aufloesung (Bildschirmpixel), siehe fitDisplay
     this.zoomFrom = null;                          // Ansicht zu Beginn eines Pinch
     this.gestLogN = 0; this.gestSteps = 0;         // Eintraege der Gesten im Protokoll (hoechstens LOG_MAX) und Rad-Schritte seit dem letzten Eintrag
     this.typing = null;                            // laufendes "Als Text tippen": { abort } (docs/TOUCH.md)
@@ -1119,7 +1120,7 @@ export class RemoteSession extends Session {
       if (this.client !== client) return;
       if (st === 3) { // verbunden
         clearTimeout(this.connectTimer);
-        this.connected = true; this.everConnected = true; this.connectedAt = Date.now(); this.frameSeen = false; this.resume.connected();
+        this.connected = true; this.everConnected = true; this.connectedAt = Date.now(); this.frameSeen = false; this.fixedAsked = false; this.resume.connected();
         clearTimeout(this.loudTimer); if (this.stats.restored()) this.statusBar.setLink(this.stats, false);
         this.setState('connected', t('app.stateConnected'));
         this.releaseMods(true);                    // nach einem Abriss koennte das Ziel noch eine Taste halten (die Sitzung bleibt dort erhalten): alle loslassen
@@ -1272,15 +1273,19 @@ export class RemoteSession extends Session {
     if (r.width >= 50 && r.height >= 50) return { w: r.width, h: r.height };
     return this.lastStage || lastStageSize;
   }
+  /** Feste Aufloesung der Verbindung (docs/SHELL-UMBAU.md, Punkt 4) oder null (folgt dem Fenster) */
+  fixed() { return parseResolution((this.conn && this.conn.resolution) || ''); }
   computeRemote() {
+    const f = this.fixed();
+    if (f) return { w: f.w, h: f.h };              // genau diese Groesse, auch nach jeder Fensteraenderung: dann gibt es nie eine neue (SizeGate sieht keinen Unterschied)
     const r = effectiveStage(S.kbResize, kbOpen, this.stageSize(), this.stageBase.size());
     const dpr = window.devicePixelRatio || 1;
     const w = Math.max(400, Math.floor((r.w * dpr * this.k) / 4) * 4);
     const h = Math.max(300, Math.floor((r.h * dpr * this.k) / 2) * 2);
     return vmSize({ w, h }, this.taskbar());       // mit Taskleiste fragt die VM nach Fenster plus Leiste: ihr Panel bleibt, wie es ist
   }
-  /** Die Taskleiste, die gerade im Dock steht: nur im Desktop-Layout, nicht im Vollbild (das Dock liegt ausserhalb) und nicht im eigenen Fenster; sonst null und die VM zeigt ihre Leiste im Bild. */
-  taskbar() { return this.tb && document.documentElement.classList.contains('desktop') && !this.popped && !document.fullscreenElement ? this.tb : null; }
+  /** Die Taskleiste, die gerade im Dock steht: nur im Desktop-Layout, nicht im Vollbild oder immersiv (das Dock liegt ausserhalb oder ist weg) und nicht im eigenen Fenster; sonst null und die VM zeigt ihre Leiste im Bild. */
+  taskbar() { return this.tb && document.documentElement.classList.contains('desktop') && !this.popped && !document.fullscreenElement && !this.el.stage.closest('.dk-imm') && !this.fixed() ? this.tb : null; }      // immersiv (desktop.js): kein Dock, die VM zeigt ihre Leiste
   /** Markierung setzen (null = aus), merken und der VM die neue Groesse schicken. */
   setTaskbar(tb) {
     this.tb = normalizeTb(tb);
@@ -1292,14 +1297,19 @@ export class RemoteSession extends Session {
     if (!this.display) return;
     const rw = this.display.getWidth();
     if (!rw) return;
-    const r = this.el.stage.getBoundingClientRect();
+    // Layoutgroesse, nicht getBoundingClientRect: das Oeffnen eines Fensters ist eine kurze Skalier-Animation, und eine Transformation meldet kein Groessenereignis.
+    // Mit der skalierten Groesse bliebe das Bild zu klein (fiel erst bei fester Aufloesung auf, die nie neu einpasst).
+    const r = { width: this.el.stage.offsetWidth, height: this.el.stage.offsetHeight };
     if (r.width < 50) return;                       // versteckt: nichts zu skalieren
     const vis = workRect({ w: rw, h: this.display.getHeight() }, this.taskbar());       // nur die Fensterflaeche des Bildes, ohne den Streifen im Dock
     // Das Bild der VM hat nach dem Abrunden auf Vielfache von 4 ein paar Pixel weniger als das Fenster; wuerde es darauf gestreckt, laege es um
     // Bruchteile eines Pixels daneben und waere ueberall weich. Wo es 1:1 auf den Schirm passt (Faktor 1 / devicePixelRatio), bleibt es genau dort.
     const dpr = window.devicePixelRatio || 1;
-    let scale = r.width / vis.w;
+    // Feste Aufloesung: das ganze Bild mit Raendern einpassen (letterbox), sonst wie bisher auf die Breite
+    const fixed = this.fixed(), pic = { w: vis.w, h: this.display.getHeight() };
+    let scale = fixed ? letterbox({ w: r.width, h: r.height }, pic).scale : r.width / vis.w;
     if (Math.abs(scale * dpr - 1) < 0.02) scale = 1 / dpr;
+    this.lb = fixed ? letterbox({ w: r.width, h: r.height }, pic, scale) : { x: 0, y: 0 };
     this.display.scale(scale);
     this.applyPan();
   }
@@ -1319,7 +1329,7 @@ export class RemoteSession extends Session {
     }
     // Taskleiste oben oder links: der Streifen rutscht aus dem Bild (Verschiebung in Pixeln der VM mal Massstab)
     const o = displayOffset({ w: this.display.getWidth(), h: this.display.getHeight() }, this.taskbar()), sc = this.display.getScale();
-    const dx = o.x * sc, dy = o.y * sc - this.panY;
+    const dx = o.x * sc + this.lb.x, dy = o.y * sc - this.panY + this.lb.y;
     this.viewBase = { x: dx, y: dy };
     if (this.view.z > 1) this.view = clampView(this.view, this.viewBounds());
     const v = this.view, z = v.z > 1 ? ` scale(${v.z})` : '';
@@ -1349,6 +1359,12 @@ export class RemoteSession extends Session {
     if (!this.frameSeen && Date.now() - this.connectedAt < 6000) { this.scheduleSize(); return; }
     const want = this.computeRemote();
     const now = Date.now();
+    // Feste Aufloesung: eine wieder aufgenommene Sitzung (oder ein Ziel, das die Groesse beim Verbinden nicht nahm) hat noch die alte Groesse. Einmal je Verbindung
+    // nachfragen, dann nie wieder (VNC kann es meist nicht: dann bleibt das Bild, wie es ist, und wird nur eingepasst).
+    if (this.fixed() && !this.fixedAsked && this.display && this.display.getWidth() && (this.display.getWidth() !== want.w || this.display.getHeight() !== want.h)) {
+      this.fixedAsked = true; this.gate.sent(now); this.sendRemoteSize(want.w, want.h, 'fixed');
+      return;
+    }
     const d = this.gate.decide(now, want, this.lastSent, { force, holdUntil: S.sizeHoldUntil || 0 });
     if (d.action === 'skip') return;
     if (d.action === 'wait') {
@@ -1382,6 +1398,7 @@ export class RemoteSession extends Session {
     clearTimeout(this.zoomTimer); this.zoomTimer = setTimeout(() => this.el.zoomPop.classList.remove('show'), 900);
   }
   setK(k, announce = true) {
+    if (this.fixed()) { this.toast(t('app.fixedRes', { res: this.conn.resolution.replace('x', '×') }), 3000); return; }       // die Anzeigegroesse ist die feste Aufloesung
     this.k = clamp(k, 0.35, 1.8); if (!this.conn.quick) store.set('k.' + this.conn.id, this.k);          // je Verbindung gemerkt
     if (announce) this.showZoomPop();
     this.applyZoomState();
@@ -1810,8 +1827,10 @@ export class RemoteSession extends Session {
     this.mouse = mouse;
     const fwd = (state) => {
       if (this.client !== client) return;
-      const s = display.getScale() || 1, o = displayOffset({ w: display.getWidth(), h: display.getHeight() }, this.taskbar());
-      client.sendMouseState({ ...state, x: state.x / s - o.x, y: state.y / s - o.y });
+      const s = display.getScale() || 1, o = displayOffset({ w: display.getWidth(), h: display.getHeight() }, this.taskbar()), lb = this.lb;
+      // bei fester Aufloesung liegt das Bild mit Raendern in der Flaeche: Rand abziehen, und ein Punkt im Rand zaehlt als Bildrand
+      const x = (state.x - lb.x) / s - o.x, y = (state.y - lb.y) / s - o.y;
+      client.sendMouseState({ ...state, x: lb.x || lb.y ? clamp(x, 0, display.getWidth() - 1) : x, y: lb.x || lb.y ? clamp(y, 0, display.getHeight() - 1) : y });
     };
     mouse.onmousedown = mouse.onmouseup = mouse.onmousemove = fwd;
     mouse.onmouseout = () => {};
@@ -2622,6 +2641,7 @@ export const remoteApi = {
   resetKeys: () => resetKeys(),
   /** Ansicht */
   zoomPercent: () => (cur() ? cur().zoomPercent() : 100),
+  fixedRes: () => (cur() && cur().fixed() ? cur().conn.resolution.replace('x', '×') : ''),
   setZoomPercent: (p) => { const s = cur(); if (s) { s.setK(100 / p); s.rememberProfile(); } },
   zoomIn: () => ACTIONS.zoomin(cur()), zoomOut: () => ACTIONS.zoomout(cur()),
   fit: () => { const s = cur(); if (s) { s.pushSize(true); s.fitDisplay(); } },

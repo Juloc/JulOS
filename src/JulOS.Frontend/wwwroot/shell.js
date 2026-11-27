@@ -285,7 +285,7 @@ $('#connDriveWrite').addEventListener('change', showDriveChoice);
 $('#addConn').addEventListener('click', () => editDialog(null));
 
 // Domäne und Tastaturlayout gibt es nur beim Desktop (RDP)
-function showDesktopFields() { const on = $('#connKind').value === 'desktop'; $('#connDomainRow').hidden = !on; $('#connLayoutRow').hidden = !on; showProgramFields(); }
+function showDesktopFields() { const k = $('#connKind').value, on = k === 'desktop'; $('#connDomainRow').hidden = !on; $('#connLayoutRow').hidden = !on; $('#connResRow').hidden = k === 'terminal'; showProgramFields(); }
 
 // Startprogramm, Arbeitsverzeichnis und tmux gibt es nur beim Terminal (docs/CLI-SESSIONS.md)
 function showProgramFields() {
@@ -310,7 +310,7 @@ function editDialog(c, kind) {
   $('#connUser').value = c ? c.username : '';
   $('#connProgram').value = c && c.program ? c.program : 'shell'; $('#connCustom').value = c ? c.customCommand || '' : '';
   $('#connWorkdir').value = c ? c.workDir || '' : ''; $('#connKeep').checked = !!(c && c.keepAlive);
-  $('#connDomain').value = c ? c.domain || '' : ''; $('#connLayout').value = c && c.layout ? c.layout : 'de'; $('#connNotes').value = c ? c.notes || '' : '';
+  $('#connDomain').value = c ? c.domain || '' : ''; $('#connLayout').value = c && c.layout ? c.layout : 'de'; $('#connRes').value = c && c.resolution ? c.resolution : ''; $('#connNotes').value = c ? c.notes || '' : '';
   showDesktopFields();
   fillHostSelect(c ? c.hostId : undefined);
   fillFolderSelect(c ? c.folderId : '');
@@ -421,6 +421,7 @@ $('#connForm').addEventListener('submit', async (e) => {
   if (portText && !/^\d{1,5}$/.test(portText)) return setMsg(msg, t('shell.portNumber'));
   const body = { name: $('#connName').value, kind: $('#connKind').value, host: $('#connHost').value, port: portText ? Number(portText) : null, username: $('#connUser').value, notes: $('#connNotes').value };
   if (body.kind === 'desktop') { body.domain = $('#connDomain').value; body.layout = $('#connLayout').value; }
+  if (body.kind === 'desktop' || body.kind === 'vnc') body.resolution = $('#connRes').value;      // feste Aufloesung oder '' (folgt dem Fenster), docs/SHELL-UMBAU.md Punkt 4
   if (body.kind === 'terminal') {
     body.program = $('#connProgram').value; body.workDir = $('#connWorkdir').value; body.keepAlive = $('#connKeep').checked; body.customCommand = body.program === 'custom' ? $('#connCustom').value : '';
     if (!validWorkDir(body.workDir)) return setMsg(msg, t('shell.workdirInvalid'));
@@ -495,7 +496,7 @@ async function launchProgram(program, choose) {
 }
 
 /* ---------- Verbinden ---------- */
-const asConn = (c) => ({ id: c.id, name: c.name, kind: c.kind, stored: loginSaved(c) ? true : undefined, target: `${c.host}:${c.port}/${loginUser(c)}`, domain: c.domain || undefined, program: programOf(c), workDir: c.workDir || undefined });
+const asConn = (c) => ({ id: c.id, name: c.name, kind: c.kind, stored: loginSaved(c) ? true : undefined, target: `${c.host}:${c.port}/${loginUser(c)}`, domain: c.domain || undefined, program: programOf(c), workDir: c.workDir || undefined, resolution: c.resolution || undefined });
 
 /** Text in die Eingabeleiste einer Terminal-Sitzung legen, ohne ihn zu senden (der Benutzer sieht ihn und startet ihn selbst mit Enter). Andere Sitzungsarten ignorieren es. */
 function prefillSession(session, text) {

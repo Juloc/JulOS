@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newDeviceId, isDeviceId, deviceName, buildDoc, planRestore, fitIntoView, resolveConflict, retryDelay } from '../../src/JulOS.Frontend/wwwroot/desktop-workspace.js';
+import { newDeviceId, isDeviceId, deviceName, buildDoc, planRestore, fitIntoView, resolveConflict, retryDelay, isZone } from '../../src/JulOS.Frontend/wwwroot/desktop-workspace.js';
 
 const C1 = '3f2b8c1e-5a47-4d0b-9c36-0a1b2c3d4e5f', C2 = '7a9d1e22-1b3c-4f55-8e60-123456789abc';
 const app = (id, a, over = {}) => ({ id, kind: 'app', app: a, x: 10, y: 40, w: 800, h: 600, z: 5, ...over });
@@ -91,4 +91,25 @@ test('Wartezeit nach Fehlern waechst bis 60 s; Retry-After gilt mindestens', () 
   assert.equal(retryDelay(1, 30), 30000);
   assert.equal(retryDelay(1, 99999), 300000);
   assert.equal(retryDelay(7, 10), 60000);
+});
+
+test('Dokument: die Drittel und zwei Drittel bleiben als Zone stehen, eine unbekannte Zone nicht', () => {
+  const doc = buildDoc([app('a', 'files', { snap: 'l3' }), app('b', 'about', { snap: 'r23' }), app('c', 'home', { snap: 'diagonal' })], VIEW);
+  assert.deepEqual(doc.windows.map((w) => [w.state, w.snap]), [['snapped', 'l3'], ['snapped', 'r23'], ['normal', undefined]]);
+  assert.ok(isZone('c3') && isZone('l23') && !isZone('diagonal'));
+});
+
+test('Dokument mit Arbeitsflaechen: Liste, aktuelle, jedes Fenster nennt seine (unbekannte = die erste); ohne Modell bleibt alles wie bisher', () => {
+  const spaces = { spaces: [{ id: 'ws1', name: 'Arbeitsfläche 1' }, { id: 'ws2', name: 'Mail' }], current: 'ws2' };
+  const doc = buildDoc([app('a', 'files', { space: 'ws2' }), app('b', 'about', { space: 'weg' }), app('c', 'home')], VIEW, false, spaces);
+  assert.deepEqual(doc.spaces, spaces.spaces); assert.equal(doc.current, 'ws2');
+  assert.deepEqual(doc.windows.map((w) => w.space), ['ws2', 'ws1', 'ws1']);
+  const old = buildDoc([app('a', 'files', { space: 'ws2' })], VIEW);
+  assert.equal(old.spaces, undefined); assert.equal(old.windows[0].space, undefined);
+});
+
+test('Dokument: ein immersives Fenster hat den Zustand immersive und merkt sich das Rechteck davor; minimiert geht vor', () => {
+  const doc = buildDoc([conn('s:a', C1, { maximized: true, immersive: true, restore: { x: 5, y: 6, w: 700, h: 500 } }), conn('s:b', C1, { minimized: true, immersive: true })], VIEW);
+  assert.deepEqual(doc.windows.map((w) => w.state), ['immersive', 'min']);
+  assert.deepEqual(doc.windows[0].restore, { x: 5, y: 6, w: 700, h: 500 });
 });

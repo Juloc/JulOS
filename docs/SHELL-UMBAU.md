@@ -44,6 +44,13 @@ Look: unchanged in this rebuild. The family style from `base` comes as its own s
 - Dragging to the screen edges and Ctrl+Alt+arrows keep working as today. `snapStep` does not cycle through thirds.
 - The workspace document already stores `snap`. The new zone names must pass the server check (`MULTI-SCREEN.md`, workspace rules): extend the allowed list, with a test.
 
+**As built (lane A):**
+- The thirds split at the same two lines as the two thirds (`floor(w/3)`, `floor(2w/3)`), so `l23` + `r3` and `l3` + `r23` meet exactly; the right third takes the odd pixel.
+- The server had no list for `snap`, only a token pattern. It now has one (`WorkspaceRules.Zones`, same as `ZONES` in `desktop-snap.js`); an unknown zone is `invalid_doc`. `desktop-workspace.js` takes its zone list from `desktop-snap.js` instead of a copy.
+- "Window menu" is the menu of a window's pill; a right click on the title bar now opens the same menu. *Anordnen …* is in it.
+- Keyboard: Enter on the maximise button acts on release; released before 400 ms it maximises or restores as before, held it opens the chooser with the focus on the current zone (or the first cell). In the chooser the arrows move, Enter picks, Escape closes and returns to the button. While the chooser is open the keys do not go to a remote window.
+- From a third, `Ctrl+Alt+arrows` behave as from a maximised window (left/right half, up maximise, down restore).
+
 ## 2. Named virtual workspaces
 
 - **Limits:** up to 6 workspaces per device, each with a name of 1 to 24 characters. The default is one workspace called *Arbeitsfläche 1*.
@@ -60,6 +67,17 @@ Look: unchanged in this rebuild. The family style from `base` comes as its own s
 - The Linux programs in the dock follow the focused session as before; a session on another workspace is not focused.
 - Pure model (add, rename, delete, move, the visible windows) in `desktop-workspace.js` or a new `workspaces.js`, tested.
 
+**As built (lane A):**
+- The pure model is the new `workspaces.js` (tested); `desktop-workspace.js` writes it into the document. Ids are `ws1`, `ws2` … (first free number).
+- The server is strict: more than 6, a doubled id, a name outside 1 to 24 characters (Unicode characters, so an emoji counts once), a control character, a blank name, a `current` or a window `space` that names no workspace are `invalid_doc`. Without `spaces` it drops `current` and `space`.
+- Rename and delete act on the current workspace (the list switches first). Rename opens a small dialog window. Deleting needs no confirmation (nothing is lost, the windows move).
+- The default name is translated: *Arbeitsfläche 1* in German, *Workspace 1* in English.
+- Bringing a window of another workspace forward switches there (macOS-like), so nothing opens invisibly. A new session that takes the place of a "Reconnect" placeholder on another workspace goes there and switches with it.
+- *Auf Arbeitsfläche …* also offers *Neue Arbeitsfläche*, which creates one and moves the window there without switching.
+- Found while checking: an entry of any desktop submenu closed its own submenu on mouse-enter, so submenus (*Auf Arbeitsfläche …*, but also *Ton → Lautstärke*) could not be clicked with the mouse. Fixed in `menuBody` (only main-menu entries close a submenu).
+- *Alle Fenster minimieren*, *Alle Fenster anzeigen*, *Sitzungen nebeneinander* and *überlappend* act on the current workspace only (added with item 4).
+- A hidden window uses `visibility: hidden` instead of `display: none`, so its geometry stays readable for saving.
+
 ## 3. Immersive mode
 
 - **What it is:** a window state for remote session windows, next to maximised and browser fullscreen. The window fills the whole page and JulOS's menu bar and dock are hidden; the browser stays in its normal window.
@@ -69,6 +87,13 @@ Look: unchanged in this rebuild. The family style from `base` comes as its own s
   - On touch, a swipe down from the top edge does the same.
 - Leaving the top edge hides the bar again after 1 s.
 - The state is stored per device in the workspace document like `maximized`, as a new value `immersive`, which the server check allows.
+
+**As built (lane A):**
+- Immersive is offered for every connection window, also for the "Reconnect" placeholder, so it survives a reload as a placeholder too; the new session takes it over.
+- Entering keeps the state before (free, snapped or maximised) and goes back to it on leaving; *Fenster wiederherstellen* or a snap zone on an immersive window first leaves immersive. Minimising leaves it.
+- The VM taskbar strip in the dock is off while immersive (`taskbar()` in `app.js` returns null like in full screen), so the VM shows its own panel.
+- While a window is immersive only it and dialog windows are shown. Bringing another window forward (session menu, window switch keys, a new session) leaves immersive.
+- A touch tap outside the slid-in bar hides it after 1 s.
 
 ## 4. Fixed resolutions
 
@@ -86,6 +111,16 @@ Look: unchanged in this rebuild. The family style from `base` comes as its own s
   - The display size menu (*Anzeigegröße*) is greyed out with a tooltip.
 - VNC usually cannot ask for a size; there the setting only turns off resize requests and scales the picture.
 - Reuse the scaling that the phone's tablet mode uses (`touch-gestures.js` `clampView`/`zoomAbout`, `app.js` `fitDisplay`) instead of a second path.
+
+**As built (lane A):**
+- The letterbox math is `letterbox` (and `parseResolution`) in `touch-gestures.js` next to `clampView`, tested; `app.js fitDisplay` uses it for the scale, and the border goes into the existing base offset of `applyPan`, so the tablet zoom (`clampView`/`zoomAbout`) and the touch mapping (`toVm` over the picture's rectangle) work unchanged. The desktop mouse subtracts the border itself and clamps a point in the border to the picture's edge.
+- When the 1:1 rule of `fitDisplay` applies (scale within 2 % of one screen pixel) it keeps that scale and only the borders are computed.
+- With a fixed resolution the VM taskbar is not moved into the dock (the VM keeps its panel in the picture); the strip would change the VM's size.
+- The display size entries of *Ansicht* stay visible but grey, with the tooltip and a caption *Feste Auflösung …*; the keyboard bar's zoom on touch shows a short note instead of changing anything.
+- The setting is in the connection dialog under the keyboard layout, for desktop and VNC.
+- A resumed session (the server kept it) or a target that ignored the size at connect still has its old size; the session then asks once per connection for the fixed size (`fixedAsked`), never again, so VNC that cannot resize does not loop.
+- The setting takes effect at the next connect of a session (a running one keeps what it started with).
+- Found while checking: `fitDisplay` measured the stage with `getBoundingClientRect` while a new window's opening animation still scaled it (`scale(.965)`); a transform fires no resize event, so the picture stayed about 3.5 % too small until the next resize. It now uses the layout size (`offsetWidth/Height`); this also helps windows that follow the window size.
 
 ## 5. One launcher that also searches
 

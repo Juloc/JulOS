@@ -1160,3 +1160,50 @@ Built in four small steps, each one releasable; I would build them in this order
 - **Dictation on the phone** without the input field: accepted as the owner decided, or keep a text box for the phone only?
 - **Tabs as window tabs or as separate windows** of the dock? I propose tabs inside the window (as asked); the dock keeps one tile per window.
 - **Ctrl+V** always pastes (like the Windows Terminal, even for programs that use ^V): agreed?
+
+### As built (item 20)
+
+Decisions of the coordinator: OSC 52 write only (one line in SECURITY-REVIEW), tmux keeps `mouse on` and gets `set-clipboard on` plus a one-time Shift tip, no text box on the phone, tabs inside one window with one dock tile, Ctrl+V always pastes (vim's block mode needs another mapping, said in CLI-SESSIONS.md), the "to verify on the real install" marks go on the owner's checklist.
+
+- **Copy.** The cause (tmux `mouse on`, no OSC 52 handler) is fixed: `terminal.js` answers OSC 52 *write* (`parseOsc52`: no query, 100 KB, valid base64 and UTF-8 only), `SshLaunch.cs` adds `set-option set-clipboard on`, and the first plain drag while a program has mouse reporting on shows the Shift tip once per browser session.
+- **Keys** (`term-keys.js`, pure and tested): Ctrl+C copy-or-^C, Ctrl+V and Ctrl+Shift+V and Shift+Insert paste, Ctrl+Shift+C and Ctrl+Insert copy, Ctrl+Shift+F search, Ctrl+wheel and Ctrl+`=` / `-` / `0` font size, tabs and panes as in the proposal. **Not bound:** Ctrl+T, Ctrl+W, Ctrl+N (the shell uses them). Right click copies the selection (and clears it) or pastes; on a device without a fine pointer the small touch menu stays. Several lines ask first (dialog with the first lines, "Nicht mehr fragen" per device); the bracketed paste stays.
+- **Search** is an own small search over the xterm buffer (`findInLines`, tested: forward, backward, case-insensitive, wrap), no new library.
+- **Input line gone.** The field, Senden, the paste button and the open handle are removed from code, CSS and the language files. `prefill` (the host agent's install command) pastes onto the command line without Enter. **Phone and tablet** get a slim key row (`TerminalBar`, only where there is no mouse and keyboard): Esc, Tab, sticky Strg and Alt (once, double tap locks, `StickyMods`), four arrows and *Mehr* (all keys, copy, paste, font, sign-in help).
+- **Menu.** For terminal sessions the menu bar shows one menu *Terminal* (copy, paste, search, font larger, smaller, reset, new tab, split (side by side, stacked, automatic), close pane, reconnect) with the key hints, instead of *Tasten, Kombinationen, Ansicht*.
+- **Tabs and panes** (`term-layout.js` pure and tested, `terminal-session.js`): one `TerminalSession` (one window, one dock tile) holds tabs, each a tree of panes; **every pane is its own `TerminalView`, session id, WebSocket and SSH connection**. At most 6 tabs and 8 panes. The strip shows from two tabs. Ending a pane's shell closes it; the last pane shows the old overlay; closing the pane that carried the reconnect logic hands it to another. A tmux program connection gives each extra pane its own tmux session: the ticket carries `tab` (0 to 9, clamped), `SshLaunchRules.SessionName` appends `-t<n>` (tab 0 keeps the old name; backend test added).
+- **MCP shared terminal:** not merged here. Each pane keeps its own relay session id, so the branch's share (bound to a slot) fits per pane; its title-bar chip and menu entry need a manual join when that branch is merged (`terminal-session.js` changed a lot).
+- **Tests:** frontend 724 pass (new: `term-keys`, `term-layout`; the old input-line tests removed, `primaryKeys` and the host-info prefill test updated), backend `SshLaunchTests` (tab suffix, `set-clipboard`); the full backend run is in the report. Service worker pd-v106.
+- **Checked** in headless Chromium (mouse-like pointer) against `test-ssh`: no input field; plain shell: mouse select then Ctrl+C copies, right click copies, right click on nothing pastes, OSC 52 sets the clipboard; the multi-line paste dialog shows "2 Zeilen einfügen?"; Ctrl+Shift+F opens the search and selects the match; Ctrl+wheel, Ctrl+`=` and Ctrl+0 change and reset the size; Ctrl+Shift+T opens a second connected tab (strip with two tabs), Ctrl+Tab and Ctrl+Shift+Tab switch, Alt+Shift+D splits into a third connected pane, Alt+Left moves the focus, Ctrl+Shift+W closes panes and the strip disappears with one tab; the *Terminal* menu lists all entries.
+- **Not verified:** dictation into the hidden xterm textarea on a real phone keyboard (headless has no dictation); the phone and tablet key row by hand (only the code path, the headless pointer was set to mouse); tmux with a real selection (no tmux on `test-ssh`: OSC 52 and mouse reporting were simulated by escape sequences, and the `set-clipboard` line only by the unit test); that the multi-line paste then runs on the target; real browser-tab and installed-app key behaviour (Ctrl+Tab, Ctrl+Shift+T and Ctrl+Shift+W in a normal tab or a PWA) and Safari and Firefox; the Shift tip; resizing panes with Alt+Shift+arrows by eye; the MCP share with panes.
+
+## 21. Connection pictures (owner, 2026-11-28: "Verbindungs-Apps haben noch keine Icons")
+
+The owner's words: connection apps still have no icons. The coordinator supplied 22 calm picture tiles (`icons/conn/<key>.webp`, 128 px, transparent corners) for the keys monitor vnc windows terminal linux bolt layers smarthome nas cpu laptop phone database cloud globe lock file activity shield key star home; the other six keys reuse app pictures.
+
+### As built (item 21)
+
+- **Files:** the six remaining `PICK_KEYS` are copies in `icons/conn/`: `spark` (claude), `code` (codex), `server` (hosts), `containers` (docker), `folder` (files), `grid` (launcher). All 28 are in the service worker's list (pd-v108 with item 22).
+- **`icons.js`:** `hasPicture`, `picturePath` and `pictureHtml` are the one place that knows the path. `iconFor` / `connectionIcon` decide the key as before.
+- **Where the pictures show:** the desktop's `tile()` (island and bar entries through `connItem`, desktop icons, Verbindungen list rows, window titles, menus, the launcher's hits and chips, session chips), the dock's connection tile (`dk-img`), the host section header and the host page header (`hostview.js`), the phone's connection tiles and the Claude and Codex program tiles, and the icon picker (grid of pictures and the preview).
+- **Fallback:** the drawn gradient tile stays for a key without a picture.
+- **Colour:** the colour row of the picker is gone, a stored colour override is ignored and dropped when the appearance loads, the stored icon override still works (`cleanOverride`). The `ico.color` language key is removed.
+- **Tests:** `icons.test.mjs` (override rules, every key has its file and service worker line), `appearance.test.mjs` updated, `hostview.test.mjs` (the escape checks now look for the injected `<img src=x`, since the host header has an `<img>` of its own). Frontend 725/725.
+- **Checked** in headless Chromium: see the report (the Verbindungen list, the dock and a desktop icon).
+- **Not verified:** the phone views and the icon picker by eye, a light theme, the pictures at the tablet size.
+
+## 22. The newest copy wins: a late picture no longer overwrites a newer host copy (owner, 2026-11-28)
+
+The owner's words: "wenn ich ein Bild paste, es von meinem Host in die VM sende, dann ein neues kopiere und sende, überschreibt es meine Host-Zwischenablage wieder mit dem ersten".
+
+### As built (item 22)
+
+- **Reproduction** (own stack, headless Chromium with clipboard read and write permission and focus emulation, the RDP test desktop with its agent; two different random pictures as PNG so decoding takes time):
+  1. Put picture 1 on the device clipboard, send it with `sendImage` (the real path: RDP channel and agent), copy picture 2 to the device clipboard.
+  2. **Late echo:** call `onRemoteImage` with picture 1 now: the device clipboard became picture 1 again (before: 600x400 replaced 500x300).
+  3. **Waiting item:** make the page report no focus, call `onRemoteImage` (it waits in `devPending`), restore focus, copy picture 2, then a pointer-down in the session: the waiting picture 1 overwrote picture 2.
+  4. **Loading order:** call `onRemoteImage` with a 3000x2000 noise picture and at once with a 120x90 one: the large one finished last and won.
+  The test desktop itself never sent a late echo during a 20 s watch after a real send (the xrdp clipboard did not announce it), so the late arrival in step 2 was simulated by the call; the cause (the agent path sets the VM clipboard seconds after the RDP announcement, outside the server's 1.5 s filter) is read from the code, not observed on a real VM.
+- **Fix:** see [CLIPBOARD.md](CLIPBOARD.md) "The newest copy wins": echo filter for pictures and files by signature, drop a waiting item when the page loses focus, compare the device clipboard before writing where reading is granted, numbered remote copies and an ordered write queue. The IDEAS entry is removed.
+- **After the fix** the same script: the late echo leaves picture 2 on the clipboard, a genuinely new remote picture is still written, the waiting item is not written over picture 2 and is dropped (`B_pending` null afterwards), a blur drops a waiting picture, and the small newest picture wins over the slow older one.
+- **Tests:** `clip-sync.test.mjs` (echo filter with fake time, newest and the write queue, `moved`, signatures, `away` drop rule). Frontend 730/730. No server code changed for this item.
+- **Not verified:** a real VM that echoes (Windows, other desktops), real browser focus changes and the real second copy in another application (focus and the outside copy were simulated through `document.hasFocus` and a second clipboard write), Safari and phones, the `clipboard-read` prompt, large pictures at the 40 MB limit, a picture that the VM re-encodes.

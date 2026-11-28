@@ -4,6 +4,7 @@
  * ===================================================================== */
 
 import { t, fmtNumber } from './i18n.js';
+import { pixelSig, textSig } from './clip-sync.js';
 
 /* Bilder: Grenzen im Browser. Dateien: die Grenzen nennt der Server beim Verbinden (StreamClient.limits, JULOS_CLIP_MAX_MB), hier nur der Rueckfall. */
 export const LIMITS = { fileBytes: 2 * 1024 ** 3, files: 200, entries: 255, imageBytes: 40 * 1024 * 1024, imageSide: 3200 };
@@ -171,4 +172,29 @@ export function saveBlob(blob, name) {
 export function startDownload(token, name = '') {
   const a = document.createElement('a'); a.href = '/api/remote/clip/' + encodeURIComponent(token); a.download = name; a.style.display = 'none';
   document.body.append(a); a.click(); a.remove();
+}
+
+/* ---------- Signaturen fuer "das Neueste gewinnt" (Punkt 22, rein im clip-sync.js, hier das Browser-Stueck) ---------- */
+/** Signatur eines Bildes (Blob oder Bytes, PNG, JPEG, BMP ...) ueber seine Pixel; leer, wenn der Browser es nicht lesen kann */
+export async function imageSig(source) {
+  try {
+    const blob = source instanceof Blob ? source : new Blob([source]);
+    const bmp = await createImageBitmap(blob);
+    const c = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(bmp.width, bmp.height) : Object.assign(document.createElement('canvas'), { width: bmp.width, height: bmp.height });
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.drawImage(bmp, 0, 0);
+    const d = x.getImageData(0, 0, bmp.width, bmp.height).data;
+    const sig = pixelSig(bmp.width, bmp.height, d);
+    bmp.close && bmp.close();
+    return sig;
+  } catch { return ''; }
+}
+/** Signatur dessen, was gerade in der Zwischenablage des Geraets liegt (Bild vor Text); null, wenn nicht lesbar. Nur aufrufen, wenn das Lesen erlaubt ist. */
+export async function deviceSig(nav = globalThis.navigator) {
+  try {
+    const items = await nav.clipboard.read();
+    for (const it of items) { const type = it.types.find((x) => x.startsWith('image/')); if (type) return (await imageSig(await it.getType(type))) || null; }
+    for (const it of items) if (it.types.includes('text/plain')) return textSig(await (await it.getType('text/plain')).text()) || null;
+    return '';
+  } catch { return null; }
 }

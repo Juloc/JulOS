@@ -20,7 +20,7 @@ import { t, tp, tk, applyDom, getPref, setPref, isPref, fmtTime } from './i18n.j
 import { serverMsg } from './i18n-errors.js';
 import { showDialog, focusField, askWindow } from './desktop-window.js';
 import { ClipDiag } from './clipdiag.js';
-import { PasteGate, pendingStep } from './clip-sync.js';
+import { PasteGate, pendingStep, EchoFilter, Newest, WriteQueue, moved, fileSig, textSig } from './clip-sync.js';
 import { queryState, browserKind, readDeviceText, copyToDevice } from './clipperm.js';
 import { KS, MODSYM, MODNAME, charKeysym, parseChord, parseSequence, sequenceOps, heldAfter, textOps, chunk, TEMPLATES, LIMITS as KEY_LIMITS, validateKeyDef, keyApplies, looksLikeSecret } from './keys-shortcuts.js';
 import { StickyMods } from './keys-sticky.js';
@@ -33,7 +33,7 @@ import { ClipPanel } from './clip-panel.js';
 import { groupWindows, clickAction, validPins, togglePin, iconSrc, panelFromWorkarea } from './remote-apps.js';
 import { glyph } from './icons.js';
 import { startPwa, installNow, install } from './pwa.js';
-import { LIMITS, fmtSize, bmpFromImage, pngFromImage, agentImageEligible, pngFromBytes, filesFromTransfer, itemsFromFiles, planSend, topLevel, progressText, startDownload, saveBlob } from './clip.js';
+import { LIMITS, fmtSize, bmpFromImage, pngFromImage, agentImageEligible, pngFromBytes, imageSig, deviceSig, filesFromTransfer, itemsFromFiles, planSend, topLevel, progressText, startDownload, saveBlob } from './clip.js';
 
 /* =====================================================================
  * JulOS – Fernsteuerung
@@ -655,6 +655,8 @@ export class RemoteSession extends Session {
     this.keyChain = Promise.resolve();
     this.actOn = {};
     this.clipText = ''; this.clipDiag = new ClipDiag(); this.devPending = null; this.devBusy = false; this.pasteGate = new PasteGate();
+    // Das Neueste gewinnt (Punkt 22): was wir an die VM gaben (Echo), die Nummer der neuesten Kopie aus der VM, geordnetes Schreiben, der zuletzt bekannte Stand des Geraets
+    this.echo = new EchoFilter(); this.newest = new Newest(); this.devWrites = new WriteQueue(() => this.newest.n); this.devKnown = null;
     this.xferAbort = null; this.xferCancelExtra = null; this.remoteItem = { image: null, imageUrl: null, files: null };
     this.stageW = 0; this.stageH = 0; this.lastStage = null;
     this.stageBase = new StageBase();              // Bildflaeche ohne Tastatur (Modus 'pan')
@@ -680,7 +682,7 @@ export class RemoteSession extends Session {
     this.clipPanel = new ClipPanel(this, { host: this.el.stage, enabled: () => S.touch.clipChip && isScreen(this.kind), onMore: () => openClipDlg() });
     this.addEventListener('statechange', () => this.clipPanel.render());
     // Seite im Hintergrund oder ohne Fokus: das Loslassen kommt dann nie bei uns an (stream.js laesst im Ziel schon alles los), also auch hier alles loslassen
-    this.onAway = () => { if (document.hidden || !document.hasFocus()) { this.releaseMods(); this.gestSurface.cancel(); } };
+    this.onAway = () => { if (document.hidden || !document.hasFocus()) { this.releaseMods(); this.gestSurface.cancel(); this.dropPending('away'); } };       // der Mensch ist woanders und kopiert dort vielleicht: ein wartender Inhalt aus der VM verfaellt
     window.addEventListener('blur', this.onAway); document.addEventListener('visibilitychange', this.onAway);
     this.setState('disconnected', t('app.stateNotConnected'));
   }
@@ -1205,7 +1207,7 @@ export class RemoteSession extends Session {
       else { this.setState('error', t('app.stateError')); this.showOverlay(msg); }
     };
     client.onclipboard = (data) => {
-      this.clipText = data; this.dropPending('newer');
+      this.clipText = data; this.dropPending('newer'); this.newest.next();
       if (cur() === this) el.remoteClip.value = data;
       // Strg+C / Strg+X in der VM: Text gleich in die Zwischenablage dieses Browsers legen (braucht HTTPS oder localhost, den Fokus der Seite und je nach Browser eine
       // eben erfolgte Eingabe). Nur fuer die aktive Sitzung: eine im Hintergrund darf die Zwischenablage nicht ueberschreiben.
@@ -1693,15 +1695,17 @@ export class RemoteSession extends Session {
   }
   // Text aus der VM in die Zwischenablage dieses Browsers; scheitert das, steht der Text im Dialog (die Meldung fuehrt dorthin) und die Diagnose nennt den Grund
   async storeVmText(data) {
-    const diag = this.clipDiag, n = data.length, fallback = (why, detail) => {
+    const diag = this.clipDiag, n = data.length, seq = this.newest.n, fallback = (why, detail) => {
       this.devPending = { kind: 'text', data, at: Date.now() };
       diag.vmText(n, why, detail);
       this.toast(t('app.textCopiedFromVm'), 3200, () => openClipDlg());
       if (cur() === this) renderClipDiag();
     };
     // ohne Fokus oder HTTPS wird nichts versucht oder der Rueckfall ueber ein verstecktes Textfeld genommen (clipperm.js); der Rest steht in der Diagnose
-    const r = await copyToDevice(data);
-    if (r.ok) { if (this.devPending && this.devPending.kind === 'text') this.devPending = null; diag.vmText(n, 'stored'); this.toast(t('app.copied'), 1200); if (cur() === this) renderClipDiag(); }
+    // Geschrieben wird der Reihe nach und nur, wenn es noch die neueste Kopie aus der VM ist (Punkt 22)
+    const r = await this.devWrites.add(seq, () => copyToDevice(data));
+    if (r === false) return;
+    if (r.ok) { if (this.devPending && this.devPending.kind === 'text') this.devPending = null; this.devKnown = textSig(data); diag.vmText(n, 'stored'); this.toast(t('app.copied'), 1200); if (cur() === this) renderClipDiag(); }
     else fallback(r.reason === 'error' ? 'denied' : r.reason, r.detail || '');
   }
   dropPending(event) { this.devPending = pendingStep(this.devPending, event, Date.now()).pending; }
@@ -1713,16 +1717,26 @@ export class RemoteSession extends Session {
     if (!item || this.devBusy || cur() !== this) return;
     this.devBusy = true;
     try {
+      // Hat der Mensch seit dem letzten bekannten Stand etwas anderes kopiert (anderswo, ausserhalb der Seite), gewinnt das: nichts ueberschreiben.
+      // Das geht nur, wo der Browser das Lesen erlaubt hat; sonst gilt nur "Fokus weg verwirft" (dropPending('away')).
+      if (await this.deviceMoved()) { if (this.devPending === item) this.devPending = null; this.dbg('pending-dropped', { why: 'device-moved' }); return; }
       let ok = false;
       if (item.kind === 'text') ok = (await copyToDevice(item.data)).ok;
       else { try { await copyImageToLocal(item.data); ok = true; } catch { /* bleibt wartend */ } }
       // inzwischen verworfen oder ersetzt: nichts mehr anfassen
       if (ok && this.devPending === item) {
         this.devPending = null;
+        this.devKnown = item.kind === 'text' ? textSig(item.data) : (await imageSig(item.data)) || null;
         this.toast(t(item.kind === 'text' ? 'app.copied' : 'app.imageCopiedFromVm'), 1600);
         if (item.kind === 'text') { this.clipDiag.vmText(item.data.length, 'stored'); if (cur() === this) renderClipDiag(); }
       }
     } finally { this.devBusy = false; }
+  }
+  /** Liegt jetzt etwas anderes in der Zwischenablage des Geraets als zuletzt bekannt (von uns geschrieben)? Nur mit erlaubtem Lesen und Fokus; sonst false. */
+  async deviceMoved() {
+    if (!this.devKnown || !document.hasFocus()) return false;
+    try { const st = await queryState(); if (st.read !== 'granted') return false; } catch { return false; }
+    return moved(this.devKnown, await deviceSig());
   }
   // Text in die Zwischenablage der VM legen; die Rueckgabe sagt, ob er hinausging, und jedes Scheitern wird gemeldet statt verschluckt
   sendClipboard(txt) {
@@ -1807,7 +1821,7 @@ export class RemoteSession extends Session {
     wrap.className = 'row ' + (bar ? 'bar' : 'grp') + (S.editing ? ' editing' : '');
     const rk = document.createElement('div'); rk.className = 'rk'; rk.dataset.r = String(r);
     if (label && !bar) { const t = document.createElement('div'); t.className = 'gt'; t.textContent = rowTitle(row); rk.appendChild(t); }
-    // Im Terminal hat die Eingabeleiste (terminal-input.js) Esc, Tab und Strg+C selbst: die Leiste der Fernsteuerung zeigt dort nur ihre Symbol-Tasten
+    // Im Terminal hat die Tastenzeile (terminal-input.js) Esc, Tab und Strg+C selbst: die Leiste der Fernsteuerung zeigt dort nur ihre Symbol-Tasten
     row.items.forEach((def, i) => { if (S.editing || (keyApplies(def, { kind: this.kind === 'vnc' ? 'desktop' : this.kind, connId: this.conn.id }) && !(bar && this.kind === 'terminal' && def.type !== 'action'))) rk.appendChild(this.keyEl(def, r, i)); });
     if (S.editing) {
       const add = document.createElement('div'); add.setAttribute('role', 'button'); add.className = 'k add'; add.innerHTML = ico('add') + `<span>${t('app.key')}</span>`;
@@ -1965,6 +1979,7 @@ export class RemoteSession extends Session {
     const plan = planSend(items, this.client.limits || LIMITS);
     if (!plan.ok) { if (plan.error) this.toast(plan.error, 3600); return false; }
 
+    this.echo.sent(fileSig(plan.list.map((i) => ({ name: i.path, size: i.file ? i.file.size : 0, dir: !i.file }))), Date.now());
     const ctl = this.xferAbort = new AbortController();
     const many = plan.list.length > 1, folder = plan.list.some((i) => i.path.includes('/') || i.kind === 3);
     let before = 0;
@@ -1990,6 +2005,7 @@ export class RemoteSession extends Session {
     const ctl = this.xferAbort = new AbortController();
     try {
       this.showXfer(t('app.imageConverting'), null);
+      this.echo.sent(await imageSig(file), Date.now());      // was wir senden, kann als Echo zurueckkommen (Punkt 22)
       const { blob } = await bmpFromImage(file);
       this.showXfer(t('app.imageSending'), null);
       const r = await this.client.sendTransfer(1, blob, '', 0, 1, (d, tot) => this.showXfer(t('app.imageSendingPct', { p: Math.round(100 * d / tot) }), null), ctl.signal);
@@ -2018,21 +2034,39 @@ export class RemoteSession extends Session {
   }
 
   /* Von der VM an den Browser: das Neueste dieser Sitzung steht im Dialog "Text senden" (renderRemoteItem) */
-  async showRemoteImage(png, how) {
+  async showRemoteImage(png, how, seq = this.newest.n) {
     this.remoteItem.image = png; this.remoteItem.files = null; if (cur() === this) renderRemoteItem();
     // Ohne Fokus oder ohne frische Eingabe verweigert der Browser das Schreiben: dann wartet das Bild im Dialog
     if (cur() === this && document.hasFocus()) {
-      try { await copyImageToLocal(png); this.toast(t('app.imageCopiedFromVm'), 2200); this.dbg('remote-image', { kb: Math.round(png.size / 1024), how, copied: true }); return; } catch { /* Dialog */ }
+      try {
+        // der Reihe nach und nur, wenn es noch die neueste Kopie aus der VM ist (ein noch ladendes aelteres Bild darf ein neueres nicht ueberschreiben)
+        const wrote = await this.devWrites.add(seq, async () => { await copyImageToLocal(png); return true; });
+        if (wrote === false) { this.dbg('remote-image', { kb: Math.round(png.size / 1024), how, copied: false, dropped: 'older' }); return; }
+        this.devKnown = (await imageSig(png)) || null;
+        this.toast(t('app.imageCopiedFromVm'), 2200); this.dbg('remote-image', { kb: Math.round(png.size / 1024), how, copied: true }); return;
+      } catch { /* Dialog */ }
     }
+    if (!this.newest.isLatest(seq)) return;
     this.devPending = { kind: 'image', data: png, at: Date.now() };   // beim naechsten Fokus oder bei der naechsten Eingabe noch einmal (retryDevice)
     this.dbg('remote-image', { kb: Math.round(png.size / 1024), how, copied: false });
     this.toast(t('app.imageFromVmTap'), 6000, () => { Sessions.activate(this.id); openClipDlg(); });
   }
   async onRemoteImage(format, bytes) {
-    this.dropPending('newer');
-    try { await this.showRemoteImage(await pngFromBytes(bytes, format), 'push'); } catch (e) { this.toast(t('app.errImageUnreadable', { msg: e.message }), 3600); }
+    const seq = this.newest.next();            // jede Kopie aus der VM bekommt beim Eintreffen eine Nummer: die neueste gewinnt
+    try {
+      const png = await pngFromBytes(bytes, format);
+      if (!this.newest.isLatest(seq)) { this.dbg('remote-image', { dropped: 'newer-arrived' }); return; }
+      // Kommt ein Bild zurueck, das JulOS eben selbst an die VM gegeben hat (spaetes Echo, auch ueber den Agenten), ist es keine neue Kopie: Geraet und Dialog bleiben unberuehrt
+      if (this.echo.isEcho(await imageSig(png), Date.now())) { this.dbg('remote-image', { dropped: 'echo' }); return; }
+      if (!this.newest.isLatest(seq)) return;
+      this.dropPending('newer');
+      await this.showRemoteImage(png, 'push', seq);
+    } catch (e) { this.toast(t('app.errImageUnreadable', { msg: e.message }), 3600); }
   }
   onRemoteFiles(batch, list) {
+    this.newest.next();
+    // Dateien, die JulOS eben selbst an die VM gesendet hat, kommen als neue Kopie zurueck: nicht anzeigen
+    if (list.length && this.echo.isEcho(fileSig(list), Date.now())) { this.dbg('remote-files', { dropped: 'echo' }); return; }
     this.dropPending('newer');
     if (!list.length) { this.remoteItem.files = null; if (cur() === this) renderRemoteItem(); return; }
     this.remoteItem.files = { batch, list }; this.remoteItem.image = null; if (cur() === this) renderRemoteItem();
@@ -2333,7 +2367,6 @@ function focusKbForHardware() {
   const s = cur();
   if (!HW_KB || !s || !s.connected || !s.visible || !keyOwner() || kbFocused()) return;
   if (document.querySelector('dialog[open]') || !s.el.menu.hidden) return;
-  if (document.activeElement && document.activeElement.closest('.term-bar')) return;      // das Textfeld der Eingabeleiste des Terminals behaelt den Fokus (terminal-input.js)
   try { el.kb.focus({ preventScroll: true }); } catch { el.kb.focus(); }
 }
 /** Ein echtes Texteingabefeld (Eingabe, Auswahl, Textbereich, bearbeitbarer Inhalt)? Knoepfe und Haken zaehlen nicht. */

@@ -508,3 +508,24 @@ Done means:
   - Einstellungen `full` with *Immer sichtbar*: the island stays, the window ends at its top edge.
   - Tablet (`?tablet`, 1180×820, synthetic touch events): long press drags a desktop icon, a long press without moving opens its menu, long press reorders the dock; 44 px targets.
 - **Not checked by hand:** family apps (none registered), deleting a connection with an icon (the rule is in code; I did not delete the test connection), connections created on another device.
+
+## 14. Planned, not built: a real server switch for modules, family apps inside JulOS (owner, 2026-11-28, after item 13)
+
+The owner answered the two decisions item 13 left open.
+
+1. **A real server switch for modules.**
+   - In the store a module can be switched on and off at the server, not only hidden per person.
+   - This is new security surface (Caddy files, DDNS changes, Docker access), so it gets its own design:
+     - only for admins
+     - with the second factor (step-up)
+     - written to the database, with the environment variable still able to force a module off
+     - an entry in the security review
+   - Until then item 13's per-person hiding stays.
+2. **Family apps either in their own browser window or inside a JulOS window.**
+   - **Per app, by right click:** *In JulOS öffnen* or *In eigenem Fenster öffnen*, remembered per person.
+   - **Embedding needs the app's consent.** A family app tells JulOS once per version or change, through its `about` document of the base contract, whether it may be embedded and from which origin.
+     - JulOS keeps that answer until the app's version changes.
+     - It allows the frame only for exactly that app's origin (CSP `frame-src` per registered app).
+     - The app itself must send `frame-ancestors` for the JulOS origin.
+     - Without the app's consent there is only the own window.
+   - **The base chief owns the contract field.** This needs a change to the base contract (`about`), agreed with the base chief before it is built.

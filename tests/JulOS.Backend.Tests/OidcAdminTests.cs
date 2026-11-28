@@ -230,7 +230,7 @@ public sealed class OidcAdminTests
         var owner = await List(rig.Cookie);
         Assert.Equal(["Notes", "Money"], owner.Select(a => a.GetProperty("name").GetString()).Order().Reverse());
         Assert.Equal("https://money.example:8443", owner.Single(a => a.GetProperty("name").GetString() == "Money").GetProperty("url").GetString());
-        Assert.Equal(["id", "name", "url"], owner[0].EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal(["embed", "id", "name", "url"], owner[0].EnumerateObject().Select(p => p.Name).Order());
 
         // eine Person ohne Rolle sieht keine, mit Rolle nur diese; eine gesperrte App sieht niemand
         Assert.Empty(await List(anna.Cookie));

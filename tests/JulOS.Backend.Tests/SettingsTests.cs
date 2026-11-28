@@ -146,6 +146,8 @@ public sealed class SettingsTests
         Assert.Null(error);
         Assert.Equal("""{"family":["0f1e2d3c-aaaa-bbbb-cccc-0123456789ab"],"modulesOff":["caddy"]}""", json);
         Assert.Equal("""{"family":[],"modulesOff":[]}""", SettingsRules.Validate("apps.library", J("{}")).Json);
+        Assert.Equal("""{"family":[],"modulesOff":[],"open":{"f1":"hub","f2":"window"}}""", SettingsRules.Validate("apps.library", J("""{"open":{"f1":"hub","f2":"window"}}""")).Json);   // wie eine App der Familie aufgeht (Punkt 14)
+        foreach (var b in new[] { """{"open":[]}""", """{"open":{"f1":"tab"}}""", """{"open":{"bad id":"hub"}}""", """{"open":{"f1":1}}""" }) Assert.NotNull(SettingsRules.Validate("apps.library", J(b)).Error);
         var many = "{\"family\":[" + string.Join(",", Enumerable.Range(0, SettingsRules.MaxFamilyApps + 1).Select(i => $"\"f{i}\"")) + "]}";
         var bad = new[] { "[]", many, """{"modulesOff":["docker"]}""", """{"modulesOff":["caddy","caddy"]}""", """{"family":["bad id"]}""", """{"family":"x"}""", """{"family":[1]}""" };
         foreach (var b in bad) Assert.NotNull(SettingsRules.Validate("apps.library", J(b)).Error);

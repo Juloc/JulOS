@@ -22,3 +22,9 @@ test('alle Dateien der Cache-Liste existieren', () => {
 test('Version steht im Format pd-v<Zahl>', () => {
   assert.match(sw, /const VERSION = 'pd-v\d+';/);
 });
+
+// Ohne diese Zeile kommt ein Push zwar an, aber niemand zeigt ihn richtig an und ein Tipp oeffnet nichts (seit 0.18.0 so, gefunden 2026-11-28)
+test('der Service Worker laedt die Push-Handler', () => {
+  assert.match(sw, /importScripts\('\/sw-push\.js'\)/);
+  assert.ok(existsSync(join(root, 'sw-push.js')));
+});

@@ -45,7 +45,7 @@ html.desktop {
   --dk-pill: #6b6f96; --dk-pill-min: #a4a7c4; --dk-pill-act: #4b3fb8; --dk-pill-rem: #2f8f8c; --dk-pill-rem-min: #8fc4c1; --dk-pill-rem-act: #12706c; --dk-pill-edge: rgba(36, 38, 70, .3);
   --dk-snap-fill: rgba(106, 88, 230, .16); --dk-snap-edge: rgba(75, 63, 184, .75);
   --dk-tb-bg: #000; --dk-tb-dim: rgba(0, 0, 0, .18); --dk-tb-fill: rgba(47, 143, 140, .28); --dk-tb-dash: #fff; --dk-tb-tagfg: #fff;   /* Taskleiste der VM (Bild bleibt schwarz hinterlegt) */
-  --dk-tb-t: 0px; --dk-tb-r: 0px; --dk-tb-b: 0px; --dk-tb-l: 0px;   /* Platz am Rand, den die Taskleiste belegt (desktop.js setzt sie) */
+  --dk-tb-t: 0px; --dk-tb-r: 0px; --dk-tb-b: 0px; --dk-tb-l: 0px; --dk-vm-l: 0px; --dk-vm-r: 0px; --dk-dock-bot: 52px;   /* Platz am Rand, den die Taskleiste belegt (desktop.js setzt sie) */
 }
 html.desktop[data-scheme="dark"] {
   --dk-at-base: #1d1c2c; --dk-at-k: 30%; --dk-at-k2: 46%; --dk-at-ink: #fff; --dk-at-fk: 55%;
@@ -288,7 +288,7 @@ svg.ag { fill: currentColor; stroke: none; flex: 0 0 auto; }
 .dk-dock .dk-clock { padding: 0 6px 0 8px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* ---------- Launcher ---------- */
-.dk-launch { position: absolute; left: 8px; bottom: calc(8px + var(--dk-dock-top, 44px) + var(--dk-tb-b, 0px)); z-index: 4800; width: 372px; padding: 18px 18px 14px; border-radius: 20px; background: var(--dk-glass-strong); backdrop-filter: blur(28px) saturate(1.5);
+.dk-launch { position: absolute; left: 8px; bottom: calc(8px + var(--dk-dock-bot, 44px) + var(--dk-tb-b, 0px)); z-index: 4800; width: 372px; padding: 18px 18px 14px; border-radius: 20px; background: var(--dk-glass-strong); backdrop-filter: blur(28px) saturate(1.5);
   border: 1px solid var(--dk-edge); box-shadow: var(--dk-shadow); animation: dkpop .16s ease-out; }
 .dk-launch h2 { margin: 0 0 12px; display: flex; align-items: center; gap: 10px; font-size: 16.5px; font-weight: 650; color: var(--dk-t1); }
 .dk-launch h2 svg { width: 24px; height: 24px; }
@@ -362,7 +362,7 @@ svg.ag { fill: currentColor; stroke: none; flex: 0 0 auto; }
 .dk-fstat .dk-btn { height: 30px; }
 
 /* ---------- Hinweis ---------- */
-.dk-toast { position: absolute; left: 50%; bottom: calc(var(--dk-dock-top, 44px) + 24px); transform: translateX(-50%); z-index: 7000; max-width: min(560px, 80vw); padding: 10px 18px; border-radius: 14px; background: var(--dk-tip-bg); color: var(--dk-tip-fg);
+.dk-toast { position: absolute; left: 50%; bottom: calc(var(--dk-dock-bot, 44px) + 24px); transform: translateX(-50%); z-index: 7000; max-width: min(560px, 80vw); padding: 10px 18px; border-radius: 14px; background: var(--dk-tip-bg); color: var(--dk-tip-fg);
   box-shadow: 0 10px 30px rgba(var(--dk-shw), .35); animation: dkpop .18s ease-out; }
 
 /* ---------- Hintergrund-Aufgaben (hosttasks.js): Eintrag in der Leiste, Panel als Fenster, Hinweis mit Taste ---------- */
@@ -395,7 +395,7 @@ svg.ag { fill: currentColor; stroke: none; flex: 0 0 auto; }
 .dk-menu .dk-it .dk-hint svg { width: 14px; height: 14px; }
 .dk-dockrow { transition: transform .22s cubic-bezier(.2, .8, .3, 1), opacity .18s, visibility 0s; }
 .dk-dockrow.away { transform: translateY(100%); opacity: 0; visibility: hidden; pointer-events: none; transition: transform .22s ease-in, opacity .18s, visibility 0s .22s; }
-.dk-knob { position: absolute; left: 50%; bottom: calc(var(--dk-dock-top, 44px) + 4px + var(--dk-tb-b, 0px)); transform: translateX(-50%); z-index: 4400; width: 46px; height: 18px; border-radius: 99px; display: inline-flex; align-items: center; justify-content: center;
+.dk-knob { position: absolute; left: 50%; bottom: calc(var(--dk-dock-bot, 44px) + 4px + var(--dk-tb-b, 0px)); transform: translateX(-50%); z-index: 4400; width: 46px; height: 18px; border-radius: 99px; display: inline-flex; align-items: center; justify-content: center;
   background: var(--dk-knob); backdrop-filter: blur(16px); border: 1px solid var(--dk-dock-edge); color: var(--dk-t3); box-shadow: 0 2px 8px rgba(var(--dk-shw), .18); transition: bottom .22s cubic-bezier(.2, .8, .3, 1), background .12s; }
 .dk-knob[hidden] { display: none; }
 .dk-knob svg { width: 14px; height: 14px; transition: transform .2s; }
@@ -732,3 +732,42 @@ html.dk-touch .dk-hb-i { height: 44px; }
 /* Bilder der Verbindungen (icons/conn, Punkt 21): in Kacheln wie die Bilder der Apps; klein vor dem Namen eines Hosts */
 .dk-hgp { width: 19px; height: 19px; margin: 0 7px 0 0; flex: none; display: block; pointer-events: none; }
 .dk-dicon .dk-ti.dk-img img { filter: drop-shadow(0 2px 4px rgba(var(--dk-tshw, 40, 40, 80), .22)); }
+
+/* ---------- Dock links oder rechts (Punkt 19): die Insel wird eine senkrechte Pille in der Mitte der Hoehe, in ganzer Flaeche eine Leiste in voller Hoehe ---------- */
+.dk-dockrow[data-side="left"], .dk-dockrow[data-side="right"] { top: calc(34px + var(--dk-tb-t, 0px)); bottom: var(--dk-tb-b, 0px); left: auto; right: auto; flex-direction: column; justify-content: center; padding: 0; }
+.dk-dockrow[data-side="left"] { left: var(--dk-vm-l, 0px); padding-left: var(--dk-dock-gap, 0px); align-items: flex-start; }
+.dk-dockrow[data-side="right"] { right: var(--dk-vm-r, 0px); padding-right: var(--dk-dock-gap, 0px); align-items: flex-end; }
+html.dk-touch .dk-dockrow[data-side] { top: calc(44px + var(--dk-tb-t, 0px)); }
+.dk-dockrow[data-side="left"].away { transform: translateX(-100%); } .dk-dockrow[data-side="right"].away { transform: translateX(100%); }
+.dk-dockrow[data-side="left"] .dk-dock, .dk-dockrow[data-side="right"] .dk-dock { flex-direction: column; height: auto; width: var(--dkb-h); max-width: none; max-height: calc(100% - 24px); padding: 8px 0; overflow: visible; }
+.dk-dockrow[data-side] .dk-dl, .dk-dockrow[data-side] .dk-dr { flex-direction: column; flex: 0 0 auto; }
+.dk-dockrow[data-side] .dk-dock .dk-dl { padding: 0 0 6px; border-right: 0; border-bottom: 1px solid var(--dk-line2); }
+.dk-dockrow[data-side] .dk-dock .dk-dr { padding: 6px 0 0; border-left: 0; border-top: 1px solid var(--dk-line2); }
+.dk-dockrow[data-side] .dk-dm { flex-direction: column; overflow-x: visible; overflow-y: auto; padding: 2px 0; }
+.dk-dockrow[data-side] .dk-jo, .dk-dockrow[data-side] .dk-ra { flex-direction: column; }
+.dk-dockrow[data-side] .dk-dsep { width: calc(var(--dkb-h) * .5); height: 1px; margin: 2px 0; }
+.dk-dockrow[data-side] .dk-dock .dk-clock { padding: 4px 0 0; font-size: 11px; }
+.dk-dockrow[data-side] .dk-di .dk-dot { left: 2px; bottom: auto; top: 50%; margin: -2px 0 0; }
+.dk-dockrow[data-side] .dk-di.act .dk-dot { width: 4px; height: 10px; margin: -5px 0 0; }
+.dk-dockrow[data-side="left"] .dk-di .dk-tip { bottom: auto; left: calc(100% + 12px); top: 50%; transform: translateY(-50%); }
+.dk-dockrow[data-side="right"] .dk-di .dk-tip { bottom: auto; left: auto; right: calc(100% + 12px); top: 50%; transform: translateY(-50%); }
+/* die Leiste in ganzer Flaeche: volle Hoehe, kein Abstand zum Rand */
+.dk-dockrow.bar[data-side="left"], .dk-dockrow.bar[data-side="right"] { padding: 0; align-items: stretch; }
+.dk-dockrow.bar[data-side] .dk-dock { flex: 1 1 auto; max-height: none; height: auto; width: var(--dkb-h); border-radius: 0; padding: 10px 0; justify-content: flex-start; }
+.dk-dockrow.bar[data-side="left"] .dk-dock { border-width: 0 1px 0 0; box-shadow: 8px 0 24px rgba(var(--dk-shw), .16); }
+.dk-dockrow.bar[data-side="right"] .dk-dock { border-width: 0 0 0 1px; box-shadow: -8px 0 24px rgba(var(--dk-shw), .16); }
+.dk-dockrow.bar[data-side] .dk-dock .dk-dr { margin: auto 0 0; }
+.dk-dockrow.bar[data-side] .dk-dock .dk-ra:not([hidden]), .dk-dockrow.bar[data-side] .dk-dock .dk-hb:not([hidden]) { flex: 1 1 auto; justify-content: center; flex-direction: column; min-height: 0; }
+.dk-dockrow.bar[data-side] .dk-hb-n { display: none; }
+.dk-dockrow.bar[data-side] .dk-hb-i { padding: 0; width: calc(var(--dkb-it) - 8px); justify-content: center; }
+#desktop[data-side] .dk-launch { bottom: auto; top: calc(34px + 8px); }
+#desktop[data-side="left"] .dk-launch { left: calc(var(--dk-dock-top, 62px) + 8px + var(--dk-vm-l, 0px)); }
+#desktop[data-side="right"] .dk-launch { left: auto; right: calc(var(--dk-dock-top, 62px) + 8px + var(--dk-vm-r, 0px)); }
+#desktop[data-side="left"] .dk-knob, #desktop[data-side="right"] .dk-knob { top: 50%; bottom: auto; width: 18px; height: 46px; transform: translateY(-50%); }
+#desktop[data-side="left"] .dk-knob { left: calc(var(--dk-dock-top, 62px) + 4px); right: auto; } #desktop[data-side="right"] .dk-knob { right: calc(var(--dk-dock-top, 62px) + 4px); left: auto; }
+#desktop[data-side="left"] .dk-knob.closed { left: 4px; } #desktop[data-side="right"] .dk-knob.closed { right: 4px; }
+#desktop[data-side="left"] .dk-knob svg { transform: rotate(-90deg); } #desktop[data-side="right"] .dk-knob svg { transform: rotate(90deg); }
+#desktop[data-side="left"] .dk-knob.closed svg { transform: rotate(90deg); } #desktop[data-side="right"] .dk-knob.closed svg { transform: rotate(-90deg); }
+html.dk-touch #desktop[data-side] .dk-launch { top: 52px; }
+#desktop[data-side="left"] .dk-icons { left: var(--dk-dock-top, 62px); bottom: 0; }
+#desktop[data-side="right"] .dk-icons { right: var(--dk-dock-top, 62px); bottom: 0; }

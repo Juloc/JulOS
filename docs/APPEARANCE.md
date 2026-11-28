@@ -9,7 +9,7 @@ The brightness (light, dark, system) stays in [THEME.md](THEME.md).
 | Brightness | yes | yes | `theme.scheme`, as before |
 | Accent colour | 8 fixed colours and a custom one | the colour of the phone theme (as before) | see below |
 | Background | the painted mountain scene, six gradients, two patterns | no | no own picture, see below |
-| Dock | mode (always, automatic, collapsible), size (small, medium, large) and *Linux programs in the dock* (on, off), **at the bottom only** | no | the switch: [DOCK.md](DOCK.md) |
+| Dock | mode (always, automatic, collapsible), size (small, medium, large) and *Linux programs in the dock* (on, off), at the **bottom, left or right** (*Seite des Docks*; the tablet offers bottom and right only) | no | the switch: [DOCK.md](DOCK.md) |
 | Icons | size (small, medium, large) and style (outline, filled) | size and style | override per connection: [ICONS.md](ICONS.md) |
 | Desktop icons | *Neue Verbindungen auf den Desktop legen* (on, off; default on) | no | stored with the icons in the setting `desktop.icons`, not in `appearance` ([SHELL-UMBAU.md](SHELL-UMBAU.md) item 13) |
 | Tablet | *Desktop* or *Handy-Ansicht* | the same | only on a touch device with a long side of at least 1000 px; per device, not on the server; takes effect at the next load (see below) |
@@ -58,3 +58,8 @@ On a touch tablet the desktop layout comes in a touch variant ([SHELL-UMBAU.md](
 
 `appearance.js` (pure: normalise, reset, accent, wallpapers, variables, `applyAppearance`), `icons.js` and `icons.css` (family, mapping, filled style, size), `icon-picker.js` (the row in the connection
 dialog), state and sync in `app.js` (`getAppearance`, `setAppearance`, `resetAppearance`, event `julos:appearance`), rows in `settings.js` and their drawing in `desktop.js` and `mobile.js`.
+
+
+## Dock side (item 19)
+
+`dock.side` is `bottom` (default), `left` or `right` (a backend rule `SettingsRules.WriteAppearance`, test in `SettingsTests`). The island becomes a vertical pill in the middle of the screen's height; in the full-screen state the bar of item 18 becomes a full-height bar at that side. The dock's space for maximised windows, the desktop icons, new window positions and *Fenster nebeneinander* comes from one function, `workArea` in `wwwroot/dock-side.js` (pure, tested for the three sides and the VM taskbar's inset). Menus, panels and the Linux programs' popover open **beside** a side dock, the launcher opens next to it, tooltips open to the side, the clock shows the time only. *automatisch* brings the dock back at its own edge (pointer dwell, or on the tablet a swipe in from that edge). On the tablet *left* does not exist (the browser's back swipe) and falls back to *bottom*.

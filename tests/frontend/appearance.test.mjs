@@ -7,10 +7,10 @@ const ID = '3f2b8a52-6d1e-4c9a-9a57-0c1c2a7e9d10';
 
 test('normalisieren: Unbekanntes und Ungueltiges faellt weg, der Rest bekommt den Standard', () => {
   const d = normalizeAppearance(undefined);
-  assert.deepEqual(d, { accent: null, bg: 'scene', dock: { mode: 'auto', size: 'm', remote: true }, icons: { size: 'm', style: 'outline', over: {} } });
+  assert.deepEqual(d, { accent: null, bg: 'scene', bgv: 0, dim: 0, dock: { mode: 'auto', size: 'm', side: 'bottom', remote: true }, icons: { size: 'm', style: 'outline', over: {} } });
   for (const bad of [null, 5, 'x', [1], { accent: 'red' }, { accent: '#fff' }, { bg: 'neon', dock: 'x', icons: [] }, { dock: { mode: 'weg', size: 'xl' }, icons: { size: 9, style: 'neon' } }]) assert.deepEqual(normalizeAppearance(bad), d, JSON.stringify(bad));
   const n = normalizeAppearance({ accent: '#2F6FE0', bg: 'ocean', evil: 1, dock: { mode: 'always', size: 'l', x: 1 }, icons: { size: 's', style: 'filled', over: { [ID]: { k: 'database', c: 'red', z: 1 }, 'a b': { k: 'bolt' }, [ID + 'x']: { k: 'nix' } } } });
-  assert.equal(n.accent, '#2f6fe0'); assert.equal(n.bg, 'ocean'); assert.deepEqual(n.dock, { mode: 'always', size: 'l', remote: true });
+  assert.equal(n.accent, '#2f6fe0'); assert.equal(n.bg, 'ocean'); assert.deepEqual(n.dock, { mode: 'always', size: 'l', side: 'bottom', remote: true });
   assert.deepEqual(n.icons, { size: 's', style: 'filled', over: { [ID]: { k: 'database' } } });
   assert.equal('evil' in n, false);
 });
@@ -34,7 +34,7 @@ test('Zuruecksetzen je Bereich und insgesamt; Symbole je Verbindung nur auf eige
   const a = withOverride({ accent: '#2f6fe0', bg: 'dots', dock: { mode: 'always', size: 'l' }, icons: { size: 's', style: 'filled' } }, ID, { k: 'bolt' });
   assert.equal(resetArea(a, 'accent').accent, null); assert.equal(resetArea(a, 'accent').bg, 'dots');
   assert.equal(resetArea(a, 'bg').bg, 'scene');
-  assert.deepEqual(resetArea(a, 'dock').dock, { mode: 'auto', size: 'm', remote: true });
+  assert.deepEqual(resetArea(a, 'dock').dock, { mode: 'auto', size: 'm', side: 'bottom', remote: true });
   const i = resetArea(a, 'icons'); assert.deepEqual([i.icons.size, i.icons.style], ['m', 'outline']); assert.ok(i.icons.over[ID]);
   assert.deepEqual(resetArea(a, 'iconsOver').icons.over, {});
   assert.deepEqual(resetArea(a, 'all'), normalizeAppearance(null));
@@ -75,4 +75,16 @@ test('Variablen: Groessen und Hintergrund; ohne Akzent keine Akzentvariablen', (
   assert.equal(v.attrs['data-icon-style'], 'filled');
   assert.equal(dockHeight('m'), 52); assert.ok(dockHeight('l') >= 52 && dockHeight('s') < 52); assert.equal(dockHeight('x'), 52);      // die Insel; gross hat Platz fuer 44-px-Ziele
   for (const w of WALLPAPERS.filter((x) => x.light)) for (const dark of [false, true]) assert.match(appearanceVars({ bg: w.id }, dark).vars['--dk-bg-image'], /gradient/);
+});
+
+test('Punkt 19: Rand des Docks, eigenes Bild und Abdunkelung werden geprueft und nur bei Abweichung gespeichert', () => {
+  assert.equal(normalizeAppearance({ dock: { side: 'left' } }).dock.side, 'left');
+  assert.equal(normalizeAppearance({ dock: { side: 'top' } }).dock.side, 'bottom');
+  assert.equal(normalizeAppearance({ bg: 'own', bgv: 4 }).bg, 'own');
+  assert.equal(normalizeAppearance({ bgv: -3 }).bgv, 0); assert.equal(normalizeAppearance({ bgv: 1.5 }).bgv, 0); assert.equal(normalizeAppearance({ bgv: 5e9 }).bgv, 0);
+  assert.equal(normalizeAppearance({ dim: 90 }).dim, 60); assert.equal(normalizeAppearance({ dim: -5 }).dim, 0); assert.equal(normalizeAppearance({ dim: 'x' }).dim, 0);
+  assert.deepEqual(compactAppearance({ bg: 'own', bgv: 2, dim: 30, dock: { side: 'right' } }), { bg: 'own', bgv: 2, dim: 30, dock: { side: 'right' } });
+  assert.equal(compactAppearance({ dock: { side: 'bottom' }, bgv: 0, dim: 0 }), null);
+  const a = normalizeAppearance({ bg: 'own', bgv: 2, dim: 30, dock: { side: 'left' } });
+  assert.equal(resetArea(a, 'bg').dim, 0); assert.equal(resetArea(a, 'dock').dock.side, 'bottom');
 });

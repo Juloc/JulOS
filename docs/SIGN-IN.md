@@ -50,6 +50,10 @@ The OIDC endpoints are the **reasoned exception** to "every API needs a session"
 | `GET`/`POST /oidc/userinfo` | the access token in the `Authorization: Bearer` header only (never in the address); valid only while the JulOS session lives, the app is active and the person still has a role |
 | `GET`/`POST /oidc/end-session` | RP-initiated logout: with a valid `id_token_hint` that was issued **for the session being ended and this app** (its `sid` is the one this session got from the app; an old token, a token of another session of the same person and a logout token do not count) it ends the session at once; otherwise it asks first (a form posting to itself; see "The sign-out form" for what is checked). It returns to `post_logout_redirect_uri` only if the hint is valid **and** the address is registered exactly. Without that, the page says "signed out" and, if the request names a `client_id` of an active app with **exactly one** registered address after sign-out, adds a link "Back to <app>" to that registered address (a link, never a redirect; never an address from the request) |
 
+For the desktop's **Apps** app ([SHELL-UMBAU.md](SHELL-UMBAU.md) item 13) there is one more endpoint, behind the normal session: `GET /api/apps/family` lists the **enabled** apps in which
+the signed-in person has a role (the owner: all), each with only its id, name and the origin of its first return address (`OidcAdminTests.The_family_apps_list_...`). Nothing of the
+administration (client id, roles, people) is in it. The desktop opens such an app in a browser window of its own: the app signs in through JulOS, and JulOS pages cannot be framed.
+
 There is no CORS: a browser may not read any of these from another site. The pages (sign-in, no access, error, sign-out) cannot be framed
 (`X-Frame-Options: DENY`, `frame-ancestors 'none'`, set for every answer of the server) and use no inline script (CSP).
 Errors for an unknown app, a wrong return address, a blocked app look **the same** (one page, no hint whether the app exists); `invalid_client` at the token endpoint is the same

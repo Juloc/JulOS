@@ -32,6 +32,12 @@ An unknown value keeps a module off. Invalid addresses, names or files are dropp
 (empty means off or unset), `.env.example` has commented examples. When a module is off its endpoints answer `404` and the interface shows no window (desktop: no dock icon, no launcher or menu entry)
 and no card (phone). `GET /api/modules` tells the interface which modules are on: `{"caddy":"off|read","ddns":"off|read|control","services":"off|read|control"}`; it reveals no other setting.
 
+## In the Apps app (per person)
+
+The desktop's **Apps** app ([SHELL-UMBAU.md](SHELL-UMBAU.md) item 13) lists the modules the server offers in the library and lets a person **switch one off for themselves** (and on again in
+the store). That only hides it in their interface (setting `apps.library`, `modulesOff`); whether a module exists stays the server's decision above. A module the server has off shows in the
+store with the hint where it is switched on (its variable), without a button.
+
 ## Rights
 
 - Everything needs a session. There is one account type: any signed-in user may use what the switch allows.

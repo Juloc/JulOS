@@ -9,9 +9,10 @@ namespace JulOS.Integrations.Ssh;
 /// Sitzung des Browsers) ist nur ein WebSocket offen: ein neuer loest den alten ab (zum Beispiel nach einem Verbindungsabbruch auf dem Handy,
 /// dann endet die alte Shell auf dem Ziel gleich mit). Mehrere Sitzungen zum selben Ziel haben verschiedene Slots. Die Obergrenze pro Benutzer
 /// steckt in der <see cref="SessionRegistry"/>, dazu eine globale. Wie bei den anderen Verbindungen endet die Sitzung mit der Anmeldung der App
-/// (Pruefung alle 60 s).
+/// (Pruefung alle 60 s). Jede offene Sitzung steht in <see cref="LiveTerminals"/>, damit der Besitzer sie mit einem KI-Agenten teilen kann (docs/MCP-TERMINAL.md); nur dann liest
+/// ein <see cref="TerminalScreen"/> mit.
 /// </summary>
-public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory = null, int maxSessions = 32, SessionRegistry? registry = null, TimeSpan? linkDeadAfter = null)
+public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory = null, int maxSessions = 32, SessionRegistry? registry = null, TimeSpan? linkDeadAfter = null, LiveTerminals? live = null)
 {
     public static readonly TimeSpan SessionCheck = TimeSpan.FromSeconds(15);
     public static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(5);
@@ -19,6 +20,9 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
     private readonly Func<ISshSession> _factory = factory ?? (() => new SshNetSession());
     private readonly SemaphoreSlim _slots = new(maxSessions);
     private readonly SessionRegistry _sessions = registry ?? new SessionRegistry();
+    private readonly LiveTerminals _live = live ?? new LiveTerminals();
+
+    public LiveTerminals Live => _live;
 
     public async Task RunAsync(WebSocket ws, SshTarget target, Func<CancellationToken, Task<bool>> sessionAlive, CancellationToken ct, TimeSpan? sessionCheck = null)
     {
@@ -83,6 +87,7 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
         }
 
         byte[]? last = null;
+        LiveTerminal? tap = null;
         try
         {
             var plan = await StartProgramAsync(session, target, stop.Token).ConfigureAwait(false);
@@ -90,10 +95,22 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
                 WebSocketMessageType.Binary, true, ct).ConfigureAwait(false);
             log.LogInformation("SSH-Verbindung offen");
             var flow = new Flow();
+            // Ein Schreiber je Sitzung: die Tasten der Kachel und die eines Agenten, mit dem geteilt ist, kommen nacheinander an, nie ineinander
+            var writeLock = new SemaphoreSlim(1, 1);           // nicht entsorgt: ein spaeter Aufruf des Agenten soll nicht an einer entsorgten Sperre scheitern
+            async Task WriteAsync(ReadOnlyMemory<byte> data, CancellationToken token)
+            {
+                using var both = CancellationTokenSource.CreateLinkedTokenSource(token, stop.Token);
+                await writeLock.WaitAsync(both.Token).ConfigureAwait(false);
+                try { await session.WriteAsync(data, both.Token).ConfigureAwait(false); }
+                finally { writeLock.Release(); }
+            }
+            tap = new LiveTerminal(target.Owner, target.Slot ?? "", target.ConnectionId, target.ConnectionName, target.Options.Cols, target.Options.Rows,
+                WriteAsync, message => flow.SendAsync(ws, message, stop.Token), session.Resize);
+            _live.Add(tap);
             // Lebenszeichen (siehe LinkWatch): ein neuer Browser pingt; kommt von ihm nichts mehr, ist die Leitung halbtot und wird geschlossen
             var link = new LinkWatch(null, linkDeadAfter);
-            var send = PumpToBrowserAsync(ws, session, flow, stop.Token);
-            var receive = ReceiveFromBrowserAsync(ws, session, flow, link, stop.Token);
+            var send = PumpToBrowserAsync(ws, session, flow, tap, stop.Token);
+            var receive = ReceiveFromBrowserAsync(ws, session, flow, link, tap, WriteAsync, stop.Token);
             var watch = WatchAsync(sessionAlive, sessionCheck, stop.Token);
             var silent = link.WaitDeadAsync(stop.Token);
             var first = await Task.WhenAny(send, receive, watch, silent).ConfigureAwait(false);
@@ -124,6 +141,8 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
         }
         finally
         {
+            // Zuerst aus der Liste, dann das Ende melden: ein geteiltes Terminal endet damit fuer den Agenten (docs/MCP-TERMINAL.md)
+            if (tap is not null) { _live.Remove(tap); tap.End(); }
             log.LogInformation("SSH-Verbindung beendet nach {Seconds} s{Replaced}", (Environment.TickCount64 - started) / 1000, lease.Replaced ? " (von einer neuen Verbindung abgelöst)" : "");
         }
     }
@@ -157,7 +176,7 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
     };
 
     /// <summary>Shell -> Browser. Der einzige, der sendet.</summary>
-    private static async Task PumpToBrowserAsync(WebSocket ws, ISshSession session, Flow flow, CancellationToken ct)
+    private static async Task PumpToBrowserAsync(WebSocket ws, ISshSession session, Flow flow, LiveTerminal tap, CancellationToken ct)
     {
         var buffer = new byte[1 + 16 * 1024];
         buffer[0] = SshProtocol.FromShellData;
@@ -166,12 +185,13 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
             await flow.WaitAsync(ct).ConfigureAwait(false);          // Pause des Browsers: nicht weiterlesen
             var n = await session.ReadAsync(buffer.AsMemory(1), ct).ConfigureAwait(false);
             if (n == 0) return;
+            tap.Feed(buffer.AsSpan(1, n));                          // nur wenn geteilt haengt ein Bildschirm daran; sonst tut das nichts
             await flow.SendAsync(ws, buffer.AsMemory(0, 1 + n), ct).ConfigureAwait(false);
         }
     }
 
     /// <summary>Browser -> Shell. Ungueltige Nachrichten beenden die Verbindung (so etwas schickt unsere Seite nicht).</summary>
-    private static async Task ReceiveFromBrowserAsync(WebSocket ws, ISshSession session, Flow flow, LinkWatch link, CancellationToken ct)
+    private static async Task ReceiveFromBrowserAsync(WebSocket ws, ISshSession session, Flow flow, LinkWatch link, LiveTerminal tap, Func<ReadOnlyMemory<byte>, CancellationToken, Task> write, CancellationToken ct)
     {
         var buffer = new byte[SshProtocol.MaxClientMessage + 1];
         while (!ct.IsCancellationRequested)
@@ -201,10 +221,11 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
             switch (buffer[0])
             {
                 case SshProtocol.ToShellData when used > 1:
-                    await session.WriteAsync(buffer.AsMemory(1, used - 1), ct).ConfigureAwait(false);
+                    await write(buffer.AsMemory(1, used - 1), ct).ConfigureAwait(false);
                     break;
                 case SshProtocol.ToShellResize when SshProtocol.TryReadResize(buffer.AsSpan(0, used), out var cols, out var rows):
                     session.Resize(cols, rows);
+                    tap.Resized(cols, rows);
                     break;
                 case SshProtocol.ToShellPing:
                     // Ein neuer Browser haengt die Nummer an und erwartet sie zurueck; ein Ping ohne Nummer (alt) wird nur gezaehlt

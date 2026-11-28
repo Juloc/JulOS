@@ -107,3 +107,21 @@
 .term-bar .term-mod.on { background: var(--m3-primary, #8ab4ff); color: var(--m3-on-primary, #000); }
 .term-bar .term-mod.lock { box-shadow: inset 0 0 0 2px var(--m3-on-primary, #000); }
 .term-keys { overflow-x: auto; scrollbar-width: none; }
+/* Geteilt mit einem KI-Agenten (terminal-share.js, docs/MCP-TERMINAL.md): eine deutliche Leiste ueber dem Terminal mit "Teilen beenden".
+ * Auf dem PC steht die Marke in der Titelleiste (desktop.css); die Leiste nur, wenn das Fenster keine hat (immersiv). Nur Terminal-Sitzungen haben den Menueeintrag. */
+.sv:not(.sv-terminal) .mi[data-act="aiShare"] { display: none; }
+.sv-share { position: relative; z-index: 13; display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 12px; min-height: 44px; box-sizing: border-box;
+  background: var(--m3-error-container, #8c1d18); color: var(--m3-on-error-container, #fff); font: 600 .8125rem/1.3 system-ui, sans-serif; }
+.sv-share[hidden] { display: none; }
+.sv-share .txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv-share .txt::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: currentColor; animation: sv-share-pulse 1.6s ease-in-out infinite; }
+.sv-share button { flex: none; min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; cursor: pointer; font: 600 .8125rem system-ui, sans-serif;
+  background: var(--m3-on-error-container, #fff); color: var(--m3-error-container, #8c1d18); }
+html.desktop .dk-win:not(.dk-imm) .sv-share { display: none; }
+@keyframes sv-share-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .sv-share .txt::before { animation: none; } }
+.term-share-dlg label { display: flex; flex-direction: column; gap: 4px; margin: 0 0 12px; }
+.term-share-dlg select { min-height: 40px; }
+
+/* Teilen mit einem KI-Agenten je Bereich (Punkt 20): ein geteilter Bereich hat den roten Rahmen der Marke */
+.term-pane.shared::before { content: ''; position: absolute; inset: 0; z-index: 31; pointer-events: none; box-shadow: inset 0 0 0 2px var(--m3-error, #e5484d); }

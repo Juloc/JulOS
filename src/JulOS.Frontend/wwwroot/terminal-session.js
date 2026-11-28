@@ -13,6 +13,7 @@ import { programOf } from './terminal-programs.js';
 import { t } from './i18n.js';
 import { LinkStats } from './link-health.js';
 import { dialogWindowsAvailable } from './desktop-window.js';
+import { shareState, reasonText, badgeText, openShareDialog, endShare } from './terminal-share.js';
 
 // Die Abfrage mit Freigabe durch den zweiten Faktor kommt von shell.js (setTerminalApi); ohne sie gibt es kein Einfuegen von Dateien
 let filesApi = null;
@@ -35,6 +36,102 @@ export class TerminalSession extends RemoteSession {
     this.keep = false;                                    // laeuft die Sitzung in tmux (Antwort des Servers)? Dann haengt sich ein Neuverbinden wieder an
     this.element.classList.add('sv-terminal');
     this.engine = 'ssh';
+    // Geteilt mit einem KI-Agenten (docs/MCP-TERMINAL.md): die Marke ueber dem Terminal (Handy; auf dem PC steht sie in der Titelleiste des Fensters, desktop.js)
+    this.share = null;
+    this.shareEl = document.createElement('div');
+    this.shareEl.className = 'sv-share'; this.shareEl.hidden = true; this.shareEl.setAttribute('role', 'status');
+    this.shareEl.innerHTML = '<span class="txt"></span><button type="button"></button>';
+    this.shareEl.querySelector('button').textContent = t('term.share.end');
+    this.shareEl.querySelector('button').addEventListener('click', () => this.endAiShare());
+    this.el.stage.before(this.shareEl);
+  }
+
+  /* ---------- Mit einem KI-Agenten teilen: eines je Bereich (docs/MCP-TERMINAL.md, Punkt 20) ---------- */
+  // Das Teilen haengt am Relay-Eintrag eines Terminals (Benutzer, Verbindung, Kennung der Leitung): jeder Bereich und jeder Tab hat seine eigene Kennung und teilt darum fuer sich.
+  // pane.share ist der Zustand dieses Bereichs; this.share ist, was das Fenster zeigt (Marke in der Titelleiste, Streifen am Handy): der Bereich mit dem Fokus, wenn er geteilt
+  // ist, sonst irgendein geteilter. Menue und "Teilen beenden" gelten dem Bereich mit dem Fokus.
+  /** Kann der Bereich mit dem Fokus geteilt werden? Nur eine gespeicherte Verbindung mit Host (Quick Connect hat keinen), solange der Bereich verbunden ist. */
+  canAiShare() { return !!(this.view && this.view.connected && !this.conn.quick && this.conn.hostId && filesApi); }
+  focusedPane() { return this.view ? this.paneOf(this.view) : null; }
+  /** Der Bereich, dessen Teilen die Marke zeigt */
+  shownShare() {
+    const f = this.focusedPane();
+    if (f && f.share) return { pane: f, share: f.share };
+    for (const p of this.panes.values()) if (p.share) return { pane: p, share: p.share };
+    return null;
+  }
+
+  /** Zeigt das Fenster neu an, was geteilt ist (Marke, Streifen, Rahmen der Bereiche); meldet 'sharechange', wenn sich die angezeigte Freigabe aendert */
+  refreshShare(endedReason, endedWas) {
+    const was = this.share, shown = this.shownShare(), share = shown ? shown.share : null;
+    this.share = share;
+    this.shareEl.hidden = !share;
+    this.shareEl.querySelector('.txt').textContent = share ? badgeText(share) + (this.panes.size > 1 && shown.pane !== this.focusedPane() ? ' · ' + t('term.share.otherPane') : '') : '';
+    this.element.classList.toggle('sv-shared', !!share);
+    for (const p of this.panes.values()) p.el.classList.toggle('shared', !!p.share);
+    if (endedWas && endedReason !== undefined) this.toast(t('term.share.ended') + (reasonText(endedReason) ? ' · ' + reasonText(endedReason) : ''), 3200);
+    if (!!share !== !!was || (share && was && share.id !== was.id)) this.dispatchEvent(new CustomEvent('sharechange', { detail: share }));
+  }
+
+  /** Den Zustand eines Bereichs setzen (vom Server: Nachricht 5 der Leitung; die Antwort auf das Teilen setzt ihn vorab, falls die Nachricht spaeter kommt) */
+  setPaneShare(pane, share, reason) {
+    if (!pane) return;
+    const was = pane.share;
+    pane.share = share || null;
+    if (share && !was) this.toast(t('term.share.started', { client: share.client }), 2600);
+    this.refreshShare(reason, !share && was ? was : null);
+  }
+
+  onShare(view, info) {
+    const pane = this.paneOf(view);
+    if (!pane || this.disposed) return;
+    const s = shareState(info);
+    if (s) this.setPaneShare(pane, s); else if (pane.share && (!info.id || info.id === pane.share.id)) this.setPaneShare(pane, null, info.reason || '');
+  }
+
+  /** Menue: teilen (Dialog mit Zugang und Zeit, zweiter Faktor) oder, wenn der Bereich schon geteilt ist, beenden. Gilt dem Bereich mit dem Fokus. */
+  async aiShare() {
+    const pane = this.focusedPane();
+    if (!pane) return;
+    if (pane.share) return this.endAiShare();
+    if (!this.canAiShare()) return;
+    const r = await openShareDialog({ api: filesApi, conn: this.conn, sid: pane.sid });
+    if (r && r.id && !pane.share && pane.view && pane.view.connected) this.setPaneShare(pane, { id: r.id, client: r.client, until: r.until });
+  }
+
+  /** "Teilen beenden": beim Bereich mit dem Fokus, wenn er geteilt ist, sonst bei dem, den die Marke zeigt */
+  async endAiShare() {
+    const f = this.focusedPane(), shown = this.shownShare();
+    const pane = f && f.share ? f : shown && shown.pane;
+    if (!pane || !pane.share || !filesApi) return;
+    const s = pane.share;
+    try { await endShare(filesApi, s); if (pane.share === s) this.setPaneShare(pane, null, 'owner'); }
+    catch (e) { this.toast((e && e.message) || t('term.share.endFailed'), 3200); }
+  }
+
+  /** Das Teilen eines Bereichs ist zu Ende, weil seine Leitung weg ist (der Server beendet es selbst) */
+  dropPaneShare(pane, reason) { if (pane && pane.share) this.setPaneShare(pane, null, reason); }
+
+  /** Eintrag fuer das Menue der Sitzung auf dem PC (desktop-remote.js): fuer den Bereich mit dem Fokus */
+  aiShareItems() {
+    const f = this.focusedPane();
+    if (f && f.share) return [{ label: t('term.share.end'), icon: 'x', run: () => this.endAiShare() }];
+    return this.canAiShare() ? [{ label: t('term.share.menu'), icon: 'blank', run: () => this.aiShare() }] : [];
+  }
+
+  onMenuClick(e) {
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    if (act === 'aiShare') { this.closeMenu(); this.aiShare(); return; }
+    super.onMenuClick(e);
+  }
+
+  updateMenuLabels() {
+    super.updateMenuLabels();
+    const row = this.el.menu.querySelector('[data-act="aiShare"]');
+    if (!row) return;
+    const f = this.focusedPane(), shared = !!(f && f.share);
+    row.hidden = !shared && !this.canAiShare();
+    row.querySelector('.mt').textContent = shared ? t('term.share.end') : t('term.share.menu');
   }
 
   /* ---------- Tabs und Bereiche (docs/SHELL-UMBAU.md Punkt 20) ---------- */
@@ -71,6 +168,7 @@ export class TerminalSession extends RemoteSession {
       onCommand: (cmd) => this.command(cmd),
       onTap: () => { if (!HW_KB && softKeyboard.auto() && !softKeyboard.isOpen()) softKeyboard.open(); else if (HW_KB) view.focusInput(); },
       onAuthExpired: () => this.requestClose(t('term.authExpired'), 'auth'),
+      onShare: (info) => this.onShare(view, info),
       // Bild oder Datei eingefuegt oder abgelegt: auf den Host laden (term-upload.js, der SFTP-Weg der Dateien-App); die Pfade schreibt die Ansicht auf die Kommandozeile
       onFiles: async (files, { dir }) => { const m = await import('./term-upload.js'); return m.uploadToShell({ api: filesApi, conn: this.conn, dir, files, kit: !dialogWindowsAvailable(), say: (text) => this.toast(text, 4000) }); },
     });
@@ -128,7 +226,7 @@ export class TerminalSession extends RemoteSession {
     this.view = pane.view; this.client = pane.view;
     this.bar?.setView(pane.view);
     for (const p of this.panes.values()) p.el.classList.toggle('focus', p === pane);
-    if (changed) { this.renderStrip(); }
+    if (changed) { this.renderStrip(); this.refreshShare(); }
   }
   selectTab(i) { const tb = this.tabs.tabs[i]; if (!tb) return; this.tabs.current = i; this.render(); this.setFocus(tb.focus); this.view?.focus(); }
 
@@ -180,6 +278,7 @@ export class TerminalSession extends RemoteSession {
     const next = remove(tb.tree, id);
     this.panes.delete(id);
     const wasMain = pane.view === this.main, wasFocus = pane.view === this.view;
+    pane.share = null;
     pane.view?.destroy(); pane.el.remove();
     if (!next) { this.tabs.tabs.splice(ti, 1); this.tabs.current = Math.min(this.tabs.current, this.tabs.tabs.length - 1); if (this.tabs.current < 0) this.tabs.current = 0; }
     else { tb.tree = next; if (tb.focus === id) tb.focus = leaves(next)[Math.min(at, leaves(next).length - 1)]; }
@@ -213,6 +312,7 @@ export class TerminalSession extends RemoteSession {
     const pane = this.paneOf(view);
     if (!pane || this.disposed || state === 'connecting') return;
     if (state === 'connected') { pane.tries = 0; if (this.pendingPrefill && view === this.view) this.flushPrefill(); return; }
+    this.dropPaneShare(pane, 'closed');
     if (info.dialog) return;                                       // die Warnung wegen des Host-Schluessels steht in der Ansicht selbst
     const lost = state === 'closed' ? (!info.code || RETRY_CODES.has(info.code)) : state === 'error' && !info.fatal;
     if (this.keep && lost && (pane.tries = (pane.tries || 0) + 1) <= 3 && !this.intentional) { setTimeout(() => { if (this.panes.get(pane.id)?.view === view && !view.destroyed) view.connect(); }, 1500 * pane.tries); return; }
@@ -238,6 +338,7 @@ export class TerminalSession extends RemoteSession {
       return;
     }
     this.connected = false;
+    this.dropPaneShare(this.paneOf(view), 'closed');               // die Leitung ist weg, mit ihr das Teilen (der Server beendet es selbst)
     if (this.everConnected && !this.intentional) { const lc = this.main?.lastClose; this.stats.lost(document.hidden && lc?.reason !== 'silence' ? 'hidden' : lc?.reason || 'dropped'); this.statusBar.setLink(this.stats, true); }
     if (info.dialog) { this.el.overlay.hidden = true; this.setState('error', t('term.keyChangedState')); return; }   // die Warnung steht in der Ansicht selbst
     if (info.code === 777) { this.fatal = true; this.setState('taken', t('term.taken')); return this.showOverlay(info.message); }
@@ -267,6 +368,8 @@ export class TerminalSession extends RemoteSession {
   teardown() {
     const main = this.main;
     this.main = null;
+    for (const p of this.panes.values()) if (p.share && (!this.restartMain || p.view === main)) { p.share = null; }      // die Leitung endet, der Server beendet das Teilen
+    this.refreshShare();
     if (!this.restartMain) {
       // Fenster zu, getrennt oder Seite verlassen: alle Bereiche enden. Beim Neustart (start) bleibt es bei dem einen Bereich.
       for (const p of this.panes.values()) if (p.view && p.view !== main) { p.view.destroy(); p.view = null; }

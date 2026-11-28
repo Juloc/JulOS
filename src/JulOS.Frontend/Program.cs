@@ -114,7 +114,8 @@ builder.Services.AddSingleton(sp => new ScreenRelay(sp.GetRequiredService<ILogge
     // Macht der Server selbst Platz (Obergrenze der wartenden Sitzungen), steht das im Verlauf der Sicherheit (kept.end, Grund "limit")
     KeptEnded = (k, why) => JulOS.Frontend.Remote.RemoteEndpoints.AuditKeptAsync(sp.GetRequiredService<SecurityAuditStore>(), k.User, "kept.end", $"{JulOS.Frontend.Remote.RemoteEndpoints.NameOf(k)} · {why}"),
 });
-builder.Services.AddSingleton<SshRelay>(sp => new SshRelay(sp.GetRequiredService<ILogger<SshRelay>>(), registry: sp.GetRequiredService<SessionRegistry>()));
+builder.Services.AddSingleton<LiveTerminals>();
+builder.Services.AddSingleton<SshRelay>(sp => new SshRelay(sp.GetRequiredService<ILogger<SshRelay>>(), registry: sp.GetRequiredService<SessionRegistry>(), live: sp.GetRequiredService<LiveTerminals>()));
 // Agent in der Sitzung der Ziel-Maschine (Unix-Socket) und der gemeinsame Ordner fuer Foto-Uploads, beide vom Host eingebunden
 builder.Services.AddSingleton(new AgentOptions(builder.Configuration["JULOS_AGENT_SOCKET"] ?? "/uploads/.agent/agent.sock"));
 builder.Services.AddSingleton<AgentClient>();

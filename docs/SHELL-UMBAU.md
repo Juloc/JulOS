@@ -774,6 +774,64 @@ Asked in a form after item 14. Built on its own branch `claude/oberflaeche-2` (f
 - Inventory first: where notifications come from (alerts, push, system), how they look in the bell and on the phone.
 - Then: grouped by source, clear actions (open, mark done, mute this kind), the count in the island correct, push on the phone matching the bell. Nothing is sent by AI.
 
+#### Inventory (item 17)
+
+![The bell today on the desktop: one group "System" with the proxy hint](assets/item17-bell-now.png)
+
+- **Where notifications come from today:**
+  - **The page itself** (`notices.js`, item 7): every toast of the desktop (`notify`, about 30 places) and every snackbar of the phone (`snack`) also goes into the list behind the bell. Groups: *Aufgaben* (host tasks started or finished), *Verbindungen* (drop, reconnect, error, taken over, back), *System* (everything else). This covers errors and the proxy hint, but also small confirmations and tips ("Arbeitsfläche gelöscht", "Fenster verschoben", the dock and immersive tips, "pins full"). The list is kept **only in the page's memory**, at most 100 entries, and is empty after a reload.
+  - **The server's host alerts** (`AlertWorker`, docs/PUSH.md): security updates, disk almost full, service or container failed, agent offline, restart needed, back to normal. They are written to `alert_log` (last 50 shown) and sent as Web Push. **They are not in the bell:** they are only visible in Settings › Push-Meldungen, as a list without read state or actions except "open the host".
+  - **Passkey events** (`PasskeyService`): "Neuer Passkey eingerichtet" or "entfernt" go out **only as push**; they are not written to `alert_log`, so neither the bell nor the settings list shows them.
+  - **Sessions:** the remote session has its own toasts (`app.js toast`), which are not in the list; its connection events are (*Verbindungen*).
+  - **AI:** nothing is sent by AI anywhere today.
+- **How it looks:**
+  - **Desktop:** the bell in the island with the unread count ("9+"); a panel above it with the groups, per entry the time, its action button and ×, "Alle löschen" and per group. Opening the panel marks everything read.
+  - **Phone:** the bell only on Home, with the count; a full page with the same panel. *Nicht stören* (per device) holds back toasts and snackbars except errors with an action.
+  - **Push** (`sw-push.js`): the text is made on the device from codes (own German and English table in the file, a copy of `alerts.r.*`), several events become one message, and a tap opens the host page.
+- **Found while looking (bugs):**
+  - **Push messages have no handler since 0.18.0:** the merge `442ca688` (2026-11-20) dropped `importScripts('/sw-push.js')` from `sw.js`, and it never came back. A push arrives, but the worker has no `push` or `notificationclick` handler. Chrome then typically shows its own "updated in the background" notice, and a tap does not open the host.
+  - In the settings list a passkey event would read "Testmeldung" (`alerts.js` knows no `passkey_*` text). It does not happen today only because passkey events are not logged.
+  - The count in the island counts small confirmations as unread, and it is lost on every reload. A host alert never raises it.
+
+#### Proposal (item 17)
+
+![Proposal: one list by source with Open, Done and Mute this kind; the same on the phone; push equals the entry](assets/item17-proposal.png)
+
+0. **First, as its own small commit (a fix for the live version):** `importScripts('/sw-push.js')` back into `sw.js`, with a test in `sw-shell.test.mjs` so a merge cannot drop it again.
+1. **One list, grouped by source,** in this order:
+   - **Hosts:** the server's alerts. They come from `alert_log`, so they stay over a reload and on every device of the person.
+   - **Aufgaben** and **Verbindungen:** as today, in the page only.
+   - **Sicherheit:** the proxy hint; passkey events, now also written to `alert_log` with their own text.
+   - **System:** errors.
+   Small confirmations and tips stay a toast or snackbar and **no longer enter the list**. The rule: an entry is kept if it is an error, has an action, or belongs to *Hosts*, *Aufgaben*, *Verbindungen* or *Sicherheit*.
+2. **Clear actions per entry:**
+   - **Öffnen:** the host page, the task, the connection or the security page.
+   - **Erledigt:** the entry leaves the list. For host and security entries this is stored on the server (new column `alert_log.done_at`, migration 032); page entries just go.
+   - **⋯ → Diese Art stummschalten:**
+     - *Hosts:* switches off that rule in the push settings (the same switch as in Settings, with an undo snackbar).
+     - *Verbindungen:* a switch per device, "Verbindungsereignisse nicht in die Liste".
+     - *Security entries cannot be muted.*
+   - **Alle erledigt** at the top, **Erledigt** per group.
+3. **The count is right and the same everywhere** (desktop island and phone bell): the entries not yet seen, summed over all sources. Opening the panel marks them seen (as today); *Erledigt* removes them.
+   - **Loading host entries:** a new `GET /api/notices` (the user's own `alert_log` rows not done, newest 50, with `seen`). It is asked at start, when the tab becomes visible, every 60 s while visible, and at once when a push arrives (the worker tells open pages).
+   - **Server calls:** `POST /api/notices/seen` (up to an id) and `POST /api/notices/{id}/done` and `/done-all`. All behind the session, with header and origin as every change, and only rows of the same user.
+4. **Push matches the bell:**
+   - **Same words:** the message uses the same text as the entry. The German and English texts in `sw-push.js` stay (a worker cannot load the dictionary module), and a node test checks that they equal `alerts.r.*`, `alerts.ok.*` and the new `passkey_*` keys word for word.
+   - **Tap:** opens the host page as today, and the entry counts as seen.
+   - **Android:** the message gets two buttons, *Öffnen* and *Erledigt*. *Erledigt* calls the same `done` route from the worker, with the session cookie and the JulOS header. iOS shows no buttons; a tap opens.
+   - **Payload:** gets the log id per entry (`l`), still no paths, output or secrets.
+5. **Not changed:** quiet hours, the rules and their thresholds, *Nicht stören* (per device, only toasts), the 30-minute pause per host and rule, the limit of 50 entries. **Nothing is written or sent by AI**; there is no AI source in the list.
+6. **Tests:**
+   - node tests for which entries are kept (rule 1), the count over sources, and the push texts against the dictionary;
+   - backend tests for the three routes (own rows only, done and seen) and the passkey log entry;
+   - the backend suite once, since this changes server code.
+   - A real phone push stays for the owner (the test button).
+
+**Open questions (item 17):**
+- Mute per host ("Nur für nas stummschalten") as well? PUSH.md lists per-host rules as "later". I would leave it out of this item.
+- The *Erledigt* button inside the Android notification: yes, or keep the notification as tap-only?
+- Should connection events stay page-only (privacy rule of item 7, names of connections), as proposed?
+
 ### 18. Taskbar of a VM: its windows in the JulOS island (owner chose "In der JulOS-Insel")
 - In a full-screen session the island shows the VM's open windows as entries (icon, title on hover, active one marked); click switches, middle click or menu closes; the VM's own panel is cut away (step 2 and 3 of [DOCK-REMOTE-TASKBAR.md](DOCK-REMOTE-TASKBAR.md), now with the island instead of pills).
 - The window list comes from the host agent (X11/Wayland on Linux; Windows later). Without the agent, the session falls back to the strip of step 1. Read only plus the window actions; no other new rights for the agent.

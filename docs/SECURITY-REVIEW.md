@@ -397,6 +397,12 @@ New: the owner can switch the modules (Dienste, Caddy, DDNS) on and off at the s
 - **Serving:** the detected type, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`, `Cache-Control: private, no-cache` with an `ETag`. SVG and HTML are not accepted at all, so a stored file cannot run script even if opened directly. A correctly signed but malformed file only fails to draw in the browser, which then shows the gradient.
 - No URL input, so no server-side fetch; the picture is deleted with the account (`on delete cascade`).
 
+## OIDC code redemption no longer holds a database connection while it waits (2026-11-28, written by the author)
+
+- **Found through a flaky test:** `Presenting_one_code_many_times_at_once_...` sometimes got 500 for 2 or 3 of its 15 concurrent requests under load. Cause, reproduced by shrinking the test's connection pool to 14: every concurrent presentation of the same code opened a connection and waited **inside the database** for the row lock of the first one, so N replays held N pooled connections; the winner and every other request needed more and the pool ran dry. With a valid client secret, a client (or an attacker holding one) could do this with enough concurrent replays and make other requests fail.
+- **Fix:** `KeyedLock` (`JulOS.Backend/Logic`): replays of the same code wait **in memory**, one at a time, before any connection is taken (`OidcService.ExchangeAsync`). The database stays the guarantee (the row is consumed atomically, also across several servers) and the reuse revoke is unchanged. Unit tests for the lock (one at a time, cancel, double release) and the existing hardening test pass with the pool shrunk to 14.
+- Behaviour of the answers is unchanged: exactly one token, every other presentation `invalid_grant` (400) and the revoke.
+
 ## Not verified here
 
 - The live setup: Caddy configuration and version, firewall, the values of `JULOS_ALLOWED_HOSTS` / `JULOS_TRUSTED_PROXIES`, tag and branch protection on GitHub, the patch level of the running image, the host `core_pattern`. No scan, no login attempt, no load against the live address.

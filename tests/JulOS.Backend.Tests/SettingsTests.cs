@@ -125,6 +125,33 @@ public sealed class SettingsTests
     }
 
     [Fact]
+    public void Desktop_icons_are_rewritten_and_refused_when_too_many_doubled_or_out_of_the_grid()
+    {
+        var (json, error) = SettingsRules.Validate("desktop.icons", J("""{"auto":true,"items":[{"k":"c","id":"0f1e2d3c-aaaa-bbbb-cccc-0123456789ab","x":0,"y":1,"extra":1},{"k":"a","id":"files","x":99,"y":0}]}"""));
+        Assert.Null(error);
+        Assert.Equal("""{"items":[{"k":"c","id":"0f1e2d3c-aaaa-bbbb-cccc-0123456789ab","x":0,"y":1},{"k":"a","id":"files","x":99,"y":0}]}""", json);   // auto nur, wenn aus; Fremdes faellt weg
+        Assert.Equal("""{"auto":false,"items":[]}""", SettingsRules.Validate("desktop.icons", J("""{"auto":false}""")).Json);
+        string Many(int n) => "{\"items\":[" + string.Join(",", Enumerable.Range(0, n).Select(i => $"{{\"k\":\"c\",\"id\":\"c{i}\",\"x\":{i % 100},\"y\":{i / 100}}}")) + "]}";
+        Assert.Null(SettingsRules.Validate("desktop.icons", J(Many(SettingsRules.MaxDesktopIcons))).Error);
+        var bad = new[] { "[]", "\"x\"", Many(SettingsRules.MaxDesktopIcons + 1), """{"items":{}}""", """{"items":[{"k":"z","id":"a","x":0,"y":0}]}""",
+            """{"items":[{"k":"a","id":"bad id","x":0,"y":0}]}""", """{"items":[{"k":"a","id":"files","x":100,"y":0}]}""", """{"items":[{"k":"a","id":"files","x":-1,"y":0}]}""",
+            """{"items":[{"k":"a","id":"files","x":1.5,"y":0}]}""", """{"items":[{"k":"a","id":"files","x":0,"y":0},{"k":"a","id":"files","x":1,"y":0}]}""", """{"items":[{"k":"a","id":"files","x":0}]}""" };
+        foreach (var b in bad) Assert.NotNull(SettingsRules.Validate("desktop.icons", J(b)).Error);
+    }
+
+    [Fact]
+    public void The_apps_library_keeps_known_modules_and_family_ids_only()
+    {
+        var (json, error) = SettingsRules.Validate("apps.library", J("""{"family":["0f1e2d3c-aaaa-bbbb-cccc-0123456789ab"],"modulesOff":["caddy"],"x":1}"""));
+        Assert.Null(error);
+        Assert.Equal("""{"family":["0f1e2d3c-aaaa-bbbb-cccc-0123456789ab"],"modulesOff":["caddy"]}""", json);
+        Assert.Equal("""{"family":[],"modulesOff":[]}""", SettingsRules.Validate("apps.library", J("{}")).Json);
+        var many = "{\"family\":[" + string.Join(",", Enumerable.Range(0, SettingsRules.MaxFamilyApps + 1).Select(i => $"\"f{i}\"")) + "]}";
+        var bad = new[] { "[]", many, """{"modulesOff":["docker"]}""", """{"modulesOff":["caddy","caddy"]}""", """{"family":["bad id"]}""", """{"family":"x"}""", """{"family":[1]}""" };
+        foreach (var b in bad) Assert.NotNull(SettingsRules.Validate("apps.library", J(b)).Error);
+    }
+
+    [Fact]
     public void The_dock_pins_are_accepted_at_the_limits_and_refused_beyond()
     {
         string Ids(int n, int len = 10) => string.Join(",", Enumerable.Range(0, n).Select(i => "\"" + i.ToString().PadLeft(len, 'a') + "\""));

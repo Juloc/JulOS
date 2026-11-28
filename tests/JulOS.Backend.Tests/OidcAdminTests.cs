@@ -215,4 +215,33 @@ public sealed class OidcAdminTests
         Assert.Contains((HttpStatusCode)429, statuses);
         Assert.Equal(HttpStatusCode.OK, statuses[0]);
     }
+
+    [Fact]
+    public async Task The_family_apps_list_shows_only_enabled_apps_the_person_may_open_with_name_and_origin()
+    {
+        await using var rig = await OidcRig.CreateAsync();
+        var ct = TestContext.Current.CancellationToken;
+        var notes = await rig.AddAppAsync("Notes");
+        var money = await rig.AddAppAsync("Money", redirects: ["https://money.example:8443/auth/callback?x=1"]);
+        var anna = await rig.SecondPersonAsync("anna");
+        async Task<JsonElement[]> List(string cookie) => [.. (await Json(await rig.Http.SendAsync(Req(HttpMethod.Get, "/api/apps/family", cookie), ct))).GetProperty("apps").EnumerateArray()];
+
+        // der Eigentuemer sieht alle, mit dem Ursprung der ersten Ruecksprungadresse und sonst nichts
+        var owner = await List(rig.Cookie);
+        Assert.Equal(["Notes", "Money"], owner.Select(a => a.GetProperty("name").GetString()).Order().Reverse());
+        Assert.Equal("https://money.example:8443", owner.Single(a => a.GetProperty("name").GetString() == "Money").GetProperty("url").GetString());
+        Assert.Equal(["id", "name", "url"], owner[0].EnumerateObject().Select(p => p.Name).Order());
+
+        // eine Person ohne Rolle sieht keine, mit Rolle nur diese; eine gesperrte App sieht niemand
+        Assert.Empty(await List(anna.Cookie));
+        await rig.AssignAsync(notes, anna.UserId, "member");
+        Assert.Equal(["Notes"], (await List(anna.Cookie)).Select(a => a.GetProperty("name").GetString()));
+        Assert.Equal(HttpStatusCode.OK, (await rig.Http.SendAsync(Put($"/api/security/oidc/apps/{notes.Id}/enabled", rig.Cookie, new { enabled = false }), ct)).StatusCode);
+        Assert.Empty(await List(anna.Cookie));
+        Assert.Equal(["Money"], (await List(rig.Cookie)).Select(a => a.GetProperty("name").GetString()));
+
+        // ohne Sitzung nichts
+        Assert.Equal(HttpStatusCode.Unauthorized, (await rig.Http.SendAsync(new HttpRequestMessage(HttpMethod.Get, "/api/apps/family"), ct)).StatusCode);
+        _ = money;
+    }
 }

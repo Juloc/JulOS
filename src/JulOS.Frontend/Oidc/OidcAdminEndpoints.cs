@@ -21,6 +21,11 @@ internal static class OidcAdminEndpoints
     private static OidcAppDto ToDto(OidcApp a, IReadOnlyDictionary<Guid, int> sessions) =>
         new(a.Id, a.Name, a.ClientId, a.RedirectUris, a.PostLogoutUris, a.BackchannelUri, a.Roles, a.Enabled, a.CreatedAt, a.SecretChangedAt, sessions.GetValueOrDefault(a.Id), a.BackchannelPrivate);
 
+    /// <summary>Wo eine App der Familie zu oeffnen ist: der Ursprung (Schema, Host, Port) ihrer ersten Ruecksprungadresse, nur http und https.</summary>
+    internal static string? FamilyUrl(OidcApp a) =>
+        a.RedirectUris.Length > 0 && Uri.TryCreate(a.RedirectUris[0], UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttps || u.Scheme == Uri.UriSchemeHttp)
+            ? u.GetLeftPart(UriPartial.Authority) : null;
+
     public static void MapOidcAdmin(this IEndpointRouteBuilder app)
     {
         var log = app.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("Oidc");
@@ -53,6 +58,22 @@ internal static class OidcAdminEndpoints
                 [.. (await apps.PeopleAsync(ct)).Select(p => new OidcPersonDto(p.Id, p.Name, p.Owner))],
                 [.. (await apps.AssignmentsAsync(ct)).Select(a => new OidcAssignmentDto(a.AppId, a.UserId, a.Role))],
                 [.. keyList.Select(k => new OidcKeyDto(k.Kid, k.CreatedAt, k.RetiredAt))]), OidcJson.Default.OidcOverview);
+        });
+
+        // ---- Apps der Familie fuer die App "Apps" (docs/SHELL-UMBAU.md Punkt 13): jede Person mit Sitzung, nicht nur der Eigentuemer ----
+        // Nur eingeschaltete Apps, in denen die Person eine Rolle hat (der Eigentuemer hat sie in allen), und nur Name und Adresse: der Ursprung der ersten
+        // Ruecksprungadresse. Nichts, was die Verwaltung kennt (Rollen, Kennung des Clients, Geheimnis), und keine App, die die Person nicht oeffnen darf.
+        app.MapGet("/api/apps/family", async (HttpContext ctx, OidcAppStore apps) =>
+        {
+            var who = (SessionIdentity)ctx.Items[ApiGuard.IdentityKey]!;
+            var ct = ctx.RequestAborted;
+            var list = new List<FamilyAppDto>();
+            foreach (var a in await apps.ListAsync(ct))
+            {
+                if (!a.Enabled || FamilyUrl(a) is not { } url || await apps.RoleOfAsync(a, who.UserId, ct) is null) continue;
+                list.Add(new FamilyAppDto(a.Id, a.Name, url));
+            }
+            return Results.Json(new FamilyAppsResponse([.. list]), OidcJson.Default.FamilyAppsResponse);
         });
 
         // ---- oeffentliche Adresse (der Aussteller) ----

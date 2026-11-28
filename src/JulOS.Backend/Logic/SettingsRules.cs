@@ -18,7 +18,9 @@ public static partial class SettingsRules
     public const string Appearance = "appearance";
     public const string Touch = "touch";
     public const string DockPins = "dock.pins";
-    public static readonly IReadOnlyList<string> Keys = [Keybar, Theme, Lang, Files, Appearance, Touch, DockPins];
+    public const string DesktopIcons = "desktop.icons";
+    public const string AppsLibrary = "apps.library";
+    public static readonly IReadOnlyList<string> Keys = [Keybar, Theme, Lang, Files, Appearance, Touch, DockPins, DesktopIcons, AppsLibrary];
 
     public const int MaxPins = 100, MaxClosed = 200, MaxIconOverrides = 200;
 
@@ -26,6 +28,12 @@ public static partial class SettingsRules
 
     /// <summary>Angeheftete Linux-Programme im Dock (docs/DOCK.md): so viele Verbindungen, so viele Programme je Verbindung, so lang eine Programmkennung. Dieselben Grenzen hat remote-apps.js.</summary>
     public const int MaxPinConnections = 20, MaxPinsPerConnection = 24, MaxPinIdLength = 200;
+
+    /// <summary>Symbole auf dem Desktop (docs/SHELL-UMBAU.md Punkt 13): so viele, so weit im Raster. Dieselben Grenzen hat desktop-icons.js.</summary>
+    public const int MaxDesktopIcons = 200, MaxIconCell = 99;
+    /// <summary>Die App "Apps" (Punkt 13): so viele hinzugefuegte Apps der Familie.</summary>
+    public const int MaxFamilyApps = 50;
+    private static readonly string[] IconKinds = ["a", "c", "f"], ModuleIds = ["caddy", "ddns", "services"];
 
     // Ohne die Ersetzung von + und Umlauten: das Ergebnis ist JSON fuer die Datenbank und die API, kein HTML
     private static readonly JsonWriterOptions Plain = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
@@ -53,6 +61,8 @@ public static partial class SettingsRules
                 Appearance => (WriteAppearance(value), null),
                 Touch => (WriteTouch(value), null),
                 DockPins => (WriteDockPins(value), null),
+                DesktopIcons => (WriteDesktopIcons(value), null),
+                AppsLibrary => (WriteAppsLibrary(value), null),
                 _ => (null, "Unbekannte Einstellung."),
             };
         }
@@ -178,6 +188,74 @@ public static partial class SettingsRules
                 }
                 w.WriteEndArray();
             }
+            w.WriteEndObject();
+        }
+        return Encoding.UTF8.GetString(ms.ToArray());
+    }
+
+    /// <summary>
+    /// Die Symbole auf dem Desktop: { "auto": false (nur wenn aus: neue Verbindungen nicht auf den Desktop), "items": [{ "k": "a" | "c" | "f", "id", "x", "y" }] }.
+    /// k: App von JulOS, Verbindung, App der Familie; id nur eine Kennung (sie gibt nichts frei, der Browser prueft, ob es das gibt); x, y die Zelle im Raster.
+    /// Zu viele, doppelte, unbekannte Arten, schlechte Kennungen oder Zellen ausserhalb: abgelehnt.
+    /// </summary>
+    private static string WriteDesktopIcons(JsonElement v)
+    {
+        if (v.ValueKind != JsonValueKind.Object) throw new FormatException("Desktop-Symbole erwarten ein Objekt.");
+        var autoOff = v.TryGetProperty("auto", out var auto) && auto.ValueKind == JsonValueKind.False;
+        var items = v.TryGetProperty("items", out var list) ? list : default;
+        if (items.ValueKind != JsonValueKind.Undefined && items.ValueKind != JsonValueKind.Array) throw new FormatException("Desktop-Symbole: items erwartet eine Liste.");
+        if (items.ValueKind == JsonValueKind.Array && items.GetArrayLength() > MaxDesktopIcons) throw new FormatException("Zu viele Symbole auf dem Desktop.");
+        using var ms = new MemoryStream();
+        using (var w = new Utf8JsonWriter(ms, Plain))
+        {
+            w.WriteStartObject();
+            if (autoOff) w.WriteBoolean("auto", false);
+            w.WritePropertyName("items"); w.WriteStartArray();
+            var seen = new HashSet<string>();
+            if (items.ValueKind == JsonValueKind.Array)
+                foreach (var it in items.EnumerateArray())
+                {
+                    if (it.ValueKind != JsonValueKind.Object) throw new FormatException("Symbol ungültig.");
+                    var k = Text(it, "k", 1); var id = Text(it, "id", 64);
+                    if (!IconKinds.Contains(k) || !PlaceId().IsMatch(id) || !seen.Add(k + ":" + id)) throw new FormatException("Symbol ungültig oder doppelt.");
+                    var x = Cell(it, "x"); var y = Cell(it, "y");
+                    w.WriteStartObject(); w.WriteString("k", k); w.WriteString("id", id); w.WriteNumber("x", x); w.WriteNumber("y", y); w.WriteEndObject();
+                }
+            w.WriteEndArray();
+            w.WriteEndObject();
+        }
+        return Encoding.UTF8.GetString(ms.ToArray());
+    }
+    private static int Cell(JsonElement o, string name) =>
+        o.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.Number && p.TryGetInt32(out var n) && n >= 0 && n <= MaxIconCell ? n : throw new FormatException($"Feld {name} ist ungültig.");
+
+    /// <summary>
+    /// Die App "Apps" je Person: { "family": [Kennungen der hinzugefuegten Apps der Familie], "modulesOff": ["caddy" | "ddns" | "services"] }.
+    /// modulesOff blendet ein Modul nur fuer diese Person aus; ob es am Server an ist, bestimmt weiter allein der Server (docs/MODULES.md).
+    /// </summary>
+    private static string WriteAppsLibrary(JsonElement v)
+    {
+        if (v.ValueKind != JsonValueKind.Object) throw new FormatException("Apps erwartet ein Objekt.");
+        string[] Ids(string name, int max, Func<string, bool> ok)
+        {
+            if (!v.TryGetProperty(name, out var a)) return [];
+            if (a.ValueKind != JsonValueKind.Array || a.GetArrayLength() > max) throw new FormatException($"Feld {name} ist ungültig oder zu lang.");
+            var list = new List<string>();
+            foreach (var e in a.EnumerateArray())
+            {
+                if (e.ValueKind != JsonValueKind.String || e.GetString() is not { } s || !ok(s) || list.Contains(s)) throw new FormatException($"Eintrag in {name} ungültig oder doppelt.");
+                list.Add(s);
+            }
+            return [.. list];
+        }
+        var family = Ids("family", MaxFamilyApps, s => PlaceId().IsMatch(s));
+        var off = Ids("modulesOff", ModuleIds.Length, s => ModuleIds.Contains(s));
+        using var ms = new MemoryStream();
+        using (var w = new Utf8JsonWriter(ms, Plain))
+        {
+            w.WriteStartObject();
+            w.WritePropertyName("family"); w.WriteStartArray(); foreach (var f in family) w.WriteStringValue(f); w.WriteEndArray();
+            w.WritePropertyName("modulesOff"); w.WriteStartArray(); foreach (var m in off) w.WriteStringValue(m); w.WriteEndArray();
             w.WriteEndObject();
         }
         return Encoding.UTF8.GetString(ms.ToArray());

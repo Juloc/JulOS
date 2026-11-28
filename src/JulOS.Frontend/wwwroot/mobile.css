@@ -239,3 +239,8 @@ html.m3-ncopen .sec-hint { display: none; }
 .srvmini-b { padding: 0 var(--m3-sp-4) var(--m3-sp-3); }
 .srvmini-b .m3-help { margin: 0 0 var(--m3-sp-2); }
 .srvmini-b .meters { margin-bottom: var(--m3-sp-2); }
+
+/* Bilder der Verbindungen (icons/conn, Punkt 21) */
+.tile .ti.pic { background: none; box-shadow: none; }
+.tile .ti.pic img { width: 100%; height: 100%; display: block; }
+img.cpic-s { width: 28px; height: 28px; display: block; }

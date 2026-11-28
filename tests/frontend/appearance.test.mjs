@@ -11,7 +11,7 @@ test('normalisieren: Unbekanntes und Ungueltiges faellt weg, der Rest bekommt de
   for (const bad of [null, 5, 'x', [1], { accent: 'red' }, { accent: '#fff' }, { bg: 'neon', dock: 'x', icons: [] }, { dock: { mode: 'weg', size: 'xl' }, icons: { size: 9, style: 'neon' } }]) assert.deepEqual(normalizeAppearance(bad), d, JSON.stringify(bad));
   const n = normalizeAppearance({ accent: '#2F6FE0', bg: 'ocean', evil: 1, dock: { mode: 'always', size: 'l', x: 1 }, icons: { size: 's', style: 'filled', over: { [ID]: { k: 'database', c: 'red', z: 1 }, 'a b': { k: 'bolt' }, [ID + 'x']: { k: 'nix' } } } });
   assert.equal(n.accent, '#2f6fe0'); assert.equal(n.bg, 'ocean'); assert.deepEqual(n.dock, { mode: 'always', size: 'l', remote: true });
-  assert.deepEqual(n.icons, { size: 's', style: 'filled', over: { [ID]: { k: 'database', c: 'red' } } });
+  assert.deepEqual(n.icons, { size: 's', style: 'filled', over: { [ID]: { k: 'database' } } });
   assert.equal('evil' in n, false);
 });
 
@@ -43,8 +43,8 @@ test('Zuruecksetzen je Bereich und insgesamt; Symbole je Verbindung nur auf eige
 
 test('Symbol je Verbindung setzen und auf automatisch zuruecksetzen', () => {
   let a = withOverride(null, ID, { k: 'database', c: 'red' });
-  assert.deepEqual(a.icons.over[ID], { k: 'database', c: 'red' });
-  a = withOverride(a, ID, { c: 'gold' }); assert.deepEqual(a.icons.over[ID], { c: 'gold' });
+  assert.deepEqual(a.icons.over[ID], { k: 'database' });       // eine Farbe zaehlt nicht mehr (Punkt 21)
+  a = withOverride(a, ID, { c: 'gold' }); assert.equal(a.icons.over[ID], undefined);      // nur eine Farbe: nichts bleibt
   a = withOverride(a, ID, null); assert.deepEqual(a.icons.over, {});
   assert.deepEqual(withOverride(null, 'kaputt id', { k: 'bolt' }).icons.over, {});
 });

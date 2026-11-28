@@ -1,5 +1,5 @@
 import { ico, setTheme, setLanguage, getAppearance, setAppearance, resetAppearance, resetAllAppearance, remoteApi, statusLine } from './app.js';
-import { glyph, appIconFor, connectionIcon } from './icons.js';
+import { glyph, appIconFor, connectionIcon, hasPicture, pictureHtml } from './icons.js';
 import { SIZES, SIZE_LABEL, ICON_STYLES, STYLE_LABEL, isDefaultArea } from './appearance.js';
 import { Sessions } from './sessions.js';
 import { SCHEMES, normalizeScheme } from './scheme.js';
@@ -77,7 +77,9 @@ const icon = (n) => (X[n] ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path d
 const kindIcon = (k) => icon(k === 'terminal' ? 'terminal' : 'desktop');
 /** Symbol und Farbe einer Verbindung: dieselbe Zuordnung wie am Desktop (icons.js), mit Host-Betriebssystem und der Wahl des Nutzers */
 const connIconInfo = (c) => connectionIcon(c, hosts(), getAppearance());
-const connIcon = (c) => glyph(connIconInfo(c).key);
+const connIcon = (c) => { const k = connIconInfo(c).key; return hasPicture(k) ? pictureHtml(k, 'cpic-s') : glyph(k); };
+/** Kachel einer Verbindung: das Bild (icons/conn, Punkt 21) oder, ohne Bild, die gezeichnete Kachel */
+const connTile = (c) => { const i = connIconInfo(c); return hasPicture(i.key) ? `<span class="ti pic">${pictureHtml(i.key)}</span>` : `<span class="ti" style="${tileStyle(i.g)}">${glyph(i.key)}</span>`; };
 const tileStyle = (g) => `--g1:${g[0]};--g2:${g[1]}`;
 const LOGO = `<svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="mlg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--m3-primary)"/><stop offset="1" stop-color="var(--m3-tertiary)"/></linearGradient></defs><rect width="32" height="32" rx="10" fill="url(#mlg)"/><path d="M12 9.5v13l11-6.5z" fill="var(--m3-on-primary)"/></svg>`;
 const DEST = [
@@ -461,7 +463,7 @@ const openCount = (c) => Sessions.find(c.id).length;
 const tileHtml = (c, pinned, L) => {
   const l = (L && L.get(c.id)) || { name: c.name, host: '' }, st = connectionState(hosts(), c), n = openCount(c);
   return `<button type="button" class="mb tile m3-state ${c.kind} k-${tileKind(c)}${n ? ' live' : ''}" data-conn="${c.id}" data-act="start" aria-label="${esc(t('mobile.tileAria', { name: l.name, kind: connKindText(c) + ', ' + l.host, state: stateText(st), action: n ? t('mobile.tileOpen', { n }) : t('mobile.tileTap') }))}">
-  <span class="ti" style="${tileStyle(connIconInfo(c).g)}">${connIcon(c)}</span><span class="tx"><span class="tn">${esc(l.name)}</span><span class="th"><span class="hdot ${hostDot(st)}" title="${esc(stateText(st))}"></span><span>${esc(l.host)}</span></span></span>${n ? `<span class="liveb" title="${esc(t('mobile.sessionOpen'))}">${n}</span>` : pinned ? `<span class="fav" title="${esc(t('mobile.favourite'))}">${icon('star')}</span>` : ''}</button>`;
+  ${connTile(c)}<span class="tx"><span class="tn">${esc(l.name)}</span><span class="th"><span class="hdot ${hostDot(st)}" title="${esc(stateText(st))}"></span><span>${esc(l.host)}</span></span></span>${n ? `<span class="liveb" title="${esc(t('mobile.sessionOpen'))}">${n}</span>` : pinned ? `<span class="fav" title="${esc(t('mobile.favourite'))}">${icon('star')}</span>` : ''}</button>`;
 };
 
 /* Vom Server: die letzten DNS-Aenderungen des Moduls DDNS erscheinen in den Aktivitaeten (nur wenn das Modul an ist, hoechstens einmal je Minute abgefragt) */
@@ -503,11 +505,11 @@ function continueRow(L) {
   if (!c) return `<div class="m3-card"><div class="m3-empty"><span class="ei">${icon('desktop')}</span><span class="et">${t('mobile.noConnectionYet')}</span><p>${t('mobile.noConnectionHelp')}</p><button type="button" class="mb m3-btn filled m3-state" data-act="add">${icon('add')}${t('shell.newConnection')}</button></div></div>`;
   const l = L.get(c.id) || { name: c.name, host: '' }, st = connectionState(hosts(), c), when = c.lastUsedAt ? whenLabel(Date.parse(c.lastUsedAt) || c.lastUsedAt) : '';
   return `<button type="button" class="mb m3-main m3-state" data-act="last" aria-label="${esc(t('mobile.continueAria', { name: l.name, host: l.host }))}">
-    <span class="ti" style="${tileStyle(connIconInfo(c).g)}">${connIcon(c)}</span><span class="tx"><span class="cl">${t('mobile.continue')}</span><span class="cn">${esc(l.name)}</span><span class="th"><span class="hdot ${hostDot(st)}" title="${esc(stateText(st))}"></span><span>${esc([l.host, when].filter(Boolean).join(' · '))}</span></span></span><span class="go">${icon('play')}</span></button>`;
+    ${connTile(c)}<span class="tx"><span class="cl">${t('mobile.continue')}</span><span class="cn">${esc(l.name)}</span><span class="th"><span class="hdot ${hostDot(st)}" title="${esc(stateText(st))}"></span><span>${esc([l.host, when].filter(Boolean).join(' · '))}</span></span></span><span class="go">${icon('play')}</span></button>`;
 }
 /** Claude Code und Codex mit einem Tipp: ein Tipp startet die passende Kachel oder legt sie an (shell.js: launchProgram) */
 const PROG_NAME = { claude: tk('prog.claude'), codex: tk('prog.codex') };
-const programTile = (p) => `<button type="button" class="mb tile m3-state terminal k-${p}" data-act="prog" data-prog="${p}"><span class="ti" style="${tileStyle(appIconFor(p).g)}">${glyph(appIconFor(p).key)}</span><span class="tx"><span class="tn">${t(PROG_NAME[p])}</span><span class="th"><span>${t('mobile.progStart')}</span></span></span></button>`;
+const programTile = (p) => `<button type="button" class="mb tile m3-state terminal k-${p}" data-act="prog" data-prog="${p}">${hasPicture(appIconFor(p).key) ? `<span class="ti pic">${pictureHtml(appIconFor(p).key)}</span>` : `<span class="ti" style="${tileStyle(appIconFor(p).g)}">${glyph(appIconFor(p).key)}</span>`}<span class="tx"><span class="tn">${t(PROG_NAME[p])}</span><span class="th"><span>${t('mobile.progStart')}</span></span></span></button>`;
 
 function renderHome() {
   const pg = $('#pg-home'), body = $('#mHomeBody'), top = pg.scrollTop;

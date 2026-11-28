@@ -358,6 +358,13 @@ label.check input { width: auto; }
 .sec-hint[hidden] { display: none; }
 .sec-hint span { flex: 1 1 220px; }
 .sec-hint button { min-height: 0; padding: 4px 10px; }
+/* Die zwei ruhigen Zeilen oben (pwa.js, docs/SHELL-UMBAU.md Punkt 16): "Offline" und "Neue Version · Neu laden". Sie liegen ueber allem, auch ueber Fenstern und Sitzungen,
+ * nehmen aber nur ihre eigene Flaeche ein (der Rest der Zeile laesst Klicks durch). */
+.pwa-lines { position: fixed; z-index: 9000; top: calc(env(safe-area-inset-top, 0px) + 8px); left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0 12px; pointer-events: none; }
+.pwa-line { display: flex; align-items: center; gap: 8px; max-width: 100%; min-height: 32px; padding: 4px 6px 4px 14px; box-sizing: border-box; border-radius: 999px; background: var(--md-surface-container-high, var(--panel)); color: var(--text);
+  font: 600 13px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif; box-shadow: 0 2px 12px rgba(0, 0, 0, .25); pointer-events: auto; }
+.pwa-line.off { padding-right: 14px; }
+.pwa-line button { min-height: 36px; margin: -4px 0; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: var(--md-primary); font: inherit; font-weight: 700; cursor: pointer; }
 
 /* Fensterleiste (Handy) gruppiert nach Programm wie der Dock (docs/SHELL-UMBAU.md Punkt 9): angeheftet ohne Fenster blass, Zahl der Fenster, Stecknadel */
 .chip.pin { background: transparent; box-shadow: inset 0 0 0 1px var(--md-outline-variant, rgba(127,127,127,.4)); }

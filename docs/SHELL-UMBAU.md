@@ -736,6 +736,40 @@ Asked in a form after item 14. Built on its own branch `claude/oberflaeche-2` (f
 - Badge on Hosts (attention count) and the security hint only on Home plus a dot on Profil: agreed?
 - A row "Als App installieren" in Profil (button in Chrome, a short hint with the share icon on iOS, "Installiert" when it is)? Not in the item text; proposed as optional.
 
+#### Decisions (item 16, owner and coordinator, 2026-11-28)
+
+- Plain `standalone`, no `fullscreen` (the status bar stays); the remote desktop still goes full screen by itself where it did.
+- Count badge on Hosts: yes. The security hint floats only on Home, with a dot on Profil elsewhere: yes.
+- "Als App installieren" in Profil: yes, only when the browser offers it (`beforeinstallprompt`); on iOS a short hint instead.
+- Hiding the pill while typing and the offline fallback come later in **base 0.4.7** (owner rule CODE-07: parts of the look are built in the base). JulOS keeps small own versions, marked in the code with "eigene Fassung, entfernen sobald base 0.4.7 das hat".
+
+#### As built (item 16)
+
+![The phone as built: floating pill with the count on Hosts, the security hint above it on Home](assets/item16-phone-built.jpg)
+
+- **The pill** (`m3.css` "Das Menue als schwebende weisse Pille", markup and logic in `mobile.js`, pure parts in `navpill.js`):
+  - It floats 12 px above the bottom and from the sides (max 420 px), white in light and the darkest surface in dark, radius 30 px. It is no longer part of the page layout: pages, the snackbar, the security hint and the selection bar of Files keep `--m3-nav-space` free at the bottom.
+  - Same five places and order; arrow keys and `aria-current` as before (`#mNav` and `.mb[data-go]` stay, so nothing else had to change).
+  - `fades()` and `centre()` (names as in the base): the edges fade where places are hidden, the current place scrolls to the middle (instant with reduced motion). A `ResizeObserver` re-centres once the phone view becomes visible.
+  - **Places are at least 64 px, not the base's 68:** with 64 the five places fit a 375 px phone without swiping ("Verbindungen" is the wide one). Wider phones look the same as the base.
+  - **Badges** (`.nb`, like `navBadge` of the base): Hosts shows the count of hosts that need attention (`summary().attention` from item 15). The hosts overview is now also loaded once when the phone view appears and when the tab comes back (the same 55 s limit, no polling). Profil shows a dot while the proxy hint is open, except on Home where the hint itself stands. The place's `aria-label` names the count or the hint.
+  - **While typing** (`isTyping()`: text, search, number and similar fields, text areas, editable elements inside the phone view) the pill fades out and back on blur. *Own version, to be removed with base 0.4.7.*
+- **Phone screens:**
+  - The proxy hint floats only on Home (`html.m3-home`); nothing else about it changed (Profil › Sicherheit, the bell list).
+  - Header: the logo alone on every screen; the page title moves into the bar when you scroll, as before.
+  - Dateien has its page title; the Files app mounts below it (its bar stays sticky).
+  - **Hosts:** title "Hosts" with *Host hinzufügen* in the title row, then the summary chips and the host list. Below, "Dieser Server" as one line (name, CPU, RAM, storage) that unfolds to the old tiles, memory, storage and network (open state kept across the 15 s refresh). Without the load API the line is simply missing; the "comes soon" card and its three texts are gone.
+  - Text: the labels of the load tiles are 12 px (were 11). Side gutter `--m3-pad` 16 px (was 14) on all screens; gaps between cards were already the shared tokens.
+- **PWA:**
+  - **Manifest:** `display: standalone` only, `background_color` and `theme_color` `#fdf8ff` (the light start colour). `index.html`: `apple-mobile-web-app-title` and `apple-mobile-web-app-status-bar-style` (`default`).
+  - **`pwa.js`** (replaces the bare registration in `app.js`; the pattern of the base's `pwa()`): registers the worker; a new version waits and a quiet line at the top says "Neue Version · Neu laden". The button sends `skip-waiting`, and the page reloads once the new worker has taken over. Never an automatic reload. An update check runs when the tab becomes visible. When the device reports offline, a second quiet line "Keine Verbindung, JulOS versucht es weiter" stays until it is back. Both lines hang on the root element, above windows and sessions (`style.css` `.pwa-lines`).
+  - **`sw.js`** (pd-v102): no `skipWaiting()` on install any more; `skipWaiting()` only on the `skip-waiting` message. A navigation without network, or with 502/503/504 from the proxy in front, gets `offline.html`. *Own version of the offline fallback, to be removed with base 0.4.7.* `offline.html` with its own `offline.css` and `offline.js` (CSP unchanged; texts from the dictionary; *Erneut versuchen* and an automatic reload on `online` load the address you wanted, not the offline page).
+  - **Install row** in Profil › Aussehen (phone only): the button when Chrome offers it (one `beforeinstallprompt` is kept for it and for the existing menu entry of a session, which now uses the same code); on iPhone and iPad a hint ("Teilen-Symbol, dann Zum Home-Bildschirm"); no row when installed or not offered. Search finds the row only while it is shown.
+- **Tests:** `tests/frontend/navpill.test.mjs` (fades, centre, typing fields, badge text) and `tests/frontend/pwa.test.mjs` (install row states, iOS detection, the worker waits for the message and serves the offline page, manifest). Frontend 705/705.
+- **Checked:** at 375 × 812 in the browser pane (own tab, own address `127.0.0.1:18092`): pill on all five screens light and dark, count on Hosts with a stopped agent, dot on Profil away from Home, the pill hiding while the Home search has focus, Dateien title, Hosts with the unfolding server line, the install row with a simulated offer (the browser's dialog was called, the row went away), the two top lines. **In headless Chromium against the own stack** (the pane does not run service workers): the worker controls the page; with the server stopped a reload shows the offline page and *Erneut versuchen* brings JulOS back; after a change to `sw.js` the line "Neue Version · Neu laden" appears and the button brings in the new worker; Chrome's installability check reports no errors.
+- **Not verified:** a real phone (Android install banner, iOS "Zum Home-Bildschirm", the pill above a real on-screen keyboard), the first update from pd-v101 on a live device. Pages of pd-v101 do not know the line yet, so pd-v102 waits until JulOS is closed and opened again; from then on every version offers the button.
+- **For the base (0.4.7):** hide `.shell-tabs` while a text field has focus, and an offline page as the navigation fallback. JulOS drops its own versions then.
+
 ### 17. Notifications
 - Inventory first: where notifications come from (alerts, push, system), how they look in the bell and on the phone.
 - Then: grouped by source, clear actions (open, mark done, mute this kind), the count in the island correct, push on the phone matching the bell. Nothing is sent by AI.

@@ -32,6 +32,7 @@ import { KbSync } from './kb-input.js';
 import { ClipPanel } from './clip-panel.js';
 import { groupWindows, clickAction, validPins, togglePin, iconSrc } from './remote-apps.js';
 import { glyph } from './icons.js';
+import { startPwa, installNow, install } from './pwa.js';
 import { LIMITS, fmtSize, bmpFromImage, pngFromImage, agentImageEligible, pngFromBytes, filesFromTransfer, itemsFromFiles, planSend, topLevel, progressText, startDownload, saveBlob } from './clip.js';
 
 /* =====================================================================
@@ -2682,17 +2683,15 @@ document.addEventListener('pointerdown', (e) => {
 // nur mit ?debug in der Adresse: Zugriff fuer Tests
 if (location.search.includes('debug')) window.__pd = { Sessions, S, rows: () => rows, remotes, cur, cursorInfo, openPhotoDlg, ico, sendToRemote, handleKbFiles };
 
-/* ---------- PWA: Service Worker und Installation ---------- */
-let installEvent = null;
-window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; });
-window.addEventListener('appinstalled', () => { installEvent = null; toast(t('app.installed')); });
+/* ---------- PWA: Service Worker, neue Version, Offline-Zeile und Installation (pwa.js, docs/SHELL-UMBAU.md Punkt 16) ---------- */
+startPwa();
+window.addEventListener('appinstalled', () => toast(t('app.installed')));
 async function installApp() {
-  if (installEvent) { installEvent.prompt(); try { await installEvent.userChoice; } catch { /* egal */ } installEvent = null; return; }
+  if (installNow() === 'prompt') { await install(); return; }
   if (window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: fullscreen)').matches) { toast(t('app.alreadyApp')); return; }
   if (!window.isSecureContext) toast(t('app.installNeedsHttps'), 4200);
   else toast(t('app.installViaMenu'), 4200);
 }
-if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').catch(() => {});
 
 /* =====================================================================
  *  Haken fuer die Desktop-Oberflaeche (desktop.js): dieselben Aktionen wie die Tastenleiste, nur ohne die Leiste.

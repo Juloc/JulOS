@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#fdf8ff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#141218" media="(prefers-color-scheme: dark)">
+  <title>JulOS</title>
+  <link rel="icon" href="/icon-32.png" type="image/png" sizes="32x32">
+  <link rel="stylesheet" href="/offline.css">
+  <script type="module" src="/offline.js"></script>
+</head>
+<body>
+  <!-- Die ruhige Seite ohne Netz (docs/SHELL-UMBAU.md Punkt 16): sw.js zeigt sie, wenn ein Seitenaufruf den Server nicht erreicht. -->
+  <main class="off">
+    <img src="/icon-192.png" alt="" width="72" height="72">
+    <h1 id="offTitle">Keine Verbindung zu JulOS</h1>
+    <p id="offText">Dein Gerät ist offline oder der Server ist nicht erreichbar. Sobald er wieder da ist, geht es hier weiter.</p>
+    <button type="button" id="offRetry">Erneut versuchen</button>
+  </main>
+</body>
+</html>

@@ -624,6 +624,55 @@ Asked in a form after item 14. Built on its own branch `claude/oberflaeche-2` (f
 - (b) **The temperature from the agent:** yes, with a new agent version?
 - (c) **Remove the big cards on the desktop**, or keep a switch between list and cards?
 
+**Decisions (owner, 2026-11-28):**
+- **Sampler:** yes, every 5 minutes, 24 hours, memory only.
+- **Temperature:** yes, but only from real sensors; "–" without one, and no column when no host has one.
+- **Cards:** the big cards go away; the list only.
+
+#### As built (item 15)
+
+- **Agent 0.11.0** (`tools/julos-agent.py`, `read_temps`): `sysinfo` adds `temps: [{label, c}]`, read from `/sys/class/hwmon` (driver name, `temp*_input`, `temp*_label`), else `/sys/class/thermal/thermal_zone*`.
+  - **Only real CPU and board drivers count** (`coretemp`, `k10temp`, `zenpower`, `cpu_thermal`/`soc_thermal`, `x86_pkg_temp`, the Super-I/O chips `nct`/`it8`/`f71`/`w83`, a few laptops).
+  - **Never:** ACPI zones (`acpitz`, often a fixed value), disks (they have SMART), GPUs or Wi-Fi.
+  - **Nothing in a VM or container** (`detect_virt`), so the owner's VMs report none.
+  - **Values:** 5 to 125 °C, hottest first, at most 8.
+  - Tested in `tests/agent/test_temps.py`; the version tests moved to 0.11.0. The served version is read from the file, so hosts are offered the update.
+- **Server** (`Hosts/HostReports.cs`, `HostTrend.cs`, `HostInfoEndpoints.cs`):
+  - **Parsing:** `HostSysinfo.Temps`, parsed and clamped again (at most 8, label 32 characters, 5 to 125).
+  - **Sampler:** `HostSampler` (hosted) runs every 5 minutes, starting 30 s after the start.
+    - It asks each **connected** agent that announced `sysinfo`, through `HostInfoService` (same 60-second cache).
+    - It stores a point (CPU load per core in %, capped at 400; RAM; main disk; highest temperature) in `HostTrend`: 288 points per host, memory only.
+    - After a failure a host skips 1, 2, 4, 8 rounds, at most 12.
+    - "Paused" hosts: JulOS has no read pause; the action pause only stops writes, so the sampler only skips hosts that are offline or have no agent.
+  - `GET /api/hosts/overview`: all own hosts in one call, asked in parallel. Per host: state, system values, update counts (no package list), failed services and the first five unit names, restarting containers, and the last 2 hours of the curve.
+  - `GET /api/hosts/{id}/trend`: 24 hours, 404 for a host that is not yours.
+  - **Tests:** `HostInfoTests`: overview shape, temperatures cleaned, rights; the sampler asks only `sysinfo`, records, backs off and recovers; the trend keeps at most a day.
+- **Rules** (`hostlist.js`, tested in `hostlist.test.mjs`):
+  - **Urgency (rank):** offline or error, then security updates or broken packages, then failed services, disk health or a disk ≥ 90 %, then load, RAM, reboot needed or restarting containers, then other updates, then all good, then no agent.
+  - **Also:** the summary line, the one main action per host, the temperature (`maxTemp`, `hasTemps`) and the curve points.
+- **Desktop Hosts app** (`desktop.js renderHosts`, `hostview.js hostRowHtml`, styles in `hostui.css`):
+  - **Layout:** a summary line and one row per host, most urgent first.
+  - **Each row:**
+    - name with state dot and system or uptime ("zuletzt gesehen" when offline);
+    - CPU (load / cores), RAM and disk, each with value, curve and bar;
+    - temperature (column only when some host has one);
+    - updates (security in red, a click opens the Updates area);
+    - up to three notes as chips that open their area.
+  - **Buttons:** the main button, then terminal (the last used shell connection of the host), files (the host's first place in Files, new `enterHost`) and the old card menu (`hostMenuHtml`).
+  - **Main button:** if the action is allowed (level, pause, local word) it runs it through the usual confirmation; otherwise it says *Updates ansehen* / *Dienste ansehen* / *Neustart ansehen* and opens the area.
+  - **Refresh:** the list reloads at most every 55 s while it is open and visible, and at once after an action. The big cards (`hostCardHtml`) are no longer drawn on desktop or phone; the function stays with its tests.
+- **Phone** (`mobile.js hostsHtml`): the same rows as compact cards: four numbers, updates top right, two notes, the main button and the menu (44 px). The page *Hosts* keeps the server's load above.
+- **Host page** (`hostview.js` `PANELS`, `hostpage.js`, desktop and phone):
+  - **Six areas:** Überblick, Leistung (load, network), Speicher, Updates, Dienste & Docker, Verwaltung (actions, logs, history, login, agent).
+  - **Navigation:** an area with several sections shows them one below the other; a link to a section (`data-goto`, `data-hgoto`) opens its area and scrolls to it. An explanation shared by sections (no agent) shows once.
+  - **Überblick:** four tiles with the 24-hour curve (CPU, RAM, disk, temperature only with a sensor), what is pending with its button (install updates, restart the failed service, restart, plus *Ansehen*), and the machine behind *Mehr zur Maschine*.
+  - **Loading:** the *Verwaltung* area loads login, history and units when it opens, as their sections did before.
+- **Checked by hand** in my own stack (`julos-ui`, port 18092, throwaway account). A real agent 0.11.0 ran in a throwaway Alpine container on the stack's network (state stored inside the container).
+  - **Desktop:** the overview shows the host with values, 4 updates and "Hohe Last" (the dev machine was busy), *Updates ansehen* (the level is read-only), files and the menu; no temperature column (a container has no sensor).
+  - **Host page:** six areas and the Überblick tiles; *Verwaltung* shows the sections one below the other.
+  - **Phone:** the compact card.
+- **Not checked by hand:** the curves with several points (the sampler had only just started), the temperature on real hardware (tested with fake `/sys` trees), a service restart from the row, terminal and files from the row.
+
 ### 16. Phone: the floating pill menu, a cleaner phone view, a proper PWA
 - The phone menu becomes the **floating white pill you swipe sideways** from base 0.4 (`base/ui/base.css`, "the menu on a phone (0.4)": about 68 px per place, the current one scrolled to the middle, faded edges). JulOS does not use the base UI kit, so the pattern is copied into JulOS (MIT, own code) and kept close to the base; if the base lacks a piece JulOS needs (for example a badge on a place), it is added to the base too and noted for the base chief.
 - Go through the phone screens (home, connections, hosts, files, settings) for spacing, touch targets and readability; the proposal lists what changes.

@@ -368,6 +368,11 @@ New: the owner can switch the modules (Dienste, Caddy, DDNS) on and off at the s
 - **Sign-in inside the frame:** `/oidc/authorize` answers with a plain redirect when the person has a JulOS session and a role (checked in `OidcEndpoints`); with `SameSite=Strict` the cookie is sent for a same-site frame. Without a session it would show the bounce or sign-in page, which keep `frame-ancestors 'none'`: inside a frame they are blocked and the window offers the own browser window. Allowing them to be framed would need the app's origin in `frame-ancestors` (a parent that is not JulOS), which we do not do.
 - **Not verified here:** a real app of base 0.4.4 (tests use a fake `about`), a real same-site deployment with https.
 
+## Hosts overview: sampler and temperatures (item 15 of [SHELL-UMBAU.md](SHELL-UMBAU.md), 2026-11-28, written by the author)
+
+- **The server now asks agents on its own**, which it did not before ("only when someone looks"). The scope is small: one `GET /v1/host/sysinfo` (the read the pages already make) every 5 minutes per connected host agent that announced `sysinfo`, through the same 60-second cache. It runs with no session and on behalf of the host's owner (the link's user). It never sends a write, never asks for updates, services, Docker or units, and backs off after errors. The points (four numbers per 5 minutes) stay in memory and reach only the owner (`/api/hosts/overview`, `/api/hosts/{id}/trend`, 404 for other hosts).
+- **Temperatures (agent 0.11.0)** are plain reads of `/sys/class/hwmon` and `/sys/class/thermal` files. They need no root and no new word, and are skipped in VMs and containers. The server parses them again: at most 8, label cut to 32 characters, values 5 to 125.
+
 ## Not verified here
 
 - The live setup: Caddy configuration and version, firewall, the values of `JULOS_ALLOWED_HOSTS` / `JULOS_TRUSTED_PROXIES`, tag and branch protection on GitHub, the patch level of the running image, the host `core_pattern`. No scan, no login attempt, no load against the live address.

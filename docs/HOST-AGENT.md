@@ -76,7 +76,7 @@ A desktop agent differs from a host agent in one honest way: it is **your user's
 
 ## Install: one installer for every machine
 
-In the app: open the host page at the section **Agent** (**Agent verwalten** in the card menu, or **Agent einrichten** on a host without one). **One flow for every machine**, no separate "desktop agent" and "host agent" any more: choose what the agent may do with the ticks (**Updates installieren, Logs lesen, Dienste, Container, SMART der Platten lesen, Neu starten und ausschalten**; none is ticked by default, see [Actions](#actions-stage-3)), then **Agent per SSH installieren** or **Befehl kopieren**. The ticks become `--allow a,b` (always in the order updates, logs, services, docker, disks, reboot; only these words ever reach the command) and, only with Docker ticked and the extra tick "Docker-Zugriff geben (Gruppe docker: entspricht root auf dem Rechner)", `--docker-group`. JulOS creates a one-time code, opens the SSH connection of this host in the terminal and **puts the finished command into the input bar without sending it**. You read it, press Enter, and type your `sudo` password **in the terminal yourself**. JulOS never stores, sees or sends the sudo password.
+In the app: open the host page at the section **Agent** (**Agent verwalten** in the card menu, or **Agent einrichten** on a host without one). **One flow for every machine**, no separate "desktop agent" and "host agent" any more: choose what the agent may do with the ticks (**Updates installieren, Logs lesen, Dienste, Container, SMART der Platten lesen, Neu starten und ausschalten**; none is ticked by default, see [Actions](#actions-stage-3)), then **Agent per SSH installieren** or **Befehl kopieren**. The ticks become `--allow a,b` (always in the order updates, logs, services, docker, disks, reboot; only these words ever reach the command) and, only with Docker ticked and the extra tick "Docker-Zugriff geben (Gruppe docker: entspricht root auf dem Rechner)", `--docker-group`. JulOS creates a one-time code, opens the SSH connection of this host in the terminal and **puts the finished command onto the terminal's command line without sending it**. You read it, press Enter, and type your `sudo` password **in the terminal yourself**. JulOS never stores, sees or sends the sudo password.
 If the host has no terminal connection, the page shows the command to copy and you run it on the host.
 
 The command downloads the installer into a file (so you can look at it) and runs it with sudo. It is the same line on every machine; the installer finds out what the machine is:
@@ -388,7 +388,7 @@ Effort: as listed there (M to L).
 | Notifications to the phone for full disks, failed services, new security updates | needs push (Web Push, VAPID) and a small rule table; the data is already there | M |
 | Schedule for automatic updates in a maintenance window, with a report | stage 3 first; unattended by definition, so it needs its own opt-in, a window, a "what changed" report and an off switch per host | M to L |
 | Install programs on the host by button (Claude, Codex, ...) | links the host dialog to `tools/julos-setup-ai-cli.sh` ([AI-CLI-SETUP.md](AI-CLI-SETUP.md)); runs it in the SSH terminal like the agent install, the user types the sudo password | S |
-| Saved terminal shortcuts per host | commands stored per host and pasted into the input bar, never sent automatically | S |
+| Saved terminal shortcuts per host | commands stored per host and pasted onto the command line, never sent automatically | S |
 
 ## Tests
 

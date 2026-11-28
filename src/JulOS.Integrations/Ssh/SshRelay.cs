@@ -140,7 +140,7 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
         SshProbe? probe = null;
         try { probe = SshLaunchRules.ParseProbe(await session.ExecAsync(SshLaunchRules.ProbeCommand(launch), ProbeTimeout, ct).ConfigureAwait(false)); }
         catch (Exception e) when (e is not OperationCanceledException) { /* keine Pruefung moeglich: Plan faellt auf die Shell zurueck */ }
-        var plan = SshLaunchRules.Plan(launch, target.ConnectionName, target.ConnectionId, probe);
+        var plan = SshLaunchRules.Plan(launch, target.ConnectionName, target.ConnectionId, probe, target.Tab);
         if (plan.Line is not null) await session.WriteAsync(Encoding.UTF8.GetBytes(plan.Line), ct).ConfigureAwait(false);
         log.LogInformation("Programm-Sitzung: {Program}{Tmux}{Notice}", plan.Program, plan.Tmux ? " (tmux)" : "", plan.Notices.Count > 0 ? " Hinweis: " + plan.NoticeText : "");
         return plan;

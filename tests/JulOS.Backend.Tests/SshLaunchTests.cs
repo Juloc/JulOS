@@ -166,6 +166,10 @@ public sealed class SshLaunchTests
             Assert.True(s.Length <= 50, s);
         }
         Assert.Equal("julos-shell-0a1b2c", SshLaunchRules.SessionName(Id, "", "unbekannt"));          // unbekanntes Programm: Shell
+        // Punkt 20: jeder weitere Tab oder Bereich eines Terminalfensters hat seine eigene tmux-Sitzung; Tab 0 behaelt den alten Namen
+        Assert.Equal("julos-claude-mein-server-0a1b2c-t2", SshLaunchRules.SessionName(Id, "Mein Server", "claude", 2));
+        Assert.Equal(SshLaunchRules.SessionName(Id, "Mein Server", "claude"), SshLaunchRules.SessionName(Id, "Mein Server", "claude", 0));
+        Assert.NotEqual(SshLaunchRules.SessionName(Id, "Mein Server", "claude", 1), SshLaunchRules.SessionName(Id, "Mein Server", "claude", 2));
     }
 
     // ---------------------------------------------------------------- Zeilen
@@ -193,11 +197,11 @@ public sealed class SshLaunchTests
     [Fact]
     public void Tmux_lines_attach_if_the_session_exists_and_set_mouse_and_status()
     {
-        Assert.Equal(" exec tmux new-session -A -s julos-claude-server-0a1b2c 'claude' \\; set-option mouse on \\; set-option status off\n",
+        Assert.Equal(" exec tmux new-session -A -s julos-claude-server-0a1b2c 'claude' \\; set-option mouse on \\; set-option set-clipboard on \\; set-option status off\n",
             Line(new SshLaunch("claude", "", true, ""), true));
-        Assert.Equal(" cd \"$HOME\"'/w' && exec tmux new-session -A -s julos-shell-server-0a1b2c \\; set-option mouse on \\; set-option status off\n",
+        Assert.Equal(" cd \"$HOME\"'/w' && exec tmux new-session -A -s julos-shell-server-0a1b2c \\; set-option mouse on \\; set-option set-clipboard on \\; set-option status off\n",
             Line(new SshLaunch("shell", "~/w", true, ""), true));
-        Assert.Equal(" exec tmux new-session -A -s julos-custom-server-0a1b2c 'a b; c' \\; set-option mouse on \\; set-option status off\n",
+        Assert.Equal(" exec tmux new-session -A -s julos-custom-server-0a1b2c 'a b; c' \\; set-option mouse on \\; set-option set-clipboard on \\; set-option status off\n",
             Line(new SshLaunch("custom", "", true, "a b; c"), true));
     }
 
@@ -221,7 +225,7 @@ public sealed class SshLaunchTests
     public void A_connection_name_with_shell_characters_never_reaches_the_command_line(string name)
     {
         var line = Line(new SshLaunch("claude", "", true, ""), true, name);
-        Assert.Matches(@"^ exec tmux new-session -A -s julos-claude(-[a-z0-9-]+)?-0a1b2c 'claude' \\; set-option mouse on \\; set-option status off\n$", line);
+        Assert.Matches(@"^ exec tmux new-session -A -s julos-claude(-[a-z0-9-]+)?-0a1b2c 'claude' \\; set-option mouse on \\; set-option set-clipboard on \\; set-option status off\n$", line);
     }
 
     // Die Zeilen werden von einer echten sh ausgefuehrt; "claude" und "tmux" sind Attrappen, die ihre Argumente zeilenweise ausgeben.
@@ -271,7 +275,7 @@ public sealed class SshLaunchTests
             Assert.Equal("new-session", args[0]);
             Assert.Equal(["-A", "-s"], args.GetRange(1, 2));
             Assert.Matches("^julos-claude-[a-z0-9-]+-0a1b2c$", args[3]);
-            Assert.Equal(["claude", ";", "set-option", "mouse", "on", ";", "set-option", "status", "off"], args.GetRange(4, args.Count - 4));
+            Assert.Equal(["claude", ";", "set-option", "mouse", "on", ";", "set-option", "set-clipboard", "on", ";", "set-option", "status", "off"], args.GetRange(4, args.Count - 4));
             Assert.DoesNotContain("uid=", o3);
         }
         finally { Directory.Delete(dir, true); }

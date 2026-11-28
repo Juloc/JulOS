@@ -13,8 +13,8 @@ const MOD_STATE = { off: tk('desktop.off'), once: tk('desktop.modOnce'), lock: t
 const ZOOMS = [75, 100, 125, 150, 200];
 
 /** Kennungen der Menues (Reihenfolge der Leiste); die Beschriftung kommt aus remoteMenuLabel */
-export function remoteMenuNames(kind) { return kind === 'desktop' ? ['keys', 'combos', 'view', 'windows', 'sound'] : kind === 'vnc' ? ['keys', 'combos', 'view', 'sound'] : ['keys', 'combos', 'view']; }
-const MENU_LABELS = { keys: tk('desktop.menuKeys'), combos: tk('desktop.menuCombos'), view: tk('desktop.menuView'), windows: tk('desktop.menuWindows'), sound: tk('desktop.menuAudio') };
+export function remoteMenuNames(kind) { return kind === 'desktop' ? ['keys', 'combos', 'view', 'windows', 'sound'] : kind === 'vnc' ? ['keys', 'combos', 'view', 'sound'] : ['term']; }
+const MENU_LABELS = { keys: tk('desktop.menuKeys'), combos: tk('desktop.menuCombos'), view: tk('desktop.menuView'), windows: tk('desktop.menuWindows'), sound: tk('desktop.menuAudio'), term: tk('term.menu') };
 export const remoteMenuLabel = (name) => t(MENU_LABELS[name]);
 
 /** Menue "<Name der Verbindung>": die Sitzung als Ganzes (wie das Programm-Menue am Mac) */
@@ -97,6 +97,32 @@ function viewMenu(deps) {
   ];
 }
 
+/**
+ * Menue "Terminal" (Punkt 20): was das Windows Terminal im Menue hat, statt der Tasten, Kombinationen und Ansicht der Fernsteuerung. Die Hinweise nennen die Tasten;
+ * in einem Browser-Tab nehmen Strg+Tab und Strg+T der Browser, dort gelten nur die Umschalt-Varianten (docs/TERMINAL.md).
+ */
+function terminalMenu(deps) {
+  const w = deps.win(), s = w && w.session;
+  if (!s || typeof s.menuState !== 'function') return [{ label: t('term.menu'), disabled: true }];
+  const m = s.menuState(), run = (a, arg) => () => s.menuAction(a, arg);
+  return [
+    { label: t('term.copy'), icon: 'blank', hint: t('term.hintCopy'), disabled: !m.hasSelection, run: run('copy') },
+    { label: t('term.paste'), icon: 'blank', hint: 'Strg+V', run: run('paste') },
+    { label: t('term.search'), icon: 'blank', hint: 'Strg+Umschalt+F', run: run('search') },
+    { sep: true },
+    { label: t('term.fontLarger'), icon: 'blank', hint: 'Strg+=', run: run('zoom', 1) },
+    { label: t('term.fontSmaller'), icon: 'blank', hint: 'Strg+-', run: run('zoom', -1) },
+    { label: t('term.fontReset'), icon: 'blank', hint: 'Strg+0', run: run('zoom', 0) },
+    { sep: true },
+    { label: t('term.newTab'), icon: 'plus', hint: 'Strg+Umschalt+T', disabled: !m.canTab, run: run('newTab') },
+    { label: t('term.split'), icon: 'blank', hint: 'Alt+Umschalt+D', disabled: !m.canSplit,
+      sub: [{ label: t('term.splitRight'), icon: 'blank', run: run('split', 'right') }, { label: t('term.splitDown'), icon: 'blank', run: run('split', 'down') }, { label: t('term.splitAuto'), icon: 'blank', hint: 'Alt+Umschalt+D', run: run('split', 'auto') }] },
+    { label: m.panes > 1 ? t('term.closePane') : t('common.close'), icon: 'blank', hint: 'Strg+Umschalt+W', run: run('closePane') },
+    { sep: true },
+    { label: t('term.reconnectMenu'), icon: 'play', run: run('reconnect') },
+  ];
+}
+
 /** Ton und Mikrofon: Ton vom Rechner an/aus, Lautstaerke, Mikrofon an/aus, Diagnose. VNC kennt weder Ton noch Mikrofon und sagt es. */
 const VOLUMES = [100, 75, 50, 25, 0];
 function soundMenu() {
@@ -132,5 +158,5 @@ async function windowsMenu() {
 
 /** Eintraege eines Menues der Leiste (kann ein Versprechen sein, weil die Fensterliste geholt wird) */
 export function remoteMenuItems(name, deps) {
-  return { keys: () => keysMenu(), combos: () => combosMenu(), view: () => viewMenu(deps), windows: () => windowsMenu(), sound: () => soundMenu() }[name]();
+  return { keys: () => keysMenu(), combos: () => combosMenu(), view: () => viewMenu(deps), windows: () => windowsMenu(), sound: () => soundMenu(), term: () => terminalMenu(deps) }[name]();
 }

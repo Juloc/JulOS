@@ -84,7 +84,7 @@ tmux new-session -A -s julos-<programm>-<name>-<kennung> '<programm>' \; set-opt
 - **Neuverbinden im Browser:** läuft die Sitzung in tmux (der Server meldet es beim Verbinden), hängt der Browser sie nach einem Abriss von
   selbst wieder an, mit wachsenden Pausen bis zu zehn Minuten (dieselben Fristen wie beim Stream, `resume.js`), auch sofort nach dem
   Zurückkommen aus dem Hintergrund und wenn das Netz wieder da ist. Ohne tmux gibt es kein stilles Neuverbinden: die Shell auf dem Ziel endet mit
-  der Verbindung, ein neues Anhängen ergäbe eine leere Shell; die Überlagerung bietet „Neu verbinden“ an. Der Entwurf in der Eingabeleiste bleibt in beiden Fällen.
+  der Verbindung, ein neues Anhängen ergäbe eine leere Shell; die Überlagerung bietet „Neu verbinden“ an.
 - Fehlt tmux auf dem Ziel, gilt der Rückfall oben (normale Sitzung, Hinweis).
 
 Beenden: Programm beenden (Strg+D beziehungsweise `/exit`) beendet auch die tmux-Sitzung. Ein reines Schließen der Sitzung in JulOS
@@ -92,30 +92,52 @@ trennt nur: die tmux-Sitzung läuft weiter und wartet. Aufräumen auf dem Ziel m
 
 ## Bedienung am Handy und am Desktop
 
-Bei Programmen ist unten im Terminal die **Eingabeleiste** offen (bei der blanken Shell eingeklappt, wie bisher; der Pfeil rechts unten holt sie):
+Das Terminal verhält sich wie das Windows Terminal (Punkt 20 in [SHELL-UMBAU.md](SHELL-UMBAU.md)). Es gibt **kein eigenes Eingabefeld** mehr: am PC tippt man direkt ins
+Terminal, am Handy und Tablet diktiert und tippt man ebenfalls direkt hinein (das versteckte Textfeld von xterm nimmt Tastatur und Diktat an).
 
-- **Textfeld** (mehrzeilig, wächst bis sechs Zeilen): Diktieren, lange Prompts und Einfügen ohne direktes Tippen ins Terminal. **Enter** sendet,
-  **Umschalt+Enter** (oder der Knopf „Neue Zeile“) macht eine neue Zeile. Der Text geht als Einfügen (mit Klammer-Modus, wenn das Programm ihn
-  kann, sonst zeilenweise), kurz danach folgt Enter. Ein leeres Feld sendet nur Enter (zum Bestätigen einer Rückfrage). Während einer Eingabemethode
-  (Diktat, Kompositionstext) sendet Enter nicht, sondern bestätigt die Zeichen. Ist die Verbindung weg, bleibt der Text im Feld.
-- **Schnelltasten:** eine Zeile mit höchstens sechs Tasten und kurzer Beschriftung (Claude: Esc, ⇧Tab, Tab, Strg+C, ↑, ↓; Codex: Esc, Tab, Strg+C, ↑, ↓, Enter; Shell: Esc, Tab, Strg+C, Strg+D, ↑, ↓)
-  und daneben **Mehr**. „Mehr“ öffnet das Blatt **Mehr Tasten** mit allen Tasten und ihrem Namen (auch Strg+D, Pfeile links/rechts, Bild auf/ab, bei Claude
-  Strg+O, bei beiden `/` und `@`), dazu beschriftete Tasten für Kopieren, Einfügen, Schrift kleiner/größer, Adresse öffnen, Hilfe zur Anmeldung und Einklappen.
-  Die Voreinstellungen stehen in `terminal-programs.js` (`primaryKeys` für die Zeile, `quickKeys` für das Blatt). In Terminal-Sitzungen zeigt die allgemeine Leiste
-  der Sitzung (Handy) nur noch ihre Symbol-Tasten (alle mit Namen für Vorlesen und Tooltip), Esc, Strg und Tab stehen dort nicht mehr doppelt.
+**Tasten** (Entscheidung in `wwwroot/term-keys.js`, getestet):
+
+| Taste | Wirkung |
+|---|---|
+| Strg+C | kopiert, wenn Text markiert ist, sonst `^C` an die Shell |
+| Strg+V, Strg+Umschalt+V, Umschalt+Einfg | fügt immer ein |
+| Strg+Umschalt+C, Strg+Einfg | kopiert immer |
+| Rechtsklick | kopiert die Auswahl (und hebt sie auf), sonst fügt er ein |
+| Strg+Umschalt+F | sucht im Verlauf (Enter weiter, Umschalt+Enter zurück, Esc schließt) |
+| Strg + Mausrad, Strg+`=` / Strg+`-` / Strg+0 | Schrift größer, kleiner, zurücksetzen (die Größe wird gemerkt) |
+| Strg+Umschalt+T | neuer Tab (eigene SSH-Sitzung) |
+| Strg+Tab, Strg+Umschalt+Tab, Strg+Umschalt+1 bis 9 | Tab wechseln |
+| Strg+Umschalt+W | Bereich schließen (der letzte beendet die Sitzung) |
+| Alt+Umschalt+D | Bereich teilen (abwechselnd nebeneinander und untereinander), Alt+Umschalt+Plus rechts, Alt+Umschalt+Minus darunter |
+| Alt+Pfeile, Alt+Umschalt+Pfeile | zwischen Bereichen wechseln, Bereichsgröße ändern |
+
+- **Strg+V fügt immer ein**, auch für Programme, die es selbst nutzen würden: in vim braucht der Blockmodus dann eine andere Belegung (Strg+Q ist der Ersatz). Strg+T, Strg+W und Strg+N
+  sind bewusst **nicht belegt**: in der Shell heißen sie „Zeichen tauschen“, „Wort löschen“ und „nächste Zeile“.
+- **Mehrere Zeilen einfügen** fragt erst nach (die ersten Zeilen stehen im Dialog; „Nicht mehr fragen“ gilt für dieses Gerät). Eine Zeile geht ohne Frage. Der Klammer-Modus
+  der Shell bleibt.
+- **Was wo geht:** Im **Browser-Tab** nimmt der Browser Strg+Tab, Strg+T und Strg+W selbst, und Chrome behält auch Strg+Umschalt+W und Strg+Umschalt+T (Fenster schließen,
+  geschlossenen Tab öffnen), sodass dort die Tastenkürzel der Tabs und Bereiche zum Teil beim Browser landen; verlässlich gehen im Tab das Menü **Terminal**, Alt+Umschalt+D und Alt+Pfeile.
+  Als **installierte App** (PWA) hat das Fenster keine Browser-Tabs: dort sollen Strg+Tab und Strg+Umschalt+T bei der Seite ankommen. Beides ist auf einer echten Installation zu
+  prüfen (Checkliste des Besitzers), im Headless-Chromium der Tests kommen alle Tasten an.
+- **Menü „Terminal“** in der oberen Leiste (statt Tasten, Kombinationen, Ansicht der Fernsteuerung): Kopieren, Einfügen, Suchen, Schrift größer/kleiner/zurücksetzen, Neuer Tab,
+  Teilen, Bereich schließen, Neu verbinden. Die Hinweise nennen die Tasten.
+- **Tabs und Bereiche** liegen in einem Fenster (ein Eintrag im Dock). **Jeder Tab und jeder Bereich ist eine eigene SSH-Sitzung** mit eigener Kennung und eigenem WebSocket
+  (höchstens 6 Tabs und 8 Bereiche je Fenster). Bei einer Verbindung mit tmux bekommt jeder weitere Tab oder Bereich seine **eigene tmux-Sitzung** (Name mit Endung `-t<Nummer>`,
+  der Browser schickt die Nummer als `tab` im Ticket, die erste behält den alten Namen) und hängt sich nach einem Abriss selbst wieder an. Endet die Shell eines Bereichs, schließt
+  er sich; der letzte zeigt die Überlagerung mit „Neu verbinden“. Die Tableiste erscheint erst ab zwei Tabs. Das Handy zeigt ein Terminal nach dem anderen.
+- **Kopieren, wenn das Programm die Maus nutzt (tmux, htop):** `tmux mouse on` schickt Ziehen an tmux, nicht ans Terminal. Zum Markieren im Browser **Umschalt halten und ziehen**
+  (ein kleiner Hinweis erscheint einmal je Browser-Sitzung). Was tmux selbst markiert, setzt es über **OSC 52** (`set-clipboard on` ist in der Startzeile) in die
+  Zwischenablage; das Terminal setzt sie dafür (nur Schreiben, nie Lesen, höchstens 100 KB).
+- **Am Handy und Tablet** steht über der Bildschirmtastatur eine schmale **Tastenzeile**: Esc, Tab, Strg und Alt (einmal tippen: gilt für die nächste Taste; zweimal tippen: rastet ein), die vier
+  Pfeile und **Mehr**. „Mehr“ öffnet das Blatt **Mehr Tasten** mit allen Tasten des Programms (auch Umschalt+Tab, Strg+C, Strg+D, Bild auf/ab, bei Claude Strg+O, bei beiden `/` und `@`),
+  Kopieren, Einfügen, Schrift, Adresse öffnen und die Hilfe zur Anmeldung (`terminal-programs.js`: `primaryKeys`, `quickKeys`). Am PC mit Maus und Tastatur gibt es keine Zeile.
 - **Ersthinweis zur Anmeldung:** bei Claude und Codex erscheint oben im Terminal einmal (bis „Verstanden“, gemerkt in `localStorage` `pd.termTip.<programm>`)
-  eine Karte mit den drei Schritten: „Adresse öffnen“ tippen (die Seite öffnet sich im Browser), anmelden und den Code kopieren, zurück „Einfügen“ und „Senden“.
-  „Adresse öffnen“ sucht die letzte https-Adresse im Terminal (auch über umbrochene Zeilen, `findLastUrl`) und öffnet sie nur auf diesen Tipp, nie von selbst;
-  die Karte lässt sich im Blatt „Mehr Tasten“ als „Hilfe zur Anmeldung“ wieder holen.
-- **Kopieren und Einfügen:** „Kopieren“ (im Blatt „Mehr Tasten“) nimmt die Auswahl im Terminal (lange tippen wählt ein Wort, ziehen erweitert; am PC Maus) in die
-  Zwischenablage. „Einfügen“ liest die Zwischenablage und legt den Text ins Textfeld, zum Durchsehen vor dem Senden. Beides braucht die
-  **Berechtigung des Browsers** für die Zwischenablage (auf dem Handy fragt er beim ersten Mal; nur auf sicheren Seiten, also HTTPS oder
-  localhost). Ohne sie bleibt Kopieren über den alten Weg (verstecktes Feld) möglich, und beim Einfügen steht der Hinweis, wie es sonst geht
-  (Tastatur lange drücken; am PC Strg+Umschalt+V). Das Kontextmenü des Terminals (lange Tippen auf eine Auswahl, Rechtsklick) fügt direkt ins
-  Terminal ein. Siehe [CLIPBOARD.md](CLIPBOARD.md) für den Ablauf bei Desktop-Sitzungen; das Terminal nutzt seine eigene Kopierfunktion.
-- **Schrift:** „A−“ und „A+“, Zwei-Finger-Spreizen im Terminal und die Zoom-Tasten der Leiste; die Größe wird gemerkt.
-- **Scrollen im Verlauf:** Wischen im Terminal (mit tmux scrollt die Maus von tmux).
-- Die Leiste klappt mit dem Pfeil ein und lässt am Rand nur einen kleinen Griff stehen; ob sie offen ist, merkt sich die Sitzung bis zum Schließen.
+  eine Karte mit den drei Schritten: „Adresse öffnen“ tippen (die Seite öffnet sich im Browser), anmelden und den Code kopieren, zurück und einfügen.
+  „Adresse öffnen“ sucht die letzte https-Adresse im Terminal (auch über umbrochene Zeilen, `findLastUrl`) und öffnet sie nur auf diesen Tipp, nie von selbst.
+- **Zwischenablage des Browsers:** Kopieren und Einfügen brauchen die **Berechtigung des Browsers** (nur auf sicheren Seiten, also HTTPS oder localhost). Ohne sie bleibt Kopieren über
+  den alten Weg (verstecktes Feld) möglich. Siehe [CLIPBOARD.md](CLIPBOARD.md) für Desktop-Sitzungen.
+- **Befehle von außen** (der Installationsbefehl des Host-Agenten, [HOST-AGENT.md](HOST-AGENT.md)) werden direkt auf die Kommandozeile eingefügt, **ohne Enter**; man sieht sie und startet sie selbst.
+- **Scrollen im Verlauf:** Mausrad, Wischen am Handy (mit tmux scrollt die Maus von tmux).
 
 ## Sicherheit
 
@@ -157,7 +179,9 @@ Bei Programmen ist unten im Terminal die **Eingabeleiste** offen (bei der blanke
 | Ablauf nach dem Verbinden (Prüfen, Startzeile, Meldung „Bereit“ mit `program`, `keep`, `notice`) | `SshRelay.StartProgramAsync`, `SshProtocol.Ready` |
 | Speicherung, API (`program`, `workDir`, `keepAlive`, `customCommand`; `POST /api/connections/{id}/program` legt die Kachel an) | `database/014_connection_program.sql`, `ConnectionStore`, `ConnectionEndpoints` |
 | Kacheln, Schnelltasten, Hinweistexte (ohne DOM) | `wwwroot/terminal-programs.js` |
-| Eingabeleiste | `wwwroot/terminal-input.js`, `terminal.css` |
+| Tastenzeile am Handy | `wwwroot/terminal-input.js`, `terminal.css` |
+| Tasten, Suche, OSC 52 (rein) | `wwwroot/term-keys.js` |
+| Tabs und Bereiche (Baum, rein) und ihre Sitzung | `wwwroot/term-layout.js`, `wwwroot/terminal-session.js` |
 | Neuverbinden mit tmux | `wwwroot/terminal-session.js` |
 
 Tests: `tests/JulOS.Backend.Tests/SshLaunchTests.cs` (Prüfung, Quoting, echte `sh` mit Attrappen), `CliSessionTests.cs` (Relay, API, Migration,

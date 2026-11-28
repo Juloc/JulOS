@@ -39,7 +39,7 @@ Besides the variables above, a module has a **switch at the server** ([SHELL-UMB
 - **The environment wins.** `JULOS_X=off` (or an unknown value) keeps the module off whatever the switch says. An **empty or unset** variable leaves it to the switch.
 - **Switch on, no variable:** the module runs at `read`. `control` still needs `JULOS_SERVICES=control` / `JULOS_DDNS=control` (and for DDNS a provider).
 - **Variable `read`/`control`, nothing switched:** as before, the module is on. The switch can turn it off (and on again).
-- **Who:** only the owner (the oldest account, as in the sign-in centre), always with the second factor; every change is in the security audit. `PUT /api/security/modules/{services|caddy|ddns}` with `{ "on": true|false }`; `GET /api/modules` also returns `switches: { canSwitch, forcedOff }`.
+- **Who:** only the owner (the oldest account, as in the sign-in centre), always with the second factor (also when "second factor for actions" is off; one code holds for the set window, 10 minutes by default); every change is in the security audit. `PUT /api/security/modules/{services|caddy|ddns}` with `{ "on": true|false }`; `GET /api/modules` also returns `switches: { canSwitch, forcedOff }`.
 - **At runtime:** every module path reads the switch per request, the DDNS auto worker per round; nothing needs a restart.
 
 In the desktop's **Apps** app the owner switches a module on in the store and off in the library (right click, *Am Server ausschalten*). **Everyone else** can only hide a module for themselves

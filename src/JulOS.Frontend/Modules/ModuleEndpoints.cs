@@ -69,7 +69,7 @@ internal static class ModuleEndpoints
             return Results.Json(Modules(s, canSwitch), AppJson.Default.ModulesResponse);
         });
 
-        // Der Schalter am Server (Punkt 14): nur der Eigentuemer, immer mit frischer Freigabe durch den zweiten Faktor (StepUpPolicy.Always), steht im Verlauf der Sicherheit.
+        // Der Schalter am Server (Punkt 14): nur der Eigentuemer, immer mit Freigabe durch den zweiten Faktor (StepUpPolicy.Always: auch wenn der Schalter dafuer aus ist; ein Code gilt fuer das eingestellte Zeitfenster), steht im Verlauf der Sicherheit.
         // Die Umgebung gewinnt: ein Modul, das sie ausschaltet, laesst sich hier nicht einschalten (409). Wirkt sofort, ohne Neustart.
         app.MapPut("/api/security/modules/{name}", async (string name, ModuleSwitchRequest body, HttpContext ctx, ModuleSwitches s, OidcAppStore apps, SecurityAuditStore audit, HitCounter hits) =>
         {

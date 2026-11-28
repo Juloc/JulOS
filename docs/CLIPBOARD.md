@@ -37,6 +37,23 @@ pointer-down or key-down in the session (not on Ctrl+V: the person is pasting). 
 copies or cuts something in the page, when the remote copies something newer, when the session ends and after one minute. A write that works clears it.
 Not verified: Safari and a real phone (the logic is tested with faked time, the browser behaviour is known from the documentation).
 
+### The newest copy wins (item 22)
+
+The owner's bug: send picture 1 from the host to the VM, copy picture 2 on the host, send it, and the host clipboard is overwritten with picture 1 again. Three causes, all reproduced in the
+dev stack (headless Chromium, clipboard permission, a late `onRemoteImage` call with two different pictures; the stack's own test desktop does not echo, so the late arrival was simulated):
+
+1. **Late echo of a picture.** The server's echo filter covers 1.5 s after JulOS announced a picture on the RDP channel. The picture also goes through the agent (`pushImageViaAgent`), which sets the VM's clipboard seconds later; the VM then announces it as a new copy, the browser writes it to the device clipboard and, with it, over the newer copy.
+2. **A waiting item written over a newer copy.** An item that could not be written (page without focus) waited in `devPending` and was written on the next focus or click, although the person had copied something else outside the page.
+3. **An older picture still loading beat a newer one.** Decoding a large picture takes longer than a small one that arrived later; both wrote in the order they finished.
+
+Fixes (pure parts in `clip-sync.js`, tested in `clip-sync.test.mjs`; the browser glue in `app.js` and `clip.js`):
+
+- **Echo filter for pictures and files** (`EchoFilter`, 2 minutes): what `sendImage` and `sendToRemote` send is remembered by a signature (`imageSig`: width, height and a checksum of the RGB samples of the decoded picture; `fileSig`: names and sizes). A picture or file list that comes back with the same signature is ignored: the device clipboard and the dialog stay as they are. Alpha is not part of the signature (a DIB may drop it), so a transparent picture whose echo loses its alpha is still recognised by its colour values; a picture that is changed on the way (re-scaled by the VM) is not recognised and is treated as a new copy.
+- **A waiting item is dropped when the page loses focus or becomes hidden** (`pendingStep` event `away`), as it already was on a copy in the page, a newer remote copy, the end of the session and after one minute.
+- **Compare before writing** (only where the browser has granted `clipboard-read` and the page has focus): `devKnown` is the signature of what JulOS itself last wrote to the device; before a waiting item is written the device clipboard is read, and if it differs (`moved`), the person copied something else meanwhile and the item is dropped (the picture stays in the dialog to copy by hand). Without the read permission only the focus rule applies.
+- **Newer remote copy first** (`Newest`, `WriteQueue`): every copy from the VM (text, picture, files) gets a number when it arrives; a picture that is still being decoded when a newer one arrives is not written, and writes to the device go one after the other, each checking the number just before it writes.
+- **Not covered:** a VM that re-encodes the picture on the way (a different picture, so no echo), the moment between the person copying on the host and JulOS reading it when read permission is not granted, Safari and a real phone.
+
 ### Pictures and files into an SSH terminal
 
 A picture or file that is pasted (Ctrl+V with a file or picture on the clipboard) or dropped on an SSH terminal, or chosen with "Datei einfügen" in the terminal's menu

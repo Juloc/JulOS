@@ -35,6 +35,32 @@ The desktop's own apps (Connections, Hosts, Files, Settings, System, the launche
 (their colour from `COLORS`, deep end), so the desktop has no gradient tiles any more; the phone and the icon picker keep theirs. Linux programs of a session keep their own
 picture on a uniform neutral tile. See [SHELL-UMBAU.md](SHELL-UMBAU.md) item 11.
 
+## App pictures (glass tiles, 2026-11-28)
+
+The owner replaced the drawn tiles of the desktop's own apps with **pictures**: a glass tile in the app's colour, a soft wave at the bottom, a light symbol straight on the tile,
+no shield. They were made in ChatGPT after the owner's reference, cut out at 128 px with transparent rounded corners and live in `wwwroot/icons/app/<id>.webp` (13 files, about
+52 KB together, in the service worker's cache). All of them side by side: [assets/app-icons.webp](assets/app-icons.webp).
+
+| id | symbol | tile |
+|---|---|---|
+| launcher | four squares | blue |
+| connections | screen with play | violet |
+| hosts | two server units | teal |
+| files | folder | amber |
+| settings | gear | grey |
+| apps | shopping bag | magenta |
+| system | gauge | berry red |
+| widgets | one tall, two small tiles | cyan |
+| caddy | globe with lock | emerald |
+| ddns | cloud with location pin | sky blue |
+| docker | three containers | indigo |
+| claude | sparkle | terracotta |
+| codex | `</>` | graphite green |
+
+`IMAGE_TILES` in `app-icons.js` lists the ids that have a picture; `appTileHtml()` and the dock's `dockItem()` show the picture for them and the drawn glyph tile (style C,
+above) for everything else (family apps, unknown ids). A new app gets a picture by asking for one more tile in the same style, cutting it the same way and adding its id there.
+The picture brings its own tile, shadow and shine, so `.dk-img` drops the CSS tile behind it.
+
 ## Overrides
 
 In the dialog of a connection (desktop and phone) the row **Icon** shows the current icon, "Change ..." opens the 28 icons and 11 colours, "Automatic" removes the override.

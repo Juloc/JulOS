@@ -50,8 +50,12 @@ export function familyTileHtml(app, esc, cls = 'dk-ti') {
 /** Das SVG eines Zeichens (gefuellt, currentColor); cls: zusaetzliche Klasse */
 export const appGlyph = (key, cls = '') => `<svg class="ag${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" aria-hidden="true">${APP_GLYPHS[key] || ''}</svg>`;
 
-/** Die Kachel einer App als HTML (Stil C): helle Flaeche im Ton der App, das Zeichen im tiefen Ton. cls: Klassen fuer die Groesse (dk-ti) */
+/** Apps mit einem fertigen Bild (gläserne Kachel, vom Besitzer freigegeben, docs/ICONS.md): icons/app/<id>.webp. Die anderen zeigen weiter die gezeichnete Kachel. */
+export const IMAGE_TILES = new Set(['launcher', 'connections', 'hosts', 'files', 'settings', 'apps', 'system', 'widgets', 'caddy', 'ddns', 'docker', 'claude', 'codex']);
+
+/** Die Kachel einer App als HTML: das Bild der App, sonst Stil C (helle Flaeche im Ton der App, das Zeichen im tiefen Ton). cls: Klassen fuer die Groesse (dk-ti) */
 export function appTileHtml(id, cls = 'dk-ti') {
+  if (IMAGE_TILES.has(id)) return `<span class="${cls} dk-img"><img src="/icons/app/${id}.webp" alt="" draggable="false"></span>`;
   const { glyph, tone } = appTile(id);
   return `<span class="${cls} dk-at" style="--at:${tone}">${appGlyph(glyph)}</span>`;
 }

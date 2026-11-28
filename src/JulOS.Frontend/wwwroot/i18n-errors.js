@@ -7,6 +7,9 @@ import { t, tk, getLang } from './i18n.js';
 
 /** Fester Text des Servers -> Schluessel (Quellen: Error(...)-Antworten in src/JulOS.Frontend, Regelpruefungen in src/JulOS.Backend/Logic, Anmeldung, SSH- und Bildstrom-Meldungen). */
 export const SERVER_TEXTS = {
+  "Unbekanntes Modul.": "err.moduleUnknown",
+  "Nur der Eigentümer schaltet Module am Server.": "err.moduleOwnerOnly",
+  "Feld on fehlt.": "err.moduleOnMissing",
   "Bitte mit dem Code aus der Authenticator-App oder mit einem Passkey bestätigen.": "err.stepUpRequired",
   "Der Code stimmt nicht. Prüfe den Eintrag in der App und die Uhrzeit des Handys, ein Code gilt nur einmal.": "err.stepUpWrong",
   "Mindestens ein Eintrag. Um die Liste zu leeren, „Auf Vorgabe zurücksetzen“ wählen.": "err.secNeedEntry",
@@ -215,6 +218,7 @@ export const SERVER_TEXTS = {
 
 /** [RegExp mit Gruppen, Schluessel, [Parameternamen je Gruppe]] fuer Texte mit eingesetzten Werten */
 export const SERVER_PATTERNS = [
+  [/^Die Umgebung des Servers schaltet dieses Modul aus \((JULOS_[A-Z]+)=off\)\.$/, "err.moduleForcedOff", ["env"]],
   [/^Dein Zugriff kommt gerade über (.{1,64}), und diese Adresse steht nicht in der Liste\. Dann würden die X-Forwarded-Kopfzeilen nicht mehr geglaubt\.$/, "err.secProxyNot", ["proxy"]],
   [/^(\S+) gespeicherte Verbindung\(en\) wären danach gesperrt\.$/, "err.secBlockedN", ["n"]],
   [/^„(.{1,40}…?)“ ist keine gültige Adresse.*$/, "err.secBadEntry", ["entry"]],

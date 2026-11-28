@@ -2,7 +2,7 @@ import { remoteApi, statusLine, getScheme, setTheme, setLanguage, getAppearance,
 import { SCHEMES } from './scheme.js';
 import { glyph, hostIconFor, connectionIcon } from './icons.js';
 import { appTile, appTileHtml, appGlyph, familyTileHtml, NEUTRAL } from './app-icons.js';
-import { PINS_KEY, appPins, toggleAppPin, insertPin, dropIndex, catalog, dockApps, dockAway, canFull as kindCanFull, rememberedState, opensFull, restoreApp } from './desktop-apps.js';
+import { PINS_KEY, appPins, toggleAppPin, insertPin, dropIndex, catalog, familyOpen, dockApps, dockAway, canFull as kindCanFull, rememberedState, opensFull, restoreApp } from './desktop-apps.js';
 import { ACCENTS, ACCENT_LABEL, WALLPAPERS, SIZES, SIZE_LABEL, ICON_STYLES, STYLE_LABEL, isDefaultArea, dockHeight, wallpaperCss } from './appearance.js';
 import { GROUPS, rowsFor, aboutValues } from './settings.js';
 import { Sessions } from './sessions.js';
@@ -102,7 +102,7 @@ const subName = (c) => (isProg(c) ? appOf(c).name : kindName(c.kind));      // U
 let serverModules = { caddy: false, ddns: false, services: false };   // vom Server (GET /api/modules), nach der Anmeldung geladen
 let modules = { ...serverModules };     // davon die, die die Person nicht in der App "Apps" ausgeschaltet hat (Punkt 13; der Server bleibt das Tor)
 let family = [];                        // Apps der Familie, die die Person oeffnen darf (GET /api/apps/family): { id, name, url }
-let library = { family: [], modulesOff: [] };      // Einstellung apps.library
+let library = { family: [], modulesOff: [], open: {} };      // Einstellung apps.library (open: wie eine App der Familie aufgeht, Punkt 14)
 const effectiveModules = () => ({ ...Object.fromEntries(['caddy', 'ddns', 'services'].map((k) => [k, !!serverModules[k] && !library.modulesOff.includes(k)])), modes: serverModules.modes });
 const shownApps = () => APPS.filter((a) => !a.mod || modules[a.mod]);
 /** Kachel einer Verbindung oder eines Hosts im Stil der App-Kacheln (Punkt 11): hell in ihrer Farbe, das Strichsymbol im tiefen Ton */
@@ -1084,7 +1084,7 @@ function entryMenu(e, anchor, pos = 'below', extra = []) {
   showMenu(anchor, [{ cap: info.name }, { label: t('desktop.open'), tile: info.tile('dk-mic'), run: () => openEntry(e, anchor) },
     { label: pinned ? t('desktop.unpinDock') : t('desktop.pinDock'), icon: pinned ? 'x' : 'plus', run: () => setAppPins(toggleAppPin(appPinList, tok)) },
     { label: onDesk ? t('desktop.offDesktop') : t('desktop.onDesktop'), icon: onDesk ? 'x' : 'plus', run: () => (onDesk ? removeDeskIcon(e) : addDeskIcon(e)) },
-    ...extra, ...(pos === 'above' ? [{ sep: true }, { cap: t('desktop.dock') }, ...dockItems()] : [])], pos);
+    ...(e.k === 'f' ? familyChoices(e.id) : []), ...extra, ...(pos === 'above' ? [{ sep: true }, { cap: t('desktop.dock') }, ...dockItems()] : [])], pos);
 }
 const appMenu = (id, anchor, pos) => entryMenu({ k: 'a', id }, anchor, pos);
 function applyModules() {
@@ -1110,6 +1110,7 @@ function renderDock() {
     const ck = connKey(w);
     if (ck) { if (!conns.has(ck)) conns.set(ck, []); conns.get(ck).push(w); continue; }
     if (appById(w.id)) state[w.id] = w;
+    else if (w.id.startsWith('fam:')) state['f:' + w.id.slice(4)] = w;          // eine App der Familie im Fenster von JulOS
   }
   // angeheftete zuerst (Apps, Verbindungen, Apps der Familie in der Reihenfolge der Person), dann offene Apps, dann offene Verbindungen, die nicht angeheftet sind
   const shown = (tok) => !!entryInfo(tokenEntry(tok));
@@ -1127,7 +1128,7 @@ function renderDock() {
     }));
   }
   for (const b of jo.querySelectorAll('.dk-di')) {
-    const list = b.dataset.conn ? conns.get(b.dataset.conn) || [] : state[b.dataset.dock] ? [state[b.dataset.dock]] : [];
+    const list = b.dataset.conn ? conns.get(b.dataset.conn) || [] : state[b.dataset.tok] ? [state[b.dataset.tok]] : [];
     b.classList.toggle('run', list.length > 0); b.classList.toggle('hid', list.length > 0 && list.every((w) => w.minimized));
     b.classList.toggle('act', list.some((w) => !w.minimized && w.el.classList.contains('active')));
   }
@@ -1239,7 +1240,7 @@ function loadPins() {
     appPinList = appPins(raPins[PINS_KEY]);
     desk = cleanIcons(d && d.settings && d.settings['desktop.icons']); deskLoaded = true; pruneDesk();
     const lib = d && d.settings && d.settings['apps.library'];
-    library = { family: Array.isArray(lib?.family) ? lib.family : [], modulesOff: Array.isArray(lib?.modulesOff) ? lib.modulesOff : [] };
+    library = { family: Array.isArray(lib?.family) ? lib.family : [], modulesOff: Array.isArray(lib?.modulesOff) ? lib.modulesOff : [], open: lib && lib.open && typeof lib.open === 'object' ? lib.open : {} };
     modules = effectiveModules(); applyModules(); renderRemoteApps();
   }, () => { /* ohne Server bleiben die Pins leer, die Apps die Standard-Apps */ });
 }
@@ -1605,8 +1606,11 @@ function renderAppsApp(m) {
   };
   const storeRow = (it) => {
     if (it.kind === 'module') {
-      const a = appById(MODULE_APP[it.id]);
-      const act = it.available ? `<button type="button" class="dk-b dk-btn pri" data-mod-on="${it.id}">${t('apps.switchOn')}</button>` : `<span class="dk-tag" title="${ctx.esc(t('apps.serverOffTip', { env: MODULE_ENV[it.id] }))}">${t('apps.serverOff')}</span>`;
+      const a = appById(MODULE_APP[it.id]), sw = serverModules.switches || {}, forced = (sw.forcedOff || []).includes(it.id);
+      // angeboten (nur fuer diese Person aus): wieder an; am Server aus: der Eigentuemer schaltet es dort ein (Punkt 14), sonst nur der Hinweis
+      const act = it.available ? `<button type="button" class="dk-b dk-btn pri" data-mod-on="${it.id}">${t('apps.switchOn')}</button>`
+        : sw.canSwitch && !forced ? `<button type="button" class="dk-b dk-btn pri" data-mod-server="${it.id}" title="${ctx.esc(t('apps.serverOnTip'))}">${t('apps.switchOn')}</button>`
+        : `<span class="dk-tag" title="${ctx.esc(forced ? t('apps.forcedOffTip', { env: MODULE_ENV[it.id] }) : t('apps.serverOffTip', { env: MODULE_ENV[it.id] }))}">${t('apps.serverOff')}</span>`;
       return `<div class="dk-row">${appTileHtml(a.id)}<span class="dk-tt"><b>${ctx.esc(a.name)}</b><i>${ctx.esc(a.sub || '')}</i></span>${act}</div>`;
     }
     const f = familyById(it.id); if (!f) return '';
@@ -1618,7 +1622,8 @@ function renderAppsApp(m) {
 }
 /** Klicks in der App "Apps"; true, wenn der Klick hierher gehoerte */
 function appsAppClick(e) {
-  const on = e.target.closest('[data-mod-on]'), add = e.target.closest('[data-fam-add]'), tile0 = e.target.closest('[data-entry]');
+  const on = e.target.closest('[data-mod-on]'), add = e.target.closest('[data-fam-add]'), tile0 = e.target.closest('[data-entry]'), srv = e.target.closest('[data-mod-server]');
+  if (srv) { switchModule(srv.dataset.modServer, true); return true; }
   if (on) { setLibrary({ ...library, modulesOff: library.modulesOff.filter((x) => x !== on.dataset.modOn) }); return true; }
   if (add) { setLibrary({ ...library, family: [...library.family.filter((x) => x !== add.dataset.famAdd), add.dataset.famAdd] }); return true; }
   if (tile0) { openEntry(tokenEntry(tile0.dataset.entry.startsWith('a:') ? tile0.dataset.entry.slice(2) : tile0.dataset.entry), tile0); return true; }
@@ -1627,7 +1632,10 @@ function appsAppClick(e) {
 /** Rechtsklick in der Bibliothek: wie ueberall (oeffnen, Dock, Desktop), dazu Modul ausschalten oder App der Familie entfernen */
 function libraryMenu(el) {
   const e = tokenEntry(el.dataset.entry.startsWith('a:') ? el.dataset.entry.slice(2) : el.dataset.entry), mod = el.dataset.module;
-  const extra = mod ? [{ sep: true }, { label: t('apps.switchOff'), icon: 'power', run: () => setLibrary({ ...library, modulesOff: [...library.modulesOff, mod] }) }]
+  // Ausschalten: der Eigentuemer schaltet das Modul am Server aus (fuer alle, Punkt 14); jede andere Person blendet es nur fuer sich aus
+  const off = serverModules.switches && serverModules.switches.canSwitch ? { label: t('apps.switchOffServer'), icon: 'power', run: () => switchModule(mod, false) }
+    : { label: t('apps.switchOff'), icon: 'power', run: () => setLibrary({ ...library, modulesOff: [...library.modulesOff, mod] }) };
+  const extra = mod ? [{ sep: true }, off]
     : e.k === 'f' ? [{ sep: true }, { label: t('apps.remove'), icon: 'x', run: () => setLibrary({ ...library, family: library.family.filter((x) => x !== e.id) }) }] : [];
   if (mod && !appShown(e.id)) return showMenu(el, [{ cap: appById(e.id).name }, ...extra.slice(1)]);
   entryMenu(e, el, 'below', extra);
@@ -1636,11 +1644,60 @@ function setLibrary(next) {
   library = next; modules = effectiveModules(); applyModules();
   ctx.api('/api/settings/apps.library', { method: 'PUT', body: { value: library } }).catch(() => notify(t('apps.saveFail'), undefined, null, { error: true }));
 }
-/** Eine App der Familie oeffnet sich in einem eigenen Browserfenster: sie meldet sich ueber JulOS an, und JulOS laesst sich (und andere) nicht in einen Rahmen setzen */
-function openFamily(id) {
+/** Der Schalter am Server (Punkt 14): nur der Eigentuemer; der Server verlangt den zweiten Faktor (ctx.api fragt danach). Danach gilt der neue Stand fuer alle. */
+async function switchModule(id, on) {
+  try {
+    await ctx.api('/api/security/modules/' + id, { method: 'PUT', body: { on } });
+    if (on && library.modulesOff.includes(id)) setLibrary({ ...library, modulesOff: library.modulesOff.filter((x) => x !== id) });       // auch fuer sich selbst wieder sichtbar
+    serverModules = await (await import('./modules.js')).loadModules(ctx.api); modules = effectiveModules(); applyModules(); mountHeim(wins.get('system')?.main);
+    const name = appById(MODULE_APP[id]).name;
+    notify(on ? t('apps.serverOnDone', { name }) : t('apps.serverOffDone', { name }));
+  } catch (err) { if (err && err.code !== 'step_up_required') notify(serverMsg(err.message), undefined, null, { error: true }); }
+}
+
+/* ---------- Apps der Familie oeffnen (Punkt 14): im Fenster von JulOS, wenn die App zugestimmt hat (about, embed.hub) und dieselbe Site ist (familyOpen, getestet), sonst im eigenen
+ * Browserfenster. Die Wahl je App steht in apps.library (open). Der Rahmen hat eine sandbox, die nur das Noetige erlaubt; die CSP von JulOS laesst nur die zustimmenden Apps zu. ---------- */
+const FAMILY_SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-popups allow-downloads';
+const familyMode = (f) => familyOpen(f, library.open[f.id], location.origin);
+function openFamily(id, how) {
   const f = familyById(id); if (!f) return;
+  if ((how || familyMode(f)) === 'hub' && familyOpen(f, 'hub', location.origin) === 'hub') return openFamilyWindow(f);
   window.open(f.url, 'julos-family-' + f.id, 'noopener,popup,width=1280,height=860');
 }
+/** Die Wahl im Rechtsklick: In JulOS oeffnen (nur, wo es geht) und In eigenem Fenster oeffnen; gemerkt je Person */
+function familyChoices(id) {
+  const f = familyById(id); if (!f) return [];
+  const remember = (how) => { setLibrary({ ...library, open: { ...library.open, [id]: how } }); openFamily(id, how); };
+  const can = familyOpen(f, 'hub', location.origin) === 'hub', cur = familyMode(f);
+  return [{ sep: true }, ...(can ? [{ label: t('apps.openInJulos'), icon: cur === 'hub' ? 'check' : 'blank', run: () => remember('hub') }] : []),
+    { label: t('apps.openOwnWindow'), icon: cur === 'window' ? 'check' : 'blank', tip: can ? '' : t('apps.ownWindowOnly'), run: () => remember('window') }];
+}
+function openFamilyWindow(f) {
+  const id = 'fam:' + f.id, old = wins.get(id);
+  if (old) { if (old.minimized) restoreWin(old); else focusWin(old); return old; }
+  const own = btn('dk-po', ic('popout'), t('apps.openOwnWindow')); own.title = t('apps.openOwnWindow');
+  const w = createWindow({ id, title: f.name, icon: familyTileHtml(f, ctx.esc, 'dk-ti dk-tsm'), rect: defaultRect(id, 1100, 760, 20, 0), minW: 420, minH: 300, cls: 'dk-famwin', rectKey: 'family.' + f.id });
+  w.head.querySelector('.dk-wc').prepend(own);
+  own.addEventListener('click', (ev) => { ev.stopPropagation(); closeWin(w); openFamily(f.id, 'window'); });
+  const frame = el('iframe', 'dk-famframe');
+  frame.setAttribute('sandbox', FAMILY_SANDBOX); frame.setAttribute('referrerpolicy', 'strict-origin'); frame.title = f.name;
+  frame.src = f.url + '/';
+  w.body.appendChild(frame);
+  openRemembered(w);
+  return w;
+}
+// Laesst die CSP dieser Seite den Rahmen nicht zu (die App hat erst nach dem Laden der Seite zugestimmt), sagt das Fenster es und bietet das eigene Fenster an
+document.addEventListener('securitypolicyviolation', (e) => {
+  if (e.effectiveDirective !== 'frame-src' || !root) return;
+  for (const w of wins.values()) {
+    const fr = w.id.startsWith('fam:') && w.body.querySelector('iframe.dk-famframe'); if (!fr || !e.blockedURI || !fr.src.startsWith(new URL(e.blockedURI, location.href).origin)) continue;
+    const box = el('div', 'dk-recon'), p = el('p'), reload = btn('dk-btn', '<span></span>'), own = btn('dk-btn pri', '<span></span>');
+    p.textContent = t('apps.frameBlocked'); reload.lastElementChild.textContent = t('apps.reloadPage'); own.lastElementChild.textContent = t('apps.openOwnWindow');
+    reload.addEventListener('click', () => location.reload());
+    own.addEventListener('click', () => { const fid = w.id.slice(4); closeWin(w); openFamily(fid, 'window'); });
+    box.append(p, reload, own); fr.replaceWith(box);
+  }
+});
 
 /* =====================================================================
  *  Symbole auf dem Desktop (Punkt 13): Verbindungen, Apps von JulOS und der Familie im Raster (desktop-icons.js, getestet), gespeichert in desktop.icons (Server).
@@ -2280,7 +2337,7 @@ export function reset() {
   sessWins.clear(); taskWins.clear(); renderTaskChip();
   raPins = {}; syncRemoteApps();
   notices.clear(); proxyNoted = false;          // ein anderer Benutzer sieht die Mitteilungen des vorigen nicht
-  serverModules = { caddy: false, ddns: false, services: false }; library = { family: [], modulesOff: [] }; modules = effectiveModules(); family = []; applyModules();
+  serverModules = { caddy: false, ddns: false, services: false }; library = { family: [], modulesOff: [], open: {} }; modules = effectiveModules(); family = []; applyModules();
   desk = cleanIcons(null); deskLoaded = false; knownConns = null; renderDesk();
   heimCtl?.destroy(); heimCtl = null; import('./heimnetz.js').then((h) => h.resetHeimnetz());
   appPinList = appPins(undefined); dockKey = '';

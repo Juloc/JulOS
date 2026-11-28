@@ -94,6 +94,8 @@ namespace JulOS.Frontend;
 [JsonSerializable(typeof(HostLoginDto))]
 [JsonSerializable(typeof(HostLoginRequest))]
 [JsonSerializable(typeof(HostStatusResponse))]
+[JsonSerializable(typeof(HostOverviewResponse))]
+[JsonSerializable(typeof(HostTrendResponse))]
 [JsonSerializable(typeof(HostUpdatesResponse))]
 [JsonSerializable(typeof(HostServicesResponse))]
 [JsonSerializable(typeof(HostDockerResponse))]

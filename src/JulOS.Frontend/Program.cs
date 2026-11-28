@@ -124,6 +124,9 @@ builder.Services.AddSingleton<AgentRelease>();
 builder.Services.AddSingleton<AgentUpdater>();
 builder.Services.AddSingleton<AgentRouter>();
 builder.Services.AddSingleton<HostInfoService>();
+builder.Services.AddSingleton<HostTrend>();
+builder.Services.AddSingleton<HostSampler>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<HostSampler>());      // Verlauf der Hosts-Uebersicht (Punkt 15): alle 5 Minuten, nur im Speicher
 builder.Services.AddSingleton<PushStore>();
 builder.Services.AddSingleton(sp => new PushService(sp.GetRequiredService<PushStore>(), PushService.CreateClient(), sp.GetRequiredService<HitCounter>(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<PushService>>()));
 builder.Services.AddSingleton<IHostObserver, HostObserver>();

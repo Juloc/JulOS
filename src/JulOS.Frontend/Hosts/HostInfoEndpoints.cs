@@ -35,6 +35,36 @@ internal static class HostInfoEndpoints
 
     public static void MapHostInfo(this IEndpointRouteBuilder app)
     {
+        // Die Uebersicht aller Hosts in einer Anfrage (Punkt 15): je Host dieselben Abfragen wie die Seiten, aus demselben Zwischenspeicher, alle Hosts gleichzeitig; dazu der Verlauf (2 Stunden)
+        app.MapGet("/api/hosts/overview", async (HttpContext ctx, HostInfoService svc, HostStore hosts, HostTrend trend, TimeProvider time, HitCounter hits) =>
+        {
+            var id = (SessionIdentity)ctx.Items[ApiGuard.IdentityKey]!;
+            if (!hits.Allow("host-info:" + id.UserId, 90, Minute)) return Error(429, "Zu viele Anfragen, bitte kurz warten.");
+            var ct = ctx.RequestAborted;
+            var since = time.GetUtcNow() - TimeSpan.FromHours(2);
+            var rows = await Task.WhenAll((await hosts.ListAsync(id.UserId, ct)).Select(async h =>
+            {
+                var st = svc.GetAsync(id.UserId, h.Id, Status, false, ct);
+                var up = svc.GetAsync(id.UserId, h.Id, Updates, false, ct);
+                var se = svc.GetAsync(id.UserId, h.Id, Services, false, ct);
+                var dk = svc.GetAsync(id.UserId, h.Id, Docker, false, ct);
+                await Task.WhenAll(st, up, se, dk);
+                var s = st.Result!;
+                var counts = up.Result?.Data is { } u ? new HostUpdateCounts(u.Count, u.Security, u.SecurityKnown, u.Broken ?? [], u.ListsAgeSeconds, u.Unreadable) : null;
+                return new HostOverviewRow(h.Id, s.State, s.At, s.Stale, s.Data, counts, se.Result?.Data?.Count, dk.Result?.Data is { Available: true } d ? d.Restarting : null, trend.Get(h.Id, since),
+                    se.Result?.Data is { } sv ? [.. sv.Failed.Take(5).Select(f => f.Unit)] : null);
+            }));
+            return Results.Json(new HostOverviewResponse(rows), AppJson.Default.HostOverviewResponse);
+        });
+
+        // Der Verlauf eines Hosts (24 Stunden, alle 5 Minuten ein Punkt) fuer die Seite des Hosts
+        app.MapGet("/api/hosts/{host:guid}/trend", async (Guid host, HttpContext ctx, HostStore hosts, HostTrend trend, TimeProvider time) =>
+        {
+            var id = (SessionIdentity)ctx.Items[ApiGuard.IdentityKey]!;
+            if (await hosts.GetAsync(id.UserId, host, ctx.RequestAborted) is null) return Error(404, "Host nicht gefunden.");
+            return Results.Json(new HostTrendResponse(trend.Get(host, time.GetUtcNow() - TimeSpan.FromHours(24))), AppJson.Default.HostTrendResponse);
+        });
+
         // ?fresh=1: ausdruecklich neu lesen (hoechstens alle 15 s je Host und Art, sonst gilt der Speicher)
         app.MapGet("/api/hosts/{host:guid}/status", (Guid host, HttpContext ctx, HostInfoService svc, HitCounter hits) =>
             Run(host, ctx, svc, hits, Status, r => new HostStatusResponse(r.State, r.At, r.Stale, r.Error, r.Data), AppJson.Default.HostStatusResponse));

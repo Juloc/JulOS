@@ -38,6 +38,9 @@ public sealed class AgentLinks(ILogger<AgentLinks> log)
 
     public bool IsOnline(Guid hostId) => _links.ContainsKey(hostId);
 
+    /// <summary>Die verbundenen Agenten mit Besitzer und Faehigkeiten (fuer den Sampler der Hosts-Uebersicht, docs/SHELL-UMBAU.md Punkt 15)</summary>
+    public IReadOnlyList<(Guid HostId, Guid UserId, IReadOnlyList<string> Caps)> Connected() => [.. _links.Select(kv => (kv.Key, kv.Value.UserId, kv.Value.Caps))];
+
     public AgentLinkStatus? Status(Guid hostId) => _links.TryGetValue(hostId, out var l) ? new AgentLinkStatus(l.Version, l.Platform, l.Hostname, l.Os, l.Since, l.Caps, l.Allow) : null;
 
     /// <summary>Trennt den Agenten eines Hosts (Agent entfernt, Host geloescht).</summary>

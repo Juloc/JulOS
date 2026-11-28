@@ -899,6 +899,58 @@ Asked in a form after item 14. Built on its own branch `claude/oberflaeche-2` (f
 - In a full-screen session the island shows the VM's open windows as entries (icon, title on hover, active one marked); click switches, middle click or menu closes; the VM's own panel is cut away (step 2 and 3 of [DOCK-REMOTE-TASKBAR.md](DOCK-REMOTE-TASKBAR.md), now with the island instead of pills).
 - The window list comes from the host agent (X11/Wayland on Linux; Windows later). Without the agent, the session falls back to the strip of step 1. Read only plus the window actions; no other new rights for the agent.
 
+#### Inventory (item 18)
+
+- **Much of it exists already** ([DOCK.md](DOCK.md), built 2026-11-27; island from items 11 and 12):
+  - **Agent:** while a desktop session has the focus and the desktop agent is there, the island shows the session's tile and then the VM's programs (`remote-apps.js` `groupWindows`, `desktop-remote-apps.js`). The agent's window list (`/v1/windows`, every 2 s through the session's `pollWindows`) and app list (`/v1/apps`) feed it.
+  - **One entry per program**, with a dot per window (at most 3); the active program has a stronger tile and a wide dot. Pinned programs stay as launchers.
+  - **Click:** start when nothing runs, bring forward or minimise one window, show the title list for several. **Hover** (300 ms), long press or the context key opens a popover with the window titles (click activates, × closes), *Neues Fenster*, *Anheften* / *Lösen*, *Nach links* / *Nach rechts*. **Middle click** starts a new window.
+  - **The VM's panel** is hidden through the agent's *Apps mode* (`POST /mode {apps}`). The agent writes `autohide-behavior` of the XFCE panels with `xfconf-query` and restores it after 90 s without requests. **This works only under XFCE and is a write on the host.** Elsewhere the panel stays in the picture.
+  - **Without an agent:** step 1 of [DOCK-REMOTE-TASKBAR.md](DOCK-REMOTE-TASKBAR.md), the marked panel strip cut from the picture and shown in the dock (per connection, in this browser).
+  - **Full-screen session** (item 12): the island hides while a window in *ganze Fläche* is in front and comes back at the lower edge; then it shows the same programs.
+- **The agent and the window systems:**
+  - The desktop agent uses Wnck and Gdk, so it needs an **X11 session**; it refuses Wayland without XWayland (`missing_requirements`). The xrdp desktops JulOS connects to are X11.
+  - **Wayland has no common way for a foreign program to list or switch windows.** GNOME needs a Shell extension; KDE has its own scripting. A Wayland window list is therefore not a small step.
+  - **Windows:** no agent yet.
+  - The agent reads the screen size and windows but not the panel's place. Gdk's *work area* (screen minus panels) can be read without new rights or packages.
+- **What the item asks beyond this:**
+  - entries per **window**, not per program;
+  - **middle click closes** (today it starts a new window);
+  - the VM's panel **cut away** on any X11 desktop, not only XFCE, and without writing on the host.
+
+#### Proposal (item 18)
+
+![Today: programs grouped, the VM panel hidden through xfconf or still in the picture. Proposal: one entry per window, the panel cut from the picture](assets/item18-island.png)
+
+1. **One entry per window** while a desktop session with an agent has the focus (floating or *ganze Fläche*):
+   - **Entry:** the window's icon (from the agent, the app's icon as fallback), the title as tooltip and accessible name, the active window marked (stronger tile, wide dot), a minimised one dimmed.
+   - **Order:** windows of the same program stand next to each other, in the order they first appeared (the stable order of `groupWindows` per window). Pinned programs without an open window stay as launchers at the front, as today.
+   - **Click** activates, or minimises the active one. **Middle click closes** the window, with the existing close call and no confirmation, as × in the popover.
+   - **Menu** (right click, long press, context key): *Schließen*, *Minimieren*, *Neues Fenster* (moved here from the middle click), *Anheften* / *Lösen*.
+   - **Many windows:** above 10 windows the entries of one program fold into one entry with a count and the title list, as today, so the island never grows beyond the screen.
+   - **Pure logic** in `remote-apps.js` (`windowEntries`) with node tests; `desktop-remote-apps.js` draws it.
+2. **The VM's panel is cut away, not hidden on the host:**
+   - **Agent 0.12.0:** `/v1/windows` adds `workarea: {x, y, w, h}` from Gdk (the monitor's work area, read only).
+   - **Session:** from screen size and work area it derives side and depth of the panel (pure function, tested). It then asks the VM for the size plus the panel, as step 1 does with a marked strip, and **does not show the strip**: the picture has no panel, and the island lists the windows.
+   - **Works on every X11 desktop with a panel** (XFCE, GNOME on Xorg, KDE on X11, MATE), with no write on the host.
+   - **Apps mode** (the `xfconf` write) is no longer needed for the dock. I propose to stop calling it from the dock; the mode switch in the session's own window bar stays for those who want it.
+3. **Fallback and limits:**
+   - **Without an agent, or an agent older than 0.12.0:** the step 1 strip in the dock, if marked, as today.
+   - **Wayland:** the agent stays X11 (it says so when it starts). A window list there needs a GNOME Shell extension and is not part of this item.
+   - **Windows:** later, with a Windows agent.
+   - **Phone:** keeps its window strip (item 9), and gets the per-window logic from the same file. Its look does not change.
+4. **Rights:** read only plus the window actions that exist (activate, minimise, close); no new right for the agent. AGENT_API.md documents `workarea`.
+5. **Tests:**
+   - `windowEntries` (order, folding, active, pinned launchers) and `panelFromWorkarea` (four sides, no panel, odd values);
+   - an agent test for `workarea` with a fake Gdk;
+   - no server change and no backend suite (the server only offers the new agent version);
+   - checked by hand against the XFCE test desktop of the dev stack (with the agent).
+
+**Open questions (item 18):**
+- Stop calling *Apps mode* (the `xfconf` write on the host) from the dock, as proposed, now that the panel is cut from the picture?
+- Fold windows of one program above 10 windows, or a different limit?
+- Middle click closes a window without asking (as × in today's popover): agreed?
+
 ### 19. Dock at the left or right, an own wallpaper
 - Appearance: dock position bottom, left or right (the island turns vertical; snapping and full-screen rules keep working).
 - Appearance: upload an own wallpaper (stored per person on the server, size limit, image types checked, shown on all devices of the person).

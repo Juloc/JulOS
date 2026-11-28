@@ -121,6 +121,7 @@ namespace JulOS.Frontend;
 [JsonSerializable(typeof(DnsOutcome))]
 [JsonSerializable(typeof(PortsResponse))]
 [JsonSerializable(typeof(ModulesResponse))]
+[JsonSerializable(typeof(ModuleSwitchRequest))]
 [JsonSerializable(typeof(FolderDto))]
 [JsonSerializable(typeof(OrganisationResponse))]
 [JsonSerializable(typeof(FolderRequest))]

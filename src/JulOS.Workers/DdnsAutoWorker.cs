@@ -8,7 +8,7 @@ namespace JulOS.Workers;
 /// Automatische DDNS-Aktualisierung (nur mit JULOS_DDNS=control, einem Anbieter und JULOS_DDNS_AUTO=on): alle JULOS_DDNS_AUTO_SECONDS (mindestens 5 Minuten) prueft der Server die oeffentliche Adresse
 /// und aendert nur die benannten Eintraege, wenn sie abweichen. Ohne diese Schalter laeuft nichts und es geht nichts nach aussen.
 /// </summary>
-public sealed class DdnsAutoWorker(DdnsUpdater updater, ILogger<DdnsAutoWorker> log) : BackgroundService
+public sealed class DdnsAutoWorker(DdnsUpdater updater, ModuleSwitches switches, ILogger<DdnsAutoWorker> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -19,6 +19,8 @@ public sealed class DdnsAutoWorker(DdnsUpdater updater, ILogger<DdnsAutoWorker> 
         {
             try
             {
+                // der Schalter am Server (Punkt 14) gilt auch hier: ausgeschaltet faellt der Durchgang aus, eingeschaltet geht es beim naechsten weiter
+                if (switches.Mode("ddns") != ModuleMode.Control) { await Task.Delay(updater.AutoEvery, stoppingToken); continue; }
                 var r = await updater.UpdateAsync("auto", stoppingToken);
                 if (r.Changes.Length > 0) log.LogInformation("DDNS automatisch: {Outcome}, {Count} Eintrag/Einträge.", r.Outcome, r.Changes.Length);
             }

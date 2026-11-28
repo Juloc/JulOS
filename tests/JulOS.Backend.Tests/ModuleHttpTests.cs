@@ -281,4 +281,71 @@ public sealed class ModuleHttpTests
         for (var i = 0; i < 40; i++) last = (await c.SendAsync(Get("/api/modules/ddns/status", cookie))).StatusCode;
         Assert.Equal(HttpStatusCode.TooManyRequests, last);
     }
+
+    // ---- Schalter am Server (docs/SHELL-UMBAU.md Punkt 14) ----
+
+    private static HttpRequestMessage Put(string url, string cookie, object body)
+    {
+        var req = new HttpRequestMessage(HttpMethod.Put, url) { Content = JsonContent.Create(body) };
+        req.Headers.Add("X-JulOS", "1"); req.Headers.Add("Origin", "http://localhost"); req.Headers.Add("Cookie", cookie);
+        return req;
+    }
+
+    private static async Task<string> SessionAsync(TestDb db, Guid userId) => "julos_sid=" + await new SessionStore(db.Data).CreateAsync(userId, "127.0.0.1", "test");
+
+    [Fact]
+    public async Task Only_the_owner_switches_a_module_at_the_server_with_a_fresh_second_factor_and_it_works_at_once()
+    {
+        await using var db = await TestDb.CreateAsync();
+        await using var app = new Server(db);
+        var c = app.Client();
+        var owner = await SignInAsync(c);
+        var ownerId = await db.ScalarAsync<Guid>("select id from users limit 1");
+        var anna = await new UserStore(db.Data).CreateAsync("anna", "x", Totp.NewSecret(), confirmed: true, [], replacePending: false);
+        var annaCookie = await SessionAsync(db, anna.Id);
+
+        var before = await Json(await c.SendAsync(Get("/api/modules", owner)));
+        Assert.True(before.GetProperty("switches").GetProperty("canSwitch").GetBoolean());
+        Assert.False((await Json(await c.SendAsync(Get("/api/modules", annaCookie)))).GetProperty("switches").GetProperty("canSwitch").GetBoolean());
+
+        // eine andere Person: nein; der Eigentuemer ohne frische Freigabe: der zweite Faktor wird verlangt; unbekanntes Modul: 404
+        Assert.Equal(HttpStatusCode.Forbidden, (await c.SendAsync(Put("/api/security/modules/services", annaCookie, new { on = true }))).StatusCode);
+        var stale = await c.SendAsync(Put("/api/security/modules/services", await SessionAsync(db, ownerId), new { on = true }));
+        Assert.Equal(HttpStatusCode.Forbidden, stale.StatusCode);
+        Assert.Equal("step_up_required", (await Json(stale)).GetProperty("code").GetString());
+        Assert.Equal(HttpStatusCode.NotFound, (await c.SendAsync(Put("/api/security/modules/docker", owner, new { on = true }))).StatusCode);
+        Assert.Equal("off", (await Json(await c.SendAsync(Get("/api/modules", owner)))).GetProperty("services").GetString());
+
+        // der Eigentuemer mit Freigabe: an (ohne Umgebung nur lesen), sofort wirksam, im Verlauf; dann wieder aus
+        Assert.Equal(HttpStatusCode.OK, (await c.SendAsync(Put("/api/security/modules/services", owner, new { on = true }))).StatusCode);
+        Assert.Equal("read", (await Json(await c.SendAsync(Get("/api/modules", owner)))).GetProperty("services").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await c.SendAsync(Get("/api/modules/services", owner))).StatusCode);
+        Assert.Equal(1L, await db.ScalarAsync<long>("select count(*) from security_audit where event = 'module.on' and detail = 'services'"));
+        Assert.Equal(HttpStatusCode.OK, (await c.SendAsync(Put("/api/security/modules/services", owner, new { on = false }))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await c.SendAsync(Get("/api/modules/services", owner))).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_environment_wins_off_cannot_be_switched_on_and_a_set_mode_can_be_switched_off()
+    {
+        await using var db = await TestDb.CreateAsync();
+        await using var app = new Server(db, settings: [("JULOS_CADDY", "off"), ("JULOS_DDNS", "read")]);
+        var c = app.Client();
+        var owner = await SignInAsync(c);
+        var m = await Json(await c.SendAsync(Get("/api/modules", owner)));
+        Assert.Equal(["caddy"], m.GetProperty("switches").GetProperty("forcedOff").EnumerateArray().Select(x => x.GetString()));
+        Assert.Equal("read", m.GetProperty("ddns").GetString());                         // nichts gespeichert: wie bisher die Umgebung
+
+        Assert.Equal(HttpStatusCode.Conflict, (await c.SendAsync(Put("/api/security/modules/caddy", owner, new { on = true }))).StatusCode);
+        Assert.Equal("off", (await Json(await c.SendAsync(Get("/api/modules", owner)))).GetProperty("caddy").GetString());
+        // auch ein Eintrag in der Datenbank, an der Pruefung vorbei, schaltet es nicht ein
+        await db.ExecAsync("""insert into instance_settings (key, value) values ('modules.switches', '{"caddy":true}'::jsonb) on conflict (key) do update set value = excluded.value""");
+        await app.Services.GetRequiredService<InstanceSettings>().LoadAsync();
+        Assert.Equal("off", (await Json(await c.SendAsync(Get("/api/modules", owner)))).GetProperty("caddy").GetString());
+        Assert.Equal(HttpStatusCode.NotFound, (await c.SendAsync(Get("/api/modules/caddy/routes", owner))).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await c.SendAsync(Put("/api/security/modules/ddns", owner, new { on = false }))).StatusCode);
+        Assert.Equal("off", (await Json(await c.SendAsync(Get("/api/modules", owner)))).GetProperty("ddns").GetString());
+        Assert.Equal(HttpStatusCode.NotFound, (await c.SendAsync(Get("/api/modules/ddns/status", owner))).StatusCode);
+    }
 }

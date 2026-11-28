@@ -18,7 +18,8 @@ import { icon as huIcon, button as huButton } from './hostui.js';
 import { connLabels } from './conn-names.js';
 import { loginUser, loginSaved } from './hostlogin.js';
 import { search, settingsEntries, SEARCH_GROUPS } from './search.js';
-import { createNotices, badgeText, shouldToast, connectionNotice } from './notices.js';
+import { createNotices, badgeText, shouldToast, connectionNotice, REMOTE_GROUPS } from './notices.js';
+import { createFeed, canMute, muteRule, noticeTime, connEventsOn, setConnEvents } from './noticefeed.js';
 import { createControlCentre, createNoticeCentre } from './desktop-centre.js';
 import { matchApp, iconSrc } from './remote-apps.js';
 import { fades, centre, isTyping, badgeCount } from './navpill.js';
@@ -261,12 +262,13 @@ export function setShown(on) {
     clearTimeout(overviewTimer);
   }
 }
-export function reset() { closeTaskPage(); closeNoticePage(); notices.clear(); proxyNoted = false; sessStates.clear(); clearHomeSearch(); renderTasks(); if (filesApp) { filesApp.destroy(); filesApp = null; } mods = { caddy: false, ddns: false, services: false }; modsPromise = null; srvActs = []; srvActsAt = 0; import('./heimnetz.js').then((h) => h.resetHeimnetz()); overview = null; overviewOk = null; hostOverview = { at: 0, rows: new Map(), loading: false }; user = ''; current = 'home'; view.q = ''; view.kind = 'all'; setShown(false); if (root) { root.hidden = true; root.removeAttribute('style'); } }
+export function reset() { closeTaskPage(); closeNoticePage(); if (feed) { feed.stop(); feed = null; } notices.clear(); proxyNoted = false; sessStates.clear(); clearHomeSearch(); renderTasks(); if (filesApp) { filesApp.destroy(); filesApp = null; } mods = { caddy: false, ddns: false, services: false }; modsPromise = null; srvActs = []; srvActsAt = 0; import('./heimnetz.js').then((h) => h.resetHeimnetz()); overview = null; overviewOk = null; hostOverview = { at: 0, rows: new Map(), loading: false }; user = ''; current = 'home'; view.q = ''; view.kind = 'all'; setShown(false); if (root) { root.hidden = true; root.removeAttribute('style'); } }
 
 export function userChanged(name, message) {
   user = name;
   if (!root) return;
   $('#mAvatar').textContent = (name || '?').trim().slice(0, 1);
+  startFeed();
   if (message) snack(message);
   renderAll();
 }
@@ -835,10 +837,10 @@ function actionSheet(c) {
 
 /** Ein Hinweis: steht immer in den Mitteilungen (notices.js, wie am Desktop) und erscheint als Snackbar, ausser bei "Nicht stoeren" (Fehler mit Aktion kommen trotzdem).
  *  opts: { group: 'tasks' | 'connections' | 'system', error } */
-export function snack(text, action, { group = 'system', error = false } = {}) {
+export function snack(text, action, { group = 'system', error = false, list = true, direct = false } = {}) {
   if (!text || !root) return;
-  const entry = notices.add({ group, text, action: action || null, error });
-  if (!shouldToast(entry, dnd)) return;
+  const entry = list ? notices.add({ group, text, action: action || null, error }) : null;      // kleine Bestaetigungen kommen nicht in die Liste (keepNotice)
+  if (!direct && !shouldToast(entry || { error, action: action || null }, dnd)) return;      // direct: die Antwort auf einen eigenen Klick kommt auch bei Nicht stoeren
   const s = $('#mSnack'), b = $('#mSnackAct');
   $('#mSnackText').textContent = text;
   b.hidden = !action; if (action) { b.textContent = action.label; b.onclick = () => { s.classList.remove('show'); root.classList.remove('snacking'); action.run(); }; }
@@ -955,8 +957,30 @@ const DND_KEY = 'pd.dk.dnd';
 let dnd = (() => { try { return JSON.parse(localStorage.getItem(DND_KEY)) === true; } catch { return false; } })();
 function setDnd(on) { dnd = !!on; try { localStorage.setItem(DND_KEY, JSON.stringify(dnd)); } catch { /* egal */ } renderBell(); }
 let noticeOpen = false, nc = null, proxyNoted = false;
-const NC_TEXT = { title: tk('notices.title'), none: tk('notices.none'), clear: tk('notices.clear'), clearGroup: tk('notices.clearGroup'), clearAll: tk('notices.clearAll') };
-const NC_GROUP = { tasks: tk('notices.groupTasks'), connections: tk('notices.groupConnections'), system: tk('notices.groupSystem') };
+const NC_TEXT = { title: tk('notices.title'), none: tk('notices.none'), clear: tk('notices.clear'), clearGroup: tk('notices.clearGroup'), clearAll: tk('notices.clearAll'), mute: tk('notices.mute') };
+const NC_GROUP = { hosts: tk('notices.groupHosts'), tasks: tk('notices.groupTasks'), connections: tk('notices.groupConnections'), security: tk('notices.groupSecurity'), system: tk('notices.groupSystem') };
+/* Die Meldungen des Servers in der Glocke (noticefeed.js, Punkt 17): ab der Anmeldung, bis zum Abmelden; dieselben Wege wie am Desktop */
+let feed = null;
+function startFeed() {
+  if (feed) return;
+  feed = createFeed({ api: (...a) => ctx.api(...a), notices, openLabel: t('notices.open'),
+    open: (row) => { const h = hosts().find((x) => x.id === row.hostId); if (h) openHost(h); } });
+  feed.start();
+}
+function noticeDone(id) { const e = notices.remove(id); if (e && e.remote && feed) feed.done(e.remote); }
+function noticeDoneGroup(g) { notices.clearGroup(g); if (REMOTE_GROUPS.includes(g) && feed) feed.doneAll(g); }
+function noticeDoneAll() { notices.clear(); if (feed) feed.doneAll(null); }
+async function noticeMute(e) {
+  if (e.group === 'connections') {
+    setConnEvents(false); notices.clearGroup('connections');
+    snack(t('notices.mutedConnections'), { label: t('notices.undo'), run: () => setConnEvents(true) }, { list: false, direct: true });
+    return;
+  }
+  try {
+    const before = await muteRule((...a) => ctx.api(...a), e);
+    if (before) snack(t('notices.muted', { what: e.text.split(' · ')[0] }), { label: t('notices.undo'), run: () => ctx.api('/api/push/settings', { method: 'PUT', body: before }).catch((err) => snack(err.message)) }, { list: false, direct: true });
+  } catch (err) { snack(err.message, null, { error: true }); }
+}
 function renderBell() {
   const b = $('#mBell'); if (!b) return;
   const n = notices.unread(), badge = b.querySelector('.badge');
@@ -967,8 +991,8 @@ function renderBell() {
 }
 notices.subscribe(() => { if (noticeOpen) { notices.markRead(); nc.update(notices.grouped()); } renderBell(); });
 function wireNoticePage() {
-  nc = createNoticeCentre({ text: (k) => t(NC_TEXT[k]), glyph: (n) => glyph(n), time: (at) => fmtTime(new Date(at)), groupLabel: (g) => t(NC_GROUP[g]),
-    actions: { run: (e) => { closeNoticePage(); e.action.run(); }, remove: (id) => notices.remove(id), clearGroup: (g) => notices.clearGroup(g), clearAll: () => notices.clear() } });
+  nc = createNoticeCentre({ text: (k) => t(NC_TEXT[k]), glyph: (n) => glyph(n), time: (at) => noticeTime(at), groupLabel: (g) => t(NC_GROUP[g]),
+    actions: { run: (e) => { closeNoticePage(); e.action.run(); }, remove: noticeDone, clearGroup: noticeDoneGroup, clearAll: noticeDoneAll, muteable: canMute, mute: (e) => noticeMute(e) } });
   $('#mNoticeBody').appendChild(nc.el);
   $('#mNoticeBack').addEventListener('click', () => closeNoticePage());
   window.addEventListener('popstate', () => closeNoticePage());
@@ -976,22 +1000,22 @@ function wireNoticePage() {
   renderBell();
 }
 // Solange die Liste offen ist, steht der Hinweis zu den Proxy-Adressen nicht ueber ihr (er steht schon in der Liste)
-function openNoticePage() { noticeOpen = true; notices.markRead(); nc.update(notices.grouped()); $('#mNoticePage').hidden = false; document.documentElement.classList.add('m3-ncopen'); $('#mNoticeBack').focus(); }
+function openNoticePage() { noticeOpen = true; notices.markRead(); if (feed) feed.seen(); nc.update(notices.grouped()); $('#mNoticePage').hidden = false; document.documentElement.classList.add('m3-ncopen'); $('#mNoticeBack').focus(); }
 function closeNoticePage() { if (!noticeOpen) return; noticeOpen = false; const p = $('#mNoticePage'); if (p) p.hidden = true; document.documentElement.classList.remove('m3-ncopen'); }
 /** Der Hinweis zu den Proxy-Adressen (shell.js nach der Pruefung): nur in die Liste, der Start-Bildschirm zeigt ihn schon */
 export function proxyHint() {
   if (!root || proxyNoted) return;
   proxyNoted = true;
-  notices.add({ group: 'system', text: t('sec.hint'), action: { label: t('sec.hintOpen'), run: () => ctx.security() } });
+  notices.add({ group: 'security', text: t('sec.hint'), action: { label: t('sec.hintOpen'), run: () => ctx.security() } });
 }
 /** Verbindungsereignisse (notices.js connectionNotice, dieselbe Regel wie am Desktop): nur in die Liste, die Sitzung zeigt ihren Zustand selbst */
 const sessStates = new Map();
 function noteConnections() {
-  const list = Sessions.list();
+  const list = Sessions.list(), on = connEventsOn();      // je Geraet abschaltbar (Punkt 17); der Zustand wird trotzdem nachgefuehrt
   for (const s of list) {
     if (!sessStates.has(s.id)) { sessStates.set(s.id, s.state); continue; }      // der erste Zustand einer neuen Sitzung ist kein Ereignis (am Desktop hoert die Sitzung erst danach zu)
     const prev = sessStates.get(s.id);
-    if (prev !== s.state) { const e = connectionNotice(s.title, { state: s.state, text: s.stateText }, prev); if (e) notices.add(e); sessStates.set(s.id, s.state); }
+    if (prev !== s.state) { const e = on && connectionNotice(s.title, { state: s.state, text: s.stateText }, prev); if (e) notices.add(e); sessStates.set(s.id, s.state); }
   }
   for (const id of [...sessStates.keys()]) if (!list.some((s) => s.id === id)) sessStates.delete(id);
 }

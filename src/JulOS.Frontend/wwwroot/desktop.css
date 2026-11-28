@@ -635,6 +635,12 @@ html.desktop .sec-hint { bottom: calc(var(--dk-dock-top, 52px) + 10px); }      /
 .dk-nc .dk-nc-t { flex-basis: 100%; font-size: 12.5px; line-height: 1.4; color: var(--dk-t1); overflow-wrap: anywhere; }
 .dk-nc .dk-nc-b i { font-style: normal; font-size: 11px; color: var(--dk-hint); }
 .dk-nc .dk-nc-act { height: 26px; padding: 0 10px !important; font-size: 12px; }
+.dk-nc .dk-nc-gh { justify-content: flex-start; gap: 6px; }
+.dk-nc .dk-nc-gh .dk-nc-x { margin-left: auto; }
+.dk-nc .dk-nc-n { min-width: 16px; padding: 0 5px; border-radius: 8px; background: var(--dk-hover); color: var(--dk-t2); font-size: 11px; line-height: 16px; text-align: center; }
+.dk-nc .dk-nc-h { flex-basis: 100%; font-size: 12.5px; font-weight: 650; color: var(--dk-t1); overflow-wrap: anywhere; }
+.dk-nc .dk-nc-h + .dk-nc-t { margin-top: -3px; }
+.dk-nc .dk-nc-side { display: flex; flex-direction: column; gap: 2px; }
 
 /* ---------- Tablet: die Touch-Variante (html.dk-touch, docs/SHELL-UMBAU.md Punkt 8) ----------
  * Jedes Ziel mindestens 44 px: Menueleiste (BAR_H = 44 in desktop.js), Menue-Eintraege, Fenstertasten, Griffe; der Dock immer gross ('l').

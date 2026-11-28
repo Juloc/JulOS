@@ -373,6 +373,17 @@ New: the owner can switch the modules (Dienste, Caddy, DDNS) on and off at the s
 - **The server now asks agents on its own**, which it did not before ("only when someone looks"). The scope is small: one `GET /v1/host/sysinfo` (the read the pages already make) every 5 minutes per connected host agent that announced `sysinfo`, through the same 60-second cache. It runs with no session and on behalf of the host's owner (the link's user). It never sends a write, never asks for updates, services, Docker or units, and backs off after errors. The points (four numbers per 5 minutes) stay in memory and reach only the owner (`/api/hosts/overview`, `/api/hosts/{id}/trend`, 404 for other hosts).
 - **Temperatures (agent 0.11.0)** are plain reads of `/sys/class/hwmon` and `/sys/class/thermal` files. They need no root and no new word, and are skipped in VMs and containers. The server parses them again: at most 8, label cut to 32 characters, values 5 to 125.
 
+## Notifications in the bell (item 17 of [SHELL-UMBAU.md](SHELL-UMBAU.md), 2026-11-28, written by the author)
+
+- **New routes**, all behind the session through `ApiGuard`, the changes also with the JulOS header and the same origin:
+  - `GET /api/notices` returns the person's own `alert_log` rows that are not done (at most 50).
+  - `POST /api/notices/seen` (up to a number), `POST /api/notices/{id}/done` (404 when the row is not the person's own) and `POST /api/notices/done-all` (group `hosts`, `security` or all; another value is 400).
+  - Every query names the user, so nobody sees or changes another person's rows (tested).
+- **The service worker calls the server** for *Erledigt* in an Android notification and for "seen" on a tap, with the session cookie (`credentials: 'same-origin'`) and the JulOS header, so the guard checks it like a call from the page. Without a session it is 401 and nothing changes.
+- **The push message gains the log number** (`l`) per entry; it still holds no path, output or secret. The push service only sees it encrypted.
+- **Passkey events are now also written to `alert_log`** (name of the passkey, rule), so they stay in the bell and in the settings list. Before they went out only as push. They are not muted by quiet hours, as before.
+- **Connection events stay in the page only** (rule from item 7): the names of connections never reach the server through the bell. A switch per device can keep them out of the list.
+
 ## Not verified here
 
 - The live setup: Caddy configuration and version, firewall, the values of `JULOS_ALLOWED_HOSTS` / `JULOS_TRUSTED_PROXIES`, tag and branch protection on GitHub, the patch level of the running image, the host `core_pattern`. No scan, no login attempt, no load against the live address.

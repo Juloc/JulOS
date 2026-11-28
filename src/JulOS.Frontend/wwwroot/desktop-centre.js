@@ -108,13 +108,20 @@ export function createNoticeCentre({ text, glyph, time, groupLabel, actions }) {
     if (!groups.length) { el.append(h('p', 'dk-nc-none', text('none'))); return; }
     const list = h('div', 'dk-nc-list');
     for (const g of groups) {
-      const gh = h('div', 'dk-nc-gh'); gh.append(h('span', '', groupLabel(g.group)), small(text('clearGroup') + ': ' + groupLabel(g.group), 'x', () => actions.clearGroup(g.group)));
+      // je Gruppe (Quelle): Name, Zahl, "Erledigt" fuer alle darin
+      const gh = h('div', 'dk-nc-gh'); gh.append(h('span', '', groupLabel(g.group)), h('span', 'dk-nc-n', String(g.entries.length)), small(text('clearGroup') + ': ' + groupLabel(g.group), 'check', () => actions.clearGroup(g.group)));
       list.append(gh);
+      // je Eintrag: Titel (Host oder Name), Text, Zeit, "Oeffnen" (seine Aktion); rechts "Erledigt" und, wo es geht, "Diese Art stummschalten"
       for (const e of g.entries) {
         const row = h('div', 'dk-nc-e' + (e.error ? ' err' : '') + (e.read ? '' : ' new'));
-        const body = h('div', 'dk-nc-b'); body.append(h('span', 'dk-nc-t', e.text), h('i', '', time(e.at)));
+        const body = h('div', 'dk-nc-b');
+        if (e.title) body.append(h('b', 'dk-nc-h', e.title));
+        body.append(h('span', 'dk-nc-t', e.text), h('i', '', time(e.at)));
         if (e.action) { const b = h('button', 'dk-b dk-btn dk-nc-act', e.action.label); b.type = 'button'; b.addEventListener('click', () => actions.run(e)); body.append(b); }
-        row.append(body, small(text('clear'), 'x', () => actions.remove(e.id)));
+        const side = h('div', 'dk-nc-side');
+        side.append(small(text('clear'), 'check', () => actions.remove(e.id)));
+        if (actions.muteable && actions.muteable(e)) side.append(small(text('mute'), 'bellOff', () => actions.mute(e)));
+        row.append(body, side);
         list.append(row);
       }
     }

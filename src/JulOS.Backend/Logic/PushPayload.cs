@@ -3,8 +3,9 @@ using System.Text.Json;
 
 namespace JulOS.Backend.Logic;
 
-/// <summary>Ein Eintrag der Push-Nachricht: Name des Hosts, Regel (security, disk, service, offline, reboot, test), Art (alert, ok) und Kennung des Hosts fuer den Sprung in die App.</summary>
-public sealed record PushItem(string Host, string Rule, string Kind, Guid? HostId);
+/// <summary>Ein Eintrag der Push-Nachricht: Name des Hosts, Regel (security, disk, service, offline, reboot, passkey_added, passkey_removed, test), Art (alert, ok), Kennung des Hosts fuer den Sprung in die App
+/// und die Nummer der Meldung (fuer "Erledigt" in der Benachrichtigung, docs/SHELL-UMBAU.md Punkt 17).</summary>
+public sealed record PushItem(string Host, string Rule, string Kind, Guid? HostId, long? LogId = null);
 
 /// <summary>
 /// Der Inhalt einer Push-Nachricht: nur Namen und Codes, keine Texte, keine Pfade, keine Ausgaben. Den lesbaren Text setzt der Service Worker auf dem Geraet in der Sprache des Geraets zusammen
@@ -30,6 +31,7 @@ public static class PushPayload
                 w.WriteString("r", i.Rule);
                 w.WriteString("k", i.Kind);
                 if (i.HostId is { } id) w.WriteString("id", id);
+                if (i.LogId is { } l) w.WriteNumber("l", l);
                 w.WriteEndObject();
             }
             w.WriteEndArray();

@@ -6,6 +6,8 @@ namespace JulOS.Backend.Data;
 
 public sealed record PushSubscription(Guid Id, Guid UserId, string Endpoint, byte[] P256dh, byte[] Auth, string Label, string Origin, DateTimeOffset CreatedAt, DateTimeOffset? LastOk);
 public sealed record AlertLogRow(long Id, DateTimeOffset At, Guid? HostId, string HostName, string Rule, string Kind, string? Detail, string Push);
+/// <summary>Ein Eintrag der Glocke (docs/SHELL-UMBAU.md Punkt 17): eine Meldung, die noch nicht erledigt ist; Seen: die Liste war offen, als er darin stand.</summary>
+public sealed record NoticeRow(long Id, DateTimeOffset At, Guid? HostId, string HostName, string Rule, string Kind, string? Detail, bool Seen);
 
 public enum SubscribeResult { Created, Updated, Taken, TooMany }
 
@@ -15,7 +17,7 @@ public enum SubscribeResult { Created, Updated, Taken, TooMany }
 /// </summary>
 public sealed class PushStore(NpgsqlDataSource db, SecretBox box)
 {
-    public const int MaxSubscriptionsPerUser = 10, KeepLog = 200, ShowLog = 50;
+    public const int MaxSubscriptionsPerUser = 10, KeepLog = 200, ShowLog = 50, ShowNotices = 50;
     private static readonly Guid VapidAad = new("6a756c6f-7300-4000-8000-707573680001");      // zugehoerige Daten des privaten Schluessels: er laesst sich nicht an anderer Stelle einsetzen
 
     public bool Available => box.Enabled;
@@ -164,6 +166,42 @@ public sealed class PushStore(NpgsqlDataSource db, SecretBox box)
     {
         await using var cmd = db.Cmd("update alert_log set push = $3 where user_id = $1 and id = any($2)", userId, ids.ToArray(), push);
         await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    // ---------- Glocke (docs/SHELL-UMBAU.md Punkt 17) ----------
+    // Die Testmeldung steht nur in der Liste der Push-Meldungen, nicht in der Glocke. Jede Abfrage nennt den Benutzer: fremde Eintraege sind nicht zu sehen und nicht zu aendern.
+
+    /// <summary>Die Eintraege der Glocke: nicht erledigt, neueste zuerst</summary>
+    public async Task<IReadOnlyList<NoticeRow>> NoticesAsync(Guid userId, int limit = ShowNotices, CancellationToken ct = default)
+    {
+        await using var cmd = db.Cmd("select id, at, host_id, host_name, rule, kind, detail, seen_at is not null from alert_log where user_id = $1 and done_at is null and rule <> 'test' order by id desc limit $2", userId, limit);
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        var list = new List<NoticeRow>();
+        while (await r.ReadAsync(ct))
+            list.Add(new(r.GetInt64(0), r.GetFieldValue<DateTimeOffset>(1), r.IsDBNull(2) ? null : r.GetGuid(2), r.GetString(3), r.GetString(4), r.GetString(5), r.IsDBNull(6) ? null : r.GetString(6), r.GetBoolean(7)));
+        return list;
+    }
+
+    /// <summary>Die Liste war offen: alles bis <paramref name="upTo"/> gilt als gesehen. Gibt die Zahl der geaenderten Eintraege zurueck.</summary>
+    public async Task<int> SeenAsync(Guid userId, long upTo, DateTimeOffset now, CancellationToken ct = default)
+    {
+        await using var cmd = db.Cmd("update alert_log set seen_at = $3 where user_id = $1 and id <= $2 and seen_at is null", userId, upTo, now);
+        return await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    /// <summary>"Erledigt" fuer einen Eintrag (zaehlt auch als gesehen). Falsch, wenn es ihn fuer diesen Benutzer nicht gibt.</summary>
+    public async Task<bool> DoneAsync(Guid userId, long id, DateTimeOffset now, CancellationToken ct = default)
+    {
+        await using var cmd = db.Cmd("update alert_log set done_at = coalesce(done_at, $3), seen_at = coalesce(seen_at, $3) where user_id = $1 and id = $2", userId, id, now);
+        return await cmd.ExecuteNonQueryAsync(ct) > 0;
+    }
+
+    /// <summary>"Alle erledigt", fuer eine Gruppe der Glocke (hosts, security) oder alle (null)</summary>
+    public async Task<int> DoneAllAsync(Guid userId, string? group, DateTimeOffset now, CancellationToken ct = default)
+    {
+        var filter = group switch { "security" => " and left(rule, 8) = 'passkey_'", "hosts" => " and left(rule, 8) <> 'passkey_'", _ => "" };
+        await using var cmd = db.Cmd("update alert_log set done_at = $2, seen_at = coalesce(seen_at, $2) where user_id = $1 and done_at is null and rule <> 'test'" + filter, userId, now);
+        return await cmd.ExecuteNonQueryAsync(ct);
     }
 
     /// <summary>Was zu lange wartet (nicht zugestellt, aelter als <paramref name="maxAge"/>) wird nicht mehr nachgeschickt; und die Liste bleibt kurz.</summary>

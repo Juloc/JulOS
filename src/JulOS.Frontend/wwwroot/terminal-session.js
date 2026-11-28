@@ -12,6 +12,7 @@ import { programOf } from './terminal-programs.js';
 import { t } from './i18n.js';
 import { LinkStats } from './link-health.js';
 import { dialogWindowsAvailable } from './desktop-window.js';
+import { shareState, reasonText, badgeText, openShareDialog, endShare } from './terminal-share.js';
 
 // Die Abfrage mit Freigabe durch den zweiten Faktor kommt von shell.js (setTerminalApi); ohne sie gibt es kein Einfuegen von Dateien
 let filesApi = null;
@@ -32,6 +33,71 @@ export class TerminalSession extends RemoteSession {
     this.keep = false;                                    // laeuft die Sitzung in tmux (Antwort des Servers)? Dann haengt sich ein Neuverbinden wieder an
     this.element.classList.add('sv-terminal');
     this.engine = 'ssh';
+    // Geteilt mit einem KI-Agenten (docs/MCP-TERMINAL.md): die Marke ueber dem Terminal (Handy; auf dem PC steht sie in der Titelleiste des Fensters, desktop.js)
+    this.share = null;
+    this.shareEl = document.createElement('div');
+    this.shareEl.className = 'sv-share'; this.shareEl.hidden = true; this.shareEl.setAttribute('role', 'status');
+    this.shareEl.innerHTML = '<span class="txt"></span><button type="button"></button>';
+    this.shareEl.querySelector('button').textContent = t('term.share.end');
+    this.shareEl.querySelector('button').addEventListener('click', () => this.endAiShare());
+    this.el.stage.before(this.shareEl);
+  }
+
+  /* ---------- Mit einem KI-Agenten teilen ---------- */
+  /** Kann diese Sitzung geteilt werden? Nur eine gespeicherte Verbindung mit Host (Quick Connect hat keinen), solange sie verbunden ist. */
+  canAiShare() { return !!(this.connected && !this.conn.quick && this.conn.hostId && filesApi); }
+
+  /** Der Zustand kommt vom Server (Nachricht 5 der Leitung); die Antwort auf das Teilen setzt ihn vorab, falls die Nachricht spaeter kommt. */
+  setShare(share, reason) {
+    const was = this.share;
+    this.share = share;
+    this.shareEl.hidden = !share;
+    this.shareEl.querySelector('.txt').textContent = badgeText(share);
+    this.element.classList.toggle('sv-shared', !!share);
+    if (!share && was && reason !== undefined) this.toast(t('term.share.ended') + (reasonText(reason) ? ' · ' + reasonText(reason) : ''), 3200);
+    if (share && !was) this.toast(t('term.share.started', { client: share.client }), 2600);
+    if (!!share !== !!was || (share && was && share.id !== was.id)) this.dispatchEvent(new CustomEvent('sharechange', { detail: share }));
+  }
+
+  onShare(view, info) {
+    if (this.view !== view || this.disposed) return;
+    const s = shareState(info);
+    if (s) this.setShare(s); else if (this.share && (!info.id || info.id === this.share.id)) this.setShare(null, info.reason || '');
+  }
+
+  /** Menue: teilen (Dialog mit Zugang und Zeit, zweiter Faktor) oder, wenn schon geteilt, beenden. */
+  async aiShare() {
+    if (this.share) return this.endAiShare();
+    if (!this.canAiShare()) return;
+    const r = await openShareDialog({ api: filesApi, conn: this.conn, sid: this.id });
+    if (r && r.id && !this.share && this.connected) this.setShare({ id: r.id, client: r.client, until: r.until });
+  }
+
+  async endAiShare() {
+    if (!this.share || !filesApi) return;
+    const s = this.share;
+    try { await endShare(filesApi, s); if (this.share === s) this.setShare(null, 'owner'); }
+    catch (e) { this.toast((e && e.message) || t('term.share.endFailed'), 3200); }
+  }
+
+  /** Eintrag fuer das Menue der Sitzung auf dem PC (desktop-remote.js). */
+  aiShareItems() {
+    if (this.share) return [{ label: t('term.share.end'), icon: 'x', run: () => this.endAiShare() }];
+    return this.canAiShare() ? [{ label: t('term.share.menu'), icon: 'blank', run: () => this.aiShare() }] : [];
+  }
+
+  onMenuClick(e) {
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    if (act === 'aiShare') { this.closeMenu(); this.aiShare(); return; }
+    super.onMenuClick(e);
+  }
+
+  updateMenuLabels() {
+    super.updateMenuLabels();
+    const row = this.el.menu.querySelector('[data-act="aiShare"]');
+    if (!row) return;
+    row.hidden = !this.share && !this.canAiShare();
+    row.querySelector('.mt').textContent = this.share ? t('term.share.end') : t('term.share.menu');
   }
 
   /* ---------- Verbindung ---------- */
@@ -48,6 +114,7 @@ export class TerminalSession extends RemoteSession {
       onKeyUsed: () => this.consumeOnce(),
       onTap: () => { if (!HW_KB && softKeyboard.auto() && !softKeyboard.isOpen()) softKeyboard.open(); else if (HW_KB) view.focusInput({ force: true }); },
       onAuthExpired: () => this.requestClose(t('term.authExpired'), 'auth'),
+      onShare: (info) => this.onShare(view, info),
       // Bild oder Datei eingefuegt oder abgelegt: auf den Host laden (term-upload.js, der SFTP-Weg der Dateien-App); die Pfade schreibt die Ansicht auf die Kommandozeile
       onFiles: async (files, { dir }) => { const m = await import('./term-upload.js'); return m.uploadToShell({ api: filesApi, conn: this.conn, dir, files, kit: !dialogWindowsAvailable(), say: (text) => this.toast(text, 4200) }); },
     });
@@ -77,6 +144,7 @@ export class TerminalSession extends RemoteSession {
       return;
     }
     this.connected = false;
+    if (this.share) this.setShare(null, 'closed');               // die Leitung ist weg, mit ihr das Teilen (der Server beendet es selbst)
     if (this.everConnected && !this.intentional) { const lc = this.view?.lastClose; this.stats.lost(document.hidden && lc?.reason !== 'silence' ? 'hidden' : lc?.reason || 'dropped'); this.statusBar.setLink(this.stats, true); }
     if (info.dialog) { this.el.overlay.hidden = true; this.setState('error', t('term.keyChangedState')); return; }   // die Warnung steht in der Ansicht selbst
     if (info.code === 777) { this.fatal = true; this.setState('taken', t('term.taken')); return this.showOverlay(info.message); }
@@ -104,6 +172,7 @@ export class TerminalSession extends RemoteSession {
   teardown() {
     const view = this.view;
     this.view = null;
+    if (this.share) this.setShare(null);
     this.bar?.destroy(); this.bar = null;
     super.teardown();                         // trennt this.client (= die Ansicht), raeumt Zeitgeber und Umschalter auf
     view?.destroy();

@@ -13,6 +13,7 @@ import { connectionState, dotClass, stateText, hostSections, hostStatusText, tog
 import { t, tk, tp, fmtNumber, fmtDate, fmtTime, fmtDay, getPref, LANG_CHOICES } from './i18n.js';
 import { serverMsg } from './i18n-errors.js';
 import { tileKind } from './terminal-programs.js';
+import { badgeText } from './terminal-share.js';
 import { hostCardHtml, menuOpen } from './hostview.js';
 import { barText, barPercent, barTone, chipText, panelHtml, finishNotice } from './hosttasks.js';
 import { jobFinal } from './hostactions.js';
@@ -731,6 +732,7 @@ function remoteActive() {
 }
 const remoteDeps = {
   win: () => activeW(),
+  session: () => { const w = activeW(); return w ? w.session : null; },
   toggleMax: () => { const w = activeW(); if (w) toggleMax(w); },
   fullscreen: () => {
     const w = activeW(); if (!w) return;
@@ -2068,6 +2070,8 @@ export function sessionOpened(session, n) {
   w.dot = dot;
   session.addEventListener('titlechange', (e) => { w.head.querySelector('.dk-wt span:last-child').textContent = e.detail.title; w.el.setAttribute('aria-label', e.detail.title); renderBar(); });
   session.addEventListener('taskbarchange', () => renderBar());
+  // Geteilt mit einem KI-Agenten (docs/MCP-TERMINAL.md): deutliche Marke in der Titelleiste mit dem Namen des Zugangs und "Teilen beenden"
+  session.addEventListener('sharechange', (e) => { syncShareMark(w, e.detail); });
   session.addEventListener('windowschange', () => syncRemoteApps());        // neue Fensterliste (alle 2 s) oder der Agent ist jetzt da
   let lastState = '';
   session.addEventListener('statechange', (e) => { dot.className = 'dk-sdot ' + stateClass(e.detail.state); dot.title = e.detail.text; noteConnection(session, e.detail, lastState); lastState = e.detail.state; });
@@ -2075,6 +2079,23 @@ export function sessionOpened(session, n) {
   // Eine Desktop-Sitzung oeffnet in full (Punkt 10), VNC und Terminal so, wie diese Verbindung zuletzt war (Punkt 12); nimmt sie den Platz eines Platzhalters ein, gilt dessen Zustand.
   if (!takePlaceholder(w, c.id)) openRemembered(w);
   renderBar(); refreshApps('connections');
+}
+/** Die Marke "liest mit und tippt" in der Titelleiste eines Sitzungsfensters (oder weg, wenn share null ist) */
+function syncShareMark(w, share) {
+  const box = w.head.querySelector('.dk-wx');
+  let mark = box.querySelector('.dk-share');
+  w.el.classList.toggle('dk-shared', !!share);
+  if (!share) { mark?.remove(); return; }
+  if (!mark) {
+    mark = el('div', 'dk-share'); mark.setAttribute('role', 'status');
+    mark.innerHTML = '<span class="dk-share-dot"></span><span class="dk-share-t"></span><button type="button"></button>';
+    const end = mark.querySelector('button'); end.textContent = t('term.share.end');
+    end.addEventListener('click', (ev) => { ev.stopPropagation(); w.session.endAiShare(); });
+    end.addEventListener('dblclick', (ev) => ev.stopPropagation());
+    box.prepend(mark);
+  }
+  mark.querySelector('.dk-share-t').textContent = badgeText(share);
+  mark.title = badgeText(share);
 }
 /** Verbindungsereignisse in die Mitteilungen (notices.js connectionNotice, dieselbe Regel wie am Handy). Nur in die Liste, ohne Hinweis: das Sitzungsfenster zeigt den Zustand selbst. */
 function noteConnection(session, detail, prev) { const e = connectionNotice(session.title, detail, prev); if (e) notices.add(e); }

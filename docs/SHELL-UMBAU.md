@@ -996,6 +996,46 @@ Asked in a form after item 14. Built on its own branch `claude/oberflaeche-2` (f
   - the browser pane by hand (I used headless Chromium only);
   - a desktop with two panels: only the wider is cut, the XFCE test desktop's bottom dock hides itself.
 
+#### Addendum (item 18): full-width bar in the full-screen state (owner, 2026-11-28, proposal)
+
+Owner's wish: when an app or window is full screen, the dock becomes a full-width bar, even when nothing extra is shown. Think about what could usefully sit in it for other apps.
+
+![Today: the island floats over a full-screen window. Proposal: the same dock as a full-width bar, the window ends above it](assets/item18-fullbar.png)
+(The mockup is composed from the real dock of the item 18 screenshot; the bar's final spacing is decided while building.)
+
+**How the island becomes a bar**
+- **When:** exactly in the state the dock already knows as "a full window is in front" (`fullFront()`, item 12). Without a full window the floating island stays as it is.
+- **Look:** the same calm dark surface and rounding language as the island, but the full width at the bottom edge with a thin top line instead of a floating pill. No new colours, no new symbols.
+- **Icons:** the same size as the island's (42 px at the medium size, 44 px on the tablet, strokes at 54 % of the tile). The bar gets taller only by its own padding; nothing shrinks (the complaint of item 12).
+- **Three zones, same order as the island:**
+  - Left: launcher, the JulOS apps and the connection tile(s), as now.
+  - Middle: whatever the front window offers (below), otherwise **empty**. The VM's windows of item 18 are the first content of this zone; the Linux programs' pinned launchers stay as they are today.
+  - Right: the status (control centre, notifications, clock), as now.
+- **Modes keep their rules:**
+  - *automatisch*: the bar hides while a full window is in front and comes back at the lower edge (swipe up on the tablet), as the island does today. It is then a bar over the window, not a pill.
+  - *immer*: the bar stays, and the full window ends above it (the window area loses the bar's height, as it already loses the island's).
+  - Other modes follow the same line: wherever the island would show over a full window, the bar shows.
+- **Not changed:** floating windows, snapping, the phone (its pill menu), item 19's dock side (a bar at the left or right would be a column; to be settled there).
+- **Where it lives:** `desktop.css` (a `.dk-dock.bar` variant on the existing element, so the zones, sizes and hide logic are reused), `desktop.js` (`fullFront()` toggles the class; `dockHeight` stays the bar's height for the window area). Pure logic for what the middle zone shows goes into a small tested function; the drawing gets no test.
+
+**What could sit in the middle, per app** (honest list; "worth it" is my view)
+
+| Front app | Middle zone | Worth it? |
+|---|---|---|
+| Session (desktop, VNC) | The VM's windows, one entry per window (already built) | Yes, this is the reason for the bar |
+| Dateien | Open folders as tabs, or the places (home, recent, bookmarks) | Maybe: only if Dateien gets tabs; places duplicate the sidebar. Not for the first build |
+| Hosts | Hosts that need attention (offline, update pending), a click opens that host | Yes, small and useful: it is the one thing one wants to see while a host page is full screen. Hidden when all is fine, so the middle stays empty |
+| Verbindungen | Recently used connections | Little: the launcher and its search do this |
+| Einstellungen, System, Apps | Nothing | No |
+| Modules | Nothing now. An app could later offer a few entries (an API) | Not now; it would be a new interface to keep stable |
+
+My proposal for the first build: the bar itself, the session's windows in the middle, and Hosts' attention list. Everything else stays empty.
+
+**Open questions**
+- Is the bar's top line enough to tell it from the window, or should it be a little lighter than the island?
+- Should *automatisch* bring the bar back at the lower edge as today, or stay hidden until a key press? (I keep the edge.)
+- Hosts' attention list in the first build, or the bar alone and the session's windows?
+
 #### Handover (item 18, 2026-11-28; building moves to another session)
 
 - **Done:**

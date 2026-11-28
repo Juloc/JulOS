@@ -20,6 +20,10 @@ public static class McpRules
     public const int MaxAnswerChars = 100_000;
     public const int MaxListItems = 50, DefaultListItems = 20, MaxPackages = 200;
 
+    /// <summary>Geteiltes Terminal (docs/MCP-TERMINAL.md): eigene Grenze von Aufrufen je Minute und Zugang (ein Agent liest und tippt oefter als er Hosts abfragt), Laenge des Textes,
+    /// Anzahl der Tasten je Aufruf, laengstes Warten und wie viele Wartende ein Terminal zugleich hat.</summary>
+    public const int TerminalRatePerMinute = 120, MaxTerminalText = 4096, MaxTerminalKeys = 64, MaxWaitMs = 60_000, MaxWaitsPerTerminal = 2;
+
     /// <summary>Ein neuer Schluessel: Vorsatz und 256 Zufallsbit (URL-sicher kodiert). Er wird nur einmal angezeigt.</summary>
     public static string NewKey() => KeyPrefix + Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
@@ -102,6 +106,26 @@ public static partial class McpRedact
             return LongBlob().Replace(s, m => Mixed(m.Value) ? Mark : m.Value);
         }
         catch (RegexMatchTimeoutException) { return Mark; }       // lieber alles weglassen als ungeprueft durchlassen
+    }
+
+    /// <summary>
+    /// Zeilen eines Terminals (docs/MCP-TERMINAL.md): ein privater Schluessel steht dort ueber viele Zeilen, jede ein eigener Text. Alles zwischen BEGIN und END faellt weg, nicht nur
+    /// die erste Zeile; die Anzahl der Zeilen bleibt (die Zeilen eines Bildschirms behalten ihren Platz). Jede Zeile geht danach wie jeder Text durch <see cref="Clean"/>.
+    /// </summary>
+    public static string[] Lines(IReadOnlyList<string> lines)
+    {
+        var result = new string[lines.Count];
+        var inKey = false;
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var line = lines[i];
+            var begin = line.Contains("-----BEGIN", StringComparison.Ordinal) && line.Contains("PRIVATE KEY", StringComparison.Ordinal);
+            var end = line.Contains("-----END", StringComparison.Ordinal) && line.Contains("PRIVATE KEY", StringComparison.Ordinal);
+            if (inKey) { result[i] = Mark; inKey = !end; continue; }
+            result[i] = line;
+            inKey = begin && !end;
+        }
+        return result;
     }
 
     /// <summary>Kopiert JSON und reinigt jeden Text darin (Werte und Namen; Zahlen und Wahrheitswerte bleiben).</summary>

@@ -566,9 +566,7 @@ html.desktop dialog ::placeholder { color: var(--dk-hint); opacity: 1; }
 
 /* ---------- full (docs/SHELL-UMBAU.md Punkt 10): eine Desktop-Sitzung fuellt die Flaeche zwischen Systemleiste und Dock-Leiste (Geometrie von .max), ohne Titelleiste und Rahmen.
  * Die Fenstertasten stehen dann rechts in der Systemleiste (#dkWinCtl). ---------- */
-/* full (Punkt 10 und 12): jedes Fenster ausser Dialogen; es fuellt alles unter der Systemleiste, der Dock schwebt bei Bedarf darueber */
-#desktop .dk-win.max.dk-full { height: calc(100% - 34px - var(--dk-tb-t, 0px) - var(--dk-tb-b, 0px)) !important; }
-html.dk-touch #desktop .dk-win.max.dk-full { height: calc(100% - 44px - var(--dk-tb-t, 0px) - var(--dk-tb-b, 0px)) !important; }
+/* full (Punkt 10, 12, 13): jedes Fenster ausser Dialogen, wie maximiert ohne Rahmen; es endet ueber dem Dock, wenn der Modus ihn zeigt (--dk-reserve), sonst am Rand */
 .dk-win.dk-full { border: 0; border-radius: 0; box-shadow: none; backdrop-filter: none; animation: none; }
 .dk-win.dk-full .dk-wh, .dk-win.dk-full .dk-rz { display: none; }
 .dk-win.dk-full .dk-wb { border-radius: 0; }
@@ -678,3 +676,26 @@ html.dk-touch .dk-di:hover .dk-tip { opacity: 0; }
 html.desktop.dk-touch .sv .sv-dock { display: block !important; }
 html.desktop.dk-touch .sv .sv-rowsTop:not([hidden]) { display: block; }
 #desktop.dk-nokeybar .sv .sv-dock { display: none !important; }
+
+/* ---------- Symbole auf dem Desktop (docs/SHELL-UMBAU.md Punkt 13): ueber dem Hintergrund, unter den Fenstern; die Ebene selbst laesst Klicks zum Hintergrund durch ---------- */
+.dk-icons { position: absolute; left: 0; right: 0; top: 34px; bottom: var(--dk-dock-top, 62px); z-index: 1; pointer-events: none; }
+html.dk-touch .dk-icons { top: 44px; }
+.dk-dicon { position: absolute; pointer-events: auto; display: flex !important; flex-direction: column; align-items: center; gap: 6px; padding: 8px 4px !important; border-radius: 14px !important; color: var(--dk-t1); }
+.dk-dicon .dk-ti { width: calc(48px * var(--ic-s, 1)); height: calc(48px * var(--ic-s, 1)); border-radius: 14px; box-shadow: 0 4px 12px rgba(var(--dk-shw), .18); }
+.dk-dicon .dk-dn { max-width: 100%; padding: 1px 7px; border-radius: 7px; background: var(--dk-card); font-size: 12px; line-height: 1.3; text-align: center; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
+#desktop button.dk-dicon:hover { background: var(--dk-card-dim); }
+#desktop button.dk-dicon.sel, #desktop button.dk-dicon:focus-visible { background: var(--dk-sel); }
+/* Apps der Familie: der Buchstabe auf der Kachel */
+.dk-fam b { font-weight: 750; font-size: 52%; line-height: 1; }
+.dk-ti.dk-fam b { font-size: calc(19px * var(--ic-s, 1)); }
+.dk-dicon .dk-ti.dk-fam b { font-size: calc(24px * var(--ic-s, 1)); }
+.dk-mic.dk-fam b { font-size: 11px; }
+#desktop .dk-di.dk-famdi { background: none; box-shadow: none; padding: 0; }
+.dk-di.dk-famdi .dk-ti { width: 100%; height: 100%; border-radius: inherit; }
+/* Ziehen: das Abbild folgt dem Zeiger, das Original wird blass; der Dock zeigt, dass er ein Ziel ist */
+.dk-ghost { position: fixed; left: 0; top: 0; z-index: 9000; pointer-events: none; margin: -24px 0 0 -24px; opacity: .9; }
+.dk-ghost .dk-ti { width: 48px; height: 48px; border-radius: 14px; box-shadow: 0 10px 26px rgba(var(--dk-shw), .3); }
+.dk-dragging { opacity: .4; }
+.dk-dock.drop { box-shadow: 0 0 0 2px var(--dk-accent), 0 12px 32px rgba(var(--dk-shw), .22); }
+html.dk-touch #desktop [data-drag] { touch-action: none; -webkit-user-select: none; user-select: none; }
+.dk-lib { margin-bottom: 8px; }

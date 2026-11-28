@@ -13,7 +13,9 @@ import { connectionState, dotClass, stateText, hostSections, hostStatusText, tog
 import { t, tk, tp, fmtNumber, fmtDate, fmtTime, fmtDay, getPref, LANG_CHOICES } from './i18n.js';
 import { serverMsg } from './i18n-errors.js';
 import { tileKind } from './terminal-programs.js';
-import { hostCardHtml, menuOpen } from './hostview.js';
+import { hostRowHtml, menuOpen } from './hostview.js';
+import { sortRows, summary as hostSummary, hasTemps } from './hostlist.js';
+import { pickTerminal } from './hostinfo.js';
 import { barText, barPercent, barTone, chipText, panelHtml, finishNotice } from './hosttasks.js';
 import { jobFinal } from './hostactions.js';
 import { loginUser, loginSaved } from './hostlogin.js';
@@ -1842,13 +1844,32 @@ function renderServices(m) {
 }
 
 /** Hosts: Rechner und Server als Karten (Zustand, Art des Agenten, Kennzahlen, Hinweise, Verbindungen); hier wird auch der Agent je Host eingerichtet. Karte: hostview.js */
+/* ---------- Hosts-Uebersicht (Punkt 15): eine Zeile je Host, das Dringendste oben (hostlist.js), Werte aus GET /api/hosts/overview (hoechstens alle 55 s, waehrend die Liste offen ist) ---------- */
+let overview = { at: 0, rows: new Map(), loading: false, failed: false };
+async function loadOverview(force = false) {
+  if (overview.loading || (!force && Date.now() - overview.at < 55000)) return;
+  overview.loading = true;
+  try { const r = await ctx.api('/api/hosts/overview'); overview = { at: Date.now(), rows: new Map(((r && r.hosts) || []).map((x) => [x.id, x])), loading: false, failed: false }; }
+  catch { overview = { ...overview, at: Date.now(), loading: false, failed: true }; }
+  hostInfoChanged();
+}
 function renderHosts(m) {
   const hosts = ctx.state.hosts;
-  ctx.info.ensure(hosts);                // nur diese Ansicht fragt nach Systemwerten und Updates (hoechstens alle 55 s), sonst niemand
-  const connection = (id) => ctx.state.connections.find((x) => x.id === id);
-  m.innerHTML = `<h3 style="margin-top:14px">${t('desktop.hosts')} <button type="button" class="dk-b dk-btn pri" style="margin-left:auto" data-act="addhost">${ic('plus')}${t('desktop.addHost')}</button></h3>
-    ${hosts.length ? '' : `<p class="dk-lead">${t('desktop.noHosts')}</p>`}
-    <div class="hu-grid">${hosts.map((h) => hostCardHtml(h, ctx.info.get(h.id), { esc: ctx.esc, connection })).join('')}</div>`;
+  loadOverview();
+  const list = sortRows(hosts, overview.rows), sum = hostSummary(list), temps = hasTemps([...overview.rows.values()]);
+  const chip = (n, text, tone = '') => `<span class="hl-sum${tone ? ' ' + tone : ''}"><b>${n}</b>${ctx.esc(text)}</span>`;
+  const head = hosts.length ? `<div class="hl-sums">${chip(sum.hosts, tp('hostlist.hosts', sum.hosts))}${sum.attention ? chip(sum.attention, tp('hostlist.attention', sum.attention), 'bad') : ''}${sum.updates ? chip(sum.updates, sum.security ? t('hostlist.updatesSec', { n: sum.security }) : tp('hostlist.updates', sum.updates), sum.security ? 'bad' : 'warn') : ''}${sum.offline ? chip(sum.offline, t('hostlist.offline')) : ''}</div>` : '';
+  const cols = `<div class="hl-head${temps ? ' t' : ''}"><span>${t('hostlist.colHost')}</span><span>${t('hostview.cpu')}</span><span>${t('hostview.ram')}</span><span>${t('hostview.disk')}</span>${temps ? `<span>${t('hostlist.temp')}</span>` : ''}<span>${t('hostview.pUpdates')}</span><span>${t('hostlist.colNotes')}</span><span></span></div>`;
+  const rows = list.map(({ host, row }) => hostRowHtml(host, row, { esc: ctx.esc, paused: !!ctx.state.actionsPaused, temps, terminal: (id) => pickTerminal(ctx.state.connections, id) })).join('');
+  m.innerHTML = `<h3 style="margin-top:14px">${t('hostlist.title')} <button type="button" class="dk-b dk-btn pri" style="margin-left:auto" data-act="addhost">${ic('plus')}${t('desktop.addHost')}</button></h3>
+    ${hosts.length ? '' : `<p class="dk-lead">${t('desktop.noHosts')}</p>`}${head}
+    ${hosts.length ? `<div class="hl-list${temps ? ' t' : ''}">${cols}${rows}</div><p class="dk-lead hl-foot">${t('hostlist.foot')}</p>` : ''}`;
+}
+/** Terminal und Dateien eines Hosts aus der Uebersicht: die zuletzt benutzte Shell-Verbindung, der erste Ort des Hosts in Dateien */
+function openHostTerminal(hostId) { const c = pickTerminal(ctx.state.connections, hostId); if (c) ctx.connect(c); else notify(t('hostlist.noTerminal')); }
+async function openHostFiles(hostId) {
+  const w = await openFiles();
+  if (w && w.files && !w.files.enterHost(hostId)) notify(t('hostlist.noFiles'));
 }
 /** Die Seite eines Hosts (hostpage.js) im Fenster der App Hosts; der Pfeil der Seite bringt zur Liste zurueck */
 function renderHostPage(m, w) {
@@ -1932,9 +1953,11 @@ function onMainChange(e) { const i = e.target.closest && e.target.closest('[data
 function onMainClick(e, w) {
   const again = () => renderApp(w.id);
   if (w.id === 'apps' && appsAppClick(e)) return;
-  const t = e.target.closest('[data-conn],[data-edit],[data-extra],[data-act],[data-app],[data-dockmode],[data-ws],[data-scheme],[data-lang],[data-pick-accent],[data-pick-bg],[data-pick-docksize],[data-pick-dockremote],[data-pick-deskauto],[data-pick-tablet],[data-pick-iconsize],[data-pick-iconstyle],[data-reset-area],[data-hostfilter],[data-folderfilter],[data-groupby],[data-hostclose],[data-fav],[data-hostedit],[data-hostagent],[data-hostinfo],[data-hcact]'); if (!t || t === document.documentElement) return;      // html selbst traegt data-scheme, data-bg ... und ist kein Knopf
+  const t = e.target.closest('[data-conn],[data-edit],[data-extra],[data-act],[data-app],[data-dockmode],[data-ws],[data-scheme],[data-lang],[data-pick-accent],[data-pick-bg],[data-pick-docksize],[data-pick-dockremote],[data-pick-deskauto],[data-pick-tablet],[data-pick-iconsize],[data-pick-iconstyle],[data-reset-area],[data-hostfilter],[data-folderfilter],[data-groupby],[data-hostclose],[data-fav],[data-hostedit],[data-hostagent],[data-hostinfo],[data-hcact],[data-hterm],[data-hfiles]'); if (!t || t === document.documentElement) return;      // html selbst traegt data-scheme, data-bg ... und ist kein Knopf
   const find = (id) => ctx.state.connections.find((c) => c.id === id);
   const host = (id) => ctx.state.hosts.find((h) => h.id === id);
+  if (t.dataset.hterm) { openHostTerminal(t.dataset.hterm); return; }
+  if (t.dataset.hfiles) { openHostFiles(t.dataset.hfiles); return; }
   if (t.dataset.lang) { if (t.dataset.lang !== getPref()) setLanguage(t.dataset.lang); }
   else if (t.dataset.scheme) setTheme({ scheme: t.dataset.scheme });   // das Ereignis julos:scheme (app.js) zeichnet die Einstellungen neu
   else if (t.dataset.dockmode) setDockMode(t.dataset.dockmode);
@@ -1958,7 +1981,7 @@ function onMainClick(e, w) {
   else if (t.dataset.fav) { const c = find(t.dataset.fav); c && setFavorite(ctx.api, c, !c.favorite).then(() => refreshApps('connections'), (err) => notify(serverMsg(err.message), undefined, null, { error: true })); }
   else if (t.dataset.act === 'folders') ctx.folders();
   else if (t.dataset.hostedit || t.dataset.hostagent) { const h = host(t.dataset.hostedit || t.dataset.hostagent); h && ctx.editHost(h); }
-  else if (t.dataset.hcact) { const h = host(t.dataset.host); h && ctx.hostAction(h, t.dataset.hcact, t.dataset.htarget || null, { onDone: () => ctx.info.load(h, { fresh: true }) }); }
+  else if (t.dataset.hcact) { const h = host(t.dataset.host); h && ctx.hostAction(h, t.dataset.hcact, t.dataset.htarget || null, { onDone: () => { ctx.info.load(h, { fresh: true }); loadOverview(true); } }); }
   else if (t.dataset.hostinfo) { const h = host(t.dataset.hostinfo); h && ctx.hostInfo(h, t.dataset.hpage || null); }
   else if (t.dataset.act === 'addhost') ctx.addHost();
   else if (t.dataset.conn) { const c = find(t.dataset.conn); c && ctx.connect(c); }
@@ -2295,6 +2318,8 @@ export async function init(context) {
   // Ein Klick auf einen Knopf, die Leiste, den Dock oder eine Titelleiste darf den Fokus nicht vom Tastaturfeld wegnehmen
   root.addEventListener('mousedown', (e) => { if (e.target.closest && e.target.closest('button, .dk-bar, .dk-dockrow, .dk-wh, .dk-menu') && !e.target.closest('input, textarea, select, [contenteditable="true"]')) e.preventDefault(); });
   setInterval(tickClock, 15000); tickClock();
+  // die Hosts-Uebersicht frisch halten, solange sie offen und sichtbar ist (der Server liest hoechstens alle 60 s neu)
+  setInterval(() => { const w = wins.get('hosts'); if (w && !w.minimized && !w.off && !w.hostId && !document.hidden) loadOverview(); }, 60000);
   // Beim Wegklicken auf den Hintergrund: Menues zu (Fenster nehmen den Fokus selbst)
   wp.addEventListener('pointerdown', () => { for (const w of wins.values()) w.el.classList.remove('active'); for (const o of icons.querySelectorAll('.dk-dicon.sel')) o.classList.remove('sel'); renderBar(); });
 }
@@ -2338,7 +2363,7 @@ export function reset() {
   sessWins.clear(); taskWins.clear(); renderTaskChip();
   raPins = {}; syncRemoteApps();
   notices.clear(); proxyNoted = false;          // ein anderer Benutzer sieht die Mitteilungen des vorigen nicht
-  serverModules = { caddy: false, ddns: false, services: false }; library = { family: [], modulesOff: [], open: {} }; modules = effectiveModules(); family = []; applyModules();
+  serverModules = { caddy: false, ddns: false, services: false }; library = { family: [], modulesOff: [], open: {} }; modules = effectiveModules(); family = []; applyModules(); overview = { at: 0, rows: new Map(), loading: false, failed: false };
   desk = cleanIcons(null); deskLoaded = false; knownConns = null; renderDesk();
   heimCtl?.destroy(); heimCtl = null; import('./heimnetz.js').then((h) => h.resetHeimnetz());
   appPinList = appPins(undefined); dockKey = '';

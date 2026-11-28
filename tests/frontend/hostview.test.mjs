@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { setPref } from '../../src/JulOS.Frontend/wwwroot/i18n.js';
-import { cardModel, hostCardHtml, meters, attention, interfaces, healthCard, panelsFor, unavailable, PANELS, clampLines, LOG_LINES } from '../../src/JulOS.Frontend/wwwroot/hostview.js';
+import { cardModel, hostCardHtml, meters, attention, interfaces, healthCard, panelsFor, unavailable, SECTIONS, clampLines, LOG_LINES } from '../../src/JulOS.Frontend/wwwroot/hostview.js';
 import { makeAct } from '../../src/JulOS.Frontend/wwwroot/hostactions.js';
 import { bar, meter, listBlock, icon, ICON_NAMES, empty } from '../../src/JulOS.Frontend/wwwroot/hostui.js';
 
@@ -20,7 +20,7 @@ const info = (over = {}) => ({
 });
 const host = (over = {}, agent = {}) => ({ id: 'h1', name: 'Server', online: true, services: [], hostname: 'srv', os: 'Debian', agent: { online: true, kind: 'host', version: '0.6.0', control: 'full', allow: ['updates', 'reboot', 'services', 'docker', 'logs'], caps: ['sysinfo', 'updates', 'services', 'docker'], ...agent }, ...over });
 const O = { esc, connection: () => null };
-const panel = (id, ctx) => PANELS.find((p) => p.id === id).html({ esc, host: host(), paused: false, data: {}, ...ctx });
+const panel = (id, ctx) => SECTIONS.find((p) => p.id === id).html({ esc, host: host(), paused: false, data: {}, ...ctx });
 const A = (over, paused = false) => makeAct(host({}, over), paused, esc);
 
 test('Karte: Art des Agenten, Kennzahlen, Hinweise nur wenn vorhanden', () => {
@@ -235,13 +235,13 @@ test('Aktionen: Stufe, Pause, Erlaubnis; Neustart nur mit Erlaubnis', () => {
 });
 
 test('Abschnitte je Host: jeder Host zeigt dieselben; was der Agent nicht liefert, erklaert der Abschnitt mit dem naechsten Schritt', () => {
-  const ALL = ['overview', 'load', 'disks', 'network', 'updates', 'services', 'docker', 'logs', 'actions', 'history', 'login', 'agent'];
+  const ALL = ['overview', 'perf', 'disks', 'updates', 'svc', 'manage'];      // sechs Bereiche (Punkt 15)
   for (const h of [host(), host({}, { caps: ['updates'] }), host({}, { kind: 'desktop', caps: [] }), host({ agent: undefined })]) assert.deepEqual(panelsFor(h).map((p) => p.id), ALL);
-  const P = (id) => PANELS.find((p) => p.id === id);
+  const P = (id) => SECTIONS.find((p) => p.id === id);
   assert.equal(unavailable(host(), P('updates'), esc), '');                                                   // Daten da: keine Erklaerung
   assert.equal(unavailable(host(), P('logs'), esc), '');
   const bare = host({}, { kind: 'desktop', caps: [], allow: [] });
-  for (const p of PANELS) { const u = unavailable(bare, p, esc); if (p.id !== 'agent' && p.id !== 'login') { assert.match(u, /liefert noch keine Systemwerte/, p.id); assert.match(u, /data-hgoto="agent"/, p.id); } else assert.equal(u, ''); }
+  for (const p of SECTIONS) { const u = unavailable(bare, p, esc); if (p.id !== 'agent' && p.id !== 'login') { assert.match(u, /liefert noch keine Systemwerte/, p.id); assert.match(u, /data-hgoto="agent"/, p.id); } else assert.equal(u, ''); }
   assert.match(unavailable(host({}, { caps: ['updates'] }), P('disks'), esc), /liefert noch keine Systemwerte/);
   assert.equal(unavailable(host({ agent: undefined }), P('agent'), esc), '');                                 // der Abschnitt Agent ist der Weg aus jedem leeren Zustand   // nach den gemeldeten Faehigkeiten, nicht nach der Plattform
   assert.equal(unavailable(host({}, { kind: 'desktop', caps: ['sysinfo', 'updates'] }), P('updates'), esc), '');
@@ -249,9 +249,9 @@ test('Abschnitte je Host: jeder Host zeigt dieselben; was der Agent nicht liefer
   assert.match(unavailable(host({}, { online: false }), P('updates'), esc), /Agent nicht verbunden/);
   assert.match(unavailable(host({ agent: undefined }), P('updates'), esc), /Noch kein Agent[\s\S]*Agent einrichten/);
   // jeder Abschnitt hat Namen und Symbol, jedes Symbol gibt es
-  for (const p of PANELS) { assert.ok(p.title && p.html && ICON_NAMES.includes(p.icon), p.id); }
+  for (const p of SECTIONS) { assert.ok(p.title && p.html && ICON_NAMES.includes(p.icon), p.id); }
   // Zaehler an der Navigation: Updates mit Sicherheit rot, sonst gelb
-  const upd = PANELS.find((p) => p.id === 'updates');
+  const upd = SECTIONS.find((p) => p.id === 'updates');
   assert.deepEqual(upd.badge({ updates: { updates: { count: 4, security: 1 } } }), { text: '4', tone: 'bad' });
   assert.deepEqual(upd.badge({ updates: { updates: { count: 4, security: 0 } } }), { text: '4', tone: 'warn' });
   assert.equal(upd.badge({}), null);
@@ -294,13 +294,13 @@ test('hostSupport des Servers: alter Desktop-Agent (update) erklaert sich mit Ak
   assert.equal(hostSupport(old.agent), 'update'); assert.equal(wantsInfo(old), false);                 // "desktop" allein ist keine Lese-Faehigkeit
   assert.match(hostCardHtml(old, null, O), /liefert noch keine Systemwerte/);
   assert.match(hostCardHtml(old, null, O), /Agent aktualisieren \/ einrichten/);
-  for (const p of PANELS) if (p.id !== 'agent' && p.id !== 'login') assert.match(unavailable(old, p, esc), /Agent aktualisieren \/ einrichten/, p.id);
+  for (const p of SECTIONS) if (p.id !== 'agent' && p.id !== 'login') assert.match(unavailable(old, p, esc), /Agent aktualisieren \/ einrichten/, p.id);
   assert.match(hostCardHtml(old, null, { ...O }), /Dieser Agent kann das noch nicht/);                   // Menue: gesperrt mit Grund
   // none: neu genug, aber nichts davon (kein Linux): Erklaerung ohne Aktualisieren
   const none = host({}, { kind: 'desktop', version: '0.7.0', caps: ['desktop'], hostSupport: 'none', allow: [] });
   assert.equal(wantsInfo(none), false);
   assert.match(hostCardHtml(none, null, O), /nur unter Linux/);
-  assert.doesNotMatch(unavailable(none, PANELS[1], esc), /Agent aktualisieren \/ einrichten/);
+  assert.doesNotMatch(unavailable(none, SECTIONS[1], esc), /Agent aktualisieren \/ einrichten/);
   assert.match(hostCardHtml(none, null, O), /Auf diesem System nicht möglich/);
   // neuer Agent (0.7.0) mit Desktop und Host: gelesen, Art "Agent mit Desktop und Host", Aktionen nach den Woertern
   const both = host({}, { kind: 'desktop', version: '0.7.0', caps: ['desktop', 'host', 'sysinfo', 'updates'], hostSupport: 'yes', allow: ['updates'], control: 'full' });

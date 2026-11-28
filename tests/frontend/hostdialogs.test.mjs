@@ -137,11 +137,11 @@ test('Host-Details (Seite): Tasten oeffnen nur den Bestaetigungsdialog; Stufe un
   assert.match(rootEl.innerHTML, /data-tab="updates"/);                 // die Navigation kennt die Abschnitte
   const goTo = (tab) => { rootEl.fire('click', { target: { closest: (sel) => (sel === '[data-tab]' ? { dataset: { tab } } : null) } }); };
   goTo('actions');
-  assert.match(els.get('#hostInfoBody [data-panel="actions"]').innerHTML, /id="hostActLevel"/);
+  assert.match(els.get('#hostInfoBody [data-panel="manage"]').innerHTML, /id="hostActLevel"/);
   goTo('history');
   await new Promise((r) => setTimeout(r, 30));
-  assert.match(els.get('#hostInfoBody [data-panel="history"]').innerHTML, /data-hact-open="history"/);
-  assert.match(els.get('#hostInfoBody [data-panel="history"]').innerHTML, /Aktualisieren|Neu lesen/);
+  assert.match(els.get('#hostInfoBody [data-panel="manage"]').innerHTML, /data-hact-open="history"/);
+  assert.match(els.get('#hostInfoBody [data-panel="manage"]').innerHTML, /Aktualisieren|Neu lesen/);
   const reads = calls.length;
   rootEl.fire('click', click({ hact: 'updates.install', htarget: 'libc6' }));
   assert.deepEqual(opened, [[host, 'updates.install', 'libc6']]);
@@ -151,14 +151,15 @@ test('Host-Details (Seite): Tasten oeffnen nur den Bestaetigungsdialog; Stufe un
   // Logs: die Auswahl kommt aus der Liste des Agenten, die Zeilenzahl wird auf 10 bis 200 begrenzt, danach geht es ueber die Bestaetigung
   goTo('logs');
   await new Promise((r) => setTimeout(r, 30));
-  assert.match(els.get('#hostInfoBody [data-panel="logs"]').innerHTML, /<option value="nginx.service">/);
-  assert.ok(!/type="text"/.test(els.get('#hostInfoBody [data-panel="logs"]').innerHTML));       // keine freie Namenseingabe
+  assert.match(els.get('#hostInfoBody [data-panel="manage"]').innerHTML, /<option value="nginx.service">/);
+  const logsPart = (els.get('#hostInfoBody [data-panel="manage"]').innerHTML.match(/data-sub="logs">([\s\S]*?)(<div class="hu-sub"|$)/) || [])[1] || '';
+  assert.ok(logsPart.includes('nginx.service') && !/type="text"/.test(logsPart));       // keine freie Namenseingabe (der Bereich Verwaltung hat darunter noch das Feld des Logins)
   const dq = (sel) => globalThis.document.querySelector(sel);
   dq('#hostLogUnit').value = 'nginx.service'; dq('#hostLogLines').value = '5000';
   rootEl.fire('click', { target: { closest: (sel) => (sel === '[data-hlogs]' ? { dataset: { hlogs: '1' } } : null), id: '' } });
   assert.deepEqual(opened[1], [host, 'logs.unit', 'nginx.service']);
   assert.equal(lastOpts.lines, 200);                                                     // 5000 wird auf 200 begrenzt
-  assert.equal(calls.length, reads + 1);                                                 // nur die Einheitenliste wurde gelesen (GET), die Taste selbst nichts
+  assert.ok(calls.slice(reads).every((c) => c[0] === 'GET'));                        // gelesen wurden nur Listen (Einheiten, Verlauf, Login des Bereichs Verwaltung), die Taste selbst schickt nichts
   dq('#hostLogUnit').value = '';
   rootEl.fire('click', { target: { closest: (sel) => (sel === '[data-hlogs]' ? { dataset: { hlogs: '1' } } : null), id: '' } });
   assert.equal(opened.length, 2);                                                        // ohne Auswahl wird nichts geoeffnet
@@ -180,7 +181,7 @@ test('Host-Details (Seite): Tasten oeffnen nur den Bestaetigungsdialog; Stufe un
   assert.match(els.get('#hostInfoBody [data-panel="updates"]').innerHTML, /liefert noch keine Systemwerte/);
   assert.equal(calls.length, calls0);
   rootEl.fire('click', { target: { closest: (sel) => (sel === '[data-hgoto]' ? { dataset: { hgoto: 'agent' } } : null), id: '' } });
-  assert.match(els.get('#hostInfoBody [data-panel="agent"]').innerHTML, /data-hag-copy/);      // "Agent aktualisieren / einrichten" fuehrt zum Abschnitt Agent mit der Einrichtung
+  assert.match(els.get('#hostInfoBody [data-panel="manage"]').innerHTML, /data-hag-copy/);      // "Agent aktualisieren / einrichten" fuehrt zum Abschnitt Agent mit der Einrichtung
 
   // Ohne Erlaubnis keine Tasten
   const readOnly = { ...host, agent: { ...host.agent, control: 'read' } };

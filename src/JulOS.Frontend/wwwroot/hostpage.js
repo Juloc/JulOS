@@ -3,7 +3,7 @@ import { serverMsg } from './i18n-errors.js';
 import { fetchKind, wantsInfo, agentDetail, stateNote, netRate, pickTerminal } from './hostinfo.js';
 import { newSetup, setupCommand } from './hostagent.js';
 import { makeAct, unitsHtml, fetchUnits, fetchAudit, setControl, setPause, errText } from './hostactions.js';
-import { PANELS, panelsFor, clampLines, unavailable } from './hostview.js';
+import { SECTIONS, panelOf, panelsFor, clampLines, unavailable } from './hostview.js';
 import { noteP, icon } from './hostui.js';
 import { loginRequest, savedText } from './hostlogin.js';
 import { stateText, hostDetail } from './hosts.js';
@@ -27,12 +27,12 @@ export function initHostPage({ state, api, esc, store, openAction, reloadHosts, 
   let root = null, hostId = null, token = 0, current = null, onBack = null;
   let setup = newSetup();                                       // die Haken der Einrichtung (Abschnitt Agent)
   let login = { resp: null, error: '' };                          // der Login des Hosts (Abschnitt Login): die Antwort des Servers
-  let data = {}, prev = null, units = null, history = null;   // Antworten des Servers je Art, die vorige Ablesung (Netzwerkrate), Einheiten und Verlauf (nur bei Bedarf)
+  let data = {}, prev = null, units = null, history = null, trend = [];   // Antworten des Servers je Art, die vorige Ablesung (Netzwerkrate), Einheiten und Verlauf (nur bei Bedarf), die Kurve (Punkt 15)
   const $ = (s) => root.querySelector(s);
   const hostNow = () => state.hosts.find((h) => h.id === hostId) || null;
   const msg = (text, ok = false) => { if (root) { const m = $('#hostInfoMsg'); m.textContent = text || ''; m.className = 'msg' + (ok ? ' ok' : ''); } };
   const act = (host) => makeAct(host, !!state.actionsPaused, esc);
-  const ctx = (host) => ({ host, esc, data, act: act(host), paused: !!state.actionsPaused, units, history, rate: netRate(prev, data.status), setup, login, terminal: pickTerminal(state.connections || [], host.id) });
+  const ctx = (host) => ({ host, esc, data, act: act(host), paused: !!state.actionsPaused, units, history, rate: netRate(prev, data.status), setup, login, trend, terminal: pickTerminal(state.connections || [], host.id) });
   const box = (id) => $(`#hostInfoBody [data-panel="${id}"]`);
 
   function pageHtml(host) {
@@ -49,25 +49,38 @@ export function initHostPage({ state, api, esc, store, openAction, reloadHosts, 
     </div>`;
   }
 
-  /** Zeichnet einen Abschnitt neu: Daten, oder die Erklaerung, warum der Agent sie nicht liefert */
+  /** Der Inhalt eines Abschnitts: Daten, oder die Erklaerung, warum der Agent sie nicht liefert */
+  const sectionHtml = (host, p) => unavailable(host, p, esc) || (p.kind && !data[p.kind] ? noteP(t('hostinfo.stLoading'), esc) : p.html(ctx(host)));
+  /** Zeichnet einen Bereich neu (id: der Bereich oder einer seiner Abschnitte). Ein Bereich mit mehreren Abschnitten zeigt sie untereinander; dieselbe Erklaerung steht nur einmal. */
   function draw(id) {
-    const host = hostNow(), p = PANELS.find((x) => x.id === id), el = root && box(id);
+    const host = hostNow(), p = panelOf(id), el = root && p && box(p.id);
     if (!host || !p || !el) return;
-    el.innerHTML = unavailable(host, p, esc) || (p.kind && !data[p.kind] ? noteP(t('hostinfo.stLoading'), esc) : p.html(ctx(host)));
+    if (!p.subs) { el.innerHTML = sectionHtml(host, p); return; }
+    const seen = new Set();
+    el.innerHTML = p.subs.map((sub) => {
+      const why = unavailable(host, sub, esc);
+      if (why && seen.has(why)) return '';
+      if (why) seen.add(why);
+      return `<div class="hu-sub" data-sub="${sub.id}"><h3 class="hu-subh">${icon(sub.icon)}<span>${esc(t(sub.title))}</span></h3>${why || sectionHtml(host, sub)}</div>`;
+    }).join('');
   }
+  /** Der Zaehler eines Bereichs: sein eigener, sonst der erste seiner Abschnitte */
+  const badgeOf = (host, p) => (p.subs ? p.subs.map((sub) => badgeOf(host, sub)).find(Boolean) || null : p.badge && !unavailable(host, p, esc) ? p.badge(data, host) : null);
   function badges(host) {
     for (const p of panelsFor(host)) {
       const b = $(`#hit-${p.id} .hu-bd`); if (!b) continue;
-      const v = p.badge && !unavailable(host, p, esc) ? p.badge(data, host) : null;
+      const v = badgeOf(host, p);
       b.hidden = !v; b.textContent = v ? v.text : ''; b.className = 'hu-bd' + (v ? ' ' + v.tone : '');
     }
   }
-  const redraw = (host, kind) => { for (const p of panelsFor(host)) if (p.kind === kind || p.id === 'overview') draw(p.id); badges(host); };
+  const redraw = (host, kind) => { for (const p of panelsFor(host)) if (p.kind === kind || p.id === 'overview' || (p.subs || []).some((x) => x.kind === kind)) draw(p.id); badges(host); };
 
   /** Waehlt einen Abschnitt: zeigt ihn, merkt ihn, laedt bei Bedarf Einheiten (Logs) oder Verlauf */
   function select(id, focus = false) {
     const host = hostNow(); if (!host || !root) return;
     const list = panelsFor(host);
+    const want = id, group = panelOf(id);
+    if (group) id = group.id;                 // ein Abschnitt in einem Bereich: der Bereich, dann zum Abschnitt rollen
     if (!list.some((p) => p.id === id)) id = list[0] && list[0].id;
     if (!id) return;
     current = id;
@@ -79,10 +92,13 @@ export function initHostPage({ state, api, esc, store, openAction, reloadHosts, 
     const cur = $(`#hit-${id}`);
     if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest', inline: 'center' });      // am Handy liegt der Reiter sonst ausserhalb der Reihe
     if (focus && cur) cur.focus();
-    if (id === 'logs') loadUnits(host);
-    if (id === 'history') loadHistory(host);
-    if (id === 'login') loadLogin(host);
+    const has = (x) => id === x || (group && (group.subs || []).some((sub) => sub.id === x));
+    if (has('logs')) loadUnits(host);
+    if (has('history')) loadHistory(host);
+    if (has('login')) loadLogin(host);
     draw(id);
+    const sub = want !== id && root.querySelector(`[data-sub="${want}"]`);
+    if (sub && sub.scrollIntoView) sub.scrollIntoView({ block: 'start' });
   }
 
   /** Liest alle Abschnitte des Hosts (fresh: ausdruecklich neu) und zeichnet jeden, sobald seine Antwort da ist */
@@ -92,7 +108,8 @@ export function initHostPage({ state, api, esc, store, openAction, reloadHosts, 
     msg(''); $('#hostInfoRefresh').disabled = true;
     const caps = wantsInfo(host) ? (host.agent.caps || []) : [];
     try {
-      await Promise.all(PANELS.filter((p) => p.kind && caps.includes(p.cap)).map((p) => p.kind).filter((k, i, a) => a.indexOf(k) === i).map(async (kind) => {
+      if (caps.includes('sysinfo')) api(`/api/hosts/${host.id}/trend`).then((r) => { if (my === token && root) { trend = (r && r.points) || []; draw('overview'); } }, () => {});      // die Kurve (Punkt 15)
+      await Promise.all(SECTIONS.filter((p) => p.kind && caps.includes(p.cap)).map((p) => p.kind).filter((k, i, a) => a.indexOf(k) === i).map(async (kind) => {
         let resp;
         try { resp = await fetchKind(api, host.id, kind, fresh); }
         catch (err) { if (my === token) msg(serverMsg(err.message)); return; }
@@ -223,7 +240,7 @@ export function initHostPage({ state, api, esc, store, openAction, reloadHosts, 
     const h = hostNow(); if (!h) return;
     const tg = e.target;
     if (tg.closest('#hostBack')) { if (onBack) onBack(); return; }
-    if (tg.closest('#hostInfoRefresh')) { units = null; history = null; load(true); if (current === 'logs' || current === 'history') select(current); return; }
+    if (tg.closest('#hostInfoRefresh')) { units = null; history = null; load(true); if (current === 'manage') select(current); return; }
     const tab = tg.closest('[data-tab]');
     if (tab) { select(tab.dataset.tab); return; }
     // Tasten im Inhalt: Aktionen (Bestaetigung), Logs, Dienste laden, Verlauf, "Ansehen", Agent einrichten
@@ -296,7 +313,7 @@ export function initHostPage({ state, api, esc, store, openAction, reloadHosts, 
       const again = !!root && hostId === host.id, keep = again ? current : null;
       detach(); root = el; hostId = host.id;
       root.addEventListener('click', onClick); root.addEventListener('keydown', onKey); root.addEventListener('change', onChange); onBack = opts.onBack || null;
-      if (!again) { data = {}; prev = null; units = null; history = null; login = { resp: null, error: '' }; setup = newSetup(); }
+      if (!again) { data = {}; prev = null; units = null; history = null; trend = []; login = { resp: null, error: '' }; setup = newSetup(); }
       current = null; token++;
       render(host, panel || keep);
     },

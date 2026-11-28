@@ -6,14 +6,14 @@ import {
   canAct, hasActionAgent, blockReason, whyText, confirmModel, confirmHtml, typedOk, typedName, targetText, isDanger, actionLabel, errText, jobHtml, jobFinal, jobPercent,
   auditHtml, auditLine, controlHtml, makeAct, unitsHtml, prepareAction, runAction, fetchJob, setControl, setPause, ACTION_LABEL, RIGHTS,
 } from '../../src/JulOS.Frontend/wwwroot/hostactions.js';
-import { PANELS } from '../../src/JulOS.Frontend/wwwroot/hostview.js';
+import { SECTIONS } from '../../src/JulOS.Frontend/wwwroot/hostview.js';
 import de from '../../src/JulOS.Frontend/wwwroot/i18n/de.js';
 import en from '../../src/JulOS.Frontend/wwwroot/i18n/en.js';
 
 setPref('de', null);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 /** Ein Abschnitt des Dialogs (hostview.js) mit den Antworten des Servers und den Tasten nach Erlaubnis */
-const panel = (id, ctx) => PANELS.find((p) => p.id === id).html({ esc, host: host(), paused: false, data: {}, ...ctx });
+const panel = (id, ctx) => SECTIONS.find((p) => p.id === id).html({ esc, host: host(), paused: false, data: {}, ...ctx });
 const host = (over = {}) => ({ id: 'h1', name: 'Server', agent: { online: true, kind: 'host', version: '0.6.0', control: 'full', allow: ['updates', 'reboot', 'services', 'docker', 'logs'], caps: ['sysinfo', 'updates', 'services', 'docker'], ...over } });
 
 test('Tasten erscheinen nur, wenn Stufe am Server UND lokale Erlaubnis des Agenten passen, der Agent neu genug und verbunden ist und nichts pausiert ist', () => {

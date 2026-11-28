@@ -1,6 +1,7 @@
 import { remoteApi, statusLine, getScheme, setTheme, setLanguage, getAppearance, setAppearance, resetAppearance, resetAllAppearance } from './app.js';
 import { SCHEMES } from './scheme.js';
 import { glyph, hostIconFor, connectionIcon, hasPicture, pictureHtml } from './icons.js';
+import { effectiveSide, dockInset, workArea, atEdge, swipeIn } from './dock-side.js';
 import { appTile, appTileHtml, appGlyph, familyTileHtml, NEUTRAL, IMAGE_TILES } from './app-icons.js';
 import { PINS_KEY, appPins, toggleAppPin, insertPin, dropIndex, catalog, familyOpen, dockApps, dockAway, canFull as kindCanFull, rememberedState, opensFull, restoreApp } from './desktop-apps.js';
 import { ACCENTS, ACCENT_LABEL, WALLPAPERS, SIZES, SIZE_LABEL, ICON_STYLES, STYLE_LABEL, isDefaultArea, dockHeight, wallpaperCss } from './appearance.js';
@@ -223,9 +224,14 @@ function showMenu(anchor, items, pos = 'below') {
   closeMenu();
   const m = menuBody(items, false);
   root.appendChild(m); menuEl = m;
-  const r = anchor.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
-  m.style.left = clamp(pos === 'above' ? r.left + r.width / 2 - w / 2 : r.left, 8, innerWidth - w - 8) + 'px';
-  m.style.top = (pos === 'above' ? Math.max(BAR_H + 6, r.top - h - 14) : r.bottom + 4) + 'px';
+  const r = anchor.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight, side = dockSide();
+  if (pos === 'above' && side !== 'bottom' && anchor.closest('.dk-dockrow')) {      // Dock links oder rechts (Punkt 19): das Menue oeffnet neben der Kachel
+    m.style.left = clamp(side === 'left' ? r.right + 12 : r.left - w - 12, 8, innerWidth - w - 8) + 'px';
+    m.style.top = clamp(r.top + r.height / 2 - h / 2, BAR_H + 6, Math.max(BAR_H + 6, innerHeight - h - 8)) + 'px';
+  } else {
+    m.style.left = clamp(pos === 'above' ? r.left + r.width / 2 - w / 2 : r.left, 8, innerWidth - w - 8) + 'px';
+    m.style.top = (pos === 'above' ? Math.max(BAR_H + 6, r.top - h - 14) : r.bottom + 4) + 'px';
+  }
   menuOwner = anchor.classList.contains('dk-mi') || anchor.classList.contains('dk-logo') ? anchor : null;
   menuOwner?.classList.add('open');
   syncKeys();
@@ -234,10 +240,14 @@ function showMenu(anchor, items, pos = 'below') {
 function showPanel(anchor, panel) {
   closeMenu(); closeLauncher();
   root.appendChild(panel); menuEl = panel;
-  const r = anchor.getBoundingClientRect(), w = panel.offsetWidth;
+  const r = anchor.getBoundingClientRect(), w = panel.offsetWidth, side = dockSide();
   panel.style.left = clamp(r.right - w, 8, innerWidth - w - 8) + 'px';
+  if (anchor.closest('.dk-dockrow') && side !== 'bottom') {        // Dock links oder rechts (Punkt 19): neben dem Knopf, am unteren Rand verankert
+    panel.style.left = clamp(side === 'left' ? r.right + 12 : r.left - w - 12, 8, innerWidth - w - 8) + 'px';
+    panel.style.bottom = '12px'; panel.style.maxHeight = Math.max(160, innerHeight - BAR_H - 24) + 'px';
+  }
   // aus der Dock-Leiste (Punkt 10) geht es nach oben auf (am unteren Rand verankert: waechst der Inhalt, waechst es nach oben), sonst unter dem Knopf
-  if (anchor.closest('.dk-dockrow')) { panel.style.bottom = (root.clientHeight - r.top + 6) + 'px'; panel.style.maxHeight = Math.max(160, r.top - BAR_H - 12) + 'px'; }
+  else if (anchor.closest('.dk-dockrow')) { panel.style.bottom = (root.clientHeight - r.top + 6) + 'px'; panel.style.maxHeight = Math.max(160, r.top - BAR_H - 12) + 'px'; }
   else panel.style.top = (r.bottom + 4) + 'px';
   syncKeys();
 }
@@ -255,11 +265,12 @@ document.addEventListener('keydown', (e) => {
  *  Fenster
  * ===================================================================== */
 function viewport() { return { w: root.clientWidth, h: root.clientHeight }; }
+/** Die Arbeitsflaeche der Fenster ohne Menueleiste, Dock am gewaehlten Rand und Taskleiste der VM (dock-side.js, Punkt 19) */
+function area() { const ti = taskbar ? taskbar.inset() : { top: 0, right: 0, bottom: 0, left: 0 }; return workArea(viewport(), BAR_H, dockInset(dockSide(), dockReservePx()), ti); }
 function defaultRect(id, w, h, dx = 0, dy = 0) {
-  const v = viewport();
-  const reserve = dockReserve();
-  w = Math.min(w, v.w - 40); h = Math.min(h, v.h - BAR_H - reserve);
-  return { x: Math.round((v.w - w) / 2 + dx), y: Math.round(BAR_H + Math.max(12, (v.h - BAR_H - reserve - h) / 2) + dy), w, h };
+  const a = area();
+  w = Math.min(w, a.w - 40); h = Math.min(h, a.h);
+  return { x: Math.round(a.x + (a.w - w) / 2 + dx), y: Math.round(a.y + Math.max(12, (a.h - h) / 2) + dy), w, h };
 }
 /** Moeglichst ganz sichtbar halten; nur wenn der Bildschirm zu klein ist, ragt etwas heraus (desktop-workspace.js, getestet) */
 const fitRect = (r, minW, minH) => fitIntoView(r, viewport(), BAR_H, minW, minH);
@@ -830,7 +841,7 @@ function sessionMenu2(anchor) {
 }
 const fmtClock = () => fmtDate(new Date(), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 function tickClock() {
-  const c = $('#dkClock', root); if (c) c.textContent = TOUCH ? fmtTime(new Date()) : fmtClock();      // Tablet: nur die Uhrzeit, die Leiste braucht den Platz fuer 44-px-Ziele
+  const c = $('#dkClock', root); if (c) c.textContent = TOUCH || dockSide() !== 'bottom' ? fmtTime(new Date()) : fmtClock();      // Tablet: nur die Uhrzeit, die Leiste braucht den Platz fuer 44-px-Ziele
 }
 
 /* =====================================================================
@@ -940,10 +951,11 @@ function wireDockTouch() {
   document.addEventListener('pointerdown', (e) => {
     swipe = null;
     if (e.pointerType !== 'touch' || !autoHide() || !root || root.hidden || immWin) return;
-    if (e.clientY >= innerHeight - TOUCH_EDGE - taskbar.inset().bottom) { swipe = { id: e.pointerId, y: e.clientY }; if (!fullOn) showDock(); return; }      // ohne full reicht wie bisher ein Tippen
+    const side = dockSide(), ti = taskbar.inset(), off = side === 'bottom' ? ti.bottom : side === 'left' ? ti.left : ti.right;
+    if (atEdge(side, { x: e.clientX, y: e.clientY }, { w: innerWidth, h: innerHeight }, TOUCH_EDGE, off)) { swipe = { id: e.pointerId, x: e.clientX, y: e.clientY }; if (!fullOn) showDock(); return; }      // ohne full reicht wie bisher ein Tippen
     if (dockShown && !(e.target.closest && e.target.closest('.dk-dockrow, .dk-menu, .dk-launch')) && !hideTimer) hideTimer = setTimeout(hideDock, HIDE_DELAY);
   }, true);
-  document.addEventListener('pointermove', (e) => { if (swipe && e.pointerId === swipe.id && swipe.y - e.clientY >= SWIPE_UP) { swipe = null; showDock(); } }, true);
+  document.addEventListener('pointermove', (e) => { if (swipe && e.pointerId === swipe.id && swipeIn(dockSide(), { x: swipe.x, y: swipe.y }, { x: e.clientX, y: e.clientY }, { w: innerWidth, h: innerHeight }, innerWidth + innerHeight, SWIPE_UP)) { swipe = null; showDock(); } }, true);
   document.addEventListener('pointerup', () => { swipe = null; }, true);
 }
 /** Tastenleiste in den Sitzungsfenstern (nur Tablet): dieselbe Leiste wie am Handy (app.js); der Schalter im Kontrollzentrum blendet sie je Geraet aus */
@@ -1310,6 +1322,7 @@ function buildRemoteApps() {
     glyph: (n) => ic(n),
     genericIcon: `<span class="dk-ti dk-at" style="--at:${NEUTRAL[1]}">${appGlyph(NEUTRAL[0])}</span>`,
     actions: {
+      side: () => dockSide(),
       launch: (e) => { const s = raSess; if (s && e.appId) { raFront(s); s.launchApp({ id: e.appId, name: e.name }); } },
       // nach vorn, ohne zu maximieren: der Dock holt nur das Fenster, die Groesse bleibt wie in der VM
       activate: (e, id) => { const s = raSess; if (s) { raFront(s); s.activateWindow(id, false); } },
@@ -1342,7 +1355,15 @@ const dockSize = () => (TOUCH ? 'l' : getAppearance().dock.size);
 const ISLAND_GAP = 10;
 /** Mit einem Fenster in full vorn ist der Dock die volle Leiste (Punkt 18): ohne Abstand zum Rand, das Fenster endet direkt darueber */
 const dockTop = () => dockHeight(dockSize()) + (fullOn ? 0 : ISLAND_GAP);
-function dockReserve() { return (dockMode === 'always' || (dockMode === 'toggle' && !dockCollapsed) ? dockTop() : dockMode === 'toggle' ? 30 : 0) + (taskbar ? taskbar.inset().bottom : 0); }
+/** Der Rand des Docks (Punkt 19): unten, links oder rechts; auf dem Tablet gibt es links nicht */
+const SIDE_LABEL = { bottom: tk('set.sideBottom'), left: tk('set.sideLeft'), right: tk('set.sideRight') };
+const dockSide = () => effectiveSide(getAppearance().dock.side, TOUCH);
+/** Platz, den der Dock dauerhaft freihaelt (px): nur im Modus immer, eingeklappbar offen (Griff, wenn zu) */
+const dockReservePx = () => (dockMode === 'always' || (dockMode === 'toggle' && !dockCollapsed) ? dockTop() : dockMode === 'toggle' ? 30 : 0);
+/** Platz am unteren Rand (Hoehe), den maximierte und full-Fenster freihalten: der Dock nur, wenn er unten steht, dazu die Taskleiste der VM */
+function dockReserve() { return (dockSide() === 'bottom' ? dockReservePx() : 0) + (taskbar ? taskbar.inset().bottom : 0); }
+/** Was der Dock an der linken und rechten Seite freihaelt (px) */
+const dockSideReserve = () => { const i = dockInset(dockSide(), dockReservePx()); return { l: i.l, r: i.r }; };
 function applyDock() {
   const dock = $('.dk-dockrow', root), knob = $('.dk-knob', root); if (!dock) return;
   const away = dockAway({ mode: dockMode, shown: dockShown, collapsed: dockCollapsed });
@@ -1353,13 +1374,18 @@ function applyDock() {
   root.style.setProperty('--dk-reserve', dockReserve() + 'px');
   root.style.setProperty('--dk-dock-h', dockHeight(dockSize()) + 'px');        // Hoehe des Docks (Groesse unter Darstellung, Tablet gross)
   root.style.setProperty('--dk-dock-gap', (fullOn ? 0 : ISLAND_GAP) + 'px');
-  root.style.setProperty('--dk-dock-top', dockTop() + 'px'); document.documentElement.style.setProperty('--dk-dock-top', dockTop() + 'px');                   // vom unteren Rand bis zur Oberkante des Docks: Launcher und Hinweise stehen darueber
+  const botGap = dockSide() === 'bottom' ? dockTop() : 12;      // Abstand der Hinweise und Meldungen vom unteren Rand: nur ein Dock unten schiebt sie nach oben (Punkt 19)
+  root.style.setProperty('--dk-dock-top', dockTop() + 'px'); root.style.setProperty('--dk-dock-bot', botGap + 'px'); document.documentElement.style.setProperty('--dk-dock-top', botGap + 'px');                   // vom unteren Rand bis zur Oberkante des Docks: Launcher und Hinweise stehen darueber
   const ti = taskbar ? taskbar.inset() : { top: 0, right: 0, bottom: 0, left: 0 };       // Platz, den die Taskleiste der VM belegt (desktop-taskbar.js)
-  for (const [k, v] of [['t', ti.top], ['r', ti.right], ['b', ti.bottom], ['l', ti.left]]) root.style.setProperty('--dk-tb-' + k, v + 'px');
+  const sr = dockSideReserve();      // ein Dock links oder rechts macht den Rand fuer maximierte Fenster wie eine Taskleiste frei (desktop.css rechnet --dk-tb-l und -r ein)
+  root.style.setProperty('--dk-vm-l', ti.left + 'px'); root.style.setProperty('--dk-vm-r', ti.right + 'px');      // nur die Taskleiste der VM, ohne den Dock
+  for (const [k, v] of [['t', ti.top], ['r', ti.right + sr.r], ['b', ti.bottom], ['l', ti.left + sr.l]]) root.style.setProperty('--dk-tb-' + k, v + 'px');
+  root.dataset.side = dockSide(); dock.dataset.side = dockSide(); tickClock();
   root.dataset.dock = dockMode;
-  if (dockTop() !== deskTop) { deskTop = dockTop(); renderDesk(); }      // nur wenn sich die Flaeche der Symbole aendert (ein Neuzeichnen mitten im Ziehen verloere das Element)
+  const deskKey = dockTop() + dockSide();
+  if (deskKey !== deskTop) { deskTop = deskKey; renderDesk(); }      // nur wenn sich die Flaeche der Symbole aendert (ein Neuzeichnen mitten im Ziehen verloere das Element)
 }
-let deskTop = 0;
+let deskTop = '';
 function setDockMode(m, quiet) {
   if (!DOCK_MODES.some((x) => x[0] === m)) return;
   const a = getAppearance(); setAppearance({ ...a, dock: { ...a.dock, mode: m } });      // onAppearance setzt es um
@@ -1391,7 +1417,7 @@ function hideDock() {
 function wireDockHover() {
   document.addEventListener('pointermove', (e) => {
     if (!autoHide() || !root || root.hidden || immWin) return;          // immersiv: kein Dock; mit einem Fenster in full vorn holt der Rand den Dock in jedem Modus
-    const edge = e.clientY >= innerHeight - EDGE_PX - taskbar.inset().bottom && !(e.target.closest && e.target.closest('.dk-tb'));      // mit Taskleiste unten: der schmale Streifen ueber ihr ist der Rand, nicht sie selbst
+    const side = dockSide(), ti = taskbar.inset(), edge = atEdge(side, { x: e.clientX, y: e.clientY }, { w: innerWidth, h: innerHeight }, EDGE_PX, side === 'bottom' ? ti.bottom : side === 'left' ? ti.left : ti.right) && !(e.target.closest && e.target.closest('.dk-tb'));      // mit Taskleiste unten: der schmale Streifen ueber ihr ist der Rand, nicht sie selbst
     const keep = edge || (e.target.closest && e.target.closest('.dk-dockrow, .dk-menu, .dk-launch'));
     if (dockShown) {
       if (keep) { clearTimeout(hideTimer); hideTimer = null; } else if (!hideTimer) hideTimer = setTimeout(hideDock, HIDE_DELAY);
@@ -1559,7 +1585,7 @@ const APP_WINS = {
   settings: { size: [880, 720], min: [560, 400], render: (m) => renderSettings(m) },
 };
 /** Groesse beim ersten Oeffnen: der Wunsch der App, hoechstens 82 % der Breite und 90 % der freien Hoehe (eine gemerkte Groesse gilt weiter) */
-const appSize = (id) => { const v = viewport(), [w, h] = APP_WINS[id].size; return [Math.min(w, Math.round(v.w * 0.82)), Math.min(h, Math.round((v.h - BAR_H - dockReserve()) * 0.9))]; };
+const appSize = (id) => { const a = area(), [w, h] = APP_WINS[id].size; return [Math.min(w, Math.round(a.w * 0.82)), Math.min(h, Math.round(a.h * 0.9))]; };
 let appSeq = 0;
 /** Oeffnet eine App in ihrem Fenster oder holt es nach vorn */
 function openApp(id) {
@@ -1761,7 +1787,7 @@ document.addEventListener('securitypolicyviolation', (e) => {
 let desk = cleanIcons(null), deskLoaded = false, knownConns = null;
 const deskHas = (e) => desk.items.some((it) => iconKey(it) === iconKey(e));
 /** Die Flaeche der Symbole: unter der Systemleiste, ueber der Insel */
-const deskArea = () => ({ x: 0, y: BAR_H, w: root.clientWidth, h: root.clientHeight - BAR_H - dockTop() });
+const deskArea = () => { const side = dockSide(), t = dockTop(), i = dockInset(side, t); return { x: i.l, y: BAR_H, w: root.clientWidth - i.l - i.r, h: root.clientHeight - BAR_H - i.b }; };
 const deskGrid = () => gridSize(deskArea());
 function saveDesk() {
   if (!deskLoaded) return;
@@ -1815,8 +1841,9 @@ function dropTarget(x, y) {
 function dropAt(el, x, y) {
   const e = dragEntry(el), tok = entryToken(e), from = el.dataset.drag, where = dropTarget(x, y);
   if (where === 'dock') {
-    const mids = [...$('.dk-jo', root).querySelectorAll('.dk-di.pin')].filter((b) => b !== el).map((b) => { const r = b.getBoundingClientRect(); return r.left + r.width / 2; });
-    setAppPins(insertPin(appPinList, tok, dropIndex(mids, x)));
+    const vert = dockSide() !== 'bottom';
+    const mids = [...$('.dk-jo', root).querySelectorAll('.dk-di.pin')].filter((b) => b !== el).map((b) => { const r = b.getBoundingClientRect(); return vert ? r.top + r.height / 2 : r.left + r.width / 2; });
+    setAppPins(insertPin(appPinList, tok, dropIndex(mids, vert ? y : x)));
     return;
   }
   if (from === 'dock') setAppPins(appPinList.filter((t0) => t0 !== tok));            // aus dem Dock gezogen: geloest (auf den Desktop gezogen: liegt dann dort)
@@ -1959,6 +1986,7 @@ function dkSettingRow(r, ab) {
     case 'lang': ctl = dkChoice('lang', LANG_CHOICES.map(([id, l]) => [id, id === 'system' ? t('lang.system') : l]), getPref(), label); break;
     case 'dock': ctl = dkChoice('dockmode', DOCK_MODES, dockMode, label); reset = dkReset('dock', dkDef('dock')); break;
     case 'dockSize': if (TOUCH) { help = t('set.dockSizeTouch'); break; } ctl = dkChoice('pick-docksize', SIZES.map((v) => [v, t(SIZE_LABEL[v])]), ap.dock.size, label); reset = dkReset('dock', dkDef('dock')); break;
+    case 'dockSide': ctl = dkChoice('pick-dockside', (TOUCH ? ['bottom', 'right'] : ['bottom', 'left', 'right']).map((v) => [v, t(SIDE_LABEL[v])]), dockSide(), label); reset = dkReset('dock', dkDef('dock')); if (TOUCH) help = t('set.dockSideTouch'); break;
     case 'desktopIcons': ctl = dkChoice('pick-deskauto', [['on', t('set.on')], ['off', t('set.off')]], desk.auto ? 'on' : 'off', label); break;
     case 'dockRemote': ctl = dkChoice('pick-dockremote', [['on', t('set.on')], ['off', t('set.off')]], ap.dock.remote ? 'on' : 'off', label); reset = dkReset('dock', dkDef('dock')); break;
     case 'iconSize': ctl = dkChoice('pick-iconsize', SIZES.map((v) => [v, t(SIZE_LABEL[v])]), ap.icons.size, label); reset = dkReset('icons', dkDef('icons')); break;
@@ -2004,7 +2032,7 @@ function onMainChange(e) { const i = e.target.closest && e.target.closest('[data
 function onMainClick(e, w) {
   const again = () => renderApp(w.id);
   if (w.id === 'apps' && appsAppClick(e)) return;
-  const t = e.target.closest('[data-conn],[data-edit],[data-extra],[data-act],[data-app],[data-dockmode],[data-ws],[data-scheme],[data-lang],[data-pick-accent],[data-pick-bg],[data-pick-docksize],[data-pick-dockremote],[data-pick-deskauto],[data-pick-tablet],[data-pick-iconsize],[data-pick-iconstyle],[data-reset-area],[data-hostfilter],[data-folderfilter],[data-groupby],[data-hostclose],[data-fav],[data-hostedit],[data-hostagent],[data-hostinfo],[data-hcact],[data-hterm],[data-hfiles]'); if (!t || t === document.documentElement) return;      // html selbst traegt data-scheme, data-bg ... und ist kein Knopf
+  const t = e.target.closest('[data-conn],[data-edit],[data-extra],[data-act],[data-app],[data-dockmode],[data-ws],[data-scheme],[data-lang],[data-pick-accent],[data-pick-bg],[data-pick-docksize],[data-pick-dockside],[data-pick-dockremote],[data-pick-deskauto],[data-pick-tablet],[data-pick-iconsize],[data-pick-iconstyle],[data-reset-area],[data-hostfilter],[data-folderfilter],[data-groupby],[data-hostclose],[data-fav],[data-hostedit],[data-hostagent],[data-hostinfo],[data-hcact],[data-hterm],[data-hfiles]'); if (!t || t === document.documentElement) return;      // html selbst traegt data-scheme, data-bg ... und ist kein Knopf
   const find = (id) => ctx.state.connections.find((c) => c.id === id);
   const host = (id) => ctx.state.hosts.find((h) => h.id === id);
   if (t.dataset.hterm) { openHostTerminal(t.dataset.hterm); return; }
@@ -2014,6 +2042,7 @@ function onMainClick(e, w) {
   else if (t.dataset.dockmode) setDockMode(t.dataset.dockmode);
   else if (t.dataset.pickAccent) setAppearance({ ...getAppearance(), accent: t.dataset.pickAccent });
   else if (t.dataset.pickBg) setAppearance({ ...getAppearance(), bg: t.dataset.pickBg });
+  else if (t.dataset.pickDockside) { const a = getAppearance(); setAppearance({ ...a, dock: { ...a.dock, side: t.dataset.pickDockside } }); }
   else if (t.dataset.pickDocksize) { const a = getAppearance(); setAppearance({ ...a, dock: { ...a.dock, size: t.dataset.pickDocksize } }); }
   else if (t.dataset.pickDockremote) setDockRemote(t.dataset.pickDockremote === 'on');
   else if (t.dataset.pickDeskauto) setDeskAuto(t.dataset.pickDeskauto === 'on');
@@ -2063,7 +2092,7 @@ async function openFiles(path, focusSearch) {
   const old = wins.get('files');
   if (old) { old.minimized ? restoreWin(old) : focusWin(old); if (path !== undefined && old.files) old.files.go(path); if (focusSearch) $('.f-search input', old.el)?.focus(); return old; }
   const w = createWindow({ id: 'files', title: t('desktop.files'), icon: titleIcon('files'),
-    rect: (() => { const v = viewport(), sz = filesWindowSize({ w: v.w - 40, h: v.h - BAR_H - dockReserve() }); return defaultRect('files', sz.w, sz.h, 20, 12); })(), minW: 560, minH: 340, cls: 'dk-files' });   // 70 % der Flaeche, mindestens 860 x 540; eine gemerkte Groesse (rect.files) gilt weiter
+    rect: (() => { const a = area(), sz = filesWindowSize({ w: a.w - 40, h: a.h }); return defaultRect('files', sz.w, sz.h, 20, 12); })(), minW: 560, minH: 340, cls: 'dk-files' });   // 70 % der Flaeche, mindestens 860 x 540; eine gemerkte Groesse (rect.files) gilt weiter
   w.body.innerHTML = `<div class="dk-fempty">${t('common.loading')}</div>`;
   openRemembered(w);
   try {
@@ -2185,10 +2214,10 @@ function placeWindows(list, rects) {
 function tileSessions() {
   const list = [...sessWins.values()].filter((w) => !w.minimized && inSpace(w));
   if (!list.length) return;
-  const v = viewport(), gap = 8, top = BAR_H + gap, bottom = v.h - Math.max(dockReserve(), dockTop()) - gap, width = v.w - gap * 2;      // ueber dem Dock
+  const a = area(), side = dockSide(), gap = 8, top = a.y + gap, bottom = a.y + a.h - (side === 'bottom' ? Math.max(0, dockTop() - dockReservePx()) : 0) - gap, left = a.x + gap, width = a.w - gap * 2;      // neben und ueber dem Dock
   const cols = list.length <= 3 ? list.length : Math.ceil(Math.sqrt(list.length)), rowsN = Math.ceil(list.length / cols);
   const cw = Math.floor((width - gap * (cols - 1)) / cols), ch = Math.floor((bottom - top - gap * (rowsN - 1)) / rowsN);
-  placeWindows(list, list.map((_, i) => ({ x: gap + (i % cols) * (cw + gap), y: top + Math.floor(i / cols) * (ch + gap), w: cw, h: ch })));
+  placeWindows(list, list.map((_, i) => ({ x: left + (i % cols) * (cw + gap), y: top + Math.floor(i / cols) * (ch + gap), w: cw, h: ch })));
 }
 function cascadeSessions() {
   const list = [...sessWins.values()].filter((w) => !w.minimized && inSpace(w));
@@ -2337,7 +2366,7 @@ export async function init(context) {
   root = $('#desktop');
   root.replaceChildren();
   taskbar = createTaskbar({ barH: BAR_H, focusRemote: () => remoteApi.focus(), notify: (m, ms) => notify(m, ms), onInset: () => applyDock() });
-  wm = createWM({ root, wins, barH: BAR_H, view: viewport, area: () => { const v = viewport(), ti = taskbar.inset(); return { x: ti.left, y: BAR_H + ti.top, w: v.w - ti.left - ti.right, h: v.h - BAR_H - ti.top - dockReserve() }; }, fit: fitRect,
+  wm = createWM({ root, wins, barH: BAR_H, view: viewport, area: () => area(), fit: fitRect,
     focusWin, minimizeWin, restoreWin, closeWin: (w) => closeWin(w), rootOf, setMax, saveRect, keysToRemote: () => keysToRemote(), notify: (m, ms) => notify(m, ms), ls, syncKeys: () => syncKeys(),
     inSpace: (w) => inSpace(w), menuExtras: (w) => windowMenuExtras(w),
     chooserExtras: (w) => [

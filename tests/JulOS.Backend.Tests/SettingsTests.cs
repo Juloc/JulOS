@@ -122,6 +122,12 @@ public sealed class SettingsTests
         var bad = new[] { "[1]", "\"x\"", """{"accent":"red"}""", """{"accent":"#fff"}""", """{"accent":"#12345g"}""", """{"accent":5}""", """{"bg":"Neon Bunt!"}""", "{\"bg\":\"" + new string('a', 31) + "\"}",
             """{"icons":{"over":{"c1":{"k":"Bad Key"}}}}""", """{"icons":{"over":{"c1":{"c":"a;b"}}}}""", "{\"icons\":{\"over\":{" + many + "}}}" };
         foreach (var b in bad) Assert.NotNull(SettingsRules.Validate("appearance", J(b)).Error);
+
+        // Punkt 19: der Rand des Docks, das eigene Hintergrundbild (nur die Fassung) und die Abdunkelung
+        Assert.Equal("""{"bg":"own","bgv":3,"dim":25,"dock":{"side":"left"}}""", SettingsRules.Validate("appearance", J("""{"bg":"own","bgv":3,"dim":25,"dock":{"side":"left","mode":"auto"}}""")).Json);
+        Assert.Equal("{}", SettingsRules.Validate("appearance", J("""{"bgv":0,"dim":0,"dock":{"side":"bottom"}}""")).Json);
+        Assert.Equal("{}", SettingsRules.Validate("appearance", J("""{"dock":{"side":"top"}}""")).Json);                       // Unbekanntes: Standard
+        foreach (var b in new[] { """{"dim":61}""", """{"dim":-1}""", """{"dim":1.5}""", """{"bgv":-1}""", """{"bgv":2000000}""" }) Assert.NotNull(SettingsRules.Validate("appearance", J(b)).Error);
     }
 
     [Fact]

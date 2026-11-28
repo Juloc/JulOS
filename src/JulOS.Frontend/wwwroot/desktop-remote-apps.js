@@ -149,8 +149,14 @@ export function createRemoteApps({ layer, text, glyph, genericIcon, actions }) {
     for (const x of buttons.values()) x.classList.toggle('open', x === b);
     fillPop(e);
     const r = b.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
-    pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
-    pop.style.top = Math.max(8, r.top - h - 12) + 'px';
+    const side = actions.side ? actions.side() : 'bottom';       // Dock links oder rechts (Punkt 19): das Fenster geht neben der Kachel auf
+    if (side === 'bottom') {
+      pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+      pop.style.top = Math.max(8, r.top - h - 12) + 'px';
+    } else {
+      pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, side === 'left' ? r.right + 12 : r.left - w - 12)) + 'px';
+      pop.style.top = Math.max(8, Math.min(innerHeight - h - 8, r.top + r.height / 2 - h / 2)) + 'px';
+    }
     if (keyboard) pop.querySelector('button:not(:disabled)')?.focus();
   }
   function closePop(refocus = false) {
@@ -182,20 +188,22 @@ export function createRemoteApps({ layer, text, glyph, genericIcon, actions }) {
     }
     const e = entryOf(b);
     if (ev.pointerType !== 'mouse' || ev.button !== 0 || !e || !e.pinned) return;
-    const start = { x: ev.clientX };
+    const vert = !!actions.side && actions.side() !== 'bottom';          // Dock links oder rechts: die Reihe steht senkrecht
+    const pos = (m) => (vert ? m.clientY : m.clientX);
+    const start = { x: pos(ev) };
     const move = (m) => {
       if (!drag) {
-        if (Math.abs(m.clientX - start.x) < DRAG_PX) return;
+        if (Math.abs(pos(m) - start.x) < DRAG_PX) return;
         drag = { b, key: e.key }; b.classList.add('drag'); closePop();
       }
       // die angehefteten Nachbarn: die Taste wandert an die Stelle, ueber deren Mitte der Zeiger steht
       const pinned = [...box.querySelectorAll('.dk-ra-i.pin')];
       for (const o of pinned) {
         if (o === b) continue;
-        const r = o.getBoundingClientRect(), mid = r.left + r.width / 2;
+        const r = o.getBoundingClientRect(), mid = vert ? r.top + r.height / 2 : r.left + r.width / 2;
         const before = pinned.indexOf(o) < pinned.indexOf(b);
-        if (before && m.clientX < mid) { box.insertBefore(b, o); break; }
-        if (!before && m.clientX > mid) { box.insertBefore(b, o.nextSibling); }
+        if (before && pos(m) < mid) { box.insertBefore(b, o); break; }
+        if (!before && pos(m) > mid) { box.insertBefore(b, o.nextSibling); }
       }
     };
     const up = () => {

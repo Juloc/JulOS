@@ -92,7 +92,7 @@ public static partial class SettingsRules
         return Encoding.UTF8.GetString(ms.ToArray());
     }
 
-    private static readonly string[] DockModes = ["auto", "always", "toggle"], Sizes = ["s", "m", "l"], IconStyles = ["outline", "filled"];
+    private static readonly string[] DockModes = ["auto", "always", "toggle"], DockSides = ["bottom", "left", "right"], Sizes = ["s", "m", "l"], IconStyles = ["outline", "filled"];
 
     /// <summary>
     /// Das Aussehen der Oberflaeche (docs/APPEARANCE.md): Akzentfarbe, Hintergrund, Dock, Symbole. Gespeichert wird nur, was vom Standard abweicht, also darf jedes Feld fehlen.
@@ -114,15 +114,27 @@ public static partial class SettingsRules
             }
             var bg = Text(v, "bg", 30, required: false);
             if (bg.Length > 0) { if (!Token().IsMatch(bg)) throw new FormatException("Hintergrund ungültig."); if (bg != "scene") w.WriteString("bg", bg); }
+            // Eigenes Hintergrundbild (docs/SHELL-UMBAU.md Punkt 19): bgv zaehlt die Fassungen (andere Geraete laden neu), dim dunkelt jeden Hintergrund ab (0 bis 60 Prozent)
+            if (v.TryGetProperty("bgv", out var bgv) && bgv.ValueKind == JsonValueKind.Number)
+            {
+                if (!bgv.TryGetInt32(out var version) || version < 0 || version > 1_000_000) throw new FormatException("Version des Hintergrunds ungültig.");
+                if (version > 0) w.WriteNumber("bgv", version);
+            }
+            if (v.TryGetProperty("dim", out var dim) && dim.ValueKind == JsonValueKind.Number)
+            {
+                if (!dim.TryGetInt32(out var percent) || percent < 0 || percent > 60) throw new FormatException("Abdunkelung ungültig (0 bis 60).");
+                if (percent > 0) w.WriteNumber("dim", percent);
+            }
             if (v.TryGetProperty("dock", out var dock) && dock.ValueKind == JsonValueKind.Object)
             {
-                var mode = OneOf(dock, "mode", DockModes); var size = OneOf(dock, "size", Sizes, "m");
+                var mode = OneOf(dock, "mode", DockModes); var size = OneOf(dock, "size", Sizes, "m"); var side = OneOf(dock, "side", DockSides, "bottom");
                 var remoteOff = dock.TryGetProperty("remote", out var remote) && remote.ValueKind == JsonValueKind.False;     // Linux-Programme im Dock (docs/DOCK.md), Standard an
-                if (mode != "auto" || size != "m" || remoteOff)
+                if (mode != "auto" || size != "m" || side != "bottom" || remoteOff)
                 {
                     w.WritePropertyName("dock"); w.WriteStartObject();
                     if (mode != "auto") w.WriteString("mode", mode);
                     if (size != "m") w.WriteString("size", size);
+                    if (side != "bottom") w.WriteString("side", side);
                     if (remoteOff) w.WriteBoolean("remote", false);
                     w.WriteEndObject();
                 }

@@ -10,7 +10,7 @@ import { zfsState, zfsLines, hostSupport, fmtBytes, fmtUptime, fmtAge, fmtPercen
 import { stateText, dotClass, hostDetail, serviceState } from './hosts.js';
 import { agentPanel } from './hostagent.js';
 import { loginPanel } from './hostlogin.js';
-import { glyph, hostIconFor } from './icons.js';
+import { glyph, hostIconFor, hasPicture, pictureHtml } from './icons.js';
 import { icon, dl, noteP, callout, subH, chip, bar, meter, card, listBlock, empty, button } from './hostui.js';
 import { hasActionAgent, controlHtml, auditHtml, errText, blockReason, whyText, makeAct } from './hostactions.js';
 import { sparkPoints, maxTemp, mainAction, asData } from './hostlist.js';
@@ -98,7 +98,7 @@ export function hostCardHtml(h, entry, o) {
   const conns = h.services.length ? `<div class="hu-svcs"><span class="hu-sl">${esc(t('hostview.connections'))}</span>${svcs}</div>` : '';
   const menu = hostMenuHtml(h, entry, o);
   return `<article class="hu-card hu-host${h.online ? '' : ' off'}" data-host-card="${id}">
-    <header class="hu-hh"><span class="hu-hi">${glyph(hostIconFor(h).key, 'hu-i')}</span><div class="hu-ht"><div class="hu-hn" role="heading" aria-level="3">${esc(h.name)}</div><p>${esc(detail(h))}</p></div>
+    <header class="hu-hh"><span class="hu-hi${hasPicture(hostIconFor(h).key) ? ' pic' : ''}">${hasPicture(hostIconFor(h).key) ? pictureHtml(hostIconFor(h).key) : glyph(hostIconFor(h).key, 'hu-i')}</span><div class="hu-ht"><div class="hu-hn" role="heading" aria-level="3">${esc(h.name)}</div><p>${esc(detail(h))}</p></div>
       <span class="hu-state ${h.online ? 'ok' : 'off'}"><i class="hu-dot ${dotClass(h.online)}"></i>${esc(stateText(h.online))}</span></header>
     <div class="hu-hk">${chip(agentLine(h), esc, '', m.kind === 'none' ? 'info' : 'terminal')}</div>
     ${nothing}${stat}${flags.length ? `<div class="hu-flags">${flags.join('')}</div>` : ''}${conns}

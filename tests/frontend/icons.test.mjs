@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { iconFor, appIconFor, hostIconFor, osFamily, cleanOverride, GLYPHS, PICK_KEYS, COLORS, glyph } from '../../src/JulOS.Frontend/wwwroot/icons.js';
+import { hasPicture, pictureHtml, iconFor, appIconFor, hostIconFor, osFamily, cleanOverride, GLYPHS, PICK_KEYS, COLORS, glyph } from '../../src/JulOS.Frontend/wwwroot/icons.js';
 
 /* Zuordnung Symbol und Farbe (docs/ICONS.md): reine Funktion aus Verbindung, Host und Ueberschreibung. */
 const term = (extra = {}) => ({ id: 'c1', kind: 'terminal', program: 'shell', ...extra });
@@ -58,14 +58,15 @@ test('Symbol eines Hosts nach Betriebssystem, unbekannt ist ein Server', () => {
 test('Ueberschreibung: Symbol und Farbe je fuer sich, Ungueltiges zaehlt nicht, ohne ist es automatisch', () => {
   const auto = iconFor({ conn: term() });
   assert.equal(auto.auto, true);
+  // Punkt 21: das Symbol gilt, eine gespeicherte Farbe zaehlt nicht mehr (die Bilder tragen ihre Farbe)
   const both = iconFor({ conn: term(), override: { k: 'database', c: 'red' } });
-  assert.deepEqual([both.key, both.color, both.auto], ['database', 'red', false]);
+  assert.deepEqual([both.key, both.color, both.auto], ['database', auto.color, false]);
   const onlyKey = iconFor({ conn: term(), override: { k: 'database' } });
   assert.deepEqual([onlyKey.key, onlyKey.color], ['database', auto.color]);
-  const onlyColor = iconFor({ conn: term(), override: { c: 'gold' } });
-  assert.deepEqual([onlyColor.key, onlyColor.color], [auto.key, 'gold']);
+  assert.equal(iconFor({ conn: term(), override: { c: 'gold' } }).auto, true);
   for (const bad of [{ k: 'gibt-es-nicht' }, { c: 'neon' }, {}, null, 'x', { k: 5 }]) assert.equal(iconFor({ conn: term(), override: bad }).auto, true);
-  assert.equal(cleanOverride({ k: 'database', c: 'neon', x: 1 }).c, undefined);
+  assert.deepEqual(cleanOverride({ k: 'database', c: 'gold', x: 1 }), { k: 'database' });
+  assert.equal(cleanOverride({ c: 'gold' }), null);
 });
 
 test('die Familie ist vollstaendig: jedes Symbol und jede Farbe, die vorkommen kann, gibt es', () => {
@@ -100,4 +101,14 @@ test('connectionIcon: Host aus der Liste, Ueberschreibung aus dem Aussehen', asy
   assert.deepEqual([r.key, r.auto], ['database', false]);
   assert.equal(connectionIcon(c, undefined, { icons: { over: { anderer: { k: 'database' } } } }).auto, true);
   assert.equal(connectionIcon(null, [], null).key, 'monitor');
+});
+
+test('Bilder der Verbindungen: jeder Schluessel der Auswahl hat sein Bild, andere fallen auf die gezeichnete Kachel zurueck', async () => {
+  const fs = await import('node:fs');
+  for (const k of PICK_KEYS) { assert.equal(hasPicture(k), true, k); assert.ok(fs.statSync(new URL(`../../src/JulOS.Frontend/wwwroot/icons/conn/${k}.webp`, import.meta.url)).size > 500, k); }
+  assert.equal(hasPicture('sliders'), false);
+  assert.equal(pictureHtml('sliders'), '');
+  assert.match(pictureHtml('nas', 'x'), /^<img class="cpic x" src="\/icons\/conn\/nas\.webp"/);
+  const sw = fs.readFileSync(new URL('../../src/JulOS.Frontend/wwwroot/sw.js', import.meta.url), 'utf8');
+  for (const k of PICK_KEYS) assert.ok(sw.includes(`'/icons/conn/${k}.webp'`), `sw ${k}`);
 });

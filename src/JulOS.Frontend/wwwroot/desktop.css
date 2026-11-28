@@ -728,3 +728,7 @@ html.dk-touch #desktop [data-drag] { touch-action: none; -webkit-user-select: no
 .dk-hb-i.warn .dk-hb-d { background: var(--dk-st-busy); }
 .dk-hb-more { color: var(--dk-hint); font-size: 12px; white-space: nowrap; }
 html.dk-touch .dk-hb-i { height: 44px; }
+
+/* Bilder der Verbindungen (icons/conn, Punkt 21): in Kacheln wie die Bilder der Apps; klein vor dem Namen eines Hosts */
+.dk-hgp { width: 19px; height: 19px; margin: 0 7px 0 0; flex: none; display: block; pointer-events: none; }
+.dk-dicon .dk-ti.dk-img img { filter: drop-shadow(0 2px 4px rgba(var(--dk-tshw, 40, 40, 80), .22)); }

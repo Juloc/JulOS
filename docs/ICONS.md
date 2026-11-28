@@ -56,9 +56,24 @@ few German names map to the new keys). An app without a picture keeps its letter
 gradient). A new app gets a picture by asking the same ChatGPT chat for one more tile in this style, cutting it the same way (128 px, rounded alpha) and adding its key.
 The picture brings its own tile and shadow, so `.dk-img` drops the CSS tile behind it.
 
+## Connection pictures (item 21, 2026-11-28)
+
+Connections and hosts now show **pictures** like the apps do: `wwwroot/icons/conn/<key>.webp`, 128 px, calm tiles with transparent rounded corners in the style of `icons/app`.
+There is one picture for every key of `PICK_KEYS` (28): monitor, vnc, windows, terminal, linux, bolt, layers, smarthome, nas, cpu, laptop, phone, database, cloud, globe, lock, file,
+activity, shield, key, star, home as drawn pictures, and spark (= `icons/app/claude.webp`), code (codex), server (hosts), containers (docker), folder (files), grid (launcher) as copies of
+the app pictures. They are in the service worker's cache list.
+
+- **The key is still decided by `iconFor` / `connectionIcon`** (override, kind and program, host operating system); only the drawing changed. `hasPicture(key)` and `pictureHtml(key)` in
+  `icons.js` are the one place that knows the path; the desktop's `tile()` (dock, island, bar, desktop icons, lists, window titles, menus, launcher, session chips), the dock's connection
+  tile, the host section header and host page header, the phone's tiles and the icon picker all use them.
+- **The drawn gradient tile with the stroke symbol stays only as the fallback** for a key without a picture (for example the stroke-only keys `sliders` or `edit` used by programs).
+- **Colour:** the pictures carry their own colour, so the picker has no colour row any more, and a **stored colour override is ignored** (it is dropped when the appearance is loaded; a stored
+  *icon* override still works). `COLORS` remain for the fallback tile and the app glyph tiles.
+- A test checks that every `PICK_KEYS` entry has its file and its line in the service worker's list.
+
 ## Overrides
 
-In the dialog of a connection (desktop and phone) the row **Icon** shows the current icon, "Change ..." opens the 28 icons and 11 colours, "Automatic" removes the override.
+In the dialog of a connection (desktop and phone) the row **Icon** shows the current icon, "Change ..." opens the 28 pictures (below), "Automatic" removes the override. There is no colour choice any more: the pictures carry their own colour.
 It is saved at once in the setting `appearance` (`icons.over`, at most 200 entries, key = connection id), per user on the server, so it follows to every device.
 See [APPEARANCE.md](APPEARANCE.md).
 

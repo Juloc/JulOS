@@ -294,3 +294,8 @@ button.hl-u { cursor: pointer; } button.hl-u:hover { background: var(--hu-soft);
 .hu-more > summary { cursor: pointer; color: var(--hu-accent); font-weight: 600; padding: 6px 0; }
 .hu-sub + .hu-sub { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--hu-line-soft); }
 .hu-subh { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 15px; color: var(--hu-fg); }
+
+/* Bild des Hosts (icons/conn, Punkt 21): bringt Kachel und Schatten selbst mit */
+.hu-hi.pic, .hu-host.off .hu-hi.pic { background: none; }
+.hu-hi.pic img { width: 100%; height: 100%; display: block; }
+.hu-host.off .hu-hi.pic img { opacity: .55; filter: grayscale(.6); }

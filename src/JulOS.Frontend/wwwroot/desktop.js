@@ -1,6 +1,6 @@
 import { remoteApi, statusLine, getScheme, setTheme, setLanguage, getAppearance, setAppearance, resetAppearance, resetAllAppearance } from './app.js';
 import { SCHEMES } from './scheme.js';
-import { glyph, hostIconFor, connectionIcon } from './icons.js';
+import { glyph, hostIconFor, connectionIcon, hasPicture, pictureHtml } from './icons.js';
 import { appTile, appTileHtml, appGlyph, familyTileHtml, NEUTRAL, IMAGE_TILES } from './app-icons.js';
 import { PINS_KEY, appPins, toggleAppPin, insertPin, dropIndex, catalog, familyOpen, dockApps, dockAway, canFull as kindCanFull, rememberedState, opensFull, restoreApp } from './desktop-apps.js';
 import { ACCENTS, ACCENT_LABEL, WALLPAPERS, SIZES, SIZE_LABEL, ICON_STYLES, STYLE_LABEL, isDefaultArea, dockHeight, wallpaperCss } from './appearance.js';
@@ -109,7 +109,8 @@ let library = { family: [], modulesOff: [], open: {} };      // Einstellung apps
 const effectiveModules = () => ({ ...Object.fromEntries(['caddy', 'ddns', 'services'].map((k) => [k, !!serverModules[k] && !library.modulesOff.includes(k)])), modes: serverModules.modes });
 const shownApps = () => APPS.filter((a) => !a.mod || modules[a.mod]);
 /** Kachel einer Verbindung oder eines Hosts im Stil der App-Kacheln (Punkt 11): hell in ihrer Farbe, das Strichsymbol im tiefen Ton */
-const tile = (g, icon, cls = 'dk-ti') => `<span class="${cls} dk-at" style="--at:${g[1]}">${ic(icon)}</span>`;
+/** Kachel einer Verbindung oder eines Hosts: das Bild des Schluessels (icons/conn, Punkt 21), nur ohne Bild die gezeichnete Kachel mit dem Strichsymbol */
+const tile = (g, icon, cls = 'dk-ti') => (hasPicture(icon) ? `<span class="${cls} dk-img">${pictureHtml(icon)}</span>` : `<span class="${cls} dk-at" style="--at:${g[1]}">${ic(icon)}</span>`);
 /** Kachel einer App von JulOS (app-icons.js); klein fuer Fenstertitel und Menues */
 const appIcon = (id) => appTileHtml(id);
 /** Kleine Kachel einer Verbindung fuer Menues: ihr Symbol und ihre Farbe wie auf ihrer Kachel */
@@ -1169,8 +1170,9 @@ function renderDock() {
 /** Eine Verbindung im Dock: ihr Symbol und ihre Farbe wie auf ihrer Kachel, ihr Name als Tooltip (keine allgemeine App "Desktop", Punkt 12) */
 function connItem(key, conn) {
   const a = appOf(conn);
-  const b = btn('dk-di dk-at dk-conn', `${ic(a.ic)}<span class="dk-dot"></span><span class="dk-tip"></span>`, conn.name);
-  b.querySelector('.dk-tip').textContent = conn.name; b.dataset.conn = key; b.style.setProperty('--at', a.g[1]);
+  const pic = hasPicture(a.ic);
+  const b = btn(pic ? 'dk-di dk-img dk-conn' : 'dk-di dk-at dk-conn', `${pic ? pictureHtml(a.ic) : ic(a.ic)}<span class="dk-dot"></span><span class="dk-tip"></span>`, conn.name);
+  b.querySelector('.dk-tip').textContent = conn.name; b.dataset.conn = key; if (!pic) b.style.setProperty('--at', a.g[1]);
   b.addEventListener('click', () => connClick(key, b));
   return b;
 }
@@ -1875,7 +1877,7 @@ function renderServices(m) {
   const closed = readClosed(localStorage);
   const hostBlock = (g) => {
     const open = !closed.includes(g.key), n = g.plain.length + g.programs.length;
-    const head = `<h4 class="dk-gh"><button type="button" class="dk-b dk-gh-t" data-hostclose="${ctx.esc(g.key)}" aria-expanded="${open}" aria-label="${ctx.esc((g.host ? g.host.name : t('desktop.noHost')) + ' – ' + t(open ? 'desktop.collapse' : 'desktop.expand'))}">${ic(open ? 'chev' : 'right')}${g.host ? glyph(hostIconFor(g.host).key, 'dk-i dk-hg') : ''}${g.host ? `<span class="dk-sd ${dotClass(g.host.online)}"></span>` : ''}<b>${ctx.esc(g.host ? g.host.name : t('desktop.noHost'))}</b><span class="dk-sub">${g.host ? ctx.esc(hostStatusText(g.host)) : ''}</span><span class="dk-count">${n}</span></button></h4>`;
+    const head = `<h4 class="dk-gh"><button type="button" class="dk-b dk-gh-t" data-hostclose="${ctx.esc(g.key)}" aria-expanded="${open}" aria-label="${ctx.esc((g.host ? g.host.name : t('desktop.noHost')) + ' – ' + t(open ? 'desktop.collapse' : 'desktop.expand'))}">${ic(open ? 'chev' : 'right')}${g.host ? (hasPicture(hostIconFor(g.host).key) ? pictureHtml(hostIconFor(g.host).key, 'dk-hgp') : glyph(hostIconFor(g.host).key, 'dk-i dk-hg')) : ''}${g.host ? `<span class="dk-sd ${dotClass(g.host.online)}"></span>` : ''}<b>${ctx.esc(g.host ? g.host.name : t('desktop.noHost'))}</b><span class="dk-sub">${g.host ? ctx.esc(hostStatusText(g.host)) : ''}</span><span class="dk-count">${n}</span></button></h4>`;
     if (!open) return `<section class="dk-hsec closed">${head}</section>`;
     const list = (arr) => `<div class="dk-list">${arr.map(serviceRow).join('')}</div>`;
     const body = !n ? `<p class="dk-lead">${t('desktop.noConnectionsOnHost')}</p>`

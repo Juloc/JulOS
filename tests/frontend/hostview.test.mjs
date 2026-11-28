@@ -118,14 +118,14 @@ test('Menue der Karte: einfache Aktionen ueber den bestaetigten Ablauf, gesperrt
   assert.match(hostCardHtml(host({}, { kind: 'desktop', caps: [], allow: [] }), null, O), /Dieser Agent kann das noch nicht/);
   assert.doesNotMatch(hostCardHtml(host({ agent: undefined }), null, O), /data-hcact=|Paketlisten aktualisieren/);   // ohne Agent gibt es keine Aktionen im Menue
   // Werte vom Agenten im Menue? Der Rechnername der Karte ist geschuetzt
-  assert.doesNotMatch(hostCardHtml(host({ id: EVIL }), entry, O), /<img/);
+  assert.doesNotMatch(hostCardHtml(host({ id: EVIL }), entry, O), /<img src=x/);
 });
 
 test('Host-Karte: Verbindungen als Chips, alle Werte vom Agenten und Nutzer geschuetzt', () => {
   const h = host({ name: EVIL, hostname: EVIL, os: EVIL, services: [{ connection: 'c1', online: true }, { connection: 'c2', online: false }, { connection: 'weg' }] });
   const conns = { c1: { id: 'c1', name: EVIL, host: EVIL, port: 22 }, c2: { id: 'c2', name: 'b', host: 'x', port: 3389 } };
   const html = hostCardHtml(h, { status: { info: info({ hostname: EVIL }) }, updates: { updates: { count: 1, security: 0 } } }, { esc, connection: (id) => conns[id] });
-  assert.doesNotMatch(html, /<img/); assert.match(html, /&lt;img/);
+  assert.doesNotMatch(html, /<img src=x/); assert.match(html, /&lt;img/);
   assert.equal((html.match(/data-act="start"/g) || []).length, 2);                            // die Verbindung ohne Eintrag entfaellt
   assert.match(html, /data-conn="c1"/);
   assert.match(html, /hu-dot ok/);
@@ -158,7 +158,7 @@ test('Auslastung und Datentraeger: Balken mit Prozent, Warnstufen, Gesundheit mi
   assert.match(bar(500, esc), /aria-valuenow="100"/);                                          // nie ueber 100
   assert.match(healthCard({ smart: { available: true, devices: [{ name: 'sda', health: 'ok' }] }, md: [], zfs: null }, info(), esc), /Platten in Ordnung/);
   const bad = healthCard({ smart: { available: true, devices: [{ name: EVIL, health: 'failing' }] }, md: [] }, { health: { smart: { available: true, devices: [{ name: EVIL, health: 'failing' }] }, md: [] } }, esc);
-  assert.match(bad, /Problem bei den Platten/); assert.doesNotMatch(bad, /<img/);
+  assert.match(bad, /Problem bei den Platten/); assert.doesNotMatch(bad, /<img src=x/);
   assert.match(healthCard({ smart: { available: false, reason: 'no_smartctl' }, md: [] }, info(), esc), /nicht lesbar/);
   assert.match(healthCard({ pending: true }, null, esc), /Wird gelesen/);
 });
@@ -181,7 +181,7 @@ test('Netzwerk: echte Schnittstellen zuerst, Docker- und Bridge-Schnittstellen e
   assert.match(html, /192\.0\.2\.10\/24/); assert.match(html, /2001:db8::10/);
   assert.doesNotMatch(html, /fe80::1/);                                                         // lokale IPv6 nur als Zahl
   assert.match(html, /\+ 1 lokale IPv6/);
-  assert.doesNotMatch(html, /<img/); assert.match(html, /&lt;img/);
+  assert.doesNotMatch(html, /<img src=x/); assert.match(html, /&lt;img/);
   assert.match(html, /↓ 1,0 kB\/s|↓ 1 kB\/s|↓/);                                                // Rate, wenn bekannt
   assert.doesNotMatch(panel('network', { data: { status: { info: info({ addresses: [{ iface: 'ens18', family: 4, address: '192.0.2.1', prefix: 24 }] }) } } }), /<details/);   // ohne virtuelle: nichts einzuklappen
 });
@@ -193,7 +193,7 @@ test('Updates: Sicherheit zuerst, Hinweis auf "sudo apt update" nur wenn der Kno
   const on = html(A());
   assert.ok(on.indexOf('Sicherheitsupdates') < on.indexOf('Weitere Updates'));
   assert.ok(on.indexOf('&lt;img') < on.indexOf('>aaa<'));                                       // das Sicherheitspaket steht oben, obwohl es nicht das erste der Antwort ist
-  assert.doesNotMatch(on, /<img/);
+  assert.doesNotMatch(on, /<img src=x/);
   assert.match(on, /data-hact="updates.refresh"/);
   assert.doesNotMatch(on, /sudo apt update/);                                                   // Knopf da: kein Hinweis auf die Handarbeit
   for (const act of [A({ control: 'read' }), A({ allow: ['reboot'] }), A({}, true), undefined]) {
@@ -212,7 +212,7 @@ test('Logs: die Auswahl kommt aus der Liste des Agenten, es gibt keine freie Ein
   const html = panel('logs', { act: A(), units });
   assert.match(html, /<select id="hostLogUnit">/);
   assert.match(html, /<option value="nginx.service">nginx.service · active<\/option>/);
-  assert.doesNotMatch(html, /<img/); assert.match(html, /&lt;img/);
+  assert.doesNotMatch(html, /<img src=x/); assert.match(html, /&lt;img/);
   assert.doesNotMatch(html, /type="text"|<textarea/);                                           // keine freie Namenseingabe
   assert.match(html, /<input id="hostLogLines" type="number"[^>]*min="10" max="200"/);
   assert.match(html, /data-hlogs="1"/);
@@ -259,18 +259,18 @@ test('Abschnitte je Host: jeder Host zeigt dieselben; was der Agent nicht liefer
 
 test('Dienste und Docker: Listen mit Zustand, alles geschuetzt, Gruende bei fehlendem Docker', () => {
   const svc = panel('services', { data: { services: { state: 'ok', services: { count: 1, failed: [{ unit: `${EVIL}.service`, description: EVIL }] } } } });
-  assert.doesNotMatch(svc, /<img/); assert.match(svc, /1 Dienst fehlgeschlagen/);
+  assert.doesNotMatch(svc, /<img src=x/); assert.match(svc, /1 Dienst fehlgeschlagen/);
   assert.match(panel('services', { data: { services: { state: 'ok', services: { count: 0, failed: [] } } } }), /Keine fehlgeschlagenen Dienste/);
   const dock = panel('docker', { data: { docker: { state: 'ok', docker: { available: true, running: 1, total: 2, restarting: 1, containers: [{ id: 'a', name: EVIL, image: EVIL, state: 'restarting', status: EVIL }], truncated: false } } } });
-  assert.doesNotMatch(dock, /<img/); assert.match(dock, /hu-chip warn/);
+  assert.doesNotMatch(dock, /<img src=x/); assert.match(dock, /hu-chip warn/);
   assert.match(panel('docker', { data: { docker: { state: 'ok', docker: { available: false, reason: 'no_access' } } } }), /Kein Zugriff auf Docker/);
   assert.match(panel('docker', { data: { docker: { state: 'ok', docker: { available: false, reason: 'no_socket' } } } }), /nicht vorhanden/);
 });
 
 test('Bausteine: Kennzahl, Liste und leerer Zustand schuetzen Text; Symbole ohne Emojis', () => {
-  assert.doesNotMatch(meter({ label: EVIL, value: EVIL, pct: 50, sub: EVIL }, esc), /<img/);
-  assert.doesNotMatch(listBlock([{ name: EVIL, detail: EVIL, badge: EVIL }, { name: 'b', badge: { text: EVIL, tone: 'warn' } }], esc), /<img/);
-  assert.doesNotMatch(empty(EVIL, EVIL, esc, '', 'server'), /<img/);
+  assert.doesNotMatch(meter({ label: EVIL, value: EVIL, pct: 50, sub: EVIL }, esc), /<img src=x/);
+  assert.doesNotMatch(listBlock([{ name: EVIL, detail: EVIL, badge: EVIL }, { name: 'b', badge: { text: EVIL, tone: 'warn' } }], esc), /<img src=x/);
+  assert.doesNotMatch(empty(EVIL, EVIL, esc, '', 'server'), /<img src=x/);
   assert.equal(meter({ label: 'x', value: '1', pct: null }, esc).includes('hu-bar'), false);
   for (const n of ICON_NAMES) assert.match(icon(n), /^<svg class="hu-i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="[^"]+"\/><\/svg>$/);
 });

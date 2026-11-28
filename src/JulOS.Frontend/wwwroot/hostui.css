@@ -235,3 +235,62 @@ html:not(.desktop) .hu-tl { flex: none; }
   .hu-acts, .hu-ph .hu-btn + .hu-btn { gap: 8px; }
 }
 @media (prefers-reduced-motion: reduce) { .hu-bar i, .hu-sw, .hu-sw::after, .hu-fold .chev { transition: none; } }
+
+/* ---------- Hosts-Uebersicht (docs/SHELL-UMBAU.md Punkt 15): eine Zeile je Host (hostview.js hostRowHtml), am Desktop mit Spalten, am Handy kompakt ---------- */
+.hl-sums { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.hl-sum { display: inline-flex; align-items: baseline; gap: 6px; padding: 7px 12px; border-radius: 12px; background: var(--hu-card); color: var(--hu-fg); font-size: 13px; }
+.hl-sum b { font-size: 16px; }
+.hl-sum.bad { color: var(--hu-bad); } .hl-sum.warn { color: var(--hu-warn); }
+.hl-list { display: grid; grid-template-columns: minmax(130px, 1.3fr) repeat(3, minmax(86px, 1fr)) minmax(72px, .7fr) minmax(120px, 1.4fr) auto; gap: 6px 10px; align-items: center; }
+.hl-list.t { grid-template-columns: minmax(130px, 1.3fr) repeat(3, minmax(86px, 1fr)) 64px minmax(72px, .7fr) minmax(120px, 1.4fr) auto; }
+.hl-head, .hl-row, .hl-ms { display: contents; }
+.hl-head > span { font-size: 12px; font-weight: 600; color: var(--hu-fg2); padding: 0 4px; }
+.hl-row > * { min-width: 0; }
+.hl-row::before { content: ""; grid-column: 1 / -1; height: 1px; background: var(--hu-line-soft); margin: 2px 0; }
+.hl-name { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 6px 4px; border: 0; background: none; color: var(--hu-fg); text-align: left; cursor: pointer; border-radius: 10px; font: inherit; }
+.hl-name:hover { background: var(--hu-soft); }
+.hl-n { display: inline-flex; align-items: center; gap: 7px; font-weight: 650; font-size: 14px; }
+.hl-s { font-size: 12px; color: var(--hu-fg2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.hl-m { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.hl-m b { font-variant-numeric: tabular-nums; font-size: 14px; }
+.hl-m.warn b { color: var(--hu-bad); }
+.hl-m.off b { color: var(--hu-fg2); }
+.hl-m .hl-k { display: none; font-size: 12px; color: var(--hu-fg2); }
+.hl-m .hu-bar { height: 5px; }
+.hu-spark { display: block; width: 100%; height: 20px; }
+.hu-spark polyline { fill: none; stroke: var(--hu-accent); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+.hu-spark.warn polyline { stroke: var(--hu-bad); }
+.hu-spark0 { display: block; height: 20px; }
+.hl-u { display: flex; flex-direction: column; gap: 1px; padding: 4px; border: 0; background: none; color: var(--hu-fg); text-align: left; font: inherit; border-radius: 10px; }
+button.hl-u { cursor: pointer; } button.hl-u:hover { background: var(--hu-soft); }
+.hl-u b { font-size: 16px; } .hl-u span { font-size: 12px; }
+.hl-u.bad { color: var(--hu-bad); } .hl-u.warn { color: var(--hu-warn); } .hl-u.ok { color: var(--hu-ok); }
+.hl-notes { display: flex; flex-wrap: wrap; gap: 4px; }
+.hl-notes .hu-chip { min-height: 24px; padding: 2px 9px; font-size: 12px; }
+.hl-acts { display: flex; align-items: center; gap: 6px; justify-content: flex-end; }
+.hl-acts .hl-main { white-space: nowrap; }
+.hl-foot { margin-top: 12px; }
+/* Handy: eine Karte je Host, vier Zahlen nebeneinander, Hinweise und die Haupttaste darunter */
+.hl-list.phone { display: flex; flex-direction: column; gap: 8px; }
+.hl-list.phone .hl-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 12px 14px; border-radius: 16px; background: var(--hu-card); }
+.hl-list.phone .hl-row::before { display: none; }
+.hl-list.phone .hl-ms { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.hl-list.phone .hl-m .hl-k { display: block; }
+.hl-list.phone .hl-u { grid-column: 2; grid-row: 1; align-items: flex-end; text-align: right; }
+.hl-list.phone .hl-notes, .hl-list.phone .hl-acts { grid-column: 1 / -1; }
+.hl-list.phone .hl-acts { justify-content: flex-start; }
+.hl-list.phone .hl-acts .hu-btn { min-height: 44px; }
+.hl-list.phone .hl-name { grid-column: 1; grid-row: 1; }
+
+/* Seite eines Hosts: vier Kacheln mit Kurve, Bereiche mit Abschnitten untereinander, die Maschine aufklappbar */
+.hu-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.hu-tile { display: flex; flex-direction: column; gap: 2px; padding: 12px; border-radius: 14px; background: var(--hu-card); color: var(--hu-fg); }
+.hu-tile b { font-size: 20px; font-variant-numeric: tabular-nums; }
+.hu-tile.warn b { color: var(--hu-bad); }
+.hu-tl2, .hu-ts { font-size: 12px; color: var(--hu-fg2); }
+.hu-tile .hu-spark { height: 26px; margin-top: 6px; }
+.hu-attb { display: inline-flex; gap: 6px; margin-left: auto; align-items: center; flex-wrap: wrap; }
+.hu-more { margin-top: 12px; }
+.hu-more > summary { cursor: pointer; color: var(--hu-accent); font-weight: 600; padding: 6px 0; }
+.hu-sub + .hu-sub { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--hu-line-soft); }
+.hu-subh { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 15px; color: var(--hu-fg); }

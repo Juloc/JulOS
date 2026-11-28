@@ -9,7 +9,8 @@ import { t, tp, tk, fmtNumber, fmtTime, fmtDay, getPref, LANG_CHOICES } from './
 import { looksLikeAddress } from './quick.js';
 import { tileKind, KIND_KEY, withProgram } from './terminal-programs.js';
 import { favouriteList, recentList, filterByFolder, folderIconSvg, folderName, setFavorite } from './folders.js';
-import { hostCardHtml, menuOpen } from './hostview.js';
+import { hostRowHtml, menuOpen } from './hostview.js';
+import { sortRows, summary as hostSummary, hasTemps } from './hostlist.js';
 import { connectionState, dotClass as hostDot, stateText, hostSections, hostStatusText, toggleClosed, readClosed, writeClosed } from './hosts.js';
 import { barText, barPercent, barTone, chipText, panelHtml, finishNotice } from './hosttasks.js';
 import { jobFinal } from './hostactions.js';
@@ -207,7 +208,7 @@ export function setShown(on) {
     clearTimeout(overviewTimer);
   }
 }
-export function reset() { closeTaskPage(); closeNoticePage(); notices.clear(); proxyNoted = false; sessStates.clear(); clearHomeSearch(); renderTasks(); if (filesApp) { filesApp.destroy(); filesApp = null; } mods = { caddy: false, ddns: false, services: false }; modsPromise = null; srvActs = []; srvActsAt = 0; import('./heimnetz.js').then((h) => h.resetHeimnetz()); overview = null; overviewOk = null; user = ''; current = 'home'; view.q = ''; view.kind = 'all'; setShown(false); if (root) { root.hidden = true; root.removeAttribute('style'); } }
+export function reset() { closeTaskPage(); closeNoticePage(); notices.clear(); proxyNoted = false; sessStates.clear(); clearHomeSearch(); renderTasks(); if (filesApp) { filesApp.destroy(); filesApp = null; } mods = { caddy: false, ddns: false, services: false }; modsPromise = null; srvActs = []; srvActsAt = 0; import('./heimnetz.js').then((h) => h.resetHeimnetz()); overview = null; overviewOk = null; hostOverview = { at: 0, rows: new Map(), loading: false }; user = ''; current = 'home'; view.q = ''; view.kind = 'all'; setShown(false); if (root) { root.hidden = true; root.removeAttribute('style'); } }
 
 export function userChanged(name, message) {
   user = name;
@@ -607,11 +608,23 @@ function soonHtml(ic, title, text) {
   return `<div class="m3-h" data-head><h1>${title}</h1></div>
     <div class="m3-card soon"><span class="big">${icon(ic)}</span><span class="m3-chip status"><span class="m3-dot"></span>${t('mobile.comingSoon')}</span><p>${text}</p></div>`;
 }
-/** Die Hosts als Karten mit Zustand, Art des Agenten, Kennzahlen, Hinweisen und Verbindungen (docs/HOSTS.md, Karte: hostview.js); der Agent wird je Host eingerichtet */
+/* Die Hosts als kompakte Zeilen, das Dringendste oben, mit der Zeile ueber allem (docs/SHELL-UMBAU.md Punkt 15, hostlist.js, hostview.js hostRowHtml). Werte aus GET /api/hosts/overview,
+ * hoechstens alle 55 s und nur, solange die Seite Server offen ist. */
+let hostOverview = { at: 0, rows: new Map(), loading: false };
+async function loadHostOverview(force = false) {
+  if (hostOverview.loading || (!force && Date.now() - hostOverview.at < 55000)) return;
+  hostOverview.loading = true;
+  try { const r = await ctx.api('/api/hosts/overview'); hostOverview = { at: Date.now(), rows: new Map(((r && r.hosts) || []).map((x) => [x.id, x])), loading: false }; }
+  catch { hostOverview = { ...hostOverview, at: Date.now(), loading: false }; }
+  hostInfoChanged();
+}
 function hostsHtml() {
-  ctx.info.ensure(hosts());              // nur die Seite Server fragt nach Systemwerten und Updates (hoechstens alle 55 s), sonst niemand
-  const cards = hosts().map((h) => hostCardHtml(h, ctx.info.get(h.id), { esc, connection: byId })).join('');
-  return `<div class="m3-sec">${icon('dns')}<span>${t('mobile.hosts')}</span><span class="sp"></span><button type="button" class="mb m3-btn text m3-state" data-act="addhost">${icon('add')}${t('mobile.addHost')}</button></div>${cards ? `<div class="hu-grid">${cards}</div>` : `<p class="empty-hint">${t('mobile.noHost')}</p>`}`;
+  loadHostOverview();
+  const list = sortRows(hosts(), hostOverview.rows), sum = hostSummary(list), temps = hasTemps([...hostOverview.rows.values()]);
+  const chip = (n, text, tone = '') => `<span class="hl-sum${tone ? ' ' + tone : ''}"><b>${n}</b>${esc(text)}</span>`;
+  const head = list.length ? `<div class="hl-sums">${sum.attention ? chip(sum.attention, tp('hostlist.attention', sum.attention), 'bad') : chip(sum.hosts, tp('hostlist.hosts', sum.hosts))}${sum.updates ? chip(sum.updates, tp('hostlist.updates', sum.updates), sum.security ? 'bad' : 'warn') : ''}</div>` : '';
+  const rows = list.map(({ host, row }) => hostRowHtml(host, row, { esc, paused: !!ctx.state.actionsPaused, temps, phone: true })).join('');
+  return `<div class="m3-sec">${icon('dns')}<span>${t('mobile.hosts')}</span><span class="sp"></span><button type="button" class="mb m3-btn text m3-state" data-act="addhost">${icon('add')}${t('mobile.addHost')}</button></div>${head}${rows ? `<div class="hl-list phone">${rows}</div>` : `<p class="empty-hint">${t('mobile.noHost')}</p>`}`;
 }
 function renderServer() {
   const pg = $('#pg-server');
@@ -728,7 +741,7 @@ function onClick(e) {
   else if (act === 'addhost') ctx.addHost();
   else if (act === 'hostedit' || act === 'hostagent') { const h = hosts().find((x) => x.id === a.dataset.host); if (h) ctx.editHost(h); }
   else if (act === 'hostinfo') { const h = hosts().find((x) => x.id === a.dataset.host); if (h) ctx.hostInfo(h, a.dataset.hpage || null); }
-  else if (act === 'hostaction') { const h = hosts().find((x) => x.id === a.dataset.host); if (h) ctx.hostAction(h, a.dataset.hcact, a.dataset.htarget || null, { onDone: () => ctx.info.load(h, { fresh: true }) }); }
+  else if (act === 'hostaction') { const h = hosts().find((x) => x.id === a.dataset.host); if (h) ctx.hostAction(h, a.dataset.hcact, a.dataset.htarget || null, { onDone: () => { ctx.info.load(h, { fresh: true }); loadHostOverview(true); } }); }
   else if (act === 'mod') openModSheet(a.dataset.mod);
   else if (act === 'allacts') { view.allActs = !view.allActs; renderHome(); }
   else if (act === 'last') { const c = lastConnection(); if (c) ctx.connect(c); }

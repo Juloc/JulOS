@@ -35,31 +35,26 @@ The desktop's own apps (Connections, Hosts, Files, Settings, System, the launche
 (their colour from `COLORS`, deep end), so the desktop has no gradient tiles any more; the phone and the icon picker keep theirs. Linux programs of a session keep their own
 picture on a uniform neutral tile. See [SHELL-UMBAU.md](SHELL-UMBAU.md) item 11.
 
-## App pictures (glass tiles, 2026-11-28)
+## App pictures (calm tiles, 2026-11-28)
 
-The owner replaced the drawn tiles of the desktop's own apps with **pictures**: a glass tile in the app's colour, a soft wave at the bottom, a light symbol straight on the tile,
-no shield. They were made in ChatGPT after the owner's reference, cut out at 128 px with transparent rounded corners and live in `wwwroot/icons/app/<id>.webp` (13 files, about
-52 KB together, in the service worker's cache). All of them side by side: [assets/app-icons.webp](assets/app-icons.webp).
+The owner replaced the drawn tiles with **pictures**. A first glossy glass set was "almost too fancy", so the set in use is the calmer one: a flat tile with a soft two-tone
+gradient in a muted colour that fits JulOS's lavender and violet, a plain white symbol, only a hint of the wave at the bottom and a very light shadow. They were made in ChatGPT
+after the owner's reference, cut out at 128 px with transparent rounded corners and saved as WebP. All of them side by side: [assets/app-icons.webp](assets/app-icons.webp).
 
-| id | symbol | tile |
-|---|---|---|
-| launcher | four squares | blue |
-| connections | screen with play | violet |
-| hosts | two server units | teal |
-| files | folder | amber |
-| settings | gear | grey |
-| apps | shopping bag | magenta |
-| system | gauge | berry red |
-| widgets | one tall, two small tiles | cyan |
-| caddy | globe with lock | emerald |
-| ddns | cloud with location pin | sky blue |
-| docker | three containers | indigo |
-| claude | sparkle | terracotta |
-| codex | `</>` | graphite green |
+**JulOS's own apps** (`wwwroot/icons/app/<id>.webp`, in the service worker's cache): launcher (four squares, blue), connections (screen with play, violet), hosts (two server
+units, turquoise), files (folder, amber), settings (gear, grey), apps (bag, magenta), system (gauge, berry), widgets (one tall and two small tiles, petrol), caddy (globe with
+lock, emerald), ddns (cloud with pin, sky), docker (three containers, indigo), claude (sparkle, terracotta), codex (`</>`, sage). `IMAGE_TILES` in `app-icons.js` lists them;
+`appTileHtml()` and the dock's `dockItem()` show the picture and fall back to the drawn glyph tile (style C, above) for any other id.
 
-`IMAGE_TILES` in `app-icons.js` lists the ids that have a picture; `appTileHtml()` and the dock's `dockItem()` show the picture for them and the drawn glyph tile (style C,
-above) for everything else (family apps, unknown ids). A new app gets a picture by asking for one more tile in the same style, cutting it the same way and adding its id there.
-The picture brings its own tile, shadow and shine, so `.dk-img` drops the CSS tile behind it.
+**Apps of the family** (`wwwroot/icons/family/<key>.webp`, loaded on demand): arr (clapperboard with download), worth (rising bars), notes (notebook with pen), caddy, calendar,
+finance (wallet), pages (browser window), todo (checklist), drift (car drifting), cook (pot), drive (cloud with folder), photos, health (heart with pulse), life (star with arrow),
+pantry (jar), paper (document stack), piano (keys), receipts, renovate (paint roller), wishlist (gift), watch (popcorn), read (open book), ani (cherry blossom), home (house).
+`familyImageKey(app)` finds the key from the app's id in the sign-in centre or its name (lower case, letters and digits only; the old names Jularr, FullWorth and JuNotes and a
+few German names map to the new keys). An app without a picture keeps its letter tile.
+
+**JulOS itself:** the logo tile (white rounded play triangle on violet to blue) is the browser and home-screen icon (`icon-32/180/192/512.png`, the maskable ones on a full
+gradient). A new app gets a picture by asking the same ChatGPT chat for one more tile in this style, cutting it the same way (128 px, rounded alpha) and adding its key.
+The picture brings its own tile and shadow, so `.dk-img` drops the CSS tile behind it.
 
 ## Overrides
 

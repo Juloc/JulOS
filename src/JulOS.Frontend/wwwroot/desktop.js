@@ -14,7 +14,7 @@ import { t, tk, tp, fmtNumber, fmtDate, fmtTime, fmtDay, getPref, LANG_CHOICES }
 import { serverMsg } from './i18n-errors.js';
 import { tileKind } from './terminal-programs.js';
 import { hostRowHtml, menuOpen } from './hostview.js';
-import { sortRows, summary as hostSummary, hasTemps } from './hostlist.js';
+import { sortRows, summary as hostSummary, hasTemps, barHosts } from './hostlist.js';
 import { pickTerminal } from './hostinfo.js';
 import { barText, barPercent, barTone, chipText, panelHtml, finishNotice } from './hosttasks.js';
 import { jobFinal } from './hostactions.js';
@@ -1049,7 +1049,8 @@ function buildDock() {
   const launch = dockItem('launcher', t('desktop.launcher')); launch.dataset.launcher = '1';
   left.append(launch);
   const jo = el('div', 'dk-jo'); jo.setAttribute('role', 'group'); jo.setAttribute('aria-label', t('desktop.julosApps'));
-  const mid = el('div', 'dk-dm'); mid.append(jo, rapps.el);
+  const hb = el('div', 'dk-hb'); hb.id = 'dkHostBar'; hb.hidden = true; hb.setAttribute('role', 'group'); hb.setAttribute('aria-label', t('hostlist.barGroup'));
+  const mid = el('div', 'dk-dm'); mid.append(jo, rapps.el, hb);
   const right = el('div', 'dk-dr');
   // Kontrollzentrum (Punkt 6) und Mitteilungen (Punkt 7, Glocke mit der Zahl der ungelesenen), dann die Uhr
   const cc = btn('dk-ic', ic('toggles'), t('centre.title')); cc.dataset.panel = 'cc'; cc.title = t('centre.title'); cc.addEventListener('click', () => openControl(cc));
@@ -1163,6 +1164,7 @@ function renderDock() {
     b.classList.toggle('act', list.some((w) => !w.minimized && w.el.classList.contains('active')));
   }
   syncFullFront();
+  renderBarMid();
 }
 /** Eine Verbindung im Dock: ihr Symbol und ihre Farbe wie auf ihrer Kachel, ihr Name als Tooltip (keine allgemeine App "Desktop", Punkt 12) */
 function connItem(key, conn) {
@@ -1209,6 +1211,22 @@ function syncFullFront() {
   applyDock();
 }
 const autoHide = () => dockMode === 'auto';
+/** Die Mitte der vollen Leiste (Punkt 18): bei den Hosts die Hosts, die Aufmerksamkeit brauchen (hostlist.js barHosts); sonst nichts, Sitzungen fuellen sie mit ihren Fenstern (Linux-Programme) */
+function renderBarMid() {
+  const box = root && $('#dkHostBar', root); if (!box) return;
+  const f = fullFront();
+  const hosts = f && f.id === 'hosts' ? barHosts(ctx.state.hosts, overview.rows) : { items: [], more: 0 };
+  box.hidden = !hosts.items.length;
+  const sig = JSON.stringify(hosts);
+  if (box.dataset.sig === sig) return;
+  box.dataset.sig = sig;
+  box.replaceChildren(...hosts.items.map((h) => {
+    const b = btn('dk-hb-i ' + h.tone, `<span class="dk-hb-d"></span><span class="dk-hb-n"></span>`, h.name);
+    b.querySelector('.dk-hb-n').textContent = h.name; b.title = h.name + ': ' + [t('hostlist.barReason0'), t('hostlist.barReason1'), t('hostlist.barReason2'), t('hostlist.barReason3')][h.rank];
+    b.addEventListener('click', () => { const host = ctx.state.hosts.find((x) => x.id === h.id); if (host) openHost(host); });
+    return b;
+  }), ...(hosts.more ? [Object.assign(el('span', 'dk-hb-more'), { textContent: t('hostlist.barMore', { n: hosts.more }) })] : []));
+}
 
 /* =====================================================================
  *  Linux-Programme im Dock (docs/DOCK.md): die Programme des Fern-Desktops mit dem Fokus. remote-apps.js rechnet, desktop-remote-apps.js zeichnet;
@@ -1320,18 +1338,19 @@ function migrateDockMode() {
 const dockSize = () => (TOUCH ? 'l' : getAppearance().dock.size);
 /** Die Insel (Punkt 11 und 12) schwebt mit Abstand ueber dem Rand */
 const ISLAND_GAP = 10;
-const dockTop = () => dockHeight(dockSize()) + ISLAND_GAP;
+/** Mit einem Fenster in full vorn ist der Dock die volle Leiste (Punkt 18): ohne Abstand zum Rand, das Fenster endet direkt darueber */
+const dockTop = () => dockHeight(dockSize()) + (fullOn ? 0 : ISLAND_GAP);
 function dockReserve() { return (dockMode === 'always' || (dockMode === 'toggle' && !dockCollapsed) ? dockTop() : dockMode === 'toggle' ? 30 : 0) + (taskbar ? taskbar.inset().bottom : 0); }
 function applyDock() {
   const dock = $('.dk-dockrow', root), knob = $('.dk-knob', root); if (!dock) return;
   const away = dockAway({ mode: dockMode, shown: dockShown, collapsed: dockCollapsed });
   dock.classList.toggle('away', away); root.classList.toggle('dk-folded', away);      // eingeklappt: unten ist nichts, der Rand holt den Dock
-  root.classList.toggle('dk-fullfront', fullOn);
+  root.classList.toggle('dk-fullfront', fullOn); dock.classList.toggle("bar", fullOn);
   knob.hidden = dockMode !== 'toggle'; knob.classList.toggle('closed', dockCollapsed);
   knob.setAttribute('aria-label', dockCollapsed ? t('desktop.dockExpand') : t('desktop.dockCollapse')); knob.setAttribute('aria-expanded', dockCollapsed ? 'false' : 'true');
   root.style.setProperty('--dk-reserve', dockReserve() + 'px');
   root.style.setProperty('--dk-dock-h', dockHeight(dockSize()) + 'px');        // Hoehe des Docks (Groesse unter Darstellung, Tablet gross)
-  root.style.setProperty('--dk-dock-gap', ISLAND_GAP + 'px');
+  root.style.setProperty('--dk-dock-gap', (fullOn ? 0 : ISLAND_GAP) + 'px');
   root.style.setProperty('--dk-dock-top', dockTop() + 'px'); document.documentElement.style.setProperty('--dk-dock-top', dockTop() + 'px');                   // vom unteren Rand bis zur Oberkante des Docks: Launcher und Hinweise stehen darueber
   const ti = taskbar ? taskbar.inset() : { top: 0, right: 0, bottom: 0, left: 0 };       // Platz, den die Taskleiste der VM belegt (desktop-taskbar.js)
   for (const [k, v] of [['t', ti.top], ['r', ti.right], ['b', ti.bottom], ['l', ti.left]]) root.style.setProperty('--dk-tb-' + k, v + 'px');
@@ -1881,7 +1900,7 @@ async function loadOverview(force = false) {
   overview.loading = true;
   try { const r = await ctx.api('/api/hosts/overview'); overview = { at: Date.now(), rows: new Map(((r && r.hosts) || []).map((x) => [x.id, x])), loading: false, failed: false }; }
   catch { overview = { ...overview, at: Date.now(), loading: false, failed: true }; }
-  hostInfoChanged();
+  hostInfoChanged(); renderBarMid();
 }
 function renderHosts(m) {
   const hosts = ctx.state.hosts;

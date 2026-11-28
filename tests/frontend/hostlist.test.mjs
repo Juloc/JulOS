@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rank, sortRows, summary, mainAction, maxTemp, hasTemps, sparkPoints, asData } from '../../src/JulOS.Frontend/wwwroot/hostlist.js';
+import { rank, sortRows, summary, mainAction, maxTemp, hasTemps, sparkPoints, asData, barHosts } from '../../src/JulOS.Frontend/wwwroot/hostlist.js';
 
 /* Die Hosts-Uebersicht (docs/SHELL-UMBAU.md Punkt 15): Dringlichkeit, Reihenfolge, Zusammenfassung, Haupttaste, Temperatur, Kurve */
 const host = (id, extra = {}) => ({ id, name: id, agent: { online: true }, ...extra });
@@ -58,4 +58,15 @@ test('Daten einer Zeile in der Form der Hinweise der Seite', () => {
   assert.equal(d.services.services.count, 2);
   assert.equal(d.docker.docker.restarting, 1);
   assert.equal(asData(row({ updates: null })).updates, null);
+});
+
+test('Volle Leiste: nur Hosts mit Aufmerksamkeit, das Dringendste zuerst, gekuerzt; alles gut = leer', () => {
+  const hosts = [host('a'), host('b', { agent: { online: false } }), host('c'), host('d'), host('e'), host('f'), host('g'), { id: 'plain', name: 'plain', agent: null }];
+  const rows = new Map(hosts.map((h) => [h.id, row()]));
+  rows.set('c', row({ failedServices: 1 })); rows.set('d', row({ updates: { count: 2, security: 1, broken: [] } })); rows.set('e', row({ failedServices: 2 })); rows.set('f', row({ failedServices: 1 }));
+  const r = barHosts(hosts, rows, 4);
+  assert.deepEqual(r.items.map((x) => [x.id, x.tone]), [['b', 'bad'], ['d', 'bad'], ['c', 'warn'], ['e', 'warn']]);
+  assert.equal(r.more, 1);
+  assert.deepEqual(barHosts([host('a')], new Map([['a', row()]])), { items: [], more: 0 });
+  assert.deepEqual(barHosts([], new Map()), { items: [], more: 0 });
 });

@@ -712,3 +712,19 @@ html.dk-touch #desktop [data-drag] { touch-action: none; -webkit-user-select: no
 /* Apps der Familie im Fenster von JulOS (Punkt 14): der Rahmen fuellt das Fenster */
 .dk-famwin .dk-wb { display: flex; }
 .dk-famframe { flex: 1; width: 100%; height: 100%; border: 0; background: var(--dk-surface); }
+
+/* ---------- Volle Leiste (Punkt 18): mit einem Fenster in full vorn wird die Insel zur Leiste in voller Breite, gleiche Flaeche, gleiche Symbole.
+ * Links Launcher und Apps, in der Mitte die Programme der Sitzung oder die Hosts mit Aufmerksamkeit (sonst leer), rechts der Status. ---------- */
+.dk-dockrow.bar { padding-bottom: 0; }
+.dk-dockrow.bar .dk-dock { flex: 1 1 auto; max-width: none; border-width: 1px 0 0; border-radius: 0; box-shadow: 0 -8px 24px rgba(var(--dk-shw), .16); padding: 0 12px; }
+.dk-dockrow.bar .dk-dock .dk-dm { display: contents; }
+.dk-dockrow.bar .dk-dock .dk-ra:not([hidden]), .dk-dockrow.bar .dk-dock .dk-hb:not([hidden]) { flex: 1 1 auto; justify-content: center; min-width: 0; }
+.dk-dockrow.bar .dk-dock .dk-dr { margin-left: auto; }
+.dk-hb { display: flex; align-items: center; gap: 6px; overflow: hidden; }
+.dk-hb[hidden] { display: none; }
+.dk-hb-i { display: inline-flex; align-items: center; gap: 7px; height: calc(var(--dkb-it) - 8px); padding: 0 12px; border-radius: 10px; background: var(--dk-hover); color: var(--dk-t1); font-size: 13px; white-space: nowrap; }
+.dk-hb-d { width: 8px; height: 8px; border-radius: 50%; background: var(--dk-accent); }
+.dk-hb-i.bad .dk-hb-d { background: var(--dk-st-bad); }
+.dk-hb-i.warn .dk-hb-d { background: var(--dk-st-busy); }
+.dk-hb-more { color: var(--dk-hint); font-size: 12px; white-space: nowrap; }
+html.dk-touch .dk-hb-i { height: 44px; }

@@ -167,7 +167,9 @@ export function accentVars(hex, dark) {
 }
 
 /** Der CSS-Wert des Hintergrunds ('' fuer das gemalte Bild) */
-export function wallpaperCss(id, dark) {
+export function wallpaperCss(id, dark, version = 0) {
+  // 'own': das eigene Bild vom Server (Punkt 19), mit dem Verlauf "dusk" darunter, falls es nicht ladbar ist; die Fassung haengt am Namen, damit andere Geraete nach einer Aenderung neu laden
+  if (id === 'own') { const base = wallpaperCss('dusk', dark); return version > 0 ? `url("/api/wallpaper?v=${version}") center / cover no-repeat, ${base}` : base; }
   const w = WALLPAPERS.find((x) => x.id === id);
   if (!w || !w.light) return '';
   const [c1, c2, c3] = dark ? w.dark : w.light, ov = dark ? '0, 0, 0' : '255, 255, 255';
@@ -182,10 +184,11 @@ export function appearanceVars(a, dark) {
   const n = normalizeAppearance(a);
   const vars = { '--ic-s': String(ICON_SCALE[n.icons.size]), '--dk-dock-s': String(DOCK_SCALE[n.dock.size]) };
   if (n.accent) Object.assign(vars, accentVars(n.accent, dark));
-  const bg = wallpaperCss(n.bg, dark); if (bg) vars['--dk-bg-image'] = bg;
+  const bg = wallpaperCss(n.bg, dark, n.bgv); if (bg) vars['--dk-bg-image'] = bg;
+  vars['--dk-bg-dim'] = String(n.dim / 100);      // Abdunkelung jedes Hintergrunds (Punkt 19)
   return { vars, attrs: { 'data-bg': n.bg, 'data-icon-style': n.icons.style, 'data-dock-size': n.dock.size } };
 }
-const MANAGED = ['--ic-s', '--dk-dock-s', '--dk-bg-image', ...ACCENT_VARS];
+const MANAGED = ['--ic-s', '--dk-dock-s', '--dk-bg-image', '--dk-bg-dim', ...ACCENT_VARS];
 /** Setzt das Aussehen sofort auf das Dokument (CSS-Variablen, kein Neuladen); was nicht mehr gilt, wird entfernt */
 export function applyAppearance(a, dark, root = document.documentElement) {
   const { vars, attrs } = appearanceVars(a, dark);

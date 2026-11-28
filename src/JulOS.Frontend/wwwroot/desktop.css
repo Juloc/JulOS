@@ -45,7 +45,7 @@ html.desktop {
   --dk-pill: #6b6f96; --dk-pill-min: #a4a7c4; --dk-pill-act: #4b3fb8; --dk-pill-rem: #2f8f8c; --dk-pill-rem-min: #8fc4c1; --dk-pill-rem-act: #12706c; --dk-pill-edge: rgba(36, 38, 70, .3);
   --dk-snap-fill: rgba(106, 88, 230, .16); --dk-snap-edge: rgba(75, 63, 184, .75);
   --dk-tb-bg: #000; --dk-tb-dim: rgba(0, 0, 0, .18); --dk-tb-fill: rgba(47, 143, 140, .28); --dk-tb-dash: #fff; --dk-tb-tagfg: #fff;   /* Taskleiste der VM (Bild bleibt schwarz hinterlegt) */
-  --dk-tb-t: 0px; --dk-tb-r: 0px; --dk-tb-b: 0px; --dk-tb-l: 0px; --dk-vm-l: 0px; --dk-vm-r: 0px; --dk-dock-bot: 52px;   /* Platz am Rand, den die Taskleiste belegt (desktop.js setzt sie) */
+  --dk-tb-t: 0px; --dk-tb-r: 0px; --dk-tb-b: 0px; --dk-tb-l: 0px; --dk-bg-dim: 0; --dk-scrim: 0, 0, 0; --dk-veil: .16; --dk-vm-l: 0px; --dk-vm-r: 0px; --dk-dock-bot: 52px;   /* Platz am Rand, den die Taskleiste belegt (desktop.js setzt sie) */
 }
 html.desktop[data-scheme="dark"] {
   --dk-at-base: #1d1c2c; --dk-at-k: 30%; --dk-at-k2: 46%; --dk-at-ink: #fff; --dk-at-fk: 55%;
@@ -771,3 +771,15 @@ html.dk-touch .dk-dockrow[data-side] { top: calc(44px + var(--dk-tb-t, 0px)); }
 html.dk-touch #desktop[data-side] .dk-launch { top: 52px; }
 #desktop[data-side="left"] .dk-icons { left: var(--dk-dock-top, 62px); bottom: 0; }
 #desktop[data-side="right"] .dk-icons { right: var(--dk-dock-top, 62px); bottom: 0; }
+
+/* ---------- Hintergrund: Abdunkelung und Schleier hinter Leiste und Dock (Punkt 19, wallpaper.js) ----------
+ * --dk-bg-dim (0 bis 0.6, Einstellung "Hintergrund abdunkeln") dunkelt jeden Hintergrund ab; der weiche Schleier an den Raendern haelt Menueleiste und Dock lesbar, auch ueber einem hellen eigenen Bild. */
+#desktop .dk-wp::after { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: rgba(var(--dk-scrim, 0, 0, 0), var(--dk-bg-dim, 0)); }
+#desktop .dk-wp::before { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: linear-gradient(rgba(var(--dk-scrim, 0, 0, 0), var(--dk-veil)), transparent 90px), linear-gradient(to top, rgba(var(--dk-scrim, 0, 0, 0), var(--dk-veil)), transparent 120px); }
+html[data-bg="own"] #desktop .dk-wp::before { --dk-veil: .34; }
+#desktop[data-side="left"] .dk-wp::before { background: linear-gradient(rgba(var(--dk-scrim, 0, 0, 0), var(--dk-veil)), transparent 90px), linear-gradient(to right, rgba(var(--dk-scrim, 0, 0, 0), var(--dk-veil)), transparent 120px); }
+#desktop[data-side="right"] .dk-wp::before { background: linear-gradient(rgba(var(--dk-scrim, 0, 0, 0), var(--dk-veil)), transparent 90px), linear-gradient(to left, rgba(var(--dk-scrim, 0, 0, 0), var(--dk-veil)), transparent 120px); }
+.dk-bgown { background: linear-gradient(135deg, var(--dk-accent), var(--dk-accent2)); }
+.dk-range { width: 160px; accent-color: var(--dk-accent); vertical-align: middle; }
+.dk-rangev { display: inline-block; min-width: 40px; margin-left: 8px; font-variant-numeric: tabular-nums; color: var(--dk-t2); }

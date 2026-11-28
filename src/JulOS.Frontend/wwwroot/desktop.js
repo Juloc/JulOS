@@ -1,6 +1,7 @@
 import { remoteApi, statusLine, getScheme, setTheme, setLanguage, getAppearance, setAppearance, resetAppearance, resetAllAppearance } from './app.js';
 import { SCHEMES } from './scheme.js';
 import { glyph, hostIconFor, connectionIcon, hasPicture, pictureHtml } from './icons.js';
+import { prepare as prepareWallpaper, upload as uploadWallpaper, remove as removeWallpaper } from './wallpaper.js';
 import { effectiveSide, dockInset, workArea, atEdge, swipeIn } from './dock-side.js';
 import { appTile, appTileHtml, appGlyph, familyTileHtml, NEUTRAL, IMAGE_TILES } from './app-icons.js';
 import { PINS_KEY, appPins, toggleAppPin, insertPin, dropIndex, catalog, familyOpen, dockApps, dockAway, canFull as kindCanFull, rememberedState, opensFull, restoreApp } from './desktop-apps.js';
@@ -1971,7 +1972,7 @@ const dkReset = (area, isDefault) => (isDefault ? '' : `<button type="button" cl
 const dkAccent = (ap, label) => `<span class="dk-btns" role="group" aria-label="${ctx.esc(label)}">${ACCENTS.map(([id, hex]) => `<button type="button" class="dk-b dk-sw" data-pick-accent="${hex}" aria-pressed="${ap.accent === hex}" aria-label="${ctx.esc(t(ACCENT_LABEL[id]))}" title="${ctx.esc(t(ACCENT_LABEL[id]))}" style="background:${hex}">${ap.accent === hex ? ic('check') : ''}</button>`).join('')}`
   + `<label class="dk-sw dk-sw-own${ap.accent && !ACCENTS.some((a) => a[1] === ap.accent) ? ' on' : ''}" title="${ctx.esc(t('set.accentOwn'))}"><input type="color" value="${ap.accent || ACCENTS[0][1]}" data-pick-accent-own aria-label="${ctx.esc(t('set.accentOwn'))}"></label></span>`;
 /** Hintergruende als kleine Vorschauen mit Namen */
-const dkBackgrounds = (ap, label) => `<span class="dk-btns" role="group" aria-label="${ctx.esc(label)}">${WALLPAPERS.map((w) => `<button type="button" class="dk-b dk-btn${w.id === ap.bg ? ' pri' : ''}" data-pick-bg="${w.id}" aria-pressed="${w.id === ap.bg}"><span class="dk-bgchip" style="background:${w.light ? wallpaperCss(w.id, document.documentElement.dataset.scheme === 'dark') : 'var(--dk-hero-bg)'}"></span>${t(w.label)}</button>`).join('')}</span>`;
+const dkBackgrounds = (ap, label) => `<span class="dk-btns" role="group" aria-label="${ctx.esc(label)}">${ap.bgv > 0 ? `<button type="button" class="dk-b dk-btn${ap.bg === 'own' ? ' pri' : ''}" data-pick-bg="own" aria-pressed="${ap.bg === 'own'}"><span class="dk-bgchip dk-bgown"></span>${t('bg.own')}</button>` : ''}${WALLPAPERS.map((w) => `<button type="button" class="dk-b dk-btn${w.id === ap.bg ? ' pri' : ''}" data-pick-bg="${w.id}" aria-pressed="${w.id === ap.bg}"><span class="dk-bgchip" style="background:${w.light ? wallpaperCss(w.id, document.documentElement.dataset.scheme === 'dark') : 'var(--dk-hero-bg)'}"></span>${t(w.label)}</button>`).join('')}</span>`;
 const dkDef = (area) => isDefaultArea(getAppearance(), area);
 /** Welche Zeilen die Einstellungen hier zeigen: die Touch-Zeile auf dem Tablet, die Wahl "Tablet" nur auf einem Geraet, das eines sein kann */
 const rowOpts = () => ({ touch: TOUCH, tablet: !!(ctx && ctx.tablet && ctx.tablet.capable) });
@@ -1993,6 +1994,8 @@ function dkSettingRow(r, ab) {
     case 'iconStyle': ctl = dkChoice('pick-iconstyle', ICON_STYLES.map((v) => [v, t(STYLE_LABEL[v])]), ap.icons.style, label); reset = dkReset('icons', dkDef('icons')); break;
     case 'accent': ctl = dkAccent(ap, label); reset = dkReset('accent', dkDef('accent')); break;
     case 'bg': ctl = dkBackgrounds(ap, label); reset = dkReset('bg', dkDef('bg')); break;
+    case 'bgOwn': ctl = `<button type="button" class="dk-b dk-btn" data-act="wallChoose" aria-label="${ctx.esc(label + ': ' + t('set.bgOwnChoose'))}">${t('set.bgOwnChoose')}</button>${ap.bgv > 0 ? `<button type="button" class="dk-b dk-btn" data-act="wallRemove" aria-label="${ctx.esc(label + ': ' + t('set.bgOwnRemove'))}">${t('set.bgOwnRemove')}</button>` : ''}`; if (ap.bgv > 0) help = t('set.bgOwnHas'); break;
+    case 'bgDim': ctl = `<input type="range" class="dk-range" min="0" max="60" step="5" value="${ap.dim}" data-pick-dim aria-label="${ctx.esc(label)}"><span class="dk-rangev" data-dimv>${ap.dim} %</span>`; reset = ap.dim ? `<button type="button" class="dk-b dk-reset" data-act="dimReset">${t('set.reset')}</button>` : ''; break;
     case 'iconOver': { const n = Object.keys(ap.icons.over).length; help = n ? t('set.iconOverN', { n }) : t('set.iconOverNone'); ctl = n ? `<button type="button" class="dk-b dk-btn" data-act="iconOver" aria-label="${ctx.esc(label + ': ' + t(r.action))}">${t(r.action)}</button>` : ''; break; }
     case 'tablet': ctl = dkChoice('pick-tablet', [['desktop', t('set.tabletDesktop')], ['phone', t('set.tabletPhone')]], ctx.tablet.get(), label); break;
     case 'wsRemember': ctl = dkChoice('ws', [['remember:on', t('set.on')], ['remember:off', t('set.off')]], 'remember:' + ws.option('remember'), label); break;
@@ -2027,7 +2030,32 @@ function renderSettings(m) {
   }
 }
 /** Eigene Akzentfarbe: erst wenn die Auswahl geschlossen wird (change), nicht bei jedem Zug im Farbfeld */
-function onMainChange(e) { const i = e.target.closest && e.target.closest('[data-pick-accent-own]'); if (i) setAppearance({ ...getAppearance(), accent: i.value }); }
+function onMainChange(e) {
+  const i = e.target.closest && e.target.closest('[data-pick-accent-own]'); if (i) setAppearance({ ...getAppearance(), accent: i.value });
+  const d = e.target.closest && e.target.closest('[data-pick-dim]'); if (d) setAppearance({ ...getAppearance(), dim: Number(d.value) });
+  const f = e.target.closest && e.target.closest('[data-wall-file]'); if (f && f.files && f.files[0]) { const file = f.files[0]; f.value = ''; setOwnWallpaper(file); }
+}
+/** Das gewaehlte Bild verkleinern, hochladen und als Hintergrund setzen (wallpaper.js); Fehler stehen als Meldung */
+async function setOwnWallpaper(file) {
+  try {
+    const { blob } = await prepareWallpaper(file);
+    const version = await uploadWallpaper(blob);
+    setAppearance({ ...getAppearance(), bg: 'own', bgv: version });
+    notify(t('set.bgOwnDone'));
+  } catch (e) { notify(e.message === 'type' ? t('set.bgOwnType') : e.message === 'size' ? t('set.bgOwnSize') : t('set.bgOwnFail', { msg: e.message })); }
+}
+function chooseWallpaper() {
+  const input = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif,image/avif' });
+  input.dataset.wallFile = '1'; input.style.cssText = 'position:fixed;left:-1000px;opacity:0';
+  document.body.appendChild(input);
+  input.addEventListener('change', () => { const f = input.files && input.files[0]; input.remove(); if (f) setOwnWallpaper(f); });
+  input.addEventListener('cancel', () => input.remove());
+  input.click();
+}
+async function dropWallpaper() {
+  try { await removeWallpaper(); } catch (e) { notify(t('set.bgOwnFail', { msg: e.message })); return; }
+  const a = getAppearance(); setAppearance({ ...a, bg: a.bg === 'own' ? 'scene' : a.bg, bgv: 0 });
+}
 /** Klicks im Inhalt einer App (w: ihr Fenster; was dort neu zu zeichnen ist, zeichnet renderApp an derselben Stelle neu) */
 function onMainClick(e, w) {
   const again = () => renderApp(w.id);
@@ -2051,6 +2079,9 @@ function onMainClick(e, w) {
   else if (t.dataset.pickIconstyle) { const a = getAppearance(); setAppearance({ ...a, icons: { ...a.icons, style: t.dataset.pickIconstyle } }); }
   else if (t.dataset.resetArea) { if (t.dataset.resetArea === 'scheme') setTheme({ scheme: 'auto' }); else resetAppearance(t.dataset.resetArea); }
   else if (t.dataset.act === 'iconOver') resetAppearance('iconsOver');
+  else if (t.dataset.act === 'wallChoose') chooseWallpaper();
+  else if (t.dataset.act === 'wallRemove') dropWallpaper();
+  else if (t.dataset.act === 'dimReset') setAppearance({ ...getAppearance(), dim: 0 });
   else if (t.dataset.act === 'appearanceReset') resetAllAppearance();
   else if (t.dataset.ws) { const [k, v] = t.dataset.ws.split(':'); ws.setOption(k, v); again(); }
   else if (t.dataset.act === 'wsForget') forgetDevice();

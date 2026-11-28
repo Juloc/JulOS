@@ -26,7 +26,8 @@ import { createWorkspace, fitIntoView, isZone } from './desktop-workspace.js';
 import { createTaskbar } from './desktop-taskbar.js';
 import { createRemoteApps } from './desktop-remote-apps.js';
 import { createControlCentre, createNoticeCentre } from './desktop-centre.js';
-import { createNotices, badgeText, shouldToast, connectionNotice } from './notices.js';
+import { createNotices, badgeText, shouldToast, connectionNotice, REMOTE_GROUPS } from './notices.js';
+import { createFeed, canMute, muteRule, noticeTime, connEventsOn, setConnEvents } from './noticefeed.js';
 import { groupWindows, matchApp, validPins, togglePin, movePin, iconSrc, barLayout, PIN_LIMITS } from './remote-apps.js';
 import { normalize as normalizeSpaces, nextName, addSpace, renameSpace, removeSpace, selectSpace, spaceOf, onCurrent, spaceName, MAX_SPACES, MAX_NAME } from './workspaces.js';
 import { search, flatten, moveSelection, settingsEntries } from './search.js';
@@ -125,11 +126,12 @@ let toastTimer = null;
  * "Nicht stoeren" (je Geraet, pd.dk.dnd) haelt die Hinweise zurueck; Fehler, die eine Aktion brauchen, kommen trotzdem. */
 const notices = createNotices();
 let dnd = ls.get('dnd', false);
-/** Hinweis unten links und Eintrag in den Mitteilungen. opts.group: 'tasks' | 'connections' | 'system' (Standard), opts.error: ein Fehler */
-function notify(msg, ms = 3200, action = null, { group = 'system', error = false } = {}) {
+/** Hinweis unten links und, wenn er dorthin gehoert (notices.js keepNotice), Eintrag in den Mitteilungen.
+ *  opts.group: 'tasks' | 'connections' | 'security' | 'system' (Standard), opts.error: ein Fehler, opts.list: false = nur der Hinweis, opts.direct: auch bei Nicht stoeren */
+function notify(msg, ms = 3200, action = null, { group = 'system', error = false, list = true, direct = false } = {}) {
   if (!msg) return;
-  const entry = notices.add({ group, text: msg, action, error });
-  if (!root || !shouldToast(entry, dnd)) return;
+  const entry = list ? notices.add({ group, text: msg, action, error }) : null;
+  if (!root || (!direct && !shouldToast(entry || { error, action }, dnd))) return;      // direct: die Antwort auf einen eigenen Klick ("Rueckgaengig") kommt auch bei Nicht stoeren
   $('.dk-toast', root)?.remove();
   const t = el('div', 'dk-toast'); t.setAttribute('role', 'status');
   const span = el('span'); span.textContent = msg; t.appendChild(span);
@@ -671,8 +673,33 @@ function openControl(anchor) {
 
 /* ---------- Mitteilungen (notices.js, desktop-centre.js) ---------- */
 let nc = null;
-const NC_TEXT = { title: tk('notices.title'), none: tk('notices.none'), clear: tk('notices.clear'), clearGroup: tk('notices.clearGroup'), clearAll: tk('notices.clearAll') };
-const NC_GROUP = { tasks: tk('notices.groupTasks'), connections: tk('notices.groupConnections'), system: tk('notices.groupSystem') };
+const NC_TEXT = { title: tk('notices.title'), none: tk('notices.none'), clear: tk('notices.clear'), clearGroup: tk('notices.clearGroup'), clearAll: tk('notices.clearAll'), mute: tk('notices.mute') };
+const NC_GROUP = { hosts: tk('notices.groupHosts'), tasks: tk('notices.groupTasks'), connections: tk('notices.groupConnections'), security: tk('notices.groupSecurity'), system: tk('notices.groupSystem') };
+/* Die Meldungen des Servers in der Glocke (noticefeed.js, Punkt 17): ab der Anmeldung, bis zum Abmelden */
+let feed = null;
+function startFeed() {
+  if (feed) return;
+  feed = createFeed({ api: (...a) => ctx.api(...a), notices, openLabel: t('notices.open'),
+    open: (row) => { const h = ctx.state.hosts.find((x) => x.id === row.hostId); if (h) openHost(h); } });
+  feed.start();
+}
+/** "Erledigt" fuer einen Eintrag, eine Gruppe oder alles: Eintraege des Servers merkt sich der Server */
+function noticeDone(id) { const e = notices.remove(id); if (e && e.remote && feed) feed.done(e.remote); }
+function noticeDoneGroup(g) { notices.clearGroup(g); if (REMOTE_GROUPS.includes(g) && feed) feed.doneAll(g); }
+function noticeDoneAll() { notices.clear(); if (feed) feed.doneAll(null); }
+/** "Diese Art stummschalten": eine Regel der Push-Meldungen (beim Server) oder die Verbindungsereignisse (dieses Geraet); mit Rueckgaengig */
+async function noticeMute(e) {
+  if (e.group === 'connections') {
+    setConnEvents(false); notices.clearGroup('connections');
+    notify(t('notices.mutedConnections'), 6000, { label: t('notices.undo'), run: () => setConnEvents(true) }, { list: false, direct: true });
+    return;
+  }
+  try {
+    const before = await muteRule((...a) => ctx.api(...a), e);
+    if (!before) return;
+    notify(t('notices.muted', { what: e.text.split(' · ')[0] }), 6000, { label: t('notices.undo'), run: () => ctx.api('/api/push/settings', { method: 'PUT', body: before }).catch((err) => notify(err.message)) }, { list: false, direct: true });
+  } catch (err) { notify(err.message, 4200, null, { error: true }); }
+}
 function setDnd(on) { dnd = !!on; ls.set('dnd', dnd); renderBell(); }
 function renderBell() {
   const b = root && $('#dkBell', root); if (!b) return;
@@ -689,18 +716,18 @@ notices.subscribe(() => {
 });
 function openNotices(anchor) {
   if (ncOpen()) { closeMenu(); return; }
-  nc = createNoticeCentre({ text: (k) => t(NC_TEXT[k]), glyph: (n) => ic(n), time: (at) => fmtTime(new Date(at)), groupLabel: (g) => t(NC_GROUP[g]),
-    actions: { run: (e) => { closeMenu(); e.action.run(); }, remove: (id) => notices.remove(id), clearGroup: (g) => notices.clearGroup(g), clearAll: () => notices.clear() } });
+  nc = createNoticeCentre({ text: (k) => t(NC_TEXT[k]), glyph: (n) => ic(n), time: (at) => noticeTime(at), groupLabel: (g) => t(NC_GROUP[g]),
+    actions: { run: (e) => { closeMenu(); e.action.run(); }, remove: noticeDone, clearGroup: noticeDoneGroup, clearAll: noticeDoneAll, muteable: canMute, mute: (e) => { closeMenu(); noticeMute(e); } } });
   nc.update(notices.grouped());
   showPanel(anchor, nc.el);
-  notices.markRead();
+  notices.markRead(); if (feed) feed.seen();
 }
 /** Ein Hinweis, der nur in die Liste gehoert (er steht schon anderswo, zum Beispiel auf dem Start-Bildschirm): shell.js nach der Pruefung der Proxy-Adressen */
 let proxyNoted = false;
 export function proxyHint() {
   if (!root || proxyNoted) return;
   proxyNoted = true;
-  notices.add({ group: 'system', text: t('sec.hint'), action: { label: t('sec.hintOpen'), run: () => ctx.security() } });
+  notices.add({ group: 'security', text: t('sec.hint'), action: { label: t('sec.hintOpen'), run: () => ctx.security() } });
 }
 
 /* ---------- Tastatur: wer bekommt die Tasten? ----------
@@ -2100,7 +2127,7 @@ export function sessionOpened(session, n) {
   renderBar(); refreshApps('connections');
 }
 /** Verbindungsereignisse in die Mitteilungen (notices.js connectionNotice, dieselbe Regel wie am Handy). Nur in die Liste, ohne Hinweis: das Sitzungsfenster zeigt den Zustand selbst. */
-function noteConnection(session, detail, prev) { const e = connectionNotice(session.title, detail, prev); if (e) notices.add(e); }
+function noteConnection(session, detail, prev) { if (!connEventsOn()) return; const e = connectionNotice(session.title, detail, prev); if (e) notices.add(e); }      // je Geraet abschaltbar (Punkt 17)
 /** Die aktive Sitzung hat sich geaendert (Klick auf ein Fenster, neue Sitzung, anderes Fenster nach dem Schliessen). reveal = soll gezeigt werden. */
 export function sessionActivated(session, reveal) {
   const w = sessWins.get(session.id); if (!w) return;
@@ -2331,6 +2358,7 @@ export function userChanged(user, message) {
   loadPins();
   if (!wins.size) startWorkspace();
   if (dockMode === 'auto' && !dockHinted) { dockHinted = true; showDock(); hideTimer = setTimeout(hideDock, 3500); }
+  startFeed();
   notify(message);
 }
 export function connectionsChanged() {
@@ -2362,6 +2390,7 @@ export function reset() {
   for (const w of [...wins.values()]) { if (!w.dialog) w.opts.onClose = null; closeWin(w, true); }     // ein Dialog-Fenster meldet beim Schliessen "abgebrochen" (sein Versprechen endet)
   sessWins.clear(); taskWins.clear(); renderTaskChip();
   raPins = {}; syncRemoteApps();
+  if (feed) { feed.stop(); feed = null; }
   notices.clear(); proxyNoted = false;          // ein anderer Benutzer sieht die Mitteilungen des vorigen nicht
   serverModules = { caddy: false, ddns: false, services: false }; library = { family: [], modulesOff: [], open: {} }; modules = effectiveModules(); family = []; applyModules(); overview = { at: 0, rows: new Map(), loading: false, failed: false };
   desk = cleanIcons(null); deskLoaded = false; knownConns = null; renderDesk();

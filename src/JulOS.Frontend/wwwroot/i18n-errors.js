@@ -26,6 +26,8 @@ export const SERVER_TEXTS = {
   "Zu viele Geräte. Bitte erst eins entfernen.": "err.pushTooMany",
   "Dieses Gerät ist schon einem anderen Benutzer zugeordnet.": "err.pushTaken",
   "Gerät nicht gefunden.": "err.deviceNotFound",
+  "Mitteilung nicht gefunden.": "err.noticeNotFound",
+  "Unbekannte Gruppe.": "err.unknownGroup",
   "Zu viele Testmeldungen, bitte kurz warten.": "err.pushTestMany",
   "DDNS ist auf diesem Server nur zum Ansehen eingeschaltet (JULOS_DDNS=control erlaubt Aktualisieren).": "err.ddnsReadOnly",
   "Es ist kein DNS-Anbieter eingestellt (JULOS_DDNS_PROVIDER).": "err.ddnsNoProvider",

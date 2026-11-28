@@ -55,7 +55,7 @@ public sealed class AlertRunner(PushStore store, HostStore hosts, IHostObserver 
         if (AlertRules.InQuietHours(cfg, now)) return;
         var pending = (await store.LogAsync(userId, "pending", 100, ct)).OrderBy(r => r.Id).ToList();
         if (pending.Count == 0) return;
-        var outcome = await push.SendAsync(userId, PushPayload.Build([.. pending.Select(r => new PushItem(r.HostName, r.Rule, r.Kind, r.HostId))]), ct);
+        var outcome = await push.SendAsync(userId, PushPayload.Build([.. pending.Select(r => new PushItem(r.HostName, r.Rule, r.Kind, r.HostId, r.Id))]), ct);
         var ids = pending.Select(r => r.Id);
         if (outcome.Sent > 0) await store.SetPushAsync(userId, ids, "sent", ct);
         else if (outcome.Devices == 0 || outcome is { Failed: 0, Limited: false }) await store.SetPushAsync(userId, ids, "none", ct);     // kein Geraet (mehr): nur in der Liste der App

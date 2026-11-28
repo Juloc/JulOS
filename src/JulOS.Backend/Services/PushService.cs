@@ -57,6 +57,18 @@ public sealed class PushService(PushStore store, HttpClient http, HitCounter hit
         return new(sent, failed, removed, subs.Count);
     }
 
+    /// <summary>
+    /// Eine Meldung ohne Host (Passkey dazu oder weg): sofort, auch in der Ruhezeit (ein fremder Passkey soll nicht bis morgen warten), und in der Liste der Meldungen,
+    /// damit sie auch in der Glocke steht (docs/SHELL-UMBAU.md Punkt 17). Die Nachricht traegt die Nummer der Meldung fuer "Erledigt".
+    /// </summary>
+    public async Task<PushOutcome> LogAndSendAsync(Guid userId, string name, string rule, CancellationToken ct)
+    {
+        var id = await store.AddLogAsync(userId, time.GetUtcNow(), null, name, rule, "alert", null, "pending", ct);
+        var outcome = await SendAsync(userId, PushPayload.Build([new PushItem(name, rule, "alert", null, id)]), ct);
+        await store.SetPushAsync(userId, [id], outcome.Sent > 0 ? "sent" : outcome.Devices == 0 ? "none" : "dropped", ct);
+        return outcome;
+    }
+
     private enum Result { Ok, Gone, Failed }
 
     private async Task<Result> SendOneAsync(PushSubscription sub, byte[] payload, (byte[] Private, byte[] Public) vapid, CancellationToken ct)

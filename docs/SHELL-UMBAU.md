@@ -832,6 +832,69 @@ Asked in a form after item 14. Built on its own branch `claude/oberflaeche-2` (f
 - The *Erledigt* button inside the Android notification: yes, or keep the notification as tap-only?
 - Should connection events stay page-only (privacy rule of item 7, names of connections), as proposed?
 
+#### Decisions (item 17, owner and coordinator, 2026-11-28)
+
+- No mute per host (later, as PUSH.md says).
+- *Erledigt* as a button in the Android notification, next to *Öffnen*; a tap still opens.
+- Connection events stay page-only (privacy rule from item 7).
+- The rest as proposed: migration 032, the routes, one count, push text equal to the entry, passkey events in the log, nothing from AI.
+- Step 0 (the lost `importScripts`) was fixed by the coordinator on `claude/shell-umbau` (5b5aa43f, ships with 0.34.0) and merged in here.
+
+#### As built (item 17)
+
+![The bell as built: by source on the desktop and on the phone, with Öffnen, Erledigt and Diese Art stummschalten](assets/item17-built.png)
+
+- **Server:**
+  - `032_notices.sql` adds `alert_log.seen_at` and `done_at`. Existing rows count as seen, so the bell does not jump up after the update.
+  - `PushStore` gets `NoticesAsync` (not done, without the test message, newest 50), `SeenAsync`, `DoneAsync` and `DoneAllAsync` (group `hosts`, `security` or all). Every query names the user.
+  - Routes in `PushEndpoints`: `GET /api/notices` (items with `group`, plus `unseen`), `POST /api/notices/seen`, `POST /api/notices/{id}/done` and `POST /api/notices/done-all`.
+  - `PushItem` carries the log number, written as `l` in the payload; `AlertRunner` passes it.
+  - `PushService.LogAndSendAsync` writes a passkey event to the log and sends it at once, also in quiet hours as before. `PasskeyService` uses it.
+- **Browser:**
+  - **`notices.js`:** groups `hosts`, `tasks`, `connections`, `security`, `system`.
+    - `keepNotice`: only errors, entries with an action and the fixed sources enter the list. Small confirmations and tips stay a toast or snackbar.
+    - `setRemote` holds the server's entries next to the page's; something read here stays read across a reload of the list. `unread` counts both.
+  - **`noticefeed.js`** (new):
+    - The rule texts, shared with the settings list (`alerts.js` imports them), and `toEntry`: the title is the name, the text is the rule, as in the push message.
+    - `muteKey` and `canMute`: host rules, or for "back to normal" its recover switch; connection events per device; security never.
+    - `noticeTime`: the day is shown when the entry is not from today.
+    - `createFeed`: loads at sign-in, when the tab becomes visible, every 60 s while visible, and when the worker says a push arrived. It also sends seen, done and done-all.
+    - `muteRule`: switches the rule off with the same settings call as the push dialog and returns the old settings for *Rückgängig*.
+  - **The panel** (`desktop-centre.js`, the same element on the phone):
+    - Per group the name, the count and ✓ *Erledigt*. Per entry the title, text, time and *Öffnen*.
+    - On the right ✓ *Erledigt*, and the bell-off icon *Diese Art stummschalten* where `canMute` allows it. At the top *Alle erledigt*.
+    - Opening it marks everything seen, also on the server.
+  - **Desktop and phone** (`desktop.js`, `mobile.js`):
+    - The feed starts at sign-in and stops at sign-out.
+    - The proxy hint is under *Sicherheit*.
+    - Muting shows a toast or snackbar with *Rückgängig*. It also appears under *Nicht stören*, because it answers the person's own click.
+    - The count on the bell (island, phone Home) is `unread()` over all sources.
+  - **Connection events:** a switch per device, *Verbindungsereignisse in der Glocke zeigen (dieses Gerät)*, in the dialog Push-Meldungen; *Diese Art stummschalten* on such an entry turns it off.
+  - **`sw-push.js`:**
+    - The texts gain *Öffnen* and *Erledigt*, and each message carries the log numbers.
+    - With numbers, the notification has the two buttons. *Erledigt* calls `done` from the worker with the session cookie and the JulOS header, without opening JulOS. A tap opens as before and posts `seen`.
+    - Every push tells open pages to reload the bell.
+  - New glyph `bellOff`; service worker pd-v103.
+- **Tests:**
+  - **Frontend 713/713,** with these new or changed:
+    - `noticefeed.test.mjs`: entry from a row; mute rules; time; push texts equal to the dictionary word for word (the worker file is run in a `vm`); the worker uses the JulOS header and the session cookie.
+    - `notices.test.mjs`: keep rule, server entries mixed in, read kept, *Erledigt* returns the entry.
+  - **Backend:** `NoticeTests`, 3 tests:
+    - store: own rows only, seen up to, done, done-all per group, the test message left out;
+    - routes: session, header, 404 for another person's row, 400 for an unknown group;
+    - a passkey event in the log, and the log number in the payload.
+  - **Full suite:** 1075 passed, 38 skipped (no SSH target), 1 failed: `OidcHardeningTests` (14 parallel token requests, three got 500 under load). That class alone passed 35/35 right after. No file of that area changed here.
+- **Checked:**
+  - In headless Chromium against my stack (`127.0.0.1:18092`), with three log rows inserted by hand plus a real "Agent offline" from the worker:
+    - the desktop panel by source with the count 5, *Erledigt* gone on the server;
+    - *Diese Art stummschalten* switched the rule off and *Rückgängig* switched it back;
+    - after the desktop opened the list, the phone page showed the same groups and its bell only the local proxy hint.
+  - In the browser pane: the groups, the buttons per entry, `seen` on the server.
+- **Not verified:**
+  - a real push on a phone, so neither the Android buttons nor a tap;
+  - the worker calling `done` (it can only be triggered from a real notification);
+  - iOS.
+
 ### 18. Taskbar of a VM: its windows in the JulOS island (owner chose "In der JulOS-Insel")
 - In a full-screen session the island shows the VM's open windows as entries (icon, title on hover, active one marked); click switches, middle click or menu closes; the VM's own panel is cut away (step 2 and 3 of [DOCK-REMOTE-TASKBAR.md](DOCK-REMOTE-TASKBAR.md), now with the island instead of pills).
 - The window list comes from the host agent (X11/Wayland on Linux; Windows later). Without the agent, the session falls back to the strip of step 1. Read only plus the window actions; no other new rights for the agent.

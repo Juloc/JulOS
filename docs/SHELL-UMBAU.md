@@ -1074,6 +1074,54 @@ Decisions of the coordinator: the same surface as the island plus the thin top l
 - Appearance: dock position bottom, left or right (the island turns vertical; snapping and full-screen rules keep working).
 - Appearance: upload an own wallpaper (stored per person on the server, size limit, image types checked, shown on all devices of the person).
 
+#### Inventory (item 19)
+
+- **Dock position today: bottom only, built into many places.** `APPEARANCE.md` says "at the bottom only". What depends on it:
+  - **Space for windows:** `dockReserve()` (a height) feeds `--dk-reserve`, which `.dk-win.max` and full windows subtract from their height; `viewport()`, `appSize`, `defaultRect`, `fitRect`, the `autoHeight` max height and the Files window all use `BAR_H` (top) and `dockReserve()` (bottom).
+  - **The VM taskbar inset** already has four sides (`taskbar.inset()` gives top, right, bottom, left as `--dk-tb-*`): the right pattern to copy, and it must add to a side dock.
+  - **Dock layout:** `.dk-dockrow` (bottom, centred), `.dk-dock` (a row, `border-top`, tooltips above), the fold knob, the island's hide/return at the *bottom* edge (`dockAway`, edge dwell, tablet swipe up), the full-width bar of item 18 (a row), the launcher panel (`bottom: var(--dk-dock-top)`), toasts, `.sec-hint`, the notification and control panels, menus and popovers opening "above" an anchor (`'above'`), the Linux programs' popover, desktop icons area (`deskArea`: `h = clientHeight - BAR_H - dockTop()`), snap layouts (item 1: the snap targets use the viewport minus the bar and the reserve).
+  - **Touch:** the tablet's swipe up from the bottom brings the island back; a side dock needs a swipe in from that side (and must not collide with the browser's back gesture on the left edge, or Android's gesture bars).
+  - **Appearance setting:** `dock: { mode, size, remote }`, normalised on both sides (`normalizeAppearance`, `SettingsRules.WriteAppearance`, a backend test): a new field `dock.side` is a small, safe addition.
+  - Phone: has its own shell (pill menu), unaffected.
+- **Wallpaper today:** `appearance.bg` is one of 8 ids (`scene`, five gradients, two patterns); `wallpaperCss(id, dark)` builds the CSS and sets `--dk-bg-image`; the colours were chosen so text stays readable (`theme-css.test.mjs`). `APPEARANCE.md` explains why there is no free picture: **the menu bar and the dock would have to stay readable over any picture**.
+- **Server side for a picture:** nothing exists. Settings are small JSON values (`SettingsStore`), no binary store. There is no image library on the server (only signature checks in the Files preview and the AI gateway's allowed types). The CSP already allows `img-src 'self' data: blob:`, so a picture served by the same origin needs no policy change.
+
+#### Proposal (item 19)
+
+![Dock on the left as a vertical island, and on the right as a full-height bar in the full-screen state](assets/item19-dock-side.png)
+(The mockup is composed from the real dock pictures; spacing is decided while building.)
+
+**1. Dock side: bottom (default), left or right**
+
+- **Setting:** `appearance.dock.side` = `bottom` | `left` | `right` in *Darstellung*, next to the size, also in the control centre's dock row; saved per person like the rest. One server rule (the field is checked against the three words), one backend test.
+- **One work area instead of a bottom height:** a pure function `workArea(viewport, { side, dock, bar, taskbarInset })` returns `{ x, y, w, h }` (tested for all three sides, all modes, with and without the VM taskbar inset). Everything that today computes `v.h - BAR_H - dockReserve()` asks it. The CSS variable `--dk-reserve` becomes four variables `--dk-in-t/r/b/l` (the VM taskbar's `--dk-tb-*` stay and add on).
+- **The island:** `.dk-dockrow` sits at the chosen edge; `.dk-dock` becomes a column (`flex-direction: column`), the dividers turn horizontal, the Linux programs group stays after the sessions, the status (control, bell, clock) at the end; the clock shows hours and minutes stacked, and the date as tooltip. Icons keep their size (42 px, 44 px on the tablet), the tooltips open to the side, popovers and menus that opened "above" open "beside".
+- **Modes keep their rules** (*automatisch*, *immer*, *einklappbar*): the edge that brings the island back is the dock's edge, the fold knob sits on that edge; with *immer* windows and the desktop icons end beside the island (`workArea`).
+- **Full-screen state:** the full-width bar of item 18 becomes a **full-height bar** at that side, same look and zones (launcher at the top, apps, the middle with session windows or the Hosts list, status at the bottom).
+- **Tablet:** the swipe starts at the dock's edge; the left edge is only offered on the tablet when it does not collide with the browser's back swipe (I would offer *left* and *right* on the desktop first and on the tablet only *bottom* and *right*, decided after a try on a real tablet).
+- **Other bottom-anchored things** move with the side: the launcher panel opens beside the dock (at its end), toasts and the sec hint stay at the bottom centre above the bottom dock only; with a side dock they sit at the bottom edge of the work area, the desktop icons area, snap targets and window default positions follow `workArea`.
+- **Not touched:** the phone, the thin VM strip of the old step 1 (still bottom), workspaces (they store window rectangles in pixels; a rectangle that no longer fits the work area is fitted as today).
+- **Tests:** `workArea` and the side rules (pure), `normalizeAppearance` with `dock.side`, the backend rule; display and the menu entries by hand.
+
+**2. Own wallpaper (per person, on the server)**
+
+- **Choosing:** in *Darstellung* under the background, next to the eight ones: *Eigenes Bild* (choose a file, drag a file onto the card, *Entfernen*). `appearance.bg` gets the value `own`; the picture itself is not in the setting.
+- **Storage:** a new table `user_wallpaper(user_id primary key, content_type, data bytea, updated_at)` (migration 033, plain SQL like the others), at most one picture per person, at most **4 MB** stored; it is part of the data that sign-out and account deletion remove. `GET /api/wallpaper` (own picture only, behind the session, `ETag`, `Cache-Control: private, max-age=3600`), `PUT /api/wallpaper` (replace, JulOS header and same origin as the other writes), `DELETE`.
+- **The page makes the picture safe, the server checks it again:**
+  - the browser **re-encodes** the chosen picture (canvas, at most 2560 px on the long side, WebP or JPEG at quality about 0.85): that strips metadata (EXIF location), animation and anything odd, and keeps the upload small;
+  - the server accepts only PNG, JPEG and WebP by **signature** (not by name or the claimed type), limits the size, stores the bytes and serves them with the content type it detected, `X-Content-Type-Options: nosniff` and `Content-Security-Policy: sandbox` on that response. It does not decode the picture (no image library, nothing to attack). A hostile client could upload a malformed but correctly signed file: the browser then simply fails to draw it and falls back to the scene.
+- **Readability over any picture:** the menu bar and the dock keep their frosted glass; for `own` a soft dark scrim (a gradient behind the bar and the dock, strength by theme) and a *Helligkeit des Bildes* slider (dim 0 to 60 %) so text stays readable; the text contrast of the bar is checked against the darkest and the lightest case of the scrim. A picture is never used behind app windows.
+- **All devices:** the page asks `GET /api/wallpaper` when `bg === 'own'` and caches the blob in the service worker's runtime cache and as an object URL; a version number in the setting (`appearance.bgv`) makes other devices refetch after a change. The phone shell uses it only if it draws the desktop background (it does not today), so unchanged.
+- **Fit:** *Füllen* (cover, centred) by default; *Einpassen* and *Kacheln* later if wanted.
+- **Tests:** `wallpaperCss('own')`, the picture signature check (backend, security-relevant: wrong signature, too big, other user), the ETag and ownership of `GET`, no private data in logs. Checked by hand at 1300x820 with two pictures.
+- **Security note:** no new third party, no URL input (so no server-side fetch), per-user rows only, the response cannot run script.
+
+**Open questions (item 19):**
+- Dock *left* on the tablet only if it does not fight the browser back swipe: first build for the desktop and the tablet's *right* edge, then decide on a real tablet?
+- Wallpaper size limit 4 MB after re-encoding, one picture per person: enough?
+- A brightness slider and the scrim only for own pictures (my proposal), or also for the existing backgrounds?
+- Build order: the side first (the bigger refactor: `workArea`), the wallpaper second (own migration and endpoint)?
+
 ## 20. Terminal like the Windows Terminal (owner, 2026-11-28)
 
 His words: "warum hab ich doppelt eigene Eingabe ... und Kopieren tut nicht, und generell Steuerung will ich wie native Windows Terminal App". Decisions he made in a form:

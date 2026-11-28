@@ -1,21 +1,37 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dockAway, canFull, rememberedState, opensFull, restoreApp, appPins, toggleAppPin, dockApps, DEFAULT_PINS, PINNABLE } from '../../src/JulOS.Frontend/wwwroot/desktop-apps.js';
+import { dockAway, canFull, rememberedState, opensFull, restoreApp, appPins, toggleAppPin, dockApps, dropIndex, insertPin, catalog, DEFAULT_PINS, PINNABLE } from '../../src/JulOS.Frontend/wwwroot/desktop-apps.js';
 import { planRestore } from '../../src/JulOS.Frontend/wwwroot/desktop-workspace.js';
 
 /* Apps des Desktops und Dock (docs/SHELL-UMBAU.md Punkt 11) */
 
-test('Dock: immer die Insel; mit einem Fenster in full vorn ist sie in jedem Modus weg, bis der Rand sie holt', () => {
-  for (const mode of ['auto', 'always', 'toggle']) {
-    assert.equal(dockAway({ mode, fullFront: true }), true, mode);
-    assert.equal(dockAway({ mode, fullFront: true, shown: true }), false, mode);
-    assert.equal(dockAway({ mode, fullFront: true, shown: true, collapsed: true }), false, mode);
-  }
-  assert.equal(dockAway({ mode: 'auto' }), true);
-  assert.equal(dockAway({ mode: 'auto', shown: true }), false);
+test('Dock: der Modus allein sagt, ob die Insel weg ist; immer heisst immer, auch vor einem Fenster in full', () => {
   assert.equal(dockAway({ mode: 'always' }), false);
+  assert.equal(dockAway({ mode: 'always', fullFront: true }), false);
+  assert.equal(dockAway({ mode: 'auto' }), true);
+  assert.equal(dockAway({ mode: 'auto', fullFront: true }), true);
+  assert.equal(dockAway({ mode: 'auto', shown: true }), false);
   assert.equal(dockAway({ mode: 'toggle', collapsed: true }), true);
-  assert.equal(dockAway({ mode: 'toggle', collapsed: false }), false);
+  assert.equal(dockAway({ mode: 'toggle', collapsed: false, fullFront: true }), false);
+});
+
+test('Dock: Ablegen an der Stelle, Umstellen, Verbindungen und Apps der Familie lassen sich anheften', () => {
+  assert.equal(dropIndex([10, 50, 90], 5), 0);
+  assert.equal(dropIndex([10, 50, 90], 60), 2);
+  assert.equal(dropIndex([10, 50, 90], 200), 3);
+  const pins = ['connections', 'hosts', 'files', 'settings'];        // eine gespeicherte Liste (ohne Apps)
+  assert.deepEqual(insertPin(pins, 'system', 1), ['connections', 'system', 'hosts', 'files', 'settings']);
+  assert.deepEqual(insertPin(pins, 'settings', 0), ['settings', 'connections', 'hosts', 'files']);       // umgestellt
+  assert.deepEqual(insertPin(pins, 'files', 99), ['connections', 'hosts', 'settings', 'files']);
+  assert.deepEqual(insertPin(pins, 'c:0f1e2d3c-aaaa-bbbb-cccc-0123456789ab', 2), ['connections', 'hosts', 'c:0f1e2d3c-aaaa-bbbb-cccc-0123456789ab', 'files', 'settings']);
+  assert.equal(insertPin(pins, 'home', 0), pins);                                                       // Unbekanntes bleibt draussen
+  assert.deepEqual(appPins(['f:abc', 'c:x y', 'c:', 'files']), ['f:abc', 'files']);
+});
+
+test('Apps: Bibliothek und Store', () => {
+  const r = catalog({ apps: ['connections', 'files'], modules: { services: true, caddy: true, ddns: false }, off: ['caddy'], family: [{ id: 'f1', name: 'Notes' }, { id: 'f2', name: 'Money' }], added: ['f2'] });
+  assert.deepEqual(r.library, [{ kind: 'app', id: 'connections' }, { kind: 'app', id: 'files' }, { kind: 'module', id: 'services' }, { kind: 'family', id: 'f2' }]);
+  assert.deepEqual(r.store, [{ kind: 'module', id: 'caddy', available: true }, { kind: 'module', id: 'ddns', available: false }, { kind: 'family', id: 'f1' }]);
 });
 
 test('full: jedes Fenster ausser einem Dialog', () => {
@@ -45,13 +61,13 @@ test('keine allgemeine Desktop-, VNC- oder Terminal-App zum Anheften', () => {
   assert.deepEqual(appPins(['desktop', 'files', 'terminal']), ['files']);
 });
 
-test('altes Start-Fenster: der Bereich wird seine App, Startansicht und App-Uebersicht werden nichts', () => {
+test('altes Start-Fenster: der Bereich wird seine App (die App-Uebersicht die App "Apps"), die Startansicht nichts', () => {
   assert.equal(restoreApp('services'), 'connections');
   assert.equal(restoreApp('hosts'), 'hosts');
   assert.equal(restoreApp('system'), 'system');
   assert.equal(restoreApp('settings'), 'settings');
   assert.equal(restoreApp('home'), null);
-  assert.equal(restoreApp('apps'), null);
+  assert.equal(restoreApp('apps'), 'apps');
   // die anderen Apps und die neuen Fenster bleiben, was sie sind; Unbekanntes faellt weg
   for (const id of ['connections', 'files', 'about', 'caddy', 'ddns']) assert.equal(restoreApp(id), id);
   for (const x of ['', 'toString', 'unbekannt', null, undefined, 3]) assert.equal(restoreApp(x), null);

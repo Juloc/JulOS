@@ -560,3 +560,30 @@ The owner answered the two decisions item 13 left open.
 - Frontend tests pass; the backend suite ran once (see the report).
 - No real app of base 0.4.4 runs here, so the consent and the frame are tested with a fake `about`.
 - In the browser I checked the module switch with the owner of the test account. The second factor needs the owner's code, so that step was not done by me.
+
+## 15 to 19. Surface round 2: hosts, phone, notifications, VM taskbar, dock side (owner, 2026-11-28, after item 14)
+
+Asked in a form after item 14. Built on its own branch `claude/oberflaeche-2` (from `claude/shell-umbau`), so the owner's test of items 11 to 14 on port 18090 is not disturbed; the builder's own test stack runs on port 18092. One item at a time, in this order. **Each item starts with a short inventory and proposal in this file (what is there, what changes, two or three screenshots or a mockup); the orchestrator reviews it before code.** The owner's words: "Host-Management, Notification, PWA, mobile Ansicht, ganz wichtig bessere Leistungs- und Update-Übersicht, einfacher verwaltend; mobile will ich wie bei Caddy die fliegende Pill (von der Base; wenn nicht in der Base, dann in die Base und JulOS), wo man scrollt".
+
+### 15. Hosts: a clear performance and update overview, simpler management (most important)
+- One overview of all hosts: health at a glance (online, CPU, memory, disk, temperature where known), a short trend, and **updates waiting** per host (how many, security ones marked), sorted so that what needs attention is on top.
+- From the overview, the common actions in one or two clicks (update, restart a service, open terminal or files), with the existing confirmations and step-up unchanged.
+- The host page gets calmer: the important numbers first, details behind a click. Same on the phone.
+- Uses what the agent and the server already report; new agent data only if the inventory shows a real gap (then named in the proposal).
+
+### 16. Phone: the floating pill menu, a cleaner phone view, a proper PWA
+- The phone menu becomes the **floating white pill you swipe sideways** from base 0.4 (`base/ui/base.css`, "the menu on a phone (0.4)": about 68 px per place, the current one scrolled to the middle, faded edges). JulOS does not use the base UI kit, so the pattern is copied into JulOS (MIT, own code) and kept close to the base; if the base lacks a piece JulOS needs (for example a badge on a place), it is added to the base too and noted for the base chief.
+- Go through the phone screens (home, connections, hosts, files, settings) for spacing, touch targets and readability; the proposal lists what changes.
+- PWA: the new logo icons (done), name and colours in the manifest, an installable check (Chrome and iOS Safari), a calm offline page, the update prompt when a new version is there.
+
+### 17. Notifications
+- Inventory first: where notifications come from (alerts, push, system), how they look in the bell and on the phone.
+- Then: grouped by source, clear actions (open, mark done, mute this kind), the count in the island correct, push on the phone matching the bell. Nothing is sent by AI.
+
+### 18. Taskbar of a VM: its windows in the JulOS island (owner chose "In der JulOS-Insel")
+- In a full-screen session the island shows the VM's open windows as entries (icon, title on hover, active one marked); click switches, middle click or menu closes; the VM's own panel is cut away (step 2 and 3 of [DOCK-REMOTE-TASKBAR.md](DOCK-REMOTE-TASKBAR.md), now with the island instead of pills).
+- The window list comes from the host agent (X11/Wayland on Linux; Windows later). Without the agent, the session falls back to the strip of step 1. Read only plus the window actions; no other new rights for the agent.
+
+### 19. Dock at the left or right, an own wallpaper
+- Appearance: dock position bottom, left or right (the island turns vertical; snapping and full-screen rules keep working).
+- Appearance: upload an own wallpaper (stored per person on the server, size limit, image types checked, shown on all devices of the person).

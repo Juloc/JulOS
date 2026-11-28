@@ -5,7 +5,7 @@ import { t, tk } from './i18n.js';
  * Menues der oberen Leiste fuer das aktive Fernfenster (Desktop oder Terminal). Sie ersetzen die Tastenleiste unten, die auf dem PC nicht mehr steht.
  * Alle Aktionen kommen aus app.js (remoteApi): dieselben Tasten, Kombinationen (gleiche Speicherung wie die Leiste), Zoom und Fensterliste der VM.
  * Eintraege wie in desktop.js: { label, icon, hint, disabled, run } | { sep: true } | { cap } | { label, sub: [...] }.
- * deps: { win: () => Fenster des Fernfensters (maximized, toggleMax, el), toggleMax, notify }
+ * deps: { win: () => Fenster des Fernfensters (maximized, toggleMax, el), toggleMax, notify, session: () => die Sitzung im Fenster }
  * ===================================================================== */
 
 const MODS = [['ctrl', tk('desktop.keyCtrl')], ['alt', tk('desktop.keyAlt')], ['shift', tk('desktop.keyShift')], ['super', tk('desktop.keyWindows')]];
@@ -24,11 +24,19 @@ export function sessionMenu(deps) {
     { label: t('desktop.reconnect'), icon: 'play', run: () => R.reconnect() },
     ...(R.canPopOut() ? [{ label: R.popped() ? t('desktop.pinBack') : t('desktop.openOwnWindow'), icon: 'blank', run: () => R.popOut() }] : []),
     { sep: true },
+    ...shareItems(deps),
     ...taskbarItems(deps),
     ...(funcs ? funcs.items.filter((d) => d.type === 'action').map((d) => ({ label: d.label.startsWith(':') ? d.value : d.label, icon: 'blank', run: () => R.press(d) })) : []),
     { sep: true },
     { label: t('desktop.endConnection'), icon: 'power', run: () => deps.end() },
   ];
+}
+
+/** Terminal: mit einem KI-Agenten teilen oder das Teilen beenden (terminal-session.js, docs/MCP-TERMINAL.md) */
+function shareItems(deps) {
+  const s = deps.session && deps.session();
+  const items = s && typeof s.aiShareItems === 'function' ? s.aiShareItems() : [];
+  return items.length ? [...items, { sep: true }] : [];
 }
 
 /** Taskleiste der VM im Dock (desktop-taskbar.js): nur fuer Bildverbindungen (Desktop, VNC), nicht fuers Terminal */

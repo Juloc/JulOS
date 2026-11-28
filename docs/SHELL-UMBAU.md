@@ -1073,3 +1073,90 @@ Decisions of the coordinator: the same surface as the island plus the thin top l
 ### 19. Dock at the left or right, an own wallpaper
 - Appearance: dock position bottom, left or right (the island turns vertical; snapping and full-screen rules keep working).
 - Appearance: upload an own wallpaper (stored per person on the server, size limit, image types checked, shown on all devices of the person).
+
+## 20. Terminal like the Windows Terminal (owner, 2026-11-28)
+
+His words: "warum hab ich doppelt eigene Eingabe ... und Kopieren tut nicht, und generell Steuerung will ich wie native Windows Terminal App". Decisions he made in a form:
+
+1. **Input line:**
+   - The terminal's own input line (field "Eingabe" + Senden, the button bottom right that opens it) goes away entirely.
+   - On the desktop you type straight into the terminal.
+   - On phone and tablet only a slim key row stays above the phone keyboard: Esc, Tab, Strg (sticky), arrows, maybe Alt. No input field, no Senden.
+2. **Copy, paste and keys:**
+   - Ctrl+C copies when text is selected, otherwise sends ^C.
+   - Ctrl+V pastes. Ctrl+Shift+C and Ctrl+Shift+V always copy and paste.
+   - Right click copies the selection, or pastes when nothing is selected.
+   - Ctrl+Shift+F searches the scrollback.
+   - Ctrl+mouse wheel and Ctrl+= / Ctrl+- / Ctrl+0 change the font size.
+   - Pasting several lines asks first (bracketed paste stays).
+   - Find and fix why copying does not work today (cause named in the inventory below).
+3. **Tabs and split view:**
+   - Several terminals in one window as tabs: Ctrl+Shift+T new, Ctrl+Tab / Ctrl+Shift+Tab switch, Ctrl+Shift+W close.
+   - Split the window like Alt+Shift+D (side by side or one below the other), and move between panes with Alt+arrows.
+   - Each tab or pane is its own SSH session, and sessions keep their existing resume behaviour.
+4. **Menu:** its own terminal menu instead of "Tasten, Kombinationen, Ansicht" (those come from the remote desktop). Contents: Kopieren, Einfügen, Suchen, Schrift größer/kleiner, Neuer Tab, Teilen, Neu verbinden.
+
+Interplay to mind: browser shortcuts that cannot be caught; the shared terminal for AI agents (branch `claude/mcp-terminal`, not merged, read only); the phone terminal's touch work ([MOBILE-TOUCH.md](MOBILE-TOUCH.md), `keys-sticky.js`).
+
+### Inventory (item 20)
+
+- **Files** (`src/JulOS.Frontend/wwwroot/`):
+  - `terminal.js` (`TerminalView`: xterm.js, WebGL, one SSH WebSocket, copy and paste, the key handler `_keyHandler`, touch gestures, the small right-click menu, font size `fontSize`).
+  - `terminal-input.js` (`TerminalBar`: the input line "Eingabe" with Senden and Einfügen, the quick keys of `terminal-programs.js` per program, *Mehr*, zoom).
+  - `terminal-session.js` (`TerminalSession extends RemoteSession`: one session = one window; `sid` is the relay slot).
+  - `desktop-remote.js` with `MENU_LABELS` (keys, combos, view, windows, sound): the menu bar of every session, built for remote desktops.
+  - `keys-sticky.js` (`StickyMods`, Ctrl/Alt/Shift that stay down), `term-paste.js`, `term-upload.js`.
+- **Input line today.** `TerminalBar` is created with every terminal session (`terminal-session.js` `start()`); it holds a multi-line field, Senden, a paste button and the quick keys. On the desktop the button at the lower right opens it. Dictation and long input on the phone were its reason ([CLI-SESSIONS.md](CLI-SESSIONS.md)). With a hardware keyboard `HW_KB` is true and xterm takes keys itself, so the field is a second place to type (what the owner sees as "doppelt").
+- **Keys that already exist** in `_keyHandler`: Ctrl+Shift+C copies, Ctrl+Shift+V pastes (through the browser's paste event), Ctrl+Insert / Shift+Insert, Ctrl+C copies when something is selected and otherwise is ^C. Missing: plain Ctrl+V on its own is left to xterm (works as a paste event, but not documented or tested), Ctrl+Shift+F (no search addon), Ctrl+wheel and Ctrl+= / - / 0 (font only by the bar's buttons and by pinch), right click copy-or-paste (today a small menu), multi-line paste confirmation, Alt+Shift+D, tabs.
+- **Why copying does not work: reproduced** in the own stack (`test-ssh`, headless Chromium with the clipboard permission granted):
+  - **What works:** in a plain shell, a mouse selection followed by Ctrl+Shift+C, Ctrl+C or *Kopieren* in the right-click menu puts the selection into the clipboard. So the plain shell is not the failing case.
+  - **What fails, and is the cause:** program sessions (Claude Code, Codex) run in **tmux with `mouse on`** (`SshLaunch.cs`, "Maus an: Wischen scrollt den Verlauf"). As soon as a program turns mouse reporting on (tmux, htop, mc, vim with a mouse), xterm.js hands every drag to the program instead of selecting text:
+    1. A plain drag selects nothing in the terminal (reproduced: the selection stays empty, the clipboard stays unchanged, no message).
+    2. What tmux then marks lives in tmux's own buffer. tmux would hand it to the browser as an **OSC 52** sequence, but `terminal.js` has no OSC 52 handler (reproduced: a written OSC 52 leaves the clipboard unchanged). So nothing reaches the clipboard.
+    3. Shift + drag does select in the browser (reproduced), the same as the Windows Terminal, but nothing tells the user.
+  - Secondary risks, not reproduced: `navigator.clipboard` needs HTTPS or localhost (there is an `execCommand` fallback); a copy that happens after a delay (OSC 52 arriving from the network) may lack the browser's click permission.
+- **Menu today.** `MENU_LABELS` and the session menu in `desktop-remote.js` are the remote desktop's: *Tasten*, *Kombinationen*, *Ansicht*, *Fenster*, *Ton*. A terminal session shows *Tasten, Kombinationen, Ansicht* (the sound menu is hidden). The terminal's own actions live in the little right-click menu and in the bar.
+- **Windows and sessions.** One `TerminalSession` is one window (`sessWins`: session id to window). A terminal window has one `TerminalView`, one WebSocket, one relay slot `(user, connection, sid)`. Reconnect after a drop re-attaches only tmux program sessions (`keep`, `RETRY_CODES`); a plain shell session is gone with its socket.
+- **The shared terminal for AI agents** (`claude/mcp-terminal`, `docs/MCP-TERMINAL.md` on that branch, not merged):
+  - A share is bound to **one relay session**, found by its slot `(user, connection, sid)`; it ends when that session ends.
+  - The relay's session list (`LiveTerminals`), the tile's marker (WebSocket message 5) and the title-bar chip and the *Teilen* menu belong to one terminal.
+  - The server shrinks the terminal by one row for 250 ms when sharing starts, so it must be the real terminal.
+  - Consequence for tabs and panes: **every tab and every pane must keep its own `sid`, its own WebSocket and its own `TerminalView`**, and share and marker per pane. The menu entry *Teilen* acts on the focused pane. A tab strip must not multiplex several shells over one socket.
+  - The red marker and *Teilen beenden* move from the window's title bar to the pane (a red strip above its terminal, as the branch already does for immersive windows and phone), the window's title bar only shows that some pane is shared.
+  - This touches `terminal-session.js`, `terminal.js` and `desktop.js` as the branch does, so a later merge will need a manual join of the share UI into the new pane structure. I would build the panes so the share code can address a view directly and tell the owner of the branch.
+- **Browser shortcuts.** A page cannot take Ctrl+T, Ctrl+W, Ctrl+N or Ctrl+Tab in a normal browser tab (they close or switch the browser's tabs before the page sees them). Ctrl+Shift+T reopens a closed tab in Chrome and Edge, Ctrl+Shift+W closes the window, and Ctrl+Shift+N opens an incognito window; the page can take some of them with `preventDefault`, but Chrome keeps Ctrl+Shift+W, Ctrl+Shift+N and Ctrl+Shift+T unavailable in a normal tab. In an installed app window (PWA) Chrome and Edge let the page take Ctrl+T, Ctrl+W and Ctrl+Tab (the browser-chrome keys do not exist there); that is to be checked on the real install, not in headless Chromium.
+- **Phone.** `mobile.js` opens terminal sessions through the same `TerminalSession` in a full-screen view. The quick keys and the sticky modifiers are `terminal-input.js` and `keys-sticky.js`; the phone touch work ([MOBILE-TOUCH.md](MOBILE-TOUCH.md): swipe to scroll, long press to select, two fingers for font size, soft-keyboard handling with `externalKeyboard`) sits in `terminal.js`. All of it stays.
+
+### Proposal (item 20)
+
+Built in four small steps, each one releasable; I would build them in this order.
+
+1. **Copy that works, and the keys.**
+   - **OSC 52:** `terminal.js` answers OSC 52 *write* requests (never read) by putting the text in the clipboard with the existing `copy` fallbacks; max 100 KB; a quiet note "In die Zwischenablage kopiert". Query requests (`?`) are ignored, so a program cannot read the clipboard. tmux gets `set-option set-clipboard on` in `SshLaunch.cs`, so a tmux selection reaches the browser.
+   - **Shift + drag** is mentioned once: when the program has mouse reporting on and the user drags, a note "Umschalt halten zum Markieren" shows (once per session).
+   - **Keys** (pure function `termKey(event, state)` with tests, drawn by `_keyHandler`): Ctrl+C copy-or-^C, Ctrl+V paste, Ctrl+Shift+C/V, Ctrl+Insert/Shift+Insert, Ctrl+Shift+F search (xterm's search addon, a small bar), Ctrl+wheel and Ctrl+= / Ctrl+- / Ctrl+0 for the font size (the existing `fontSize`, saved as now), right click = copy when something is selected, else paste (the small menu moves to a long press and to the terminal menu).
+   - **Paste of several lines** asks first (a small dialog with the first lines, *Einfügen* / *Abbrechen*, a tick "nicht mehr fragen"); a one-line paste does not ask; bracketed paste stays. Single paste of a *file or image* stays as built.
+   - Ctrl+V without Shift: sends ^V only in a program that wants it? The Windows Terminal always pastes; I follow that.
+2. **The input line goes, the key row stays on touch.**
+   - `TerminalBar`'s field, Senden, Einfügen and the open button are removed from the code, not just hidden. Typing goes straight into xterm on every device.
+   - The slim **key row** (touch devices only, where `HW_KB` is false): Esc, Tab, Strg (sticky, from `keys-sticky.js`), Alt (sticky), the four arrows, and the program's own extras (Umschalt+Tab for Claude) in *Mehr*. It sits right above the phone keyboard, on tablets too. On the desktop with a mouse there is no row.
+   - **Honest cost:** the field's real use was dictation and long text on the phone. Dictating directly into xterm's hidden textarea works with most keyboards but some compose text and send it only at the end; I will test the phone keyboard behaviour and report which cases break. If the owner later wants a text box back it would be an add-on, not part of this item.
+   - Quick keys of a program ([CLI-SESSIONS.md](CLI-SESSIONS.md)) stay for touch.
+3. **A terminal menu.** For a terminal session the menu bar shows *Terminal* instead of *Tasten, Kombinationen, Ansicht*: **Kopieren, Einfügen, Suchen, Schrift größer, Schrift kleiner, Schrift zurücksetzen, Neuer Tab, Teilen (Fenster), Neu verbinden**, plus the existing *Mit KI-Agent teilen* where the branch adds it. The same list is the long-press and context menu. The remote-desktop menus stay for desktop and VNC sessions. On the phone the session menu gets the same entries.
+4. **Tabs and panes.**
+   - **Model:** a terminal window holds a layout tree of **panes**; each pane is a full `TerminalSession`-like unit (own `sid`, own WebSocket, own `TerminalView`, own tmux session where the connection has one). A **tab** is one such tree. Closing the last pane of a tab closes the tab, the last tab closes the window. Sessions keep their resume behaviour per pane (a tab restored after a drop re-attaches its tmux session).
+   - **Where they live:** one terminal window can hold several tabs. A new tab uses the *same connection* as the window (a new SSH session to the same host, a new tmux session name for a program session). A tab strip appears at the top of the window only with two or more tabs; a window with one tab looks as now.
+   - **Keys:** Ctrl+Shift+T new tab, Ctrl+Tab and Ctrl+Shift+Tab next and previous tab, Ctrl+Shift+W close the pane or tab, **Alt+Shift+D** split (alternating side by side and below, as in the Windows Terminal), **Alt+Shift+plus** and **Alt+Shift+minus** split right and down, **Alt+arrows** move the focus between panes, Alt+Shift+arrows resize. Ctrl+Shift+1 to 9 jump to a tab.
+   - **What works where:** installed app (PWA): Ctrl+T, Ctrl+W, Ctrl+Tab can be added in the app window because Chrome and Edge do not reserve them there (to verify on the real install). **Normal browser tab:** only the Ctrl+Shift variants and Alt combinations that the browser leaves to the page; Ctrl+Tab and Ctrl+W switch or close the browser's own tabs. I will mark which work in a table in the final As built after testing in a real Chromium (not only headless), and show the working keys in the menu entries.
+   - **Share (MCP branch):** each pane has its own share and marker; the menu's *Teilen* targets the focused pane; the terminal agent tools address terminals by the id the share creates, which stays per pane. I will not touch that branch and will tell its owner what changes. The server side needs nothing new: a pane is just another terminal ticket and relay session.
+   - **Limit:** at most 8 panes per window and 6 tabs, because every pane is a live SSH session with its own relay session and screen; the existing per-user session limits of the server still apply.
+   - **Phone:** no tabs or panes (the phone shows one terminal at a time); sessions are listed as now.
+5. **Tests** (pure logic only): `termKey` (every key and the copy-or-^C decision), the multi-line paste decision, OSC 52 parsing and limits (write only, size), the pane tree (split, close, focus move, tab order, caps). Drawing and the menu get no test. Checked by hand against `test-ssh` in headless Chromium: copy in a plain shell and with mouse reporting on, OSC 52, all keys, tabs, two panes, close, and the real browser-tab and installed-app behaviour as far as the setup allows. The shared-terminal flow is not re-run (the branch is not merged).
+6. **Docs:** a new section in the terminal doc (CLI-SESSIONS.md and MOBILE-TOUCH.md updated: the input line is gone), README, CHANGELOG, service worker bump, As built here.
+
+**Open questions (item 20):**
+- **OSC 52 write on:** is it fine that any program in the terminal can write the clipboard (write only, 100 KB, with a short note)? The Windows Terminal allows it. It is the only way tmux's mouse selection can reach the clipboard.
+- **tmux `mouse on`:** keep it (wheel scrolls history, but plain drag does not select without Shift), or turn it off in program sessions so a plain drag selects in the browser and the wheel scrolls the browser's scrollback? Without tmux's mouse a tmux scroll needs keys. My recommendation: keep it, add OSC 52 and the Shift note.
+- **Dictation on the phone** without the input field: accepted as the owner decided, or keep a text box for the phone only?
+- **Tabs as window tabs or as separate windows** of the dock? I propose tabs inside the window (as asked); the dock keeps one tile per window.
+- **Ctrl+V** always pastes (like the Windows Terminal, even for programs that use ^V): agreed?

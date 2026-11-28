@@ -33,8 +33,6 @@ The owner moved the order: first the shared base of the app family ([BASE.md](BA
 ## Small things, on the side
 
 - Review the open Dependabot pull requests (two GitHub Actions bumps, green), merge the safe ones; close the old pull request from August.
-- One server test is sometimes red (`Jobs_belong_to_their_user_and_a_user_runs_at_most_two_at_once`): repair it, it guards user isolation.
-- `OidcHardeningTests.Presenting_one_code_many_times_at_once_…` is flaky under parallel load (3 of 14 concurrent requests got a 500 on 2026-11-28; alone it passes): find the race.
 - The branch `claude/integr-m0` keeps the parked integration layer (M0/M1) of 2026-11-20; not merged.
 - Try the Docker actions on the Docker VM with a throw-away container (done for restart, stop, start, pull on 2026-11-20).
 

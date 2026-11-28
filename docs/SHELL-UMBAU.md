@@ -1036,6 +1036,21 @@ My proposal for the first build: the bar itself, the session's windows in the mi
 - Should *automatisch* bring the bar back at the lower edge as today, or stay hidden until a key press? (I keep the edge.)
 - Hosts' attention list in the first build, or the bar alone and the session's windows?
 
+#### As built (item 18 addendum: full-width bar)
+
+![As built: a desktop session full screen; the dock is a full-width bar, launcher and apps left, the VM's window in the middle, status right](assets/item18-fullbar-built.png)
+
+Decisions of the coordinator: the same surface as the island plus the thin top line (no lighter; if the line is too weak in dark mode, a soft shadow upward, which is in); *automatisch* keeps the lower-edge return; first build = bar, session windows, Hosts attention list; Files and the rest stay empty; the side is item 19.
+
+- **State:** `applyDock` puts the class `bar` on `.dk-dockrow` exactly while `fullOn` (a full window in front, `fullFront()`); otherwise the floating island as before.
+- **Look** (`desktop.css`, `.dk-dockrow.bar`): full width, no gap to the edge, no rounding, only the top line, an upward soft shadow. Same surface colour and the same icons (42 px at the medium size, 44 px on the tablet).
+- **Zones:** `.dk-dm` is `display: contents` in the bar, so launcher, JulOS apps, the middle (`.dk-ra` or `.dk-hb`, centred, growing) and the status (pushed right) are direct neighbours. Without content the middle is empty.
+- **Space:** `dockTop()` loses the island gap while `fullOn`, so with *immer* the full window ends directly above the bar (reserve 52 px at the medium size, was 62). With *automatisch* the bar is away until the edge brings it back, as the island does.
+- **Hosts attention list:** `barHosts` in `hostlist.js` (tested) takes the hosts of rank 0 to 3 from the overview, most urgent first, at most 4 and "+n weitere". Shown in `#dkHostBar` only while the Hosts app is the full window in front; it is hidden when all is fine. A click opens that host; the tooltip names the reason. Marks: red for not connected or security updates, amber otherwise (existing status colours). It refreshes with the overview load (`renderBarMid`).
+- **Tests:** frontend 717/717, new: `barHosts` (order, tone, cut, nothing to show). No server code changed, so no backend suite. The i18n and CSS-colour checks of the frontend tests ran and caught two mistakes, now fixed. Service worker pd-v105.
+- **Checked** in headless Chromium against the own stack at 1400x860 `?desktop`: with the Testdesktop session full screen the bar is 1400 x 52 at the bottom, icons 42 x 42, one island entry per VM window in the middle, status right; the session stage ends above the bar. The Hosts app maximised shows the bar with the chip "Mein Rechner" (agent not connected) in the middle.
+- **Not verified:** the *automatisch* mode and the edge return in this build (only the unchanged `dockAway` logic and *immer*), the tablet width and touch, light mode, a Hosts list with several attention hosts and the "+n weitere" text (pure function tested only), the shadow in dark mode by eye on a bright window, the browser pane by hand.
+
 #### Handover (item 18, 2026-11-28; building moves to another session)
 
 - **Done:**

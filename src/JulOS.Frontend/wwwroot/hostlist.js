@@ -44,6 +44,15 @@ export function rank(row, host) {
   return 5;
 }
 
+/**
+ * Die Hosts, die in der vollen Leiste (Punkt 18) neben dem Hosts-Fenster stehen: nur was Aufmerksamkeit braucht (Rang 0 bis 3), das Dringendste zuerst, hoechstens max
+ * Eintraege und die Zahl der weiteren. Ist alles in Ordnung, ist die Liste leer und die Mitte der Leiste bleibt leer. tone: 'bad' bei Rang 0 und 1, sonst 'warn'.
+ */
+export function barHosts(hosts, rows, max = 4) {
+  const all = sortRows(hosts, rows).map(({ host, row }) => ({ id: host.id, name: host.name, rank: rank(row, host) })).filter((x) => x.rank <= 3).map((x) => ({ ...x, tone: x.rank <= 1 ? 'bad' : 'warn' }));
+  return { items: all.slice(0, max), more: Math.max(0, all.length - max) };
+}
+
 /** Die Reihenfolge der Liste: nach Dringlichkeit, dann nach Name. hosts: aus GET /api/hosts; rows: Map id -> Zeile */
 export function sortRows(hosts, rows) {
   return [...(hosts || [])].map((h) => ({ host: h, row: rows.get(h.id) || null })).sort((x, y) => rank(x.row, x.host) - rank(y.row, y.host) || String(x.host.name).localeCompare(String(y.host.name)));

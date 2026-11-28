@@ -783,3 +783,11 @@ html[data-bg="own"] #desktop .dk-wp::before { --dk-veil: .34; }
 .dk-bgown { background: linear-gradient(135deg, var(--dk-accent), var(--dk-accent2)); }
 .dk-range { width: 160px; accent-color: var(--dk-accent); vertical-align: middle; }
 .dk-rangev { display: inline-block; min-width: 40px; margin-left: 8px; font-variant-numeric: tabular-nums; color: var(--dk-t2); }
+/* Terminal mit einem KI-Agenten geteilt (terminal-share.js): Marke in der Titelleiste, Rahmen in der Farbe der Marke */
+.dk-wh .dk-share { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; padding: 2px 4px 2px 10px; border-radius: 999px;
+  background: var(--dk-error); color: var(--dk-on-error); font-weight: 600; font-size: 12px; }
+.dk-share .dk-share-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: sv-share-pulse 1.6s ease-in-out infinite; }
+.dk-share .dk-share-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-share button { flex: none; height: 22px; padding: 0 10px; border: 0; border-radius: 999px; cursor: pointer; font: inherit; background: var(--dk-on-error); color: var(--dk-error); }
+.dk-win.dk-shared { outline: 2px solid var(--dk-error); outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) { .dk-share .dk-share-dot { animation: none; } }

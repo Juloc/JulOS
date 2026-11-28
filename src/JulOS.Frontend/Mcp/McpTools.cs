@@ -6,10 +6,12 @@ using JulOS.Integrations.Agent;
 
 namespace JulOS.Frontend.Mcp;
 
-internal sealed record McpToolDef(string Name, string Title, string Description, string SchemaJson);
+/// <summary>ReadOnly: aendert das Werkzeug nichts (Lese-Werkzeuge); terminal_send tippt und ist darum nicht nur lesend.</summary>
+internal sealed record McpToolDef(string Name, string Title, string Description, string SchemaJson, bool ReadOnly = true);
 
-/// <summary>Code: kurzer Ergebniscode fuer den Verlauf (ok, host_not_found, offline, ...). Host: der Name des aufgeloesten Hosts, wenn es einen gab (nie der Text aus dem Aufruf). Text: die Antwort als JSON, schon gereinigt.</summary>
-internal sealed record McpOutcome(string Code, string? Host, string Text, bool IsError);
+/// <summary>Code: kurzer Ergebniscode fuer den Verlauf (ok, host_not_found, offline, ...). Host: der Name des aufgeloesten Hosts, wenn es einen gab (nie der Text aus dem Aufruf). Text: die Antwort als JSON, schon gereinigt.
+/// Audited: der Eintrag im Verlauf ist schon geschrieben (terminal_send schreibt ihn vor dem Tippen: ohne Eintrag keine Eingabe).</summary>
+internal sealed record McpOutcome(string Code, string? Host, string Text, bool IsError, bool Audited = false);
 
 /// <summary>
 /// Die sieben Lese-Werkzeuge (docs/MCP.md, Stufe 1). Jedes liefert dieselben Daten wie die Host-Seite und geht denselben Weg: HostInfoService (dasselbe Zwischenspeicher, dieselben Parser, dieselben Grenzen),

@@ -19,6 +19,7 @@ public sealed partial class AgentLinkTests
     private const string McpSecretKey = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
     private static readonly Dictionary<string, string> McpEnv = new() { ["JULOS_SECRET_KEY"] = McpSecretKey };
     private static readonly string[] McpTools = ["hosts_list", "host_status", "host_updates", "host_services", "host_docker", "host_history", "alerts_recent"];
+    private static readonly string[] McpTerminalToolNames = ["terminals_list", "terminal_read", "terminal_send", "terminal_wait"];
 
     private sealed record McpReply(HttpStatusCode Status, JsonElement Body, string Raw)
     {
@@ -200,7 +201,7 @@ public sealed partial class AgentLinkTests
     }
 
     [Fact]
-    public async Task The_tool_list_has_exactly_the_seven_read_tools_and_nothing_that_runs_approves_or_changes_settings()
+    public async Task The_tool_list_has_exactly_the_seven_read_tools_and_the_four_terminal_tools_and_nothing_that_runs_approves_or_changes_settings()
     {
         await using var db = await TestDb.CreateAsync();
         await using var app = new Server(db, settings: McpEnv);
@@ -212,10 +213,11 @@ public sealed partial class AgentLinkTests
         Assert.Equal("2025-06-18", init.Body.GetProperty("result").GetProperty("protocolVersion").GetString());
         Assert.Equal("a", init.Body.GetProperty("id").GetString());
         var tools = (await McpPost(r.Http, key, new { jsonrpc = "2.0", id = 2, method = "tools/list" })).Body.GetProperty("result").GetProperty("tools");
-        Assert.Equal(McpTools.Order(), tools.EnumerateArray().Select(t => t.GetProperty("name").GetString()!).Order());
+        Assert.Equal(McpTools.Concat(McpTerminalToolNames).Order(), tools.EnumerateArray().Select(t => t.GetProperty("name").GetString()!).Order());
         foreach (var t in tools.EnumerateArray())
         {
-            Assert.True(t.GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean());
+            // die Lese-Werkzeuge lesen nur; terminal_send tippt, aber nur in einem Terminal, das der Besitzer geteilt hat (McpTerminalTests)
+            Assert.Equal(t.GetProperty("name").GetString() != "terminal_send", t.GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean());
             Assert.DoesNotMatch("(?i)run|exec|command|shell|approve|allow|confirm|prepare|propose|restart|reboot|update_|set_|settings|level|key|login|password", t.GetProperty("name").GetString()!);
         }
         // und wer eins aufruft, das es nicht gibt, bekommt einen Fehler, keinen Weg dorthin

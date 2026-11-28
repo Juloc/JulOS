@@ -4,6 +4,8 @@ using JulOS.Backend.Data;
 using JulOS.Backend.Logic;
 using JulOS.Frontend.Ai;
 using JulOS.Frontend.Auth;
+using JulOS.Integrations;
+using JulOS.Integrations.Ssh;
 
 namespace JulOS.Frontend.Mcp;
 
@@ -28,6 +30,9 @@ internal static class McpEndpoints
         services.AddSingleton<McpAuditStore>();
         services.AddSingleton<McpSettings>();
         services.AddSingleton<McpTools>();
+        services.AddSingleton<TerminalShares>();
+        services.AddSingleton<McpTerminalTools>();
+        services.AddHostedService<TerminalShareSweeper>();
         services.AddSingleton(_ => AppInfo.From(typeof(Program).Assembly, Environment.GetEnvironmentVariable("JULOS_BUILD_DATE")));
         services.AddSingleton<McpGateway>();
         return services;
@@ -37,6 +42,45 @@ internal static class McpEndpoints
     {
         app.MapPost(McpGateway.Path, (HttpContext ctx, McpGateway gw) => gw.HandleAsync(ctx));
         MapAdmin(app);
+    }
+
+    /// <summary>
+    /// Ein offenes Terminal mit einem Zugang teilen (docs/MCP-TERMINAL.md). Hinter der Sitzung; das Teilen verlangt immer den zweiten Faktor (<see cref="StepUpPolicy.Always"/>), das Beenden nie:
+    /// beenden muss sofort gehen. Geteilt wird nur ein Terminal, das in diesem Moment offen ist und dem Benutzer gehoert, mit einem eigenen, aktiven Zugang, der den Host des Terminals lesen darf.
+    /// </summary>
+    private static void MapTerminalShares(IEndpointRouteBuilder app, Func<HttpContext, SessionIdentity> who, Func<HttpContext, HitCounter, bool> limited, Func<IResult> tooMany,
+        Func<HttpContext, McpClientStore, Guid, Task<McpClient?>> mine)
+    {
+        app.MapPost("/api/mcp/terminals", async (TerminalShareRequest body, HttpContext ctx, McpSettings settings, McpClientStore clients, ConnectionStore connections, HostStore hosts,
+            LiveTerminals live, TerminalShares shares, TimeProvider time, HitCounter hits) =>
+        {
+            if (limited(ctx, hits)) return tooMany();
+            if (!settings.Enabled) return Error(409, "Der Zugang für KI-Agenten ist ausgeschaltet.", "mcp_disabled");
+            if (body.Connection is not { } connectionId || body.Client is not { } clientId) return Error(400, "Terminal oder Zugang fehlt.");
+            var minutes = body.Minutes ?? TerminalShares.DefaultMinutes;
+            if (minutes is < 1 or > TerminalShares.MaxMinutes) return Error(400, "Die Zeit liegt zwischen einer Minute und acht Stunden.", "bad_minutes");
+            var me = who(ctx);
+            var c = await connections.GetAsync(me.UserId, connectionId, ctx.RequestAborted);
+            if (c is null || c.Kind != "terminal") return Error(404, "Dieses Terminal gibt es nicht.", "not_found");
+            if (await mine(ctx, clients, clientId) is not { } client) return Error(404, "Zugang nicht gefunden.", "not_found");
+            if (!client.Active || client.IsExpired(time.GetUtcNow())) return Error(409, "Dieser Zugang ist gesperrt oder abgelaufen.", "client_inactive");
+            var host = (await hosts.ListAsync(me.UserId, ctx.RequestAborted)).FirstOrDefault(h => h.Id == c.HostId);
+            if (host is null || !client.CanRead(host.Id)) return Error(403, "Dieser Zugang darf den Host des Terminals nicht lesen.", "no_access");
+            var terminal = live.Find(me.UserId, SessionRegistry.SlotOf(me.UserId, connectionId, body.Sid));
+            if (terminal is null) return Error(404, "Dieses Terminal ist nicht offen.", "not_open");
+            if (shares.CountFor(me.UserId) >= TerminalShares.MaxPerUser) return Error(409, "Es sind schon vier Terminals geteilt.", "too_many");      // TerminalShares.MaxPerUser
+            var share = await shares.StartAsync(me.UserId, me.UserName, me.Id, client, host.Id, host.Name, terminal, minutes);
+            if (share is null) return Error(409, "Dieses Terminal ist schon geteilt.", "already_shared");
+            return Results.Json(new TerminalShareDto(share.Id, share.ClientName, share.Until), McpJson.Default.TerminalShareDto, statusCode: 201);
+        });
+
+        // Beenden: immer 204, auch fuer ein unbekanntes oder fremdes Teilen (nichts verraet, ob es das gibt)
+        app.MapDelete("/api/mcp/terminals/{id}", async (string id, HttpContext ctx, TerminalShares shares) =>
+        {
+            var me = who(ctx).UserId;
+            foreach (var s in shares.All.Where(s => s.Id == id && s.UserId == me).ToList()) await shares.EndAsync(s, "owner");
+            return Results.NoContent();
+        });
     }
 
     private static void MapAdmin(IEndpointRouteBuilder app)
@@ -88,12 +132,13 @@ internal static class McpEndpoints
             return Results.Json(new McpCallsDto([.. (await audit.ListAsync(Who(ctx).UserId, limit, ctx.RequestAborted)).Select(c => new McpCallDto(c.At, c.Client, c.Tool, c.Host, c.Result))]), McpJson.Default.McpCallsDto);
         });
 
-        app.MapPut("/api/mcp/enabled", async (EnabledRequest body, HttpContext ctx, McpSettings settings, SecurityAuditStore audit, HitCounter hits) =>
+        app.MapPut("/api/mcp/enabled", async (EnabledRequest body, HttpContext ctx, McpSettings settings, SecurityAuditStore audit, HitCounter hits, TerminalShares shares) =>
         {
             if (Limited(ctx, hits)) return TooMany();
             if (body.Enabled is not { } on) return Error(400, "enabled fehlt.");
             await settings.SetEnabledAsync(on, ctx.RequestAborted);
             await Audit(audit, ctx, on ? "mcp.enable" : "mcp.disable");
+            if (!on) await shares.EndWhereAsync(_ => true, "mcp-off");            // aus ist aus: auch jedes geteilte Terminal
             return Results.NoContent();
         });
 
@@ -110,7 +155,7 @@ internal static class McpEndpoints
             return Results.Json(new McpCreatedDto(ToDto(created, names, time), key!), McpJson.Default.McpCreatedDto, statusCode: 201);
         });
 
-        app.MapPut("/api/mcp/clients/{id:guid}", async (Guid id, McpClientRequest body, HttpContext ctx, McpClientStore clients, HostStore hosts, TimeProvider time, SecurityAuditStore audit, HitCounter hits) =>
+        app.MapPut("/api/mcp/clients/{id:guid}", async (Guid id, McpClientRequest body, HttpContext ctx, McpClientStore clients, HostStore hosts, TimeProvider time, SecurityAuditStore audit, HitCounter hits, TerminalShares shares) =>
         {
             if (Limited(ctx, hits)) return TooMany();
             if (await Mine(ctx, clients, id) is null) return Error(404, "Zugang nicht gefunden.", "not_found");
@@ -120,15 +165,17 @@ internal static class McpEndpoints
             if (conflict) return Error(409, "Einen Zugang mit diesem Namen gibt es schon.", "name_taken");
             if (!found) return Error(404, "Zugang nicht gefunden.", "not_found");
             await Audit(audit, ctx, "mcp.client.edit", $"{name}, {map!.Count} Host(s)");
+            await shares.EndWhereAsync(s => s.ClientId == id && !map.ContainsKey(s.HostId), "no_access");     // der Host ist dem Zugang entzogen
             return Results.NoContent();
         });
 
-        app.MapPut("/api/mcp/clients/{id:guid}/active", async (Guid id, ActiveRequest body, HttpContext ctx, McpClientStore clients, SecurityAuditStore audit, HitCounter hits) =>
+        app.MapPut("/api/mcp/clients/{id:guid}/active", async (Guid id, ActiveRequest body, HttpContext ctx, McpClientStore clients, SecurityAuditStore audit, HitCounter hits, TerminalShares shares) =>
         {
             if (Limited(ctx, hits)) return TooMany();
             if (body.Active is not { } active) return Error(400, "active fehlt.");
             if (await Mine(ctx, clients, id) is not { } c || !await clients.SetActiveAsync(id, active, ctx.RequestAborted)) return Error(404, "Zugang nicht gefunden.", "not_found");
             await Audit(audit, ctx, active ? "mcp.client.unblock" : "mcp.client.block", c.Name);
+            if (!active) await shares.EndWhereAsync(s => s.ClientId == id, "blocked");
             return Results.NoContent();
         });
 
@@ -140,12 +187,15 @@ internal static class McpEndpoints
             return Results.Json(new McpKeyDto(key), McpJson.Default.McpKeyDto);
         });
 
-        app.MapDelete("/api/mcp/clients/{id:guid}", async (Guid id, HttpContext ctx, McpClientStore clients, SecurityAuditStore audit, HitCounter hits) =>
+        app.MapDelete("/api/mcp/clients/{id:guid}", async (Guid id, HttpContext ctx, McpClientStore clients, SecurityAuditStore audit, HitCounter hits, TerminalShares shares) =>
         {
             if (Limited(ctx, hits)) return TooMany();
             if (await Mine(ctx, clients, id) is not { } c || !await clients.DeleteAsync(id, ctx.RequestAborted)) return Error(404, "Zugang nicht gefunden.", "not_found");
             await Audit(audit, ctx, "mcp.client.delete", c.Name);
+            await shares.EndWhereAsync(s => s.ClientId == id, "deleted");
             return Results.NoContent();
         });
+
+        MapTerminalShares(app, Who, Limited, TooMany, Mine);
     }
 }

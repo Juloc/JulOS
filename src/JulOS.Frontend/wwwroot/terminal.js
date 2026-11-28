@@ -28,7 +28,7 @@ function loadLib() {
 
 // Protokoll (siehe SshProtocol.cs)
 const TO = { data: 1, resize: 2, ping: 3, pause: 4, resume: 5 };
-const FROM = { data: 1, ready: 2, end: 3, pong: 4 };   // "Bereit" mit link = 1: der Server beantwortet Pings (TO.ping mit 4 Byte Nummer) mit pong; ohne link sendet der Browser nichts davon (alter Server)
+const FROM = { data: 1, ready: 2, end: 3, pong: 4, share: 5 };   // "Bereit" mit link = 1: der Server beantwortet Pings (TO.ping mit 4 Byte Nummer) mit pong; ohne link sendet der Browser nichts davon (alter Server)
 const END_HOSTKEY = 800, END_SESSION_EXPIRED = 802;
 const MAX_FRAME = 16 * 1024;                          // Eingaben werden in Stuecken dieser Groesse gesendet (der Server nimmt bis 64 kB)
 const HIGH_WATER = 256 * 1024, LOW_WATER = 64 * 1024; // so viel unverarbeitete Ausgabe, dann bittet der Browser den Server um Pause
@@ -139,7 +139,7 @@ const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls)
 
 /**
  * Die Terminal-Ansicht (xterm.js plus Verbindung zum Server); die Sitzungsart fuer den Verwalter ist terminal-session.js.
- * opts: { conn: {id, name}, sid, password, container, onState(state, info), onTitle(text), onKeyUsed(), onAuthExpired(), onTap(), externalKeyboard }
+ * opts: { conn: {id, name}, sid, password, container, onState(state, info), onTitle(text), onKeyUsed(), onAuthExpired(), onTap(), onShare(info), externalKeyboard }
  * sid: Sitzungskennung des Browsers (Slot auf dem Server, siehe docs/SESSIONS.md). externalKeyboard: die Bildschirmtastatur gehoert der Seite
  * (ein eigenes Eingabefeld): ein Tippen oeffnet sie ueber onTap, das Eingabefeld von xterm nimmt dann keinen Fokus und zeigt keine Tastatur.
  * Zustaende: 'connecting' | 'connected' | 'closed' ({message, code, fatal}) | 'error' ({message, fatal}); fatal = nicht wiederholen (Anmeldung abgelehnt, Schluessel abgelehnt).
@@ -235,6 +235,8 @@ export class TerminalView {
     this.link.touchRx();
     switch (m[0]) {
       case FROM.pong: break;
+      // Geteilt mit einem KI-Agenten (docs/MCP-TERMINAL.md): an mit Zugang und Ende, aus mit Grund. Die Sitzung zeigt die Marke.
+      case FROM.share: { let info = null; try { info = JSON.parse(new TextDecoder().decode(m.subarray(1))); } catch { /* kaputt: nichts */ } if (info) this.opts.onShare?.(info); break; }
       case FROM.data: {
         const chunk = m.subarray(1);
         this.pending += chunk.length;

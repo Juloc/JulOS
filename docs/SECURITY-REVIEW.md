@@ -384,6 +384,12 @@ New: the owner can switch the modules (Dienste, Caddy, DDNS) on and off at the s
 - **Passkey events are now also written to `alert_log`** (name of the passkey, rule), so they stay in the bell and in the settings list. Before they went out only as push. They are not muted by quiet hours, as before.
 - **Connection events stay in the page only** (rule from item 7): the names of connections never reach the server through the bell. A switch per device can keep them out of the list.
 
+## Terminal like the Windows Terminal (item 20 of [SHELL-UMBAU.md](SHELL-UMBAU.md), 2026-11-28, written by the author)
+
+- **OSC 52, write only:** a program in the terminal (tmux with `set-clipboard on`, vim) can put text into the browser's clipboard, like in the Windows Terminal. The terminal never answers the query form (`?`), so a program cannot read the clipboard; text over 100 KB, malformed base64 and invalid UTF-8 are dropped (tested in `term-keys.test.mjs`). A hostile host could overwrite what you copied; it cannot read it.
+- **Tabs and panes** are plain extra terminal tickets: each its own session id, WebSocket and SSH connection through the same `/api/remote/ticket` checks. The only new input is `tab` (0 to 9, clamped) which only changes the tmux session name of a program connection; it never reaches a shell as text (the name is built from `[a-z0-9-]` and the number).
+- The shared terminal for AI agents (branch `claude/mcp-terminal`, not merged here) is bound to one relay session, so it applies per pane; the join of its UI into the pane structure is still to be done when that branch is merged.
+
 ## Not verified here
 
 - The live setup: Caddy configuration and version, firewall, the values of `JULOS_ALLOWED_HOSTS` / `JULOS_TRUSTED_PROXIES`, tag and branch protection on GitHub, the patch level of the running image, the host `core_pattern`. No scan, no login attempt, no load against the live address.

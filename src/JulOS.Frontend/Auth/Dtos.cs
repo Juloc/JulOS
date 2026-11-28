@@ -34,7 +34,7 @@ internal sealed record ConnectionRequest(string? Name, string? Kind, string? Hos
 /// <summary>Eine Kachel "Claude auf ..." oder "Codex auf ..." aus einer vorhandenen Terminal-Verbindung (POST /api/connections/{id}/program): Programm, Arbeitsverzeichnis, tmux und ein Name (ohne Name: "Claude auf <Host>").</summary>
 internal sealed record ProgramTileRequest(string? Program, string? WorkDir = null, bool? KeepAlive = null, string? Name = null);
 /// <summary>Username und Domain: Anmeldedaten fuer genau diesen Verbindungsversuch (Anmeldedialog in der Sitzung); sie ersetzen die der Verbindung und werden nicht gespeichert.</summary>
-internal sealed record TicketRequest(Guid? Connection, string? Password, int? Width, int? Height, string? Sid = null, int? Cols = null, int? Rows = null, string? AcceptHostKey = null, string? AcceptCert = null, QuickTarget? Quick = null, string? Username = null, string? Domain = null);
+internal sealed record TicketRequest(Guid? Connection, string? Password, int? Width, int? Height, string? Sid = null, int? Cols = null, int? Rows = null, string? AcceptHostKey = null, string? AcceptCert = null, QuickTarget? Quick = null, string? Username = null, string? Domain = null, int? Tab = null);
 /// <summary>Quick Connect: Ziel einer Sitzung ohne gespeicherte Verbindung (das Passwort steht im Ticket selbst und wird nirgends abgelegt).</summary>
 internal sealed record QuickTarget(string? Kind, string? Host, int? Port, string? Username);
 internal sealed record TicketResponse(string Ticket, string Kind, int Width, int Height, string Engine = "stream", string? Drive = null, string? Layout = null);

@@ -75,7 +75,7 @@ Both tools sign in on the machine where they run, and store the result there. **
 2. The terminal prints a **login URL**. On a machine without a browser the usual redirect to `localhost` cannot work, so use the separate URL printed above the
    prompt `Paste code here`. Copy it (see the tips below), open it in the phone's browser, sign in.
 3. The browser page now shows a **code** instead of redirecting. Copy it.
-4. Back in JulOS: tap **Einfügen** in the input bar (the clipboard text lands in the text field), press Enter. The code reaches the terminal as a paste.
+4. Back in JulOS: tap **Mehr**, then **Einfügen** (or right click on a PC; there is no separate input field any more), press Enter. The code reaches the terminal as a paste.
    If the interactive prompt ignores pasted text, `claude auth login` is the variant that reads the pasted code from standard input.
 5. `Login successful.` Check with `claude auth status`.
 

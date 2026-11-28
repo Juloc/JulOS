@@ -5,9 +5,10 @@
  * fuer die Shell umsetzt.
  * ===================================================================== */
 import { RemoteSession, softKeyboard } from './app.js';
-import { Sessions } from './sessions.js';
+import { Sessions, newSid } from './sessions.js';
 import { TerminalView } from './terminal.js';
-import { TerminalBar, prefillState } from './terminal-input.js';
+import { TerminalBar } from './terminal-input.js';
+import { newTabs, leaf, leaves, isLeaf, split, remove, neighbor, resize, autoDir, canAddTab, canSplit, stepTab, MAX_TABS, MAX_PANES } from './term-layout.js';
 import { programOf } from './terminal-programs.js';
 import { t } from './i18n.js';
 import { LinkStats } from './link-health.js';
@@ -26,41 +27,201 @@ const KEEP_SECONDS = 600;           // so lange wird nach einem Abriss versucht,
 export class TerminalSession extends RemoteSession {
   constructor(conn, opts = {}) {
     super(conn, opts);
-    this.view = null; this.bar = null;
-    this.barState = { draft: '', open: undefined };      // gehoert der Sitzung: ein Neuverbinden behaelt den Entwurf und ob die Leiste offen ist
-    this.wantBarFocus = false;                            // nach einem prefill: den Fokus in die Eingabeleiste, sobald verbunden (Enter sendet dann)
+    this.view = null; this.bar = null;                    // view: der Bereich mit dem Fokus; main: der Bereich, an dem das Wiederverbinden und die Fristen der Sitzung haengen
+    this.main = null;
+    this.panes = new Map();                               // Bereichskennung -> { id, el, view, sid, tab, title }; jeder Bereich hat sein eigenes SSH (Punkt 20)
+    this.tabs = newTabs('p0'); this.paneSeq = 1; this.mainId = 'p0';
+    this.pendingPrefill = '';                             // Text fuer die Kommandozeile (Installationsbefehl des Host-Agenten), sobald verbunden
     this.keep = false;                                    // laeuft die Sitzung in tmux (Antwort des Servers)? Dann haengt sich ein Neuverbinden wieder an
     this.element.classList.add('sv-terminal');
     this.engine = 'ssh';
   }
 
+  /* ---------- Tabs und Bereiche (docs/SHELL-UMBAU.md Punkt 20) ---------- */
+  /** Der Rahmen: eine Tableiste (erst ab zwei Tabs sichtbar) und die Flaeche, in der der Baum des aktuellen Tabs liegt */
+  ensureLayout() {
+    if (this.area) return;
+    this.strip = document.createElement('div'); this.strip.className = 'term-tabs'; this.strip.hidden = true; this.strip.setAttribute('role', 'tablist');
+    this.area = document.createElement('div'); this.area.className = 'term-area';
+    this.el.stage.append(this.strip, this.area);
+    this.addPane('p0', this.id, 0);
+  }
+  addPane(id, sid, tab) {
+    const el = document.createElement('div'); el.className = 'term-pane';
+    // Ein Klick oder Fokus in einem Bereich macht ihn zum aktiven
+    el.addEventListener('mousedown', () => this.setFocus(id), true);
+    el.addEventListener('focusin', () => this.setFocus(id));
+    const pane = { id, el, view: null, sid, tab, title: '' };
+    this.panes.set(id, pane);
+    return pane;
+  }
+  /** Kleinste freie Nummer fuer die tmux-Sitzung eines weiteren Bereichs (der Server macht daraus einen eigenen Sitzungsnamen) */
+  freeSlot() { const used = new Set([...this.panes.values()].map((p) => p.tab)); let n = 0; while (used.has(n)) n++; return n; }
+  paneOf(view) { return [...this.panes.values()].find((p) => p.view === view) || null; }
+  tabOfPane(id) { return this.tabs.tabs.findIndex((tb) => leaves(tb.tree).includes(id)); }
+  paneCount() { return this.panes.size; }
+
+  makeView(pane) {
+    const view = new TerminalView({
+      conn: this.conn, sid: pane.sid, tab: pane.tab, password: this.password, container: pane.el,
+      externalKeyboard: !HW_KB,
+      onState: (state, info) => this.onViewState(view, state, info),
+      onKeyUsed: () => { this.consumeOnce(); this.bar?.consume(); },
+      onTitle: (text) => { pane.title = String(text || '').slice(0, 40); this.renderStrip(); },
+      onCommand: (cmd) => this.command(cmd),
+      onTap: () => { if (!HW_KB && softKeyboard.auto() && !softKeyboard.isOpen()) softKeyboard.open(); else if (HW_KB) view.focusInput(); },
+      onAuthExpired: () => this.requestClose(t('term.authExpired'), 'auth'),
+      // Bild oder Datei eingefuegt oder abgelegt: auf den Host laden (term-upload.js, der SFTP-Weg der Dateien-App); die Pfade schreibt die Ansicht auf die Kommandozeile
+      onFiles: async (files, { dir }) => { const m = await import('./term-upload.js'); return m.uploadToShell({ api: filesApi, conn: this.conn, dir, files, kit: !dialogWindowsAvailable(), say: (text) => this.toast(text, 4000) }); },
+    });
+    pane.view = view;
+    return view;
+  }
+
+  /** Der Baum jedes Tabs wird neu in die Flaeche gelegt (die Elemente der Bereiche bleiben dieselben, xterm behaelt seinen Zustand) */
+  render() {
+    if (!this.area) return;
+    const node = (n) => {
+      if (isLeaf(n)) return this.panes.get(n.id).el;
+      const box = document.createElement('div'); box.className = 'term-split ' + n.dir;
+      const a = node(n.a), b = node(n.b);
+      a.style.flex = `${n.ratio} 1 0`; b.style.flex = `${1 - n.ratio} 1 0`;
+      box.append(a, b); return box;
+    };
+    this.tabs.tabs.forEach((tb, i) => {
+      tb.el ??= Object.assign(document.createElement('div'), { className: 'term-tab' });
+      tb.el.replaceChildren(node(tb.tree));
+      tb.el.hidden = i !== this.tabs.current;
+      if (!tb.el.parentNode) this.area.append(tb.el);
+    });
+    for (const p of this.panes.values()) p.el.classList.toggle('multi', leaves(this.tabs.tabs[this.tabOfPane(p.id)]?.tree || leaf(p.id)).length > 1);
+    this.renderStrip(); this.syncShown();
+  }
+  renderStrip() {
+    if (!this.strip) return;
+    const many = this.tabs.tabs.length > 1;
+    this.strip.hidden = !many;
+    this.el.stage.style.setProperty('--term-tabs-h', many ? '34px' : '0px');
+    if (!many) { this.strip.replaceChildren(); return; }
+    this.strip.replaceChildren(...this.tabs.tabs.map((tb, i) => {
+      const b = document.createElement('div'); b.className = 'term-tabbtn' + (i === this.tabs.current ? ' on' : ''); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', i === this.tabs.current ? 'true' : 'false');
+      const label = document.createElement('span'); label.textContent = this.panes.get(tb.focus)?.title || t('term.tabN', { n: i + 1 });
+      const x = document.createElement('button'); x.type = 'button'; x.textContent = '×'; x.title = x.ariaLabel = t('term.closeTab');
+      b.append(label, x);
+      b.addEventListener('mousedown', (e) => { if (e.target === x) return; e.preventDefault(); this.selectTab(i); });
+      x.addEventListener('click', (e) => { e.stopPropagation(); this.closeTab(i); });
+      return b;
+    }));
+  }
+  /** Welche Bereiche sind zu sehen: die des aktuellen Tabs, solange die Sitzung vorn steht */
+  syncShown() {
+    const cur = new Set(leaves(this.tabs.tabs[this.tabs.current].tree));
+    for (const p of this.panes.values()) p.view?.setShown(!!this.visible && cur.has(p.id));
+    for (const p of this.panes.values()) p.el.classList.toggle('focus', p.view === this.view);
+  }
+  setFocus(id) {
+    const pane = this.panes.get(id); if (!pane || !pane.view) return;
+    const ti = this.tabOfPane(id); if (ti < 0) return;
+    this.tabs.tabs[ti].focus = id;
+    const changed = this.view !== pane.view;
+    if (ti !== this.tabs.current) { this.tabs.current = ti; this.render(); }
+    this.view = pane.view; this.client = pane.view;
+    this.bar?.setView(pane.view);
+    for (const p of this.panes.values()) p.el.classList.toggle('focus', p === pane);
+    if (changed) { this.renderStrip(); }
+  }
+  selectTab(i) { const tb = this.tabs.tabs[i]; if (!tb) return; this.tabs.current = i; this.render(); this.setFocus(tb.focus); this.view?.focus(); }
+
+  /** Befehle aus den Tasten und dem Menue (term-keys.js); true, wenn gehandelt */
+  command(cmd) {
+    switch (cmd.a) {
+      case 'newTab': this.newTab(); return true;
+      case 'nextTab': this.selectTab(stepTab(this.tabs, 1)); return true;
+      case 'prevTab': this.selectTab(stepTab(this.tabs, -1)); return true;
+      case 'tab': this.selectTab(Math.min(cmd.index, this.tabs.tabs.length - 1)); return true;
+      case 'closePane': this.closePane(this.paneOf(this.view)?.id); return true;
+      case 'split': this.splitPane(cmd.dir); return true;
+      case 'focus': { const tb = this.tabs.tabs[this.tabs.current]; const to = neighbor(tb.tree, tb.focus, cmd.dir); if (to) { this.setFocus(to); this.view?.focus(); } return true; }
+      case 'resize': { const tb = this.tabs.tabs[this.tabs.current]; tb.tree = resize(tb.tree, tb.focus, cmd.dir); this.render(); return true; }
+      default: return false;
+    }
+  }
+  limitNote() { this.view?.notify(t('term.limit', { tabs: MAX_TABS, panes: MAX_PANES })); }
+  newTab() {
+    if (!canAddTab(this.tabs)) return this.limitNote();
+    const id = 'p' + this.paneSeq++, pane = this.addPane(id, newSid(), this.freeSlot());
+    this.tabs.tabs.push({ tree: leaf(id), focus: id }); this.tabs.current = this.tabs.tabs.length - 1;
+    this.startPane(pane);
+  }
+  splitPane(dir) {
+    if (!canSplit(this.tabs)) return this.limitNote();
+    const tb = this.tabs.tabs[this.tabs.current], from = this.panes.get(tb.focus);
+    const d = dir === 'auto' ? autoDir(from.el.clientWidth, from.el.clientHeight) : dir;
+    const id = 'p' + this.paneSeq++, pane = this.addPane(id, newSid(), this.freeSlot());
+    tb.tree = split(tb.tree, tb.focus, d, id);
+    this.startPane(pane);
+  }
+  /** Das neue Terminal eines Tabs oder Bereichs: eigenes SSH, eigene Kennung, bekommt den Fokus */
+  startPane(pane) {
+    this.render();
+    const view = this.makeView(pane);
+    this.setFocus(pane.id);
+    this.syncShown();
+    view.connect();
+  }
+  closeTab(i) { const tb = this.tabs.tabs[i]; if (tb) for (const id of leaves(tb.tree)) this.removePane(id, i === 0 && this.tabs.tabs.length === 1); }
+  closePane(id) { if (id) this.removePane(id, true); }
+  /** Einen Bereich schliessen. Der letzte des letzten Tabs beendet die Sitzung (wenn endIfLast). Hing das Wiederverbinden an ihm, uebernimmt ein anderer. */
+  removePane(id, endIfLast) {
+    const pane = this.panes.get(id); if (!pane) return;
+    if (this.panes.size === 1) { if (endIfLast) this.requestClose(); return; }
+    const ti = this.tabOfPane(id), tb = this.tabs.tabs[ti];
+    const leafIds = leaves(tb.tree), at = leafIds.indexOf(id);
+    const next = remove(tb.tree, id);
+    this.panes.delete(id);
+    const wasMain = pane.view === this.main, wasFocus = pane.view === this.view;
+    pane.view?.destroy(); pane.el.remove();
+    if (!next) { this.tabs.tabs.splice(ti, 1); this.tabs.current = Math.min(this.tabs.current, this.tabs.tabs.length - 1); if (this.tabs.current < 0) this.tabs.current = 0; }
+    else { tb.tree = next; if (tb.focus === id) tb.focus = leaves(next)[Math.min(at, leaves(next).length - 1)]; }
+    if (wasMain) { const heir = [...this.panes.values()].find((p) => p.view); this.main = heir ? heir.view : null; this.mainId = heir ? heir.id : 'p0'; }
+    this.render();
+    if (wasFocus || this.tabs.tabs[this.tabs.current].focus) this.setFocus(this.tabs.tabs[this.tabs.current].focus);
+    this.view?.focus();
+  }
+
   /* ---------- Verbindung ---------- */
   async start() {
     this.intentional = false; this.fatal = false; this.connectStarted = Date.now();
-    this.teardown();
+    this.restartMain = true; this.teardown(); this.restartMain = false;
+    this.ensureLayout();
     const reconnecting = this.everConnected;
     this.setState(reconnecting ? 'reconnecting' : 'connecting', reconnecting ? t('term.reconnecting') : t('term.connecting'));
     if (reconnecting && this.keep) { this.stats.lost('restart'); this.busyOrQuiet(t('term.reconnecting'), true); } else this.showBusy(reconnecting ? t('term.reconnecting') : t('term.connecting'));
-    const view = new TerminalView({
-      conn: this.conn, sid: this.id, password: this.password, container: this.el.stage,
-      externalKeyboard: !HW_KB,
-      onState: (state, info) => this.onViewState(view, state, info),
-      onKeyUsed: () => this.consumeOnce(),
-      onTap: () => { if (!HW_KB && softKeyboard.auto() && !softKeyboard.isOpen()) softKeyboard.open(); else if (HW_KB) view.focusInput({ force: true }); },
-      onAuthExpired: () => this.requestClose(t('term.authExpired'), 'auth'),
-      // Bild oder Datei eingefuegt oder abgelegt: auf den Host laden (term-upload.js, der SFTP-Weg der Dateien-App); die Pfade schreibt die Ansicht auf die Kommandozeile
-      onFiles: async (files, { dir }) => { const m = await import('./term-upload.js'); return m.uploadToShell({ api: filesApi, conn: this.conn, dir, files, kit: !dialogWindowsAvailable(), say: (text) => this.toast(text, 4200) }); },
-    });
-    this.view = view;
-    this.client = view;                       // die Leiste ruft this.client.sendKeyEvent(gedrueckt, keysym)
-    this.bar?.destroy();
-    this.bar = new TerminalBar({ view, container: this.el.stage, program: programOf(this.conn), state: this.barState });   // Eingabeleiste und Schnelltasten (terminal-input.js)
-    view.setActive(this.visible);
+    let pane = this.panes.get(this.mainId);
+    if (!pane) { pane = this.addPane('p0', this.id, 0); this.mainId = 'p0'; this.tabs = newTabs('p0'); }
+    const view = this.makeView(pane);
+    this.main = view;
+    this.render();
+    this.setFocus(pane.id);
+    this.syncShown();
+    if (!this.bar) this.bar = new TerminalBar({ view, container: this.el.stage, program: programOf(this.conn), touch: !HW_KB });      // Tastenzeile am Handy und Tablet (terminal-input.js)
+    this.bar.setView(this.view);
     await view.connect();
+  }
+  /** Ein weiterer Bereich (nicht der, an dem das Wiederverbinden der Sitzung haengt): endet seine Shell, schliesst er sich; ein tmux-Bereich haengt sich nach einem Abriss selbst wieder an */
+  onSideState(view, state, info) {
+    const pane = this.paneOf(view);
+    if (!pane || this.disposed || state === 'connecting') return;
+    if (state === 'connected') { pane.tries = 0; if (this.pendingPrefill && view === this.view) this.flushPrefill(); return; }
+    if (info.dialog) return;                                       // die Warnung wegen des Host-Schluessels steht in der Ansicht selbst
+    const lost = state === 'closed' ? (!info.code || RETRY_CODES.has(info.code)) : state === 'error' && !info.fatal;
+    if (this.keep && lost && (pane.tries = (pane.tries || 0) + 1) <= 3 && !this.intentional) { setTimeout(() => { if (this.panes.get(pane.id)?.view === view && !view.destroyed) view.connect(); }, 1500 * pane.tries); return; }
+    this.removePane(pane.id, false);
   }
 
   onViewState(view, state, info) {
-    if (this.view !== view || this.disposed) return;
+    if (this.disposed) return;
+    if (view !== this.main) return this.onSideState(view, state, info);
     if (state === 'connecting') return;
     if (state === 'connected') {
       this.connected = true; this.everConnected = true; this.connectedAt = Date.now();
@@ -72,12 +233,12 @@ export class TerminalSession extends RemoteSession {
       clearTimeout(this.loudTimer); if (this.stats.restored()) this.statusBar.setLink(this.stats, false);
       this.el.overlay.hidden = true; this.el.spinner.hidden = true;
       this.setState('connected', t('term.connected'));
-      if (this.wantBarFocus) { this.wantBarFocus = false; if (Sessions.active === this) this.bar?.focusInput(); }
-      else if (Sessions.active === this && HW_KB) view.focusInput();
+      if (this.pendingPrefill && view === this.view) this.flushPrefill();
+      if (Sessions.active === this && HW_KB && view === this.view) view.focusInput();
       return;
     }
     this.connected = false;
-    if (this.everConnected && !this.intentional) { const lc = this.view?.lastClose; this.stats.lost(document.hidden && lc?.reason !== 'silence' ? 'hidden' : lc?.reason || 'dropped'); this.statusBar.setLink(this.stats, true); }
+    if (this.everConnected && !this.intentional) { const lc = this.main?.lastClose; this.stats.lost(document.hidden && lc?.reason !== 'silence' ? 'hidden' : lc?.reason || 'dropped'); this.statusBar.setLink(this.stats, true); }
     if (info.dialog) { this.el.overlay.hidden = true; this.setState('error', t('term.keyChangedState')); return; }   // die Warnung steht in der Ansicht selbst
     if (info.code === 777) { this.fatal = true; this.setState('taken', t('term.taken')); return this.showOverlay(info.message); }
     if (info.code === 797) { this.fatal = true; return this.requestClose(info.message); }                      // Obergrenze: Meldung des Servers
@@ -85,6 +246,8 @@ export class TerminalSession extends RemoteSession {
     // tmux: die Arbeit lebt auf dem Ziel weiter, also wieder anhaengen (der Browser versucht es mit wachsenden Pausen, bis die Frist ablaeuft)
     const lost = state === 'closed' ? (!info.code || RETRY_CODES.has(info.code)) : state === 'error' && !info.fatal;
     if (this.keep && lost && this.scheduleKeepReconnect()) return;
+    // Gibt es weitere Bereiche, schliesst sich dieser; der letzte zeigt wie bisher die Ueberlagerung
+    if (this.panes.size > 1 && !info.dialog) { this.removePane(this.mainId, false); return; }
     // Verbindung stand, ist aber weg: die Shell auf dem Ziel endet mit der Verbindung, darum kein stilles Neuverbinden (das ergaebe eine leere neue Shell)
     this.setState('disconnected', state === 'closed' && info.code ? t('term.ended') : t('term.disconnected'));
     this.showOverlay(info.message || t('term.connectionClosed'));
@@ -102,11 +265,18 @@ export class TerminalSession extends RemoteSession {
   }
 
   teardown() {
-    const view = this.view;
-    this.view = null;
-    this.bar?.destroy(); this.bar = null;
-    super.teardown();                         // trennt this.client (= die Ansicht), raeumt Zeitgeber und Umschalter auf
-    view?.destroy();
+    const main = this.main;
+    this.main = null;
+    if (!this.restartMain) {
+      // Fenster zu, getrennt oder Seite verlassen: alle Bereiche enden. Beim Neustart (start) bleibt es bei dem einen Bereich.
+      for (const p of this.panes.values()) if (p.view && p.view !== main) { p.view.destroy(); p.view = null; }
+    }
+    if (this.view === main) this.view = null;
+    this.client = main;                       // super.teardown trennt this.client (= die Ansicht)
+    super.teardown();
+    main?.destroy();
+    const mp = this.panes.get(this.mainId); if (mp) mp.view = null;
+    if (!this.restartMain) { this.bar?.destroy(); this.bar = null; }
   }
 
   /**
@@ -115,40 +285,62 @@ export class TerminalSession extends RemoteSession {
    */
   onPageVisible(away) {
     if (!this.keep || this.intentional || this.fatal || this.disposed || !this.everConnected) return;
-    if (this.view && !this.connected && Date.now() - this.connectStarted < 10000) return;      // es wird gerade verbunden
+    if (this.main && !this.connected && Date.now() - this.connectStarted < 10000) return;      // es wird gerade verbunden
     if (!this.connected) { this.stats.lost('hidden'); clearTimeout(this.retryTimer); this.start(); return; }
     // Lebt die Leitung noch? Probe-Ping; bei Stille schliesst die Ansicht die Leitung und onViewState haengt die tmux-Sitzung still wieder an.
     // Ein Server ohne Lebenszeichen: wie bisher nach mehr als 15 s neu anhaengen.
-    const verdict = this.view ? this.view.probe(away) : 'reconnect';
+    const verdict = this.main ? this.main.probe(away) : 'reconnect';
     if (verdict === 'reconnect' && away > 15000) { this.stats.lost('hidden'); clearTimeout(this.retryTimer); this.start(); }
   }
 
   /* ---------- Groesse, Zoom, Sichtbarkeit: Zeichen statt Pixel, die Ansicht misst selbst ---------- */
-  resize() { this.view?.fitSoon(); }
-  onStageResize() { this.view?.fitSoon(); }
-  scheduleSize() { this.view?.fitSoon(); }
+  resize() { for (const p of this.panes.values()) p.view?.fitSoon(); }
+  onStageResize() { this.resize(); }
+  scheduleSize() { this.resize(); }
   pushSize() {}
   fitDisplay() {}
   /** Zoom der Leiste: Schriftgroesse (ein kleineres k heisst bei der Fernsteuerung "Inhalt groesser"). */
   setK(k) { this.view?.zoom(k < this.k ? 1 : -1); }
   rememberProfile() {}
-  setVisible(on) { super.setVisible(on); this.view?.setActive(!!on); }
+  setVisible(on) { super.setVisible(on); if (this.area) { this.syncShown(); if (on) this.view?.focus(); } }
   focus() { if (HW_KB) this.view?.focusInput(); }
   blur() { this.view?.blur(); super.blur(); }
 
   /**
-   * Text in die Eingabeleiste legen, ohne ihn zu senden (docs/HOST-AGENT.md: der Installationsbefehl mit frischem Einrichtungscode; der Benutzer sieht ihn,
-   * startet ihn mit Enter und tippt sein sudo-Passwort selbst im Terminal). Die Leiste entsteht erst beim Verbinden: der Entwurf liegt solange im Zustand der Sitzung.
+   * Text auf die Kommandozeile legen, ohne ihn zu senden (docs/HOST-AGENT.md: der Installationsbefehl mit frischem Einrichtungscode; der Benutzer sieht ihn, startet ihn mit Enter
+   * und tippt sein sudo-Passwort selbst im Terminal). Es gibt keine Eingabeleiste mehr: der Text wird eingefuegt, sobald die Verbindung steht.
    */
   prefill(text) {
-    prefillState(this.barState, text);
-    this.bar?.setDraft(text);
-    if (this.connected) this.bar?.focusInput(); else this.wantBarFocus = true;       // schon verbunden: gleich; sonst sobald die Verbindung steht
+    this.pendingPrefill = String(text ?? '');
+    if (this.connected) this.flushPrefill();
+  }
+  flushPrefill() { const text = this.pendingPrefill; this.pendingPrefill = ''; if (text) this.view?.paste(text); }
+
+  /* ---------- Menue "Terminal" (desktop-remote.js) ---------- */
+  menuState() {
+    const v = this.view;
+    return { hasSelection: !!(v && v.getSelection()), canTab: canAddTab(this.tabs), canSplit: canSplit(this.tabs), tabs: this.tabs.tabs.length, panes: this.panes.size, size: v ? v.fontSize : 14 };
+  }
+  menuAction(a, arg) {
+    const v = this.view; if (!v) return;
+    switch (a) {
+      case 'copy': v.copy(); v.focus(); break;
+      case 'paste': v.pasteFromClipboard(); break;
+      case 'search': v.openSearch(); break;
+      case 'zoom': if (arg) v.zoom(arg); else v.setFontSize(14); v.focus(); break;
+      case 'newTab': this.newTab(); break;
+      case 'split': this.splitPane(arg); break;
+      case 'closePane': this.closePane(this.paneOf(v)?.id); break;
+      case 'reconnect': if (v === this.main) this.start(); else v.connect(); break;
+      default: break;
+    }
   }
 
   /* ---------- Einfuegen: Text geht als Einfuegen ins Terminal (mit Klammer-Modus, wenn die Shell ihn kann) ---------- */
   pasteToRemote(text) { this.view?.paste(text); }
   pasteText(text) { this.view?.paste(text); }
+
+  dispose() { this.intentional = true; super.dispose(); }
 }
 
 // Fuer 'terminal' gilt nur noch diese Sitzungsart (die Fernsteuerung in app.js kennt nur Desktops)

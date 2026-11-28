@@ -1,7 +1,7 @@
 import { remoteApi, statusLine, getScheme, setTheme, setLanguage, getAppearance, setAppearance, resetAppearance, resetAllAppearance } from './app.js';
 import { SCHEMES } from './scheme.js';
 import { glyph, hostIconFor, connectionIcon } from './icons.js';
-import { appTile, appTileHtml, appGlyph, familyTileHtml, NEUTRAL } from './app-icons.js';
+import { appTile, appTileHtml, appGlyph, familyTileHtml, NEUTRAL, IMAGE_TILES } from './app-icons.js';
 import { PINS_KEY, appPins, toggleAppPin, insertPin, dropIndex, catalog, familyOpen, dockApps, dockAway, canFull as kindCanFull, rememberedState, opensFull, restoreApp } from './desktop-apps.js';
 import { ACCENTS, ACCENT_LABEL, WALLPAPERS, SIZES, SIZE_LABEL, ICON_STYLES, STYLE_LABEL, isDefaultArea, dockHeight, wallpaperCss } from './appearance.js';
 import { GROUPS, rowsFor, aboutValues } from './settings.js';
@@ -188,7 +188,7 @@ function menuBody(items, isSub) {
     if (it.sep) { m.appendChild(el('div', 'dk-sepl')); continue; }
     if (it.cap) { m.appendChild(el('div', 'dk-cap')).textContent = it.cap; continue; }
     const b = btn('dk-it', (it.tile ? it.tile : it.app ? appTileHtml(it.app, 'dk-mic') : it.icon ? ic(it.icon) : '') + '<span></span>' + (it.hint || it.sub ? '<span class="dk-hint"></span>' : ''));
-    b.setAttribute('role', 'menuitem'); b.querySelector('span:not(.dk-hint):not(.dk-at)').textContent = it.label;
+    b.setAttribute('role', 'menuitem'); b.querySelector('span:not(.dk-hint):not(.dk-at):not(.dk-img)').textContent = it.label;
     if (it.hint) b.querySelector('.dk-hint').textContent = it.hint;
     if (it.sub) b.querySelector('.dk-hint').innerHTML = ic('right');
     if (it.tip) { b.title = it.tip; b.setAttribute('aria-description', it.tip); }
@@ -1043,7 +1043,8 @@ function buildDock() {
 }
 /** Ein Eintrag im Dock: die Kachel der App (Stil C), Punkt fuer "laeuft", Tooltip */
 function dockItem(id, name) {
-  const b = btn('dk-di dk-at', `${appGlyph(appTile(id).glyph)}<span class="dk-dot"></span><span class="dk-tip"></span>`, name);
+  const img = IMAGE_TILES.has(id);
+  const b = btn(img ? 'dk-di dk-img' : 'dk-di dk-at', `${img ? `<img src="/icons/app/${id}.webp" alt="" draggable="false">` : appGlyph(appTile(id).glyph)}<span class="dk-dot"></span><span class="dk-tip"></span>`, name);
   b.querySelector('.dk-tip').textContent = name; b.dataset.dock = id; b.dataset.tok = id; b.style.setProperty('--at', appTile(id).tone);
   b.addEventListener('click', () => dockClick(id, b));
   return b;

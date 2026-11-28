@@ -30,7 +30,7 @@ import { TouchUi, bindSurface } from './touch-ui.js';
 import { bindTouchSettings, openTouchSettings } from './touch-settings.js';
 import { KbSync } from './kb-input.js';
 import { ClipPanel } from './clip-panel.js';
-import { groupWindows, clickAction, validPins, togglePin, iconSrc } from './remote-apps.js';
+import { groupWindows, clickAction, validPins, togglePin, iconSrc, panelFromWorkarea } from './remote-apps.js';
 import { glyph } from './icons.js';
 import { startPwa, installNow, install } from './pwa.js';
 import { LIMITS, fmtSize, bmpFromImage, pngFromImage, agentImageEligible, pngFromBytes, filesFromTransfer, itemsFromFiles, planSend, topLevel, progressText, startDownload, saveBlob } from './clip.js';
@@ -703,7 +703,7 @@ export class RemoteSession extends Session {
     this.lay = new LayoutLog({ emit: (evt, d) => this.dbg(evt, d), parts: { app: $('#app'), stage: this.el.stage, topbar: this.el.topbar, dock: this.el.dock }, state: () => ({ kbOpen }), visible: LAYDEBUG });
     this.ro = new ResizeObserver(() => this.onStageResize());
     this.ro.observe(this.el.stage);
-    this.onFullscreen = () => { if (this.tb) { this.fitDisplay(); this.scheduleSize(); this.dispatchEvent(new CustomEvent('taskbarchange')); } };       // im Vollbild steht keine Leiste im Dock: sie bleibt im Bild der VM
+    this.onFullscreen = () => { if (this.tb || this.cutTb) { this.fitDisplay(); this.scheduleSize(); this.dispatchEvent(new CustomEvent('taskbarchange')); } };       // im Vollbild steht keine Leiste im Dock: sie bleibt im Bild der VM
     document.addEventListener('fullscreenchange', this.onFullscreen);
     this.updateMenuLabels();
     this.renderRows();
@@ -1307,10 +1307,33 @@ export class RemoteSession extends Session {
     const dpr = window.devicePixelRatio || 1;
     const w = Math.max(400, Math.floor((r.w * dpr * this.k) / 4) * 4);
     const h = Math.max(300, Math.floor((r.h * dpr * this.k) / 2) * 2);
-    return vmSize({ w, h }, this.taskbar());       // mit Taskleiste fragt die VM nach Fenster plus Leiste: ihr Panel bleibt, wie es ist
+    return vmSize({ w, h }, this.strip());       // mit Taskleiste fragt die VM nach Fenster plus Leiste: ihr Panel bleibt, wie es ist, und liegt ausserhalb des Fensters
   }
   /** Die Taskleiste, die gerade im Dock steht: nur im Desktop-Layout, nicht im Vollbild oder immersiv (das Dock liegt ausserhalb oder ist weg) und nicht im eigenen Fenster; sonst null und die VM zeigt ihre Leiste im Bild. */
-  taskbar() { return this.tb && document.documentElement.classList.contains('desktop') && !this.popped && !document.fullscreenElement && !this.el.stage.closest('.dk-imm') && !this.fixed() ? this.tb : null; }      // immersiv (desktop.js): kein Dock, die VM zeigt ihre Leiste
+  taskbar() { return this.tb && !this.cutting() && this.stripPlace() ? this.tb : null; }      // immersiv (desktop.js): kein Dock, die VM zeigt ihre Leiste
+  /** Wo ein Streifen ueberhaupt geht: Desktop-Layout, nicht im Vollbild, nicht immersiv, nicht im eigenen Fenster, ohne feste Aufloesung */
+  stripPlace() { return document.documentElement.classList.contains('desktop') && !this.popped && !document.fullscreenElement && !this.el.stage.closest('.dk-imm') && !this.fixed(); }
+  /** Punkt 18: die Leiste der VM, aus dem Bild geschnitten statt im Dock gezeigt (die Insel zeigt die Fenster). Nur solange der Dock die Fenster dieser Sitzung zeigt. */
+  cutting() { return !!(this.panelCut && this.cutTb && this.stripPlace()); }
+  /** Der Streifen, der vom Bild abgeht: die geschnittene Leiste oder die markierte (im Dock gezeigte), sonst null */
+  strip() { return this.cutting() ? this.cutTb : this.taskbar(); }
+  /** desktop.js: zeigt der Dock die Fenster dieser Sitzung? Dann wird geschnitten (sobald der Agent einen Arbeitsbereich meldet). */
+  setPanelCut(on) {
+    on = !!on;
+    if (on === !!this.panelCut) return;
+    const before = this.strip(); this.panelCut = on;
+    if (JSON.stringify(before) !== JSON.stringify(this.strip())) this.applyStrip();
+  }
+  /** Arbeitsbereich vom Agenten (0.12.0, /v1/windows): daraus Seite und Tiefe der Leiste; aendert sich der Schnitt, bekommt die VM die neue Groesse */
+  syncPanelCut(workarea) {
+    const next = normalizeTb(panelFromWorkarea(workarea));
+    const before = this.strip();
+    if (next && this.cutTb && next.side === this.cutTb.side && Math.abs(next.p - this.cutTb.p) <= 1) return;      // ein Pixel Rundung ist kein neuer Schnitt
+    if (!next && !this.cutTb) return;
+    this.cutTb = next;
+    if (JSON.stringify(before) !== JSON.stringify(this.strip())) this.applyStrip();
+  }
+  applyStrip() { this.fitDisplay(); this.pushSize(true); this.dispatchEvent(new CustomEvent('taskbarchange')); }
   /** Markierung setzen (null = aus), merken und der VM die neue Groesse schicken. */
   setTaskbar(tb) {
     this.tb = normalizeTb(tb);
@@ -1326,7 +1349,7 @@ export class RemoteSession extends Session {
     // Mit der skalierten Groesse bliebe das Bild zu klein (fiel erst bei fester Aufloesung auf, die nie neu einpasst).
     const r = { width: this.el.stage.offsetWidth, height: this.el.stage.offsetHeight };
     if (r.width < 50) return;                       // versteckt: nichts zu skalieren
-    const vis = workRect({ w: rw, h: this.display.getHeight() }, this.taskbar());       // nur die Fensterflaeche des Bildes, ohne den Streifen im Dock
+    const vis = workRect({ w: rw, h: this.display.getHeight() }, this.strip());       // nur die Fensterflaeche des Bildes, ohne den Streifen im Dock
     // Das Bild der VM hat nach dem Abrunden auf Vielfache von 4 ein paar Pixel weniger als das Fenster; wuerde es darauf gestreckt, laege es um
     // Bruchteile eines Pixels daneben und waere ueberall weich. Wo es 1:1 auf den Schirm passt (Faktor 1 / devicePixelRatio), bleibt es genau dort.
     const dpr = window.devicePixelRatio || 1;
@@ -1353,7 +1376,7 @@ export class RemoteSession extends Session {
       this.panY = panOffset({ contentH: this.display.getHeight() * s, viewH: this.el.stage.getBoundingClientRect().height, focusY: this.focusY === null ? null : this.focusY * s, current: this.panY });
     }
     // Taskleiste oben oder links: der Streifen rutscht aus dem Bild (Verschiebung in Pixeln der VM mal Massstab)
-    const o = displayOffset({ w: this.display.getWidth(), h: this.display.getHeight() }, this.taskbar()), sc = this.display.getScale();
+    const o = displayOffset({ w: this.display.getWidth(), h: this.display.getHeight() }, this.strip()), sc = this.display.getScale();
     const dx = o.x * sc + this.lb.x, dy = o.y * sc - this.panY + this.lb.y;
     this.viewBase = { x: dx, y: dy };
     if (this.view.z > 1) this.view = clampView(this.view, this.viewBounds());
@@ -1458,6 +1481,7 @@ export class RemoteSession extends Session {
       const d = await agent(this.conn.id, '/windows');
       if (gen !== this.gen) return;
       W.list = (d.windows || []).filter((w) => w && Number.isSafeInteger(w.id) && w.id >= 0); W.mode = d.mode || 'desktop';
+      this.syncPanelCut(d.workarea);
       this.renderWindows(); this.applyProfile();
       this.dispatchEvent(new CustomEvent('windowschange'));        // der Dock (desktop.js) zeichnet mit, ohne eigenen Zeitgeber
     } catch { /* naechster Versuch */ }
@@ -1562,10 +1586,6 @@ export class RemoteSession extends Session {
   async windowAction(id, act) {
     if (!Number.isSafeInteger(id) || !['minimize', 'close'].includes(act)) return;
     try { await agent(this.conn.id, `/windows/${id}/${act}`, 'POST', {}); setTimeout(() => this.pollWindows(), act === 'close' ? 500 : 300); } catch (e) { this.toast(e.message); }
-  }
-  /** Modus des Agenten setzen ('apps' blendet die Leiste der VM aus, 'desktop' zeigt sie); still, ein Fehler aendert nichts. Geht auch nach dem Ende der Sitzung (der Agent gehoert zur Maschine). */
-  async setAgentMode(mode) {
-    try { const d = await agent(this.conn.id, '/mode', 'POST', { mode }); if (!this.disposed) { this.W.mode = d.mode; this.W.lastCls = null; this.renderWindows(); } } catch { /* best effort */ }
   }
   /** Der Dock zeigt die Programme dieser Sitzung: dann fragt sie die Fenster auch ab, wenn ihr Fenster nicht sichtbar ist */
   setDockWatch(on) { this.dockWatch = !!on; if (on) this.pollWindows(); }
@@ -1899,7 +1919,7 @@ export class RemoteSession extends Session {
     this.mouse = mouse;
     const fwd = (state) => {
       if (this.client !== client) return;
-      const s = display.getScale() || 1, o = displayOffset({ w: display.getWidth(), h: display.getHeight() }, this.taskbar()), lb = this.lb;
+      const s = display.getScale() || 1, o = displayOffset({ w: display.getWidth(), h: display.getHeight() }, this.strip()), lb = this.lb;
       // bei fester Aufloesung liegt das Bild mit Raendern in der Flaeche: Rand abziehen, und ein Punkt im Rand zaehlt als Bildrand
       const x = (state.x - lb.x) / s - o.x, y = (state.y - lb.y) / s - o.y;
       client.sendMouseState({ ...state, x: lb.x || lb.y ? clamp(x, 0, display.getWidth() - 1) : x, y: lb.x || lb.y ? clamp(y, 0, display.getHeight() - 1) : y });

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { groupWindows, matchApp, clickAction, validPins, togglePin, movePin, iconSrc, barLayout, PIN_LIMITS, ICON_MAX_BYTES } from '../../src/JulOS.Frontend/wwwroot/remote-apps.js';
+import { groupWindows, matchApp, clickAction, validPins, togglePin, movePin, iconSrc, barLayout, windowEntries, panelFromWorkarea, FOLD_AT, PIN_LIMITS, ICON_MAX_BYTES } from '../../src/JulOS.Frontend/wwwroot/remote-apps.js';
 
 const APPS = [
   { id: 'chromium.desktop', name: 'Chromium Web Browser', icon: 'QUJD', wmclass: 'Chromium' },
@@ -99,4 +99,44 @@ test('Dock-Leiste: die Programme der Sitzung mit dem Fokus stehen vorn, JulOS kl
   assert.deepEqual(barLayout(3, false), { lead: 'julos', julos: 'full', remote: 'compact' });
   assert.deepEqual(barLayout(0, true), { lead: 'julos', julos: 'full', remote: 'none' });
   assert.deepEqual(barLayout(undefined, false), { lead: 'julos', julos: 'full', remote: 'none' });
+});
+
+// ---- Punkt 18: je Fenster ein Eintrag, die Leiste der VM aus dem Arbeitsbereich ----
+
+const grp = (key, n, { pinned = false, active = -1, appId = key } = {}) => ({ key, appId, name: key.toUpperCase(), icon: 'I', pinned, running: n > 0, active: active >= 0,
+  windows: Array.from({ length: n }, (_, i) => ({ id: key.length * 100 + i, title: `${key} ${i}`, active: i === active, minimized: false })) });
+
+test('windowEntries: jedes Fenster ein Eintrag, die eines Programms nebeneinander, ein angeheftetes ohne Fenster bleibt Startknopf', () => {
+  const list = windowEntries([grp('term', 2, { pinned: true, active: 1 }), grp('fx', 0, { pinned: true }), grp('chromium', 1)]);
+  assert.deepEqual(list.map((e) => [e.kind, e.name]), [['window', 'term 0'], ['window', 'term 1'], ['launcher', 'FX'], ['window', 'chromium 0']]);
+  assert.deepEqual(list.map((e) => e.key), ['w:400', 'w:401', 'fx', 'w:800']);
+  assert.equal(list[1].active, true); assert.equal(list[0].active, false);
+  assert.deepEqual(list.map((e) => e.pinned), [true, false, true, false]);        // angeheftet ist das Programm: nur sein erster Eintrag zaehlt fuer die Reihenfolge
+  assert.deepEqual(list.map((e) => e.pinnedApp), [true, true, true, false]);
+  assert.equal(list[0].appName, 'TERM'); assert.equal(list[0].appId, 'term');
+  assert.equal(windowEntries([{ ...grp('x', 1), windows: [{ id: 1, title: '', active: false, minimized: false }] }])[0].name, 'X');     // ohne Titel: der Name des Programms
+});
+
+test('windowEntries: ueber 10 Fenster falten Programme mit mehreren Fenstern wieder zu einem Eintrag', () => {
+  assert.equal(FOLD_AT, 10);
+  const few = windowEntries([grp('a', 5), grp('bb', 5)]);
+  assert.equal(few.length, 10);
+  const many = windowEntries([grp('a', 6), grp('bb', 4), grp('ccc', 1)]);
+  assert.deepEqual(many.map((e) => [e.kind, e.key]), [['folded', 'a'], ['folded', 'bb'], ['window', 'w:300']]);
+  assert.deepEqual(windowEntries(null), []);
+});
+
+test('panelFromWorkarea: die Seite mit dem breitesten Rand, plausible Tiefe, sonst keine Leiste', () => {
+  const wa = (x, y, w, h, mw = 1280, mh = 800) => ({ x, y, w, h, mw, mh });
+  assert.deepEqual(panelFromWorkarea(wa(0, 0, 1280, 768)), { side: 'bottom', p: 32 });
+  assert.deepEqual(panelFromWorkarea(wa(0, 28, 1280, 772)), { side: 'top', p: 28 });
+  assert.deepEqual(panelFromWorkarea(wa(48, 0, 1232, 800)), { side: 'left', p: 48 });
+  assert.deepEqual(panelFromWorkarea(wa(0, 0, 1220, 800)), { side: 'right', p: 60 });
+  assert.deepEqual(panelFromWorkarea(wa(0, 26, 1280, 734)), { side: 'bottom', p: 40 });      // zwei Leisten: nur die breitere wird geschnitten
+  assert.equal(panelFromWorkarea(wa(0, 0, 1280, 800)), null);                               // keine Leiste
+  assert.equal(panelFromWorkarea(wa(0, 0, 1280, 796)), null);                               // zu duenn
+  assert.equal(panelFromWorkarea(wa(0, 500, 1280, 300)), null);                             // mehr als die halbe Flaeche
+  assert.equal(panelFromWorkarea(wa(0, 0, 1400, 800)), null);                               // groesser als der Schirm
+  assert.equal(panelFromWorkarea(null), null);
+  assert.equal(panelFromWorkarea({ x: 'a' }), null);
 });

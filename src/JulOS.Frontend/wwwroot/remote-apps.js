@@ -1,7 +1,7 @@
 /* =====================================================================
  * Linux-Programme im Dock (docs/DOCK.md): nur Rechnen, kein DOM. Aus der Fensterliste und der Programmliste des Agenten
  * (/v1/windows, /v1/apps) und den angehefteten Programmen werden die Eintraege des Docks: je Programm einer, mit seinen Fenstern.
- * desktop-remote-apps.js zeichnet sie; das Handy soll spaeter dieselbe Datei nutzen. Alles, was vom Agenten kommt, ist fremder Text.
+ * desktop-remote-apps.js zeichnet sie (seit Punkt 18 je Fenster: windowEntries); das Handy nutzt dieselbe Datei. Alles, was vom Agenten kommt, ist fremder Text.
  * ===================================================================== */
 
 /** Grenzen der angehefteten Programme (dieselben prueft der Server in SettingsRules.WriteDockPins) */
@@ -63,6 +63,45 @@ export function groupWindows(windows, apps, pins, prev = []) {
   const rest = [...groups.values()];
   const seen = rest.filter((g) => rank.has(g.key)).sort((a, b) => rank.get(a.key) - rank.get(b.key));
   return [...out, ...seen, ...rest.filter((g) => !rank.has(g.key))];
+}
+
+/** Ab so vielen Fenstern faltet die Insel die Fenster eines Programms wieder zu einem Eintrag (docs/SHELL-UMBAU.md Punkt 18, Entscheidung: ueber 10) */
+export const FOLD_AT = 10;
+
+/**
+ * Die Eintraege der Insel je Fenster (Punkt 18) aus den Gruppen von groupWindows: jedes Fenster ein Eintrag (Schluessel "w:<Fenster>"), die Fenster eines
+ * Programms nebeneinander in der Reihenfolge der Gruppen. Angeheftete Programme ohne Fenster bleiben ein Startknopf. Sind es mehr als foldAt Fenster,
+ * bleiben Programme mit mehreren Fenstern ein Eintrag mit Titelliste (wie bisher), damit die Insel nicht breiter als der Schirm wird.
+ * Fenster-Eintrag: { key, kind: 'window', appId?, appName, name (Titel), icon, windows: [w], pinned (nur der erste eines angehefteten), pinnedApp, running, active }
+ */
+export function windowEntries(groups, foldAt = FOLD_AT) {
+  const list = Array.isArray(groups) ? groups : [];
+  const total = list.reduce((n, g) => n + g.windows.length, 0);
+  const out = [];
+  for (const g of list) {
+    if (!g.windows.length) { out.push({ ...g, kind: 'launcher', pinnedApp: !!g.pinned }); continue; }
+    if (total > foldAt && g.windows.length > 1) { out.push({ ...g, kind: 'folded', pinnedApp: !!g.pinned }); continue; }
+    g.windows.forEach((w, i) => out.push({ key: 'w:' + w.id, kind: 'window', appId: g.appId, appName: g.name, name: w.title || g.name, icon: g.icon,
+      windows: [w], pinned: !!g.pinned && i === 0, pinnedApp: !!g.pinned, running: true, active: !!w.active }));
+  }
+  return out;
+}
+
+/**
+ * Die Leiste der VM aus dem Arbeitsbereich, den der Agent meldet (Agent 0.12.0, /v1/windows workarea): { side, p } fuer die Seite mit dem
+ * breitesten Rand ausserhalb des Arbeitsbereichs, oder null (keine Leiste, nichts zu lesen, unplausibel). Die Leiste wird damit aus dem Bild
+ * geschnitten (desktop-taskbar-geom.js), ohne am Rechner etwas zu aendern. Nur eine Seite: eine zweite Leiste bleibt im Bild.
+ * wa: { x, y, w, h, mw, mh } in Pixeln der VM, x und y relativ zum Bildschirm.
+ */
+export function panelFromWorkarea(wa) {
+  if (!wa || typeof wa !== 'object') return null;
+  const n = (v) => (Number.isFinite(v) ? Math.round(v) : NaN);
+  const x = n(wa.x), y = n(wa.y), w = n(wa.w), h = n(wa.h), mw = n(wa.mw), mh = n(wa.mh);
+  if ([x, y, w, h, mw, mh].some(Number.isNaN) || w <= 0 || h <= 0 || mw <= 0 || mh <= 0 || x < 0 || y < 0 || x + w > mw || y + h > mh) return null;
+  const sides = [['top', y, mh], ['bottom', mh - y - h, mh], ['left', x, mw], ['right', mw - x - w, mw]];
+  const [side, p, len] = sides.reduce((a, b) => (b[1] > a[1] ? b : a));
+  if (p < 8 || p > Math.min(400, len / 2)) return null;            // zu duenn fuer eine Leiste, oder mehr als die halbe Flaeche
+  return { side, p };
 }
 
 /**

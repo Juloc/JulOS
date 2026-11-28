@@ -41,8 +41,19 @@ export const hasAppTile = (id) => Object.hasOwn(TILES, id);
 /* Apps der Familie (Anmelde-Zentrale) haben kein eigenes Zeichen bei JulOS: ihre Kachel traegt den ersten Buchstaben, der Ton kommt fest aus der Kennung */
 const FAMILY_TONES = ['#5b4fd6', '#1d8352', '#b86e00', '#b0306a', '#1b7aa3', '#bf5528', '#2b7660', '#7a3fc8'];
 const toneOf = (id) => { let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return FAMILY_TONES[h % FAMILY_TONES.length]; };
-/** Kachel einer App der Familie: Buchstabe in ihrem Ton (esc: der Name kommt vom Server) */
+/* Apps der Familie mit eigenem Bild (icons/family/<Schluessel>.webp, docs/ICONS.md). Gefunden ueber die Kennung der App in der Anmelde-Zentrale oder ihren Namen,
+ * klein und ohne Zeichen ausser Buchstaben und Ziffern; die alten Namen (Jularr, FullWorth, JuNotes) zeigen auf die neuen. */
+const FAMILY_IMAGES = new Set(['arr', 'worth', 'notes', 'caddy', 'calendar', 'finance', 'pages', 'todo', 'drift', 'cook', 'drive', 'photos', 'health', 'life',
+  'pantry', 'paper', 'piano', 'receipts', 'renovate', 'wishlist', 'watch', 'read', 'ani', 'home']);
+const FAMILY_ALIASES = { jularr: 'arr', fullworth: 'worth', junotes: 'notes', kalender: 'calendar', finanzen: 'finance', kochen: 'cook', fotos: 'photos', wunschliste: 'wishlist' };
+const famKey = (v) => { const k = String(v || '').toLowerCase().replace(/[^a-z0-9]/g, ''); const a = FAMILY_ALIASES[k] || k; return FAMILY_IMAGES.has(a) ? a : null; };
+/** Der Schluessel des Bildes einer App der Familie, oder null (dann Buchstabe) */
+export const familyImageKey = (app) => famKey(app?.id) || famKey(app?.name);
+
+/** Kachel einer App der Familie: ihr Bild, sonst der Buchstabe in ihrem Ton (esc: der Name kommt vom Server) */
 export function familyTileHtml(app, esc, cls = 'dk-ti') {
+  const key = familyImageKey(app);
+  if (key) return `<span class="${cls} dk-img dk-fam"><img src="/icons/family/${key}.webp" alt="" draggable="false"></span>`;
   const letter = (String(app.name || '?').trim()[0] || '?').toUpperCase();
   return `<span class="${cls} dk-at dk-fam" style="--at:${toneOf(app.id)}"><b>${esc(letter)}</b></span>`;
 }

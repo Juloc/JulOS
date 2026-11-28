@@ -208,19 +208,27 @@ if (await auth.SetupNeededAsync())
 
 const string Csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; "
                  + "manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
+// frame-src (docs/SHELL-UMBAU.md Punkt 14): genau die Herkuenfte der eingeschalteten Apps der Familie, die zugestimmt haben, sonst 'none'. Beim Start aus dem Gemerkten,
+// dann im Hintergrund einmal neu gefragt; nach jeder Aenderung an den Apps der Anmelde-Zentrale neu berechnet.
+var embed = app.Services.GetRequiredService<FamilyEmbed>();
+try { await embed.RefreshAsync(fetch: false); } catch (Exception e) { log.LogWarning(e, "Apps der Familie: Liste der Rahmen konnte nicht berechnet werden"); }
+_ = Task.Run(async () => { try { await embed.RefreshAsync(fetch: true); } catch (Exception e) { log.LogWarning("Apps der Familie: about nicht gelesen ({Type})", e.GetType().Name); } });
 app.Use(async (ctx, next) =>
 {
     var h = ctx.Response.Headers;
     h["X-Content-Type-Options"] = "nosniff";
     h["Referrer-Policy"] = "no-referrer";
     h["X-Frame-Options"] = "DENY";
-    h["Content-Security-Policy"] = Csp;
+    h["Content-Security-Policy"] = Csp + "; " + embed.FrameSrc;
     h["Permissions-Policy"] = "camera=(), microphone=(self), geolocation=(), payment=(), usb=()";
     h["Cross-Origin-Opener-Policy"] = "same-origin";
     h["Cross-Origin-Resource-Policy"] = "same-origin";
     if (ctx.Request.IsHttps) h["Strict-Transport-Security"] = "max-age=31536000";
     if (ctx.Request.Path.StartsWithSegments("/api")) h["Cache-Control"] = "no-store";
     await next();
+    // eine App angelegt, geaendert, gesperrt oder geloescht: die Liste der Rahmen folgt (ohne about neu zu lesen)
+    if (!HttpMethods.IsGet(ctx.Request.Method) && ctx.Request.Path.StartsWithSegments("/api/security/oidc/apps") && ctx.Response.StatusCode < 400)
+        await embed.RefreshAsync(fetch: false, CancellationToken.None);
 });
 
 app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(30) });

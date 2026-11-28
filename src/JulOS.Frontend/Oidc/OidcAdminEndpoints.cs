@@ -22,9 +22,7 @@ internal static class OidcAdminEndpoints
         new(a.Id, a.Name, a.ClientId, a.RedirectUris, a.PostLogoutUris, a.BackchannelUri, a.Roles, a.Enabled, a.CreatedAt, a.SecretChangedAt, sessions.GetValueOrDefault(a.Id), a.BackchannelPrivate);
 
     /// <summary>Wo eine App der Familie zu oeffnen ist: der Ursprung (Schema, Host, Port) ihrer ersten Ruecksprungadresse, nur http und https.</summary>
-    internal static string? FamilyUrl(OidcApp a) =>
-        a.RedirectUris.Length > 0 && Uri.TryCreate(a.RedirectUris[0], UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttps || u.Scheme == Uri.UriSchemeHttp)
-            ? u.GetLeftPart(UriPartial.Authority) : null;
+    internal static string? FamilyUrl(OidcApp a) => EmbedRules.Origin(a.RedirectUris);
 
     public static void MapOidcAdmin(this IEndpointRouteBuilder app)
     {
@@ -63,15 +61,18 @@ internal static class OidcAdminEndpoints
         // ---- Apps der Familie fuer die App "Apps" (docs/SHELL-UMBAU.md Punkt 13): jede Person mit Sitzung, nicht nur der Eigentuemer ----
         // Nur eingeschaltete Apps, in denen die Person eine Rolle hat (der Eigentuemer hat sie in allen), und nur Name und Adresse: der Ursprung der ersten
         // Ruecksprungadresse. Nichts, was die Verwaltung kennt (Rollen, Kennung des Clients, Geheimnis), und keine App, die die Person nicht oeffnen darf.
-        app.MapGet("/api/apps/family", async (HttpContext ctx, OidcAppStore apps) =>
+        // embed: die App hat zugestimmt, in einem Fenster von JulOS zu laufen (Punkt 14; about wird dabei hoechstens alle 5 Minuten neu gelesen).
+        app.MapGet("/api/apps/family", async (HttpContext ctx, OidcAppStore apps, FamilyEmbed embed) =>
         {
             var who = (SessionIdentity)ctx.Items[ApiGuard.IdentityKey]!;
             var ct = ctx.RequestAborted;
+            await embed.RefreshAsync(fetch: true, ct);
+            var consents = embed.Consents();
             var list = new List<FamilyAppDto>();
             foreach (var a in await apps.ListAsync(ct))
             {
                 if (!a.Enabled || FamilyUrl(a) is not { } url || await apps.RoleOfAsync(a, who.UserId, ct) is null) continue;
-                list.Add(new FamilyAppDto(a.Id, a.Name, url));
+                list.Add(new FamilyAppDto(a.Id, a.Name, url, consents.TryGetValue(a.Id, out var c) && c.Hub));
             }
             return Results.Json(new FamilyAppsResponse([.. list]), OidcJson.Default.FamilyAppsResponse);
         });

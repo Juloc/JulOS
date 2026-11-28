@@ -21,7 +21,7 @@ internal sealed record OidcIssuerResponse(string? Issuer, string Source);
 internal sealed record OidcKeyRotated(string Kid);
 internal sealed record OidcError(string Error, string Code);
 // Die Apps der Familie, die eine Person oeffnen darf (App "Apps", docs/SHELL-UMBAU.md Punkt 13): nur Name und Adresse, nichts von der Verwaltung
-internal sealed record FamilyAppDto(Guid Id, string Name, string Url);
+internal sealed record FamilyAppDto(Guid Id, string Name, string Url, bool Embed);
 internal sealed record FamilyAppsResponse(FamilyAppDto[] Apps);
 
 /// <summary>JSON ohne Reflection fuer die Verwaltung (die Protokoll-Antworten schreibt OidcEndpoints von Hand, sie haben snake_case-Namen).</summary>

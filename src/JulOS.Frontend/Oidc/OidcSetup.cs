@@ -14,6 +14,7 @@ internal static class OidcSetup
         services.AddSingleton<OidcKeys>();
         services.AddSingleton(sp => new OidcIssuer(sp.GetRequiredService<InstanceSettings>(), k => config[k]));
         services.AddSingleton<OidcHttp>();
+        services.AddSingleton<FamilyEmbed>();          // Apps der Familie im Fenster von JulOS (Punkt 14): Zustimmung aus about, frame-src der CSP
         services.AddSingleton<OidcService>();
         services.AddSingleton<OidcLogoutService>();
         services.AddHostedService<OidcLogoutWorker>();

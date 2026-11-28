@@ -230,7 +230,7 @@ public static partial class SettingsRules
         o.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.Number && p.TryGetInt32(out var n) && n >= 0 && n <= MaxIconCell ? n : throw new FormatException($"Feld {name} ist ungültig.");
 
     /// <summary>
-    /// Die App "Apps" je Person: { "family": [Kennungen der hinzugefuegten Apps der Familie], "modulesOff": ["caddy" | "ddns" | "services"] }.
+    /// Die App "Apps" je Person: { "family": [Kennungen der hinzugefuegten Apps der Familie], "modulesOff": ["caddy" | "ddns" | "services"], "open": { Kennung: "hub" | "window" } }.
     /// modulesOff blendet ein Modul nur fuer diese Person aus; ob es am Server an ist, bestimmt weiter allein der Server (docs/MODULES.md).
     /// </summary>
     private static string WriteAppsLibrary(JsonElement v)
@@ -250,12 +250,24 @@ public static partial class SettingsRules
         }
         var family = Ids("family", MaxFamilyApps, s => PlaceId().IsMatch(s));
         var off = Ids("modulesOff", ModuleIds.Length, s => ModuleIds.Contains(s));
+        // wie eine App der Familie aufgeht (Punkt 14): "hub" im Fenster von JulOS, "window" im eigenen Browserfenster
+        var open = new List<(string Id, string How)>();
+        if (v.TryGetProperty("open", out var o))
+        {
+            if (o.ValueKind != JsonValueKind.Object || o.EnumerateObject().Count() > MaxFamilyApps) throw new FormatException("Feld open ist ungültig oder zu lang.");
+            foreach (var p in o.EnumerateObject())
+            {
+                if (!PlaceId().IsMatch(p.Name) || p.Value.ValueKind != JsonValueKind.String || p.Value.GetString() is not ("hub" or "window")) throw new FormatException("Eintrag in open ungültig.");
+                open.Add((p.Name, p.Value.GetString()!));
+            }
+        }
         using var ms = new MemoryStream();
         using (var w = new Utf8JsonWriter(ms, Plain))
         {
             w.WriteStartObject();
             w.WritePropertyName("family"); w.WriteStartArray(); foreach (var f in family) w.WriteStringValue(f); w.WriteEndArray();
             w.WritePropertyName("modulesOff"); w.WriteStartArray(); foreach (var m in off) w.WriteStringValue(m); w.WriteEndArray();
+            if (open.Count > 0) { w.WritePropertyName("open"); w.WriteStartObject(); foreach (var (id, how) in open) w.WriteString(id, how); w.WriteEndObject(); }
             w.WriteEndObject();
         }
         return Encoding.UTF8.GetString(ms.ToArray());

@@ -435,3 +435,49 @@ Done means:
 - **Nothing shrinks:** the compact sizes of item 10 (`.dk-jo.compact`, `.dk-ra.compact`) are gone; `barLayout` only marks which group leads (`data-lead`). JulOS app tiles, connection tiles and Linux programs keep their full size (42 px at the medium size, 44 px on the tablet), stroke symbols at 54 % of the tile.
 - **Checked by hand** (1300×820 `?desktop`): Einstellungen maximised is frameless below the system bar, the window buttons are in the system bar, the island is away and comes back at the bottom edge; closed and reopened it comes back `full` (and floating after *Wiederherstellen*). With Testdesktop in front the dock shows Launcher, the four apps, the Testdesktop tile (active) and the two Linux programs, all 42×42, no "Desktop" app. Tablet (`?tablet`, 1180×820): 44 px targets; with Einstellungen `full` in front a tap at the edge leaves the island away and a swipe up brings it (synthetic touch events).
 - **Not checked by hand:** VNC and terminal windows (no such connection in the test account; they go through the same `canFull` and `opensFull`), the phone (unchanged).
+
+## 13. Desktop icons, the Apps app with store and library, drag and drop, "always" means always (owner, 2026-11-28, after testing item 12)
+
+1. **Icons on the desktop.**
+   - The wallpaper can hold icons: connections and apps.
+   - A new setting under *Einstellungen → Aussehen*, *Neue Verbindungen auf den Desktop legen*, is **on by default**. With it on, every new connection gets an icon on the desktop.
+   - Icons can be moved freely with the mouse (and touch on the tablet). They snap to an invisible grid and stay where they were put, saved per user on the server like the dock pins.
+   - Double click (tap on the tablet) opens; right click offers *Öffnen*, *Ins Dock legen*, *Vom Desktop entfernen*.
+   - Deleting a connection removes its icon.
+2. **"Apps" becomes an app** (its own window and dock icon; the launcher stays the quick start with search). It has two areas:
+   - **Bibliothek:** everything the user has
+     - the JulOS apps
+     - the modules that are switched on
+     - the apps of the family that sign in through JulOS (Anmelde-Zentrale)
+   - **Store:** what can be added
+     - the JulOS modules that are switched off, with a button to switch them on (and off again in the library; the same rules and server checks as today)
+     - the apps of the family that are not added yet
+   - From the library an app can go **into the dock or onto the desktop**, by dragging it there or by right click (*Ins Dock legen*, *Auf den Desktop legen*).
+   - Family apps open as a window in JulOS.
+3. **Drag and drop in the dock.**
+   - Pinned icons can be reordered by dragging. The order is saved like the pins.
+   - Dragging an icon out of the dock unpins it.
+   - Dragging from the Apps app or the desktop into the dock pins it at the drop place.
+4. **Bug: "Immer anzeigen" must always show the dock.** With the dock mode *immer*, a `full` window (for example Einstellungen) ends above the island, and the island stays visible. Only *automatisch* hides it behind a `full` window.
+5. **Tablet:** the same with touch: long press starts dragging. **Phone:** unchanged.
+
+Tests:
+- Pure parts only:
+  - the grid placement of desktop icons (snap, free cell on collision)
+  - the dock order after a drop
+  - which entries are library or store
+  - when the island hides (the dock mode *immer* never)
+  - the server's checks for the new settings (sizes, ids), if new settings are added
+- Plain display gets no test.
+
+Done means:
+- By hand at 1300×820 `?desktop`, with screenshots:
+  - a new connection appears on the desktop
+  - icons move and stay after a reload
+  - the Apps app shows library and store
+  - switching a module on in the store
+  - dragging from Apps into the dock and onto the desktop
+  - reordering the dock by drag
+  - Einstellungen `full` with *immer* keeps the island visible
+- Tablet width with touch.
+- Frontend tests, and the backend suite once if the server changed.

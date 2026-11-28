@@ -529,3 +529,34 @@ The owner answered the two decisions item 13 left open.
      - The app itself must send `frame-ancestors` for the JulOS origin.
      - Without the app's consent there is only the own window.
    - **The base chief owns the contract field.** This needs a change to the base contract (`about`), agreed with the base chief before it is built.
+
+### As built (item 14)
+
+**Part 1: the switch at the server.**
+- **Rule** (`ModuleSwitches.Effective`, tested in `ModuleTests`): `JULOS_X=off` or an unknown value forces the module off. An empty or unset variable leaves it to the stored switch (`instance_settings`, `modules.switches`); switched on it runs at `read`. With `read`/`control` set and nothing stored, it stays on as before; stored off turns it off. `ModuleEnv.From` tells "unset" from "off": the compose files pass an empty value, so a server that never set the variable is now switchable, while `off` stays a hard no.
+- **Endpoint:** `PUT /api/security/modules/{name}` `{ on }`. Owner only (403), always step-up (`StepUpPolicy.Always`, also with "second factor for actions" off), rate limited, audit `module.on`/`module.off`, 409 when the environment forces it off. Tested in `ModuleHttpTests`: other person 403, owner without a fresh second factor `step_up_required`, on works at once and is audited, off again 404 on the module's path, the environment wins also over a value written into the table by hand, a set mode can be switched off.
+- **At runtime:** the Caddy, DDNS and services paths read the switch per request (`ModuleSwitches.On/Mode` instead of the startup mode), and the DDNS auto worker skips its rounds while DDNS is not at `control`. Nothing needs a restart, so the UI has no "wirkt nach Neustart" hint. `GET /api/modules` adds `switches: { canSwitch, forcedOff }`; `modules.js` passes it on (tested).
+- **In the Apps app:**
+  - **Owner:** *Einschalten* in the store switches a module on at the server (after the second factor; a module only hidden for themselves just comes back). *Am Server ausschalten* in the library's right-click menu switches it off for everyone.
+  - **Everyone else:** item 13's per-person hiding.
+  - **Labels:** a module the environment forces off shows *Am Server aus* with the variable in its tooltip.
+- Security review: F-50 in [SECURITY-REVIEW.md](SECURITY-REVIEW.md).
+
+**Part 2: family apps inside JulOS.**
+- **Consent** (`EmbedRules`, `FamilyEmbed`, tested in `EmbedTests`): the server reads `/api/about` of each enabled app at its origin (origin of the first return address), through the sign-in centre's guarded client: no redirects, 5 s, 64 KB, private addresses only when the app allows private back-channel. It reads at most every 5 minutes, on `GET /api/apps/family` and once in the background after start. The field name is `EmbedRules.Field`/`HubField` (`embed.hub`) in one place; a missing field or anything but `true` is no.
+  - The answer is stored in `instance_settings` (`family.embed`) per app with its `about.version`.
+  - A yes holds until the version changes.
+  - **A decision of my own:** a no of the same version may still become a yes. The base says yes only once the app is linked to the hub, which can happen without a new version; holding a no until the next release would block a correctly linked app.
+- **CSP:** `frame-src` lists exactly the origins of the enabled, registered apps with consent, sorted, else `'none'`; computed at start, after reading `about`, and after every change to the sign-in centre's apps. Before this, same-origin frames were allowed through `default-src 'self'`; JulOS only uses `srcdoc` frames, which `frame-src` does not restrict.
+- **Desktop:** `GET /api/apps/family` returns `embed`.
+  - `familyOpen` and `sameSite` in `desktop-apps.js` (tested) decide: *In JulOS öffnen* only with consent **and** same site. Same site means https on both and the same registrable domain, simplified to the last two labels without a public suffix list (documented limit: under `co.uk` all names would count as the same; the browser then keeps the cookie away and the frame does not sign in).
+  - The right-click menu of a family app (dock, desktop, library) offers *In JulOS öffnen* (only when possible) and *In eigenem Fenster öffnen*, remembered per person in `apps.library` (`open: { id: "hub" | "window" }`, checked by the server). Without a choice it opens in JulOS where possible.
+  - The JulOS window (`fam:<id>`) holds an `iframe` with `sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"` and a title-bar button for the own window. It counts as running in the dock and remembers full/floating and its size like an app.
+- **A consent that arrives after the page loaded:** the CSP of the loaded page does not know it yet. The window catches the `securitypolicyviolation` and offers *Seite neu laden* or the own window.
+- **Sign-in inside the frame:** checked in `OidcEndpoints`. With a JulOS session and a role, `/oidc/authorize` answers a plain `302` to the app (`Issued`), and with `SameSite=Strict` the cookie comes along in a same-site frame. Without a session (or with a cross-site frame) JulOS would show its bounce or sign-in page; those keep `frame-ancestors 'none'` and are blocked inside the frame. `'self'` would not help, because the frame's parent is the app, not JulOS; allowing it would mean listing app origins as ancestors of the sign-in page, which I did not do. The person can use the own window then.
+- Security review: F-51.
+
+**Checks.**
+- Frontend tests pass; the backend suite ran once (see the report).
+- No real app of base 0.4.4 runs here, so the consent and the frame are tested with a fake `about`.
+- In the browser I checked the module switch with the owner of the test account. The second factor needs the owner's code, so that step was not done by me.

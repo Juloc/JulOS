@@ -52,7 +52,13 @@ The OIDC endpoints are the **reasoned exception** to "every API needs a session"
 
 For the desktop's **Apps** app ([SHELL-UMBAU.md](SHELL-UMBAU.md) item 13) there is one more endpoint, behind the normal session: `GET /api/apps/family` lists the **enabled** apps in which
 the signed-in person has a role (the owner: all), each with only its id, name and the origin of its first return address (`OidcAdminTests.The_family_apps_list_...`). Nothing of the
-administration (client id, roles, people) is in it. The desktop opens such an app in a browser window of its own: the app signs in through JulOS, and JulOS pages cannot be framed.
+administration (client id, roles, people) is in it, only `embed`: whether the app may run inside a JulOS window ([SHELL-UMBAU.md](SHELL-UMBAU.md) item 14).
+
+**Inside a JulOS window:** the server reads each enabled app's `/api/about` (the base contract, at most every 5 minutes, 5 s, no redirects, 64 KB, through the same guarded client as
+back-channel logout) and keeps `"embed": { "hub": true }` per app until `about.version` changes (a missing field is no). Those apps' origins, and only those, are in the CSP `frame-src` of every
+answer (`frame-src 'none'` otherwise). The desktop offers *In JulOS öffnen* only for such apps on the same site (https, same registrable domain), the frame has a `sandbox`, and the app itself sends
+`frame-ancestors` with JulOS's origin. Inside the frame, `/oidc/authorize` answers with a plain redirect when the person has a session and a role; the sign-in and bounce pages keep
+`frame-ancestors 'none'` and would be blocked there (the window then offers the app's own browser window). Otherwise the app opens in a browser window of its own.
 
 There is no CORS: a browser may not read any of these from another site. The pages (sign-in, no access, error, sign-out) cannot be framed
 (`X-Frame-Options: DENY`, `frame-ancestors 'none'`, set for every answer of the server) and use no inline script (CSP).

@@ -11,6 +11,7 @@ The brightness (light, dark, system) stays in [THEME.md](THEME.md).
 | Background | the painted mountain scene, six gradients, two patterns | no | no own picture, see below |
 | Dock | mode (always, automatic, collapsible), size (small, medium, large) and *Linux programs in the dock* (on, off), **at the bottom only** | no | the switch: [DOCK.md](DOCK.md) |
 | Icons | size (small, medium, large) and style (outline, filled) | size and style | override per connection: [ICONS.md](ICONS.md) |
+| Desktop icons | *Neue Verbindungen auf den Desktop legen* (on, off; default on) | no | stored with the icons in the setting `desktop.icons`, not in `appearance` ([SHELL-UMBAU.md](SHELL-UMBAU.md) item 13) |
 | Tablet | *Desktop* or *Handy-Ansicht* | the same | only on a touch device with a long side of at least 1000 px; per device, not on the server; takes effect at the next load (see below) |
 
 Each row with a changed value has **Reset** (per area), and "Reset appearance" resets everything (brightness, colours, background, dock, icons, own icons).

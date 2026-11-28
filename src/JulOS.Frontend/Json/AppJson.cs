@@ -161,6 +161,7 @@ namespace JulOS.Frontend;
 [JsonSerializable(typeof(SecurityAuditDto))]
 [JsonSerializable(typeof(SecurityAuditResponse))]
 [JsonSerializable(typeof(SettingsResponse))]
+[JsonSerializable(typeof(WallpaperSaved))]
 [JsonSerializable(typeof(SettingRequest))]
 [JsonSerializable(typeof(WorkspaceSaveRequest))]
 [JsonSerializable(typeof(WorkspaceSaved))]

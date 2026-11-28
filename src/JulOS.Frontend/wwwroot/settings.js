@@ -23,6 +23,8 @@ export const GROUPS = [
     { id: 'accent', kw: 'farbe akzent accent colour color', ctl: 'swatches', only: 'desktop', label: tk('set.accent'), help: tk('set.accentHelp') },
     { id: 'color', kw: 'farbe color colour', ctl: 'swatches', only: 'phone', label: tk('set.color'), help: tk('set.colorHelp') },
     { id: 'bg', kw: 'hintergrund bild wallpaper background', ctl: 'choice', only: 'desktop', label: tk('set.bg'), help: tk('set.bgHelp') },
+    { id: 'bgOwn', kw: 'hintergrund eigenes bild hochladen wallpaper own picture upload', ctl: 'button', only: 'desktop', label: tk('set.bgOwn'), help: tk('set.bgOwnHelp'), action: tk('set.bgOwnChoose') },
+    { id: 'bgDim', kw: 'hintergrund abdunkeln heller dunkler dim darker background', ctl: 'range', only: 'desktop', label: tk('set.bgDim'), help: tk('set.bgDimHelp') },
     { id: 'dock', kw: 'dock leiste automatisch immer einklappen taskbar auto always collapse', ctl: 'choice', only: 'desktop', label: tk('set.dock'), help: tk('set.dockHelp') },
     { id: 'dockSize', kw: 'dock groesse size', ctl: 'choice', only: 'desktop', label: tk('set.dockSize'), help: tk('set.dockSizeHelp') },
     { id: 'dockSide', kw: 'dock seite links rechts unten side left right bottom position', ctl: 'choice', only: 'desktop', label: tk('set.dockSide'), help: tk('set.dockSideHelp') },

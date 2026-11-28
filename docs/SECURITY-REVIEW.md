@@ -390,6 +390,13 @@ New: the owner can switch the modules (Dienste, Caddy, DDNS) on and off at the s
 - **Tabs and panes** are plain extra terminal tickets: each its own session id, WebSocket and SSH connection through the same `/api/remote/ticket` checks. The only new input is `tab` (0 to 9, clamped) which only changes the tmux session name of a program connection; it never reaches a shell as text (the name is built from `[a-z0-9-]` and the number).
 - The shared terminal for AI agents (branch `claude/mcp-terminal`, not merged here) is bound to one relay session, so it applies per pane; the join of its UI into the pane structure is still to be done when that branch is merged.
 
+## Own wallpaper (item 19 of [SHELL-UMBAU.md](SHELL-UMBAU.md), 2026-11-28, written by the author)
+
+- **New routes** `GET`, `PUT`, `DELETE /api/wallpaper`, all behind the session; the writes need the JulOS header and the same origin like every other write. Every query names the user: nobody reads or removes another person's picture (tested).
+- **Upload is the only place a person hands the server bytes that the server stores and serves again.** Checks: PNG, JPEG or WebP by the **first bytes** (a claimed type or a file name counts for nothing), 64 bytes to 4 MB, read in chunks with a limit so a body without a length is not pulled into memory, 20 writes a minute per person. **The server does not decode the picture** (no image library, nothing to attack); the browser re-encodes it first, which also strips metadata.
+- **Serving:** the detected type, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`, `Cache-Control: private, no-cache` with an `ETag`. SVG and HTML are not accepted at all, so a stored file cannot run script even if opened directly. A correctly signed but malformed file only fails to draw in the browser, which then shows the gradient.
+- No URL input, so no server-side fetch; the picture is deleted with the account (`on delete cascade`).
+
 ## Not verified here
 
 - The live setup: Caddy configuration and version, firewall, the values of `JULOS_ALLOWED_HOSTS` / `JULOS_TRUSTED_PROXIES`, tag and branch protection on GitHub, the patch level of the running image, the host `core_pattern`. No scan, no login attempt, no load against the live address.

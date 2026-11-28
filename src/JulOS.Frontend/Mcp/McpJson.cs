@@ -24,6 +24,16 @@ internal sealed record McpHistoryAnswer(string Host, McpHistoryEntry[] Entries);
 internal sealed record McpAlertEntry(DateTimeOffset At, string Host, string Rule, string Kind, string? Detail);
 internal sealed record McpAlertsAnswer(McpAlertEntry[] Alerts);
 internal sealed record McpToolError(string Error, string? Message = null);
+internal sealed record McpTerminalEntry(string Id, string Connection, string Host, int Cols, int Rows, DateTimeOffset Since, DateTimeOffset Until);
+internal sealed record McpTerminalsAnswer(McpTerminalEntry[] Terminals);
+internal sealed record McpCursor(int Row, int Col);
+internal sealed record McpScreenAnswer(string Terminal, string Mode, int Cols, int Rows, bool Alternate, McpCursor Cursor, string[] Lines, bool PasswordPrompt);
+internal sealed record McpLinesAnswer(string Terminal, string Mode, string[] Lines, string Current, long Skipped, bool Truncated, bool Alternate, McpCursor Cursor, bool PasswordPrompt, string? Reason = null, string? Hint = null);
+internal sealed record McpSentAnswer(string Terminal, int Bytes);
+
+// ---- Teilen eines Terminals (/api/mcp/terminals, hinter Sitzung) ----
+internal sealed record TerminalShareRequest(Guid? Connection, string? Sid, Guid? Client, int? Minutes);
+internal sealed record TerminalShareDto(string Id, string Client, DateTimeOffset Until);
 
 /// <summary>JSON ohne Reflection fuer den Zugang der KI-Agenten (eigener Kontext, damit AppJson und AiJson unberuehrt bleiben). Die Typen der Host-Seite kommen aus AppJson.</summary>
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
@@ -36,6 +46,12 @@ internal sealed record McpToolError(string Error, string? Message = null);
 [JsonSerializable(typeof(McpHistoryAnswer))]
 [JsonSerializable(typeof(McpAlertsAnswer))]
 [JsonSerializable(typeof(McpToolError))]
+[JsonSerializable(typeof(McpTerminalsAnswer))]
+[JsonSerializable(typeof(McpScreenAnswer))]
+[JsonSerializable(typeof(McpLinesAnswer))]
+[JsonSerializable(typeof(McpSentAnswer))]
+[JsonSerializable(typeof(TerminalShareRequest))]
+[JsonSerializable(typeof(TerminalShareDto))]
 [JsonSerializable(typeof(EnabledRequest))]
 [JsonSerializable(typeof(ActiveRequest))]
 [JsonSerializable(typeof(ErrorBody))]

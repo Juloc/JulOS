@@ -79,6 +79,27 @@ export const rememberedState = (kind, full) => (kind === 'app' || kind === 'vnc'
 /** Oeffnet ein Fenster full? Desktop-Sitzungen immer, Apps, VNC und Terminal, wenn sie zuletzt full waren (saved: der gemerkte Zustand oder nichts) */
 export const opensFull = (kind, saved) => kind === 'desktop' || (rememberedState(kind, true) !== null && saved === 'full');
 
+/**
+ * Duerfen JulOS und eine App der Familie im selben Rahmen zusammenarbeiten (Punkt 14)? Beide https und dieselbe registrierbare Domain, zum Beispiel hub.example.com und
+ * notes.example.com: die Basis behaelt ihr Sitzungs-Cookie SameSite=Strict, ueber Sites hinweg kaeme es im Rahmen nicht an. Die registrierbare Domain ist hier vereinfacht
+ * die letzten zwei Teile des Namens (keine Liste der oeffentlichen Endungen: bei example.co.uk waeren alle Apps unter co.uk "dieselbe", der Browser wuerde das Cookie dann
+ * trotzdem nicht schicken und die App fiele auf ihr eigenes Fenster zurueck). Adressen als Zahl (IP) zaehlen nur, wenn sie gleich sind.
+ */
+export function sameSite(appOrigin, hubOrigin) {
+  let a, h;
+  try { a = new URL(appOrigin); h = new URL(hubOrigin); } catch { return false; }
+  if (a.protocol !== 'https:' || h.protocol !== 'https:') return false;
+  const ip = (n) => /^[\d.]+$/.test(n) || n.includes(':') || n.startsWith('[');
+  if (ip(a.hostname) || ip(h.hostname)) return a.hostname === h.hostname;
+  const site = (n) => n.toLowerCase().replace(/\.$/, '').split('.').slice(-2).join('.');
+  return a.hostname.split('.').length >= 2 && site(a.hostname) === site(h.hostname);
+}
+/**
+ * Wie eine App der Familie aufgeht: 'hub' (im Fenster von JulOS) nur, wenn sie zugestimmt hat (embed aus ihrem about) und dieselbe Site ist; dann gilt die Wahl der Person,
+ * ohne Wahl das Fenster von JulOS. Sonst immer 'window' (eigenes Browserfenster). choice: 'hub' | 'window' | undefined.
+ */
+export const familyOpen = (app, choice, hubOrigin) => (app && app.embed && sameSite(app.url, hubOrigin) ? (choice === 'window' ? 'window' : 'hub') : 'window');
+
 /* Die Fenster der Apps im Arbeitsplatz-Dokument: die Kennung des Fensters ist die App. Das alte Start-Fenster stand als App seines Bereichs darin
  * (services = Verbindungen, hosts, system, settings; home = die Startansicht; apps = die App-Uebersicht, seit Punkt 13 die App "Apps"). */
 const RESTORE = { services: 'connections', connections: 'connections', hosts: 'hosts', apps: 'apps', system: 'system', settings: 'settings', files: 'files', about: 'about', caddy: 'caddy', ddns: 'ddns' };

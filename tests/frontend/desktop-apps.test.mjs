@@ -94,3 +94,20 @@ test('Apps im Dock: angeheftete zuerst, dann offene; ausgeschaltete Module fehle
   assert.deepEqual(dockApps(['connections', 'files'], ['system', 'files', 'claude']), ['connections', 'files', 'system', 'claude']);
   assert.deepEqual(dockApps(['caddy', 'files'], ['ddns'], (id) => id !== 'caddy' && id !== 'ddns'), ['files']);
 });
+
+test('Apps der Familie im Fenster von JulOS: nur dieselbe Site ueber https, nur mit Zustimmung', async () => {
+  const { sameSite, familyOpen } = await import('../../src/JulOS.Frontend/wwwroot/desktop-apps.js');
+  assert.equal(sameSite('https://notes.example.com', 'https://hub.example.com'), true);
+  assert.equal(sameSite('https://notes.example.com:8443', 'https://example.com'), true);
+  assert.equal(sameSite('https://notes.example.com', 'https://hub.other.com'), false);
+  assert.equal(sameSite('http://notes.example.com', 'https://hub.example.com'), false);          // nur https
+  assert.equal(sameSite('https://notes.example.com', 'http://hub.example.com'), false);
+  assert.equal(sameSite('https://10.0.0.5', 'https://10.0.0.6'), false);
+  assert.equal(sameSite('https://localhost', 'https://localhost'), false);                      // ein einzelner Name hat keine registrierbare Domain
+  assert.equal(sameSite('kaputt', 'https://hub.example.com'), false);
+  const app = { url: 'https://notes.example.com', embed: true }, hub = 'https://hub.example.com';
+  assert.equal(familyOpen(app, undefined, hub), 'hub');
+  assert.equal(familyOpen(app, 'window', hub), 'window');
+  assert.equal(familyOpen({ ...app, embed: false }, 'hub', hub), 'window');                      // ohne Zustimmung nur das eigene Fenster
+  assert.equal(familyOpen(app, 'hub', 'https://hub.other.com'), 'window');                       // andere Site: auch mit Zustimmung nicht
+});

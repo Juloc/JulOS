@@ -571,6 +571,59 @@ Asked in a form after item 14. Built on its own branch `claude/oberflaeche-2` (f
 - The host page gets calmer: the important numbers first, details behind a click. Same on the phone.
 - Uses what the agent and the server already report; new agent data only if the inventory shows a real gap (then named in the proposal).
 
+#### Inventory (item 15)
+
+- **Data that exists** (agent, `GET /api/hosts/{id}/status|updates|services|docker`, server cache 60 s, asked only while someone looks):
+  - load 1/5/15 min and cores, memory and swap, every mount point, network interfaces, uptime, reboot needed (with kernel), virtualisation, Proxmox markers;
+  - updates: count, security count (apt only), broken and held packages, age of the package lists;
+  - failed systemd units; Docker containers, restarting ones counted;
+  - SMART per disk with its temperature, RAID and ZFS state.
+- **What is missing for the wish:**
+  - **No CPU or board temperature.** Only disk temperatures from SMART, and only with the word `disks`.
+  - **No trend.** The server keeps the last answer for 60 s and never asks on its own, so a curve does not exist anywhere.
+  - **No overview of all hosts in one call.** The Hosts app draws one card per host and each card asks up to four endpoints.
+- **How it looks today:**
+  - **Desktop:** the Hosts app is a grid of large cards (header, agent kind, three bars, notes, connection chips, *Details* and a menu).
+  - **Host page:** ten sections in a side list (Überblick, Auslastung, Datenträger, Netzwerk, Updates, Dienste, Docker, Agent, Logs, Aktionen/Verlauf).
+  - **Phone:** the same cards below the server's load, and the same page as tabs.
+- **Actions that exist:** the card menu has refresh lists, install updates, restart, power off and logs; the page has the rest (service and container actions, agent).
+  - Everything goes through prepare/run, the confirmation level and the step-up. **This stays unchanged.**
+  - Missing on the card: open a terminal or files for the host, and restart a failed service.
+
+#### Proposal (item 15)
+
+![Hosts overview on the desktop](assets/item15-hosts-overview.png)
+
+1. **The Hosts app becomes an overview list** (desktop; mockup above): one row per host.
+   - **Columns:** state, name and system; CPU load per core, RAM and the main disk, each with value, a 2-hour curve and a bar; temperature; updates (count, security in red); short notes as chips.
+   - **Row actions:** one main button that fits the most urgent thing (*23 Updates installieren*, *Dienst neu starten*, *Neu starten*, *Agent prüfen*), then terminal, files and the menu.
+   - **Summary line on top:** hosts, how many need attention, updates (security), not connected.
+   - **Sorting:** what needs attention first: offline or error, security updates, failed services, disk or health problems, high load, other updates, all fine. The ranking is a small pure function, tested.
+   - The big cards go away on the desktop. *Details* is a click on the row.
+2. **One call for the overview.** A new `GET /api/hosts/overview` returns for every host what the row needs: state, key figures, update counts, failed services, restarting containers, health flags, temperature and the curve.
+   - It is built from the existing caches; it asks the agent no more often than the cards do today.
+3. **A short trend on the server.**
+   - **Sampling:** a small sampler asks every connected host agent with `sysinfo` once every 5 minutes. It keeps 24 hours per host **in memory only** (288 points of CPU, RAM, disk and temperature); the data is gone after a restart, and nothing goes into the database.
+   - **Trade-off:** this is a change to "the server asks only when someone looks": one small request per host every 5 minutes.
+   - **Alternative without it:** curves only for the time a view is open (weaker).
+4. **One gap in the agent: temperature.**
+   - `sysinfo` adds `temps: [{label, c}]`, at most 8 entries, read from `/sys/class/thermal/thermal_zone*/temp` and `hwmon` (plain reads, no root, no new word).
+   - The overview shows the highest value. Without it (older agent, a VM without sensors) it shows "–". This needs a new agent version, which updates itself.
+5. **A calmer host page** (mockup below).
+   - **Sections:** six instead of ten. *Überblick*, *Leistung* (load and network), *Speicher* (disks and health), *Updates*, *Dienste & Docker*, and *Verwaltung* (agent, actions, logs, history).
+   - **Überblick:** four tiles (CPU, RAM, disk, temperature) with their curves, then one list of what is pending, each line with its button. Nothing else.
+6. **Phone:** the same ranking and summary line, then compact rows (four numbers, updates, at most two notes). The top row gets its main button directly; *⋯* holds the rest. The host page uses the same six sections as tabs. The mockup shows the floating pill of item 16 already.
+7. **Unchanged:** confirmations, levels, pause, step-up, the agent's rights, the 60-s cache per endpoint.
+
+![Host page, Überblick](assets/item15-host-page.png) ![Hosts on the phone](assets/item15-hosts-phone.png)
+
+**Tests (pure):** the ranking, the summary line, the main action per host, and the ring buffer of the sampler. **Backend:** rights and shape of `/api/hosts/overview`, the sampler only for connected agents with `sysinfo`, and the agent's `temps` parsed and clamped.
+
+**Open for the review:**
+- (a) **The sampler:** yes, or curves only while a view is open?
+- (b) **The temperature from the agent:** yes, with a new agent version?
+- (c) **Remove the big cards on the desktop**, or keep a switch between list and cards?
+
 ### 16. Phone: the floating pill menu, a cleaner phone view, a proper PWA
 - The phone menu becomes the **floating white pill you swipe sideways** from base 0.4 (`base/ui/base.css`, "the menu on a phone (0.4)": about 68 px per place, the current one scrolled to the middle, faded edges). JulOS does not use the base UI kit, so the pattern is copied into JulOS (MIT, own code) and kept close to the base; if the base lacks a piece JulOS needs (for example a badge on a place), it is added to the base too and noted for the base chief.
 - Go through the phone screens (home, connections, hosts, files, settings) for spacing, touch targets and readability; the proposal lists what changes.

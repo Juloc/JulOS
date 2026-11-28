@@ -244,3 +244,9 @@ answers 502 and only the RDP path remains. To check: the diagnosis in the dialog
 ## Clipboard sheet on the phone
 
 The chip and sheet (`clip-panel.js`, see [TOUCH.md](TOUCH.md)) follow the rules above: no read without a gesture unless the permission is `granted` and the page has focus, hint before the browser asks, content never in logs. "Type as text" sends characters as key presses (limit 4000, cancellable), "Send as file" uses the existing file path.
+
+## Photo upload path (agent API)
+
+`POST /api/upload` saves the image in `~/julos-uploads`; `tools/julos-clip.py` (autostarted in the session) puts it on the GTK
+clipboard and acknowledges it, then the page sends Ctrl+V. Files are deleted after 30 minutes.
+The app itself no longer needs this path: the stream engine sends images and files over RDP itself, see [docs/CLIPBOARD.md](CLIPBOARD.md). The upload API and the helper (which also takes files in `files/<id>/` and answers `pull/`) stay for the agent API.

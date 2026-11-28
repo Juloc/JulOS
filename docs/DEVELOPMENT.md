@@ -259,6 +259,14 @@ Keeping the runs short (measured on 2026-11-21 over the last 200 runs: tests abo
 ## Layout
 
 See [ARCHITECTURE.md](ARCHITECTURE.md). SQL migrations are numbered files in `database/`; they are embedded into the backend and applied at start-up, each once, in a transaction.
+
+- `src/JulOS.Frontend` host: web client (`wwwroot`: PWA for the phone in Material 3 style, desktop interface with windows for wide screens with a mouse), HTTP API, WebSocket; `src/JulOS.Backend` accounts, sessions, connections (PostgreSQL); `src/JulOS.Integrations` display engine (RDP and VNC clients, H.264), SSH client and agent client; `src/JulOS.Workers` background jobs
+- `tests/` (`frontend/` runs with node), `database/` (SQL migrations), `deploy/dev/` the test instance with throwaway SSH and RDP targets (see [docs/DEVELOPMENT.md](DEVELOPMENT.md); testing on a real phone: [docs/PHONE-TEST.md](PHONE-TEST.md))
+- `tools/julos-agent.py` Linux agent (windows, apps, app mode, outbound link to the server), `tools/julos-clip.py` photo clipboard helper
+- `tools/install-agent.sh` (and the thin `tools/install-host-agent.sh`, `tools/install-linux-agent.sh`), `tools/julos-user.sh`, `tools/make-client-cert.sh`
+- `CHANGELOG.md` and `RELEASING.md` the versions and how to release one, `AGENT_API.md` the agent API, `HOSTS.md` hosts, `FILES.md` the Files app (shared folder and hosts over SFTP; the explorer rework is specified in `FILES-EXPLORER.md`), `PUSH.md` push messages without AI, `HOST-AGENT.md` the host agent for machines without a desktop (status, updates, disk health, install over SSH, confirmed actions), `ARCHITECTURE.md` the stack and security design, `MODULES.md` the optional modules Services (widgets), Caddy, DDNS and the Home network card (off by default), `caddy/Caddyfile.example`
+- `.github/workflows/docker.yml` builds the image for `ghcr.io/<owner>/<repo>` (amd64 + arm64; the SDK stage runs natively, no emulation), `.github/workflows/tests.yml` runs the server tests (with PostgreSQL), the browser-logic tests and a NuGet vulnerability report
+
 - Shift+arrows did not select on a PC, Ctrl+V pasted an old remote clipboard: not the VM, the browser client. Named keys (arrows, Home, End ...) were sent as a bare press and release, so a held Shift/Ctrl never reached the remote (check: key log shows `ff51` without `ffe1`). Ctrl+V was forwarded at once, so the local clipboard never left the browser. Now keys with held modifiers go as a chord (AltGr excluded, it produces characters), Ctrl+V / Shift+Insert wait for the `paste` event, put the text on the remote clipboard and then send the key, and the remote clipboard (Ctrl+C / Ctrl+X) is written to the local one. Test in the Browser pane with `?debug&hwkb`; the pane denies clipboard access, so the paste was tested with a synthetic `paste` event.
 
 ## How much to test

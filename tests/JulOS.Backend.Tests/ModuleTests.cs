@@ -56,6 +56,24 @@ public sealed class ModuleTests : IDisposable
     private static string All(IEnumerable<CaddyRoute> routes) => JsonSerializer.Serialize(routes);
 
     [Fact]
+    public void The_switch_at_the_server_follows_the_environment_first_then_the_database()
+    {
+        static ModuleEnv E(string? raw) => ModuleEnv.From(raw, ModuleModes.Parse("X", raw, []));
+        Assert.Equal(ModuleEnv.Unset, E(null));
+        Assert.Equal(ModuleEnv.Unset, E(" "));
+        Assert.True(E("off").ForcedOff);
+        Assert.True(E("banana").ForcedOff);                      // unbekannt bleibt aus
+        Assert.Equal(new ModuleEnv(ModuleMode.Control, false), E("control"));
+        // Umgebung aus gewinnt immer; nicht gesetzt: die Datenbank, an heisst nur lesen; gesetzt: die Datenbank kann ausschalten, an gibt die Stufe der Umgebung
+        foreach (var stored in new bool?[] { null, true, false }) Assert.Equal(ModuleMode.Off, ModuleSwitches.Effective(E("off"), stored));
+        Assert.Equal(ModuleMode.Off, ModuleSwitches.Effective(E(null), null));
+        Assert.Equal(ModuleMode.Read, ModuleSwitches.Effective(E(null), true));
+        Assert.Equal(ModuleMode.Control, ModuleSwitches.Effective(E("control"), null));
+        Assert.Equal(ModuleMode.Control, ModuleSwitches.Effective(E("control"), true));
+        Assert.Equal(ModuleMode.Off, ModuleSwitches.Effective(E("read"), false));
+    }
+
+    [Fact]
     public void The_caddyfile_gives_domain_and_target_and_nothing_secret()
     {
         var r = CaddyfileParser.Parse(Sample);

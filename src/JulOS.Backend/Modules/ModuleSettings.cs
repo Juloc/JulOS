@@ -9,6 +9,9 @@ public sealed record ServiceOptions(ModuleMode Mode, string? HostList);
 
 public sealed record ModuleSettings(CaddyOptions Caddy, DdnsOptions Ddns, ServiceOptions Services, string[] Warnings)
 {
+    /// <summary>Was die Umgebung je Modul sagt (services, caddy, ddns), fuer den Schalter am Server (<see cref="ModuleSwitches"/>, Punkt 14)</summary>
+    public IReadOnlyDictionary<string, ModuleEnv> Env { get; init; } = new Dictionary<string, ModuleEnv>();
+
     public static ModuleSettings From(Func<string, string?> get)
     {
         var w = new List<string>();
@@ -67,6 +70,14 @@ public sealed record ModuleSettings(CaddyOptions Caddy, DdnsOptions Ddns, Servic
             new CaddyOptions(caddyMode, string.IsNullOrEmpty(caddyfile) ? null : caddyfile, admin, string.IsNullOrEmpty(authFile) ? null : authFile, tlsConnect, string.IsNullOrEmpty(logFile) ? null : logFile),
             new DdnsOptions(ddnsMode, hosts, lookup, router, cache, auto, autoEvery, ddnsMode == ModuleMode.Control ? provider : null),
             new ServiceOptions(servicesMode, string.IsNullOrWhiteSpace(get("JULOS_SERVICES_HOSTS")) ? get("JULOS_ALLOWED_HOSTS") : get("JULOS_SERVICES_HOSTS")),
-            [.. w]);
+            [.. w])
+        {
+            Env = new Dictionary<string, ModuleEnv>
+            {
+                ["services"] = ModuleEnv.From(get("JULOS_SERVICES"), servicesMode),
+                ["caddy"] = ModuleEnv.From(get("JULOS_CADDY"), caddyMode),
+                ["ddns"] = ModuleEnv.From(get("JULOS_DDNS"), ddnsMode),
+            },
+        };
     }
 }

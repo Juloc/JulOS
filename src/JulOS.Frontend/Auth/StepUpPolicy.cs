@@ -47,10 +47,12 @@ internal static class StepUpPolicy
     /// Wege, die die Freigabe auch dann verlangen, wenn der Schalter "zweiter Faktor fuer Aktionen" aus ist: die Verwaltung der Anmelde-Zentrale (Apps, Geheimnisse, Rueckkehr-Adressen, Rollen).
     /// Der Eigentuemer ist in jeder App admin; mit einem gestohlenen Cookie ohne diese Sperre liesse sich eine App umbiegen und dort als admin anmelden.
     /// Ebenso das Anlegen und Entfernen von Passkeys: ein neuer Passkey ist ein Zugang, der ein gestohlenes Cookie ueberlebt.
+    /// Ebenso der Schalter der Module am Server (Punkt 14): ein eingeschaltetes Modul liest Dateien und Dienste oder aendert DNS-Eintraege.
     /// </summary>
     public static bool Always(string method, PathString path) =>
         !HttpMethods.IsGet(method) && !HttpMethods.IsHead(method) && Requires(method, path)
-        && (path.Value ?? "").Trim('/') is var p && (p.StartsWith("api/security/oidc", StringComparison.OrdinalIgnoreCase) || p.StartsWith("api/auth/passkeys/", StringComparison.OrdinalIgnoreCase));
+        && (path.Value ?? "").Trim('/') is var p && (p.StartsWith("api/security/oidc", StringComparison.OrdinalIgnoreCase) || p.StartsWith("api/auth/passkeys/", StringComparison.OrdinalIgnoreCase)
+            || p.StartsWith("api/security/modules/", StringComparison.OrdinalIgnoreCase));
 
     public static bool Requires(string method, PathString path)
     {

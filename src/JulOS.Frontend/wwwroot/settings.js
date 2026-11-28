@@ -25,6 +25,7 @@ export const GROUPS = [
     { id: 'bg', kw: 'hintergrund bild wallpaper background', ctl: 'choice', only: 'desktop', label: tk('set.bg'), help: tk('set.bgHelp') },
     { id: 'dock', kw: 'dock leiste automatisch immer einklappen taskbar auto always collapse', ctl: 'choice', only: 'desktop', label: tk('set.dock'), help: tk('set.dockHelp') },
     { id: 'dockSize', kw: 'dock groesse size', ctl: 'choice', only: 'desktop', label: tk('set.dockSize'), help: tk('set.dockSizeHelp') },
+    { id: 'desktopIcons', kw: 'desktop symbole neue verbindungen hintergrund icons new connections', ctl: 'choice', only: 'desktop', label: tk('set.desktopIcons'), help: tk('set.desktopIconsHelp') },
     { id: 'dockRemote', kw: 'linux programme dock fenster agent linux programs windows', ctl: 'choice', only: 'desktop', label: tk('set.dockRemote'), help: tk('set.dockRemoteHelp') },
     { id: 'iconSize', kw: 'symbole groesse icons size', ctl: 'choice', label: tk('set.iconSize'), help: tk('set.iconSizeHelp') },
     { id: 'iconStyle', kw: 'symbole stil icons style', ctl: 'choice', label: tk('set.iconStyle'), help: tk('set.iconStyleHelp') },

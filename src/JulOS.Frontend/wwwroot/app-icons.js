@@ -21,13 +21,14 @@ export const APP_GLYPHS = {
   widgets: '<rect x="2.5" y="3" width="9" height="18" rx="2.6"/><rect x="13.5" y="3" width="8" height="8" rx="2.6" opacity=".55"/><rect x="13.5" y="13" width="8" height="8" rx="2.6"/>',
   globe: '<path opacity=".55" fill-rule="evenodd" d="M10.5 2a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17Zm0 0a4.2 8.5 0 0 0 0 17 2.6 8.5 0 0 1 0-17Zm0 0a4.2 8.5 0 0 1 0 17 2.6 8.5 0 0 0 0-17Z"/><path fill-rule="evenodd" d="M14.6 13.6v-1a3 3 0 0 1 6 0v1a1.6 1.6 0 0 1 1.4 1.6v5a1.8 1.8 0 0 1-1.8 1.8h-5.2a1.8 1.8 0 0 1-1.8-1.8v-5a1.6 1.6 0 0 1 1.4-1.6Zm1.7 0h2.6v-1a1.3 1.3 0 0 0-2.6 0Z"/>',
   ddns: '<path opacity=".55" d="M7 19a5 5 0 0 1-.9-9.92A6.5 6.5 0 0 1 18.4 8.5 5.25 5.25 0 0 1 17.5 19Z"/><path fill-rule="evenodd" d="M12 7.8a4.2 4.2 0 0 1 4.2 4.2c0 3.2-4.2 7.8-4.2 7.8S7.8 15.2 7.8 12A4.2 4.2 0 0 1 12 7.8Zm0 2.5a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4Z"/>',
+  store: '<path opacity=".55" d="M8 8.5V7a4 4 0 0 1 8 0v1.5h-2.2V7a1.8 1.8 0 0 0-3.6 0v1.5Z"/><path fill-rule="evenodd" d="M5.4 7.5h13.2a1.6 1.6 0 0 1 1.6 1.45l.95 10.3A2.5 2.5 0 0 1 18.66 22H5.34a2.5 2.5 0 0 1-2.49-2.75l.95-10.3A1.6 1.6 0 0 1 5.4 7.5Zm3.4 3.6a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2Zm6.4 0a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2Z"/>',
   containers: '<rect x="2.5" y="12.5" width="9" height="8" rx="1.8"/><rect x="12.5" y="12.5" width="9" height="8" rx="1.8"/><rect x="7.5" y="3.5" width="9" height="8" rx="1.8" opacity=".55"/>',
 };
 
 /** Die Apps von JulOS: Zeichen und tiefer Ton der Kachel. Farben nach dem Besitzer: violett Verbindungen, gruen Hosts, bernstein Dateien, grau Einstellungen, beere System. */
 const TILES = {
   connections: ['conn', '#5b4fd6'], hosts: ['host', '#1d8352'], files: ['files', '#b86e00'], settings: ['settings', '#5d6378'], system: ['system', '#b0306a'],
-  launcher: ['apps', '#3d63c9'], claude: ['spark', '#bf5528'], codex: ['code', '#2b7660'],
+  launcher: ['apps', '#3d63c9'], apps: ['store', '#7a3fc8'], claude: ['spark', '#bf5528'], codex: ['code', '#2b7660'],
   widgets: ['widgets', '#1b7aa3'], caddy: ['globe', '#12806c'], ddns: ['ddns', '#2a72c4'], docker: ['containers', '#1d6fc4'],
 };
 /** Kachel der Linux-Programme ohne eigenes Symbol: neutral wie die Kacheln der Programme selbst */
@@ -36,6 +37,15 @@ export const NEUTRAL = ['apps', '#6b7086'];
 /** Zeichen und Ton einer App; eine unbekannte bekommt das neutrale Raster */
 export const appTile = (id) => { const [glyph, tone] = TILES[id] || NEUTRAL; return { glyph, tone }; };
 export const hasAppTile = (id) => Object.hasOwn(TILES, id);
+
+/* Apps der Familie (Anmelde-Zentrale) haben kein eigenes Zeichen bei JulOS: ihre Kachel traegt den ersten Buchstaben, der Ton kommt fest aus der Kennung */
+const FAMILY_TONES = ['#5b4fd6', '#1d8352', '#b86e00', '#b0306a', '#1b7aa3', '#bf5528', '#2b7660', '#7a3fc8'];
+const toneOf = (id) => { let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return FAMILY_TONES[h % FAMILY_TONES.length]; };
+/** Kachel einer App der Familie: Buchstabe in ihrem Ton (esc: der Name kommt vom Server) */
+export function familyTileHtml(app, esc, cls = 'dk-ti') {
+  const letter = (String(app.name || '?').trim()[0] || '?').toUpperCase();
+  return `<span class="${cls} dk-at dk-fam" style="--at:${toneOf(app.id)}"><b>${esc(letter)}</b></span>`;
+}
 
 /** Das SVG eines Zeichens (gefuellt, currentColor); cls: zusaetzliche Klasse */
 export const appGlyph = (key, cls = '') => `<svg class="ag${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" aria-hidden="true">${APP_GLYPHS[key] || ''}</svg>`;

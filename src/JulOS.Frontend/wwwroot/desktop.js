@@ -1,8 +1,8 @@
 import { remoteApi, statusLine, getScheme, setTheme, setLanguage, getAppearance, setAppearance, resetAppearance, resetAllAppearance } from './app.js';
 import { SCHEMES } from './scheme.js';
 import { glyph, hostIconFor, connectionIcon } from './icons.js';
-import { appTile, appTileHtml, appGlyph, NEUTRAL } from './app-icons.js';
-import { PINS_KEY, appPins, toggleAppPin, dockApps, dockAway, canFull as kindCanFull, rememberedState, opensFull, restoreApp } from './desktop-apps.js';
+import { appTile, appTileHtml, appGlyph, familyTileHtml, NEUTRAL } from './app-icons.js';
+import { PINS_KEY, appPins, toggleAppPin, insertPin, dropIndex, catalog, dockApps, dockAway, canFull as kindCanFull, rememberedState, opensFull, restoreApp } from './desktop-apps.js';
 import { ACCENTS, ACCENT_LABEL, WALLPAPERS, SIZES, SIZE_LABEL, ICON_STYLES, STYLE_LABEL, isDefaultArea, dockHeight, wallpaperCss } from './appearance.js';
 import { GROUPS, rowsFor, aboutValues } from './settings.js';
 import { Sessions } from './sessions.js';
@@ -29,6 +29,8 @@ import { groupWindows, matchApp, validPins, togglePin, movePin, iconSrc, barLayo
 import { normalize as normalizeSpaces, nextName, addSpace, renameSpace, removeSpace, selectSpace, spaceOf, onCurrent, spaceName, MAX_SPACES, MAX_NAME } from './workspaces.js';
 import { search, flatten, moveSelection, settingsEntries } from './search.js';
 import { createLongPress } from './files-core.js';
+import { gridSize, cellAt, layout, placeIcon, addIcon, cleanIcons, compactIcons, iconKey, cellPos, CELL } from './desktop-icons.js';
+import { createDrag } from './desktop-drag.js';
 import { openTouchSettings } from './touch-settings.js';
 import DE from './i18n/de.js';
 import EN from './i18n/en.js';
@@ -79,6 +81,7 @@ const APPS = [
   { id: 'connections', name: t('desktop.services') },
   { id: 'hosts', name: t('desktop.hosts'), sub: t('desktop.hostsSub') },
   { id: 'files', name: t('desktop.files') },
+  { id: 'apps', name: t('desktop.apps'), sub: t('apps.sub') },
   { id: 'system', name: t('desktop.system') },
   { id: 'settings', name: t('desktop.settings') },
   { id: 'claude', name: t('prog.claude'), sub: 'SSH' },
@@ -96,7 +99,11 @@ const isProg = (c) => c.kind === 'terminal' && tileKind(c) !== 'terminal';
 export const toast = (msg) => notify(msg);
 const kindName = (kind) => (kind === 'terminal' ? t('desktop.terminal') : kind === 'vnc' ? t('desktop.vnc') : t('desktop.desktop'));
 const subName = (c) => (isProg(c) ? appOf(c).name : kindName(c.kind));      // Untertitel einer Verbindung: Programm oder Art
-let modules = { caddy: false, ddns: false, services: false };   // vom Server (GET /api/modules), nach der Anmeldung geladen
+let serverModules = { caddy: false, ddns: false, services: false };   // vom Server (GET /api/modules), nach der Anmeldung geladen
+let modules = { ...serverModules };     // davon die, die die Person nicht in der App "Apps" ausgeschaltet hat (Punkt 13; der Server bleibt das Tor)
+let family = [];                        // Apps der Familie, die die Person oeffnen darf (GET /api/apps/family): { id, name, url }
+let library = { family: [], modulesOff: [] };      // Einstellung apps.library
+const effectiveModules = () => ({ ...Object.fromEntries(['caddy', 'ddns', 'services'].map((k) => [k, !!serverModules[k] && !library.modulesOff.includes(k)])), modes: serverModules.modes });
 const shownApps = () => APPS.filter((a) => !a.mod || modules[a.mod]);
 /** Kachel einer Verbindung oder eines Hosts im Stil der App-Kacheln (Punkt 11): hell in ihrer Farbe, das Strichsymbol im tiefen Ton */
 const tile = (g, icon, cls = 'dk-ti') => `<span class="${cls} dk-at" style="--at:${g[1]}">${ic(icon)}</span>`;
@@ -396,6 +403,7 @@ function wireResize(w) {
 // Browserfenster wird kleiner: Fenster zurueck in den sichtbaren Bereich holen
 window.addEventListener('resize', () => {
   if (!root) return;
+  renderDesk();          // das Raster der Symbole folgt der Flaeche
   for (const w of wins.values()) {
     if (w.maximized) continue;
     if (w.snap) { wm.reflow(w); continue; }          // eingerastet: bleibt in seiner Zone
@@ -870,7 +878,7 @@ function wireImmersivePeek() {
  *  und die Linux-Programme im Dock (desktop-remote-apps.js hat schon ein langes Druecken).
  * ===================================================================== */
 const LONG_MS = 500;
-const PRESS_SKIP = '.sv, .dk-ra-i, .dk-tb, input, textarea, select, [contenteditable="true"]';
+const PRESS_SKIP = '.sv, .dk-ra-i, .dk-tb, [data-drag], input, textarea, select, [contenteditable="true"]';      // [data-drag]: dort startet langes Druecken das Ziehen (desktop-drag.js)
 let lastPointer = 'mouse';
 function wireLongPress() {
   let fired = false, swallowUntil = 0;
@@ -1024,8 +1032,10 @@ function buildDock() {
   dock.addEventListener('contextmenu', (e) => {
     if (e.target.closest('.dk-dr')) return;
     e.preventDefault();
-    const b = e.target.closest('.dk-jo .dk-di[data-dock]'), c = e.target.closest('.dk-jo .dk-di[data-conn]');
-    if (b) appMenu(b.dataset.dock, b, 'above'); else if (c) connMenu(c.dataset.conn, c); else dockMenu(dock);
+    const b = e.target.closest('.dk-jo .dk-di[data-tok]');
+    if (!b) dockMenu(dock);
+    else if (b.dataset.conn && connWins(b.dataset.conn).length) connMenu(b.dataset.conn, b);
+    else entryMenu(tokenEntry(b.dataset.tok), b, 'above');
   });
   dock.addEventListener('focusin', showDock);
   row.append(dock);
@@ -1034,13 +1044,14 @@ function buildDock() {
 /** Ein Eintrag im Dock: die Kachel der App (Stil C), Punkt fuer "laeuft", Tooltip */
 function dockItem(id, name) {
   const b = btn('dk-di dk-at', `${appGlyph(appTile(id).glyph)}<span class="dk-dot"></span><span class="dk-tip"></span>`, name);
-  b.querySelector('.dk-tip').textContent = name; b.dataset.dock = id; b.style.setProperty('--at', appTile(id).tone);
+  b.querySelector('.dk-tip').textContent = name; b.dataset.dock = id; b.dataset.tok = id; b.style.setProperty('--at', appTile(id).tone);
   b.addEventListener('click', () => dockClick(id, b));
   return b;
 }
-/* ---------- Angeheftete Apps von JulOS (Punkt 11): in der Einstellung dock.pins unter dem Schluessel "julos", neben den Linux-Programmen je Verbindung ---------- */
+/* ---------- Angeheftet (Punkt 11 und 13): Apps von JulOS, Verbindungen ("c:<Kennung>") und Apps der Familie ("f:<Kennung>"), in der Einstellung dock.pins
+ * unter dem Schluessel "julos", neben den Linux-Programmen je Verbindung. Die Reihenfolge ist die der Person (Ziehen im Dock). ---------- */
 let appPinList = appPins(undefined);
-const appShown = (id) => { const a = appById(id); return !!a && (!a.mod || !!modules[a.mod]); };
+const appShown = (id) => { const a = appById(id); return !!a && !a.soon && (!a.mod || !!modules[a.mod]); };
 function setAppPins(list) {
   appPinList = list;
   const next = { ...raPins };
@@ -1049,17 +1060,36 @@ function setAppPins(list) {
   raPins = next; renderDock();
   ctx.api('/api/settings/dock.pins', Object.keys(next).length ? { method: 'PUT', body: { value: next } } : { method: 'DELETE' }).catch(() => notify(t('dock.raPinsFail')));
 }
-/** Menue einer App (Rechtsklick im Dock und im Launcher): oeffnen, im Dock behalten oder daraus entfernen */
-function appMenu(id, anchor, pos = 'below') {
-  const a = appById(id); if (!a || a.soon) return;
-  const pinned = appPinList.includes(id);
-  showMenu(anchor, [{ cap: a.name }, { label: t('desktop.open'), app: id, run: () => runApp(id, anchor) },
-    { label: pinned ? t('desktop.unpinDock') : t('desktop.pinDock'), icon: pinned ? 'x' : 'plus', run: () => setAppPins(toggleAppPin(appPinList, id)) },
-    ...(pos === 'above' ? [{ sep: true }, { cap: t('desktop.dock') }, ...dockItems()] : [])], pos);
+
+/* ---------- Eintraege (Punkt 13): eine App von JulOS (k 'a'), eine Verbindung ('c') oder eine App der Familie ('f'); dieselben auf dem Desktop, im Dock und in der App "Apps" ---------- */
+const entryToken = (e) => (e.k === 'a' ? e.id : e.k + ':' + e.id);
+const tokenEntry = (tok) => (/^[cf]:/.test(tok) ? { k: tok[0], id: tok.slice(2) } : { k: 'a', id: tok });
+const connById = (id) => ctx.state.connections.find((c) => c.id === id) || null;
+const familyById = (id) => family.find((f) => f.id === id) || null;
+/** Name und Kachel eines Eintrags, oder null, wenn es ihn hier nicht (mehr) gibt (geloeschte Verbindung, ausgeschaltetes Modul ...) */
+function entryInfo(e) {
+  if (e.k === 'a') { const a = appById(e.id); return a && appShown(e.id) ? { name: a.name, tile: (cls) => appTileHtml(e.id, cls) } : null; }
+  if (e.k === 'c') { const c = connById(e.id); if (!c) return null; const a = appOf(c); return { name: c.name, tile: (cls) => tile(a.g, a.ic, cls) }; }
+  const f = familyById(e.id); return f ? { name: f.name, tile: (cls) => familyTileHtml(f, ctx.esc, cls) } : null;
 }
+function openEntry(e, anchor) {
+  if (e.k === 'a') runApp(e.id, anchor);
+  else if (e.k === 'c') connClick(e.id, anchor, true);
+  else openFamily(e.id);
+}
+/** Rechtsklick auf einen Eintrag (Dock, Desktop, Launcher, App "Apps"): oeffnen, ins Dock, auf den Desktop; extra: was nur dort gilt */
+function entryMenu(e, anchor, pos = 'below', extra = []) {
+  const info = entryInfo(e); if (!info) return;
+  const tok = entryToken(e), pinned = appPinList.includes(tok), onDesk = deskHas(e);
+  showMenu(anchor, [{ cap: info.name }, { label: t('desktop.open'), tile: info.tile('dk-mic'), run: () => openEntry(e, anchor) },
+    { label: pinned ? t('desktop.unpinDock') : t('desktop.pinDock'), icon: pinned ? 'x' : 'plus', run: () => setAppPins(toggleAppPin(appPinList, tok)) },
+    { label: onDesk ? t('desktop.offDesktop') : t('desktop.onDesktop'), icon: onDesk ? 'x' : 'plus', run: () => (onDesk ? removeDeskIcon(e) : addDeskIcon(e)) },
+    ...extra, ...(pos === 'above' ? [{ sep: true }, { cap: t('desktop.dock') }, ...dockItems()] : [])], pos);
+}
+const appMenu = (id, anchor, pos) => entryMenu({ k: 'a', id }, anchor, pos);
 function applyModules() {
   if (!root) return;
-  renderDock();
+  renderDock(); renderDesk(); refreshApps('apps');
   if (launcher) closeLauncher();
 }
 function dockClick(id, anchor) {
@@ -1081,13 +1111,20 @@ function renderDock() {
     if (ck) { if (!conns.has(ck)) conns.set(ck, []); conns.get(ck).push(w); continue; }
     if (appById(w.id)) state[w.id] = w;
   }
-  const ids = dockApps(appPinList, Object.keys(state), appShown);
-  const connOf = (list) => (list[0].session ? list[0].session.conn : ctx.state.connections.find((c) => c.id === list[0].reconnect.connId) || { name: list[0].opts.title });
-  const key = [...ids, ...[...conns].map(([k, list]) => k + '=' + connOf(list).name + '|' + list[0].opts.icon)].join();
+  // angeheftete zuerst (Apps, Verbindungen, Apps der Familie in der Reihenfolge der Person), dann offene Apps, dann offene Verbindungen, die nicht angeheftet sind
+  const shown = (tok) => !!entryInfo(tokenEntry(tok));
+  const toks = dockApps(appPinList, Object.keys(state), shown);
+  for (const k of conns.keys()) if (!toks.includes('c:' + k)) toks.push('c:' + k);
+  const connOf = (k) => { const list = conns.get(k); return connById(k) || (list && list[0].session ? list[0].session.conn : { id: k, name: list ? list[0].opts.title : '' }); };
+  const key = toks.map((tok) => tok + (appPinList.includes(tok) ? '+' : '') + (tok.startsWith('c:') ? '=' + connOf(tok.slice(2)).name + '|' + ((conns.get(tok.slice(2)) || [])[0]?.opts.icon || '') : '')).join();
   if (key !== dockKey) {
     dockKey = key;
-    jo.replaceChildren(...ids.map((id) => { const b = dockItem(id, appById(id).name); if (appPinList.includes(id)) b.classList.add('pin'); return b; }),
-      ...[...conns].map(([k, list]) => connItem(k, connOf(list))));
+    jo.replaceChildren(...toks.map((tok) => {
+      const b = tok.startsWith('c:') ? connItem(tok.slice(2), connOf(tok.slice(2))) : tok.startsWith('f:') ? familyItem(familyById(tok.slice(2))) : dockItem(tok, appById(tok).name);
+      b.dataset.tok = tok;
+      if (appPinList.includes(tok)) { b.classList.add('pin'); b.dataset.drag = 'dock'; }        // angeheftete lassen sich ziehen (Punkt 13)
+      return b;
+    }));
   }
   for (const b of jo.querySelectorAll('.dk-di')) {
     const list = b.dataset.conn ? conns.get(b.dataset.conn) || [] : state[b.dataset.dock] ? [state[b.dataset.dock]] : [];
@@ -1096,7 +1133,7 @@ function renderDock() {
   }
   syncFullFront();
 }
-/** Eine offene Verbindung im Dock: ihr Symbol und ihre Farbe wie auf ihrer Kachel, ihr Name als Tooltip (keine allgemeine App "Desktop", Punkt 12) */
+/** Eine Verbindung im Dock: ihr Symbol und ihre Farbe wie auf ihrer Kachel, ihr Name als Tooltip (keine allgemeine App "Desktop", Punkt 12) */
 function connItem(key, conn) {
   const a = appOf(conn);
   const b = btn('dk-di dk-at dk-conn', `${ic(a.ic)}<span class="dk-dot"></span><span class="dk-tip"></span>`, conn.name);
@@ -1104,32 +1141,43 @@ function connItem(key, conn) {
   b.addEventListener('click', () => connClick(key, b));
   return b;
 }
+/** Eine App der Familie im Dock: ihre Kachel mit Buchstaben; ein Klick oeffnet sie */
+function familyItem(f) {
+  const b = btn('dk-di dk-famdi', familyTileHtml(f, ctx.esc, 'dk-ti') + '<span class="dk-dot"></span><span class="dk-tip"></span>', f.name);
+  b.querySelector('.dk-tip').textContent = f.name;
+  b.addEventListener('click', () => openFamily(f.id));
+  return b;
+}
 const connWins = (key) => [...wins.values()].filter((w) => !w.dialog && inSpace(w) && connKey(w) === key);
-/** Klick: ein Fenster kommt zurueck, das aktive wird minimiert, ein anderes kommt nach vorn; mehrere Sitzungen dieser Verbindung: die Liste */
-function connClick(key, anchor) {
+/** Klick: ein Fenster kommt zurueck, das aktive wird minimiert, ein anderes kommt nach vorn; mehrere Sitzungen dieser Verbindung: die Liste; keine: verbinden (angeheftet, Desktop) */
+function connClick(key, anchor, fromDesk = false) {
   closeLauncher();
-  const list = connWins(key); if (!list.length) return;
-  if (list.length > 1) { showMenu(anchor, connWinItems(list), 'above'); return; }
+  const list = connWins(key);
+  if (!list.length) { const c = connById(key); if (c) ctx.connect(c); return; }
+  if (list.length > 1) { showMenu(anchor, connWinItems(list), fromDesk ? 'below' : 'above'); return; }
   const w = list[0];
-  if (w.minimized) restoreWin(w); else if (w.el.classList.contains('active')) minimizeWin(w); else focusWin(w);
+  if (w.minimized) restoreWin(w); else if (w.el.classList.contains('active') && !fromDesk) minimizeWin(w); else focusWin(w);
 }
 const connWinItems = (list) => list.map((w) => ({ label: w.el.getAttribute('aria-label') || w.opts.title, tile: w.opts.icon, hint: w.minimized ? t('desktop.minimized') : w.session ? w.session.stateText : '', run: () => (w.minimized ? restoreWin(w) : focusWin(w)) }));
-/** Rechtsklick: die Sitzungen dieser Verbindung, bei einer auch das Fenstermenue */
+/** Rechtsklick auf eine offene Verbindung: ihre Sitzungen, bei einer auch das Fenstermenue, dann Dock und Desktop */
 function connMenu(key, anchor) {
   const list = connWins(key); if (!list.length) return;
-  showMenu(anchor, [{ cap: list[0].opts.title }, ...connWinItems(list), ...(list.length === 1 ? [{ sep: true }, ...wm.menuItems(list[0])] : [])], 'above');
+  const e = { k: 'c', id: key }, tok = 'c:' + key, pinned = appPinList.includes(tok);
+  showMenu(anchor, [{ cap: list[0].opts.title }, ...connWinItems(list), ...(list.length === 1 ? [{ sep: true }, ...wm.menuItems(list[0])] : []),
+    ...(connById(key) ? [{ sep: true }, { label: pinned ? t('desktop.unpinDock') : t('desktop.pinDock'), icon: pinned ? 'x' : 'plus', run: () => setAppPins(toggleAppPin(appPinList, tok)) },
+      { label: deskHas(e) ? t('desktop.offDesktop') : t('desktop.onDesktop'), icon: deskHas(e) ? 'x' : 'plus', run: () => (deskHas(e) ? removeDeskIcon(e) : addDeskIcon(e)) }] : [])], 'above');
 }
-/** Ein Fenster in full vorn (fullFront): der Dock geht weg und kommt nur am Rand, in jedem Modus; das Fenster fuellt alles unter der Systemleiste */
+/** Ein Fenster in full vorn (fullFront): im Modus "automatisch" ist der Dock weg, bis der Rand ihn holt; "immer" zeigt ihn weiter, das Fenster endet darueber (Punkt 13) */
 let fullOn = false;
 function syncFullFront() {
   const on = !!fullFront();
   if (on === fullOn) return;
   fullOn = on;
   clearTimeout(edgeTimer); clearTimeout(hideTimer); edgeTimer = hideTimer = null;
-  dockShown = on ? false : dockMode !== 'auto';
+  if (dockMode === 'auto') dockShown = false;
   applyDock();
 }
-const autoHide = () => dockMode === 'auto' || fullOn;
+const autoHide = () => dockMode === 'auto';
 
 /* =====================================================================
  *  Linux-Programme im Dock (docs/DOCK.md): die Programme des Fern-Desktops mit dem Fokus. remote-apps.js rechnet, desktop-remote-apps.js zeichnet;
@@ -1188,7 +1236,11 @@ function setPins(list) {
 function loadPins() {
   ctx.api('/api/settings').then((d) => {
     const p = d && d.settings && d.settings['dock.pins']; raPins = validPins(p) ? p : {};
-    appPinList = appPins(raPins[PINS_KEY]); renderDock(); renderRemoteApps();
+    appPinList = appPins(raPins[PINS_KEY]);
+    desk = cleanIcons(d && d.settings && d.settings['desktop.icons']); deskLoaded = true; pruneDesk();
+    const lib = d && d.settings && d.settings['apps.library'];
+    library = { family: Array.isArray(lib?.family) ? lib.family : [], modulesOff: Array.isArray(lib?.modulesOff) ? lib.modulesOff : [] };
+    modules = effectiveModules(); applyModules(); renderRemoteApps();
   }, () => { /* ohne Server bleiben die Pins leer, die Apps die Standard-Apps */ });
 }
 const RA_TEXT = {
@@ -1238,10 +1290,10 @@ const dockTop = () => dockHeight(dockSize()) + ISLAND_GAP;
 function dockReserve() { return (dockMode === 'always' || (dockMode === 'toggle' && !dockCollapsed) ? dockTop() : dockMode === 'toggle' ? 30 : 0) + (taskbar ? taskbar.inset().bottom : 0); }
 function applyDock() {
   const dock = $('.dk-dockrow', root), knob = $('.dk-knob', root); if (!dock) return;
-  const away = dockAway({ mode: dockMode, shown: dockShown, collapsed: dockCollapsed, fullFront: fullOn });
+  const away = dockAway({ mode: dockMode, shown: dockShown, collapsed: dockCollapsed });
   dock.classList.toggle('away', away); root.classList.toggle('dk-folded', away);      // eingeklappt: unten ist nichts, der Rand holt den Dock
   root.classList.toggle('dk-fullfront', fullOn);
-  knob.hidden = dockMode !== 'toggle' || fullOn; knob.classList.toggle('closed', dockCollapsed);
+  knob.hidden = dockMode !== 'toggle'; knob.classList.toggle('closed', dockCollapsed);
   knob.setAttribute('aria-label', dockCollapsed ? t('desktop.dockExpand') : t('desktop.dockCollapse')); knob.setAttribute('aria-expanded', dockCollapsed ? 'false' : 'true');
   root.style.setProperty('--dk-reserve', dockReserve() + 'px');
   root.style.setProperty('--dk-dock-h', dockHeight(dockSize()) + 'px');        // Hoehe des Docks (Groesse unter Darstellung, Tablet gross)
@@ -1250,7 +1302,9 @@ function applyDock() {
   const ti = taskbar ? taskbar.inset() : { top: 0, right: 0, bottom: 0, left: 0 };       // Platz, den die Taskleiste der VM belegt (desktop-taskbar.js)
   for (const [k, v] of [['t', ti.top], ['r', ti.right], ['b', ti.bottom], ['l', ti.left]]) root.style.setProperty('--dk-tb-' + k, v + 'px');
   root.dataset.dock = dockMode;
+  if (dockTop() !== deskTop) { deskTop = dockTop(); renderDesk(); }      // nur wenn sich die Flaeche der Symbole aendert (ein Neuzeichnen mitten im Ziehen verloere das Element)
 }
+let deskTop = 0;
 function setDockMode(m, quiet) {
   if (!DOCK_MODES.some((x) => x[0] === m)) return;
   const a = getAppearance(); setAppearance({ ...a, dock: { ...a.dock, mode: m } });      // onAppearance setzt es um
@@ -1260,7 +1314,7 @@ function setDockMode(m, quiet) {
 function onAppearance() {
   if (!root) return;
   const m = getAppearance().dock.mode;
-  if (m !== dockMode) { dockMode = m; dockShown = m !== 'auto' && !fullOn; clearTimeout(edgeTimer); clearTimeout(hideTimer); edgeTimer = hideTimer = null; }
+  if (m !== dockMode) { dockMode = m; dockShown = m !== 'auto'; clearTimeout(edgeTimer); clearTimeout(hideTimer); edgeTimer = hideTimer = null; }
   applyDock(); renderDock(); syncRemoteApps();
   for (const w of sessWins.values()) {            // Fenstertitel der Sitzungen: das Symbol kann sich geaendert haben
     w.opts.icon = sessionIcon(w.session.conn);
@@ -1273,6 +1327,7 @@ function showDock() { if (!autoHide()) return; clearTimeout(hideTimer); hideTime
 function hideDock() {
   hideTimer = null;
   if (!autoHide() || !dockShown) return;
+  if (dragging) { hideTimer = setTimeout(hideDock, HIDE_DELAY); return; }     // waehrend des Ziehens bleibt der Dock als Ziel
   if (launcher || (menuEl && !menuOwner)) { hideTimer = setTimeout(hideDock, HIDE_DELAY); return; }   // Menue oder Launcher vom Dock offen: dableiben
   dockShown = false; applyDock();
 }
@@ -1444,6 +1499,7 @@ function openLauncher() {
 const APP_WINS = {
   connections: { size: [920, 660], min: [560, 380], render: (m) => renderServices(m) },
   hosts: { size: [1000, 700], min: [600, 400], render: (m, w) => (w.hostId ? renderHostPage(m, w) : renderHosts(m)) },
+  apps: { size: [900, 640], min: [520, 380], render: (m) => renderAppsApp(m) },
   system: { size: [780, 600], min: [480, 360], render: (m) => renderSystem(m) },
   settings: { size: [880, 720], min: [560, 400], render: (m) => renderSettings(m) },
 };
@@ -1462,6 +1518,7 @@ function openApp(id) {
   w.main = $('.dk-main', w.body);
   w.main.addEventListener('click', (e) => onMainClick(e, w));
   w.main.addEventListener('change', onMainChange);
+  if (id === 'apps') w.main.addEventListener('contextmenu', (e) => { const t0 = e.target.closest('[data-entry]'); if (!t0) return; e.preventDefault(); libraryMenu(t0); });
   renderApp(id, false);
   openRemembered(w);          // schwebend, ausser die App war zuletzt full (Punkt 12)
   return w;
@@ -1529,6 +1586,145 @@ function watchOverview(m) {
   };
   tick(); ovTimer = setInterval(tick, 3000);
 }
+/* =====================================================================
+ *  Die App "Apps" (docs/SHELL-UMBAU.md Punkt 13): Bibliothek (was die Person hat) und Store (was dazukommen kann). catalog in desktop-apps.js (getestet) teilt auf.
+ *  Module: der Server bestimmt weiter, welche es gibt (docs/MODULES.md, Umgebung); hier schaltet die Person ein angebotenes Modul fuer sich aus und wieder ein
+ *  (Einstellung apps.library, modulesOff). Ein Modul, das der Server nicht anbietet, steht im Store nur mit dem Hinweis, wo es eingeschaltet wird.
+ *  Apps der Familie: die der Anmelde-Zentrale, die die Person oeffnen darf; "Hinzufuegen" legt sie in die Bibliothek (apps.library, family).
+ * ===================================================================== */
+const MODULE_APP = { services: 'widgets', caddy: 'caddy', ddns: 'ddns' };
+const MODULE_ENV = { services: 'JULOS_SERVICES', caddy: 'JULOS_CADDY', ddns: 'JULOS_DDNS' };
+const libEntry = (it) => (it.kind === 'family' ? { k: 'f', id: it.id } : { k: 'a', id: it.kind === 'module' ? MODULE_APP[it.id] : it.id });
+function renderAppsApp(m) {
+  const c = catalog({ apps: APPS.filter((a) => !a.mod && !a.soon).map((a) => a.id), modules: { services: !!serverModules.services, caddy: !!serverModules.caddy, ddns: !!serverModules.ddns },
+    off: library.modulesOff, family, added: library.family });
+  const libTile = (it) => {
+    const e = libEntry(it), info = it.kind === 'module' ? { name: appById(e.id).name, tile: (cls) => appTileHtml(e.id, cls) } : entryInfo(e);
+    if (!info) return '';
+    return `<button type="button" class="dk-b dk-app" data-drag="lib" data-entry="${ctx.esc(e.k + ':' + e.id)}"${it.kind === 'module' ? ` data-module="${it.id}"` : ''}>${info.tile('dk-ti')}<span class="dk-n">${ctx.esc(info.name)}</span></button>`;
+  };
+  const storeRow = (it) => {
+    if (it.kind === 'module') {
+      const a = appById(MODULE_APP[it.id]);
+      const act = it.available ? `<button type="button" class="dk-b dk-btn pri" data-mod-on="${it.id}">${t('apps.switchOn')}</button>` : `<span class="dk-tag" title="${ctx.esc(t('apps.serverOffTip', { env: MODULE_ENV[it.id] }))}">${t('apps.serverOff')}</span>`;
+      return `<div class="dk-row">${appTileHtml(a.id)}<span class="dk-tt"><b>${ctx.esc(a.name)}</b><i>${ctx.esc(a.sub || '')}</i></span>${act}</div>`;
+    }
+    const f = familyById(it.id); if (!f) return '';
+    return `<div class="dk-row">${familyTileHtml(f, ctx.esc)}<span class="dk-tt"><b>${ctx.esc(f.name)}</b><i>${ctx.esc(f.url)}</i></span><button type="button" class="dk-b dk-btn pri" data-fam-add="${ctx.esc(f.id)}">${t('apps.add')}</button></div>`;
+  };
+  m.innerHTML = `<h3 style="margin-top:14px">${t('apps.library')}</h3><p class="dk-lead">${t('apps.libraryHelp')}</p>
+    <div class="dk-grid dk-lib">${c.library.map(libTile).join('')}</div>
+    <h3>${t('apps.store')}</h3>${c.store.length ? `<div class="dk-list">${c.store.map(storeRow).join('')}</div>` : `<p class="dk-lead">${t('apps.storeEmpty')}</p>`}`;
+}
+/** Klicks in der App "Apps"; true, wenn der Klick hierher gehoerte */
+function appsAppClick(e) {
+  const on = e.target.closest('[data-mod-on]'), add = e.target.closest('[data-fam-add]'), tile0 = e.target.closest('[data-entry]');
+  if (on) { setLibrary({ ...library, modulesOff: library.modulesOff.filter((x) => x !== on.dataset.modOn) }); return true; }
+  if (add) { setLibrary({ ...library, family: [...library.family.filter((x) => x !== add.dataset.famAdd), add.dataset.famAdd] }); return true; }
+  if (tile0) { openEntry(tokenEntry(tile0.dataset.entry.startsWith('a:') ? tile0.dataset.entry.slice(2) : tile0.dataset.entry), tile0); return true; }
+  return false;
+}
+/** Rechtsklick in der Bibliothek: wie ueberall (oeffnen, Dock, Desktop), dazu Modul ausschalten oder App der Familie entfernen */
+function libraryMenu(el) {
+  const e = tokenEntry(el.dataset.entry.startsWith('a:') ? el.dataset.entry.slice(2) : el.dataset.entry), mod = el.dataset.module;
+  const extra = mod ? [{ sep: true }, { label: t('apps.switchOff'), icon: 'power', run: () => setLibrary({ ...library, modulesOff: [...library.modulesOff, mod] }) }]
+    : e.k === 'f' ? [{ sep: true }, { label: t('apps.remove'), icon: 'x', run: () => setLibrary({ ...library, family: library.family.filter((x) => x !== e.id) }) }] : [];
+  if (mod && !appShown(e.id)) return showMenu(el, [{ cap: appById(e.id).name }, ...extra.slice(1)]);
+  entryMenu(e, el, 'below', extra);
+}
+function setLibrary(next) {
+  library = next; modules = effectiveModules(); applyModules();
+  ctx.api('/api/settings/apps.library', { method: 'PUT', body: { value: library } }).catch(() => notify(t('apps.saveFail'), undefined, null, { error: true }));
+}
+/** Eine App der Familie oeffnet sich in einem eigenen Browserfenster: sie meldet sich ueber JulOS an, und JulOS laesst sich (und andere) nicht in einen Rahmen setzen */
+function openFamily(id) {
+  const f = familyById(id); if (!f) return;
+  window.open(f.url, 'julos-family-' + f.id, 'noopener,popup,width=1280,height=860');
+}
+
+/* =====================================================================
+ *  Symbole auf dem Desktop (Punkt 13): Verbindungen, Apps von JulOS und der Familie im Raster (desktop-icons.js, getestet), gespeichert in desktop.icons (Server).
+ *  Doppelklick (Tippen auf dem Tablet) oeffnet, Rechtsklick hat Oeffnen, Ins Dock legen, Vom Desktop entfernen; Ziehen legt um (desktop-drag.js).
+ *  Neue Verbindungen kommen von selbst dazu, solange "Neue Verbindungen auf den Desktop legen" an ist; eine geloeschte geht mit.
+ * ===================================================================== */
+let desk = cleanIcons(null), deskLoaded = false, knownConns = null;
+const deskHas = (e) => desk.items.some((it) => iconKey(it) === iconKey(e));
+/** Die Flaeche der Symbole: unter der Systemleiste, ueber der Insel */
+const deskArea = () => ({ x: 0, y: BAR_H, w: root.clientWidth, h: root.clientHeight - BAR_H - dockTop() });
+const deskGrid = () => gridSize(deskArea());
+function saveDesk() {
+  if (!deskLoaded) return;
+  ctx.api('/api/settings/desktop.icons', { method: 'PUT', body: { value: compactIcons(desk) } }).catch(() => notify(t('desk.saveFail'), undefined, null, { error: true }));
+}
+function setDesk(items) { if (items === desk.items) return; desk = { ...desk, items }; renderDesk(); saveDesk(); }
+const addDeskIcon = (e) => setDesk(addIcon(desk.items, e, deskGrid()));
+const removeDeskIcon = (e) => setDesk(desk.items.filter((it) => iconKey(it) !== iconKey(e)));
+function setDeskAuto(on) { desk = { ...desk, auto: !!on }; saveDesk(); refreshApps('settings'); }
+/** Eine geloeschte Verbindung nimmt ihr Symbol mit (erst wenn die Verbindungen und die Einstellung da sind) */
+function pruneDesk() {
+  if (!deskLoaded || !knownConns) return renderDesk();
+  const items = desk.items.filter((it) => it.k !== 'c' || knownConns.has(it.id));
+  if (items.length !== desk.items.length) setDesk(items); else renderDesk();
+}
+function renderDesk() {
+  const layer = root && $('.dk-icons', root); if (!layer) return;
+  const shown = layout(desk.items.filter((it) => entryInfo(it)), deskGrid());
+  layer.replaceChildren(...shown.map((it) => {
+    const info = entryInfo(it), pos = cellPos(it.cell);
+    const b = btn('dk-dicon', info.tile('dk-ti') + '<span class="dk-dn"></span>', info.name);
+    b.querySelector('.dk-dn').textContent = info.name; b.dataset.icon = iconKey(it); b.dataset.drag = 'desk';
+    Object.assign(b.style, { left: pos.left + 'px', top: pos.top + 'px', width: CELL.w + 'px' });
+    return b;
+  }));
+}
+function wireDesk(layer) {
+  const entryOf = (b) => { const [k, ...rest] = b.dataset.icon.split(':'); return { k, id: rest.join(':') }; };
+  layer.addEventListener('click', (e) => {
+    const b = e.target.closest('.dk-dicon'); if (!b) return;
+    if (lastPointer === 'touch') { openEntry(entryOf(b), b); return; }          // Tablet: Tippen oeffnet
+    for (const o of layer.querySelectorAll('.dk-dicon.sel')) o.classList.remove('sel');
+    b.classList.add('sel');
+  });
+  layer.addEventListener('dblclick', (e) => { const b = e.target.closest('.dk-dicon'); if (b) openEntry(entryOf(b), b); });
+  layer.addEventListener('keydown', (e) => { const b = e.target.closest('.dk-dicon'); if (b && e.key === 'Enter') { e.preventDefault(); openEntry(entryOf(b), b); } });
+  layer.addEventListener('contextmenu', (e) => { const b = e.target.closest('.dk-dicon'); if (!b) return; e.preventDefault(); entryMenu(entryOf(b), b); });
+}
+
+/* ---------- Ziehen (Punkt 13): aus dem Dock, vom Desktop und aus der Bibliothek; ablegen im Dock (an der Stelle), auf dem Desktop (in der Zelle) oder daneben ---------- */
+let dragging = false;
+const dragEntry = (el) => (el.dataset.tok ? tokenEntry(el.dataset.tok) : el.dataset.icon ? tokenEntry(el.dataset.icon.startsWith('a:') ? el.dataset.icon.slice(2) : el.dataset.icon)
+  : tokenEntry(el.dataset.entry.startsWith('a:') ? el.dataset.entry.slice(2) : el.dataset.entry));
+/** Was unter dem Zeiger liegt: der Dock, der freie Desktop (Hintergrund oder ein Symbol) oder etwas anderes (ein Fenster, die Leiste) */
+function dropTarget(x, y) {
+  const row = $('.dk-dockrow', root), r = $('.dk-dock', root).getBoundingClientRect();
+  if (!row.classList.contains('away') && x >= r.left - 24 && x <= r.right + 24 && y >= r.top - 28 && y <= r.bottom + 12) return 'dock';
+  const hit = document.elementsFromPoint(x, y).find((n) => !n.closest('.dk-ghost'));
+  return hit && (hit.closest('.dk-wp') || hit.closest('.dk-dicon')) ? 'desk' : null;
+}
+function dropAt(el, x, y) {
+  const e = dragEntry(el), tok = entryToken(e), from = el.dataset.drag, where = dropTarget(x, y);
+  if (where === 'dock') {
+    const mids = [...$('.dk-jo', root).querySelectorAll('.dk-di.pin')].filter((b) => b !== el).map((b) => { const r = b.getBoundingClientRect(); return r.left + r.width / 2; });
+    setAppPins(insertPin(appPinList, tok, dropIndex(mids, x)));
+    return;
+  }
+  if (from === 'dock') setAppPins(appPinList.filter((t0) => t0 !== tok));            // aus dem Dock gezogen: geloest (auf den Desktop gezogen: liegt dann dort)
+  if (where === 'desk') {
+    const a = deskArea();
+    setDesk(placeIcon(desk.items, e, cellAt(x - a.x - CELL.w / 2, y - a.y - 30, deskGrid()), deskGrid()));
+  }
+}
+function wireDrag() {
+  createDrag({
+    layer: root,
+    ghost: (el) => { const info = entryInfo(dragEntry(el)); return info ? info.tile('dk-ti') : ''; },
+    begin: () => { dragging = true; closeMenu(); closeLauncher(); showDock(); },
+    move: (el, x, y) => { $('.dk-dock', root).classList.toggle('drop', dropTarget(x, y) === 'dock'); },
+    drop: dropAt,
+    end: () => { dragging = false; $('.dk-dock', root).classList.remove('drop'); if (autoHide() && dockShown && !hideTimer) hideTimer = setTimeout(hideDock, HIDE_DELAY); },
+  });
+}
+
 /** System: die Karte Heimnetz (nur mit einem Modul), dann die Messwerte des Rechners, auf dem der Server laeuft */
 function renderSystem(m) {
   m.innerHTML = `<h3 class="dk-heimh" style="margin-top:14px" hidden>${t('heimnetz.title')}</h3><div class="dk-heim"></div>
@@ -1633,6 +1829,7 @@ function dkSettingRow(r, ab) {
     case 'lang': ctl = dkChoice('lang', LANG_CHOICES.map(([id, l]) => [id, id === 'system' ? t('lang.system') : l]), getPref(), label); break;
     case 'dock': ctl = dkChoice('dockmode', DOCK_MODES, dockMode, label); reset = dkReset('dock', dkDef('dock')); break;
     case 'dockSize': if (TOUCH) { help = t('set.dockSizeTouch'); break; } ctl = dkChoice('pick-docksize', SIZES.map((v) => [v, t(SIZE_LABEL[v])]), ap.dock.size, label); reset = dkReset('dock', dkDef('dock')); break;
+    case 'desktopIcons': ctl = dkChoice('pick-deskauto', [['on', t('set.on')], ['off', t('set.off')]], desk.auto ? 'on' : 'off', label); break;
     case 'dockRemote': ctl = dkChoice('pick-dockremote', [['on', t('set.on')], ['off', t('set.off')]], ap.dock.remote ? 'on' : 'off', label); reset = dkReset('dock', dkDef('dock')); break;
     case 'iconSize': ctl = dkChoice('pick-iconsize', SIZES.map((v) => [v, t(SIZE_LABEL[v])]), ap.icons.size, label); reset = dkReset('icons', dkDef('icons')); break;
     case 'iconStyle': ctl = dkChoice('pick-iconstyle', ICON_STYLES.map((v) => [v, t(STYLE_LABEL[v])]), ap.icons.style, label); reset = dkReset('icons', dkDef('icons')); break;
@@ -1676,7 +1873,8 @@ function onMainChange(e) { const i = e.target.closest && e.target.closest('[data
 /** Klicks im Inhalt einer App (w: ihr Fenster; was dort neu zu zeichnen ist, zeichnet renderApp an derselben Stelle neu) */
 function onMainClick(e, w) {
   const again = () => renderApp(w.id);
-  const t = e.target.closest('[data-conn],[data-edit],[data-extra],[data-act],[data-app],[data-dockmode],[data-ws],[data-scheme],[data-lang],[data-pick-accent],[data-pick-bg],[data-pick-docksize],[data-pick-dockremote],[data-pick-tablet],[data-pick-iconsize],[data-pick-iconstyle],[data-reset-area],[data-hostfilter],[data-folderfilter],[data-groupby],[data-hostclose],[data-fav],[data-hostedit],[data-hostagent],[data-hostinfo],[data-hcact]'); if (!t || t === document.documentElement) return;      // html selbst traegt data-scheme, data-bg ... und ist kein Knopf
+  if (w.id === 'apps' && appsAppClick(e)) return;
+  const t = e.target.closest('[data-conn],[data-edit],[data-extra],[data-act],[data-app],[data-dockmode],[data-ws],[data-scheme],[data-lang],[data-pick-accent],[data-pick-bg],[data-pick-docksize],[data-pick-dockremote],[data-pick-deskauto],[data-pick-tablet],[data-pick-iconsize],[data-pick-iconstyle],[data-reset-area],[data-hostfilter],[data-folderfilter],[data-groupby],[data-hostclose],[data-fav],[data-hostedit],[data-hostagent],[data-hostinfo],[data-hcact]'); if (!t || t === document.documentElement) return;      // html selbst traegt data-scheme, data-bg ... und ist kein Knopf
   const find = (id) => ctx.state.connections.find((c) => c.id === id);
   const host = (id) => ctx.state.hosts.find((h) => h.id === id);
   if (t.dataset.lang) { if (t.dataset.lang !== getPref()) setLanguage(t.dataset.lang); }
@@ -1686,6 +1884,7 @@ function onMainClick(e, w) {
   else if (t.dataset.pickBg) setAppearance({ ...getAppearance(), bg: t.dataset.pickBg });
   else if (t.dataset.pickDocksize) { const a = getAppearance(); setAppearance({ ...a, dock: { ...a.dock, size: t.dataset.pickDocksize } }); }
   else if (t.dataset.pickDockremote) setDockRemote(t.dataset.pickDockremote === 'on');
+  else if (t.dataset.pickDeskauto) setDeskAuto(t.dataset.pickDeskauto === 'on');
   else if (t.dataset.pickTablet) pickTablet(t.dataset.pickTablet);
   else if (t.dataset.pickIconsize) { const a = getAppearance(); setAppearance({ ...a, icons: { ...a.icons, size: t.dataset.pickIconsize } }); }
   else if (t.dataset.pickIconstyle) { const a = getAppearance(); setAppearance({ ...a, icons: { ...a.icons, style: t.dataset.pickIconstyle } }); }
@@ -2026,7 +2225,9 @@ export async function init(context) {
   root.insertAdjacentHTML('afterbegin', DEFS);
   dockMode = getAppearance().dock.mode; dockCollapsed = ls.get('dockCollapsed', false); dockShown = dockMode !== 'auto';
   document.addEventListener('julos:appearance', onAppearance);
-  root.append(wp, buildBar(), buildDock(), taskbar.el, buildKnob());
+  const icons = el('div', 'dk-icons'); icons.setAttribute('role', 'group'); icons.setAttribute('aria-label', t('desk.label')); wireDesk(icons);
+  root.append(wp, icons, buildBar(), buildDock(), taskbar.el, buildKnob());
+  wireDrag();
   applyDock(); renderBar(); renderBell(); wireDockHover(); wireImmersivePeek();
   if (TOUCH) { wireLongPress(); wireDockTouch(); root.classList.toggle('dk-nokeybar', !keybarOn); }
   remoteApi.setKeyOwner((e) => keysToRemote() && !(e && wm.claims(e)), () => setTimeout(markKeys, 0));   // die Tasten zum Wechseln des Fensters gehen nie ins Fernfenster (kein Tastaturfang)
@@ -2037,18 +2238,27 @@ export async function init(context) {
   root.addEventListener('mousedown', (e) => { if (e.target.closest && e.target.closest('button, .dk-bar, .dk-dockrow, .dk-wh, .dk-menu') && !e.target.closest('input, textarea, select, [contenteditable="true"]')) e.preventDefault(); });
   setInterval(tickClock, 15000); tickClock();
   // Beim Wegklicken auf den Hintergrund: Menues zu (Fenster nehmen den Fokus selbst)
-  wp.addEventListener('pointerdown', () => { for (const w of wins.values()) w.el.classList.remove('active'); renderBar(); });
+  wp.addEventListener('pointerdown', () => { for (const w of wins.values()) w.el.classList.remove('active'); for (const o of icons.querySelectorAll('.dk-dicon.sel')) o.classList.remove('sel'); renderBar(); });
 }
 /** Nach Anmeldung (oder wenn die Seite die Startansicht zeigt): Module, Pins und den gemerkten Arbeitsplatz laden */
 export function userChanged(user, message) {
-  modulesReady = import('./modules.js').then((m) => m.loadModules(ctx.api)).then((m) => { modules = m; applyModules(); mountHeim(wins.get('system')?.main); });
+  modulesReady = import('./modules.js').then((m) => m.loadModules(ctx.api)).then((m) => { serverModules = m; modules = effectiveModules(); applyModules(); mountHeim(wins.get('system')?.main); });
+  ctx.api('/api/apps/family').then((r) => { family = (r && r.apps) || []; renderDock(); renderDesk(); refreshApps('apps'); }, () => { /* ohne die Liste: keine Apps der Familie */ });
   migrateDockMode();
   loadPins();
   if (!wins.size) startWorkspace();
   if (dockMode === 'auto' && !dockHinted) { dockHinted = true; showDock(); hideTimer = setTimeout(hideDock, 3500); }
   notify(message);
 }
-export function connectionsChanged() { if (root) { refreshApps('connections'); wins.get('files')?.files?.refreshPlaces(); } }
+export function connectionsChanged() {
+  if (!root) return;
+  refreshApps('connections'); wins.get('files')?.files?.refreshPlaces();
+  // Symbole (Punkt 13): die erste Liste nach der Anmeldung ist der Stand; was danach dazukommt, ist neu und kommt auf den Desktop, wenn die Einstellung an ist
+  const ids = new Set(ctx.state.connections.map((c) => c.id)), fresh = knownConns ? [...ids].filter((id) => !knownConns.has(id)) : [];
+  knownConns = ids;
+  if (deskLoaded && desk.auto && fresh.length) { let items = desk.items; for (const id of fresh) items = addIcon(items, { k: 'c', id }, deskGrid()); desk = { ...desk, items }; saveDesk(); }
+  pruneDesk(); renderDock();
+}
 /** Neue Zustaende der Hosts (kommen alle 30 s): die Ansichten, die sie zeigen, neu zeichnen, ohne dass das Fenster nach oben springt */
 export function hostsChanged() {
   if (!root || menuOpen()) return;       // ein offenes Menue einer Host-Karte wuerde beim Neuzeichnen zuklappen
@@ -2070,7 +2280,8 @@ export function reset() {
   sessWins.clear(); taskWins.clear(); renderTaskChip();
   raPins = {}; syncRemoteApps();
   notices.clear(); proxyNoted = false;          // ein anderer Benutzer sieht die Mitteilungen des vorigen nicht
-  modules = { caddy: false, ddns: false, services: false }; applyModules();
+  serverModules = { caddy: false, ddns: false, services: false }; library = { family: [], modulesOff: [] }; modules = effectiveModules(); family = []; applyModules();
+  desk = cleanIcons(null); deskLoaded = false; knownConns = null; renderDesk();
   heimCtl?.destroy(); heimCtl = null; import('./heimnetz.js').then((h) => h.resetHeimnetz());
   appPinList = appPins(undefined); dockKey = '';
   spaces = normalizeSpaces(null, null, defaultSpaceName());

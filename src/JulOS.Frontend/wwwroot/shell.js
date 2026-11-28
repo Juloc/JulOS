@@ -509,7 +509,7 @@ async function launchProgram(program, choose) {
 }
 
 /* ---------- Verbinden ---------- */
-const asConn = (c) => ({ id: c.id, name: c.name, kind: c.kind, stored: loginSaved(c) ? true : undefined, target: `${c.host}:${c.port}/${loginUser(c)}`, domain: c.domain || undefined, program: programOf(c), workDir: c.workDir || undefined, resolution: c.resolution || undefined });
+const asConn = (c) => ({ id: c.id, name: c.name, kind: c.kind, stored: loginSaved(c) ? true : undefined, target: `${c.host}:${c.port}/${loginUser(c)}`, domain: c.domain || undefined, program: programOf(c), workDir: c.workDir || undefined, resolution: c.resolution || undefined, hostId: c.hostId || undefined });     // hostId: Teilen eines Terminals mit einem KI-Agenten (terminal-share.js)
 
 /** Text in die Eingabeleiste einer Terminal-Sitzung legen, ohne ihn zu senden (der Benutzer sieht ihn und startet ihn selbst mit Enter). Andere Sitzungsarten ignorieren es. */
 function prefillSession(session, text) {

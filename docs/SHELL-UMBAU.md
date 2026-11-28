@@ -951,6 +951,70 @@ Asked in a form after item 14. Built on its own branch `claude/oberflaeche-2` (f
 - Fold windows of one program above 10 windows, or a different limit?
 - Middle click closes a window without asking (as × in today's popover): agreed?
 
+#### Decisions (item 18, owner and coordinator, 2026-11-28)
+
+- **XFCE panel write:** the dock stops writing it; the panel is cut from the picture. The old write stays only where it is an explicit user action: the switch in the session's window bar and its menu entry. The dock's automatic call and its restore calls are removed.
+- **Folding:** one program's windows fold above 10.
+- **Middle click** closes without asking, using the normal close request, so the program can still ask about unsaved work (like × today).
+- **Testing:** own RDP target and agent in the julos-ui stack, never the 18090 stack.
+
+#### As built (item 18)
+
+![As built: a desktop session in the own stack; the XFCE top panel cut from the picture, both terminal windows in the island, the active one marked](assets/item18-built.png)
+
+- **Agent 0.12.0** (`workarea_of`, `primary_monitor`): `/v1/windows` adds `workarea: {x, y, w, h, mw, mh}`. These are the primary monitor's area without panels and its full size, in pixels, read from Gdk (scale factor applied, offset relative to the monitor). It is `null` when there is nothing to read. Read only, no new right, no new package.
+- **`remote-apps.js`:**
+  - **`windowEntries`:** one entry per window, key `w:<id>`, windows of one program side by side in the stable order of `groupWindows`; pinned programs without a window stay launchers. Above `FOLD_AT` = 10 windows in all, programs with several windows fold back into one entry.
+  - **Pins:** the pin belongs to the program. Only its first window carries `pinned`, for the order and dragging; every window carries `pinnedApp`, for the menu.
+  - **`panelFromWorkarea`:** the side with the widest margin outside the work area, depth 8 to 400 px and at most half the screen, otherwise none. **Only one side is cut;** a second panel stays in the picture.
+- **Session** (`app.js`):
+  - `strip()` is the strip that leaves the picture: the cut panel while the dock shows this session's windows (`setPanelCut`, `cutting()`), else the marked strip of step 1. `syncPanelCut` reads the work area on every window poll and re-sizes only when side or depth change (one pixel of rounding is ignored).
+  - The geometry (`computeRemote`, `fitDisplay`, the offset for pointer and picture) uses `strip()`.
+  - `taskbar()` (the strip drawn in the dock) is empty while a cut is active, so a marked strip and the cut never show together.
+  - The same places as step 1 apply: desktop layout, not real full screen, not immersive, not a pop-out, not a fixed resolution.
+  - The unused `setAgentMode` is removed.
+- **Dock** (`desktop.js`, `desktop-remote-apps.js`):
+  - The island uses `windowEntries`. **Middle click** on a window entry sends the normal close; on a launcher it starts the program as before.
+  - **Menu** of a window entry: the title with ×, *Minimieren*, *Anheften* / *Lösen* (for the program), *Neues Fenster*. The label of a window entry is "title (program)".
+  - `syncRemoteApps` calls `setPanelCut(true)` for the session it shows and `false` for the one it leaves. It no longer calls `POST /mode` at all.
+- **Phone:** unchanged (its window strip groups per program as before).
+- **Docs:** DOCK.md, DOCK-REMOTE-TASKBAR.md (steps 2 and 3 built), AGENT_API.md (`workarea`, modes), CHANGELOG; service worker pd-v104. BACKLOG lists the flaky `OidcHardeningTests`.
+- **Tests:**
+  - Frontend 716/716, new: `windowEntries` (order, pins, launchers, folding) and `panelFromWorkarea` (four sides, two panels, none, too thin, too deep, bad values).
+  - Agent: `workarea_of` with a fake monitor (3 tests); the version tests are updated to 0.12.0. No server code changed, so the full backend suite did not run; the agent-version test (class `AgentLinkTests`, which holds the version check) passed 98/98 with 0.12.0. The agent's own suite: 225 of 226 pass; the one failure is the installer test (`test_the_user_service_is_an_option_and_an_existing_one_stays`), which depends on this machine's setup and was red before this round.
+- **Checked** in headless Chromium against the own stack, with an own RDP target (XFCE, agent 0.12.0 from this branch):
+  - The agent reported the top panel, and the session cut `top, 27 px`. The picture has no panel, and the VM was asked for the window plus 27 px.
+  - Two terminal windows appeared as two island entries, the active one marked.
+  - The menu showed close, *Minimieren*, *Anheften*, *Neues Fenster*.
+  - A middle click closed one window.
+  - The agent stayed in `desktop` mode, so nothing was written on the target.
+- **Not verified:**
+  - GNOME, KDE or MATE on X11;
+  - a panel at the left or right (only the arithmetic is tested);
+  - HiDPI;
+  - real full screen;
+  - the browser pane by hand (I used headless Chromium only);
+  - a desktop with two panels: only the wider is cut, the XFCE test desktop's bottom dock hides itself.
+
+#### Handover (item 18, 2026-11-28; building moves to another session)
+
+- **Done:**
+  - The VM window part of item 18, as above: agent 0.12.0 `workarea`, one island entry per window with folding above 10, middle click closes, the panel cut from the picture, no XFCE write from the dock.
+  - Docs (DOCK.md, DOCK-REMOTE-TASKBAR.md, AGENT_API.md, CHANGELOG, BACKLOG) and tests (frontend, agent).
+- **Not done yet:**
+  - **The owner's full-width bar (new wish, 2026-11-28).** When any window is full screen, the island becomes a full-width bar at the bottom: same calm look, same icons at full size, launcher, apps and status where they are in the island, an empty middle when there is nothing to show; the *automatisch* and *immer* rules stay (*immer*: the window ends above the bar); without a full-screen window it stays the floating island. Plus a short, honest list of what could sit in the middle per app (session: the VM's windows; Files: open folders or places; Hosts: the hosts needing attention; Settings: nothing), with the ones worth it marked. **Proposal and one mockup first, then the coordinator's OK, then build.** Nothing of it is written or built yet.
+  - Checks by hand in a browser tab (only headless Chromium so far); GNOME/KDE on X11; a side panel; HiDPI.
+- **Next concrete steps:**
+  1. Write the full-width bar addendum here (short text, one mockup in `docs/assets/item18-fullbar.png`), commit, report, wait for the OK.
+  2. After the OK: in `desktop.js` the dock already knows "a full window is in front" (`fullFront()`, `syncFullFront`, item 12). Add a full-width variant of `.dk-dock` for that state in `desktop.css`, keeping icon sizes, with the remote-apps part in the middle; check *automatisch* and *immer* and that windows end above the bar in *immer*.
+  3. Then item 19 (inventory and proposal first).
+- **Test setup** (all on this machine, nothing in the repo):
+  - **Stack:** compose project `julos-ui` from this worktree, `docker compose -p julos-ui --env-file <scratch>/ui/env -f deploy/dev/compose.yaml -f <scratch>/ui/ports.yaml up -d --build <service>`. Ports: the server on `127.0.0.1:18092`, postgres on `127.0.0.1:45434` (backend tests use `JULOS_TEST_DB` against it).
+  - **Services:** `julos` and `postgres`; `rdp-target`, the XFCE test desktop with the agent built from this branch, reachable only inside the stack as `rdp-target:3389` with the fixed test login from `deploy/dev/compose.yaml`. Also a throwaway host-agent container `julos-ui-agent`.
+  - **Account:** the throwaway account `uitest`; its password and TOTP secret are only in the builder's scratch folder (`ui/account`), never in the repo.
+  - **Connections:** a connection "Testdesktop" on the host "Testdesktop" points at the RDP target. It must not hang on "Mein Rechner", which has a connected host agent and would take the window requests.
+  - **Browser:** use `127.0.0.1:18092` only; on `localhost` the session cookie would clash with the owner's 18090 stack. Headless Chromium scripts in the old scratch folder (`m16/n18.mjs`) log in with a fresh TOTP code, take over the kept session and read the island.
+
 ### 19. Dock at the left or right, an own wallpaper
 - Appearance: dock position bottom, left or right (the island turns vertical; snapping and full-screen rules keep working).
 - Appearance: upload an own wallpaper (stored per person on the server, size limit, image types checked, shown on all devices of the person).

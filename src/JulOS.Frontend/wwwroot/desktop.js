@@ -28,7 +28,7 @@ import { createRemoteApps } from './desktop-remote-apps.js';
 import { createControlCentre, createNoticeCentre } from './desktop-centre.js';
 import { createNotices, badgeText, shouldToast, connectionNotice, REMOTE_GROUPS } from './notices.js';
 import { createFeed, canMute, muteRule, noticeTime, connEventsOn, setConnEvents } from './noticefeed.js';
-import { groupWindows, matchApp, validPins, togglePin, movePin, iconSrc, barLayout, PIN_LIMITS } from './remote-apps.js';
+import { groupWindows, windowEntries, matchApp, validPins, togglePin, movePin, iconSrc, barLayout, PIN_LIMITS } from './remote-apps.js';
 import { normalize as normalizeSpaces, nextName, addSpace, renameSpace, removeSpace, selectSpace, spaceOf, onCurrent, spaceName, MAX_SPACES, MAX_NAME } from './workspaces.js';
 import { search, flatten, moveSelection, settingsEntries } from './search.js';
 import { createLongPress } from './files-core.js';
@@ -1230,11 +1230,12 @@ function syncRemoteApps() {
   const next = !raOn() ? null : raUsable(a) ? a : raUsable(raSess) ? raSess : null;
   if (next !== raSess) {
     const old = raSess;
-    if (old) { old.setDockWatch(false); if (!raOn()) old.setAgentMode('desktop'); }       // Schalter aus: die Leiste der VM kommt gleich zurueck, nicht erst nach 90 s
+    if (old) { old.setDockWatch(false); old.setPanelCut(false); }       // die Leiste der VM steht wieder im Bild dieser Sitzung
     raSess = next; raPrev = []; rapps.close();
     if (next) {
       next.setDockWatch(true);
-      next.setAgentMode('apps');                  // die Leiste der VM blendet sich aus; ohne Anfragen kommt sie nach 90 s von selbst zurueck (Agent)
+      // Punkt 18: die Leiste der VM wird aus dem Bild geschnitten (Arbeitsbereich vom Agenten 0.12.0), statt sie am Rechner per xfconf auszublenden (frueher "Apps-Modus" vom Dock aus)
+      next.setPanelCut(true);
       next.loadApps().then(() => { if (raSess === next) renderRemoteApps(); });
     }
   }
@@ -1244,8 +1245,9 @@ function renderRemoteApps() {
   const s = raSess;
   if (!rapps) return;
   if (!s) { rapps.update({ entries: [] }); applyBarLayout(barLayout(0, false)); return; }
-  const entries = groupWindows(s.W.list, s.W.apps, raPins[s.conn.id] || [], raPrev);
-  raPrev = entries.map((e) => e.key);
+  const groups = groupWindows(s.W.list, s.W.apps, raPins[s.conn.id] || [], raPrev);
+  raPrev = groups.map((e) => e.key);
+  const entries = windowEntries(groups);          // je Fenster ein Eintrag (Punkt 18), ueber 10 Fenster je Programm einer
   rapps.update({ host: s.title || s.conn.name || '', entries, dim: !raFocused(s) });
   applyBarLayout(barLayout(entries.length, raFocused(s)));
 }
@@ -1276,6 +1278,7 @@ function loadPins() {
 }
 const RA_TEXT = {
   group: () => t('dock.raGroup'), entry: (v) => tp('dock.raEntry', v.n, { name: v.name }), entryPinned: (v) => t('dock.raEntryPinned', v),
+  window: (v) => t('dock.raWindow', v), minimize: () => t('dock.raMinimize'),
   closeWindow: (v) => t('dock.raCloseWindow', v), pin: () => t('dock.raPin'), unpin: () => t('dock.raUnpin'), newWindow: () => t('dock.raNewWindow'),
   left: () => t('dock.raLeft'), right: () => t('dock.raRight'), untitled: () => t('dock.raUntitled'),
 };
@@ -2142,7 +2145,6 @@ export function sessionActivated(session, reveal) {
 export function sessionClosed(session, message) {
   const w = sessWins.get(session.id);
   sessWins.delete(session.id);
-  if (session === raSess && session.setAgentMode) session.setAgentMode('desktop');      // die Leiste der VM kommt zurueck (best effort)
   if (w) { w.opts.onClose = null; closeWin(w); }
   renderBar(); refreshApps('connections');
   const a = Sessions.active; const aw = a && sessWins.get(a.id);

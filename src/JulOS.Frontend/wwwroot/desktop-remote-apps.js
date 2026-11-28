@@ -1,5 +1,5 @@
 /* =====================================================================
- * Linux-Programme im Dock (docs/DOCK.md): die Programme des Fern-Desktops mit dem Fokus, je Programm ein Eintrag.
+ * Linux-Programme im Dock (docs/DOCK.md): die Fenster des Fern-Desktops mit dem Fokus, je Fenster ein Eintrag (Punkt 18; ueber 10 Fenster je Programm einer).
  * Nur das Element: keine Globalen von JulOS, kein Import aus der App. Texte (text), Symbole (glyph, genericIcon), die Ebene fuer das
  * Aufklappfenster (layer) und alle Aktionen kommen herein, die Eintraege kommen mit update (remote-apps.js rechnet sie aus). So kann der Teil spaeter nach base.
  * Alles, was vom Agenten kommt (Namen, Titel, Symbole), ist fremder Text: nur textContent und geprueftes Base64 als Bildquelle.
@@ -11,7 +11,7 @@ const HOVER_MS = 300, LEAVE_MS = 250, LONG_MS = 480, DRAG_PX = 6, MAX_DOTS = 3;
 /**
  * @param {{ layer: HTMLElement, text: (key: string, vars?: object) => string, glyph: (name: string) => string, genericIcon: string,
  *   actions: { launch(entry), activate(entry, winId), minimize(entry, winId), close(entry, winId), togglePin(entry), move(entry, index) } }} o
- * text-Schluessel: group, entry {name, n}, entryPinned {name}, closeWindow {title}, pin, unpin, newWindow, left, right, untitled
+ * text-Schluessel: group, entry {name, n}, entryPinned {name}, window {title, app}, closeWindow {title}, minimize, pin, unpin, newWindow, left, right, untitled
  * genericIcon: HTML aus dem Code (kein Text von aussen) fuer Programme ohne brauchbares Symbol
  */
 export function createRemoteApps({ layer, text, glyph, genericIcon, actions }) {
@@ -37,7 +37,8 @@ export function createRemoteApps({ layer, text, glyph, genericIcon, actions }) {
     const tip = document.createElement('span'); tip.className = 'dk-tip';
     b.append(iconEl(e), dots, tip); b.icon = e.icon;
     b.addEventListener('click', (ev) => onClick(b, ev));
-    b.addEventListener('auxclick', (ev) => { if (ev.button === 1) { ev.preventDefault(); const x = entryOf(b); if (x && x.appId) actions.launch(x); } });
+    // mittlere Taste: ein Fenster schliesst (die normale Anfrage, das Programm in der VM darf selbst nach Ungespeichertem fragen, wie x), ein Startknopf startet
+    b.addEventListener('auxclick', (ev) => { if (ev.button !== 1) return; ev.preventDefault(); const x = entryOf(b); if (!x) return; if (x.kind === 'window') actions.close(x, x.windows[0].id); else if (x.appId) actions.launch(x); });
     b.addEventListener('mousedown', (ev) => { if (ev.button === 1) ev.preventDefault(); });       // kein Rollen mit der mittleren Taste
     b.addEventListener('contextmenu', (ev) => { ev.preventDefault(); ev.stopPropagation(); openPop(b, false); });
     b.addEventListener('keydown', (ev) => { if (ev.key === 'ContextMenu' || (ev.key === 'F10' && ev.shiftKey)) { ev.preventDefault(); ev.stopPropagation(); openPop(b, true); } });
@@ -54,8 +55,9 @@ export function createRemoteApps({ layer, text, glyph, genericIcon, actions }) {
     if (dots.childElementCount !== Math.min(n, MAX_DOTS)) dots.replaceChildren(...Array.from({ length: Math.min(n, MAX_DOTS) }, () => Object.assign(document.createElement('span'), { className: 'dk-ra-d' })));
     b.classList.toggle('run', n > 0); b.classList.toggle('act', !!e.active); b.classList.toggle('pin', !!e.pinned);
     b.classList.toggle('hid', n > 0 && e.windows.every((w) => w.minimized));
-    const label = n ? text('entry', { name: e.name, n }) : text('entryPinned', { name: e.name });
+    const label = e.kind === 'window' ? text('window', { title: e.name, app: e.appName || '' }) : n ? text('entry', { name: e.name, n }) : text('entryPinned', { name: e.name });
     b.querySelector('.dk-tip').textContent = e.name;
+    b.classList.toggle('win', e.kind === 'window');
     b.setAttribute('aria-label', label);
     if (e.active) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
   }
@@ -106,7 +108,7 @@ export function createRemoteApps({ layer, text, glyph, genericIcon, actions }) {
     if (sig === popSig && pop.childElementCount) return;
     popSig = sig;
     const rows = [];
-    const cap = document.createElement('div'); cap.className = 'dk-cap'; cap.textContent = e.name; rows.push(cap);
+    const cap = document.createElement('div'); cap.className = 'dk-cap'; cap.textContent = e.kind === 'window' ? (e.appName || e.name) : e.name; rows.push(cap);
     for (const w of e.windows) {
       const row = document.createElement('div'); row.className = 'dk-ra-w' + (w.active ? ' act' : '') + (w.minimized ? ' min' : '');
       const title = w.title || text('untitled');
@@ -116,9 +118,11 @@ export function createRemoteApps({ layer, text, glyph, genericIcon, actions }) {
       x.addEventListener('click', () => actions.close(e, w.id));
       row.append(go, x); rows.push(row);
     }
+    if (e.kind === 'window' && !e.windows[0].minimized) rows.push(item('minus', text('minimize'), () => actions.minimize(e, e.windows[0].id)));
     if (e.appId) {
       if (e.windows.length) rows.push(Object.assign(document.createElement('div'), { className: 'dk-sepl' }));
-      rows.push(item(e.pinned ? 'x' : 'star', e.pinned ? text('unpin') : text('pin'), () => actions.togglePin(e)));
+      const pinnedApp = e.pinned || e.pinnedApp;       // je Fenster ein Eintrag: angeheftet ist das Programm, nicht das Fenster
+      rows.push(item(pinnedApp ? 'x' : 'star', pinnedApp ? text('unpin') : text('pin'), () => actions.togglePin(e)));
       rows.push(item('plus', text('newWindow'), () => actions.launch(e)));
       if (e.pinned) {
         const i = pinned.findIndex((x) => x.key === e.key);

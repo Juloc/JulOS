@@ -580,6 +580,8 @@ export default {
   "dock.raRight": "Nach rechts",
   "dock.raUnpin": "Lösen",
   "dock.raUntitled": "Ohne Titel",
+  "dock.raWindow": "{title} ({app})",
+  "dock.raMinimize": "Minimieren",
   "desktop.editCombo": "Kombination bearbeiten",
   "desktop.endConnection": "Verbindung beenden",
   "desktop.entries.one": "{n} Eintrag",

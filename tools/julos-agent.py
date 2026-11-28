@@ -42,7 +42,7 @@ if sys.version_info < MIN_PYTHON:
 import argparse, base64, hashlib, hmac, http.client, http.server, json, logging, logging.handlers, os, queue, random, re, shutil, signal, socket, socketserver, ssl, stat, struct, subprocess, tempfile, threading, time
 import urllib.error, urllib.parse, urllib.request
 
-AGENT_VERSION = "0.11.0"     # der Server lehnt aeltere ab (AgentLinks.MinAgentVersion); ab 0.4.0 aktualisiert er sich auf Anweisung selbst; ab 0.5.0 gibt es den Host-Modus; ab 0.6.0 Schreib-Aktionen; ab 0.7.0 beantwortet auch der Desktop-Agent die Host-Anfragen (hello: caps desktop/host); ab 0.8.0 Dateien als root (Wort files-root, /v1/host/files/*); ab 0.9.1 erkennt der Agent eine tote Verbindung in rund 10 s (Ping alle 5 s, Frist 10 s, hello: hb) und verbindet mit zufaellig gestreutem Abstand neu; ab 0.10.0 nennt /v1/apps je Programm die Fensterklasse (wmclass) fuer den Dock; ab 0.11.0 nennt sysinfo die Temperatur echter CPU- und Board-Sensoren (temps)
+AGENT_VERSION = "0.12.0"     # der Server lehnt aeltere ab (AgentLinks.MinAgentVersion); ab 0.4.0 aktualisiert er sich auf Anweisung selbst; ab 0.5.0 gibt es den Host-Modus; ab 0.6.0 Schreib-Aktionen; ab 0.7.0 beantwortet auch der Desktop-Agent die Host-Anfragen (hello: caps desktop/host); ab 0.8.0 Dateien als root (Wort files-root, /v1/host/files/*); ab 0.9.1 erkennt der Agent eine tote Verbindung in rund 10 s (Ping alle 5 s, Frist 10 s, hello: hb) und verbindet mit zufaellig gestreutem Abstand neu; ab 0.10.0 nennt /v1/apps je Programm die Fensterklasse (wmclass) fuer den Dock; ab 0.11.0 nennt sysinfo die Temperatur echter CPU- und Board-Sensoren (temps); ab 0.12.0 nennt /v1/windows den Arbeitsbereich ohne Panels (workarea), damit JulOS die Leiste aus dem Bild schneidet
 API_VERSION = 1
 PLATFORM = "linux-x11"         # im Host-Modus "linux-host" (HOST_PLATFORM)
 HOST_PLATFORM = "linux-host"
@@ -2126,7 +2126,25 @@ def list_windows():
             "icon": window_icon(w),
         })
     sc = Gdk.Screen.get_default()
-    return {"api": API_VERSION, "mode": mode, "screen": {"w": sc.get_width(), "h": sc.get_height()}, "windows": out}
+    return {"api": API_VERSION, "mode": mode, "screen": {"w": sc.get_width(), "h": sc.get_height()}, "workarea": workarea_of(primary_monitor()), "windows": out}
+
+
+def workarea_of(monitor):
+    """Arbeitsbereich und ganze Flaeche des Bildschirms in Pixeln (Gdk rechnet in logischen Pixeln, darum mal Skalierung). Nur gelesen:
+    JulOS schneidet die Leisten (Panels) damit aus dem Bild, ohne am Rechner etwas zu aendern (docs/SHELL-UMBAU.md Punkt 18). None, wenn es nichts zu lesen gibt."""
+    if monitor is None:
+        return None
+    try:
+        k = max(1, int(monitor.get_scale_factor() or 1))
+        wa, geo = monitor.get_workarea(), monitor.get_geometry()
+        return {"x": (wa.x - geo.x) * k, "y": (wa.y - geo.y) * k, "w": wa.width * k, "h": wa.height * k, "mw": geo.width * k, "mh": geo.height * k}
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def primary_monitor():
+    d = Gdk.Display.get_default()
+    return (d.get_primary_monitor() or d.get_monitor(0)) if d else None
 
 
 def activate_window(xid, maximize=True):

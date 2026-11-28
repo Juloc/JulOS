@@ -42,3 +42,31 @@ class TempTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WorkareaTests(unittest.TestCase):
+    """Arbeitsbereich ohne Panels (docs/SHELL-UMBAU.md Punkt 18): nur gelesen, in Pixeln relativ zum Bildschirm."""
+    class Rect:
+        def __init__(self, x, y, w, h):
+            self.x, self.y, self.width, self.height = x, y, w, h
+
+    class Mon:
+        def __init__(self, geo, wa, k=1):
+            self.geo, self.wa, self.k = geo, wa, k
+        def get_geometry(self): return self.geo
+        def get_workarea(self): return self.wa
+        def get_scale_factor(self): return self.k
+
+    def test_a_bottom_panel_leaves_the_area_above_it(self):
+        R, M = self.Rect, self.Mon
+        self.assertEqual(agent.workarea_of(M(R(0, 0, 1280, 800), R(0, 0, 1280, 768))), {"x": 0, "y": 0, "w": 1280, "h": 768, "mw": 1280, "mh": 800})
+
+    def test_scale_and_monitor_offset_are_applied(self):
+        R, M = self.Rect, self.Mon
+        self.assertEqual(agent.workarea_of(M(R(100, 0, 640, 400), R(100, 14, 640, 386), k=2)), {"x": 0, "y": 28, "w": 1280, "h": 772, "mw": 1280, "mh": 800})
+
+    def test_nothing_to_read(self):
+        class Broken:
+            def get_scale_factor(self): raise RuntimeError("weg")
+        self.assertIsNone(agent.workarea_of(None))
+        self.assertIsNone(agent.workarea_of(Broken()))

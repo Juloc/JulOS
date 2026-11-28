@@ -678,6 +678,64 @@ Asked in a form after item 14. Built on its own branch `claude/oberflaeche-2` (f
 - Go through the phone screens (home, connections, hosts, files, settings) for spacing, touch targets and readability; the proposal lists what changes.
 - PWA: the new logo icons (done), name and colours in the manifest, an installable check (Chrome and iOS Safari), a calm offline page, the update prompt when a new version is there.
 
+#### Inventory (item 16)
+
+- **Phone menu today:** `#mNav` (`mobile.js`, `.m3-nav` in `m3.css`) is a 56 px bar along the bottom edge, full width, glass, part of the page layout.
+  - Five fixed places: Home, Verbindungen, Dateien, Hosts, Profil; labels 11 px; the current place gets the soft pill behind its icon; arrow keys move between places.
+  - No badge on a place; the only count is the bell in the header.
+- **The base pill (base 0.4.5, read only):** `.shell-tabs`, `.tabs-scroll`, `.tab`, `.tab-pill`, `.nav-badge` in `base.css`; `fades()`, `centre()`, `navBadge()` in `base.js`.
+  - It floats 12 px above the bottom and from the sides (max 420 px), white, radius 30 px, soft shadow.
+  - About 68 px and a 44 px target per place, label 10.5 px, scroll snap; the edges fade where more places are hidden; the current place scrolls to the middle (no smooth scroll with reduced motion); a dot or a count can sit on a place.
+  - On a 375 px phone five JulOS places need about 340 px of the 339 px inside: they just fit, the swipe is for longer labels and for later places.
+- **Phone screens** (own stack, 375 × 812, left picture below):
+  - **Targets:** every visible button is at least 40 px, most 44 px. Nothing to fix there.
+  - **Small text:** menu labels 11 px; the CPU/RAM/Speicher labels of the server tile 11 px and the host list keys 11.5 px (item 15); help lines 12 px (allowed).
+  - **The security hint** (trusted proxy addresses) floats over the content on every screen, about 70 px above the menu, and covers what is below it (on Home "Aktivitäten" is cut).
+  - **Titles:** Verbindungen, Hosts (as "Server") and Profil have a page title, Dateien has none; Home shows "JulOS" next to the logo, the other screens only the logo.
+  - **Hosts:** the own server's block (load tile, memory, storage, network) fills the first screen; the host list from item 15 starts below the fold.
+- **PWA:**
+  - **Manifest:** id, name and short name JulOS, German description, `lang`, standalone with `fullscreen` as the first override, the new logo icons (192/512, any and maskable). `background_color` and `theme_color` are the dark `#141218`, while JulOS starts light: the splash on Android is dark, then the app is light.
+  - **`index.html`:** theme colour per scheme (then set by the app to the current theme), `apple-mobile-web-app-capable`, `apple-touch-icon` 180. Missing: `apple-mobile-web-app-title` and the status bar style.
+  - **`sw.js`:** network first, cache as fallback; a navigation without network gets the cached start page, which then fails at its first API call (login screen or errors). On install it calls `skipWaiting()` at once: **a new version takes over silently** while the open page still runs the old code. There is no update prompt and no offline page.
+  - **The base** has `pwa()`: two quiet lines at the top, "Offline …" and "Neue Version · Neu laden" (the new worker waits, the button sends `skip-waiting`, the page reloads on `controllerchange`, an update check when the tab becomes visible again).
+
+#### Proposal (item 16)
+
+![The phone today, the floating pill, the pill swiped](assets/item16-phone-pill.png)
+
+1. **The floating pill, copied from the base** (own code in JulOS, MIT, kept close to the base names so later changes can be compared):
+   - Markup in `mobile.js` (nav, scroll strip, a button per place with the pill behind the icon), styles in `mobile.css` with JulOS colours (surface white, the same shadow as the island). The base's `fades()` and `centre()` become two small functions in a pure module with a node test for the fade decision.
+   - **Same places, same order;** arrow keys and `aria-current` stay; the current place scrolls to the middle (instant with reduced motion).
+   - **Badges:** Hosts gets a red count of hosts that need attention (from the item 15 overview, only once it has been loaded; no extra polling). Profil gets a dot while a security setting is open (see 2).
+   - **Room:** the page gets bottom padding for the pill (pill height + 24 px + safe area); snackbars and hints sit above the pill, never on it.
+   - **Keyboard:** while a text field has focus on the phone the pill fades out, so it does not ride on the keyboard (the viewport resizes with the keyboard). Full-screen sessions keep hiding it as today.
+2. **Phone screens:**
+   - **Security hint:** floats only on Home (above the pill, closable as today); on the other screens Profil carries the dot, and the hint stays in Profil › Sicherheit as it is. Nothing about the hint itself changes.
+   - **Titles:** Dateien gets its title like the others; the header shows the logo only on every screen, the page title says where you are.
+   - **Hosts:** the host list comes first, the own server becomes one compact card under it ("Dieser Server · CPU 57 % · RAM 57 % · Platte 27 %"), a tap opens today's details.
+   - **Text:** the 11 and 11.5 px labels go to 12 px; menu labels stay 11 px (the base uses 10.5 px; 12 px would make "Verbindungen" wider than a place).
+   - **Spacing:** one side gutter (16 px) and one gap between cards (12 px) on all five screens, checked screen by screen in the browser.
+3. **PWA:**
+
+   ![Offline page, update and offline lines, install check](assets/item16-pwa.png)
+
+   - **Manifest:** `background_color` and `theme_color` to the light start colour `#fdf8ff` (one value only; the manifest cannot follow light/dark, the app sets the bar colour itself after start); short description kept.
+   - **iOS:** add `apple-mobile-web-app-title` (JulOS) and `apple-mobile-web-app-status-bar-style` (`default`), keep the 180 px icon.
+   - **Calm offline page:** `offline.html` (logo, "Keine Verbindung zu JulOS", one sentence, "Erneut versuchen"; reloads by itself on `online`), precached. A navigation that gets no answer gets this page instead of the cached start page: JulOS without its server can show nothing true. Style and script as own files (CSP stays strict).
+   - **Update prompt** (the base's pattern): the new worker no longer skips waiting on its own. The page shows a quiet line at the top, "Neue Version · Neu laden"; the button sends `skip-waiting` and the page reloads once the new worker has taken over. **Never an automatic reload** (a running desktop or terminal would be cut). Same line on the desktop, at the top centre above the windows. An update check runs when the tab becomes visible again.
+   - **Offline line:** while JulOS is open and the device goes offline, a quiet line "Offline" at the top (own text: "Keine Verbindung, JulOS versucht es weiter"; the base's "shows what was loaded last" is not true for live data). Sessions keep their own reconnect.
+   - **Installable check:** Chrome DevTools (manifest, worker, installable) on my stack; iOS Safari "Zum Home-Bildschirm" only by the owner on a real phone (not possible here).
+4. **What the base would need** (for the base chief; nothing is changed in the base repo):
+   - The pill rides on the keyboard: with `interactive-widget=resizes-content` the fixed pill sits on top of the keyboard while you type. The base could hide `.shell-tabs` while a text field has focus on a narrow screen.
+   - Optional: a navigation fallback to an offline page in the base worker for apps whose data is live (the current line says "Gezeigt wird, was zuletzt geladen war", which is only true for apps with cached data).
+   - Badges, centring and fades are already there; JulOS needs nothing else from the base.
+5. **Tests:** the node test for the fade decision; the existing mobile, i18n and `sw-shell` tests adjusted (offline page in the shell list, `VERSION` bump); a check that the worker answers `skip-waiting` only to its own pages. Shown in the browser at 375 px and on the desktop; no new e2e.
+
+**Open questions (item 16):**
+- Keep `fullscreen` as the first display mode? On Android the installed app then hides the status bar (clock, battery). Proposal: plain `standalone`.
+- Badge on Hosts (attention count) and the security hint only on Home plus a dot on Profil: agreed?
+- A row "Als App installieren" in Profil (button in Chrome, a short hint with the share icon on iOS, "Installiert" when it is)? Not in the item text; proposed as optional.
+
 ### 17. Notifications
 - Inventory first: where notifications come from (alerts, push, system), how they look in the bell and on the phone.
 - Then: grouped by source, clear actions (open, mark done, mute this kind), the count in the island correct, push on the phone matching the bell. Nothing is sent by AI.

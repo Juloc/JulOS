@@ -21,6 +21,8 @@ import { search, settingsEntries, SEARCH_GROUPS } from './search.js';
 import { createNotices, badgeText, shouldToast, connectionNotice } from './notices.js';
 import { createControlCentre, createNoticeCentre } from './desktop-centre.js';
 import { matchApp, iconSrc } from './remote-apps.js';
+import { fades, centre, isTyping, badgeCount } from './navpill.js';
+import { installNow, install, onInstallChange } from './pwa.js';
 import DE from './i18n/de.js';
 import EN from './i18n/en.js';
 
@@ -124,7 +126,7 @@ function build() {
   root = $('#mobile');
   root.innerHTML = `
     <header class="m3-bar" id="mBar">
-      <div class="logo"><span class="m3-ic" style="width:30px;height:30px;display:block">${LOGO}</span><span class="bt" id="mBarName">JulOS</span><span class="bt sub" id="mBarTitle" aria-hidden="true"></span></div>
+      <div class="logo"><span class="m3-ic" style="width:30px;height:30px;display:block">${LOGO}</span><span class="bt" id="mBarName" hidden>JulOS</span><span class="bt sub" id="mBarTitle" aria-hidden="true"></span></div>
       <button type="button" class="mb m3-iconbtn m3-state m3-bell" id="mBell" aria-label="${esc(t('notices.title'))}">${glyph('bell')}<span class="badge" hidden></span></button>
       <button type="button" class="mb m3-iconbtn m3-state" id="mSearchBtn" aria-label="${esc(t('common.search'))}">${icon('search')}</button>
       <button type="button" class="mb avatar m3-state" id="mAvatar" aria-label="${esc(t('mobile.profile'))}"></button>
@@ -142,7 +144,7 @@ function build() {
       <section class="m3-page" id="pg-host" data-page="host" aria-label="${esc(t('mobile.hosts'))}" hidden></section>
       <section class="m3-page" id="pg-profile" data-page="profile" aria-label="${esc(t('mobile.profile'))}" hidden></section>
     </div>
-    <nav class="m3-nav" id="mNav" aria-label="${esc(t('mobile.mainNav'))}"></nav>
+    <nav class="m3-nav" id="mNav" aria-label="${esc(t('mobile.mainNav'))}"><div class="m3-tabs" id="mTabs"></div></nav>
     <section class="m3-taskpage m3-ncpage" id="mNoticePage" role="region" aria-label="${esc(t('notices.title'))}" hidden>
       <header><button type="button" class="mb m3-iconbtn m3-state" id="mNoticeBack" aria-label="${esc(t('common.back'))}">${huIcon('back')}</button><h2>${esc(t('notices.title'))}</h2></header>
       <div class="tpb" id="mNoticeBody"></div>
@@ -156,6 +158,8 @@ function build() {
 
   buildServicesPage();
   renderNav();
+  wirePill();
+  onInstallChange(() => { if (current === 'profile') renderProfile(); });      // das Angebot des Browsers kommt oft erst nach dem Start
   $('#mNav').addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
   $('#mNav').addEventListener('keydown', (e) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
@@ -183,13 +187,62 @@ function build() {
   window.addEventListener('popstate', (e) => { const st = e.state && e.state.m3; if (shown) go(st === 'host' ? (hostPageId ? 'host' : 'server') : st || 'home', { push: false }); });
   history.replaceState({ m3: 'home' }, '');
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => queueMicrotask(applyShellTheme));
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) pollOverview(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { pollOverview(); if (shown && hosts().length) loadHostOverview(); } });
 }
 
 function renderNav() {
   // Seiten ohne Inhalt gibt es nicht: Monitoring fehlt, Server nur mit Auslastung oder Hosts
   const items = DEST.filter((d) => !d.hidden && (d.id !== 'server' || overviewOk || hosts().length));
-  $('#mNav').innerHTML = items.map((d) => `<button type="button" class="mb m3-state" data-go="${d.id}" ${d.id === (current === 'host' ? 'server' : current) ? 'aria-current="page"' : ''}><span class="pill">${icon(d.ic)}</span><span>${esc(t(d.label))}</span></button>`).join('');
+  $('#mTabs').innerHTML = items.map((d) => `<button type="button" class="mb m3-state" data-go="${d.id}" ${d.id === (current === 'host' ? 'server' : current) ? 'aria-current="page"' : ''}><span class="pill">${icon(d.ic)}</span><span class="tl">${esc(t(d.label))}</span><span class="nb" hidden></span></button>`).join('');
+  paintBadges();
+  requestAnimationFrame(() => centreTab(false));
+}
+
+/* ---------- Die schwebende Pille (docs/SHELL-UMBAU.md Punkt 16, Muster aus base 0.4, navpill.js) ----------
+ * Man wischt sie seitwaerts; der aktuelle Ort rollt in die Mitte, die Raender blenden aus, wo noch Orte verborgen sind. */
+function paintFades() {
+  const s = $('#mTabs'); if (!s) return;
+  const f = fades(s.scrollLeft, s.scrollWidth, s.clientWidth);
+  s.classList.toggle('more-left', f.left); s.classList.toggle('more-right', f.right);
+}
+function centreTab(smooth = true) {
+  const s = $('#mTabs'), cur = s && s.querySelector('[aria-current]');
+  if (cur) {
+    const box = cur.getBoundingClientRect(), at = s.getBoundingClientRect();
+    const left = centre(s.scrollLeft, s.scrollWidth, s.clientWidth, box.left, box.width, at.left);
+    s.scrollTo({ left, behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' });
+  }
+  paintFades();
+}
+/** Zahl oder Punkt an einem Ort: Hosts zaehlt die Hosts, die Aufmerksamkeit brauchen (aus der Uebersicht von Punkt 15, sobald sie geladen ist);
+ * Profil bekommt einen Punkt, solange der Hinweis zu den Proxy-Adressen offen ist (der Hinweis selbst schwebt nur auf Home). */
+function paintBadges() {
+  const tabs = $('#mTabs'); if (!tabs) return;
+  const set = (id, text, dot, label) => {
+    const b = tabs.querySelector(`[data-go="${id}"] .nb`); if (!b) return;
+    const btn = b.parentElement, name = btn.querySelector('.tl').textContent;
+    b.hidden = !text && !dot; b.className = 'nb' + (dot ? ' dot' : ''); b.textContent = dot ? '' : text;
+    btn.setAttribute('aria-label', b.hidden ? name : `${name} (${label})`);
+  };
+  const attention = hostOverview.at ? hostSummary(sortRows(hosts(), hostOverview.rows)).attention : 0;
+  set('server', badgeCount(attention), false, `${attention} ${tp('hostlist.attention', attention)}`);
+  const hint = document.getElementById('secHint');
+  set('profile', '', !!(hint && !hint.hidden) && current !== 'home', t('sec.hint'));      // auf Home steht der Hinweis selbst
+}
+// eigene Fassung, entfernen sobald base 0.4.7 das hat: waehrend man in ein Feld tippt, tritt die Pille zurueck (sonst laege sie auf der Tastatur)
+function watchTyping() {
+  const sync = () => { const a = document.activeElement; document.documentElement.classList.toggle('m3-typing', isTyping(a) && !!a.closest('#mobile')); };
+  document.addEventListener('focusin', sync);
+  document.addEventListener('focusout', () => setTimeout(sync, 0));
+}
+function wirePill() {
+  $('#mTabs').addEventListener('scroll', paintFades, { passive: true });
+  // die Leiste hat erst Breite, wenn die Oberflaeche sichtbar ist: dann (und bei jeder Groessenaenderung) den Ort mittig stellen und die Raender pruefen
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => centreTab(false)).observe($('#mTabs'));
+  else addEventListener('resize', paintFades);
+  watchTyping();
+  const hint = document.getElementById('secHint');
+  if (hint) new MutationObserver(paintBadges).observe(hint, { attributes: true, attributeFilter: ['hidden'] });
 }
 
 /* ---------- Sichtbarkeit (von shell.js): Fernsteuerung an, Oberflaeche aus und umgekehrt ---------- */
@@ -200,7 +253,7 @@ export function setShown(on) {
   if (on) {
     root.hidden = false; root.classList.add('entering');
     root.addEventListener('animationend', () => root.classList.remove('entering'), { once: true });
-    renderAll(); pollOverview();
+    renderAll(); pollOverview(); if (hosts().length) loadHostOverview();
   } else {
     // Ausblenden ueber der Fernsteuerung, damit deren Layout sofort stimmt (sie misst ihre Bildflaeche beim Verbinden)
     root.classList.add('leaving'); root.style.position = 'absolute'; root.style.inset = '0'; root.style.zIndex = '60'; root.style.pointerEvents = 'none';
@@ -287,7 +340,7 @@ export function openHost(host, panel) {
   if (current === 'host') renderPage('host'); else go('host');
 }
 /** Neue Zustaende der Hosts (alle 30 s): die Seite neu zeichnen, die sie zeigt */
-export function hostsChanged() { if (root && !menuOpen()) renderAll(); }
+export function hostsChanged() { if (root && !menuOpen()) renderAll(); if (root && shown && !hostOverview.at && hosts().length) loadHostOverview(); }     // die erste Uebersicht fuer die Zahl am Ort Hosts
 /** Neue Systemwerte oder Updates eines Hosts (hostinfo.js): nur die Seite Server neu zeichnen, wenn sie gerade zu sehen ist */
 export function hostInfoChanged() { if (root && current === 'server' && !menuOpen()) renderServer(); }
 
@@ -311,6 +364,7 @@ export function go(id, { push = true, focusSearch = false } = {}) {
     const a = $('#pg-' + from), b = $('#pg-' + id);
     current = id;
     $$('#mNav .mb').forEach((n) => { if (n.dataset.go === (id === 'host' ? 'server' : id)) n.setAttribute('aria-current', 'page'); else n.removeAttribute('aria-current'); });
+    centreTab(); paintBadges();
     a.classList.remove('in'); a.classList.add('out');
     setTimeout(() => { a.hidden = true; a.classList.remove('out'); }, 90);
     setTimeout(() => {
@@ -321,7 +375,7 @@ export function go(id, { push = true, focusSearch = false } = {}) {
     const d = DEST.find((x) => x.id === id);
     $('#mBar').classList.toggle('home', id === 'home');
     $('#mBell').hidden = id !== 'home';
-    $('#mBarName').hidden = id !== 'home'; $('#mBarTitle').textContent = d.title ? t(d.title) : ''; $('#mBarTitle').hidden = id === 'home';
+    $('#mBarName').hidden = true; $('#mBarTitle').textContent = d.title ? t(d.title) : ''; $('#mBarTitle').hidden = id === 'home';
     $('#mBar').classList.remove('titled', 'scrolled');
     if (id === 'server' || id === 'home') pollOverview();
     if (id === 'profile') { about = null; loadAbout(); }
@@ -334,8 +388,9 @@ function renderAll() { if (!root) return; renderNav(); if (current !== 'host') r
 function renderPage(id) {
   if (id === 'home') renderHome(); else if (id === 'services') renderServices(); else if (id === 'server') renderServer(); else if (id === 'files') renderFiles();
   else if (id === 'profile') renderProfile(); else if (id === 'host') renderHostPage();
-  // Seitentitel in der Leiste: auf Home bleibt "JulOS", sonst der Titel der Seite
+  // Seitentitel in der Leiste: das Logo allein, beim Scrollen der Titel der Seite (Punkt 16: auf jeder Seite gleich)
   $('#mBar').classList.toggle('home', current === 'home');
+  document.documentElement.classList.toggle('m3-home', current === 'home');      // der Hinweis zu den Proxy-Adressen schwebt nur auf Home (mobile.css)
 }
 
 /* =====================================================================
@@ -348,7 +403,8 @@ function renderFiles() {
   if (filesLoading) return;
   filesLoading = true;
   import('./files-app.js').then((m) => {
-    filesApp = m.mountFiles($('#pg-files'), { api: ctx.api, kit: true, getState: () => ({ connections: conns(), hosts: hosts() }), notify: (text) => snack(text) });
+    $('#pg-files').innerHTML = `<div class="m3-h" data-head><h1>${t('mobile.files')}</h1></div><div id="mFilesBody"></div>`;
+    filesApp = m.mountFiles($('#mFilesBody'), { api: ctx.api, kit: true, getState: () => ({ connections: conns(), hosts: hosts() }), notify: (text) => snack(text) });
   }).catch(() => { $('#pg-files').textContent = t('desktop.filesLoadFailed'); }).finally(() => { filesLoading = false; });
 }
 
@@ -602,21 +658,17 @@ function lastConnection() {
 }
 
 /* =====================================================================
- * Server und Monitoring
+ * Hosts (die Seite heisst intern noch "server")
  * ===================================================================== */
-function soonHtml(ic, title, text) {
-  return `<div class="m3-h" data-head><h1>${title}</h1></div>
-    <div class="m3-card soon"><span class="big">${icon(ic)}</span><span class="m3-chip status"><span class="m3-dot"></span>${t('mobile.comingSoon')}</span><p>${text}</p></div>`;
-}
 /* Die Hosts als kompakte Zeilen, das Dringendste oben, mit der Zeile ueber allem (docs/SHELL-UMBAU.md Punkt 15, hostlist.js, hostview.js hostRowHtml). Werte aus GET /api/hosts/overview,
- * hoechstens alle 55 s und nur, solange die Seite Server offen ist. */
+ * hoechstens alle 55 s: beim Einblenden der Oberflaeche (fuer die Zahl am Ort Hosts) und solange die Seite Hosts offen ist. */
 let hostOverview = { at: 0, rows: new Map(), loading: false };
 async function loadHostOverview(force = false) {
   if (hostOverview.loading || (!force && Date.now() - hostOverview.at < 55000)) return;
   hostOverview.loading = true;
   try { const r = await ctx.api('/api/hosts/overview'); hostOverview = { at: Date.now(), rows: new Map(((r && r.hosts) || []).map((x) => [x.id, x])), loading: false }; }
   catch { hostOverview = { ...hostOverview, at: Date.now(), loading: false }; }
-  hostInfoChanged();
+  paintBadges(); hostInfoChanged();
 }
 function hostsHtml() {
   loadHostOverview();
@@ -624,22 +676,26 @@ function hostsHtml() {
   const chip = (n, text, tone = '') => `<span class="hl-sum${tone ? ' ' + tone : ''}"><b>${n}</b>${esc(text)}</span>`;
   const head = list.length ? `<div class="hl-sums">${sum.attention ? chip(sum.attention, tp('hostlist.attention', sum.attention), 'bad') : chip(sum.hosts, tp('hostlist.hosts', sum.hosts))}${sum.updates ? chip(sum.updates, tp('hostlist.updates', sum.updates), sum.security ? 'bad' : 'warn') : ''}</div>` : '';
   const rows = list.map(({ host, row }) => hostRowHtml(host, row, { esc, paused: !!ctx.state.actionsPaused, temps, phone: true })).join('');
-  return `<div class="m3-sec">${icon('dns')}<span>${t('mobile.hosts')}</span><span class="sp"></span><button type="button" class="mb m3-btn text m3-state" data-act="addhost">${icon('add')}${t('mobile.addHost')}</button></div>${head}${rows ? `<div class="hl-list phone">${rows}</div>` : `<p class="empty-hint">${t('mobile.noHost')}</p>`}`;
+  return `${head}${rows ? `<div class="hl-list phone">${rows}</div>` : `<p class="empty-hint">${t('mobile.noHost')}</p>`}`;
+}
+/** Dieser Server (die Maschine, auf der JulOS laeuft) als eine kurze Zeile unter den Hosts; ein Tipp klappt die Werte von heute auf */
+let srvOpen = false;
+function serverMiniHtml() {
+  if (!overviewOk || !overview) return '';
+  const o = overview;
+  const net = (o.rx !== null || o.tx !== null) ? `<div class="m3-li static"><span class="lead">${icon('download')}</span><span class="txt"><span class="hl">${t('mobile.network')}</span><span class="sl">${esc(t('mobile.netRates', { rx: o.rx !== null ? fmtBytes(o.rx) + '/s' : '–', tx: o.tx !== null ? fmtBytes(o.tx) + '/s' : '–' }))}</span></span></div>` : '';
+  const line = [`CPU ${pct(o.cpu)}`, `RAM ${pct(o.ram)}`, `${t('mobile.storage')} ${pct(o.disk)}`].join(' · ');
+  return `<h2 class="m3-sec">${icon('dns')}<span>${t('mobile.thisServer')}</span></h2>
+    <details class="m3-card srvmini" id="mSrvMini"${srvOpen ? ' open' : ''}><summary class="m3-state"><span class="txt"><span class="hl">${esc(serverTitle(o))}</span><span class="sl">${esc(line)}</span></span>${icon('chevron_right')}</summary>
+      <div class="srvmini-b"><p class="m3-help">${esc(serverSub(o))} · ${t('mobile.loadRefresh')}</p>${metersHtml(o)}
+      <div class="m3-li static"><span class="lead">${icon('mem')}</span><span class="txt"><span class="hl">${t('mobile.memory')}</span><span class="sl">${o.memUsed !== null && o.memTotal !== null ? esc(t('mobile.ofTotal', { used: fmtBytes(o.memUsed), total: fmtBytes(o.memTotal) })) : '–'}</span></span></div>
+      <div class="m3-li static"><span class="lead">${icon('disk')}</span><span class="txt"><span class="hl">${t('mobile.storage')}</span><span class="sl">${o.diskUsed !== null && o.diskTotal !== null ? esc(t('mobile.ofTotal', { used: fmtBytes(o.diskUsed), total: fmtBytes(o.diskTotal) })) : '–'}</span></span></div>${net}</div></details>`;
 }
 function renderServer() {
-  const pg = $('#pg-server');
-  if (overviewOk && overview) {
-    const o = overview;
-    const net = (o.rx !== null || o.tx !== null) ? `<div class="m3-card acts" style="margin-top:12px"><div class="m3-li static"><span class="lead">${icon('download')}</span><span class="txt"><span class="hl">${t('mobile.network')}</span><span class="sl">${esc(t('mobile.netRates', { rx: o.rx !== null ? fmtBytes(o.rx) + '/s' : '–', tx: o.tx !== null ? fmtBytes(o.tx) + '/s' : '–' }))}</span></span></div></div>` : '';
-    pg.innerHTML = `<div class="m3-h" data-head><h1>${t('mobile.server')}</h1><p>${esc(serverSub(o))}</p></div>
-      <div class="m3-card srv" style="margin-top:0"><div class="top"><span class="lead">${icon('dns')}</span><span class="t">${esc(serverTitle(o))}<small>${t('mobile.loadRefresh')}</small></span></div>${metersHtml(o)}</div>
-      <div class="m3-card acts" style="margin-top:12px">
-        <div class="m3-li static"><span class="lead">${icon('mem')}</span><span class="txt"><span class="hl">${t('mobile.memory')}</span><span class="sl">${o.memUsed !== null && o.memTotal !== null ? esc(t('mobile.ofTotal', { used: fmtBytes(o.memUsed), total: fmtBytes(o.memTotal) })) : '–'}</span></span></div>
-        <div class="m3-li static"><span class="lead">${icon('disk')}</span><span class="txt"><span class="hl">${t('mobile.storage')}</span><span class="sl">${o.diskUsed !== null && o.diskTotal !== null ? esc(t('mobile.ofTotal', { used: fmtBytes(o.diskUsed), total: fmtBytes(o.diskTotal) })) : '–'}</span></span></div>
-      </div>${net}${hostsHtml()}`;
-  } else {
-    pg.innerHTML = soonHtml('dns', t('mobile.server'), overviewOk === false ? t('mobile.serverSoon') : t('mobile.loadChecking')) + hostsHtml();
-  }
+  const pg = $('#pg-server'), top = pg.scrollTop;
+  pg.innerHTML = `<div class="m3-h" data-head><div class="m3-h-top"><h1>${t('mobile.hosts')}</h1><button type="button" class="mb m3-btn text m3-state" data-act="addhost">${icon('add')}${t('mobile.addHost')}</button></div></div>${hostsHtml()}${serverMiniHtml()}`;
+  pg.scrollTop = top;
+  const d = $('#mSrvMini'); if (d) d.addEventListener('toggle', () => { srvOpen = d.open; });
 }
 
 /* =====================================================================
@@ -674,6 +730,7 @@ function settingRow(r, ab) {
       const v = ab[r.id]; if (!v && r.optional) return '';
       ctl = `<span class="rv">${esc(v || t('mobile.loading'))}</span>`; break;
     }
+    case 'install': { const st = installNow(); if (st === 'none') return ''; if (st === 'ios') { help = t('set.installIos'); break; } ctl = `<button type="button" class="mb m3-btn tonal sm m3-state" data-set="install" aria-label="${esc(label + ': ' + t(r.action))}">${esc(t(r.action))}</button>`; break; }
     case 'licenses': ctl = `<a class="mb m3-btn tonal sm m3-state" href="/licenses.txt" target="_blank" rel="noopener" aria-label="${esc(label + ': ' + t(r.action))}">${esc(t(r.action))}</a>`; break;
     case 'source': if (!ab.repository) return ''; ctl = `<a class="mb m3-btn tonal sm m3-state" href="${esc(ab.repository)}" target="_blank" rel="noopener" aria-label="${esc(label + ': ' + t(r.action))}">${esc(t(r.action))}</a>`; break;
     default:
@@ -712,7 +769,7 @@ function renderProfile() {
   if (current === 'profile' && !about) loadAbout();
 }
 const SETTING_ACTIONS = { touch: () => openTouchSettings(), iconOver: () => resetAppearance('iconsOver'), appearanceReset: () => { resetAllAppearance(); applyShellTheme(); }, password: () => ctx.account(), security: () => ctx.security(), oidcApps: () => import('./oidc-apps.js').then((m) => m.openOidcApps(ctx)), devices: () => ctx.devices(), folders: () => ctx.folders(), nettools: () => ctx.nettools(), alerts: () => ctx.alerts(), signout: () => ctx.signOut(),
-  claude: () => launchProgram('claude'), codex: () => launchProgram('codex'),
+  claude: () => launchProgram('claude'), codex: () => launchProgram('codex'), install: () => install(),
   ai: () => import('./ai.js').then((m) => m.openAi({ api: ctx.api, esc })),
   mcp: () => import('./mcp.js').then((m) => m.openMcp({ api: ctx.api, esc })) };     // KI-Zugang (ai.js), erst beim Oeffnen geladen
 function settingAction(id) { const f = SETTING_ACTIONS[id]; if (f) f(); }
@@ -999,7 +1056,7 @@ function searchItems() {
   for (const c of conns()) items.push({ group: 'connections', label: c.name, keys: [c.host, connKindText(c)], sub: connKindText(c), ic: connIcon(c), run: () => ctx.connect(c) });
   for (const h of hosts()) items.push({ group: 'hosts', label: h.name, keys: [h.hostname].filter(Boolean), sub: stateText(!!h.online), ic: icon('dns'), run: () => openHost(h) });
   for (const [k, label] of [['services', 'desktop.widgets'], ['caddy', 'Caddy'], ['ddns', 'DDNS']]) if (mods[k]) items.push({ group: 'services', label: k === 'services' ? t(label) : label, keys: [k], sub: t('mobile.services'), ic: icon('apps'), run: () => (k === 'services' ? go('services') : openModSheet(k)) });
-  for (const e of settingsEntries(GROUPS, 'phone', { de: DE, en: EN }, t, (g) => rowsFor(g, 'phone', rowOpts()))) items.push({ ...e, ic: icon('tune'), run: () => openSettingRow(e.id) });
+  for (const e of settingsEntries(GROUPS, 'phone', { de: DE, en: EN }, t, (g) => rowsFor(g, 'phone', rowOpts()).filter((r) => r.id !== 'install' || installNow() !== 'none'))) items.push({ ...e, ic: icon('tune'), run: () => openSettingRow(e.id) });
   return items;
 }
 function hitLead(h) {

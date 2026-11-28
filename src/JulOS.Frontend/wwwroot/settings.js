@@ -32,6 +32,8 @@ export const GROUPS = [
     { id: 'iconOver', kw: 'symbole eigene icons custom', ctl: 'button', label: tk('set.iconOver'), help: tk('set.iconOverHelp'), action: tk('set.iconOverAction') },
     { id: 'tablet', kw: 'tablet desktop handy ansicht oberflaeche phone view shell', ctl: 'choice', device: 'tablet', label: tk('set.tablet'), help: tk('set.tabletHelp') },
     { id: 'lang', kw: 'sprache deutsch englisch language german english', ctl: 'choice', label: tk('set.lang'), help: tk('set.langHelp') },
+    // nur wenn der Browser es anbietet (Knopf) oder auf iOS (Hinweis), sonst keine Zeile (pwa.js installNow)
+    { id: 'install', kw: 'app installieren startbildschirm pwa install home screen', ctl: 'button', only: 'phone', optional: true, label: tk('set.install'), help: tk('set.installHelp'), action: tk('set.installAction') },
     { id: 'appearanceReset', kw: 'zuruecksetzen standard reset default', ctl: 'button', label: tk('set.appearanceReset'), help: tk('set.appearanceResetHelp'), action: tk('set.resetAll') },
   ] },
   { id: 'workspace', title: tk('set.workspace'), help: tk('set.workspaceHelp'), rows: [

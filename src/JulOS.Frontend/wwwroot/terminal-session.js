@@ -57,7 +57,7 @@ export class TerminalSession extends RemoteSession {
   shownShare() {
     const f = this.focusedPane();
     if (f && f.share) return { pane: f, share: f.share };
-    for (const p of this.panes.values()) if (p.share) return { pane: p, share: p.share };
+    if (this.panes) for (const p of this.panes.values()) if (p.share) return { pane: p, share: p.share };
     return null;
   }
 
@@ -154,7 +154,7 @@ export class TerminalSession extends RemoteSession {
   }
   /** Kleinste freie Nummer fuer die tmux-Sitzung eines weiteren Bereichs (der Server macht daraus einen eigenen Sitzungsnamen) */
   freeSlot() { const used = new Set([...this.panes.values()].map((p) => p.tab)); let n = 0; while (used.has(n)) n++; return n; }
-  paneOf(view) { return [...this.panes.values()].find((p) => p.view === view) || null; }
+  paneOf(view) { if (!this.panes) return null; return [...this.panes.values()].find((p) => p.view === view) || null; }
   tabOfPane(id) { return this.tabs.tabs.findIndex((tb) => leaves(tb.tree).includes(id)); }
   paneCount() { return this.panes.size; }
 
@@ -397,7 +397,7 @@ export class TerminalSession extends RemoteSession {
   }
 
   /* ---------- Groesse, Zoom, Sichtbarkeit: Zeichen statt Pixel, die Ansicht misst selbst ---------- */
-  resize() { for (const p of this.panes.values()) p.view?.fitSoon(); }
+  resize() { if (!this.panes) return; for (const p of this.panes.values()) p.view?.fitSoon(); }      // kann schon im Konstruktor der Huelle laufen, bevor die Bereiche da sind
   onStageResize() { this.resize(); }
   scheduleSize() { this.resize(); }
   pushSize() {}

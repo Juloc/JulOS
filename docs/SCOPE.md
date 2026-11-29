@@ -46,3 +46,5 @@ They are the point of JulOS later (see the vision), but they come after 1.0.
 3. Test on the phone against the checklist above and write down what fails.
 4. Fix only what that list shows.
 5. Tag 1.0. Then plan milestone 2 (the module core) on purpose, with its own page like this one.
+
+**Milestone 2 (the hub)** has its own page: [SCOPE-HUB.md](SCOPE-HUB.md). It runs next to the closing of milestone 1 and changes nothing on the list above.

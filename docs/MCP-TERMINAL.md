@@ -1,6 +1,6 @@
 # Shared terminal for AI agents (MCP): plan
 
-Status: **built on the branch `claude/mcp-terminal`, not released** (owner's wish 2026-11-28; see [As built](#as-built)). Part of [MCP.md](MCP.md); its own page so the branches of the MCP phases do not collide.
+Status: **released in 0.34.0** (owner's wish 2026-11-28; built on the branch `claude/mcp-terminal`, merged; see [As built](#as-built)). Part of [MCP.md](MCP.md); its own page so the branches of the MCP phases do not collide.
 
 ## Why
 
@@ -10,8 +10,7 @@ output scrolls away, text has to be read from pixels) and expensive. The owner w
 ## Order (owner, 2026-11-28: "alles nacheinander")
 
 1. **Shared terminal** (this page).
-2. **MCP phase 2**, proposals and logs: already built on the branch `claude/mcp-stufe-2-d721bf` (2026-11-26, service worker pd-v86, migration 030); merge after the shell rebuild
-   is released, then release.
+2. **MCP phase 2**, proposals and logs: built on the branch `claude/mcp-stufe-2-d721bf` (2026-11-26, service worker pd-v86, migration 030), **not merged yet**; the shell rebuild is released (0.34.0), so the merge is due ([SCOPE-HUB.md](SCOPE-HUB.md), part B).
 3. **MCP phase 3**, commands through the host agent (see [MCP.md](MCP.md)), with its own security review first.
 
 ## What the owner does

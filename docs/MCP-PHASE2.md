@@ -1,6 +1,6 @@
 # MCP phase 2: proposals with the owner's approval (build plan)
 
-Status: **plan for the build** (2026-11-26). Builds on phase 1 (branch `claude/mcp-stufe-1-fdbb66`, see [MCP.md](MCP.md)). Written by the JulOS chief chat for a build session; every decision below is made. If something here does not fit the code, ask the chief before choosing.
+Status: **plan for the build** (2026-11-26); **built on the branch `claude/mcp-stufe-2-d721bf`, not merged** (2026-11-29). Builds on phase 1 (released in 0.34.0, see [MCP.md](MCP.md)). Written by the JulOS chief chat for a build session; every decision below is made. If something here does not fit the code, ask the chief before choosing.
 
 ## Goal in one sentence
 

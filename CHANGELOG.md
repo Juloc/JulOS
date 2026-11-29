@@ -6,6 +6,9 @@ Wie eine Version veröffentlicht wird, steht in [docs/RELEASING.md](docs/RELEASI
 
 ## [Unveröffentlicht]
 
+### Geändert
+- **Strg+V wie beim Windows-Client** ([docs/CLIPBOARD.md](docs/CLIPBOARD.md), Punkt 25): hat die VM schon, was eingefügt werden soll (dort kopiert, Dateien, Bild, Formatierung), geht nur die Taste und nichts wird überschrieben; Text gewinnt gegen das Bild, das Excel, Word und Outlook danebenlegen; Dateien und Bilder vom Gerät werden in die VM gelegt und danach eingefügt, ohne zweites Strg+V. Regeln nach Matgate (MIT, Nennung in `licenses.txt`). Service Worker pd-v115.
+
 ### Behoben
 - **Das Bild „scannt“ nicht mehr von oben nach unten nach jeder Eingabe** (Punkt 24): die verlustfreie Nachbesserung kam als Kacheln reihenweise von oben nach unten, je Durchgang einige Dutzend, und jede Eingabe, die viele Kacheln ändert, löste das neu aus; man sah die Schärfe als Balken über das Bild laufen. Der Browser sammelt die Kacheln jetzt (`refine-batch.js`) und legt sie auf, wenn 120 ms nichts Neues kommt (spätestens nach 700 ms), alles in einem Zug. Gestrichene Bereiche werfen wartende Kacheln weg. Der Server schickt die ruhigen Kacheln jetzt zuerst dort, wo sich zuletzt etwas geändert hat (ganze Zeilen nahe der Änderung), dann den Rest, nicht mehr von oben. Service Worker pd-v114.
 

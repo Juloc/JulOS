@@ -83,7 +83,7 @@ Die Wörter in Anführungszeichen stehen genauso in JulOS. Jede Änderung verlan
 | | |
 |---|---|
 | **Built** | **Stage 1** (read, seven host tools) and the **shared terminal** (four terminal tools) are released in 0.34.0 ([MCP.md](MCP.md), [MCP-TERMINAL.md](MCP-TERMINAL.md)). **Stage 2** is built on the branch `claude/mcp-stufe-2-d721bf` (2026-11-26, 8 commits): level *Vorschlagen*, tools `action_propose`, `action_state`, `logs_read`, push message that ignores quiet hours, approval sheet, routes `approve` (second factor) and `deny`, migration 030, tests ([MCP-PHASE2.md](MCP-PHASE2.md)). |
-| **Missing, stage 2** | **Finish and merge:** the branch is 129 commits behind `main` and a trial merge conflicts in 14 files (the MCP tools file, push payload, step-up policy, the language files, the service worker, README and two docs). After the merge: the backend tests of the branch, `deploy/dev/e2e.sh` (never run for it), the security review entry, a real try with push on the phone and a real Claude Code, then a release. |
+| **Missing, stage 2** | **Finish and merge (waits until part a is done):** the branch is 129 commits behind `main` and a trial merge conflicts in 14 files (the MCP tools file, push payload, step-up policy, the language files, the service worker, README and two docs). After the merge: the backend tests of the branch, `deploy/dev/e2e.sh` (never run for it), the security review entry, a real try with push on the phone and a real Claude Code, then a release. |
 | **Missing, stage 3** | Everything. It is a plan: free commands on a host through a new helper verb with a fixed argument list; modes "ask", "safe auto" (a short checked list) and a time-boxed release; root only one command at a time. It shares its design with the assistant's phase 2 and **needs its own security review before any code** ([MCP.md](MCP.md), "Phase 3"). Pairing by code (1b) is separate and later. |
 | **Owner does** | Gives the go for the merge; on the phone: approves or denies the first real proposals and tells what was unclear. For stage 3: decides if it is wanted now, and which commands may run without asking. |
 | **Size** | Stage 2 merge and release: M. Stage 3: L, plus a review. |
@@ -127,7 +127,7 @@ Questions for the owner: (1) is `notify` wanted now, or only after the first app
 ## Order of work
 
 1. **(a) first**, the owner's steps and the real try with the calendar (M5). The JulOS chief fixes what the real try shows. The base builds H2 against the same hub in parallel.
-2. **(b) stage 2:** merge the branch, test, release (can run next to (a): different files).
+2. **(b) stage 2:** merge the branch, test, release. **Merge prep waits until (a) is done** (owner, 2026-11-29); the branch stays as it is until then.
 3. **(c)** review, `pages` side, real trial, release. Needs (a) not at all; start the review as soon as someone has time.
 4. **(d)** only after the owner's go, and after (c), because it relies on roles and identities.
 5. **(b) stage 3:** plan and review first; code only on the owner's go.

@@ -141,3 +141,14 @@ The base works on H2 (its AI client) now and H5 (the notify outbox) later; JulOS
 - Give the go for merging MCP stage 2, and try the first proposals on the phone.
 - Register `pages` in the sign-in centre and take part in the real trial.
 - Walk through the phone pass for 1.0 ([PHONE-PASS-1.0.md](PHONE-PASS-1.0.md)).
+
+## Requests from the apps (not yet in scope)
+
+Collected so the owner can decide; nothing here is planned until he says so.
+
+- **finance (2026-11-30)**, design in the finance repository, `docs/ARCHITECTURE.md` section 19:
+  1. A start-page card that reads the capability `finance.balances` with the person's `sub` (balances and net worth, through the capability only, not through the hub status). JulOS has no capability or binding mechanism yet (contract stage 2+).
+  2. Pairing keys and a choice of which apps are connected (relates to pairing 1b in [MCP.md](MCP.md) and the open decision "one app identity with scopes or keys per purpose").
+  3. `POST /api/apps/notify` for the app's notices (part d).
+  4. Showing the app's hub status in JulOS (today JulOS reads the app's `/api/about` for the window; no status view).
+  5. AI access through base's AI client (part a; usable once the owner switches AI on and issues a key).

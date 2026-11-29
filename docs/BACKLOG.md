@@ -57,3 +57,6 @@ The owner moved the order: first the shared base of the app family ([BASE.md](BA
 - Restart the Docker VM and the Proxmox host so that the new kernels apply (the owner decides when).
 - Settings, Security: enter the trusted proxy address and keep the recovery key; switch push on at the phone.
 - Dev VM sound: the owner runs the `apt install` line from [AUDIO.md](AUDIO.md) and signs in again; Dev VM: `claude auth login`.
+- `AiBridgeTests.Cancelling_before_the_answer_to_turn_start_still_interrupts_the_turn` failed once (the marker "interrupted" did not appear within 5 s) during a loaded full run on 2026-11-29; it passed in the three other full runs. Not looked at yet.
+- **Lost last output at the end of a terminal session (rare, not understood):** in a loop of `exec sh -c 'cat; echo MARK'` followed by Ctrl+D in the browser, about 1 session in 12 shows no `MARK` and the WebSocket closes with code 1006 and **no end message** (frames seen in the browser: the echoed command, then the close). A raw WebSocket client against the same server saw all output in 26 of 26 sessions; the server log shows no error. Open: whether the relay aborts the socket (only `ws.Abort()` on a silent line, which did not log) or something in the browser path. Makes `@full` e2e test 10 (Ctrl+D step) flaky; the e2e core is not affected.
+

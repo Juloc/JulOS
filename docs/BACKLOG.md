@@ -30,6 +30,22 @@ The owner moved the order: first the shared base of the app family ([BASE.md](BA
 - **Dock:** one pill per program instead of per window, a dock at the left or right, an own wallpaper picture.
 - **Editor:** a read-only look at the end of files over 1 MiB (dropped for now); **preview:** old `.doc` and `.xls` do not open (download offered).
 
+## From the cleanup of all repos (owner via the base chief, 2026-11-29): not started, wait for the owner's go
+
+For every project:
+- README rules DOC-01 to DOC-05 (base `docs/RULES.md`): the README is the product page in English, in the words of the person who uses JulOS; screenshots with made-up data from `deploy/dev/screenshots.sh`; every release reads the README again, renews the screenshots when something visible changed, and gets a GitHub Release with notes for users in English (from CHANGELOG.md, not a commit list).
+- Commits only as `Juloc <25334456+Juloc@users.noreply.github.com>` (set in this repository's git config on 2026-11-29).
+- Nothing private in code, commits, issues, PRs or pictures (examples use example.com, 192.0.2.x).
+- Actions pinned by commit hash (OPS-06); Dependabot monthly, one grouped PR per kind; .NET major jumps by the owner.
+- Since base 0.4.12: Compose truly minimal (the app has no environment, the database only `POSTGRES_PASSWORD` and never a port); read base `LESSONS.md` before work and keep `docs/LESSONS.md`; names in kebab-case; a missing shared part is built as a marked stopgap, told to the base chief and handed over; versions looked up live, never from memory; Npgsql stays on 10.
+
+For JulOS:
+- Flaky `RemoteHttpTests.Drive_switches_are_off_by_default_and_the_server_without_a_root_refuses_to_turn_them_on` (red then green in PR #118): fix the cause or delete it.
+- Screenshots: done for 0.34.1. The screenshot stack runs only a host agent, no desktop agent, so app mode and the window list cannot be shown there.
+- Dependabot alerts are off in the repository; only the owner can turn them on (Settings, Code security).
+- Docker module, ideas from the old docker-scheduler-ui (action_service.py, scheduler_service.py, nas_service.py): start container groups in a fixed order and stop them in reverse, wait for health, a conflict rule, Wake-on-LAN before dependent actions; principle: no destructive Docker actions.
+- Real subdomains are only in old commits; issue #104 is cleaned. New texts only with example.com.
+
 ## Small things, on the side
 
 - Review the open Dependabot pull requests (two GitHub Actions bumps, green), merge the safe ones; close the old pull request from August.

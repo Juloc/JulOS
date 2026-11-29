@@ -22,6 +22,7 @@ internal sealed class TileRefiner
     private readonly long[] _changedAt;      // 0: sauber, sonst Zeit der letzten Aenderung (mindestens 1)
     private readonly bool[] _valid;          // der Browser hat eine Nachbesserung fuer diese Kachel
     private int _dirty;
+    private double _lastColumn, _lastRow;     // Mitte der zuletzt gemeldeten Aenderung, in Kacheln
 
     public TileRefiner(int width, int height, int quietMilliseconds = 120)
     {
@@ -58,6 +59,8 @@ internal sealed class TileRefiner
         var stamp = Math.Max(1, now);
         lock (_gate)
         {
+            _lastColumn = (first + last) / 2.0;
+            _lastRow = (firstRow + lastRow) / 2.0;
             for (var row = firstRow; row < lastRow; row++)
             {
                 for (var column = first; column < last; column++)
@@ -123,31 +126,45 @@ internal sealed class TileRefiner
 
         lock (_gate)
         {
-            var taken = 0;
-            for (var row = 0; row < _rows && taken < maxTiles; row++)
+            // Zuerst die Zeilen nahe der letzten Aenderung (dort schaut man hin), dann die weiter entfernten; ausgegeben wird je Zeile von links
+            var ready = new List<int>();
+            for (var i = 0; i < _changedAt.Length; i++)
             {
-                var column = 0;
-                while (column < _columns && taken < maxTiles)
+                if (IsReady(i, now))
                 {
-                    if (!IsReady(row * _columns + column, now))
-                    {
-                        column++;
-                        continue;
-                    }
-
-                    var start = column;
-                    while (column < _columns && taken < maxTiles && column - start < maxRun && IsReady(row * _columns + column, now))
-                    {
-                        var i = row * _columns + column;
-                        _changedAt[i] = 0;
-                        _dirty--;
-                        _valid[i] = true;
-                        taken++;
-                        column++;
-                    }
-
-                    result.Add(Cut(start, column, row));
+                    ready.Add(i);
                 }
+            }
+
+            if (ready.Count > maxTiles)
+            {
+                ready.Sort((a, b) => Distance(a).CompareTo(Distance(b)));
+                ready.RemoveRange(maxTiles, ready.Count - maxTiles);
+            }
+
+            ready.Sort();
+            var next = 0;
+            while (next < ready.Count)
+            {
+                var start = ready[next];
+                var length = 1;
+                while (next + length < ready.Count && length < maxRun && ready[next + length] == start + length && (start + length) / _columns == start / _columns)
+                {
+                    length++;
+                }
+
+                for (var k = 0; k < length; k++)
+                {
+                    var i = ready[next + k];
+                    _changedAt[i] = 0;
+                    _dirty--;
+                    _valid[i] = true;
+                }
+
+                var row = start / _columns;
+                var column = start % _columns;
+                result.Add(Cut(column, column + length, row));
+                next += length;
             }
         }
 
@@ -191,6 +208,9 @@ internal sealed class TileRefiner
             return newest == long.MaxValue ? null : newest + QuietMilliseconds;
         }
     }
+
+    // Ganze Zeilen nahe der Aenderung zuerst (so bleiben es wenige, lange Rechtecke), in der Zeile die Kacheln nahe der Aenderung
+    private double Distance(int i) => Math.Abs(i / _columns - _lastRow) * 1000 + Math.Abs(i % _columns - _lastColumn);
 
     private bool IsReady(int i, long now) => _changedAt[i] != 0 && now - _changedAt[i] >= QuietMilliseconds;
 

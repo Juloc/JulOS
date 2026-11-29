@@ -6,6 +6,8 @@ Wie eine Version veröffentlicht wird, steht in [docs/RELEASING.md](docs/RELEASI
 
 ## [Unveröffentlicht]
 
+## [0.34.0] - 2026-11-29
+
 ### Entfernt
 - **Die dünnen Pillen über dem Dock** (eine je offenem Fenster) sind weg: offene Apps und Sitzungen stehen schon im Dock (Punkt 11). Im Modus *automatisch* ist unten nichts, bis die Maus an den Rand geht.
 

@@ -3,7 +3,7 @@
 **JulOS puts your computers in your pocket.** Use your PC from your phone or from any browser, see how all your machines are doing, and get to your files wherever you are.
 It runs on your own server, so nothing leaves your home. Free and open source.
 
-<img src="docs/screenshots/home-wide-light.png" alt="The JulOS home page in a browser: your connections with their state, recently used, quick actions and the dock">
+<img src="docs/screenshots/shell-wide-light.png" alt="The JulOS desktop in a browser: the Connections app with the state of each connection, and the dock with your apps">
 
 ## What it does
 
@@ -16,7 +16,7 @@ It runs on your own server, so nothing leaves your home. Free and open source.
 - **Only for you.** Signing in needs your password and a code from your phone.
 
 <p>
-  <img src="docs/screenshots/desktop-wide-light.png" alt="A remote desktop in a window of the browser, with a terminal open inside it" width="49%">
+  <img src="docs/screenshots/desktop-wide-light.png" alt="A remote desktop full screen in the browser, with a terminal open inside it and the dock as a bar along the bottom" width="49%">
   <img src="docs/screenshots/terminal-wide-dark.png" alt="A remote desktop and an SSH terminal snapped side by side, dark" width="49%">
 </p>
 <p>

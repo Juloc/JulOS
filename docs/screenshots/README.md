@@ -7,11 +7,11 @@ login `ubuntu`), "nas" is its SSH test target; both only get these names for the
 
 | File | Shows |
 |---|---|
-| `home-wide-light.png` | The home page on a wide screen (1440x900, light): connections with their state, recently used, quick actions, the dock. The hero of the README |
-| `desktop-wide-light.png` | A remote desktop (RDP) in a window, with a terminal open inside it |
+| `shell-wide-light.png` | The desktop on a wide screen (1440x900, light): the Connections app with the state of each connection, desktop icons, the dock. The hero of the README |
+| `desktop-wide-light.png` | A remote desktop (RDP) full screen, with a terminal open inside it and the dock as a bar along the bottom |
 | `files-wide-dark.png` | The Files window on the nas over SFTP, previewing a photo (dark) |
-| `hosts-wide-light.png` | Hosts: two machines with their agent (load, memory, disk, uptime, updates) and one offline machine without an agent |
-| `terminal-wide-dark.png` | Two sessions snapped side by side: the remote desktop and an SSH terminal on the nas (dark) |
+| `hosts-wide-light.png` | The Hosts app: a row per machine with load, memory, disk, updates and what needs attention; one machine is offline without an agent |
+| `terminal-wide-dark.png` | Two windows snapped side by side: the remote desktop (made a window with *Restore*) and an SSH terminal on the nas (dark) |
 | `phone-home-light.png` | The home page on a phone (390x844, light): continue where you left off, favourites, programs |
 | `phone-desktop-light.png` | The remote desktop on a phone, with the bar of extra keys |
 | `phone-terminal-dark.png` | An SSH terminal on a phone (dark) |
@@ -30,7 +30,7 @@ The script runs its own stack (compose project `julos-shots`, credentials in `~/
 browser tests (`deploy/dev/e2e.sh`, see [DEVELOPMENT.md](../DEVELOPMENT.md)) plus `deploy/dev/e2e/screenshots.override.yaml`, which gives the two targets their made-up names.
 It puts the made-up files on the nas, starts the server with an empty database and runs `deploy/dev/e2e/tests/screenshots.mjs` in the Playwright container in two steps:
 
-1. **setup:** first-time setup with throwaway values, English, the hosts and connections, the host login of the nas, one connection to each target.
+1. **setup:** first-time setup with throwaway values, English, the hosts and connections, the host login of the nas, one connection to each target (opened through the Connections app, as a person does).
 2. Between the steps the script enrols a host agent in both targets (with the codes from step 1) and gives the test desktop the XFCE wallpaper.
 3. **shot …:** one picture per flow, each in its own browser context (light or dark scheme, wide or phone). The browser's time zone is chosen so that the clock shows about ten in the morning.
 

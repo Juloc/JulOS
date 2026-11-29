@@ -6,6 +6,7 @@
  *  - Die Kachel bekommt nur den tiefen Ton der App (--at); hell und dunkel mischt desktop.css daraus (.dk-at).
  * Reine Daten und Zeichenketten, kein DOM.
  * ===================================================================== */
+import { hasSym, symHtml } from './sym-tiles.js';
 
 export const APP_GLYPHS = {
   // freigegeben (Referenz)
@@ -53,7 +54,7 @@ export const familyImageKey = (app) => famKey(app?.id) || famKey(app?.name);
 /** Kachel einer App der Familie: ihr Bild, sonst der Buchstabe in ihrem Ton (esc: der Name kommt vom Server) */
 export function familyTileHtml(app, esc, cls = 'dk-ti') {
   const key = familyImageKey(app);
-  if (key) return `<span class="${cls} dk-img dk-fam"><img src="/icons/family/${key}.webp" alt="" draggable="false"></span>`;
+  if (key && hasSym('family', key)) return `<span class="${cls} dk-img dk-fam">${symHtml('family', key)}</span>`;
   const letter = (String(app.name || '?').trim()[0] || '?').toUpperCase();
   return `<span class="${cls} dk-at dk-fam" style="--at:${toneOf(app.id)}"><b>${esc(letter)}</b></span>`;
 }
@@ -66,7 +67,7 @@ export const IMAGE_TILES = new Set(['launcher', 'connections', 'hosts', 'files',
 
 /** Die Kachel einer App als HTML: das Bild der App, sonst Stil C (helle Flaeche im Ton der App, das Zeichen im tiefen Ton). cls: Klassen fuer die Groesse (dk-ti) */
 export function appTileHtml(id, cls = 'dk-ti') {
-  if (IMAGE_TILES.has(id)) return `<span class="${cls} dk-img"><img src="/icons/app/${id}.webp" alt="" draggable="false"></span>`;
+  if (IMAGE_TILES.has(id)) return `<span class="${cls} dk-img">${symHtml('app', id)}</span>`;
   const { glyph, tone } = appTile(id);
   return `<span class="${cls} dk-at" style="--at:${tone}">${appGlyph(glyph)}</span>`;
 }

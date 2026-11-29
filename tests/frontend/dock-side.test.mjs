@@ -37,3 +37,9 @@ test('atEdge und swipeIn: der Rand des Docks, nicht der untere', () => {
   assert.equal(swipeIn('right', { x: 990, y: 300 }, { x: 980, y: 300 }, v, 24, 24), false);    // zu kurz
   assert.equal(swipeIn('left', { x: 10, y: 300 }, { x: 40, y: 300 }, v, 24, 24), true);
 });
+
+test('desktop.css: die Regeln fuer den Dock am Rand gelten nur fuer links und rechts, nie fuer unten (ein Selektor [data-side] ohne Wert traefe auch den Standard)', async () => {
+  const fs = await import('node:fs');
+  const css = fs.readFileSync(new URL('../../src/JulOS.Frontend/wwwroot/desktop.css', import.meta.url), 'utf8');
+  assert.equal(/\[data-side\]/.test(css), false);
+});

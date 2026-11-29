@@ -242,5 +242,5 @@ html.m3-ncopen .sec-hint { display: none; }
 
 /* Bilder der Verbindungen (icons/conn, Punkt 21) */
 .tile .ti.pic { background: none; box-shadow: none; }
-.tile .ti.pic img { width: 100%; height: 100%; display: block; }
-img.cpic-s { width: 28px; height: 28px; display: block; }
+.tile .ti.pic .symt { width: 100%; height: 100%; }
+.symt.cpic-s { width: 28px; height: 28px; }

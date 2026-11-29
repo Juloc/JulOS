@@ -1,6 +1,6 @@
 # AI gateway
 
-Status: **built on a branch, not released**. One place in JulOS where AI providers are set up, and a small API through which the apps of the family use them with a key of their own (like Prowlarr feeding Sonarr and Radarr). Design context: [BASE.md](BASE.md) ("The Codex bridge through JulOS") and [ASSISTANT.md](ASSISTANT.md) (decisions on providers and the Codex bridge).
+Status: **released**: the gateway is live since **0.25.0** (2026-11-24), Codex in its own container since **0.33.0** (2026-11-27). Off by default; a real ChatGPT sign-in and the real providers are still not tried (see [Not verified yet](#not-verified-yet)). One place in JulOS where AI providers are set up, and a small API through which the apps of the family use them with a key of their own (like Prowlarr feeding Sonarr and Radarr). Design context: [BASE.md](BASE.md) ("The Codex bridge through JulOS") and [ASSISTANT.md](ASSISTANT.md) (decisions on providers and the Codex bridge).
 
 ## What the three bridges do today
 
@@ -105,6 +105,20 @@ curl -sN https://julos.example/api/ai/v1/chat \
 
 **What an app has to enter:** the address of JulOS (`https://<your JulOS>/api/ai/v1`) and its key. Nothing else. An app that is used without JulOS can keep a bridge of its own; the one JulOS client for the base ([BASE.md](BASE.md)) takes the address and the key as its only settings.
 
+## Decisions with the base (2026-11-29)
+
+The shared base (`base` repository) builds the one AI client for all apps of the family (H2 in the owner's plan). Agreed with the base chief; **the contract above does not change**.
+
+- **The client** is built on the **AI-only app key**: `POST /api/ai/v1/chat` with `{model, messages, effort, maxTokens, stream}`, `GET /models`, `GET /usage`. The key opens only `/api/ai/v1`. There is **no `X-Hub-Token`** and no other header: address and key are the only settings of an app.
+- **Errors** are mapped on `error.code` (never on the German `message`): `scope` and `resetsAt` come with `budget_exceeded` and `rate_limited`. Without a hub, or with a code like `ai_disabled`, `provider_off`, `provider_unverified`, the app says "not available" and keeps working.
+- **Counting** in JulOS is **per app, day, month and model, not per person**. If an app wants a limit per person, it counts that itself (in the app). JulOS does not learn who is asking.
+- **Admin "levels"** in the apps (for example "quick" and "careful") are built by the base on `GET /models`: one level is a model plus an effort from that list. The gateway has no concept of a level.
+
+**Open owner decisions** (nothing is built for either; today the answer is "no", which is the safe default):
+
+1. **One app identity with several scopes, or one key per purpose?** Today an app is one registered entry with one key, one budget and one set of allowed models. Several purposes in one app (for example "calendar: summaries" and "calendar: suggestions") would either need several entries (several keys, each with its own budget and models: works today, no code) or a new field "scope" inside one key (new code, one budget for all). Recommendation: keys per purpose, until a real need shows up.
+2. **An optional pseudonymous `X-AI-Person` label?** The app could send an opaque label (a hash chosen by the app, never a name, a mail address or a token) so that JulOS can show usage per person. It would be shown only in Settings, stored as a counter key, and never used to decide anything. It needs a column in the usage table and a rule on the label's shape. Not needed for the first version; the owner decides if per-person numbers in JulOS are worth a stored identifier.
+
 ## Security
 
 - The key opens these three calls and **nothing else** in JulOS: no host, no files, no settings, no other API (`/api/ai/v1` is the one reasoned exception to "every API needs a session", `ApiGuard` lets exactly this path through and the gateway checks the key). Checked by tests, and by the route list test (`RouteSecurityTests`).
@@ -121,7 +135,7 @@ curl -sN https://julos.example/api/ai/v1/chat \
 - **What JulOS stores:** only counters per day, app, provider and model: requests, ok / failed / aborted, tokens in and out, milliseconds. **No text of a request or an answer** is stored or written to the log; the log names only app, model and an error code. The test `A_chat_works_as_json_and_as_a_stream_counts_tokens_and_stores_no_content` searches every table and the log for a text that was sent.
 - With the **Codex bridge** the requests count against the ChatGPT plan of the account that is signed in; with the **API keys** they are billed by the provider.
 
-## Codex in its own container (the default of the Compose files)
+## Codex in its own container (the default of the Compose files, released in 0.33.0)
 
 Plan and as built: [CODEX-SIDECAR.md](CODEX-SIDECAR.md). The Codex program runs in a second container (`ghcr.io/juloc/julos-codex`, same version tag as JulOS) with its own user (uid 10001), its own volume for the ChatGPT sign-in (`codex_home`), no JulOS volume, no Docker socket, no published port and not on JulOS's network (it needs the internet for OpenAI). JulOS talks to it only through one Unix socket in the volume `codex_sock`, which holds nothing else; the server joins the socket's group (`group_add: ["10002"]`). The program in that container is a small gate (`tools/codex-gate`, Python standard library) that maps a fixed command name to a fixed argument list of `codex` (`app-server`, `login --device-auth`, `login status`, `logout`, `--version`); no free argument crosses the socket. JulOS downloads nothing in this mode; the settings card says *Läuft im eigenen Container* with the version the container reports.
 
@@ -171,4 +185,4 @@ The installer is fail-closed: a different hash discards the download, an invalid
 
 ## Not verified yet
 
-The sign-in with a real ChatGPT account, the real `codex app-server` and the two real API providers have **not** been run. Checked in the dev stack: the download of the real Codex archive (amd64, building the Codex image; the hash matched) and **the separation of the Codex container** with its self-test ([CODEX-SIDECAR.md](CODEX-SIDECAR.md), "As built"). Without the Codex container, the isolation of the program is still unproven (manual check above). The message shapes follow what Jularr, FullWorth and JuNotes use against the real program today; the checksums are the digests GitHub publishes for the release, not computed from a download. Please try each once on a throwaway account before relying on it.
+A real try is the first step of [SCOPE-HUB.md](SCOPE-HUB.md). The sign-in with a real ChatGPT account, the real `codex app-server` and the two real API providers have **not** been run. Checked in the dev stack: the download of the real Codex archive (amd64, building the Codex image; the hash matched) and **the separation of the Codex container** with its self-test ([CODEX-SIDECAR.md](CODEX-SIDECAR.md), "As built"). Without the Codex container, the isolation of the program is still unproven (manual check above). The message shapes follow what Jularr, FullWorth and JuNotes use against the real program today; the checksums are the digests GitHub publishes for the release, not computed from a download. Please try each once on a throwaway account before relying on it.

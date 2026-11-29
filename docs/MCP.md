@@ -1,6 +1,16 @@
-# Access for AI agents (MCP): phase 1 built, the rest planned
+# Access for AI agents (MCP): stage 1 and the shared terminal released, stage 2 built, stage 3 planned
 
-Status: **phase 1 (read) is built on a branch, not released** (owner's wish 2026-11-26); phases 1b, 2 and 3 are planned and **not built**. The **shared terminal** (an agent reads and types in a terminal tile the owner shares) is built on its own branch: [MCP-TERMINAL.md](MCP-TERMINAL.md#as-built). See [What is built](#what-is-built-phase-1). This opens the tool server that [ASSISTANT.md](ASSISTANT.md) plans for the assistant ("exposing it to the outside is later; it is the same server") to an outside client: Claude Code on a development machine, with a key of its own.
+Status (2026-11-29):
+
+| Stage | State |
+|---|---|
+| **1, read** (seven host tools, clients and keys, history) | **released in 0.34.0** |
+| **Shared terminal** (four terminal tools, [MCP-TERMINAL.md](MCP-TERMINAL.md)) | **released in 0.34.0** |
+| **2, propose** (`action_propose`, `action_state`, `logs_read`, approval by the owner) | **built, not merged**: branch `claude/mcp-stufe-2-d721bf` (2026-11-26, 8 commits, migration 030, tests). It no longer merges cleanly with `main` (see [SCOPE-HUB.md](SCOPE-HUB.md), part B) |
+| **1b, pairing by code** | planned, not built |
+| **3, commands** | planned, not built; needs its own security review first |
+
+The owner's wish dates from 2026-11-26. See [What is built](#what-is-built-phase-1). This opens the tool server that [ASSISTANT.md](ASSISTANT.md) plans for the assistant ("exposing it to the outside is later; it is the same server") to an outside client: Claude Code on a development machine, with a key of its own.
 
 ## Why
 
@@ -25,14 +35,14 @@ Claude Code ──(key of the client)──▶ JulOS /api/mcp/v1 ──▶ host 
 |---|---|
 | `none` (default) | the host does not exist for this client |
 | `read` | the read tools below |
-| `propose` | read, and ask for an action; **the owner approves each one** |
-| `command` (phase 3) | read-only commands from the checked list run by themselves; everything else is a proposal |
+| `propose` (stage 2, not released) | read, and ask for an action; **the owner approves each one** |
+| `command` (stage 3, plan) | read-only commands from the checked list run by themselves; everything else is a proposal |
 
 A client can never raise its own level, change settings, manage keys, touch the pause switch, or see a stored password, a token or the server key. No tool exists for any of that.
 
 ## Tools
 
-**Phase 1, read** (everything the host page already shows, same data, same limits):
+**Phase 1, read (released)** (everything the host page already shows, same data, same limits):
 
 | Tool | Answer |
 |---|---|
@@ -44,7 +54,7 @@ A client can never raise its own level, change settings, manage keys, touch the 
 | `host_history` | the last entries of the action history (codes only, as stored) |
 | `alerts_recent` | the last push messages ([PUSH.md](PUSH.md)) |
 
-**Phase 2, propose** (the existing actions of [HOST-AGENT.md](HOST-AGENT.md#actions-stage-3), unchanged):
+**Phase 2, propose (built on a branch, not released)** (the existing actions of [HOST-AGENT.md](HOST-AGENT.md#actions-stage-3), unchanged):
 
 | Tool | What happens |
 |---|---|
@@ -54,7 +64,7 @@ A client can never raise its own level, change settings, manage keys, touch the 
 
 The owner opens the message, sees the usual sheet (host, action, target, warning by level) **in his own session**, and taps *Erlauben* or *Ablehnen*. Only then the server issues the confirmation and runs the action, exactly as if he had started it on the page: second factor, level of the action, pause switch, the agent's local word and the history apply unchanged. **The client cannot run anything itself; there is no tool for it.** A proposal is bound to the exact host, action and target, shows its age, is re-checked against the host's state before it runs, and is single use.
 
-**Phase 3, commands** (together with the assistant's phase 2, one implementation): a free command on a host through a new helper verb with a fixed argument vector; modes "ask", "safe auto" (the short checked list: `df`, `free`, `uptime`, `systemctl status`, `journalctl` with a line limit, `docker ps`) and a time-boxed release by the owner; root only one command at a time with its own confirmation. Needs its own review.
+**Phase 3, commands (plan)** (together with the assistant's phase 2, one implementation): a free command on a host through a new helper verb with a fixed argument vector; modes "ask", "safe auto" (the short checked list: `df`, `free`, `uptime`, `systemctl status`, `journalctl` with a line limit, `docker ps`) and a time-boxed release by the owner; root only one command at a time with its own confirmation. Needs its own review.
 
 **Later, each its own plan:** rolling out a stack (pull, recreate, health check) as one confirmed action, which would replace the clicks in the Compose manager; files through the Files tools; Proxmox depth.
 
@@ -83,14 +93,16 @@ claude mcp add --transport http julos https://julos.example/api/mcp/v1 --header 
 
 | Phase | Content | Done means |
 |---|---|---|
-| 1 | switch, clients and keys in Settings, the endpoint, the seven read tools, history | Claude Code on the development machine lists the hosts and reads their state without a browser |
+| 1 (released in 0.34.0) | switch, clients and keys in Settings, the endpoint, the seven read tools, history | Claude Code on the development machine lists the hosts and reads their state without a browser |
 | 1b | pairing by code | a client is connected without anyone copying a key |
-| 2 | proposals with push and the approval sheet, `logs_read` | an agent asks to restart a container; the owner taps *Erlauben* on the phone; the result comes back to the agent |
-| 3 | commands (with the assistant) | see above; own review first |
+| 2 (on a branch, not merged) | proposals with push and the approval sheet, `logs_read` | an agent asks to restart a container; the owner taps *Erlauben* on the phone; the result comes back to the agent |
+| 3 (plan) | commands (with the assistant) | see above; own review first |
 
-## What is built (phase 1)
+What is missing for stage 2 and 3, and the owner's part, is in [SCOPE-HUB.md](SCOPE-HUB.md).
 
-Settings, *KI*, *Zugang für KI-Agenten* (`mcp.js`); server in `src/JulOS.Frontend/Mcp/`, rules in `McpRules`, stores in `Data/McpClients.cs`, migration `029_mcp.sql` (028 is taken on another branch). Tests: `McpTests.cs`, `RouteSecurityTests`, `tests/frontend/mcp.test.mjs`.
+## What is built (phase 1, released in 0.34.0)
+
+Settings, *KI*, *Zugang für KI-Agenten* (`mcp.js`); server in `src/JulOS.Frontend/Mcp/`, rules in `McpRules`, stores in `Data/McpClients.cs`, migration `029_mcp.sql`. Tests: `McpTests.cs`, `RouteSecurityTests`, `tests/frontend/mcp.test.mjs`.
 
 - **Switch** (off by default, `mcp.enabled` in the instance settings). While off, `POST /api/mcp/v1` answers `503` with `data.code` `mcp_disabled`, before any key is looked at.
 - **Clients** (settings, `/api/mcp/...`, behind the session, every change needs the second factor and is written to the security history as `mcp.enable`, `mcp.disable`, `mcp.client.create|edit|block|unblock|key|delete`; the key never appears there): name, key (`jos_mcp_` and 256 random bits, shown once, only the SHA-256 is stored), hosts with a level, optional end date, block, new key, delete. A client belongs to the user who created it and sees only that user's hosts.
@@ -102,9 +114,15 @@ Settings, *KI*, *Zugang für KI-Agenten* (`mcp.js`); server in `src/JulOS.Fronte
 - **Redaction:** every string in an answer goes through `McpRedact`: private key blocks, passwords in URLs, `Bearer` values, `name=value` and `"name":"value"` where the name sounds like password, secret, token, key or credential, known key shapes (`jos_…`, `sk-…`, `ghp_…`, JWT, AWS), long hex and long mixed-case base64 runs. A false alarm costs a word, a hit costs a secret. **For phase 2:** the filter for long hex runs also blanks container ids and image digests in `host_docker`; phase 1 can live with that, but phase 2 needs targets that go through the name from the list, or an exception for that one field. Container images that merely carry such a word (`password-manager:latest`) stay.
 - **History:** every call of a client writes a row to the table `mcp_audit` (client, tool, host name, short result code like `ok`, `offline`, `host_not_found`; never an argument, an answer or a key); calls that are refused for a blocked or expired client are written too (tool `-`), calls over the rate limit are not (that would let a flood fill the table). Shown in the settings (last 15), and only to the user the client belongs to; the 2,000 rows are kept per user. **Decision beyond the plan:** a table of its own and not `security_audit`, which keeps only the last 500 rows, so that a busy agent cannot push the owner's own changes out of the security history. For `tools/call` the entry is written **before** the data leaves the gate: if the write fails, the answer is `internal_error` without data (as with host actions: no entry, no action); `initialize`, `tools/list` and refusals carry no host data and stay fail-open. A client name is unique per user, and so is the limit of 50 clients.
 - **Text from a host is data:** `initialize` tells the client so in its `instructions`; no tool acts on text it found.
-- **Shared terminal:** four more tools (`terminals_list`, `terminal_read`, `terminal_send`, `terminal_wait`) for a terminal tile the owner shares with one client, with its own limit of 120 calls a minute; see [MCP-TERMINAL.md](MCP-TERMINAL.md#as-built).
+- **Shared terminal (released in 0.34.0):** four more tools (`terminals_list`, `terminal_read`, `terminal_send`, `terminal_wait`) for a terminal tile the owner shares with one client, with its own limit of 120 calls a minute; see [MCP-TERMINAL.md](MCP-TERMINAL.md#as-built).
 - **Left out on purpose:** logs (phase 2), proposals and approvals (phase 2), commands (phase 3), pairing by code (phase 1b), a per-client rate setting, a stream (`GET /api/mcp/v1` answers 405).
 - **Not verified:** Claude Code itself connecting to the endpoint (checked with `curl` only, see the report of the build), several users, a real agent on a real host (the tests use a fake agent in memory), the settings page on a real phone.
+
+## Phase 2 on the branch (not released)
+
+Plan: [MCP-PHASE2.md](MCP-PHASE2.md). Branch `claude/mcp-stufe-2-d721bf`, built 2026-11-26 on top of stage 1, **not merged**. Read from the branch, not run again for this page: migration `030_mcp_proposals.sql` (table `mcp_proposals`, column `mcp_client_hosts.logs_free`), the level *Vorschlagen*, the tools `action_propose`, `action_state` and `logs_read`, the routes `GET /api/mcp/proposals`, `GET /api/mcp/proposals/{id}`, `POST …/approve` (second factor) and `POST …/deny`, a one-minute timer that expires proposals after 24 hours, a push message that ignores quiet hours, the approval sheet and the list *Offene Vorschläge* in Settings, `via mcp:<client>` in the host history. Limits: 5 waiting proposals per client and 20 per user; reboot and power off of the machine JulOS itself runs on are refused. Tests: `McpProposalTests.cs` (backend, 295 lines) and `tests/frontend/mcp.test.mjs`.
+
+What stands between the branch and a release: it is 129 commits behind `main`, and a trial merge conflicts in `README.md`, `docs/MCP.md`, `docs/SECURITY-REVIEW.md`, `PushPayload.cs`, `StepUpPolicy.cs`, `McpGateway.cs`, `McpJson.cs`, `McpTools.cs` (the terminal tools of 0.34.0 live there too), `alerts.js`, `i18n-errors.js`, `i18n/de.js`, `i18n/en.js`, `sw-push.js` and `sw.js` (the service worker version must be raised past the current one). Migration `030` is still free on `main`. The browser tests (`deploy/dev/e2e.sh`) and a real phone with push were never run for it.
 
 ## Not covered
 

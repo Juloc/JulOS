@@ -1,6 +1,6 @@
 # Codex in its own container (build plan)
 
-Status: **built on a branch, not released** (2026-11-27; plan of 2026-11-26 by the JulOS chief chat). Checked in the dev stack: separation, self-test green and red, refusal for apps while red. See "As built" at the end. Context: [AI-GATEWAY.md](AI-GATEWAY.md), section "Before turning the Codex bridge on, check it by hand" and its recommendation.
+Status: **released in 0.33.0** (2026-11-27; plan of 2026-11-26 by the JulOS chief chat). Checked in the dev stack: separation, self-test green and red, refusal for apps while red. See "As built" at the end. Context: [AI-GATEWAY.md](AI-GATEWAY.md), section "Before turning the Codex bridge on, check it by hand" and its recommendation.
 
 ## Goal in one sentence
 

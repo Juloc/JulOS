@@ -7,6 +7,7 @@
 import { t, tk, tp, fmtNumber } from './i18n.js';
 
 const MODES = ['off', 'read', 'control'];
+const MODULE_IDS = ['services', 'caddy', 'ddns'];
 const modeOf = (v) => (MODES.includes(v) ? v : 'off');
 
 /** Welche Module der Server eingeschaltet hat (caddy, ddns, services: true/false) und mit welchem Schalter (modes: off, read, control). Bei jedem Fehler (auch 401) gilt: keins. */
@@ -14,10 +15,12 @@ export async function loadModules(api) {
   try {
     const m = await api('/api/modules');
     const modes = { caddy: modeOf(m.caddy), ddns: modeOf(m.ddns), services: modeOf(m.services) };
-    return { caddy: modes.caddy !== 'off', ddns: modes.ddns !== 'off', services: modes.services !== 'off', modes };
-  } catch { return { caddy: false, ddns: false, services: false, modes: { caddy: 'off', ddns: 'off', services: 'off' } }; }
+    // der Schalter am Server (docs/SHELL-UMBAU.md Punkt 14): darf diese Person ihn umlegen, welche Module schaltet die Umgebung aus
+    const sw = m.switches || {}, switches = { canSwitch: sw.canSwitch === true, forcedOff: Array.isArray(sw.forcedOff) ? sw.forcedOff.filter((x) => MODULE_IDS.includes(x)) : [] };
+    return { caddy: modes.caddy !== 'off', ddns: modes.ddns !== 'off', services: modes.services !== 'off', modes, switches };
+  } catch { return { ...NO_MODULES }; }
 }
-export const NO_MODULES = { caddy: false, ddns: false, services: false, modes: { caddy: 'off', ddns: 'off', services: 'off' } };
+export const NO_MODULES = { caddy: false, ddns: false, services: false, modes: { caddy: 'off', ddns: 'off', services: 'off' }, switches: { canSwitch: false, forcedOff: [] } };
 export const anyModule = (m) => !!(m && (m.caddy || m.ddns || m.services));
 
 const KINDS = { proxy: tk('modules.kindProxy'), files: tk('modules.kindFiles'), redirect: tk('modules.kindRedirect'), respond: tk('modules.kindRespond'), other: tk('modules.kindOther') };

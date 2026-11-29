@@ -358,3 +358,23 @@ label.check input { width: auto; }
 .sec-hint[hidden] { display: none; }
 .sec-hint span { flex: 1 1 220px; }
 .sec-hint button { min-height: 0; padding: 4px 10px; }
+/* Die zwei ruhigen Zeilen oben (pwa.js, docs/SHELL-UMBAU.md Punkt 16): "Offline" und "Neue Version · Neu laden". Sie liegen ueber allem, auch ueber Fenstern und Sitzungen,
+ * nehmen aber nur ihre eigene Flaeche ein (der Rest der Zeile laesst Klicks durch). */
+.pwa-lines { position: fixed; z-index: 9000; top: calc(env(safe-area-inset-top, 0px) + 8px); left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0 12px; pointer-events: none; }
+.pwa-line { display: flex; align-items: center; gap: 8px; max-width: 100%; min-height: 32px; padding: 4px 6px 4px 14px; box-sizing: border-box; border-radius: 999px; background: var(--md-surface-container-high, var(--panel)); color: var(--text);
+  font: 600 13px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif; box-shadow: 0 2px 12px rgba(0, 0, 0, .25); pointer-events: auto; }
+.pwa-line.off { padding-right: 14px; }
+.pwa-line button { min-height: 36px; margin: -4px 0; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: var(--md-primary); font: inherit; font-weight: 700; cursor: pointer; }
+
+/* Fensterleiste (Handy) gruppiert nach Programm wie der Dock (docs/SHELL-UMBAU.md Punkt 9): angeheftet ohne Fenster blass, Zahl der Fenster, Stecknadel */
+.chip.pin { background: transparent; box-shadow: inset 0 0 0 1px var(--md-outline-variant, rgba(127,127,127,.4)); }
+.chip .cnt { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--md-primary); color: var(--md-on-primary); font-size: .72rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+.chip .pinm { display: inline-flex; opacity: .7; flex: 0 0 auto; }
+.chip .pinm svg { width: 14px; height: 14px; fill: currentColor; }
+.chip.cc svg.fi { width: 20px; height: 20px; }
+.sv-winSheet .wcap { padding: 8px 14px 4px; font-size: .8rem; font-weight: 600; opacity: .75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv-winSheet .mi.on .mt { font-weight: 650; }
+.sv-winSheet .mi .mt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.sv-winSheet .mx { flex: 0 0 auto; width: 44px; height: 44px; min-height: 0; padding: 0; margin-right: -8px; border: 0; border-radius: 50%; background: transparent; color: inherit; display: inline-flex; align-items: center; justify-content: center; }
+.sv-winSheet .mx svg { width: 20px; height: 20px; fill: currentColor; }
+.sv-topbar .sv-winSheet { max-height: 60vh; overflow-y: auto; }

@@ -10,9 +10,10 @@ import { zfsState, zfsLines, hostSupport, fmtBytes, fmtUptime, fmtAge, fmtPercen
 import { stateText, dotClass, hostDetail, serviceState } from './hosts.js';
 import { agentPanel } from './hostagent.js';
 import { loginPanel } from './hostlogin.js';
-import { glyph, hostIconFor } from './icons.js';
+import { glyph, hostIconFor, hasPicture, pictureHtml } from './icons.js';
 import { icon, dl, noteP, callout, subH, chip, bar, meter, card, listBlock, empty, button } from './hostui.js';
-import { hasActionAgent, controlHtml, auditHtml, errText, blockReason, whyText } from './hostactions.js';
+import { hasActionAgent, controlHtml, auditHtml, errText, blockReason, whyText, makeAct } from './hostactions.js';
+import { sparkPoints, maxTemp, mainAction, asData } from './hostlist.js';
 
 /* ---------- Kennzahlen ---------- */
 /** Last je Kern in Prozent (1 = jeder Kern ausgelastet); null, wenn die Kernzahl fehlt */
@@ -95,7 +96,20 @@ export function hostCardHtml(h, entry, o) {
   const flags = [...(m.uptime ? [`<span class="hu-chip">${icon('history')}<span>${esc(t('hostinfo.uptime', { v: m.uptime }))}</span></span>`] : []), ...m.flags.map(flag)];
   const svcs = h.services.map((s) => { const c = o.connection(s.connection); const st = serviceState(h, s.connection); return c ? `<button type="button" class="hu-chip btn" data-act="start" data-conn="${esc(c.id)}" title="${esc(c.host)}:${esc(c.port)} – ${esc(stateText(st))}"><i class="hu-dot ${dotClass(st)}"></i><span>${esc(c.name)}</span></button>` : ''; }).join('');
   const conns = h.services.length ? `<div class="hu-svcs"><span class="hu-sl">${esc(t('hostview.connections'))}</span>${svcs}</div>` : '';
-  // Menue: erst die einfachen Aktionen (ausgegraut mit Grund und Weg zum Freischalten, wenn gesperrt), dann Agent und Bearbeiten
+  const menu = hostMenuHtml(h, entry, o);
+  return `<article class="hu-card hu-host${h.online ? '' : ' off'}" data-host-card="${id}">
+    <header class="hu-hh"><span class="hu-hi${hasPicture(hostIconFor(h).key) ? ' pic' : ''}">${hasPicture(hostIconFor(h).key) ? pictureHtml(hostIconFor(h).key) : glyph(hostIconFor(h).key, 'hu-i')}</span><div class="hu-ht"><div class="hu-hn" role="heading" aria-level="3">${esc(h.name)}</div><p>${esc(detail(h))}</p></div>
+      <span class="hu-state ${h.online ? 'ok' : 'off'}"><i class="hu-dot ${dotClass(h.online)}"></i>${esc(stateText(h.online))}</span></header>
+    <div class="hu-hk">${chip(agentLine(h), esc, '', m.kind === 'none' ? 'info' : 'terminal')}</div>
+    ${nothing}${stat}${flags.length ? `<div class="hu-flags">${flags.join('')}</div>` : ''}${conns}
+    <footer class="hu-hf">${btn(page(''), t('hostview.details'), 'info', 'tonal')}${menu}</footer></article>`;
+}
+
+/** Das Menue eines Hosts (Karte und Zeile der Uebersicht): erst die einfachen Aktionen (ausgegraut mit Grund und Weg zum Freischalten, wenn gesperrt), dann Agent und Bearbeiten */
+export function hostMenuHtml(h, entry, o) {
+  const { esc } = o;
+  const id = esc(h.id), kind = h.agent ? 'agent' : 'none';
+  const page = (panel) => `data-act="hostinfo" data-host="${id}" data-hostinfo="${id}"${panel ? ` data-hpage="${esc(panel)}"` : ''}`;
   const noUpdates = entry && entry.updates && entry.updates.updates && entry.updates.updates.count === 0;
   const whys = CARD_ACTIONS.map((a) => blockReason(h, a.right, !!o.paused) || (a.id === 'install' && noUpdates ? { why: 'none' } : null));
   // Sperrt dasselbe alles (kein Agent-Wert, Stufe aus, Pause), steht der Grund einmal oben statt unter jedem Eintrag
@@ -110,14 +124,47 @@ export function hostCardHtml(h, entry, o) {
   };
   const item = (attr, text, ico) => `<button type="button" role="menuitem" class="hu-mi" data-host="${id}" ${attr}>${icon(ico)}<span class="hu-mt">${esc(text)}</span></button>`;
   const menu = `<span class="hu-menuw"><button type="button" class="hu-btn icon" data-hmenu aria-haspopup="menu" aria-expanded="false" aria-label="${esc(t('hostview.more'))}" title="${esc(t('hostview.more'))}">${icon('more')}</button>`
-    + `<span class="hu-menu" role="menu" hidden>${m.kind === 'none' ? '' : (shared ? `<span class="hu-mnote">${esc(shared)}</span>` : '') + CARD_ACTIONS.map(act).join('') + '<span class="hu-msep" role="separator"></span>'}`
-    + `${m.kind === 'none' ? '' : item(page('agent'), t('mobile.agentManage'), 'download')}${item(`data-act="hostedit" data-hostedit="${id}"`, t('hostview.rename'), 'edit')}</span></span>`;
-  return `<article class="hu-card hu-host${h.online ? '' : ' off'}" data-host-card="${id}">
-    <header class="hu-hh"><span class="hu-hi">${glyph(hostIconFor(h).key, 'hu-i')}</span><div class="hu-ht"><div class="hu-hn" role="heading" aria-level="3">${esc(h.name)}</div><p>${esc(detail(h))}</p></div>
-      <span class="hu-state ${h.online ? 'ok' : 'off'}"><i class="hu-dot ${dotClass(h.online)}"></i>${esc(stateText(h.online))}</span></header>
-    <div class="hu-hk">${chip(agentLine(h), esc, '', m.kind === 'none' ? 'info' : 'terminal')}</div>
-    ${nothing}${stat}${flags.length ? `<div class="hu-flags">${flags.join('')}</div>` : ''}${conns}
-    <footer class="hu-hf">${btn(page(''), t('hostview.details'), 'info', 'tonal')}${menu}</footer></article>`;
+    + `<span class="hu-menu" role="menu" hidden>${kind === 'none' ? '' : (shared ? `<span class="hu-mnote">${esc(shared)}</span>` : '') + CARD_ACTIONS.map(act).join('') + '<span class="hu-msep" role="separator"></span>'}`
+    + `${kind === 'none' ? '' : item(page('agent'), t('mobile.agentManage'), 'download')}${item(`data-act="hostedit" data-hostedit="${id}"`, t('hostview.rename'), 'edit')}</span></span>`;
+  return menu;
+}
+
+/**
+ * Eine Zeile der Hosts-Uebersicht (Punkt 15). row: aus GET /api/hosts/overview (oder null, solange sie laedt); o: { esc, paused, temps (Spalte Temperatur zeigen), phone, terminal(hostId) -> Verbindung | null }.
+ * Am Desktop eine Zeile mit Spalten (Werte mit Kurve und Balken, Temperatur, Updates, Hinweise, Tasten), am Handy eine kompakte Karte. Jede Taste traegt die Attribute beider Oberflaechen.
+ */
+export function hostRowHtml(h, row, o) {
+  const { esc } = o;
+  const id = esc(h.id), i = row && row.info, entry = asData(row);
+  const page = (panel) => `data-act="hostinfo" data-host="${id}" data-hostinfo="${id}"${panel ? ` data-hpage="${esc(panel)}"` : ''}`;
+  const online = !!(h.agent && h.agent.online) || h.online;
+  const dot = !h.agent ? 'off' : !h.agent.online ? 'off' : row && (row.state === 'error') ? 'bad' : 'ok';
+  const sub = h.agent && !h.agent.online && h.agent.lastSeen ? t('hosts.lastSeen', { when: when(h.agent.lastSeen) }) : [i && i.os, i && fmtUptime(i.uptimeSeconds)].filter(Boolean).join(' · ') || detail(h);
+  const curve = (key, warn) => { const pts = row ? sparkPoints(row.trend, key, 110, 20) : ''; return pts ? `<svg class="hu-spark${warn ? ' warn' : ''}" viewBox="0 0 110 20" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}"/></svg>` : '<span class="hu-spark0"></span>'; };
+  const ms = Object.fromEntries(meters(i).map((x) => [x.id, x]));
+  const cell = (k, x) => (x ? `<div class="hl-m${x.warn ? ' warn' : ''}"><span class="hl-k">${esc(x.short)}</span><b>${esc(k === 'cpu' && i && i.cpuCount ? `${x.value} / ${i.cpuCount}` : x.value)}</b>${o.phone ? '' : curve(k, x.warn) + bar(x.pct, esc, x.label, x.warnAt, x.badAt)}</div>` : `<div class="hl-m off"><span class="hl-k">${esc(k === 'cpu' ? t('hostview.cpuShort') : k === 'ram' ? t('hostview.ramShort') : t('hostview.disk'))}</span><b>–</b></div>`);
+  const temp = maxTemp(i);
+  const tempCell = o.temps ? `<div class="hl-m${temp !== null && temp >= 80 ? ' warn' : ''}"><span class="hl-k">${esc(t('hostlist.tempShort'))}</span><b>${temp === null ? '–' : esc(t('hostlist.tempC', { n: temp }))}</b>${o.phone || temp === null ? '' : curve('temp', temp >= 80)}</div>` : '';
+  const u = row && row.updates;
+  const upd = !u ? `<div class="hl-u"><b>–</b></div>` : u.count > 0
+    ? `<button type="button" class="hl-u ${u.security > 0 ? 'bad' : 'warn'}" ${page('updates')} title="${esc(t('hostview.updatesOpen'))}"><b>${esc(String(u.count))}</b><span>${esc(u.securityKnown && u.security > 0 ? t('hostview.flagSecurity', { n: u.security }) : t('hostlist.noSecurity'))}</span></button>`
+    : `<div class="hl-u ok"><b>0</b><span>${esc(t('hostlist.current'))}</span></div>`;
+  const notes = row ? attention(entry, h).filter((a) => a.id !== 'updates').slice(0, o.phone ? 2 : 3) : [];
+  const chips = !h.agent ? `<span class="hu-chip info">${esc(t('hosts.noAgent'))}</span>` : !h.agent.online ? `<span class="hu-chip warn">${esc(t('hostlist.agentOffline'))}</span>`
+    : notes.length ? notes.map((a) => `<button type="button" class="hu-chip btn ${a.tone}" ${page(a.panel)}>${esc(a.text)}</button>`).join('') : row ? `<span class="hu-chip ok">${esc(t('hostlist.allGood'))}</span>` : '';
+  // die eine Haupttaste: die Aktion, wenn sie erlaubt ist, sonst der Weg zum Bereich
+  const ma = row || !h.agent || !h.agent.online ? mainAction(row, h) : null;
+  const can = ma && ma.action && makeAct(h, !!o.paused, esc).can(ma.right);
+  const label = !ma ? '' : ma.kind === 'agent' ? t('hostlist.checkAgent') : ma.kind === 'updates' ? (can ? t('hostlist.installN', { n: ma.count }) : t('hostlist.showUpdates')) : ma.kind === 'service' ? (can ? t('hostlist.restartService', { name: ma.target }) : t('hostlist.showServices')) : (can ? t('hostact.a.reboot') : t('hostlist.showReboot'));
+  const main = !ma ? '' : `<button type="button" class="hu-btn sm ${ma.kind === 'agent' || !can ? 'tonal' : 'filled'} hl-main" data-host="${id}" ${can ? `data-act="hostaction" data-hcact="${esc(ma.action)}" data-htarget="${esc(ma.target || '')}"` : page(ma.panel)}>${esc(label)}</button>`;
+  const term = o.terminal && !o.phone ? o.terminal(h.id) : null;
+  const tools = o.phone ? '' : `${term ? `<button type="button" class="hu-btn icon sm" data-hterm="${id}" aria-label="${esc(t('hostlist.terminal'))}" title="${esc(t('hostlist.terminal'))}">${icon('terminal')}</button>` : ''}`
+    + `<button type="button" class="hu-btn icon sm" data-hfiles="${id}" aria-label="${esc(t('hostlist.files'))}" title="${esc(t('hostlist.files'))}">${icon('folder')}</button>`;
+  return `<article class="hl-row${online ? '' : ' off'}" data-host-row="${id}">
+    <button type="button" class="hl-name" ${page('')}><span class="hl-n"><i class="hu-dot ${dot}"></i>${esc(h.name)}</span><span class="hl-s">${esc(sub)}</span></button>
+    <div class="hl-ms">${cell('cpu', ms.cpu)}${cell('ram', ms.ram)}${cell('disk', ms.disk)}${tempCell}</div>
+    ${upd}<div class="hl-notes">${chips}</div>
+    <div class="hl-acts">${main}${tools}${hostMenuHtml(h, entry, o)}</div></article>`;
 }
 const detail = (h) => hostDetail(h) || agentLine(h);
 
@@ -187,10 +234,24 @@ function overviewPanel(c) {
   const virt = i.virt && i.virt.kind !== 'none' ? t(i.virt.kind === 'container' ? tk('hostinfo.virtContainer') : tk('hostinfo.virtVm'), { name: i.virt.name || '' }) : '';
   const prox = i.proxmox ? t('hostinfo.proxmox', { product: t(PROXMOX[i.proxmox.product] || 'hostinfo.pxVe'), version: i.proxmox.version || '' }).trim() : '';
   const att = attention(data, host);
+  // Was ansteht, je mit seiner Taste (Punkt 15): Updates installieren, Dienst neu starten, Neu starten; die Taste erscheint nur, wenn die Aktion erlaubt ist (makeAct), "Ansehen" immer
+  const fix = (a) => {
+    if (!c.act) return '';
+    const u = data.updates && data.updates.updates, s = data.services && data.services.services;
+    if (a.id === 'updates' && u && u.count > 0 && !u.proxmox) return c.act.btn('updates.install', 'all', t('hostlist.installN', { n: u.count }));
+    if (a.id === 'services' && s && (s.failed || []).length) return c.act.btn('service.restart', s.failed[0].unit, t('hostlist.restartService', { name: s.failed[0].unit }));
+    if (a.id === 'reboot') return c.act.btn('power.reboot', '', t('hostact.a.reboot'));
+    return '';
+  };
   const attHtml = att.length
-    ? card(t('hostview.attention'), `<ul class="hu-att">${att.map((a) => `<li class="${a.tone}">${icon(a.tone === 'bad' ? 'error' : 'warn')}<div><b>${esc(a.text)}</b>${a.detail ? `<span>${esc(a.detail)}</span>` : ''}</div>${button(t('hostview.look'), esc, { tone: 'text', sm: true, data: { goto: a.panel } })}</li>`).join('')}</ul>`, esc, { icon: 'warn', cls: 'wide' })
+    ? card(t('hostview.attention'), `<ul class="hu-att">${att.map((a) => `<li class="${a.tone}">${icon(a.tone === 'bad' ? 'error' : 'warn')}<div><b>${esc(a.text)}</b>${a.detail ? `<span>${esc(a.detail)}</span>` : ''}</div><span class="hu-attb">${fix(a)}${button(t('hostview.look'), esc, { tone: 'text', sm: true, data: { goto: a.panel } })}</span></li>`).join('')}</ul>`, esc, { icon: 'warn', cls: 'wide' })
     : callout(t('hostview.allGood'), esc, 'ok', data.updates || data.services ? '' : t('hostview.allGoodLimited'));
-  const glance = card(t('hostview.glance'), `<div class="hu-meters flat">${meters(i).map((x) => meter(x, esc)).join('')}</div>`, esc, { icon: 'dashboard' });
+  // vier Kacheln mit der Kurve der letzten 24 Stunden (der Server misst alle 5 Minuten, nur im Speicher); die Temperatur nur mit einem echten Sensor
+  const curve = (key, warn) => { const pts = sparkPoints(c.trend, key, 140, 26); return pts ? `<svg class="hu-spark${warn ? ' warn' : ''}" viewBox="0 0 140 26" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}"/></svg>` : ''; };
+  const tiles = meters(i).map((x) => ({ ...x, key: x.id }));
+  const temp = maxTemp(i);
+  if (temp !== null) tiles.push({ id: 'temp', key: 'temp', label: t('hostlist.temp'), value: t('hostlist.tempC', { n: temp }), warn: temp >= 80, sub: t('hostlist.tempSub') });
+  const glance = `<div class="hu-tiles">${tiles.map((x) => `<div class="hu-tile${x.warn ? ' warn' : ''}"><span class="hu-tl2">${esc(x.label)}</span><b>${esc(x.value)}</b>${x.sub ? `<span class="hu-ts">${esc(x.sub)}</span>` : ''}${curve(x.key, x.warn)}</div>`).join('')}</div>`;
   const machine = card(t('hostview.machine'), dl([
     [t('hostinfo.os'), [i.os, i.arch].filter(Boolean).join(' · ')],
     [t('hostinfo.kernel'), i.kernel || ''],
@@ -199,7 +260,7 @@ function overviewPanel(c) {
     [t('hostinfo.uptimeLabel'), fmtUptime(i.uptimeSeconds)],
     [t('hostinfo.reboot'), i.rebootRequired ? t('hostinfo.rebootYes') + (i.newKernel ? ' · ' + t('hostinfo.rebootKernel', { v: i.newKernel }) : '') : t('hostinfo.rebootNo'), i.rebootRequired ? 'warn' : ''],
   ], esc), esc, { icon: 'server' });
-  return note(resp, esc) + `<div class="hu-cols">${attHtml}${glance}${machine}</div>`;
+  return note(resp, esc) + glance + attHtml + `<details class="hu-more"><summary>${esc(t('hostlist.machineMore'))}</summary>${machine}</details>`;
 }
 
 /** Auslastung: Last (1, 5, 15 min), Arbeitsspeicher, Auslagerung, je mit Balken */
@@ -370,23 +431,39 @@ function historyPanel(c) {
 }
 
 /**
- * Die Abschnitte in der Reihenfolge der Navigation. kind: woher die Daten kommen (Antwort des Servers); cap: was der Agent melden muss; needs: 'actions' = nur fuer Host-Agenten
+ * Die einzelnen Abschnitte. kind: woher die Daten kommen (Antwort des Servers); cap: was der Agent melden muss; needs: 'actions' = nur fuer Host-Agenten
  * ab Stufe 3 (hasActionAgent). badge(data) -> { text, tone } | null fuer den Zaehler an der Navigation.
  */
+const SUB = {
+  overview: { id: 'overview', icon: 'dashboard', title: tk('hostview.pOverview'), kind: 'status', cap: 'sysinfo', html: overviewPanel, badge: (d, h) => { const n = attention(d, h).length; return n ? { text: String(n), tone: 'warn' } : null; } },
+  load: { id: 'load', icon: 'speed', title: tk('hostview.pLoad'), kind: 'status', cap: 'sysinfo', html: loadPanel },
+  disks: { id: 'disks', icon: 'disk', title: tk('hostview.pStorage'), kind: 'status', cap: 'sysinfo', html: disksPanel, badge: (d) => { const i = d.status && d.status.info; return i && (healthIssues(i).length || (i.disks || []).some((x) => x.percent >= 90)) ? { text: '!', tone: 'bad' } : null; } },
+  network: { id: 'network', icon: 'network', title: tk('hostview.pNetwork'), kind: 'status', cap: 'sysinfo', html: networkPanel },
+  updates: { id: 'updates', icon: 'update', title: tk('hostview.pUpdates'), kind: 'updates', cap: 'updates', html: updatesPanel, badge: (d) => { const u = d.updates && d.updates.updates; return u && u.count > 0 ? { text: String(u.count), tone: u.security > 0 ? 'bad' : 'warn' } : null; } },
+  services: { id: 'services', icon: 'gear', title: tk('hostview.pServices'), kind: 'services', cap: 'services', html: servicesPanel, badge: (d) => { const s = d.services && d.services.services; return s && s.count > 0 ? { text: String(s.count), tone: 'bad' } : null; } },
+  docker: { id: 'docker', icon: 'box', title: tk('hostview.pDocker'), kind: 'docker', cap: 'docker', html: dockerPanel, badge: (d) => { const x = d.docker && d.docker.docker; return x && x.available && x.restarting > 0 ? { text: String(x.restarting), tone: 'warn' } : null; } },
+  actions: { id: 'actions', icon: 'tune', title: tk('hostview.pActions'), needs: 'actions', html: actionsPanel },
+  logs: { id: 'logs', icon: 'logs', title: tk('hostview.pLogs'), needs: 'actions', html: logsPanel },
+  history: { id: 'history', icon: 'history', title: tk('hostview.pHistory'), needs: 'actions', html: historyPanel },
+  login: { id: 'login', icon: 'lock', title: tk('hostview.pLogin'), html: (c) => loginPanel(c) },
+  agent: { id: 'agent', icon: 'terminal', title: tk('hostview.pAgent'), html: (c) => agentPanel(c) },
+};
+/**
+ * Die Seite eines Hosts hat sechs Bereiche (docs/SHELL-UMBAU.md Punkt 15): Ueberblick, Leistung (Last, Netzwerk), Speicher, Updates, Dienste und Docker, Verwaltung
+ * (Aktionen, Logs, Verlauf, Login, Agent). Ein Bereich mit subs zeigt seine Abschnitte untereinander; ein Sprung zu einem Abschnitt (data-goto, data-hgoto) findet seinen Bereich (panelOf).
+ */
 export const PANELS = [
-  { id: 'overview', icon: 'dashboard', title: tk('hostview.pOverview'), kind: 'status', cap: 'sysinfo', html: overviewPanel, badge: (d, h) => { const n = attention(d, h).length; return n ? { text: String(n), tone: 'warn' } : null; } },
-  { id: 'load', icon: 'speed', title: tk('hostview.pLoad'), kind: 'status', cap: 'sysinfo', html: loadPanel },
-  { id: 'disks', icon: 'disk', title: tk('hostview.pDisks'), kind: 'status', cap: 'sysinfo', html: disksPanel, badge: (d) => { const i = d.status && d.status.info; return i && (healthIssues(i).length || (i.disks || []).some((x) => x.percent >= 90)) ? { text: '!', tone: 'bad' } : null; } },
-  { id: 'network', icon: 'network', title: tk('hostview.pNetwork'), kind: 'status', cap: 'sysinfo', html: networkPanel },
-  { id: 'updates', icon: 'update', title: tk('hostview.pUpdates'), kind: 'updates', cap: 'updates', html: updatesPanel, badge: (d) => { const u = d.updates && d.updates.updates; return u && u.count > 0 ? { text: String(u.count), tone: u.security > 0 ? 'bad' : 'warn' } : null; } },
-  { id: 'services', icon: 'gear', title: tk('hostview.pServices'), kind: 'services', cap: 'services', html: servicesPanel, badge: (d) => { const s = d.services && d.services.services; return s && s.count > 0 ? { text: String(s.count), tone: 'bad' } : null; } },
-  { id: 'docker', icon: 'box', title: tk('hostview.pDocker'), kind: 'docker', cap: 'docker', html: dockerPanel, badge: (d) => { const x = d.docker && d.docker.docker; return x && x.available && x.restarting > 0 ? { text: String(x.restarting), tone: 'warn' } : null; } },
-  { id: 'logs', icon: 'logs', title: tk('hostview.pLogs'), needs: 'actions', html: logsPanel },
-  { id: 'actions', icon: 'tune', title: tk('hostview.pActions'), needs: 'actions', html: actionsPanel },
-  { id: 'history', icon: 'history', title: tk('hostview.pHistory'), needs: 'actions', html: historyPanel },
-  { id: 'login', icon: 'lock', title: tk('hostview.pLogin'), html: (c) => loginPanel(c) },
-  { id: 'agent', icon: 'terminal', title: tk('hostview.pAgent'), html: (c) => agentPanel(c) },
+  SUB.overview,
+  { id: 'perf', icon: 'speed', title: tk('hostview.pPerf'), subs: [SUB.load, SUB.network] },
+  SUB.disks,
+  SUB.updates,
+  { id: 'svc', icon: 'gear', title: tk('hostview.pSvc'), subs: [SUB.services, SUB.docker] },
+  { id: 'manage', icon: 'tune', title: tk('hostview.pManage'), subs: [SUB.actions, SUB.logs, SUB.history, SUB.login, SUB.agent] },
 ];
+/** Alle einzelnen Abschnitte (fuer das Laden der Daten) */
+export const SECTIONS = Object.values(SUB);
+/** Der Bereich, der einen Abschnitt (oder sich selbst) enthaelt */
+export const panelOf = (id) => PANELS.find((p) => p.id === id || (p.subs || []).some((s) => s.id === id)) || null;
 
 /** Jeder Host zeigt dieselben Abschnitte; was der Agent nicht liefert, erklaert der Abschnitt selbst (hostpage.js, unavailable) */
 export const panelsFor = () => PANELS;

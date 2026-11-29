@@ -36,6 +36,10 @@ public sealed class RdpOptions
 
     // Whether the remote desktop should send its sound at all (the sound channel has to be added as well).
     public bool Sound { get; init; }
+
+    // "Leistung vor Aussehen": the server is asked to spare the looks (no wallpaper, no animations, no themes, no font smoothing),
+    // so it draws less and the stream has less to encode. Windows honours this; xrdp only with perf.allow_client_experiencesettings=true in xrdp.ini.
+    public bool PreferSpeed { get; init; }
 }
 
 // What the session tells whoever shows it: the callbacks of IScreenHandler (the same ones the VNC client uses).

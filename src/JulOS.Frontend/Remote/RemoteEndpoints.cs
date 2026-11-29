@@ -106,7 +106,7 @@ internal static class RemoteEndpoints
                     SshProtocol.Clamp(body.Cols ?? 80, SshProtocol.MinCols, SshProtocol.MaxCols), SshProtocol.Clamp(body.Rows ?? 24, SshProtocol.MinRows, SshProtocol.MaxRows));
                 // Was startet (Shell, Claude Code, Codex, eigener Befehl), kommt nur aus der gespeicherten Verbindung, nie aus dieser Anfrage; Quick Connect startet immer die Shell
                 var launch = body.Quick is null ? new SshLaunch(c.Program, c.WorkDir, c.KeepAlive, c.CustomCommand) : SshLaunch.Shell;
-                var sshTicket = sshTickets.Create(id.UserId, new SshTarget(owner, options, c.HostKey, body.AcceptHostKey, saveHostKey, SessionRegistry.SlotOf(owner, c.Id, body.Sid), launch, c.Name, c.Id));
+                var sshTicket = sshTickets.Create(id.UserId, new SshTarget(owner, options, c.HostKey, body.AcceptHostKey, saveHostKey, SessionRegistry.SlotOf(owner, c.Id, body.Sid), launch, c.Name, c.Id, Math.Clamp(body.Tab ?? 0, 0, 9)));
                 return sshTicket is null ? Error(429, "Zu viele offene Verbindungen.") : Results.Json(new TicketResponse(sshTicket, c.Kind, options.Cols, options.Rows, "ssh"), AppJson.Default.TicketResponse);
             }
 
@@ -133,6 +133,7 @@ internal static class RemoteEndpoints
             {
                 Host = c.Host, Port = c.Port, UserName = string.IsNullOrWhiteSpace(body.Username) ? loginUser : body.Username.Trim(), Password = password, Width = w & ~1, Height = h & ~1,
                 Domain = body.Domain is null ? c.Domain : body.Domain.Trim(), KeyboardLayout = KeyboardLayouts.WindowsId(c.KeyboardLayout), CertificateCheck = trust.Check, Sound = true,
+                PreferSpeed = c.Performance,
             };
             // Laufwerk: nur, wenn die Verbindung es verlangt (beide Schalter standardmaessig aus) und der Server eine Wurzel hat; die Wurzel kommt nur aus der Server-Einstellung
             var drive = c.DriveShare ? drives.For(c.DriveWrite) : null;

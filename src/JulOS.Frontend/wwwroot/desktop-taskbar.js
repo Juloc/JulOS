@@ -9,7 +9,7 @@ import { stripRect, stripBox, stripToVm, deriveTaskbar } from './desktop-taskbar
  * Leiste) und die gemerkte Markierung gehoeren der Sitzung (app.js: taskbar(), setTaskbar()).
  *
  * createTaskbar({ barH, focusRemote, notify, onInset }):
- *   sync(active, rep)  active: Sitzung im Fokus mit Leiste (oder null: dann zeigt das Dock nur die Pillen); rep: Sitzung, deren Leiste Platz am Rand belegt
+ *   sync(active, rep)  active: Sitzung im Fokus mit Leiste (oder null: dann keine Leiste); rep: Sitzung, deren Leiste Platz am Rand belegt
  *                      (die im Fokus, sonst eine andere sichtbare mit Leiste: so aendert sich die Groesse der Fenster nicht bei jedem Fokuswechsel)
  *   inset()            { top, right, bottom, left }: so viel Rand belegt die Leiste (CSS-Pixel), fuer die Arbeitsflaeche der Fenster
  *   mark(session)      Markieren starten ("Taskleiste markieren"), cancelMark()

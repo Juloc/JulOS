@@ -59,6 +59,8 @@ const KEYS = {
   ctrlC: K('ctrlC', 'Strg+C', tk('term.keyCtrlC'), 0x63, { ctrl: true }),
   ctrlD: K('ctrlD', 'Strg+D', tk('term.keyCtrlD'), 0x64, { ctrl: true }),
   ctrlO: K('ctrlO', 'Strg+O', tk('term.keyCtrlO'), 0x6f, { ctrl: true }),
+  ctrl: { id: 'ctrl', label: 'Strg', aria: tk('term.keyCtrlHold'), mod: 'ctrl' },
+  alt: { id: 'alt', label: 'Alt', aria: tk('term.keyAltHold'), mod: 'alt' },
   up: K('up', '↑', tk('term.keyUp'), 0xff52),
   down: K('down', '↓', tk('term.keyDown'), 0xff54),
   left: K('left', '←', tk('term.keyLeft'), 0xff51),
@@ -76,18 +78,13 @@ const PRESETS = {
   shell: ['esc', 'tab', 'shiftTab', 'ctrlC', 'ctrlD', 'up', 'down', 'left', 'right', 'pgUp', 'pgDn'],
 };
 PRESETS.custom = PRESETS.shell;
-// Die Tasten in der Zeile der Leiste (hoechstens sechs, damit sie auf ein Handy passen); alle anderen stehen im Blatt "Mehr Tasten"
-const PRIMARY = {
-  claude: ['esc', 'shiftTab', 'tab', 'ctrlC', 'up', 'down'],
-  codex: ['esc', 'tab', 'ctrlC', 'up', 'down', 'enter'],
-  shell: ['esc', 'tab', 'ctrlC', 'ctrlD', 'up', 'down'],
-};
-PRIMARY.custom = PRIMARY.shell;
+// Die Tasten in der Zeile der Leiste (Punkt 20): fuer alle Programme gleich, Esc, Tab, Strg und Alt zum Kleben, die Pfeile; alle anderen stehen im Blatt "Mehr Tasten"
+const PRIMARY = ['esc', 'tab', 'ctrl', 'alt', 'left', 'up', 'down', 'right'];
 
 /** Die Schnelltasten fuer ein Programm (Liste von {id, label, aria, sym, mods} oder {id, label, aria, text}). */
 export const quickKeys = (program) => (PRESETS[PRESETS[program] ? program : 'shell']).map((id) => KEYS[id]);
 /** Die Tasten fuer die Zeile der Leiste (eine Auswahl aus quickKeys); der Rest steht im Blatt "Mehr Tasten". */
-export const primaryKeys = (program) => (PRIMARY[PRIMARY[program] ? program : 'shell']).map((id) => KEYS[id]);
+export const primaryKeys = () => PRIMARY.map((id) => KEYS[id]);
 
 /* ---------- Hinweise des Servers (Nachricht "Bereit", Feld notice) ---------- */
 const NOTICE_KEYS = {

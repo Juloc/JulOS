@@ -46,9 +46,10 @@ public sealed class StreamQualityTests
     [Theory]
     [InlineData((byte)0, true)]
     [InlineData((byte)3, true)]
-    [InlineData((byte)4, false)]
+    [InlineData((byte)4, true)]
+    [InlineData((byte)5, false)]
     [InlineData((byte)255, false)]
-    public void Only_the_four_steps_are_steps(byte value, bool known) => Assert.Equal(known, StreamQualityPolicy.Parse(value) is not null);
+    public void Only_the_five_steps_are_steps(byte value, bool known) => Assert.Equal(known, StreamQualityPolicy.Parse(value) is not null);
 
     [Fact]
     public void The_steps_give_the_gaps_between_pictures_that_make_60_30_and_15_a_second()
@@ -91,5 +92,35 @@ public sealed class StreamQualityTests
         stream.SetQuality(StreamQuality.Auto);
         stream.AdaptToLink();
         Assert.Equal(16_000, stream.CurrentKilobits);
+    }
+
+    [Fact]
+    public void The_fastest_step_holds_less_back_and_never_waits_for_the_encoder()
+    {
+        Assert.Equal(0.15, StreamQualityPolicy.BucketSeconds(StreamQuality.Fastest));
+        Assert.Equal(2, StreamQualityPolicy.MaxInFlight(StreamQuality.Fastest));
+        Assert.False(StreamQualityPolicy.FollowsEncoderInterval(StreamQuality.Fastest));
+        Assert.Equal(0, StreamQualityPolicy.MinIntervalMs(StreamQuality.Fastest));
+        Assert.Equal(16_000, StreamQualityPolicy.Kilobits(StreamQuality.Fastest, 16_000, 16_000));       // volle Bitrate
+        foreach (var other in new[] { StreamQuality.Auto, StreamQuality.Fps60, StreamQuality.Fps30, StreamQuality.Economy })
+        {
+            // die anderen Stufen bleiben, wie sie waren
+            Assert.Equal(0.5, StreamQualityPolicy.BucketSeconds(other));
+            Assert.Equal(ScreenStream.MaxPicturesInFlight, StreamQualityPolicy.MaxInFlight(other));
+            Assert.True(StreamQualityPolicy.FollowsEncoderInterval(other));
+        }
+    }
+
+    [Fact]
+    public void A_shorter_bucket_holds_less_and_keeps_no_more_than_it_holds()
+    {
+        var rate = new JulOS.Integrations.Display.Video.RateController(1920, 1080, 30, 16_000, 22);
+        Assert.Equal(16_000 * 1000 * 0.5, rate.Capacity, 1);
+        rate.SetBucketSeconds(0.15);
+        Assert.Equal(16_000 * 1000 * 0.15, rate.Capacity, 1);
+        rate.SetBitrate(8_000);                                                // eine langsamere Leitung behaelt die kurze Zeit
+        Assert.Equal(8_000 * 1000 * 0.15, rate.Capacity, 1);
+        rate.SetBucketSeconds(0.5);
+        Assert.Equal(8_000 * 1000 * 0.5, rate.Capacity, 1);
     }
 }

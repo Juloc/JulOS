@@ -6,6 +6,7 @@ using JulOS.Backend.Services;
 using JulOS.Frontend;
 using JulOS.Frontend.About;
 using JulOS.Frontend.Ai;
+using JulOS.Frontend.Mcp;
 using JulOS.Frontend.Agent;
 using JulOS.Frontend.Auth;
 using JulOS.Frontend.Cli;
@@ -62,6 +63,7 @@ builder.Services.AddSingleton<ConnectionStore>();
 builder.Services.AddSingleton<FolderStore>();
 builder.Services.AddSingleton<SettingsStore>();
 builder.Services.AddSingleton<WorkspaceStore>();
+builder.Services.AddSingleton<WallpaperStore>();
 builder.Services.AddSingleton<QuickTrust>();
 builder.Services.AddSingleton<TcpProbe>();
 builder.Services.AddSingleton<NetTools>();
@@ -112,7 +114,8 @@ builder.Services.AddSingleton(sp => new ScreenRelay(sp.GetRequiredService<ILogge
     // Macht der Server selbst Platz (Obergrenze der wartenden Sitzungen), steht das im Verlauf der Sicherheit (kept.end, Grund "limit")
     KeptEnded = (k, why) => JulOS.Frontend.Remote.RemoteEndpoints.AuditKeptAsync(sp.GetRequiredService<SecurityAuditStore>(), k.User, "kept.end", $"{JulOS.Frontend.Remote.RemoteEndpoints.NameOf(k)} · {why}"),
 });
-builder.Services.AddSingleton<SshRelay>(sp => new SshRelay(sp.GetRequiredService<ILogger<SshRelay>>(), registry: sp.GetRequiredService<SessionRegistry>()));
+builder.Services.AddSingleton<LiveTerminals>();
+builder.Services.AddSingleton<SshRelay>(sp => new SshRelay(sp.GetRequiredService<ILogger<SshRelay>>(), registry: sp.GetRequiredService<SessionRegistry>(), live: sp.GetRequiredService<LiveTerminals>()));
 // Agent in der Sitzung der Ziel-Maschine (Unix-Socket) und der gemeinsame Ordner fuer Foto-Uploads, beide vom Host eingebunden
 builder.Services.AddSingleton(new AgentOptions(builder.Configuration["JULOS_AGENT_SOCKET"] ?? "/uploads/.agent/agent.sock"));
 builder.Services.AddSingleton<AgentClient>();
@@ -123,6 +126,9 @@ builder.Services.AddSingleton<AgentRelease>();
 builder.Services.AddSingleton<AgentUpdater>();
 builder.Services.AddSingleton<AgentRouter>();
 builder.Services.AddSingleton<HostInfoService>();
+builder.Services.AddSingleton<HostTrend>();
+builder.Services.AddSingleton<HostSampler>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<HostSampler>());      // Verlauf der Hosts-Uebersicht (Punkt 15): alle 5 Minuten, nur im Speicher
 builder.Services.AddSingleton<PushStore>();
 builder.Services.AddSingleton(sp => new PushService(sp.GetRequiredService<PushStore>(), PushService.CreateClient(), sp.GetRequiredService<HitCounter>(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<PushService>>()));
 builder.Services.AddSingleton<IHostObserver, HostObserver>();
@@ -157,6 +163,8 @@ builder.Services.AddHostedService<SftpPoolSweeper>();
 builder.Services.AddModules(builder.Configuration);
 // KI-Zugang (aus per Vorgabe): Anbieter einrichten, Apps mit Schluessel, siehe docs/AI-GATEWAY.md
 builder.Services.AddAi(builder.Configuration);
+// Zugang fuer KI-Agenten (MCP, aus per Vorgabe, nur Lesen): Zugaenge mit Schluessel und Stufe je Host, siehe docs/MCP.md
+builder.Services.AddMcp();
 // Anmelde-Zentrale (OpenID Connect, docs/SIGN-IN.md): Apps, Rollen, Token; JULOS_PUBLIC_URL ist der Rueckfall fuer die oeffentliche Adresse
 builder.Services.AddOidc(builder.Configuration);
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.TypeInfoResolverChain.Insert(0, AppJson.Default));
@@ -205,19 +213,27 @@ if (await auth.SetupNeededAsync())
 
 const string Csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; "
                  + "manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
+// frame-src (docs/SHELL-UMBAU.md Punkt 14): genau die Herkuenfte der eingeschalteten Apps der Familie, die zugestimmt haben, sonst 'none'. Beim Start aus dem Gemerkten,
+// dann im Hintergrund einmal neu gefragt; nach jeder Aenderung an den Apps der Anmelde-Zentrale neu berechnet.
+var embed = app.Services.GetRequiredService<FamilyEmbed>();
+try { await embed.RefreshAsync(fetch: false); } catch (Exception e) { log.LogWarning(e, "Apps der Familie: Liste der Rahmen konnte nicht berechnet werden"); }
+_ = Task.Run(async () => { try { await embed.RefreshAsync(fetch: true); } catch (Exception e) { log.LogWarning("Apps der Familie: about nicht gelesen ({Type})", e.GetType().Name); } });
 app.Use(async (ctx, next) =>
 {
     var h = ctx.Response.Headers;
     h["X-Content-Type-Options"] = "nosniff";
     h["Referrer-Policy"] = "no-referrer";
     h["X-Frame-Options"] = "DENY";
-    h["Content-Security-Policy"] = Csp;
+    h["Content-Security-Policy"] = Csp + "; " + embed.FrameSrc;
     h["Permissions-Policy"] = "camera=(), microphone=(self), geolocation=(), payment=(), usb=()";
     h["Cross-Origin-Opener-Policy"] = "same-origin";
     h["Cross-Origin-Resource-Policy"] = "same-origin";
     if (ctx.Request.IsHttps) h["Strict-Transport-Security"] = "max-age=31536000";
     if (ctx.Request.Path.StartsWithSegments("/api")) h["Cache-Control"] = "no-store";
     await next();
+    // eine App angelegt, geaendert, gesperrt oder geloescht: die Liste der Rahmen folgt (ohne about neu zu lesen)
+    if (!HttpMethods.IsGet(ctx.Request.Method) && ctx.Request.Path.StartsWithSegments("/api/security/oidc/apps") && ctx.Response.StatusCode < 400)
+        await embed.RefreshAsync(fetch: false, CancellationToken.None);
 });
 
 app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(30) });
@@ -252,6 +268,7 @@ app.MapHostActions();
 app.MapConnections();
 app.MapFolders();
 app.MapSettings();
+app.MapWallpaper();
 app.MapWorkspaces();
 app.MapSecurity();
 app.MapAgent();
@@ -262,6 +279,7 @@ app.MapRemoteFiles();
 app.MapModules();
 app.MapNetTools();
 app.MapAi();
+app.MapMcp();
 app.MapOidcAll();
 
 app.Run();

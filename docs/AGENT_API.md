@@ -177,11 +177,11 @@ All bodies are JSON. Window ids are opaque numbers (X11 window ids on Linux).
 | Method | Path | Body | Answer |
 | --- | --- | --- | --- |
 | GET | `/v1/health` | | `{ok, api, platform, mode}` |
-| GET | `/v1/windows` | | `{api, mode, screen:{w,h}, windows:[{id, title, app, class, pid, minimized, maximized, active, icon}]}` |
+| GET | `/v1/windows` | | `{api, mode, screen:{w,h}, workarea:{x,y,w,h,mw,mh}, windows:[{id, title, app, class, pid, minimized, maximized, active, icon}]}`; `workarea` (agent 0.12.0, read only, `null` if unknown): the primary monitor's area without panels and its full size (`mw`, `mh`), in pixels; JulOS cuts the panel from the picture with it ([SHELL-UMBAU.md](SHELL-UMBAU.md) item 18) |
 | POST | `/v1/windows/<id>/activate` | `{maximize?: true}` | `{ok}` (restores, maximises and focuses) |
 | POST | `/v1/windows/<id>/minimize` | | `{ok}` |
 | POST | `/v1/windows/<id>/close` | | `{ok}` |
-| GET | `/v1/apps` | | `{apps:[{id, name, icon}]}` |
+| GET | `/v1/apps` | | `{apps:[{id, name, icon, wmclass}]}`; `wmclass` (agent 0.10.0) is the `StartupWMClass` of the `.desktop` file, empty if none: the dock matches open windows to programs by it ([DOCK.md](DOCK.md)) |
 | POST | `/v1/apps/launch` | `{id}` | `{ok}` |
 | POST | `/v1/mode` | `{mode: "apps" \| "desktop"}` | `{ok, mode}` |
 
@@ -192,7 +192,7 @@ All bodies are JSON. Window ids are opaque numbers (X11 window ids on Linux).
 - `desktop`: the normal desktop with its own taskbar.
 - `apps`: the session's own taskbar/panel is hidden (Linux: XFCE panels get `autohide-behavior=2`, the old values are stored in
   `~/.cache/julos-agent-panels.json`). The browser shows its own window bar instead. The agent returns to `desktop` by itself after
-  90 s without requests, on exit and after a crash (on next start).
+  90 s without requests, on exit and after a crash (on next start). Since item 18 of [SHELL-UMBAU.md](SHELL-UMBAU.md) only the explicit switch in the session's window bar (and its menu entry) asks for `apps`; the dock no longer does, it cuts the panel from the picture instead.
 
 ## Rules for other agents
 

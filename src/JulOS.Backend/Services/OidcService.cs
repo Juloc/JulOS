@@ -43,6 +43,8 @@ public sealed record OidcHint(OidcApp App, string Sub, string? Sid);
 /// </summary>
 public sealed class OidcService(OidcAppStore apps, OidcFlowStore flow, OidcKeys keys, OidcIssuer issuer, SecurityAuditStore audit, TimeProvider clock, ILogger<OidcService> log)
 {
+    private static readonly KeyedLock codeLocks = new();
+
     private static readonly string DummyHash = OidcRules.Hash("dummy");
 
     public bool Ready => issuer.Value is not null && keys.Available;
@@ -121,6 +123,8 @@ public sealed class OidcService(OidcAppStore apps, OidcFlowStore flow, OidcKeys 
         var now = clock.GetUtcNow();
         var codeHash = OidcRules.Hash(code);
 
+        // Gleichzeitige Vorlagen desselben Codes warten hier im Speicher, nicht mit einer Datenbankverbindung auf der Zeilensperre (Pool, siehe KeyedLock); die Zeile bleibt die Sicherung
+        using var codeTurn = await codeLocks.AcquireAsync(codeHash, ct);
         await using var redeem = await flow.BeginRedeemAsync(codeHash, app.Id, now, ct);
         if (redeem is null)
         {

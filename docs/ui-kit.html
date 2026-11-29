@@ -26,6 +26,7 @@
   .kit .scale p { margin: 0 0 var(--m3-sp-1); }
   .kit svg { fill: currentColor; }
   .kit .shell { position: relative; border-radius: var(--m3-shape-lg); overflow: hidden; box-shadow: 0 0 0 1px var(--m3-outline-variant); }
+  .kit .shell { padding: var(--m3-sp-3); }
   .kit .shell .m3-nav { position: static; }
 </style>
 </head>
@@ -130,13 +131,13 @@
     </form>
   </dialog>
 
-  <div class="name">Navigationsleiste</div>
-  <div class="shell"><nav class="m3-nav" aria-label="Beispiel">
-    <button type="button" class="mb m3-state" aria-current="page"><span class="pill"><svg data-i="home"></svg></span><span>Start</span></button>
-    <button type="button" class="mb m3-state"><span class="pill"><svg data-i="apps"></svg></span><span>Verbindungen</span></button>
-    <button type="button" class="mb m3-state"><span class="pill"><svg data-i="dns"></svg></span><span>Hosts</span></button>
-    <button type="button" class="mb m3-state"><span class="pill"><svg data-i="person"></svg></span><span>Profil</span></button>
-  </nav></div>
+  <div class="name">Menü (schwebende Pille)</div>
+  <div class="shell"><nav class="m3-nav" aria-label="Beispiel"><div class="m3-tabs">
+    <button type="button" class="mb m3-state" aria-current="page"><span class="pill"><svg data-i="home"></svg></span><span class="tl">Home</span><span class="nb" hidden></span></button>
+    <button type="button" class="mb m3-state"><span class="pill"><svg data-i="apps"></svg></span><span class="tl">Verbindungen</span><span class="nb" hidden></span></button>
+    <button type="button" class="mb m3-state"><span class="pill"><svg data-i="dns"></svg></span><span class="tl">Hosts</span><span class="nb">2</span></button>
+    <button type="button" class="mb m3-state"><span class="pill"><svg data-i="person"></svg></span><span class="tl">Profil</span><span class="nb dot"></span></button>
+  </div></nav></div>
 
   <div class="name">Hosts: Karte, Kennzahlen, Balken (hostui.css, Markup in hostview.js)</div>
   <p class="doc">Eine Host-Karte für Handy und Desktop: Name und Zustand, Art des Agenten, drei Kennzahlen mit Balken (gelb ab 80 %, rot ab 90 %), Hinweise nur wenn es etwas gibt (Sicherheitsupdates rot), die Verbindungen als Chips, eine ruhige Hauptaktion und die Nebenaktionen im Menü.</p>

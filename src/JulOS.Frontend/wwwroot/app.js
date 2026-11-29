@@ -3,7 +3,7 @@ import { MouseInput, mouseState } from './mouse.js';
 import { normalizeTb, vmSize, workRect, displayOffset } from './desktop-taskbar-geom.js';
 import { Resume } from './resume.js';
 import { reclaim, remember as rememberKept, forget as forgetKept } from './kept.js';
-import { LinkStats } from './link-health.js';
+import { LinkStats, linkSummary } from './link-health.js';
 import { isLoginError, loginStep, userOfTarget, readLogin } from './login.js';
 import { StatusBar } from './statusbar.js';
 import { openPopout } from './popout-main.js';
@@ -20,17 +20,20 @@ import { t, tp, tk, applyDom, getPref, setPref, isPref, fmtTime } from './i18n.j
 import { serverMsg } from './i18n-errors.js';
 import { showDialog, focusField, askWindow } from './desktop-window.js';
 import { ClipDiag } from './clipdiag.js';
-import { PasteGate, pendingStep } from './clip-sync.js';
+import { PasteGate, pendingStep, EchoFilter, Newest, WriteQueue, moved, fileSig, textSig } from './clip-sync.js';
 import { queryState, browserKind, readDeviceText, copyToDevice } from './clipperm.js';
 import { KS, MODSYM, MODNAME, charKeysym, parseChord, parseSequence, sequenceOps, heldAfter, textOps, chunk, TEMPLATES, LIMITS as KEY_LIMITS, validateKeyDef, keyApplies, looksLikeSecret } from './keys-shortcuts.js';
 import { StickyMods } from './keys-sticky.js';
 import { padStep } from './touch-pointer.js';
-import { TouchGestures, normalizeTouch, compactTouch, scrollStep, WheelAccum, VIEW_ONE, clampView, zoomAbout, panView, toVm, LOG_MAX } from './touch-gestures.js';
+import { TouchGestures, normalizeTouch, compactTouch, scrollStep, WheelAccum, VIEW_ONE, clampView, zoomAbout, panView, toVm, LOG_MAX, parseResolution, letterbox } from './touch-gestures.js';
 import { TouchUi, bindSurface } from './touch-ui.js';
 import { bindTouchSettings, openTouchSettings } from './touch-settings.js';
 import { KbSync } from './kb-input.js';
 import { ClipPanel } from './clip-panel.js';
-import { LIMITS, fmtSize, bmpFromImage, pngFromImage, agentImageEligible, pngFromBytes, filesFromTransfer, itemsFromFiles, planSend, topLevel, progressText, startDownload, saveBlob } from './clip.js';
+import { groupWindows, clickAction, validPins, togglePin, iconSrc, panelFromWorkarea } from './remote-apps.js';
+import { glyph } from './icons.js';
+import { startPwa, installNow, install } from './pwa.js';
+import { LIMITS, fmtSize, bmpFromImage, pngFromImage, agentImageEligible, pngFromBytes, imageSig, deviceSig, filesFromTransfer, itemsFromFiles, planSend, topLevel, progressText, startDownload, saveBlob } from './clip.js';
 
 /* =====================================================================
  * JulOS – Fernsteuerung
@@ -90,6 +93,9 @@ function saveTheme() {
 
 /* ---------- Material-Icons (inline SVG, 24 px) ---------- */
 const ICONS = {
+  tune: 'M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 14v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z',
+  share: 'M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z',
+  pin: 'M16 9V4h1c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1h1v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z',
   info: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z',
   volume: 'M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z',
   mic: 'M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z',
@@ -518,6 +524,26 @@ const ACTIONS = {
 };
 
 /* =====================================================================
+ *  Angeheftete Linux-Programme (Einstellung dock.pins, je Benutzer auf dem Server; dieselbe wie der Dock am Desktop, docs/DOCK.md).
+ *  Die Fensterleiste des Handys zeigt sie vorn (docs/SHELL-UMBAU.md Punkt 9); am Desktop gehoeren sie dem Dock (desktop.js).
+ * ===================================================================== */
+let dockPins = {};
+const phoneStrip = () => !document.documentElement.classList.contains('desktop');
+async function loadDockPins() {
+  try {
+    const r = await fetch('/api/settings'); if (!r.ok) return;
+    const d = await r.json(), p = d && d.settings && d.settings['dock.pins'];
+    dockPins = validPins(p) ? p : {};
+  } catch { /* ohne Server bleiben sie, wie sie sind */ }
+}
+async function saveDockPins(next) {
+  dockPins = next;
+  const has = Object.keys(next).length;
+  const r = await fetch('/api/settings/dock.pins', { method: has ? 'PUT' : 'DELETE', headers: { 'Content-Type': 'application/json', 'X-JulOS': '1' }, body: has ? JSON.stringify({ value: next }) : undefined });
+  if (!r.ok) throw new Error('pins ' + r.status);
+}
+
+/* =====================================================================
  *  Programm starten (Fensterleiste): ein Dialog fuer alle Sitzungen, er gehoert der Sitzung, die ihn geoeffnet hat
  * ===================================================================== */
 let appsTarget = null;
@@ -543,7 +569,7 @@ function renderApps(q) {
     d.append(iconImg(a.icon) || Object.assign(document.createElement('span'), { style: 'width:32px' }), name);
     d.addEventListener('click', async () => {
       $('#appsDlg').close();
-      try { await agent(s.conn.id, '/apps/launch', 'POST', { id: a.id }); s.toast(t('app.starting', { name: a.name }), 2200); setTimeout(() => s.pollWindows(), 1500); } catch (e) { s.toast(t('app.errStart', { msg: e.message })); }
+      s.launchApp(a);
     });
     list.appendChild(d);
   }
@@ -630,6 +656,8 @@ export class RemoteSession extends Session {
     this.keyChain = Promise.resolve();
     this.actOn = {};
     this.clipText = ''; this.clipDiag = new ClipDiag(); this.devPending = null; this.devBusy = false; this.pasteGate = new PasteGate();
+    // Das Neueste gewinnt (Punkt 22): was wir an die VM gaben (Echo), die Nummer der neuesten Kopie aus der VM, geordnetes Schreiben, der zuletzt bekannte Stand des Geraets
+    this.echo = new EchoFilter(); this.newest = new Newest(); this.devWrites = new WriteQueue(() => this.newest.n); this.devKnown = null;
     this.xferAbort = null; this.xferCancelExtra = null; this.remoteItem = { image: null, imageUrl: null, files: null };
     this.stageW = 0; this.stageH = 0; this.lastStage = null;
     this.stageBase = new StageBase();              // Bildflaeche ohne Tastatur (Modus 'pan')
@@ -643,6 +671,7 @@ export class RemoteSession extends Session {
     this.wheel = new WheelAccum(scrollStep(S.touch.scrollSpeed));
     this.view = { ...VIEW_ONE };                   // optischer Zoom des Bildes im Tablet-Modus (touch-gestures.js: clampView/zoomAbout), die Aufloesung der VM bleibt
     this.viewBase = { x: 0, y: 0 };                // Grundverschiebung des Bildes (Taskleiste), siehe applyPan
+    this.lb = { x: 0, y: 0 };                      // Rand links und oben bei fester Aufloesung (Bildschirmpixel), siehe fitDisplay
     this.zoomFrom = null;                          // Ansicht zu Beginn eines Pinch
     this.gestLogN = 0; this.gestSteps = 0;         // Eintraege der Gesten im Protokoll (hoechstens LOG_MAX) und Rad-Schritte seit dem letzten Eintrag
     this.typing = null;                            // laufendes "Als Text tippen": { abort } (docs/TOUCH.md)
@@ -654,7 +683,7 @@ export class RemoteSession extends Session {
     this.clipPanel = new ClipPanel(this, { host: this.el.stage, enabled: () => S.touch.clipChip && isScreen(this.kind), onMore: () => openClipDlg() });
     this.addEventListener('statechange', () => this.clipPanel.render());
     // Seite im Hintergrund oder ohne Fokus: das Loslassen kommt dann nie bei uns an (stream.js laesst im Ziel schon alles los), also auch hier alles loslassen
-    this.onAway = () => { if (document.hidden || !document.hasFocus()) { this.releaseMods(); this.gestSurface.cancel(); } };
+    this.onAway = () => { if (document.hidden || !document.hasFocus()) { this.releaseMods(); this.gestSurface.cancel(); this.dropPending('away'); } };       // der Mensch ist woanders und kopiert dort vielleicht: ein wartender Inhalt aus der VM verfaellt
     window.addEventListener('blur', this.onAway); document.addEventListener('visibilitychange', this.onAway);
     this.setState('disconnected', t('app.stateNotConnected'));
   }
@@ -677,7 +706,7 @@ export class RemoteSession extends Session {
     this.lay = new LayoutLog({ emit: (evt, d) => this.dbg(evt, d), parts: { app: $('#app'), stage: this.el.stage, topbar: this.el.topbar, dock: this.el.dock }, state: () => ({ kbOpen }), visible: LAYDEBUG });
     this.ro = new ResizeObserver(() => this.onStageResize());
     this.ro.observe(this.el.stage);
-    this.onFullscreen = () => { if (this.tb) { this.fitDisplay(); this.scheduleSize(); this.dispatchEvent(new CustomEvent('taskbarchange')); } };       // im Vollbild steht keine Leiste im Dock: sie bleibt im Bild der VM
+    this.onFullscreen = () => { if (this.tb || this.cutTb) { this.fitDisplay(); this.scheduleSize(); this.dispatchEvent(new CustomEvent('taskbarchange')); } };       // im Vollbild steht keine Leiste im Dock: sie bleibt im Bild der VM
     document.addEventListener('fullscreenchange', this.onFullscreen);
     this.updateMenuLabels();
     this.renderRows();
@@ -1119,7 +1148,7 @@ export class RemoteSession extends Session {
       if (this.client !== client) return;
       if (st === 3) { // verbunden
         clearTimeout(this.connectTimer);
-        this.connected = true; this.everConnected = true; this.connectedAt = Date.now(); this.frameSeen = false; this.resume.connected();
+        this.connected = true; this.everConnected = true; this.connectedAt = Date.now(); this.frameSeen = false; this.fixedAsked = false; this.resume.connected();
         clearTimeout(this.loudTimer); if (this.stats.restored()) this.statusBar.setLink(this.stats, false);
         this.setState('connected', t('app.stateConnected'));
         this.releaseMods(true);                    // nach einem Abriss koennte das Ziel noch eine Taste halten (die Sitzung bleibt dort erhalten): alle loslassen
@@ -1179,7 +1208,7 @@ export class RemoteSession extends Session {
       else { this.setState('error', t('app.stateError')); this.showOverlay(msg); }
     };
     client.onclipboard = (data) => {
-      this.clipText = data; this.dropPending('newer');
+      this.clipText = data; this.dropPending('newer'); this.newest.next();
       if (cur() === this) el.remoteClip.value = data;
       // Strg+C / Strg+X in der VM: Text gleich in die Zwischenablage dieses Browsers legen (braucht HTTPS oder localhost, den Fokus der Seite und je nach Browser eine
       // eben erfolgte Eingabe). Nur fuer die aktive Sitzung: eine im Hintergrund darf die Zwischenablage nicht ueberschreiben.
@@ -1272,15 +1301,42 @@ export class RemoteSession extends Session {
     if (r.width >= 50 && r.height >= 50) return { w: r.width, h: r.height };
     return this.lastStage || lastStageSize;
   }
+  /** Feste Aufloesung der Verbindung (docs/SHELL-UMBAU.md, Punkt 4) oder null (folgt dem Fenster) */
+  fixed() { return parseResolution((this.conn && this.conn.resolution) || ''); }
   computeRemote() {
+    const f = this.fixed();
+    if (f) return { w: f.w, h: f.h };              // genau diese Groesse, auch nach jeder Fensteraenderung: dann gibt es nie eine neue (SizeGate sieht keinen Unterschied)
     const r = effectiveStage(S.kbResize, kbOpen, this.stageSize(), this.stageBase.size());
     const dpr = window.devicePixelRatio || 1;
     const w = Math.max(400, Math.floor((r.w * dpr * this.k) / 4) * 4);
     const h = Math.max(300, Math.floor((r.h * dpr * this.k) / 2) * 2);
-    return vmSize({ w, h }, this.taskbar());       // mit Taskleiste fragt die VM nach Fenster plus Leiste: ihr Panel bleibt, wie es ist
+    return vmSize({ w, h }, this.strip());       // mit Taskleiste fragt die VM nach Fenster plus Leiste: ihr Panel bleibt, wie es ist, und liegt ausserhalb des Fensters
   }
-  /** Die Taskleiste, die gerade im Dock steht: nur im Desktop-Layout, nicht im Vollbild (das Dock liegt ausserhalb) und nicht im eigenen Fenster; sonst null und die VM zeigt ihre Leiste im Bild. */
-  taskbar() { return this.tb && document.documentElement.classList.contains('desktop') && !this.popped && !document.fullscreenElement ? this.tb : null; }
+  /** Die Taskleiste, die gerade im Dock steht: nur im Desktop-Layout, nicht im Vollbild oder immersiv (das Dock liegt ausserhalb oder ist weg) und nicht im eigenen Fenster; sonst null und die VM zeigt ihre Leiste im Bild. */
+  taskbar() { return this.tb && !this.cutting() && this.stripPlace() ? this.tb : null; }      // immersiv (desktop.js): kein Dock, die VM zeigt ihre Leiste
+  /** Wo ein Streifen ueberhaupt geht: Desktop-Layout, nicht im Vollbild, nicht immersiv, nicht im eigenen Fenster, ohne feste Aufloesung */
+  stripPlace() { return document.documentElement.classList.contains('desktop') && !this.popped && !document.fullscreenElement && !this.el.stage.closest('.dk-imm') && !this.fixed(); }
+  /** Punkt 18: die Leiste der VM, aus dem Bild geschnitten statt im Dock gezeigt (die Insel zeigt die Fenster). Nur solange der Dock die Fenster dieser Sitzung zeigt. */
+  cutting() { return !!(this.panelCut && this.cutTb && this.stripPlace()); }
+  /** Der Streifen, der vom Bild abgeht: die geschnittene Leiste oder die markierte (im Dock gezeigte), sonst null */
+  strip() { return this.cutting() ? this.cutTb : this.taskbar(); }
+  /** desktop.js: zeigt der Dock die Fenster dieser Sitzung? Dann wird geschnitten (sobald der Agent einen Arbeitsbereich meldet). */
+  setPanelCut(on) {
+    on = !!on;
+    if (on === !!this.panelCut) return;
+    const before = this.strip(); this.panelCut = on;
+    if (JSON.stringify(before) !== JSON.stringify(this.strip())) this.applyStrip();
+  }
+  /** Arbeitsbereich vom Agenten (0.12.0, /v1/windows): daraus Seite und Tiefe der Leiste; aendert sich der Schnitt, bekommt die VM die neue Groesse */
+  syncPanelCut(workarea) {
+    const next = normalizeTb(panelFromWorkarea(workarea));
+    const before = this.strip();
+    if (next && this.cutTb && next.side === this.cutTb.side && Math.abs(next.p - this.cutTb.p) <= 1) return;      // ein Pixel Rundung ist kein neuer Schnitt
+    if (!next && !this.cutTb) return;
+    this.cutTb = next;
+    if (JSON.stringify(before) !== JSON.stringify(this.strip())) this.applyStrip();
+  }
+  applyStrip() { this.fitDisplay(); this.pushSize(true); this.dispatchEvent(new CustomEvent('taskbarchange')); }
   /** Markierung setzen (null = aus), merken und der VM die neue Groesse schicken. */
   setTaskbar(tb) {
     this.tb = normalizeTb(tb);
@@ -1292,14 +1348,19 @@ export class RemoteSession extends Session {
     if (!this.display) return;
     const rw = this.display.getWidth();
     if (!rw) return;
-    const r = this.el.stage.getBoundingClientRect();
+    // Layoutgroesse, nicht getBoundingClientRect: das Oeffnen eines Fensters ist eine kurze Skalier-Animation, und eine Transformation meldet kein Groessenereignis.
+    // Mit der skalierten Groesse bliebe das Bild zu klein (fiel erst bei fester Aufloesung auf, die nie neu einpasst).
+    const r = { width: this.el.stage.offsetWidth, height: this.el.stage.offsetHeight };
     if (r.width < 50) return;                       // versteckt: nichts zu skalieren
-    const vis = workRect({ w: rw, h: this.display.getHeight() }, this.taskbar());       // nur die Fensterflaeche des Bildes, ohne den Streifen im Dock
+    const vis = workRect({ w: rw, h: this.display.getHeight() }, this.strip());       // nur die Fensterflaeche des Bildes, ohne den Streifen im Dock
     // Das Bild der VM hat nach dem Abrunden auf Vielfache von 4 ein paar Pixel weniger als das Fenster; wuerde es darauf gestreckt, laege es um
     // Bruchteile eines Pixels daneben und waere ueberall weich. Wo es 1:1 auf den Schirm passt (Faktor 1 / devicePixelRatio), bleibt es genau dort.
     const dpr = window.devicePixelRatio || 1;
-    let scale = r.width / vis.w;
+    // Feste Aufloesung: das ganze Bild mit Raendern einpassen (letterbox), sonst wie bisher auf die Breite
+    const fixed = this.fixed(), pic = { w: vis.w, h: this.display.getHeight() };
+    let scale = fixed ? letterbox({ w: r.width, h: r.height }, pic).scale : r.width / vis.w;
     if (Math.abs(scale * dpr - 1) < 0.02) scale = 1 / dpr;
+    this.lb = fixed ? letterbox({ w: r.width, h: r.height }, pic, scale) : { x: 0, y: 0 };
     this.display.scale(scale);
     this.applyPan();
   }
@@ -1318,8 +1379,8 @@ export class RemoteSession extends Session {
       this.panY = panOffset({ contentH: this.display.getHeight() * s, viewH: this.el.stage.getBoundingClientRect().height, focusY: this.focusY === null ? null : this.focusY * s, current: this.panY });
     }
     // Taskleiste oben oder links: der Streifen rutscht aus dem Bild (Verschiebung in Pixeln der VM mal Massstab)
-    const o = displayOffset({ w: this.display.getWidth(), h: this.display.getHeight() }, this.taskbar()), sc = this.display.getScale();
-    const dx = o.x * sc, dy = o.y * sc - this.panY;
+    const o = displayOffset({ w: this.display.getWidth(), h: this.display.getHeight() }, this.strip()), sc = this.display.getScale();
+    const dx = o.x * sc + this.lb.x, dy = o.y * sc - this.panY + this.lb.y;
     this.viewBase = { x: dx, y: dy };
     if (this.view.z > 1) this.view = clampView(this.view, this.viewBounds());
     const v = this.view, z = v.z > 1 ? ` scale(${v.z})` : '';
@@ -1349,6 +1410,12 @@ export class RemoteSession extends Session {
     if (!this.frameSeen && Date.now() - this.connectedAt < 6000) { this.scheduleSize(); return; }
     const want = this.computeRemote();
     const now = Date.now();
+    // Feste Aufloesung: eine wieder aufgenommene Sitzung (oder ein Ziel, das die Groesse beim Verbinden nicht nahm) hat noch die alte Groesse. Einmal je Verbindung
+    // nachfragen, dann nie wieder (VNC kann es meist nicht: dann bleibt das Bild, wie es ist, und wird nur eingepasst).
+    if (this.fixed() && !this.fixedAsked && this.display && this.display.getWidth() && (this.display.getWidth() !== want.w || this.display.getHeight() !== want.h)) {
+      this.fixedAsked = true; this.gate.sent(now); this.sendRemoteSize(want.w, want.h, 'fixed');
+      return;
+    }
     const d = this.gate.decide(now, want, this.lastSent, { force, holdUntil: S.sizeHoldUntil || 0 });
     if (d.action === 'skip') return;
     if (d.action === 'wait') {
@@ -1382,6 +1449,7 @@ export class RemoteSession extends Session {
     clearTimeout(this.zoomTimer); this.zoomTimer = setTimeout(() => this.el.zoomPop.classList.remove('show'), 900);
   }
   setK(k, announce = true) {
+    if (this.fixed()) { this.toast(t('app.fixedRes', { res: this.conn.resolution.replace('x', '×') }), 3000); return; }       // die Anzeigegroesse ist die feste Aufloesung
     this.k = clamp(k, 0.35, 1.8); if (!this.conn.quick) store.set('k.' + this.conn.id, this.k);          // je Verbindung gemerkt
     if (announce) this.showZoomPop();
     this.applyZoomState();
@@ -1403,17 +1471,22 @@ export class RemoteSession extends Session {
     this.renderWindows();
     if (!W.available) return;
     this.pollWindows(); W.timer = setInterval(() => this.pollWindows(), 2000);
+    // Handy: die Leiste gruppiert nach Programm wie der Dock (remote-apps.js); dafuer die Programmliste und die angehefteten
+    if (phoneStrip()) Promise.all([loadDockPins(), this.loadApps()]).then(() => { if (gen === this.gen && !this.disposed) { this.winSig = ''; this.renderWindows(); } });
   }
   stopWindowBar() { const W = this.W; clearInterval(W.timer); W.timer = null; W.list = []; W.lastCls = null; W.candCls = null; this.winSig = ''; }
   async pollWindows() {
     const W = this.W;
-    if (!this.connected || !W.available || document.hidden || !this.visible) return;     // im Hintergrund wird nicht abgefragt
+    // im Hintergrund wird nicht abgefragt; zeigt der Dock die Programme dieser Sitzung (dockWatch, docs/DOCK.md), fragt sie auch mit verstecktem Fenster
+    if (!this.connected || !W.available || document.hidden || !(this.visible || this.dockWatch)) return;
     const gen = this.gen;
     try {
       const d = await agent(this.conn.id, '/windows');
       if (gen !== this.gen) return;
       W.list = (d.windows || []).filter((w) => w && Number.isSafeInteger(w.id) && w.id >= 0); W.mode = d.mode || 'desktop';
+      this.syncPanelCut(d.workarea);
       this.renderWindows(); this.applyProfile();
+      this.dispatchEvent(new CustomEvent('windowschange'));        // der Dock (desktop.js) zeichnet mit, ohne eigenen Zeitgeber
     } catch { /* naechster Versuch */ }
   }
   // Ein Programm wird erst nach zwei Abfragen (4 s) in Folge als aktiv gewertet und der Wechsel der Anzeigegroesse haelt mindestens 8 s Abstand.
@@ -1435,12 +1508,15 @@ export class RemoteSession extends Session {
     if (this.W.mode !== 'apps' || !this.W.lastCls) return;
     profiles[this.W.lastCls] = this.k; store.set('profiles', profiles);
   }
+  /* Die Leiste oben (Handy): Modus, je Programm ein Chip wie im Dock des Desktops (remote-apps.js: gruppiert, angeheftete vorn, docs/SHELL-UMBAU.md Punkt 9),
+     Programm starten, Kontrollzentrum. Ein Tipp tut, was ein Klick im Dock tut (starten, nach vorn, minimieren, Liste); langes Druecken zeigt die Titel und Anheften. */
   renderWindows() {
     const W = this.W, row = this.el.rowWin, topbar = this.el.topbar;
     if (!W.available) { topbar.hidden = true; this.winSig = ''; return; }
+    const pins = dockPins[this.conn.id] || [];
     // Die Leiste wird alle 2 s abgefragt. Nur neu aufbauen, wenn sich etwas geaendert hat: sonst springt sie waehrenddessen an den Anfang
     // (Scrollstand weg), Symbole flackern und ein gerade begonnener Fingertipp trifft ein schon ersetztes Element.
-    const sig = W.mode + '|' + W.list.map((w) => [w.id, w.active ? 1 : 0, w.minimized ? 1 : 0, w.title, w.app, (w.icon || '').length].join(':')).join('|');
+    const sig = W.mode + '|' + pins.join(',') + '|' + (W.apps ? W.apps.length : -1) + '|' + W.list.map((w) => [w.id, w.active ? 1 : 0, w.minimized ? 1 : 0, w.title, w.app, w.class, (w.icon || '').length].join(':')).join('|');
     if (!topbar.hidden && sig === this.winSig) return;
     this.winSig = sig;
     const keepScroll = row.scrollLeft;
@@ -1448,22 +1524,75 @@ export class RemoteSession extends Session {
     const mode = document.createElement('div'); mode.className = 'chip mode'; mode.setAttribute('role', 'button');
     mode.innerHTML = ico(W.mode === 'apps' ? 'apps' : 'desktop') + `<span>${W.mode === 'apps' ? 'Apps' : 'Desktop'}</span>`;
     mode.addEventListener('click', () => this.toggleMode()); row.appendChild(mode);
-    for (const w of W.list) {
-      const c = document.createElement('div'); c.className = 'chip' + (w.active ? ' active' : '') + (w.minimized ? ' min' : ''); c.setAttribute('role', 'button');
-      const t = document.createElement('span'); t.textContent = (w.title || w.app || '?').slice(0, 40);
-      const img = iconImg(w.icon); if (img) c.appendChild(img);
-      c.appendChild(t);
+    const groups = groupWindows(W.list, W.apps, pins, this.winPrev || []);
+    this.winPrev = groups.map((g) => g.key);
+    for (const g of groups) {
+      const n = g.windows.length;
+      const c = document.createElement('div'); c.setAttribute('role', 'button'); c.tabIndex = 0;
+      c.className = 'chip' + (g.active ? ' active' : '') + (!g.running ? ' pin' : '') + (n && g.windows.every((w) => w.minimized) ? ' min' : '');
+      c.setAttribute('aria-label', g.running ? tp('dock.raEntry', n, { name: g.name }) : t('dock.raEntryPinned', { name: g.name }));
+      const src = iconSrc(g.icon);
+      if (src) { const img = document.createElement('img'); img.alt = ''; img.src = src; c.appendChild(img); }
+      const name = document.createElement('span'); name.textContent = String(g.name).slice(0, 40); c.appendChild(name);
+      if (n > 1) { const cnt = document.createElement('b'); cnt.className = 'cnt'; cnt.textContent = String(n); c.appendChild(cnt); }
+      if (g.pinned) c.insertAdjacentHTML('beforeend', `<i class="pinm">${ico('pin')}</i>`);
       let timer = null, longDone = false;
-      c.addEventListener('pointerdown', () => { longDone = false; timer = setTimeout(() => { longDone = true; this.openWinSheet(w); }, 480); });
+      c.addEventListener('pointerdown', () => { longDone = false; timer = setTimeout(() => { longDone = true; this.openWinSheet(g); }, 480); });
       const cancel = () => clearTimeout(timer);
       c.addEventListener('pointerup', cancel); c.addEventListener('pointercancel', cancel); c.addEventListener('pointerleave', cancel);
-      c.addEventListener('click', () => { if (longDone) { longDone = false; return; } this.activateWindow(w.id, W.mode === 'apps'); });
+      c.addEventListener('contextmenu', (e) => { e.preventDefault(); if (!longDone) { cancel(); longDone = true; this.openWinSheet(g); } });
+      c.addEventListener('click', () => { if (longDone) { longDone = false; return; } this.groupClick(g); });
       row.appendChild(c);
     }
-    const add = document.createElement('div'); add.className = 'chip add'; add.setAttribute('role', 'button'); add.innerHTML = ico('add');
+    const add = document.createElement('div'); add.className = 'chip add'; add.setAttribute('role', 'button'); add.setAttribute('aria-label', t('app.appsTitle')); add.innerHTML = ico('add');
     add.addEventListener('click', () => openApps(this)); row.appendChild(add);
+    if (phoneStrip()) {      // das Kontrollzentrum (mobile.js, Blatt von unten): Ton, Mikrofon, Schnellschalter
+      const cc = document.createElement('div'); cc.className = 'chip add cc'; cc.setAttribute('role', 'button'); cc.setAttribute('aria-label', t('centre.title')); cc.title = t('centre.title'); cc.innerHTML = glyph('toggles');
+      cc.addEventListener('click', () => Sessions.requestCentre()); row.appendChild(cc);
+    }
     row.scrollLeft = keepScroll;
   }
+  /** Ein Tipp auf einen Chip: wie ein Klick im Dock (remote-apps.js clickAction) */
+  groupClick(g) {
+    const w = g.windows[0];
+    switch (clickAction(g)) {
+      case 'launch': if (g.appId) this.launchApp({ id: g.appId, name: g.name }); break;
+      case 'activate': this.activateWindow(w.id, this.W.mode === 'apps'); break;
+      case 'minimize': this.windowAction(w.id, 'minimize'); break;
+      default: this.openWinSheet(g);
+    }
+  }
+  /** Angeheftet oder geloest (je Verbindung, Einstellung dock.pins): sofort in der Leiste, gespeichert beim Server */
+  togglePinned(g) {
+    const id = this.conn.id, old = dockPins[id] || [], list = togglePin(old, g.appId);
+    if (list.length === old.length) { this.toast(t('dock.raPinsFull')); return; }       // schon 24
+    const next = { ...dockPins }; if (list.length) next[id] = list; else delete next[id];
+    if (!validPins(next)) { this.toast(t('dock.raPinsFull')); return; }
+    const before = dockPins;
+    saveDockPins(next).catch(() => { dockPins = before; this.winSig = ''; this.renderWindows(); this.toast(t('dock.raPinsFail')); });
+    this.winSig = ''; this.renderWindows();
+  }
+  /* ---------- fuer den Dock (Linux-Programme, docs/DOCK.md): dieselben Agent-Aufrufe wie die Fensterleiste ---------- */
+  /** Programmliste des Agenten (einmal je Sitzung; ein Fehler wird nicht gemerkt, der naechste Aufruf versucht es nach 30 s wieder) */
+  async loadApps() {
+    const W = this.W;
+    if (W.apps) return W.apps;
+    if (W.appsLoading) return W.appsLoading;
+    if (Date.now() - (W.appsFailedAt || 0) < 30000) return null;
+    W.appsLoading = agent(this.conn.id, '/apps').then((d) => (W.apps = Array.isArray(d.apps) ? d.apps : []), () => { W.appsFailedAt = Date.now(); return null; }).finally(() => { W.appsLoading = null; });
+    return W.appsLoading;
+  }
+  async launchApp(a) {
+    try { await agent(this.conn.id, '/apps/launch', 'POST', { id: a.id }); this.toast(t('app.starting', { name: a.name }), 2200); setTimeout(() => this.pollWindows(), 1500); } catch (e) { this.toast(t('app.errStart', { msg: e.message })); }
+  }
+  /** Fenster minimieren oder schliessen ('minimize' | 'close'), ohne Rueckfrage wie im Fenstermenue */
+  async windowAction(id, act) {
+    if (!Number.isSafeInteger(id) || !['minimize', 'close'].includes(act)) return;
+    try { await agent(this.conn.id, `/windows/${id}/${act}`, 'POST', {}); setTimeout(() => this.pollWindows(), act === 'close' ? 500 : 300); } catch (e) { this.toast(e.message); }
+  }
+  /** Der Dock zeigt die Programme dieser Sitzung: dann fragt sie die Fenster auch ab, wenn ihr Fenster nicht sichtbar ist */
+  setDockWatch(on) { this.dockWatch = !!on; if (on) this.pollWindows(); }
+
   async activateWindow(id, maximize) {
     try { await agent(this.conn.id, `/windows/${id}/activate`, 'POST', { maximize }); setTimeout(() => this.pollWindows(), 350); } catch (e) { this.toast(t('app.errWindow', { msg: e.message })); }
   }
@@ -1472,14 +1601,23 @@ export class RemoteSession extends Session {
     try { const d = await agent(this.conn.id, '/mode', 'POST', { mode: W.mode === 'apps' ? 'desktop' : 'apps' }); W.mode = d.mode; W.lastCls = null; this.renderWindows(); this.toast(W.mode === 'apps' ? t('app.modeAppsToast') : t('app.modeDesktopToast'), 2200); setTimeout(() => this.pollWindows(), 500); }
     catch (e) { this.toast(t('app.errMode', { msg: e.message })); }
   }
-  openWinSheet(w) {
+  /** Langes Druecken auf einen Chip: die Fenster des Programms (Tipp holt nach vorn, x schliesst ohne Rueckfrage wie im Dock), Neues Fenster, Anheften, Zoom merken */
+  openWinSheet(g) {
     const sh = this.el.winSheet; sh.replaceChildren();
-    const item = (ic, text, fn) => { const d = document.createElement('div'); d.className = 'mi'; d.setAttribute('role', 'menuitem'); d.innerHTML = `<span class="mic">${ico(ic)}</span><span class="mt">${text}</span>`; d.addEventListener('click', () => { this.closeWinSheet(); fn(); }); sh.appendChild(d); };
-    item('window', t('app.winFrontMax'), () => this.activateWindow(w.id, true));
-    item('window', t('app.winFront'), () => this.activateWindow(w.id, false));
-    item('minimize', t('app.winMinimise'), async () => { try { await agent(this.conn.id, `/windows/${w.id}/minimize`, 'POST', {}); setTimeout(() => this.pollWindows(), 300); } catch (e) { this.toast(e.message); } });
-    item('close', t('common.close'), async () => { try { await agent(this.conn.id, `/windows/${w.id}/close`, 'POST', {}); setTimeout(() => this.pollWindows(), 500); } catch (e) { this.toast(e.message); } });
-    item('palette', t('app.winRemember'), () => { profiles[w.class] = this.k; store.set('profiles', profiles); this.toast(t('app.rememberedFor', { pct: this.zoomPercent(), name: w.app || w.class })); });
+    const cap = document.createElement('div'); cap.className = 'wcap'; cap.textContent = g.name; sh.appendChild(cap);
+    const item = (ic, text, fn) => { const d = document.createElement('div'); d.className = 'mi'; d.setAttribute('role', 'menuitem'); d.innerHTML = `<span class="mic">${ico(ic)}</span><span class="mt"></span>`; d.querySelector('.mt').textContent = text; d.addEventListener('click', () => { this.closeWinSheet(); fn(); }); sh.appendChild(d); return d; };
+    for (const w of g.windows) {
+      const title = w.title || t('dock.raUntitled');
+      const d = item('window', title, () => this.activateWindow(w.id, this.W.mode === 'apps'));
+      if (w.active) d.classList.add('on');
+      const x = document.createElement('button'); x.type = 'button'; x.className = 'mx'; x.innerHTML = ico('close'); x.setAttribute('aria-label', t('dock.raCloseWindow', { title }));
+      x.addEventListener('click', (e) => { e.stopPropagation(); this.closeWinSheet(); this.windowAction(w.id, 'close'); });
+      d.appendChild(x);
+    }
+    if (g.appId) item('add', t('dock.raNewWindow'), () => this.launchApp({ id: g.appId, name: g.name }));
+    if (g.appId) item('pin', g.pinned ? t('dock.raUnpin') : t('dock.raPin'), () => this.togglePinned(g));
+    const first = g.windows.length && this.W.list.find((x) => x.id === g.windows[0].id);
+    if (first && first.class) item('palette', t('app.winRemember'), () => { profiles[first.class] = this.k; store.set('profiles', profiles); this.toast(t('app.rememberedFor', { pct: this.zoomPercent(), name: first.app || first.class })); });
     sh.hidden = false; this.el.scrim.hidden = false;
   }
   closeWinSheet() { this.el.winSheet.hidden = true; if (this.el.menu.hidden) this.el.scrim.hidden = true; }
@@ -1558,15 +1696,17 @@ export class RemoteSession extends Session {
   }
   // Text aus der VM in die Zwischenablage dieses Browsers; scheitert das, steht der Text im Dialog (die Meldung fuehrt dorthin) und die Diagnose nennt den Grund
   async storeVmText(data) {
-    const diag = this.clipDiag, n = data.length, fallback = (why, detail) => {
+    const diag = this.clipDiag, n = data.length, seq = this.newest.n, fallback = (why, detail) => {
       this.devPending = { kind: 'text', data, at: Date.now() };
       diag.vmText(n, why, detail);
       this.toast(t('app.textCopiedFromVm'), 3200, () => openClipDlg());
       if (cur() === this) renderClipDiag();
     };
     // ohne Fokus oder HTTPS wird nichts versucht oder der Rueckfall ueber ein verstecktes Textfeld genommen (clipperm.js); der Rest steht in der Diagnose
-    const r = await copyToDevice(data);
-    if (r.ok) { if (this.devPending && this.devPending.kind === 'text') this.devPending = null; diag.vmText(n, 'stored'); this.toast(t('app.copied'), 1200); if (cur() === this) renderClipDiag(); }
+    // Geschrieben wird der Reihe nach und nur, wenn es noch die neueste Kopie aus der VM ist (Punkt 22)
+    const r = await this.devWrites.add(seq, () => copyToDevice(data));
+    if (r === false) return;
+    if (r.ok) { if (this.devPending && this.devPending.kind === 'text') this.devPending = null; this.devKnown = textSig(data); diag.vmText(n, 'stored'); this.toast(t('app.copied'), 1200); if (cur() === this) renderClipDiag(); }
     else fallback(r.reason === 'error' ? 'denied' : r.reason, r.detail || '');
   }
   dropPending(event) { this.devPending = pendingStep(this.devPending, event, Date.now()).pending; }
@@ -1578,16 +1718,26 @@ export class RemoteSession extends Session {
     if (!item || this.devBusy || cur() !== this) return;
     this.devBusy = true;
     try {
+      // Hat der Mensch seit dem letzten bekannten Stand etwas anderes kopiert (anderswo, ausserhalb der Seite), gewinnt das: nichts ueberschreiben.
+      // Das geht nur, wo der Browser das Lesen erlaubt hat; sonst gilt nur "Fokus weg verwirft" (dropPending('away')).
+      if (await this.deviceMoved()) { if (this.devPending === item) this.devPending = null; this.dbg('pending-dropped', { why: 'device-moved' }); return; }
       let ok = false;
       if (item.kind === 'text') ok = (await copyToDevice(item.data)).ok;
       else { try { await copyImageToLocal(item.data); ok = true; } catch { /* bleibt wartend */ } }
       // inzwischen verworfen oder ersetzt: nichts mehr anfassen
       if (ok && this.devPending === item) {
         this.devPending = null;
+        this.devKnown = item.kind === 'text' ? textSig(item.data) : (await imageSig(item.data)) || null;
         this.toast(t(item.kind === 'text' ? 'app.copied' : 'app.imageCopiedFromVm'), 1600);
         if (item.kind === 'text') { this.clipDiag.vmText(item.data.length, 'stored'); if (cur() === this) renderClipDiag(); }
       }
     } finally { this.devBusy = false; }
+  }
+  /** Liegt jetzt etwas anderes in der Zwischenablage des Geraets als zuletzt bekannt (von uns geschrieben)? Nur mit erlaubtem Lesen und Fokus; sonst false. */
+  async deviceMoved() {
+    if (!this.devKnown || !document.hasFocus()) return false;
+    try { const st = await queryState(); if (st.read !== 'granted') return false; } catch { return false; }
+    return moved(this.devKnown, await deviceSig());
   }
   // Text in die Zwischenablage der VM legen; die Rueckgabe sagt, ob er hinausging, und jedes Scheitern wird gemeldet statt verschluckt
   sendClipboard(txt) {
@@ -1672,7 +1822,7 @@ export class RemoteSession extends Session {
     wrap.className = 'row ' + (bar ? 'bar' : 'grp') + (S.editing ? ' editing' : '');
     const rk = document.createElement('div'); rk.className = 'rk'; rk.dataset.r = String(r);
     if (label && !bar) { const t = document.createElement('div'); t.className = 'gt'; t.textContent = rowTitle(row); rk.appendChild(t); }
-    // Im Terminal hat die Eingabeleiste (terminal-input.js) Esc, Tab und Strg+C selbst: die Leiste der Fernsteuerung zeigt dort nur ihre Symbol-Tasten
+    // Im Terminal hat die Tastenzeile (terminal-input.js) Esc, Tab und Strg+C selbst: die Leiste der Fernsteuerung zeigt dort nur ihre Symbol-Tasten
     row.items.forEach((def, i) => { if (S.editing || (keyApplies(def, { kind: this.kind === 'vnc' ? 'desktop' : this.kind, connId: this.conn.id }) && !(bar && this.kind === 'terminal' && def.type !== 'action'))) rk.appendChild(this.keyEl(def, r, i)); });
     if (S.editing) {
       const add = document.createElement('div'); add.setAttribute('role', 'button'); add.className = 'k add'; add.innerHTML = ico('add') + `<span>${t('app.key')}</span>`;
@@ -1757,6 +1907,7 @@ export class RemoteSession extends Session {
     this.closeMenu();
     if (act === 'reconnect') { this.retry = 0; if (this.hasCredentials()) this.start(); }
     else if (act === 'switcher') Sessions.requestSwitcher();
+    else if (act === 'centre') Sessions.requestCentre();
     else if (act === 'home') Sessions.requestHome();
     else if (act === 'extra') Sessions.open(this.conn, { password: this.password, extra: true });
     else if (act === 'editKeys') { S.editing = true; renderAllRows(); toast(t('app.editKeysToast'), 3600); }
@@ -1783,8 +1934,10 @@ export class RemoteSession extends Session {
     this.mouse = mouse;
     const fwd = (state) => {
       if (this.client !== client) return;
-      const s = display.getScale() || 1, o = displayOffset({ w: display.getWidth(), h: display.getHeight() }, this.taskbar());
-      client.sendMouseState({ ...state, x: state.x / s - o.x, y: state.y / s - o.y });
+      const s = display.getScale() || 1, o = displayOffset({ w: display.getWidth(), h: display.getHeight() }, this.strip()), lb = this.lb;
+      // bei fester Aufloesung liegt das Bild mit Raendern in der Flaeche: Rand abziehen, und ein Punkt im Rand zaehlt als Bildrand
+      const x = (state.x - lb.x) / s - o.x, y = (state.y - lb.y) / s - o.y;
+      client.sendMouseState({ ...state, x: lb.x || lb.y ? clamp(x, 0, display.getWidth() - 1) : x, y: lb.x || lb.y ? clamp(y, 0, display.getHeight() - 1) : y });
     };
     mouse.onmousedown = mouse.onmouseup = mouse.onmousemove = fwd;
     mouse.onmouseout = () => {};
@@ -1827,6 +1980,7 @@ export class RemoteSession extends Session {
     const plan = planSend(items, this.client.limits || LIMITS);
     if (!plan.ok) { if (plan.error) this.toast(plan.error, 3600); return false; }
 
+    this.echo.sent(fileSig(plan.list.map((i) => ({ name: i.path, size: i.file ? i.file.size : 0, dir: !i.file }))), Date.now());
     const ctl = this.xferAbort = new AbortController();
     const many = plan.list.length > 1, folder = plan.list.some((i) => i.path.includes('/') || i.kind === 3);
     let before = 0;
@@ -1852,6 +2006,7 @@ export class RemoteSession extends Session {
     const ctl = this.xferAbort = new AbortController();
     try {
       this.showXfer(t('app.imageConverting'), null);
+      this.echo.sent(await imageSig(file), Date.now());      // was wir senden, kann als Echo zurueckkommen (Punkt 22)
       const { blob } = await bmpFromImage(file);
       this.showXfer(t('app.imageSending'), null);
       const r = await this.client.sendTransfer(1, blob, '', 0, 1, (d, tot) => this.showXfer(t('app.imageSendingPct', { p: Math.round(100 * d / tot) }), null), ctl.signal);
@@ -1880,21 +2035,39 @@ export class RemoteSession extends Session {
   }
 
   /* Von der VM an den Browser: das Neueste dieser Sitzung steht im Dialog "Text senden" (renderRemoteItem) */
-  async showRemoteImage(png, how) {
+  async showRemoteImage(png, how, seq = this.newest.n) {
     this.remoteItem.image = png; this.remoteItem.files = null; if (cur() === this) renderRemoteItem();
     // Ohne Fokus oder ohne frische Eingabe verweigert der Browser das Schreiben: dann wartet das Bild im Dialog
     if (cur() === this && document.hasFocus()) {
-      try { await copyImageToLocal(png); this.toast(t('app.imageCopiedFromVm'), 2200); this.dbg('remote-image', { kb: Math.round(png.size / 1024), how, copied: true }); return; } catch { /* Dialog */ }
+      try {
+        // der Reihe nach und nur, wenn es noch die neueste Kopie aus der VM ist (ein noch ladendes aelteres Bild darf ein neueres nicht ueberschreiben)
+        const wrote = await this.devWrites.add(seq, async () => { await copyImageToLocal(png); return true; });
+        if (wrote === false) { this.dbg('remote-image', { kb: Math.round(png.size / 1024), how, copied: false, dropped: 'older' }); return; }
+        this.devKnown = (await imageSig(png)) || null;
+        this.toast(t('app.imageCopiedFromVm'), 2200); this.dbg('remote-image', { kb: Math.round(png.size / 1024), how, copied: true }); return;
+      } catch { /* Dialog */ }
     }
+    if (!this.newest.isLatest(seq)) return;
     this.devPending = { kind: 'image', data: png, at: Date.now() };   // beim naechsten Fokus oder bei der naechsten Eingabe noch einmal (retryDevice)
     this.dbg('remote-image', { kb: Math.round(png.size / 1024), how, copied: false });
     this.toast(t('app.imageFromVmTap'), 6000, () => { Sessions.activate(this.id); openClipDlg(); });
   }
   async onRemoteImage(format, bytes) {
-    this.dropPending('newer');
-    try { await this.showRemoteImage(await pngFromBytes(bytes, format), 'push'); } catch (e) { this.toast(t('app.errImageUnreadable', { msg: e.message }), 3600); }
+    const seq = this.newest.next();            // jede Kopie aus der VM bekommt beim Eintreffen eine Nummer: die neueste gewinnt
+    try {
+      const png = await pngFromBytes(bytes, format);
+      if (!this.newest.isLatest(seq)) { this.dbg('remote-image', { dropped: 'newer-arrived' }); return; }
+      // Kommt ein Bild zurueck, das JulOS eben selbst an die VM gegeben hat (spaetes Echo, auch ueber den Agenten), ist es keine neue Kopie: Geraet und Dialog bleiben unberuehrt
+      if (this.echo.isEcho(await imageSig(png), Date.now())) { this.dbg('remote-image', { dropped: 'echo' }); return; }
+      if (!this.newest.isLatest(seq)) return;
+      this.dropPending('newer');
+      await this.showRemoteImage(png, 'push', seq);
+    } catch (e) { this.toast(t('app.errImageUnreadable', { msg: e.message }), 3600); }
   }
   onRemoteFiles(batch, list) {
+    this.newest.next();
+    // Dateien, die JulOS eben selbst an die VM gesendet hat, kommen als neue Kopie zurueck: nicht anzeigen
+    if (list.length && this.echo.isEcho(fileSig(list), Date.now())) { this.dbg('remote-files', { dropped: 'echo' }); return; }
     this.dropPending('newer');
     if (!list.length) { this.remoteItem.files = null; if (cur() === this) renderRemoteItem(); return; }
     this.remoteItem.files = { batch, list }; this.remoteItem.image = null; if (cur() === this) renderRemoteItem();
@@ -2195,7 +2368,6 @@ function focusKbForHardware() {
   const s = cur();
   if (!HW_KB || !s || !s.connected || !s.visible || !keyOwner() || kbFocused()) return;
   if (document.querySelector('dialog[open]') || !s.el.menu.hidden) return;
-  if (document.activeElement && document.activeElement.closest('.term-bar')) return;      // das Textfeld der Eingabeleiste des Terminals behaelt den Fokus (terminal-input.js)
   try { el.kb.focus({ preventScroll: true }); } catch { el.kb.focus(); }
 }
 /** Ein echtes Texteingabefeld (Eingabe, Auswahl, Textbereich, bearbeitbarer Inhalt)? Knoepfe und Haken zaehlen nicht. */
@@ -2565,23 +2737,30 @@ document.addEventListener('pointerdown', (e) => {
 // nur mit ?debug in der Adresse: Zugriff fuer Tests
 if (location.search.includes('debug')) window.__pd = { Sessions, S, rows: () => rows, remotes, cur, cursorInfo, openPhotoDlg, ico, sendToRemote, handleKbFiles };
 
-/* ---------- PWA: Service Worker und Installation ---------- */
-let installEvent = null;
-window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; });
-window.addEventListener('appinstalled', () => { installEvent = null; toast(t('app.installed')); });
+/* ---------- PWA: Service Worker, neue Version, Offline-Zeile und Installation (pwa.js, docs/SHELL-UMBAU.md Punkt 16) ---------- */
+startPwa();
+window.addEventListener('appinstalled', () => toast(t('app.installed')));
 async function installApp() {
-  if (installEvent) { installEvent.prompt(); try { await installEvent.userChoice; } catch { /* egal */ } installEvent = null; return; }
+  if (installNow() === 'prompt') { await install(); return; }
   if (window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: fullscreen)').matches) { toast(t('app.alreadyApp')); return; }
   if (!window.isSecureContext) toast(t('app.installNeedsHttps'), 4200);
   else toast(t('app.installViaMenu'), 4200);
 }
-if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').catch(() => {});
 
 /* =====================================================================
  *  Haken fuer die Desktop-Oberflaeche (desktop.js): dieselben Aktionen wie die Tastenleiste, nur ohne die Leiste.
  *  Auf dem PC steht die Leiste nicht unten; ihre Funktionen kommen als Menues in die obere Leiste. Alles wirkt auf die aktive Sitzung.
  * ===================================================================== */
 const none = { off: 'off' };
+const LINK_REASON = { silence: tk('link.reason.silence'), closed: tk('link.reason.closed'), dropped: tk('link.reason.dropped'), hidden: tk('link.reason.hidden'), restart: tk('link.reason.restart') };
+/** Eine Zeile aus den Werten der Statusleiste (remoteApi.status): Zustand, Bilder/s, Reaktion, Leitung. Kontrollzentrum am Desktop und am Handy. */
+export function statusLine(st) {
+  if (!st) return '';
+  const parts = [st.state];
+  if (st.sample) { parts.push(`${Math.round(st.sample.fps)} ${t('statusbar.perfFps')}`); if (st.sample.reaction !== null) parts.push(`${t('statusbar.perfReaction')} ${st.sample.reaction} ms`); }
+  if (st.link) parts.push(`${t('link.label')}: ${linkSummary(st.link, (r) => (LINK_REASON[r] ? t(LINK_REASON[r]) : '')) || t('link.none')}`);
+  return parts.filter(Boolean).join(' · ');
+}
 export const remoteApi = {
   /** Tasten senden, zum Beispiel 'esc', 'ctrl+alt+delete', 'f5' (die Schreibweise der Tasten-Editoren) */
   keys: (chord) => cur() && cur().activateKey({ type: 'chord', value: chord }),
@@ -2595,6 +2774,7 @@ export const remoteApi = {
   resetKeys: () => resetKeys(),
   /** Ansicht */
   zoomPercent: () => (cur() ? cur().zoomPercent() : 100),
+  fixedRes: () => (cur() && cur().fixed() ? cur().conn.resolution.replace('x', '×') : ''),
   setZoomPercent: (p) => { const s = cur(); if (s) { s.setK(100 / p); s.rememberProfile(); } },
   zoomIn: () => ACTIONS.zoomin(cur()), zoomOut: () => ACTIONS.zoomout(cur()),
   fit: () => { const s = cur(); if (s) { s.pushSize(true); s.fitDisplay(); } },
@@ -2609,9 +2789,13 @@ export const remoteApi = {
   popped: () => !!(cur() && cur().popped), canPopOut: () => !!cur(),
   /** Ton und Mikrofon der aktiven Sitzung (Menue "Ton" der oberen Leiste; auf dem Handy steht dasselbe im Menue der Sitzung): Zustand, Aktion ('sound' | 'volume' | 'mic' | 'audioDiag'), Lautstaerke 0 bis 1 */
   audio: () => (cur() && cur().audioSummary ? cur().audioSummary() : null), audioAct: (act) => cur() && cur().audioAction && cur().audioAction(act), setVolume: (v) => cur() && cur().setVolumeValue && cur().setVolumeValue(v),
+  /** Zweite Reihe der Tastenleiste (Handy, Schalter im Kontrollzentrum): derselbe Schalter wie die Taste "Weitere Tasten" */
+  expanded: () => S.expanded, toggleExpanded: () => toggleExpanded(),
   /** Statusleiste und Bildrate */
   perfShown: () => S.perf, setPerf: (on) => setPerf(on),
   quality: () => (cur() ? cur().quality : 'auto'), setQuality: (id) => cur() && cur().setQualityMode(id), qualities: QUALITIES,
+  /** Die Werte der Statusleiste fuer eine kurze Zeile (Kontrollzentrum): Name, Zustand, Bilder/s und Reaktion (perf.js, nur Stream), Neuverbindungen (link-health.js) */
+  status: () => { const s = cur(); if (!s) return null; const c = s.client; return { title: s.title, conn: s.conn, state: s.stateText, sample: c && c.perf ? c.perf.sample(performance.now()) : null, link: s.stats || null }; },
   /** Sonstiges */
   reconnect: () => { const s = cur(); if (s) { s.retry = 0; if (s.hasCredentials()) s.start(); } },
   action: (name) => ACTIONS[name] && ACTIONS[name](cur()),

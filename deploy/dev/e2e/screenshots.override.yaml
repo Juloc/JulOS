@@ -1,0 +1,13 @@
+# Zusatz fuer die README-Bilder (deploy/dev/screenshots.sh, docs/screenshots/README.md): dieselben Wegwerf-Ziele wie bei den Browser-Tests,
+# nur mit erfundenen Namen, damit auf den Bildern "workstation" und "nas" stehen statt der Dienstnamen des Stacks.
+services:
+  rdp-target:
+    hostname: workstation
+    networks:
+      default:
+        aliases: [workstation]
+  test-ssh:
+    hostname: nas
+    networks:
+      default:
+        aliases: [nas]

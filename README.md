@@ -3,6 +3,8 @@
 **Your machines, your programs, your files: one personal workspace, in your pocket or in any browser.**
 Self-hosted and open source: you run the server, and nothing is stored in anybody's cloud.
 
+<img src="docs/screenshots/home-wide-light.png" alt="The JulOS home page in a browser: your connections with their state, recently used, quick actions and the dock">
+
 ## What it does
 
 - **A remote desktop that works on a phone.** Your own Android keyboard with suggestions and autocorrect, a bar of extra keys (Esc, Tab, Ctrl, arrows, your own combos), touch that feels like a tablet, and an app mode that shows the programs of your desktop as chips instead of a tiny taskbar.
@@ -12,6 +14,22 @@ Self-hosted and open source: you run the server, and nothing is stored in anybod
 - **All your hosts at a glance.** Load, disks, updates, services and Docker of every machine, with confirmed actions that run in the background and a small agent that connects outbound, so nothing on the target listens.
 - **Told when something is wrong.** Push messages to your phone when a host has security updates, a disk fills up or a service fails, with quiet hours.
 - **Safe to reach from outside.** Its own sign-in with password and authenticator app, rotating sessions kept only as hashes, encrypted stored passwords, and a checklist for putting it on the internet.
+
+<p>
+  <img src="docs/screenshots/desktop-wide-light.png" alt="A remote desktop in a window of the browser, with a terminal open inside it" width="49%">
+  <img src="docs/screenshots/terminal-wide-dark.png" alt="A remote desktop and an SSH terminal snapped side by side, dark" width="49%">
+</p>
+<p>
+  <img src="docs/screenshots/files-wide-dark.png" alt="The Files window previewing a photo on the NAS over SFTP, dark" width="49%">
+  <img src="docs/screenshots/hosts-wide-light.png" alt="Hosts at a glance: load, memory, disk and updates of each machine, one of them offline" width="49%">
+</p>
+<p align="center">
+  <img src="docs/screenshots/phone-home-light.png" alt="The home page on a phone: continue the last connection, favourites and programs" width="24%">
+  &nbsp;
+  <img src="docs/screenshots/phone-desktop-light.png" alt="A remote desktop on a phone with the bar of extra keys (Esc, Ctrl, Tab, zoom)" width="24%">
+  &nbsp;
+  <img src="docs/screenshots/phone-terminal-dark.png" alt="An SSH terminal on a phone, dark" width="24%">
+</p>
 
 ## Install
 

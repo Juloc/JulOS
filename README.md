@@ -1,19 +1,19 @@
 # JulOS
 
-**Your machines, your programs, your files: one personal workspace, in your pocket or in any browser.**
-Self-hosted and open source: you run the server, and nothing is stored in anybody's cloud.
+**JulOS puts your computers in your pocket.** Use your PC from your phone or from any browser, see how all your machines are doing, and get to your files wherever you are.
+It runs on your own server, so nothing leaves your home. Free and open source.
 
 <img src="docs/screenshots/home-wide-light.png" alt="The JulOS home page in a browser: your connections with their state, recently used, quick actions and the dock">
 
 ## What it does
 
-- **A remote desktop that works on a phone.** Your own Android keyboard with suggestions and autocorrect, a bar of extra keys (Esc, Tab, Ctrl, arrows, your own combos), touch that feels like a tablet, and an app mode that shows the programs of your desktop as chips instead of a tiny taskbar.
-- **The same desktop in any browser.** On a wide screen every session is a window you can snap, move and pop out; the real keyboard, the clipboard (text, images, files) and the sound go through. RDP and VNC, streamed as H.264 by JulOS's own engine.
-- **A terminal, also for your AI tools.** SSH in the browser, and one tap starts Claude Code or Codex on your machine with an input bar and quick keys made for a phone.
-- **Files on every machine.** An explorer for the server and every host over SFTP: preview images, videos, PDFs and Office files, edit text, copy across hosts. Writing stays off until you switch it on.
-- **All your hosts at a glance.** Load, disks, updates, services and Docker of every machine, with confirmed actions that run in the background and a small agent that connects outbound, so nothing on the target listens.
-- **Told when something is wrong.** Push messages to your phone when a host has security updates, a disk fills up or a service fails, with quiet hours.
-- **Safe to reach from outside.** Its own sign-in with password and authenticator app, rotating sessions kept only as hashes, encrypted stored passwords, and a checklist for putting it on the internet.
+- **Your PC on your phone.** Use your computer's desktop from your phone, with your normal phone keyboard and the keys a phone is missing (Esc, Ctrl, arrows).
+- **Your PC in any browser.** On a laptop or at work your desktop opens in a window, with sound and copy and paste between both sides.
+- **A terminal with one tap.** Open a command line on any of your machines, or start Claude Code or Codex there, also from your phone.
+- **All your files in one place.** Browse, preview and move files on all your machines, like in a normal file explorer.
+- **See how your machines are doing.** Every machine on one page: is it on, is the disk getting full, are updates waiting. Install them with one tap.
+- **A message when something is wrong.** Your phone tells you when a disk fills up or a service stops.
+- **Only for you.** Signing in needs your password and a code from your phone.
 
 <p>
   <img src="docs/screenshots/desktop-wide-light.png" alt="A remote desktop in a window of the browser, with a terminal open inside it" width="49%">

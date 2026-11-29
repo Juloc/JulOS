@@ -136,6 +136,10 @@ test('shot desktop-wide-light', async ({ browser }) => {
   await page.mouse.move(canvas.x + canvas.width * 0.85, canvas.y + canvas.height * 0.3);
   await page.waitForTimeout(2500);
   await shot(page, 'desktop-wide-light');
+  // das Terminal wieder schliessen: es ist so breit wie dieses Bild und ragte am Handy ueber den Rand
+  await page.keyboard.type('exit');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(1500);
   expect(errors).toEqual([]);
   await context.close();
 });
@@ -182,6 +186,12 @@ test('shot phone-desktop-light', async ({ browser }) => {
   await page.waitForTimeout(1500);                                       // Seitenwechsel fertig (sonst faengt die Buehne den Tipp ab)
   await start(page, page.locator('#mobile [data-conn]:visible').filter({ hasText: 'Workstation' }).first());
   await waitForPicture(page);
+  // Das Handy zeigt den Desktop in Handy-Groesse: warten, bis der ferne Desktop hochkant ist (die Sitzung lief vorher breit im Desktop-Bild);
+  // bleibt er breit, schlaegt der Lauf fehl, statt ein falsches Bild zu machen
+  await expect.poll(() => page.evaluate(() => {
+    const c = [...document.querySelectorAll('.sv-display canvas')].find((x) => x.width > 200 && x.height > 100);
+    return c ? c.height / c.width : 0;
+  }), { timeout: 30_000, message: 'the remote desktop did not take the size of the phone' }).toBeGreaterThan(1);
   await page.waitForTimeout(3000);
   await shot(page, 'phone-desktop-light');
   expect(errors).toEqual([]);

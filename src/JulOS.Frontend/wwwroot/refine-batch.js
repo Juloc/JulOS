@@ -2,7 +2,7 @@
 // einige Dutzend). Einzeln gezeichnet sieht man die Schaerfe als Balken ueber das Bild laufen, nach jeder Eingabe wieder. Hier wartet
 // man, bis eine Weile nichts Neues kommt (quietMs), hoechstens aber maxMs, und legt dann alles in einem Zug auf.
 export class RefineBatch {
-  constructor(commit, { quietMs = 120, maxMs = 700, setTimer = setTimeout, clearTimer = clearTimeout, now = () => performance.now() } = {}) {
+  constructor(commit, { quietMs = 120, maxMs = 700, setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (h) => clearTimeout(h), now = () => performance.now() } = {}) {
     this.commit = commit; this.quietMs = quietMs; this.maxMs = maxMs;
     this.setTimer = setTimer; this.clearTimer = clearTimer; this.now = now;
     this.items = []; this.first = 0; this.timer = null;

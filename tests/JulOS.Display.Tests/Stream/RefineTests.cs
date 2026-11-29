@@ -184,6 +184,18 @@ public sealed class RefineTests
     }
 
     [Fact]
+    public void With_a_small_budget_the_tiles_nearest_the_last_change_come_first_not_the_top_row()
+    {
+        var refiner = new TileRefiner(32 * 10, 32 * 10, quietMilliseconds: 10);
+        refiner.Mark(0, 0, 32 * 10, 32 * 10, 1);            // alles schmutzig
+        refiner.Mark(32 * 5, 32 * 8, 32, 32, 1);             // zuletzt hat sich Kachel (5, 8) geaendert
+        var runs = refiner.TakeQuiet(100, maxTiles: 6);
+        Assert.Equal(6, runs.Sum(r => r.Width / 32));
+        Assert.All(runs, r => Assert.True(r.Y >= 32 * 6, $"row {r.Y / 32} is too far from the change"));
+        Assert.Equal(94, refiner.DirtyTiles);
+    }
+
+    [Fact]
     public void A_picture_the_encoder_cannot_use_is_marked_as_not_refined()
     {
         var refiner = new TileRefiner(64, 32, quietMilliseconds: 10);

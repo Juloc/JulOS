@@ -7,7 +7,7 @@ Wie eine Version veröffentlicht wird, steht in [docs/RELEASING.md](docs/RELEASI
 ## [Unveröffentlicht]
 
 ### Behoben
-- **Das Bild „scannt“ nicht mehr von oben nach unten nach jeder Eingabe** (Punkt 24): die verlustfreie Nachbesserung kam als Kacheln reihenweise von oben nach unten, je Durchgang einige Dutzend, und jede Eingabe, die viele Kacheln ändert, löste das neu aus; man sah die Schärfe als Balken über das Bild laufen. Der Browser sammelt die Kacheln jetzt (`refine-batch.js`) und legt sie auf, wenn 120 ms nichts Neues kommt (spätestens nach 700 ms), alles in einem Zug. Gestrichene Bereiche werfen wartende Kacheln weg. Service Worker pd-v113.
+- **Das Bild „scannt“ nicht mehr von oben nach unten nach jeder Eingabe** (Punkt 24): die verlustfreie Nachbesserung kam als Kacheln reihenweise von oben nach unten, je Durchgang einige Dutzend, und jede Eingabe, die viele Kacheln ändert, löste das neu aus; man sah die Schärfe als Balken über das Bild laufen. Der Browser sammelt die Kacheln jetzt (`refine-batch.js`) und legt sie auf, wenn 120 ms nichts Neues kommt (spätestens nach 700 ms), alles in einem Zug. Gestrichene Bereiche werfen wartende Kacheln weg. Der Server schickt die ruhigen Kacheln jetzt zuerst dort, wo sich zuletzt etwas geändert hat (ganze Zeilen nahe der Änderung), dann den Rest, nicht mehr von oben. Service Worker pd-v114.
 
 ## [0.34.1] - 2026-11-29
 

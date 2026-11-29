@@ -31,6 +31,7 @@
  * (onclipimage, onclipfiles, onfilestate) und Methoden (sendTransfer, requestDownload); das Format steht in docs/CLIPBOARD.md und ScreenProtocol.cs.
  * ===================================================================== */
 
+import { RefineBatch } from './refine-batch.js';
 import { StreamAudio } from './stream-audio.js';
 import { StreamPerf, normalizeQuality, qualityOf } from './perf.js';
 import { codecMask, probeCodecs, probeSoftwareH264, codecStringOf, decoderConfig, CODEC_H264, CODEC_HEVC } from './codecs.js';
@@ -89,6 +90,7 @@ class StreamDisplay {
     this.overlay.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;';
     this.overlayCtx = this.overlay.getContext('2d');
     this.overlayChain = Promise.resolve(); this.overlayEpoch = 0;
+    this.refineBatch = new RefineBatch(items => { for (const i of items) { this.overlayCtx.drawImage(i.bitmap, i.x, i.y); i.bitmap.close(); } });
     this.cursorCanvas = document.createElement('canvas');
     this.cursorCanvas.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;display:none;';
     this.element.append(this.canvas, this.overlay, this.cursorCanvas);
@@ -114,14 +116,18 @@ class StreamDisplay {
     this.overlayChain = this.overlayChain.then(async () => {
       try {
         const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
-        if (epoch === this.overlayEpoch) this.overlayCtx.drawImage(bitmap, x, y);
-        bitmap.close();
+        if (epoch === this.overlayEpoch) this.refineBatch.add({ bitmap, x, y, w: bitmap.width, h: bitmap.height });
+        else bitmap.close();
       } catch { /* kein Bild: das Video bleibt, wie es ist */ }
     });
   }
   refineClear(rects) {
     const epoch = this.overlayEpoch;
-    this.overlayChain = this.overlayChain.then(() => { if (epoch === this.overlayEpoch) for (const [x, y, w, h] of rects) this.overlayCtx.clearRect(x, y, w, h); });
+    this.overlayChain = this.overlayChain.then(() => {
+      if (epoch !== this.overlayEpoch) return;
+      this.refineBatch.drop(rects);
+      for (const [x, y, w, h] of rects) this.overlayCtx.clearRect(x, y, w, h);
+    });
   }
   showCursor(on) { this.softCursor = !!on; this.updateCursor(); }
 
@@ -133,7 +139,7 @@ class StreamDisplay {
     this.width = w; this.height = h;
     this.canvas.width = w; this.canvas.height = h;
     if (old) this.ctx.drawImage(old, 0, 0, old.width, old.height, 0, 0, w, h);
-    this.overlay.width = w; this.overlay.height = h; this.overlayEpoch++;
+    this.overlay.width = w; this.overlay.height = h; this.overlayEpoch++; this.refineBatch.clear();
     if (this.onresize) this.onresize(w, h);
   }
 

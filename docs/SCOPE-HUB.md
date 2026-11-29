@@ -1,0 +1,143 @@
+# Scope, milestone 2: the hub
+
+One page, in the style of [SCOPE.md](SCOPE.md). Written 2026-11-29 from the owner's plan ("Priority 1 is the hub for apps and AI agents"). Milestone 1 (the Remote module, release 1.0) is not closed yet: the owner's phone pass is [PHONE-PASS-1.0.md](PHONE-PASS-1.0.md). The hub work runs next to it; it does not wait for it, and it does not change what milestone 1 promises.
+
+The long-term picture is in [BASE.md](BASE.md) ("JulOS is the hub: the sign-in, the access to AI, the home of all apps"). This page says what is open now and in which order. Sizes are rough: S = a day or less, M = a few days, L = a week or more.
+
+## Goal
+
+The apps of the family and the AI agents of the owner use JulOS as their one hub, **in daily use, not only in tests**:
+
+1. An app (the calendar first) gets answers from an AI through JulOS, with a key, a budget and a limit that the owner set.
+2. An agent such as Claude Code reads the hosts, asks for actions, and the owner approves each one on the phone.
+3. A person signs in once at JulOS and is signed in in the apps.
+4. An app can tell the owner something through JulOS (a push message).
+
+## Done when all of this works
+
+1. **AI for apps (a):** the owner switched AI on, signed in the ChatGPT account through the Codex bridge, the self-test is green, the calendar has its own key, and the calendar's step M5 ran against this hub (a real answer, usage counted in Settings, a stop at the budget). The base's shared AI client works against the same hub.
+2. **MCP stage 2 (b):** an agent proposes a host action, the owner gets a push message, taps *Erlauben* with the second factor on the phone, the action runs, the agent reads the result. Released.
+3. **MCP stage 3 (b):** has a reviewed plan and the owner's go. (Building it is not part of "done" for this milestone unless the owner says so.)
+4. **Sign-in centre (c):** reviewed, announced as released, and one real app (`pages`) signs people in through it, with sign-out everywhere, on the owner's own installation.
+5. **`notify` (d):** only after the owner's go: an app pushes a message to one person through JulOS, within the limits, with the app name in front.
+6. Every part that changed behaviour has its README and `docs/` page updated in the same commit (rule 8 of CLAUDE.md), and the pages that said "built on a branch" say the truth ([AI-GATEWAY.md](AI-GATEWAY.md), [MCP.md](MCP.md)).
+
+## Out of scope for this milestone
+
+- Tools and MCP **inside** the AI gateway (an app's request stays text in, text out), a chat window in JulOS, stored conversations, embeddings, image generation ([AI-GATEWAY.md](AI-GATEWAY.md), "What is deliberately missing").
+- Passkey or Google sign-in **at the apps** and the invitation link for more people (own items; [SIGN-IN.md](SIGN-IN.md), "Adding more people").
+- The app registry, tiles and adoption of apps (stage 1 and 2 of the app contract in the base: `docs/CONTRACT.md`); the hub's actions on apps (stage 3 of that contract).
+- MCP pairing by code (1b), graphical sessions for agents (screen capture), files and Proxmox depth for agents.
+- Anything for which the owner has not given a go in this file.
+
+## Rules for this milestone
+
+1. **One part at a time**, in the order below; the base works at the same time on H2 and later H5, in its own repository.
+2. **Nothing opens to the internet without a session or a key**, and a key opens exactly one path (`/api/ai/v1`, `/api/mcp/v1`; a new one for `notify` only after review).
+3. **Real before done:** each part is called done after a real try on the owner's installation, not after tests alone. Say what was not tried.
+4. **The owner types every key and password himself.** An agent never sees an app key or a ChatGPT sign-in.
+
+## The four parts
+
+### (a) AI access for apps, really usable (priority 1)
+
+| | |
+|---|---|
+| **Built** | The whole gateway, **released** in 0.25.0; the Codex bridge in its own container with the self-test, released in 0.33.0 ([AI-GATEWAY.md](AI-GATEWAY.md), [CODEX-SIDECAR.md](CODEX-SIDECAR.md)). Settings, *KI*: switch, providers, apps with key, budget, rate limit, allowed models, usage. The API `/api/ai/v1` (`models`, `chat`, `usage`) with the error shape `{error:{code,message,scope,resetsAt}}`. Counting per app, day, month and model. |
+| **Missing** | A **real try**: a real ChatGPT sign-in, the real `codex app-server` and the real API providers were never run. Likely small fixes after the first real call. The base's shared AI client (H2) is being built on the AI-only key; a first test of it against this hub is part of this. Two owner decisions are open: one app identity with several scopes or keys per purpose, and an optional `X-AI-Person` label ([AI-GATEWAY.md](AI-GATEWAY.md), "Decisions with the base"). |
+| **Owner does** | The steps in the German guide below; then gives the calendar its address and key. |
+| **Size** | S for JulOS (fixes after the real try), the work of the owner is about 20 minutes. |
+
+#### Anleitung für den Besitzer: KI für Apps einschalten (auf Deutsch)
+
+Die Wörter in Anführungszeichen stehen genauso in JulOS. Jede Änderung verlangt „Mit dem zweiten Faktor bestätigen“: halte die Authenticator-App bereit. Du tippst alle Schlüssel und Anmeldungen selbst; gib sie nie einem Agenten oder in einen Chat.
+
+**Vorher:** JulOS läuft ab Version 0.33.0 (besser die neueste) mit dem Compose-Aufbau, der den Dienst `codex` neben JulOS startet. Du bist angemeldet.
+
+1. **Fenster öffnen.** *Einstellungen*, Abschnitt *KI*, Zeile *KI-Zugang*, Knopf *Öffnen*. Das Fenster heißt „KI-Zugang“.
+2. **Einschalten.** Häkchen bei „KI-Zugang einschalten“. Darunter steht dann „Eingeschaltet. Apps mit Schlüssel können die erlaubten Anbieter nutzen.“ Solange es aus ist, läuft nichts und Apps bekommen keine Antwort.
+3. **ChatGPT verbinden (Codex-Brücke).** Im Abschnitt „Anbieter“ bei „ChatGPT-Konto (Codex-Brücke)“ den Knopf *Einschalten*.
+   - Erwartet: „Läuft im eigenen Container (Codex …), getrennt von den Daten von JulOS.“
+   - Steht dort „Der Codex-Container antwortet nicht. Läuft der Dienst codex neben JulOS?“: starte den Dienst `codex` (`docker compose ps`, dann `docker compose up -d codex`) und lade die Seite neu.
+4. **Anmelden (Geräte-Code).** Knopf *Mit ChatGPT anmelden*. JulOS zeigt zwei Schritte: „1. Öffne diese Adresse und melde dich bei ChatGPT an:“ (die Adresse gehört zu OpenAI, öffne sie in deinem Browser) und „2. Gib dort diesen Code ein:“. Du meldest dich dort selbst an; kein Passwort geht durch JulOS. Der Code gilt nur kurz („Der Code gilt bis etwa …“). Bei „Die Anmeldung ist fehlgeschlagen“ oder „Der Code ist abgelaufen“: noch einmal. Erwartet: Status „Bereit“ und eine Zeile „Tarif …: … verbraucht“.
+5. **Selbsttest.** Knopf *Selbsttest jetzt*. Erwartet: „Selbsttest grün (…): Der Container sieht nichts von JulOS. Für Apps freigegeben.“
+   - Nur mit grünem Ergebnis (höchstens 36 Stunden alt) bedient die Brücke Apps; JulOS wiederholt den Test täglich.
+   - Steht dort „Selbsttest rot“ mit einer Zeile wie „Der Container sieht Daten von JulOS“: **nicht weitermachen**, die Brücke bleibt aus; sag es dem JulOS-Chef.
+6. **Optional: OpenAI oder Anthropic.** Bei „OpenAI (API-Schlüssel)“ oder „Anthropic (API-Schlüssel)“ den Schlüssel von der Seite des Anbieters in das Feld „API-Schlüssel“ einfügen („Schlüssel hier einfügen“), *Speichern*, dann *Testen*. Erwartet: „Der Anbieter antwortet (n Modelle).“, danach *Einschalten*. Der Schlüssel wird verschlüsselt gespeichert und nie wieder angezeigt. Steht dort „Schlüssel speichern ist aus: JULOS_SECRET_KEY setzen …“, fehlt dem Server sein Schlüssel; zuerst das beheben. Achtung: API-Anfragen kosten Geld beim Anbieter, die Codex-Brücke zählt gegen deinen ChatGPT-Tarif.
+7. **Standardmodell.** Weiter oben „Standardmodell“ ein Modell aus der Liste wählen. Das bekommt eine App, wenn sie „default“ schickt (der Kalender tut das).
+8. **App anlegen.** Im Abschnitt „Apps“ *App hinzufügen*:
+   - „Name der App“: zum Beispiel `calendar`.
+   - „Erlaubte Anbieter“: nur den Haken, den die App braucht (zuerst das ChatGPT-Konto).
+   - „Nur diese Modelle (optional)“: leer lassen (alle Modelle der angehakten Anbieter) oder Einträge wie `openai/gpt-4.1`, durch Komma getrennt.
+   - „Tagesbudget (Tokens)“ und „Monatsbudget (Tokens)“: vorgeschlagen sind `200k` und `2M`; das Tagesbudget darf nicht größer sein als das Monatsbudget; leer heißt ohne Grenze. Bei 80 % kommt ein Hinweis, bei 100 % lehnt JulOS ab. Tag und Monat zählen in UTC.
+   - „Anfragen pro Minute“: vorgeschlagen 30 (erlaubt 1 bis 600).
+   - „Darf Bilder senden“: aus lassen (die Codex-Brücke nimmt keine Bilder).
+   - *App anlegen*, mit dem zweiten Faktor bestätigen.
+9. **Schlüssel kopieren.** JulOS zeigt „Der Schlüssel dieser App. Er wird nur jetzt angezeigt …“ und darunter „Adresse von JulOS für die App:“. Beides mit *Kopieren* sichern (Passwortmanager), dann „Ich habe ihn kopiert“. Verloren? *Neuer Schlüssel* macht einen neuen, der alte gilt sofort nicht mehr.
+10. **An die App übergeben.** In den Einstellungen der App (beim Kalender: die Stelle für die Adresse des KI-Zugangs) die Adresse und den Schlüssel selbst eintragen. Mehr braucht die App nicht. Die Adresse muss von der App aus erreichbar sein.
+11. **Prüfen.** Eine Aktion der App auslösen, die KI braucht. Im Fenster „KI-Zugang“ stehen bei der App die Balken „Heute“ und „Monat“, und unter „Verbrauch der letzten 7 Tage“ erscheint die erste Zeile. Bleibt es leer, schau in das Protokoll der App; die Fehlercodes stehen in [AI-GATEWAY.md](AI-GATEWAY.md) (zum Beispiel `ai_disabled` = Schalter aus, `provider_unverified` = Selbsttest nicht grün, `budget_exceeded` = Budget verbraucht).
+12. **Später.** Pro App: *Ändern* (Budget, Modelle), *Sperren* (sofort), *Neuer Schlüssel*, *Löschen*.
+
+### (b) MCP stage 2 and stage 3
+
+| | |
+|---|---|
+| **Built** | **Stage 1** (read, seven host tools) and the **shared terminal** (four terminal tools) are released in 0.34.0 ([MCP.md](MCP.md), [MCP-TERMINAL.md](MCP-TERMINAL.md)). **Stage 2** is built on the branch `claude/mcp-stufe-2-d721bf` (2026-11-26, 8 commits): level *Vorschlagen*, tools `action_propose`, `action_state`, `logs_read`, push message that ignores quiet hours, approval sheet, routes `approve` (second factor) and `deny`, migration 030, tests ([MCP-PHASE2.md](MCP-PHASE2.md)). |
+| **Missing, stage 2** | **Finish and merge:** the branch is 129 commits behind `main` and a trial merge conflicts in 14 files (the MCP tools file, push payload, step-up policy, the language files, the service worker, README and two docs). After the merge: the backend tests of the branch, `deploy/dev/e2e.sh` (never run for it), the security review entry, a real try with push on the phone and a real Claude Code, then a release. |
+| **Missing, stage 3** | Everything. It is a plan: free commands on a host through a new helper verb with a fixed argument list; modes "ask", "safe auto" (a short checked list) and a time-boxed release; root only one command at a time. It shares its design with the assistant's phase 2 and **needs its own security review before any code** ([MCP.md](MCP.md), "Phase 3"). Pairing by code (1b) is separate and later. |
+| **Owner does** | Gives the go for the merge; on the phone: approves or denies the first real proposals and tells what was unclear. For stage 3: decides if it is wanted now, and which commands may run without asking. |
+| **Size** | Stage 2 merge and release: M. Stage 3: L, plus a review. |
+
+### (c) Release the sign-in centre (OIDC)
+
+| | |
+|---|---|
+| **Built** | The whole provider is in `main` and in the images since 0.25.0 (authorization code with PKCE only, ES256, back-channel logout, roles per app, rotation of keys, settings *Sicherheit*, *Anmelde-Zentrale*, apps inside a JulOS window). Tested against Microsoft's `AddOpenIdConnect` handler and in a first trial with the start app of the shared base ([SIGN-IN.md](SIGN-IN.md)). The changelog still calls it "not released" on purpose: it waits for a second review and a real trial. |
+| **Missing** | (1) The **review by a second pair of eyes**, starting with the seven points of "What a security review should look at first" in [SIGN-IN.md](SIGN-IN.md). (2) The **real trial with `pages`**: the `pages` repository has no sign-in through the hub yet (the base's part for it is described in the base's `docs/SIGN-IN-WITH-HUB.md`); it has to be added there, registered in the sign-in centre, and run once through sign-in, role, sign-out and block, on the owner's installation with real addresses, not `localhost`. (3) The words "not released" in README, `docs/SIGN-IN.md`, `docs/SECURITY.md` and `docs/ARCHITECTURE.md` and the changelog entry, once (1) and (2) are done. |
+| **Owner does** | Registers `pages` in *Einstellungen*, *Sicherheit*, *Anmelde-Zentrale* (return address, back-channel address, roles), keeps the shown secret for the app (typed in by him), gives himself the role, and signs in and out. Decides who may read the review. Adding more people needs the invitation link, which is **not built** (today: `dotnet JulOS.dll user add NAME` in a terminal). |
+| **Size** | M (review and fixes, the `pages` side, the trial); the owner's part about an hour. |
+
+### (d) `notify` for apps (needs the owner's go)
+
+| | |
+|---|---|
+| **Built** | Not built. JulOS already sends push messages to the owner (alerts, the message list, *Erledigt*; [PUSH.md](PUSH.md)). The plan for apps is stage 3 of the app contract in the base repository (`docs/CONTRACT.md`, "Push"); the base builds the **outbox** on the app's side (H5, after H2). |
+| **Missing** | The JulOS side: a new key class (the app key with scope `notify`; today an app key opens only `/api/ai/v1`), the route, the rules, a place in the audit, the route-list test, a review. It also depends on (c): `audience` names people by their hub identity and roles per app. |
+| **Owner does** | Gives the go (or not), and decides the open questions below. |
+| **Size** | M for JulOS (S for the route itself, the rest is the key class, the review and the tests). |
+
+**Open proposal, not a contract yet: needs the owner's go.** Taken from the base's draft; nothing of it exists.
+
+```
+POST /api/apps/notify
+Authorization: Bearer <app key with scope notify>
+
+{ "kind": "reminder", "title": "Water the plants", "body": "Due today",
+  "href": "/t/7", "audience": { "person": "<hub user id>" }, "dedupe": "plants-2026-11-23" }
+```
+
+- `audience` is `{person}` or `{role}` and only reaches people who hold a role in **this** app; never everyone, never the people of another app.
+- Plain text only: title up to 60, body up to 200 characters; `href` relative, joined by JulOS with the address registered for the app; no redirect followed.
+- Limits: 20 messages per app and hour, 5 per person and hour; the same `dedupe` is dropped for 30 minutes; the person's quiet hours apply (a proposal of MCP is different: there the owner is waiting).
+- JulOS puts the app's name in front of the title, so no app can pass as JulOS. Nothing private in a message (rule of [PUSH.md](PUSH.md)).
+- The call needs no session and no cookie, so it is a **new exception** to "every API needs a session" next to `/api/ai/v1` and `/api/mcp/v1`, with the same guards: a key that opens only this path, wrong keys limited per address before the key is compared, an entry in the audit for each message sent or dropped (never the text), an entry in the route-list test.
+
+Questions for the owner: (1) is `notify` wanted now, or only after the first apps run on the hub? (2) one key with scopes (`ai`, `notify`) or one key per purpose (the same question as for the AI key)? (3) may an app write to the owner only, or also to other people with a role?
+
+## Order of work
+
+1. **(a) first**, the owner's steps and the real try with the calendar (M5). The JulOS chief fixes what the real try shows. The base builds H2 against the same hub in parallel.
+2. **(b) stage 2:** merge the branch, test, release (can run next to (a): different files).
+3. **(c)** review, `pages` side, real trial, release. Needs (a) not at all; start the review as soon as someone has time.
+4. **(d)** only after the owner's go, and after (c), because it relies on roles and identities.
+5. **(b) stage 3:** plan and review first; code only on the owner's go.
+
+The base works on H2 (its AI client) now and H5 (the notify outbox) later; JulOS provides the hub side of each, in the order above.
+
+## What the owner does, in one list
+
+- Switch AI on, sign in ChatGPT, run the self-test, issue the key, give the calendar address and key (the German guide in part a).
+- Decide: one identity with scopes or keys per purpose; the optional `X-AI-Person` label; whether `notify` is wanted now.
+- Give the go for merging MCP stage 2, and try the first proposals on the phone.
+- Register `pages` in the sign-in centre and take part in the real trial.
+- Walk through the phone pass for 1.0 ([PHONE-PASS-1.0.md](PHONE-PASS-1.0.md)).

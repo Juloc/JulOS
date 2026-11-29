@@ -15,7 +15,7 @@ import { connectionState, dotClass, stateText, hostSections, hostStatusText, tog
 import { t, tk, tp, fmtNumber, fmtDate, fmtTime, fmtDay, getPref, LANG_CHOICES } from './i18n.js';
 import { serverMsg } from './i18n-errors.js';
 import { tileKind } from './terminal-programs.js';
-import { badgeText } from './terminal-share.js';
+import { badgeText as shareBadgeText } from './terminal-share.js';
 import { hostRowHtml, menuOpen } from './hostview.js';
 import { sortRows, summary as hostSummary, hasTemps, barHosts } from './hostlist.js';
 import { pickTerminal } from './hostinfo.js';
@@ -2228,8 +2228,8 @@ function syncShareMark(w, share) {
     end.addEventListener('dblclick', (ev) => ev.stopPropagation());
     box.prepend(mark);
   }
-  mark.querySelector('.dk-share-t').textContent = badgeText(share);
-  mark.title = badgeText(share);
+  mark.querySelector('.dk-share-t').textContent = shareBadgeText(share);
+  mark.title = shareBadgeText(share);
 }
 /** Verbindungsereignisse in die Mitteilungen (notices.js connectionNotice, dieselbe Regel wie am Handy). Nur in die Liste, ohne Hinweis: das Sitzungsfenster zeigt den Zustand selbst. */
 function noteConnection(session, detail, prev) { if (!connEventsOn()) return; const e = connectionNotice(session.title, detail, prev); if (e) notices.add(e); }      // je Geraet abschaltbar (Punkt 17)

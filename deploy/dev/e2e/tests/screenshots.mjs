@@ -45,12 +45,28 @@ const picture = (page) => page.evaluate(() => {
 });
 const waitForPicture = (page) => expect.poll(async () => { const p = await picture(page); return p.max > 10 && p.colors >= 8; }, { timeout: 60_000, intervals: [500] }).toBe(true);
 
-/** Kachel antippen; mit gespeichertem Passwort kommt meist kein Dialog, sonst "Verbinden". */
-async function start(page, tile) {
-  await tile.click();
+/** Knopf antippen; mit gespeichertem Passwort kommt meist kein Dialog, sonst "Verbinden". */
+async function start(page, button) {
+  await button.click();
   if (await page.locator('#startDlg').isVisible({ timeout: 2500 }).catch(() => false)) await page.click('#startGo');
 }
-const wideTile = (page, name) => page.locator('#desktop .dk-tile', { hasText: name }).first();
+/**
+ * Die Oberflaeche seit Punkt 11 bis 22 (wie in e2e.spec.mjs): keine Startseite und keine Kacheln. Die Verbindungen stehen in der App "Connections" (Menue "Apps"),
+ * die Hosts in der App "Hosts" (Menue "Hosts"), die Dateien in "Files" (Menue "Dateien"). Menue und Eintrag werden bei einem neu aufgebauten Menue noch einmal geoeffnet.
+ */
+async function openApp(page, menu, name) {
+  await expect(async () => {
+    await page.locator(`#desktop [data-menu="${menu}"]`).click();
+    await page.locator('#desktop .dk-menu').getByRole('menuitem', { name }).first().click({ timeout: 3000 });
+  }).toPass({ timeout: 20_000 });
+}
+const openConnections = async (page) => { await openApp(page, 'Apps', /^(Connections|Verbindungen)/); await expect(page.locator('#desktop .dk-win .dk-row').first()).toBeVisible(); };
+/** Der Knopf "Connect" oder "Open" in der Zeile einer Verbindung (die App Connections muss offen sein) */
+const rowGo = (page, name) => page.locator('#desktop .dk-win .dk-row', { hasText: name }).first().locator('[data-conn]');
+/** Verbindung wie ein Benutzer starten: App Connections, Zeile, Knopf */
+async function startConnection(page, name) { await openConnections(page); await start(page, rowGo(page, name)); }
+/** Der Dock bleibt sichtbar (Modus "immer"): auf den Bildern steht die Insel, nicht ein versteckter Dock */
+const dockAlways = (page) => page.request.put('/api/settings/appearance', { headers: API, data: { value: { dock: { mode: 'always' } } } });
 
 /** Fenster am Titel an den linken oder rechten Rand ziehen (rastet als Haelfte ein). */
 async function snap(page, win, side) {
@@ -65,6 +81,7 @@ async function snap(page, win, side) {
 test('setup', async ({ page, context }) => {
   test.setTimeout(240_000);
   mkdirSync(SHOTS, { recursive: true });
+  page.on('pageerror', (e) => console.log('pageerror: ' + e.message));      // ein Fehler der Seite soll im Lauf zu sehen sein, nicht nur ein Zeitablauf
   const user = 'alex', password = newPassword();
   await page.goto('/');
   await page.fill('#setupCode', process.env.E2E_SETUP_CODE || '');
@@ -105,26 +122,30 @@ test('setup', async ({ page, context }) => {
   // Text im DOM statt auf der WebGL-Flaeche (Eingabeaufforderung lesbar); Fenster nicht wiederherstellen, sonst liegt das Terminal ueber den Kacheln
   await context.addInitScript(() => { localStorage.setItem('pd.termGl', 'false'); localStorage.setItem('pd.dk.ws.remember', 'false'); });
   await page.goto('/?desktop');
-  await start(page, wideTile(page, 'nas'));
+  await startConnection(page, 'nas');
   await expect(page.locator('.sv-terminal .xterm-rows')).toContainText(/[$#] *$/m, { timeout: 30_000 });
   await page.goto('/?desktop');
-  await start(page, wideTile(page, 'Workstation'));
+  await startConnection(page, 'Workstation');
   await waitForPicture(page);
 });
 
-test('shot home-wide-light', async ({ browser }) => {
+test('shot shell-wide-light', async ({ browser }) => {
   const { context, page, errors } = await open(browser, WIDE);
+  await dockAlways(page);
   await page.goto('/?desktop');
-  await expect(wideTile(page, 'Workstation')).toBeVisible();
-  await shot(page, 'home-wide-light');
+  await openConnections(page);
+  await expect(page.locator('#desktop .dk-win .dk-row', { hasText: 'Workstation' })).toBeVisible();
+  await page.waitForTimeout(1500);
+  await shot(page, 'shell-wide-light');
   expect(errors).toEqual([]);
   await context.close();
 });
 
 test('shot desktop-wide-light', async ({ browser }) => {
   const { context, page, errors } = await open(browser, WIDE);
+  await dockAlways(page);
   await page.goto('/?desktop');
-  await start(page, wideTile(page, 'Workstation'));
+  await startConnection(page, 'Workstation');
   await waitForPicture(page);
   // im Ziel-Desktop ein Terminal oeffnen (Strg+Alt+T, Einstellung des Test-Desktops), damit das Bild nicht leer ist
   const canvas = await page.locator('.sv-display canvas').first().boundingBox();
@@ -147,8 +168,8 @@ test('shot desktop-wide-light', async ({ browser }) => {
 test('shot hosts-wide-light', async ({ browser }) => {
   const { context, page, errors } = await open(browser, WIDE);
   await page.goto('/?desktop');
-  await page.locator('.dk-nav', { hasText: 'Hosts' }).first().click();
-  await expect(page.locator('.hu-card', { hasText: 'nas' }).first()).toBeVisible();
+  await openApp(page, 'Hosts', /^(Manage hosts|Hosts verwalten)/);
+  await expect(page.locator('#desktop .dk-win .hl-row', { hasText: 'nas' }).first()).toBeVisible();
   await page.waitForTimeout(3000);
   await shot(page, 'hosts-wide-light');
   expect(errors).toEqual([]);
@@ -159,7 +180,7 @@ test('shot files-wide-dark', async ({ browser }) => {
   const { context, page, errors } = await open(browser, WIDE, 'dark');
   await page.request.put('/api/settings/files', { headers: API, data: { value: { view: { mode: 'list' } } } });   // Liste (Vorgabe), falls ein frueherer Lauf etwas anderes gemerkt hat
   await page.goto('/?desktop');
-  await page.locator('.dk-nav', { hasText: 'Files' }).first().click();
+  await openApp(page, 'Dateien', /^(Open Files|Dateien öffnen)/);
   await page.locator('.f-tn[role=treeitem]', { hasText: 'Home' }).first().click();
   await page.locator('.f-row', { hasText: 'Photos' }).first().dblclick();
   await page.locator('.f-row', { hasText: '2026 Summer' }).first().dblclick();
@@ -209,15 +230,17 @@ async function typeInTerminal(page, lines) {
 test('shot terminal-wide-dark', async ({ browser }) => {
   const { context, page, errors } = await open(browser, WIDE, 'dark');
   await context.addInitScript(() => localStorage.setItem('pd.termGl', 'false'));
+  await dockAlways(page);
   await page.goto('/?desktop');
-  await start(page, wideTile(page, 'nas'));
+  await startConnection(page, 'nas');
   await typeInTerminal(page, ['cd Photos && ls -lh *', 'df -h /config | tail -1']);
   await snap(page, page.locator('.dk-win[aria-label="nas"]'), 'right');
   await page.waitForTimeout(1500);
-  await start(page, wideTile(page, 'Workstation'));                      // die Kachel liegt links, neben dem eingerasteten Terminal
+  await startConnection(page, 'Workstation');                            // ein Desktop oeffnet in ganzer Flaeche: die Fenstertaste "Restore" macht ihn zum Fenster, das dann einrastet
   await waitForPicture(page);
+  await page.locator('#dkWinCtl').getByRole('button', { name: /^(Restore|Wiederherstellen)/ }).click();
   await snap(page, page.locator('.dk-win[aria-label="Workstation"]'), 'left');
-  await page.locator('.dk-win[aria-label="nas"] .dk-wt').click();          // das Terminal wieder vor das Home-Fenster holen (der Tipp auf die Kachel hob Home nach vorn)
+  await page.locator('.dk-win[aria-label="nas"] .dk-wt').click();          // das Terminal wieder nach vorn holen
   await page.waitForTimeout(2500);
   await shot(page, 'terminal-wide-dark');
   expect(errors).toEqual([]);

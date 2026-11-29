@@ -197,7 +197,7 @@ function menuBody(items, isSub) {
     if (it.sep) { m.appendChild(el('div', 'dk-sepl')); continue; }
     if (it.cap) { m.appendChild(el('div', 'dk-cap')).textContent = it.cap; continue; }
     const b = btn('dk-it', (it.tile ? it.tile : it.app ? appTileHtml(it.app, 'dk-mic') : it.icon ? ic(it.icon) : '') + '<span></span>' + (it.hint || it.sub ? '<span class="dk-hint"></span>' : ''));
-    b.setAttribute('role', 'menuitem'); b.querySelector('span:not(.dk-hint):not(.dk-at):not(.dk-img)').textContent = it.label;
+    b.setAttribute('role', 'menuitem'); b.querySelector('span:not(.dk-hint):not(.dk-at):not(.dk-img):not(.symt)').textContent = it.label;
     if (it.hint) b.querySelector('.dk-hint').textContent = it.hint;
     if (it.sub) b.querySelector('.dk-hint').innerHTML = ic('right');
     if (it.tip) { b.title = it.tip; b.setAttribute('aria-description', it.tip); }

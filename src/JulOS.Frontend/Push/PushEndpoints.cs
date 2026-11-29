@@ -9,7 +9,7 @@ using JulOS.Frontend.Hosts;
 namespace JulOS.Frontend.Push;
 
 /// <summary>
-/// Push-Meldungen (docs/PUSH.md): Abos der Geraete, Regeln, Testmeldung, Liste der letzten Meldungen. Alles braucht eine Sitzung (ApiGuard, Aenderungen auch die Sonderkopfzeile und den Origin);
+/// Push-Meldungen (docs/PUSH.md): Abos der Geraete, Regeln, Testmeldung, Liste der letzten Meldungen, und die Meldungen in der Glocke (gesehen, erledigt). Alles braucht eine Sitzung (ApiGuard, Aenderungen auch die Sonderkopfzeile und den Origin);
 /// ein Abo gehoert dem Benutzer, der es angelegt hat. Der Endpunkt eines Abos kommt vom Browser und wird streng geprueft (https, Port 443, Name, nicht privat: SSRF).
 /// </summary>
 internal static class PushEndpoints
@@ -18,6 +18,9 @@ internal static class PushEndpoints
 
     private static IResult Error(int status, string message) =>
         Results.Text(JsonSerializer.Serialize(new ErrorBody(message), AppJson.Default.ErrorBody), "application/json", Encoding.UTF8, status);
+
+    /// <summary>Die Gruppe der Glocke: Passkeys unter Sicherheit, alles andere sind Meldungen der Hosts</summary>
+    internal static string NoticeGroup(string rule) => rule.StartsWith("passkey_", StringComparison.Ordinal) ? "security" : "hosts";
 
     private static Guid User(HttpContext ctx) => ((SessionIdentity)ctx.Items[ApiGuard.IdentityKey]!).UserId;
 
@@ -68,6 +71,23 @@ internal static class PushEndpoints
             var clean = body.Clamped();
             await store.SaveSettingsAsync(User(ctx), clean, ctx.RequestAborted);
             return Results.Json(clean, AppJson.Default.AlertSettings);
+        });
+
+        // ---------- Die Glocke (docs/SHELL-UMBAU.md Punkt 17): die Meldungen des Servers, die noch nicht erledigt sind; nur die eigenen ----------
+        app.MapGet("/api/notices", async (HttpContext ctx, PushStore store) =>
+        {
+            var rows = await store.NoticesAsync(User(ctx), PushStore.ShowNotices, ctx.RequestAborted);
+            var items = rows.Select(r => new NoticeDto(r.Id, r.At, r.HostId, r.HostName, r.Rule, r.Kind, r.Detail, r.Seen, NoticeGroup(r.Rule))).ToArray();
+            return Results.Json(new NoticesResponse(items, items.Count(i => !i.Seen)), AppJson.Default.NoticesResponse);
+        });
+        app.MapPost("/api/notices/seen", async (NoticeSeenRequest body, HttpContext ctx, PushStore store, TimeProvider time) =>
+            Results.Json(new NoticeCountResponse(await store.SeenAsync(User(ctx), body.UpTo, time.GetUtcNow(), ctx.RequestAborted)), AppJson.Default.NoticeCountResponse));
+        app.MapPost("/api/notices/{id:long}/done", async (long id, HttpContext ctx, PushStore store, TimeProvider time) =>
+            await store.DoneAsync(User(ctx), id, time.GetUtcNow(), ctx.RequestAborted) ? Results.NoContent() : Error(404, "Mitteilung nicht gefunden."));
+        app.MapPost("/api/notices/done-all", async (NoticeDoneAllRequest body, HttpContext ctx, PushStore store, TimeProvider time) =>
+        {
+            if (body.Group is not (null or "hosts" or "security")) return Error(400, "Unbekannte Gruppe.");
+            return Results.Json(new NoticeCountResponse(await store.DoneAllAsync(User(ctx), body.Group, time.GetUtcNow(), ctx.RequestAborted)), AppJson.Default.NoticeCountResponse);
         });
 
         // Eine Testmeldung an alle Geraete des Benutzers; ohne Schluessel des Servers oder ohne Geraet sagt die Antwort das (Devices 0)

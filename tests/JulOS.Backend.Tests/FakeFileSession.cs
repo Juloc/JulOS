@@ -9,12 +9,42 @@ namespace JulOS.Backend.Tests;
 /// </summary>
 internal sealed class FakeFileSession : ISftpFileSession
 {
+    /// <summary>
+    /// Die Knoten, sortiert und mit Sperre. Die Kopier-Auftraege des Servers laufen im Hintergrund, zwei davon gleichzeitig auf derselben Verbindung (also hier auf demselben Fake):
+    /// ein SortedDictionary ist dabei nicht sicher und liess einen Auftrag unter Last mit einer Ausnahme scheitern (der Test "Jobs_belong_to_their_user ..." war darum unzuverlaessig).
+    /// Aufzaehlungen und Schluessel sind Schnappschuesse.
+    /// </summary>
+    internal sealed class NodeMap : IEnumerable<KeyValuePair<string, Node>>
+    {
+        private readonly SortedDictionary<string, Node> _map = new(StringComparer.Ordinal);
+        private readonly object _gate = new();
+        public Node this[string key] { get { lock (_gate) return _map[key]; } set { lock (_gate) _map[key] = value; } }
+        public bool ContainsKey(string key) { lock (_gate) return _map.ContainsKey(key); }
+        public bool TryGetValue(string key, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out Node value) { lock (_gate) return _map.TryGetValue(key, out value); }
+        public bool Remove(string key) { lock (_gate) return _map.Remove(key); }
+        public IReadOnlyList<string> Keys { get { lock (_gate) return [.. _map.Keys]; } }
+        public IEnumerator<KeyValuePair<string, Node>> GetEnumerator() { KeyValuePair<string, Node>[] snapshot; lock (_gate) snapshot = [.. _map]; return ((IEnumerable<KeyValuePair<string, Node>>)snapshot).GetEnumerator(); }
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    internal sealed class SafeLog : IEnumerable<string>
+    {
+        private readonly List<string> _lines = [];
+        public void Add(string line) { lock (_lines) _lines.Add(line); }
+        public int Count { get { lock (_lines) return _lines.Count; } }
+        public void Clear() { lock (_lines) _lines.Clear(); }
+        public int IndexOf(string line) { lock (_lines) return _lines.IndexOf(line); }
+        public int FindIndex(Predicate<string> match) { lock (_lines) return _lines.FindIndex(match); }
+        public IEnumerator<string> GetEnumerator() { string[] snapshot; lock (_lines) snapshot = [.. _lines]; return ((IEnumerable<string>)snapshot).GetEnumerator(); }
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
     internal abstract record Node(DateTimeOffset Modified);
     internal sealed record FileNode(byte[] Data, DateTimeOffset Modified) : Node(Modified);
     internal sealed record DirNode(DateTimeOffset Modified) : Node(Modified);
     internal sealed record LinkNode(string Target, DateTimeOffset Modified) : Node(Modified);
 
-    public readonly SortedDictionary<string, Node> Nodes = new(StringComparer.Ordinal);
+    public readonly NodeMap Nodes = new();                           // von mehreren Auftraegen gleichzeitig benutzt (zwei Kopien auf derselben Verbindung): darum mit Sperre
     private static readonly DateTimeOffset Epoch = new(2026, 11, 19, 10, 0, 0, TimeSpan.Zero);
     public SshHostKey Key { get; set; } = new("ssh-ed25519", "SHA256:" + new string('A', 43));
     public string Home { get; set; } = "/home/tester";
@@ -24,7 +54,7 @@ internal sealed class FakeFileSession : ISftpFileSession
     public string? ConnectedPassword, ConnectedUser;
     public readonly HashSet<string> Denied = [];                    // Pfade (und alles darunter), auf die der Benutzer nicht darf
     public long? FailWriteAfter;                                     // ein Schreibstrom wirft nach so vielen Bytes
-    public readonly List<string> Log = [];                           // "stat /x", "create /x" ... fuer Pruefungen
+    public readonly SafeLog Log = new();                             // "stat /x", "create /x" ... fuer Pruefungen
     public int OpenStreams;
     public Func<string, CancellationToken, Task>? BeforeRead;       // Haken, etwa um einen Abbruch mitten in einer Datei auszuloesen
     public bool RenameFails;                                          // ein Umbenennen ueber Ordner scheitert (zum Beispiel ein anderes Dateisystem); die temporaeren Namen beim Schreiben nicht

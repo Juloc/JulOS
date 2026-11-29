@@ -23,12 +23,57 @@ Tiles, the dock, the thin pills, window titles, the connection lists of the desk
    Windows symbol; a shell on Proxmox, Home Assistant, Synology or Windows gets the symbol of the host; a plain Debian or Ubuntu shell stays a terminal (that says nothing new).
    Programs keep their own icon on every host.
 
-`appIconFor(id)` does the same for the programs of the desktop (Start, Files, Hosts, Settings ...), `hostIconFor(host)` gives a host its icon by operating system (host cards and the
+`appIconFor(id)` does the same for the programs on the phone (Claude Code, Codex ...); the desktop's own apps have their own filled two-tone glyphs in `app-icons.js` (below), `hostIconFor(host)` gives a host its icon by operating system (host cards and the
 section headers of the connection list), `connectionIcon(conn, hosts, appearance)` is the one-liner that desktop and phone call.
+
+## App icons of the desktop (style C)
+
+The desktop's own apps (Connections, Hosts, Files, Settings, System, the launcher, Claude Code, Codex and the modules; there is no generic Desktop, VNC or Terminal app, a session shows its connection's icon, item 12) have **filled, two-tone glyphs** in
+`wwwroot/app-icons.js`: the main part solid, the secondary part at opacity .55, 24 px grid, `currentColor`. The first five follow the owner's reference
+([assets/dock-icons-reference.svg](assets/dock-icons-reference.svg)), the rest are drawn in the same hand. A tile carries only the deep tone of its app (`--at`); `.dk-at` in
+`desktop.css` mixes the light tile and the glyph colour from it for light and dark. The same tile style holds the stroke symbols of connections and hosts on the desktop
+(their colour from `COLORS`, deep end), so the desktop has no gradient tiles any more; the phone and the icon picker keep theirs. Linux programs of a session keep their own
+picture on a uniform neutral tile. See [SHELL-UMBAU.md](SHELL-UMBAU.md) item 11.
+
+## App pictures (calm tiles, 2026-11-28)
+
+The owner replaced the drawn tiles with **pictures**. A first glossy glass set was "almost too fancy", so the set in use is the calmer one: a flat tile with a soft two-tone
+gradient in a muted colour that fits JulOS's lavender and violet, a plain white symbol, only a hint of the wave at the bottom and a very light shadow. They were made in ChatGPT
+after the owner's reference, cut out at 128 px with transparent rounded corners and saved as WebP. All of them side by side: [assets/app-icons.webp](assets/app-icons.webp).
+
+**JulOS's own apps** (`wwwroot/icons/app/<id>.webp`, in the service worker's cache): launcher (four squares, blue), connections (screen with play, violet), hosts (two server
+units, turquoise), files (folder, amber), settings (gear, grey), apps (bag, magenta), system (gauge, berry), widgets (one tall and two small tiles, petrol), caddy (globe with
+lock, emerald), ddns (cloud with pin, sky), docker (three containers, indigo), claude (sparkle, terracotta), codex (`</>`, sage). `IMAGE_TILES` in `app-icons.js` lists them;
+`appTileHtml()` and the dock's `dockItem()` show the picture and fall back to the drawn glyph tile (style C, above) for any other id.
+
+**Apps of the family** (`wwwroot/icons/family/<key>.webp`, loaded on demand): arr (clapperboard with download), worth (rising bars), notes (notebook with pen), caddy, calendar,
+finance (wallet), pages (browser window), todo (checklist), drift (car drifting), cook (pot), drive (cloud with folder), photos, health (heart with pulse), life (star with arrow),
+pantry (jar), paper (document stack), piano (keys), receipts, renovate (paint roller), wishlist (gift), watch (popcorn), read (open book), ani (cherry blossom), home (house).
+`familyImageKey(app)` finds the key from the app's id in the sign-in centre or its name (lower case, letters and digits only; the old names Jularr, FullWorth and JuNotes and a
+few German names map to the new keys). An app without a picture keeps its letter tile.
+
+**JulOS itself:** the logo tile (white rounded play triangle on violet to blue) is the browser and home-screen icon (`icon-32/180/192/512.png`, the maskable ones on a full
+gradient). A new app gets a picture by asking the same ChatGPT chat for one more tile in this style, cutting it the same way (128 px, rounded alpha) and adding its key.
+The picture brings its own tile and shadow, so `.dk-img` drops the CSS tile behind it.
+
+## Connection pictures (item 21, 2026-11-28)
+
+Connections and hosts now show **pictures** like the apps do: `wwwroot/icons/conn/<key>.webp`, 128 px, calm tiles with transparent rounded corners in the style of `icons/app`.
+There is one picture for every key of `PICK_KEYS` (28): monitor, vnc, windows, terminal, linux, bolt, layers, smarthome, nas, cpu, laptop, phone, database, cloud, globe, lock, file,
+activity, shield, key, star, home as drawn pictures, and spark (= `icons/app/claude.webp`), code (codex), server (hosts), containers (docker), folder (files), grid (launcher) as copies of
+the app pictures. They are in the service worker's cache list.
+
+- **The key is still decided by `iconFor` / `connectionIcon`** (override, kind and program, host operating system); only the drawing changed. `hasPicture(key)` and `pictureHtml(key)` in
+  `icons.js` are the one place that knows the path; the desktop's `tile()` (dock, island, bar, desktop icons, lists, window titles, menus, launcher, session chips), the dock's connection
+  tile, the host section header and host page header, the phone's tiles and the icon picker all use them.
+- **The drawn gradient tile with the stroke symbol stays only as the fallback** for a key without a picture (for example the stroke-only keys `sliders` or `edit` used by programs).
+- **Colour:** the pictures carry their own colour, so the picker has no colour row any more, and a **stored colour override is ignored** (it is dropped when the appearance is loaded; a stored
+  *icon* override still works). `COLORS` remain for the fallback tile and the app glyph tiles.
+- A test checks that every `PICK_KEYS` entry has its file and its line in the service worker's list.
 
 ## Overrides
 
-In the dialog of a connection (desktop and phone) the row **Icon** shows the current icon, "Change ..." opens the 28 icons and 11 colours, "Automatic" removes the override.
+In the dialog of a connection (desktop and phone) the row **Icon** shows the current icon, "Change ..." opens the 28 pictures (below), "Automatic" removes the override. There is no colour choice any more: the pictures carry their own colour.
 It is saved at once in the setting `appearance` (`icons.over`, at most 200 entries, key = connection id), per user on the server, so it follows to every device.
 See [APPEARANCE.md](APPEARANCE.md).
 

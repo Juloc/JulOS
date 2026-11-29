@@ -7,6 +7,9 @@ import { t, tk, getLang } from './i18n.js';
 
 /** Fester Text des Servers -> Schluessel (Quellen: Error(...)-Antworten in src/JulOS.Frontend, Regelpruefungen in src/JulOS.Backend/Logic, Anmeldung, SSH- und Bildstrom-Meldungen). */
 export const SERVER_TEXTS = {
+  "Unbekanntes Modul.": "err.moduleUnknown",
+  "Nur der Eigentümer schaltet Module am Server.": "err.moduleOwnerOnly",
+  "Feld on fehlt.": "err.moduleOnMissing",
   "Bitte mit dem Code aus der Authenticator-App oder mit einem Passkey bestätigen.": "err.stepUpRequired",
   "Der Code stimmt nicht. Prüfe den Eintrag in der App und die Uhrzeit des Handys, ein Code gilt nur einmal.": "err.stepUpWrong",
   "Mindestens ein Eintrag. Um die Liste zu leeren, „Auf Vorgabe zurücksetzen“ wählen.": "err.secNeedEntry",
@@ -23,6 +26,8 @@ export const SERVER_TEXTS = {
   "Zu viele Geräte. Bitte erst eins entfernen.": "err.pushTooMany",
   "Dieses Gerät ist schon einem anderen Benutzer zugeordnet.": "err.pushTaken",
   "Gerät nicht gefunden.": "err.deviceNotFound",
+  "Mitteilung nicht gefunden.": "err.noticeNotFound",
+  "Unbekannte Gruppe.": "err.unknownGroup",
   "Zu viele Testmeldungen, bitte kurz warten.": "err.pushTestMany",
   "DDNS ist auf diesem Server nur zum Ansehen eingeschaltet (JULOS_DDNS=control erlaubt Aktualisieren).": "err.ddnsReadOnly",
   "Es ist kein DNS-Anbieter eingestellt (JULOS_DDNS_PROVIDER).": "err.ddnsNoProvider",
@@ -193,6 +198,22 @@ export const SERVER_TEXTS = {
   "Zu viele Einträge.": "err.ai.tooManyEntries",
   "Ein Budget muss größer als 0 sein (leer lassen für keine Grenze).": "err.ai.budgetPositive",
   "Das Tagesbudget darf nicht größer sein als das Monatsbudget.": "err.ai.budgetOrder",
+  // Zugang fuer KI-Agenten (mcp.js)
+  "Zugang nicht gefunden.": "err.mcp.notFound",
+  "Einen Zugang mit diesem Namen gibt es schon.": "err.mcp.nameTaken",
+  "Zu viele Zugänge.": "err.mcp.tooMany",
+  "Das Enddatum liegt in der Vergangenheit.": "err.mcp.expiryPast",
+  "Unbekannter Host.": "err.mcp.unknownHost",
+  "Diese Stufe gibt es noch nicht (none oder read).": "err.mcp.level",
+  "Der Zugang für KI-Agenten ist ausgeschaltet.": "err.mcp.off",
+  "Terminal oder Zugang fehlt.": "err.mcp.shareMissing",
+  "Die Zeit liegt zwischen einer Minute und acht Stunden.": "err.mcp.shareMinutes",
+  "Dieses Terminal gibt es nicht.": "err.mcp.termNotFound",
+  "Dieser Zugang ist gesperrt oder abgelaufen.": "err.mcp.clientInactive",
+  "Dieser Zugang darf den Host des Terminals nicht lesen.": "err.mcp.noRead",
+  "Dieses Terminal ist nicht offen.": "err.mcp.termNotOpen",
+  "Es sind schon vier Terminals geteilt.": "err.mcp.termTooMany",
+  "Dieses Terminal ist schon geteilt.": "err.mcp.termShared",
   // Passkeys
   "Anmeldung mit Passkey fehlgeschlagen.": "err.pk.login",
   "Der Passkey konnte nicht eingerichtet werden.": "err.pk.register",
@@ -208,6 +229,7 @@ export const SERVER_TEXTS = {
 
 /** [RegExp mit Gruppen, Schluessel, [Parameternamen je Gruppe]] fuer Texte mit eingesetzten Werten */
 export const SERVER_PATTERNS = [
+  [/^Die Umgebung des Servers schaltet dieses Modul aus \((JULOS_[A-Z]+)=off\)\.$/, "err.moduleForcedOff", ["env"]],
   [/^Dein Zugriff kommt gerade über (.{1,64}), und diese Adresse steht nicht in der Liste\. Dann würden die X-Forwarded-Kopfzeilen nicht mehr geglaubt\.$/, "err.secProxyNot", ["proxy"]],
   [/^(\S+) gespeicherte Verbindung\(en\) wären danach gesperrt\.$/, "err.secBlockedN", ["n"]],
   [/^„(.{1,40}…?)“ ist keine gültige Adresse.*$/, "err.secBadEntry", ["entry"]],

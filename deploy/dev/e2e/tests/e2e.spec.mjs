@@ -74,11 +74,41 @@ async function approve(page) {
   expect(r.status()).toBe(200);
 }
 
-const tile = (page, name) => page.locator('#desktop .dk-tile', { hasText: name }).first(); // die Kachel steht auch unter "Zuletzt benutzt"
+/**
+ * Die Oberfläche seit Punkt 11 bis 22: es gibt keine Startseite und keine Kacheln mehr. Verbindungen stehen in der App "Verbindungen" (ein Fenster, erreichbar über das Menü
+ * "Apps" der oberen Leiste, in beiden Sprachen), jede als Zeile mit Knopf "Verbinden". Einstellungen sind eine eigene App im Menü "System".
+ */
+const MENU_ITEM = { connections: /^(Verbindungen|Connections)/, settings: /^(Einstellungen|Settings)/, hosts: /^(Hosts verwalten|Manage hosts)/ };
+async function openApp(page, menu, item) {
+  // Kurz nach dem Laden baut die Oberfläche ihre Menüs noch einmal neu auf (Verbindungen und Hosts kommen vom Server): ein dabei verschwundenes Menü wird neu geöffnet
+  await expect(async () => {
+    await page.locator(`#desktop [data-menu="${menu}"]`).click();
+    await page.locator('#desktop .dk-menu').getByRole('menuitem', { name: MENU_ITEM[item] }).first().click({ timeout: 3000 });
+  }).toPass({ timeout: 20_000 });
+}
+/** Öffnet (oder holt nach vorn) die App "Verbindungen" und gibt ihr Fenster zurück */
+async function openConnections(page) {
+  await openApp(page, 'Apps', 'connections');
+  const win = page.locator('#desktop .dk-win', { has: page.locator('[data-act="add"]') }).first();
+  await expect(win).toBeVisible();
+  return win;
+}
+/** Öffnet die App "Einstellungen" und gibt ihr Fenster zurück */
+async function openSettings(page) {
+  await openApp(page, 'System', 'settings');
+  const win = page.locator('#desktop .dk-win', { has: page.locator('[data-lang]') }).first();
+  await expect(win).toBeVisible();
+  return win;
+}
+/** Die Zeile einer Verbindung in der App "Verbindungen" (das Fenster muss offen sein: openConnections) */
+const tile = (page, name) => page.locator('#desktop .dk-win .dk-row', { hasText: name }).first();
+/** Der Knopf "Verbinden" oder "Öffnen" in dieser Zeile */
+const rowGo = (page, name) => tile(page, name).locator('[data-conn]');
 
-/** Legt eine Verbindung über den Dialog an (Desktop-Oberfläche: Kachel "Verbindung hinzufügen" auf der Startseite). */
+/** Legt eine Verbindung über den Dialog an (App "Verbindungen", Knopf "Verbindung hinzufügen"). */
 async function addConnection(page, c) {
-  await page.locator('#desktop [data-act="add"]').first().click();
+  const win = await openConnections(page);
+  await win.locator('[data-act="add"]').first().click();
   await expect(page.locator('#connDlg')).toBeVisible();
   await page.fill('#connName', c.name);
   await page.selectOption('#connKind', c.kind);
@@ -90,9 +120,10 @@ async function addConnection(page, c) {
   await expect(tile(page, c.name)).toBeVisible();
 }
 
-/** Öffnet die Sitzung einer Verbindung wie ein Benutzer: Kachel, Passwort tippen, Verbinden. */
+/** Öffnet die Sitzung einer Verbindung wie ein Benutzer: App "Verbindungen", Zeile, Passwort tippen, Verbinden. */
 async function connect(page, name, password) {
-  await tile(page, name).click();
+  await openConnections(page);
+  await rowGo(page, name).click();
   await expect(page.locator('#startDlg')).toBeVisible();
   await page.fill('#startPw', password);
   await page.click('#startGo');
@@ -131,6 +162,7 @@ test('2 Verbindungen anlegen (Desktop und Terminal) und nach dem Neuladen wieder
   await addConnection(page, DESKTOP_CONN);
   await addConnection(page, SSH_CONN);
   await page.reload();
+  await openConnections(page);
   await expect(tile(page, DESKTOP_CONN.name)).toContainText(RDP.host);
   await expect(tile(page, SSH_CONN.name)).toContainText(SSH.host);
   expect(errors.filter((e) => !/401|403/.test(e))).toEqual([]);
@@ -158,11 +190,15 @@ const connectionId = async (page, name) => (await (await page.request.get('/api/
 test('4 Klick und Tastatur erreichen den Desktop im Ziel', async ({ browser }) => {
   const { context, page, errors } = await signedIn(browser);
   const sockets = watchSockets(page);
+  // Die Linux-Programme im Dock (docs/DOCK.md) blenden die Leiste der VM aus; dann oeffnet das Terminal woanders und der Klick unten trifft
+  // nicht. Dieser Test prueft Klick und Tastatur, nicht den Dock: hier aus, wie ohne Agent.
+  await page.request.put('/api/settings/appearance', { headers: API, data: { value: { dock: { remote: false } } } });
   await page.goto('/');
   const id = await connectionId(page, DESKTOP_CONN.name);
   await connect(page, DESKTOP_CONN.name, RDP.password);
   await waitForPicture(page, sockets);
   await expect.poll(async () => { const r = await page.request.get('/api/agent/health?c=' + id); return r.ok() && (await r.json()).available; }, { message: 'der Agent im Ziel meldet sich', timeout: 40_000 }).toBe(true);
+  await page.request.post(`/api/agent/mode?c=${id}`, { headers: API, data: { mode: 'desktop' } }).catch(() => {});   // eine fruehere Sitzung kann den Modus noch auf apps haben
   const terminals = async () => (await windowsOf(page, id)).filter((w) => /terminal/i.test(w.app));
   const closeAll = async () => { for (const w of await terminals()) await page.request.post(`/api/agent/windows/${w.id}/close`, { headers: API }); };
   await closeAll();                                                 // Fenster früherer Läufe (der Desktop des Ziels wird wieder aufgenommen) stören nicht
@@ -206,7 +242,7 @@ test('5 Natives SSH-Terminal zeigt eine Eingabeaufforderung und führt Befehle a
 test('6 Handy- und Desktop-Oberfläche laden ohne Konsolenfehler', async ({ browser }) => {
   const checks = [
     { name: 'phone', url: '/?phone', options: PHONE, root: '#mobile', tile: '#mobile [data-conn]:visible', before: (page) => page.locator('#mobile').getByText('Verbindungen', { exact: true }).last().click() },
-    { name: 'desktop', url: '/?desktop', options: DESKTOP, root: '#desktop', tile: '#desktop .dk-tile' },
+    { name: 'desktop', url: '/?desktop', options: DESKTOP, root: '#desktop', tile: '#desktop .dk-win .dk-row', before: (page) => openConnections(page) },
   ];
   // The phone's Home page can hold a tile of the same connection (a desktop kept from an earlier test is "live" there): take the visible one.
   for (const c of checks) {
@@ -228,18 +264,18 @@ test('7 Sprache: auf Englisch umschalten, Überschrift und Kachel sind englisch,
   await page.evaluate(() => localStorage.removeItem('pd.lang'));
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
-  await page.locator('#desktop [data-go="einstellungen"], #desktop [data-nav="einstellungen"]').first().click();
-  await expect(page.locator('#desktop h3', { hasText: 'Einstellungen' })).toBeVisible();
-  await page.locator('#desktop [data-lang="en"]').click();                       // lädt die Seite neu
+  const settings = await openSettings(page);
+  await expect(settings.locator('.dk-wt')).toContainText('Einstellungen');
+  await settings.locator('[data-lang="en"]').click();                             // lädt die Seite neu
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.locator('#desktop')).toBeVisible();
-  await expect(page.locator('#desktop [data-act="add"]', { hasText: 'New connection' }).first()).toBeVisible();
+  await expect((await openConnections(page)).locator('[data-act="add"]', { hasText: 'Add connection' }).first()).toBeVisible();
   await expect.poll(async () => (await (await page.request.get('/api/settings')).json()).settings.lang?.lang, { message: 'der Server hat die Sprache gemerkt' }).toBe('en');
-  await page.locator('#desktop [data-go="einstellungen"], #desktop [data-nav="einstellungen"]').first().click();
-  await expect(page.locator('#desktop h3', { hasText: 'Settings' })).toBeVisible();
-  await page.locator('#desktop [data-lang="de"]').click();
+  const settingsEn = await openSettings(page);
+  await expect(settingsEn.locator('.dk-wt')).toContainText('Settings');
+  await settingsEn.locator('[data-lang="de"]').click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
-  await expect(page.locator('#desktop [data-act="add"]', { hasText: 'Neue Verbindung' }).first()).toBeVisible();
+  await expect((await openConnections(page)).locator('[data-act="add"]', { hasText: 'Verbindung hinzufügen' }).first()).toBeVisible();
   await expect.poll(async () => (await (await page.request.get('/api/settings')).json()).settings.lang?.lang).toBe('de');
   expect(errors).toEqual([]);
   await context.close();
@@ -312,7 +348,7 @@ test('9 VNC: verbinden (Passwort im Dialog der Sitzung), Bild, Klick und Taste e
   await page.reload();
   await addConnection(page, conn);
   await expect(tile(page, conn.name)).toContainText(VNC.host);
-  await tile(page, conn.name).click();
+  await rowGo(page, conn.name).click();
 
   // Der Server verlangt ein Passwort: die Sitzung fragt in einem Dialog, nur nach dem Passwort (ein VNC-Server kennt keinen Benutzer)
   const login = page.locator('.term-dialog input[name=pw]');
@@ -355,7 +391,7 @@ async function dropProgramConnections(page) {
   for (const c of list.filter((x) => /^E2E (Claude|Codex)/.test(x.name))) await page.request.delete(`/api/connections/${c.id}`, { headers: API });
 }
 
-test('10 Programm-Sitzungen: Claude startet im Arbeitsverzeichnis, die Eingabeleiste sendet, Codex zeigt den Hinweis (nicht installiert) @full', async ({ browser }) => {
+test('10 Programm-Sitzungen: Claude startet im Arbeitsverzeichnis, Tippen und Einfügen gehen direkt ins Terminal, am Handy gibt es die Tastenzeile, Codex zeigt den Hinweis (nicht installiert) @full', async ({ browser }) => {
   const { context, page, errors } = await signedIn(browser);
   await context.addInitScript(() => localStorage.setItem('pd.termGl', 'false'));   // Text im DOM statt auf der WebGL-Fläche
   await dropProgramConnections(page);
@@ -369,47 +405,59 @@ test('10 Programm-Sitzungen: Claude startet im Arbeitsverzeichnis, die Eingabele
   expect(bad.status()).toBe(400);
 
   await page.goto('/?desktop');
+  await openConnections(page);
   await expect(tile(page, PROG_CLAUDE.name)).toBeVisible();
-  await expect(tile(page, PROG_CLAUDE.name)).toContainText('Claude Code');            // eigene Kachel mit Namen des Programms
-  await expect(page.locator('#desktop [data-act="claude"]').first()).toBeVisible();   // Ein-Tipp-Start in den Schnellaktionen
+  await expect(tile(page, PROG_CLAUDE.name)).toContainText('Claude Code');            // eigene Zeile mit Namen des Programms
+  await page.locator('#desktop [data-menu="Apps"]').click();                          // Ein-Tipp-Start: Claude Code steht im Menü Apps (die Schnellaktionen der Startseite gibt es nicht mehr)
+  await expect(page.locator('#desktop .dk-menu').getByRole('menuitem', { name: /Claude Code/ }).first()).toBeVisible();
+  await page.keyboard.press('Escape');
 
   // Claude: Start im Arbeitsverzeichnis (die Attrappe meldet es), danach ihre Eingabeaufforderung
   await connect(page, PROG_CLAUDE.name, SSH.password);
   const rows = page.locator('.sv-terminal .xterm-rows');
   await expect(rows).toContainText('fake-claude-start cwd=/tmp', { timeout: 30_000 });
   await expect(rows).toContainText('claude>');
-  await expect(page.locator('.term-bar')).toBeVisible();                                // bei Programmen ist die Eingabeleiste offen
-  // Ersthinweis zur Anmeldung (einmal, bis "Verstanden"), dann wenige Tasten in der Zeile und der Rest im Blatt "Mehr Tasten"
+  // Ersthinweis zur Anmeldung (einmal, bis "Verstanden"); die Eingabeleiste gibt es seit Punkt 20 nicht mehr: am PC tippt man direkt ins Terminal
+  await expect(page.locator('.term-bar')).toBeHidden();                                 // die Tastenzeile ist nur fuer Handy und Tablet (ohne Maus und Tastatur)
   await expect(page.locator('.term-tip')).toContainText('meldest du dich');
   await page.locator('.term-tip .term-act.primary').click();
   await expect(page.locator('.term-tip')).toHaveCount(0);
-  for (const key of ['esc', 'shiftTab', 'tab', 'ctrlC', 'up', 'down']) await expect(page.locator(`.term-bar .term-key[data-key="${key}"]`), key).toBeVisible();
-  await page.locator('.term-more-btn').click();
-  for (const key of ['esc', 'shiftTab', 'tab', 'ctrlC', 'ctrlD', 'up', 'down', 'left', 'right', 'pgUp', 'pgDn']) await expect(page.locator(`.term-more .term-key[data-key="${key}"]`), key).toBeVisible();
-  await page.locator('.term-more .term-more-done').click();
-  await expect(page.locator('.term-more')).toHaveCount(0);
 
-  // Eingabeleiste: Enter sendet, Umschalt+Enter ist eine neue Zeile, der Knopf sendet mehrzeilig, das Feld ist danach leer
-  const input = page.locator('.term-input');
-  await input.click();
+  // Tippen: direkt ins Terminal, Enter sendet (frueher das Feld der Eingabeleiste)
+  await page.locator('.sv-terminal .xterm').click();
   await page.keyboard.type('hallo welt');
   await page.keyboard.press('Enter');
   await expect(rows).toContainText('echo: hallo welt');
-  await expect(input).toHaveValue('');
-  await page.keyboard.type('zeile eins');
-  await page.keyboard.press('Shift+Enter');
-  await page.keyboard.type('zeile zwei');
-  await expect(input).toHaveValue('zeile eins\nzeile zwei');
-  await page.locator('.term-send').click();
+  // Mehrzeilig einfuegen (frueher Umschalt+Enter und "Senden"): bei mehreren Zeilen fragt das Terminal erst, danach kommen beide Zeilen an. Rechtsklick ohne Auswahl fuegt ein
+  // (wie Strg+V; Playwright loest unter Linux mit Strg+V kein Einfuegen des Browsers aus)
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://127.0.0.1:8080' });
+  await page.evaluate(() => navigator.clipboard.writeText('zeile eins\nzeile zwei\n'));
+  await page.locator('.sv-terminal .xterm').click({ button: 'right' });
+  await expect(page.locator('.term-dialog')).toContainText('2 Zeilen');
+  await page.locator('.term-dialog .primary').click();
   await expect(rows).toContainText('echo: zeile eins');
   await expect(rows).toContainText('echo: zeile zwei');
-  await expect(input).toHaveValue('');
+  await expect(rows).toContainText(/echo: zeile zwei\s*claude>/);                          // die Eingabeaufforderung steht wieder da, erst dann Strg+D
 
-  // Schnelltaste: Strg+D beendet das Programm, die Sitzung meldet das Ende (und es gibt kein stilles Neuverbinden)
-  await page.locator('.term-more-btn').click();
-  await page.locator('.term-more .term-key[data-key="ctrlD"]').click();
+  // Strg+D beendet das Programm, die Sitzung meldet das Ende (und es gibt kein stilles Neuverbinden)
+  await page.locator('.sv-terminal .xterm').click();                                    // der Fokus ist nach dem Dialog wieder im Terminal
+  await page.keyboard.press('Control+d');
   await expect(rows).toContainText('fake-claude-ende');
   await expect(page.locator('.sv-overlay')).toBeVisible();
+
+  // Handy und Tablet (hier erzwungen mit ?softkb): wenige Tasten in der Zeile (Esc, Tab, Strg und Alt zum Kleben, Pfeile), der Rest im Blatt "Mehr Tasten"
+  const touch = await signedIn(browser);
+  await touch.context.addInitScript(() => localStorage.setItem('pd.termGl', 'false'));
+  await touch.page.goto('/?desktop&softkb');
+  await connect(touch.page, PROG_CLAUDE.name, SSH.password);
+  await expect(touch.page.locator('.term-bar')).toBeVisible();
+  await touch.page.locator('.term-tip .term-act.primary').click();                          // der Ersthinweis liegt sonst ueber dem Blatt (neues Geraet: er kommt noch einmal)
+  for (const key of ['esc', 'tab', 'ctrl', 'alt', 'left', 'up', 'down', 'right']) await expect(touch.page.locator(`.term-bar [data-key="${key}"], .term-bar [data-mod="${key}"]`), key).toBeVisible();
+  await touch.page.locator('.term-more-btn').click();
+  for (const key of ['esc', 'shiftTab', 'tab', 'ctrlC', 'ctrlD', 'up', 'down', 'left', 'right', 'pgUp', 'pgDn']) await expect(touch.page.locator(`.term-more .term-key[data-key="${key}"]`), key).toBeVisible();
+  await touch.page.locator('.term-more .term-more-done').click();
+  await expect(touch.page.locator('.term-more')).toHaveCount(0);
+  await touch.context.close();
 
   // Codex: nicht installiert -> verständlicher Hinweis, es läuft eine normale Shell
   await page.goto('/?desktop');
@@ -519,7 +567,7 @@ test('13 Ton: ein Ton im Desktop erreicht den Browser, der Worklet spielt ihn (P
     await page.evaluate(() => document.querySelector('#audioDlg').close());
 
     // 4) Das Fenster wird minimiert (die Sitzung ist dann nicht vorn): der Server hört "Ton aus", im Browser kommt trotz Ton im Desktop nichts an
-    await page.getByRole('dialog', { name: DESKTOP_CONN.name }).getByRole('button', { name: 'Minimieren' }).click();
+    await page.locator('#dkWinCtl').getByRole('button', { name: 'Minimieren' }).click();             // ein Desktop ist in ganzer Fläche: die Fenstertasten stehen in der Systemleiste
     await expect.poll(async () => (await audioState(page)).active, { message: 'die Sitzung im Hintergrund ist nicht mehr aktiv', timeout: 10_000 }).toBe(false);
     expect((await audioState(page)).lastOn, 'der Server hört "Ton aus"').toBe(false);
     await page.waitForTimeout(500);
@@ -626,9 +674,9 @@ test('16 Host-Login: einmal am Host setzen, die Dateien öffnen ohne Passwortfra
 
     // Der Login entsteht auf der Host-Seite (Karte "Login"): Benutzer und Passwort, das Passwortfeld ist leer und bleibt es
     await page.goto('/');
-    await page.locator('.dk-nav', { hasText: 'Hosts' }).click();
-    await page.locator('.hu-card', { hasText: 'E2E Login-Host' }).getByRole('button', { name: 'Details' }).click();
-    await page.locator('#hit-login').click();
+    await openApp(page, 'Hosts', 'hosts');                                                              // die App Hosts: eine Zeile je Host, der Name öffnet die Hostseite
+    await page.locator('#desktop .dk-win .hl-row', { hasText: 'E2E Login-Host' }).locator('.hl-name').click();
+    await page.locator('#hit-manage').click();      // der Login ist seit Punkt 15 ein Abschnitt von "Verwaltung"
     await expect(page.locator('#hostLoginPw')).toHaveValue('');
     await expect(page.locator('#hostLoginState')).toContainText('noch keinen Login');
     await expect(page.locator('.hu-note', { hasText: 'sudo -i' })).toBeVisible();                       // Root: der Agent erledigt es, ein Root-Terminal ist sudo -i
@@ -638,7 +686,7 @@ test('16 Host-Login: einmal am Host setzen, die Dateien öffnen ohne Passwortfra
     await expect(page.locator('#hostLoginState')).toContainText('Passwort gespeichert');
     await expect(page.locator('#hostLoginPw')).toHaveValue('');
     expect(await page.content()).not.toContain(SSH.password);                                              // nirgends in der Seite
-    await expect(page.locator('#hip-login')).toContainText('nutzt den Host-Login');
+    await expect(page.locator('#hip-manage [data-sub="login"]')).toContainText('nutzt den Host-Login');
     await page.screenshot({ path: '/out/host-login-card.png' });
 
     // Jetzt öffnet die Dateien-App ohne Frage: nur der Host-Schlüssel wird (wie immer) ausdrücklich bestätigt
@@ -691,7 +739,8 @@ test('17 Host-Login gilt auch für den Desktop: eine RDP-Verbindung ohne Benutze
     const login = await page.request.put(`/api/hosts/${host.id}/login`, { headers: API, data: { user: RDP.user, password: RDP.password } });
     expect(login.status()).toBe(200);
     await page.goto('/');
-    await tile(page, conn.name).click();                                                                   // ohne Passwortdialog: der Server nimmt den Login des Hosts
+    await openConnections(page);
+    await rowGo(page, conn.name).click();                                                                  // ohne Passwortdialog: der Server nimmt den Login des Hosts
     await expect(page.locator('#startDlg')).toBeHidden();
     await waitForPicture(page, sockets);
     expect(errors).toEqual([]);
@@ -715,8 +764,8 @@ test('18 Zweiter Faktor: bei "immer fragen" öffnet eine Aktion das Sheet, ein f
     expect((await refused.json()).code).toBe('step_up_required');
 
     await page.goto('/?desktop');
-    await page.locator('#desktop [data-go="einstellungen"], #desktop [data-nav="einstellungen"]').first().click();
-    await page.locator('#desktop [data-act="security"]').click();
+    const settings = await openSettings(page);
+    await settings.locator('[data-act="security"]').click();
     await expect(page.locator('#securityDlg')).toBeVisible();
     await expect(page.locator('#securityDlg h3', { hasText: 'Vertraute Proxy-Adressen' })).toBeVisible();
     await expect(page.locator('#securityDlg h3', { hasText: 'Zweiter Faktor für Aktionen' })).toBeVisible();
@@ -735,7 +784,10 @@ test('18 Zweiter Faktor: bei "immer fragen" öffnet eine Aktion das Sheet, ein f
     await expect(page.locator('#secBody .msg.ok', { hasText: 'Gespeichert' })).toBeVisible();   // die Aktion wurde danach wiederholt
     await page.locator('#securityDlg [data-act="close"]').click();
   } finally {
-    await context.close();                                                // der Stack ist wegwerf: "immer fragen" bleibt bis zum naechsten frischen Lauf
+    // "immer fragen" zurueck auf den Standard (zehn Minuten Freigabe), sonst fragt jede Aktion der folgenden Tests (Dateien schreiben, Host-Login) noch einmal nach dem Code
+    await approve(page).catch(() => {});
+    await page.request.put('/api/security/step-up', { headers: API, data: { enabled: true, minutes: 10 } }).catch(() => {});
+    await context.close();
   }
   expect(errors.filter((e) => !/401|403/.test(e))).toEqual([]);          // der falsche Code (401) und die Aufforderung (403) stehen als Konsolenmeldung des Browsers
 });

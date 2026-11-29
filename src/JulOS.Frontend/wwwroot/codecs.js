@@ -76,9 +76,18 @@ function hevcString(bytes, from) {
   return text;
 }
 
-/** Die Konfiguration fuer VideoDecoder.configure() zu einem Codec-Text. */
-export function decoderConfig(codec) {
-  return codec.startsWith('hvc1') || codec.startsWith('hev1')
-    ? { codec, hevc: { format: 'annexb' }, hardwareAcceleration: 'prefer-hardware', optimizeForLatency: true }
-    : { codec, avc: { format: 'annexb' }, optimizeForLatency: true };
+/**
+ * Die Konfiguration fuer VideoDecoder.configure() zu einem Codec-Text. software: H.264 ausdruecklich in Software dekodieren (Versuch fuer
+ * "Schnellste Reaktion", Schalter pd.softdec): manche Hardware-Dekodierer halten Bilder zurueck. H.265 bleibt immer bei der Hardware.
+ */
+export function decoderConfig(codec, software = false) {
+  if (codec.startsWith('hvc1') || codec.startsWith('hev1')) return { codec, hevc: { format: 'annexb' }, hardwareAcceleration: 'prefer-hardware', optimizeForLatency: true };
+  const config = { codec, avc: { format: 'annexb' }, optimizeForLatency: true };
+  if (software) config.hardwareAcceleration = 'prefer-software';
+  return config;
+}
+
+/** Ob der Browser H.264 in Software dekodieren kann (isConfigSupported mit prefer-software). Wirft nie. */
+export async function probeSoftwareH264(decoder) {
+  try { return !!(decoder && (await decoder.isConfigSupported({ ...PROBES.h264, hardwareAcceleration: 'prefer-software' })).supported); } catch { return false; }
 }

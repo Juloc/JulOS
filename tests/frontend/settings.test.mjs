@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { GROUPS, rowsFor, backupInfo, copyInfo, aboutValues } from '../../src/JulOS.Frontend/wwwroot/settings.js';
 import { hasKey } from '../../src/JulOS.Frontend/wwwroot/i18n.js';
 
-const CTL = ['button', 'choice', 'swatches', 'value', 'status', 'link', 'note'];
+const CTL = ['button', 'choice', 'range', 'swatches', 'value', 'status', 'link', 'note'];
 
 test('jede Gruppe hat Titel und eine Zeile Hilfe, jede Zeile Beschriftung, Erklaerung und genau ein Bedienelement (oder keins bei "note")', () => {
   const ids = new Set();

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { setPref } from '../../src/JulOS.Frontend/wwwroot/i18n.js';
 import { loginPanel, loginRequest, loginUser, loginSaved, usesHostLogin, hostHasLogin, loginState, connectionBadge, savedText } from '../../src/JulOS.Frontend/wwwroot/hostlogin.js';
-import { PANELS, unavailable } from '../../src/JulOS.Frontend/wwwroot/hostview.js';
+import { SECTIONS, unavailable } from '../../src/JulOS.Frontend/wwwroot/hostview.js';
 import { auditLine } from '../../src/JulOS.Frontend/wwwroot/hostactions.js';
 import * as C from '../../src/JulOS.Frontend/wwwroot/files-core.js';
 
@@ -82,7 +82,7 @@ test('Karte: jede Verbindung sagt, was sie benutzt; eine neue Adresse bekommt da
 });
 
 test('Abschnitt Login: jeder Host hat ihn, auch ohne Agent; vor der Antwort steht ein Ladehinweis, ein Fehler wird gezeigt', () => {
-  const p = PANELS.find((x) => x.id === 'login');
+  const p = SECTIONS.find((x) => x.id === 'login');
   assert.ok(p);
   assert.equal(unavailable({ id: 'h', name: 'x' }, p, esc), '');                                      // kein Agent noetig
   assert.match(p.html({ host, esc, login: { resp: null } }), /Wird gelesen/);

@@ -26,7 +26,9 @@ internal sealed record HostZfs(bool Healthy, HostZpool[] Pools, string State = "
 internal sealed record HostHealth(bool Pending, HostSmart? Smart, HostMdArray[] Md, HostZfs? Zfs);
 internal sealed record HostSysinfo(string? Hostname, string? Os, string? OsId, string? OsVersion, string? Kernel, string? Arch, long? UptimeSeconds, double[]? Load, int CpuCount,
     HostMemory Memory, HostDisk[] Disks, HostAddress[] Addresses, bool RebootRequired, string[] RebootPackages, HostVirt? Virt, HostProxmox? Proxmox,
-    HostNet[]? Network = null, HostHealth? Health = null, string? NewKernel = null);
+    HostNet[]? Network = null, HostHealth? Health = null, string? NewKernel = null, HostTemp[]? Temps = null);
+/// <summary>Temperatur eines echten Sensors von CPU oder Board (Agent ab 0.11.0, nur auf echter Hardware, docs/SHELL-UMBAU.md Punkt 15), in Grad Celsius</summary>
+internal sealed record HostTemp(string Label, int C);
 
 internal sealed record HostPackage(string Name, string? From, string To, bool? Security, bool New);
 /// <summary>Broken: Pakete, die halb eingerichtet sind (dpkg --audit); dann ist Reparieren der Weg. Unreadable: die Liste der Updates war deswegen nicht zu lesen. Proxmox: der Rechner darf nur als Ganzes aktualisiert werden (dist-upgrade). NewPackages: wie viele der Pakete neu hinzukommen (neue Abhaengigkeiten, zum Beispiel ein Kernel).</summary>
@@ -44,6 +46,12 @@ internal sealed record HostDocker(bool Available, string? Reason, int Running, i
 
 /// <summary>Antwort der Endpunkte unter /api/hosts/{id}/...: State (ok, offline, no_agent, unsupported, error), Alter der Daten und die Daten selbst (auch aus dem Zwischenspeicher, dann Stale).</summary>
 internal sealed record HostStatusResponse(string State, DateTimeOffset? At, bool Stale, string? Error, HostSysinfo? Info);
+/// <summary>Die Zahlen der Updates fuer die Uebersicht (ohne die Paketliste, die steht auf der Seite des Hosts)</summary>
+internal sealed record HostUpdateCounts(int Count, int? Security, bool SecurityKnown, string[] Broken, long? ListsAgeSeconds, bool Unreadable);
+/// <summary>Eine Zeile der Hosts-Uebersicht (docs/SHELL-UMBAU.md Punkt 15): Zustand und Systemwerte, Updates, fehlgeschlagene Dienste, neu startende Container, der Verlauf der letzten zwei Stunden</summary>
+internal sealed record HostOverviewRow(Guid Id, string State, DateTimeOffset? At, bool Stale, HostSysinfo? Info, HostUpdateCounts? Updates, int? FailedServices, int? DockerRestarting, HostTrendPoint[] Trend, string[]? FailedUnits = null);
+internal sealed record HostOverviewResponse(HostOverviewRow[] Hosts);
+internal sealed record HostTrendResponse(HostTrendPoint[] Points);
 internal sealed record HostUpdatesResponse(string State, DateTimeOffset? At, bool Stale, string? Error, HostUpdates? Updates);
 internal sealed record HostServicesResponse(string State, DateTimeOffset? At, bool Stale, string? Error, HostServices? Services);
 internal sealed record HostUnitsResponse(string State, DateTimeOffset? At, bool Stale, string? Error, HostUnits? Units);
@@ -118,7 +126,9 @@ internal static class HostReportParser
             vk is "none" or "vm" or "container" ? new HostVirt(vk, Text(virt, "name", 24) ?? "") : null,
             product is "ve" or "pbs" or "pmg" ? new HostProxmox(product, Text(proxmox, "version", 24)) : null,
             [.. Items(root, "network", 16).Where(n => n.ValueKind == JsonValueKind.Object && Text(n, "iface", 20) is not null).Select(n => new HostNet(Text(n, "iface", 20)!, Long(n, "rxBytes"), Long(n, "txBytes")))],
-            Health(Obj(root, "health")), Text(root, "newKernel", 64));
+            Health(Obj(root, "health")), Text(root, "newKernel", 64),
+            [.. Items(root, "temps", 8).Where(x => x.ValueKind == JsonValueKind.Object && x.TryGetProperty("c", out var c) && c.ValueKind == JsonValueKind.Number && c.TryGetInt32(out var v) && v is >= 5 and <= 125)
+                .Select(x => new HostTemp(Text(x, "label", 32) ?? "", x.GetProperty("c").GetInt32()))]);
     }
 
     private static HostHealth? Health(JsonElement h)

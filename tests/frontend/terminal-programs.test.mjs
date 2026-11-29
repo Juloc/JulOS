@@ -84,12 +84,15 @@ test('noticeTexts: verstaendliche Hinweise, Programm und Verzeichnis eingesetzt,
   setPref('de', null);
 });
 
-test('primaryKeys: hoechstens sechs Tasten in der Zeile der Leiste, alle auch im Blatt "Mehr Tasten", Esc und Strg+C immer dabei', () => {
+test('primaryKeys: fuer alle Programme gleich (Esc, Tab, Strg und Alt zum Kleben, vier Pfeile), die Pfeile auch im Blatt "Mehr Tasten"', () => {
+  const ids = primaryKeys('shell').map((k) => k.id);
+  assert.deepEqual(ids, ['esc', 'tab', 'ctrl', 'alt', 'left', 'up', 'down', 'right']);
   for (const p of ['claude', 'codex', 'shell', 'custom', 'unbekannt']) {
-    const prim = primaryKeys(p).map((k) => k.id), all = quickKeys(p).map((k) => k.id);
-    assert.ok(prim.length <= 6, p);
-    for (const id of prim) assert.ok(all.includes(id), `${p}: ${id}`);
-    assert.ok(prim.includes('esc') && prim.includes('ctrlC'), p);
+    assert.deepEqual(primaryKeys(p).map((k) => k.id), ids);
+    const all = quickKeys(p).map((k) => k.id);
+    for (const id of ids.filter((i) => i !== 'ctrl' && i !== 'alt')) assert.ok(all.includes(id), `${p}: ${id}`);
+    assert.ok(all.includes('ctrlC'), p);
   }
-  assert.ok(primaryKeys('claude').some((k) => k.id === 'shiftTab'));
+  assert.deepEqual(primaryKeys('x').filter((k) => k.mod).map((k) => k.mod), ['ctrl', 'alt']);
+  assert.ok(quickKeys('claude').some((k) => k.id === 'shiftTab'));
 });

@@ -1,3 +1,6 @@
+import { ZONES } from './desktop-snap.js';
+import { normalize as normalizeSpaces } from './workspaces.js';
+
 /* =====================================================================
  * Workspace pro Geraet, Seite des Browsers (docs/MULTI-SCREEN.md, "Workspace on the server"): JulOS merkt sich, welche Fenster und Verbindungen auf diesem Geraet
  * offen sind und wo sie liegen, und stellt sie beim naechsten Oeffnen wieder her.
@@ -13,7 +16,6 @@ export const MAX_WAIT_MS = 6000;         // bei ununterbrochenem Ziehen spaetest
 const MAX_WINDOWS = 32;
 const ID = /^[A-Za-z0-9_:.-]{1,64}$/, TOKEN = /^[a-z0-9_-]{1,30}$/, DEVICE = /^[A-Za-z0-9_-]{8,64}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const ZONES = ['left', 'right', 'tl', 'tr', 'bl', 'br', 'max'];
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-';   // 64 Zeichen: ein Byte & 63 ist ohne Verzerrung
 
 /* ---------- Geraet ---------- */
@@ -36,30 +38,36 @@ const int = (n, lo, hi) => Math.min(hi, Math.max(lo, Math.round(Number.isFinite(
 const rectOf = (r) => ({ x: int(r.x, -100000, 100000), y: int(r.y, -100000, 100000), w: int(r.w, 1, 100000), h: int(r.h, 1, 100000) });
 
 /**
- * Das Dokument aus der Liste der offenen Fenster (in der Reihenfolge der Pillen). Ein Eintrag der Liste:
+ * Das Dokument aus der Liste der offenen Fenster (in der Reihenfolge des Oeffnens). Ein Eintrag der Liste:
  * { id, kind: 'app' | 'connection', app | connectionId, x, y, w, h, z (Stapelwert, nur die Reihenfolge zaehlt), minimized, maximized, snap (Zone oder null), restore ({x,y,w,h} oder null), active }.
  * Eintraege, die der Server ablehnen wuerde (Kennung, App, keine UUID, ueber 32), fallen hier schon weg; Verbindungen ohne UUID sind Quick Connect und gehoeren nicht ins Dokument.
- * view: { w, h } der Anzeige; collapsed: der Dock ist eingeklappt.
+ * view: { w, h } der Anzeige; collapsed: der Dock ist eingeklappt. spaces: das Modell der Arbeitsflaechen (workspaces.js) oder nichts; dann nennt jedes Fenster
+ * seine Flaeche (space, eine unbekannte wird die erste). Ein Fenster mit immersive: true (docs/SHELL-UMBAU.md Punkt 3) hat den Zustand "immersive".
+ * Ein maximiertes Fenster mit full: true (Punkt 10, Desktop-Sitzung ohne Rahmen) hat den Zustand "full"; minimiert merkt es sich snap "full".
  */
-export function buildDoc(list, view, collapsed = false) {
+export function buildDoc(list, view, collapsed = false, spaces = null) {
   const seen = new Set(), kept = [];
   for (const x of list) {
     if (!x || kept.length >= MAX_WINDOWS || !ID.test(x.id || '') || seen.has(x.id)) continue;
     if (x.kind === 'app' ? !TOKEN.test(x.app || '') : !(x.kind === 'connection' && UUID.test(x.connectionId || ''))) continue;
     seen.add(x.id); kept.push(x);
   }
+  const sp = spaces ? normalizeSpaces(spaces.spaces, spaces.current, 'ws1') : null;
   const rank = new Map([...kept].sort((a, b) => (a.z || 0) - (b.z || 0)).map((x, i) => [x.id, i + 1]));    // Stapelfolge als 1..n: kleine, stabile Zahlen
   const windows = kept.map((x) => {
     const zone = x.snap && (x.snap === 'max' || ZONES.includes(x.snap)) ? x.snap : null;
-    const state = x.minimized ? 'min' : x.maximized ? 'max' : zone ? 'snapped' : 'normal';
+    const full = !!(x.full && x.maximized);
+    const state = x.minimized ? 'min' : x.immersive ? 'immersive' : full ? 'full' : x.maximized ? 'max' : zone ? 'snapped' : 'normal';
     const w = { id: x.id, kind: x.kind };
     if (x.kind === 'app') w.app = x.app; else w.connectionId = x.connectionId.toLowerCase();
     Object.assign(w, rectOf(x), { z: rank.get(x.id), state });
-    if (zone && (state === 'snapped' || state === 'min')) w.snap = zone;          // minimiert merkt sich die Zone darunter (auch 'max'), damit es so zurueckkommt
+    if (zone && (state === 'snapped' || state === 'min')) w.snap = full ? 'full' : zone;          // minimiert merkt sich die Zone darunter (auch 'max' und 'full'), damit es so zurueckkommt
     if (state !== 'normal' && x.restore) w.restore = rectOf(x.restore);
+    if (sp) w.space = sp.spaces.some((s) => s.id === x.space) ? x.space : sp.spaces[0].id;
     return w;
   });
   const doc = { screens: [{ id: 's1', x: 0, y: 0, w: int(view.w, 1, 100000), h: int(view.h, 1, 100000) }], windows };
+  if (sp) { doc.spaces = sp.spaces.map((s) => ({ id: s.id, name: s.name })); doc.current = sp.current; }
   const focus = kept.find((x) => x.active && !x.minimized);
   if (focus) doc.focus = focus.id;
   doc.dock = { collapsed: !!collapsed, side: 'bottom', order: kept.map((x) => x.id) };
@@ -161,7 +169,7 @@ export function createWorkspace(h) {
     return { status: r.status, data, serverNow: Number.isFinite(date) ? date : now() };
   }
 
-  const build = () => { const c = h.collect(); return buildDoc(c.list, c.view, c.collapsed); };
+  const build = () => { const c = h.collect(); return buildDoc(c.list, c.view, c.collapsed, c.spaces); };
 
   /* ---------- Speichern ---------- */
   /** Eine Aenderung ist passiert (oder koennte): nach SYNC_MS Ruhe speichern, bei Dauerbewegung spaetestens nach MAX_WAIT_MS, nie vor Ablauf einer Fehlerpause */
@@ -207,6 +215,7 @@ export function createWorkspace(h) {
     if (!got || got.status !== 200 || !got.data || !got.data.doc) return 0;
     version = got.data.version || 0;
     await h.whenReady();
+    if (h.spaces) h.spaces(got.data.doc.spaces, got.data.doc.current);       // erst die Arbeitsflaechen, damit die Fenster gleich auf ihre kommen
     const view = h.collect().view;
     const plan = planRestore(got.data.doc, { appKey: h.appKey, connections: h.connectionIds() });
     const auto = option('reconnect') === 'auto', entries = [];

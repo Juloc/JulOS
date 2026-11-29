@@ -2,7 +2,7 @@
  * Symbolfamilie und Zuordnung (docs/ICONS.md): welches Symbol und welche Farbe ein Programm, eine Verbindung oder ein Host bekommt.
  *  - GLYPHS: eigene, einfache Strichsymbole (24 px, mit currentColor gezeichnet), alle von Hand gemalt; keine Marken-Logos. Formen mit Flaeche tragen
  *    class="f", damit der Stil "gefuellt" sie tonen kann (icons.css).
- *  - iconFor / appIconFor / hostIconFor: die EINE Stelle, die das Symbol bestimmt (Kacheln, Dock, Pillen, Fenstertitel, Handy). Reine Funktionen, kein DOM,
+ *  - iconFor / appIconFor / hostIconFor: die EINE Stelle, die das Symbol bestimmt (Kacheln, Dock, Fenstertitel, Handy). Reine Funktionen, kein DOM,
  *    getestet in tests/frontend/icons.test.mjs.
  *  - Der Nutzer kann je Verbindung Symbol und Farbe ueberschreiben (Einstellung "appearance", icons.over); ohne Ueberschreibung gilt "automatisch".
  * ===================================================================== */
@@ -52,6 +52,12 @@ export const GLYPHS = {
   download: '<path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"/>',
   up: '<path d="m18 15-6-6-6 6"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  toggles: '<rect x="2.5" y="4" width="19" height="7" rx="3.5"/><circle cx="16" cy="7.5" r="1.6"/><rect x="2.5" y="13" width="19" height="7" rx="3.5"/><circle cx="8" cy="16.5" r="1.6"/>',
+  moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4"/>',
+  bellOff: '<path d="M6 16V11a6 6 0 0 1 9.5-4.9M18 11v5l1.5 2h-13M10 21h4M4 4l16 16"/>',
+  volume: '<path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
   popout: '<path d="M14 4h6v6M20 4l-8.5 8.5M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/>',
   blank: '',
   // neu: Betriebssysteme, Hosts, Programme (neutrale Zeichen, keine Logos)
@@ -77,6 +83,15 @@ export const GLYPH_LABEL = {
   database: tk('ico.database'), cloud: tk('ico.cloud'), globe: tk('ico.globe'), lock: tk('ico.lock'), folder: tk('ico.folder'), file: tk('ico.file'), activity: tk('ico.activity'), grid: tk('ico.grid'),
   shield: tk('ico.shield'), key: tk('ico.key'), star: tk('ico.star'), home: tk('ico.home'),
 };
+
+/**
+ * Bilder der Verbindungen (docs/ICONS.md, "Connection pictures"): zu jedem Schluessel aus PICK_KEYS gibt es icons/conn/<schluessel>.webp, ruhige Kacheln mit eigener Farbe.
+ * Die gezeichnete Kachel mit Farbverlauf bleibt nur fuer Schluessel ohne Bild (Rueckfall).
+ */
+export const hasPicture = (key) => PICK_KEYS.includes(key);
+export const picturePath = (key) => `/icons/conn/${key}.webp`;
+/** Das Bild als img (leer, wenn es keins gibt); die Umgebung gibt Kachel, Groesse und Schatten */
+export const pictureHtml = (key, cls = '') => (hasPicture(key) ? `<img class="cpic${cls ? ' ' + cls : ''}" src="${picturePath(key)}" alt="" draggable="false">` : '');
 
 /** Das SVG eines Symbols (leer, wenn es das Symbol nicht gibt). cls: zusaetzliche Klasse (der Desktop setzt "dk-i") */
 export const glyph = (key, cls = '') => `<svg class="fi${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" aria-hidden="true">${GLYPHS[key] || ''}</svg>`;
@@ -134,15 +149,17 @@ const COMMAND_GLYPH = [
 ];
 const commandWord = (cmd) => { const w = String(cmd || '').trim().split(/\s+/)[0] || ''; return w.slice(w.lastIndexOf('/') + 1).toLowerCase(); };
 
-/** Eine Ueberschreibung ({ k, c }) nur mit Teilen, die es in der Familie gibt */
+/**
+ * Eine Ueberschreibung ({ k }) nur mit einem Symbol, das es in der Familie gibt. Die Bilder tragen ihre Farbe selbst: eine fruehere Farbwahl ({ c }) wird ignoriert
+ * (sie bleibt gespeichert, zaehlt aber nicht mehr).
+ */
 export function cleanOverride(o) {
   if (!o || typeof o !== 'object') return null;
-  const k = PICK_KEYS.includes(o.k) ? o.k : undefined, c = Object.hasOwn(COLORS, o.c) ? o.c : undefined;
-  return k || c ? { ...(k ? { k } : {}), ...(c ? { c } : {}) } : null;
+  return PICK_KEYS.includes(o.k) ? { k: o.k } : null;
 }
 
 /**
- * Symbol und Farbe einer Verbindung. Reihenfolge: 1. Ueberschreibung des Nutzers (Symbol und Farbe je fuer sich), 2. Art und Programm (Claude, Codex, eigener Befehl,
+ * Symbol und Farbe einer Verbindung. Reihenfolge: 1. Ueberschreibung des Nutzers (nur das Symbol, die Farbe kommt vom Bild), 2. Art und Programm (Claude, Codex, eigener Befehl,
  * Shell, VNC, RDP), 3. das Betriebssystem des Hosts, wenn es etwas sagt (RDP-Desktop eines Windows-Rechners, Shell auf Proxmox, Home Assistant, Synology, Windows).
  * @param {{conn?: object, host?: object, override?: {k?: string, c?: string}}} subject
  * @returns {{key: string, color: string, g: string[], auto: boolean}} auto: nichts wurde ueberschrieben
@@ -159,7 +176,7 @@ export function iconFor({ conn, host, override } = {}) {
     [key, color] = [hit ? hit[1] : 'bolt', 'slate'];
   } else [key, color] = special ? [OS_GLYPH[fam][0], 'slate'] : APP_ICONS.terminal;       // Shell: auf Proxmox, Home Assistant, Synology, Windows das Zeichen des Hosts, sonst das Terminal
   const o = cleanOverride(override);
-  return pack(o && o.k || key, o && o.c || color, !o);
+  return pack(o && o.k || key, color, !o);
 }
 
 /** Symbol und Farbe einer Verbindung mit Host und Ueberschreibung aus dem Aussehen (appearance.icons.over): die Stelle, die Desktop und Handy benutzen */

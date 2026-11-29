@@ -22,6 +22,7 @@ import { showDialog, focusField } from './desktop-window.js';
 import { t, tp, tk, relativeTime, getPref, isPref } from './i18n.js';
 import { serverMsg } from './i18n-errors.js';
 import { setTerminalApi } from './terminal-session.js';      // Sitzungsart 'terminal' (natives SSH-Terminal)
+import { pickShell, tabletCapable, normalizeTabletPref, TABLET_PREF_KEY } from './shell-pick.js';
 setTerminalApi((path, options) => api(path, options));      // Dateien einfuegen im Terminal: dieselbe Abfrage mit zweitem Faktor
 
 /* =====================================================================
@@ -33,10 +34,22 @@ setTerminalApi((path, options) => api(path, options));      // Dateien einfuegen
 const $ = (s) => document.querySelector(s);
 const SCREENS = ['boot', 'setup', 'login', 'home', 'remote'];
 
-// Breiter Bildschirm mit Maus: die Desktop-Oberflaeche (desktop.js) ersetzt Startseite und Fernsteuerungs-Ansicht. Auf dem Handy wird sie nicht geladen.
-// ?desktop und ?phone erzwingen eine der beiden Ansichten (zum Testen, zum Beispiel in einem Browser ohne "feinen" Zeiger)
+// Breiter Bildschirm: die Desktop-Oberflaeche (desktop.js) ersetzt Startseite und Fernsteuerungs-Ansicht; auf einem Touch-Tablet in der Touch-Variante (html.dk-touch).
+// Auf dem Handy wird sie nicht geladen. Entschieden wird nur hier beim Laden (shell-pick.js), nie mitten in einer Sitzung.
+// ?desktop, ?tablet und ?phone erzwingen eine Ansicht (zum Testen, zum Beispiel in einem Browser ohne "feinen" Zeiger)
 const FORCE = new URLSearchParams(location.search);
-const WIDE = FORCE.has('phone') ? false : FORCE.has('desktop') ? innerWidth >= 1000 : matchMedia('(min-width: 1000px) and (pointer: fine)').matches;
+const mq = (q) => { try { return matchMedia(q).matches; } catch { return false; } };
+const POINTER = { fine: mq('(pointer: fine)'), coarse: mq('(pointer: coarse)') };
+const TABLET = { capable: FORCE.has('tablet') || tabletCapable({ ...POINTER, screenMax: Math.max(screen.width, screen.height, innerWidth) }), pref: normalizeTabletPref((() => { try { return localStorage.getItem(TABLET_PREF_KEY); } catch { return null; } })()) };
+const SHELL = pickShell({ force: { phone: FORCE.has('phone'), desktop: FORCE.has('desktop'), tablet: FORCE.has('tablet') }, width: innerWidth, ...POINTER, tabletPref: TABLET.pref });
+if (SHELL === 'tablet') document.documentElement.classList.add('dk-touch');      // vor dem Laden von desktop.js: es liest die Klasse (Hoehe der Leiste, Dock)
+/** Die Wahl "Tablet" unter Darstellung (nur auf Geraeten, die ein Tablet sein koennen): gespeichert je Geraet, wirkt erst beim naechsten Laden */
+const tabletChoice = {
+  capable: TABLET.capable, shell: SHELL,
+  get: () => TABLET.pref,
+  set(v) { TABLET.pref = normalizeTabletPref(v); try { if (TABLET.pref === 'phone') localStorage.setItem(TABLET_PREF_KEY, 'phone'); else localStorage.removeItem(TABLET_PREF_KEY); } catch { /* egal */ } },
+};
+const WIDE = SHELL !== 'phone';
 const D = WIDE ? await import('./desktop.js').catch(() => null) : null;
 // Handy-Oberflaeche (Material 3, mobile.js): auf allem, was nicht die Desktop-Oberflaeche bekommt. ?classic zeigt die schlichte alte Startseite.
 const M = !D && !FORCE.has('classic') ? await import('./mobile.js').catch(() => null) : null;
@@ -188,7 +201,7 @@ async function showHome(user, message = '') {
   syncPrefs(true);
   await loadConnections();
   if (D) D.userChanged(user, message);
-  if (securityUi) securityUi.check();
+  if (securityUi) securityUi.check().then((unset) => { if (unset && ui() && ui().proxyHint) ui().proxyHint(); });      // auch in den Mitteilungen (docs/SHELL-UMBAU.md Punkt 7 und 9)
   openLinkedHost();
 }
 
@@ -285,7 +298,7 @@ $('#connDriveWrite').addEventListener('change', showDriveChoice);
 $('#addConn').addEventListener('click', () => editDialog(null));
 
 // Domäne und Tastaturlayout gibt es nur beim Desktop (RDP)
-function showDesktopFields() { const on = $('#connKind').value === 'desktop'; $('#connDomainRow').hidden = !on; $('#connLayoutRow').hidden = !on; showProgramFields(); }
+function showDesktopFields() { const k = $('#connKind').value, on = k === 'desktop'; $('#connDomainRow').hidden = !on; $('#connLayoutRow').hidden = !on; $('#connResRow').hidden = k === 'terminal'; $('#connPerfRow').hidden = !on; showProgramFields(); }
 
 // Startprogramm, Arbeitsverzeichnis und tmux gibt es nur beim Terminal (docs/CLI-SESSIONS.md)
 function showProgramFields() {
@@ -310,7 +323,7 @@ function editDialog(c, kind) {
   $('#connUser').value = c ? c.username : '';
   $('#connProgram').value = c && c.program ? c.program : 'shell'; $('#connCustom').value = c ? c.customCommand || '' : '';
   $('#connWorkdir').value = c ? c.workDir || '' : ''; $('#connKeep').checked = !!(c && c.keepAlive);
-  $('#connDomain').value = c ? c.domain || '' : ''; $('#connLayout').value = c && c.layout ? c.layout : 'de'; $('#connNotes').value = c ? c.notes || '' : '';
+  $('#connDomain').value = c ? c.domain || '' : ''; $('#connLayout').value = c && c.layout ? c.layout : 'de'; $('#connRes').value = c && c.resolution ? c.resolution : ''; $('#connPerf').checked = !!(c && c.performance); $('#connNotes').value = c ? c.notes || '' : '';
   showDesktopFields();
   fillHostSelect(c ? c.hostId : undefined);
   fillFolderSelect(c ? c.folderId : '');
@@ -420,7 +433,8 @@ $('#connForm').addEventListener('submit', async (e) => {
   const portText = $('#connPort').value.trim();
   if (portText && !/^\d{1,5}$/.test(portText)) return setMsg(msg, t('shell.portNumber'));
   const body = { name: $('#connName').value, kind: $('#connKind').value, host: $('#connHost').value, port: portText ? Number(portText) : null, username: $('#connUser').value, notes: $('#connNotes').value };
-  if (body.kind === 'desktop') { body.domain = $('#connDomain').value; body.layout = $('#connLayout').value; }
+  if (body.kind === 'desktop') { body.domain = $('#connDomain').value; body.layout = $('#connLayout').value; body.performance = $('#connPerf').checked; }
+  if (body.kind === 'desktop' || body.kind === 'vnc') body.resolution = $('#connRes').value;      // feste Aufloesung oder '' (folgt dem Fenster), docs/SHELL-UMBAU.md Punkt 4
   if (body.kind === 'terminal') {
     body.program = $('#connProgram').value; body.workDir = $('#connWorkdir').value; body.keepAlive = $('#connKeep').checked; body.customCommand = body.program === 'custom' ? $('#connCustom').value : '';
     if (!validWorkDir(body.workDir)) return setMsg(msg, t('shell.workdirInvalid'));
@@ -495,7 +509,7 @@ async function launchProgram(program, choose) {
 }
 
 /* ---------- Verbinden ---------- */
-const asConn = (c) => ({ id: c.id, name: c.name, kind: c.kind, stored: loginSaved(c) ? true : undefined, target: `${c.host}:${c.port}/${loginUser(c)}`, domain: c.domain || undefined, program: programOf(c), workDir: c.workDir || undefined });
+const asConn = (c) => ({ id: c.id, name: c.name, kind: c.kind, stored: loginSaved(c) ? true : undefined, target: `${c.host}:${c.port}/${loginUser(c)}`, domain: c.domain || undefined, program: programOf(c), workDir: c.workDir || undefined, resolution: c.resolution || undefined, hostId: c.hostId || undefined });     // hostId: Teilen eines Terminals mit einem KI-Agenten (terminal-share.js)
 
 /** Text in die Eingabeleiste einer Terminal-Sitzung legen, ohne ihn zu senden (der Benutzer sieht ihn und startet ihn selbst mit Enter). Andere Sitzungsarten ignorieren es. */
 function prefillSession(session, text) {
@@ -600,14 +614,15 @@ Sessions.addEventListener('closed', (e) => {
   if (reason === 'auth') return showLogin(message);
   if (D) return;
   if (M) M.ended(message, reason);
-  if (!Sessions.count) { if (remoteShown) goHome(); else if (M) M.sessionsChanged(); if (message) { M ? M.snack(message) : setMsg($('#homeMsg'), message); } return; }
+  if (!Sessions.count) { if (remoteShown) goHome(); else if (M) M.sessionsChanged(); if (message) { M ? M.snack(message, null, { group: 'connections' }) : setMsg($('#homeMsg'), message); } return; }
   // noch andere offen: bei der Ansicht bleiben (der Verwalter hat die naechste aktiviert), die Meldung zeigen
   phoneVisibility();
-  if (message) { M ? M.snack(message) : setMsg($('#homeMsg'), message); }
+  if (message) { M ? M.snack(message, null, { group: 'connections' }) : setMsg($('#homeMsg'), message); }
   if (M) M.sessionsChanged();
 });
 Sessions.addEventListener('home', () => { if (!D) goHome(); });
 Sessions.addEventListener('switcher', () => { if (M) M.openSwitcher(); else goHome(); });
+Sessions.addEventListener('centre', () => { if (M) M.openControl(); });      // Kontrollzentrum aus der Sitzung (Handy: Blatt von unten)
 
 const hostInfo = createHostInfoStore({ api, onChange: () => { if (D && D.hostInfoChanged) D.hostInfoChanged(); if (M && M.hostInfoChanged) M.hostInfoChanged(); } });
 // Hintergrund-Aufgaben auf Hosts (hosttasks.js): eine bestaetigte Aktion laeuft hier weiter, ohne etwas zu sperren; Leiste und Panel zeichnen Desktop und Handy
@@ -635,8 +650,8 @@ function openLinkedHost() {
 }
 window.addEventListener('hashchange', openLinkedHost);
 if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.julos === 'open' && typeof e.data.hash === 'string' && e.data.hash) location.hash = e.data.hash; });
-if (M) await M.init({ state, api, esc, describeAgent, ago, connect: startDialog, edit: editDialog, add: (kind) => editDialog(null, kind), program: launchProgram, quick: quickDialog, folders: openFolders, editHost: (h) => hostDialog(h), addHost: () => hostDialog(null), hostInfo: openHostInfo, hostPage, hostAction: openHostAction, info: hostInfo, tasks, signOut, home: goHome, account: openAccount, security: openSecurity, devices: openDevices, nettools: openNetTools, alerts: openAlerts });
-if (D) await D.init({ state, esc, api, connect: startDialog, edit: editDialog, add: () => editDialog(null), program: launchProgram, quick: quickDialog, folders: openFolders, editHost: (h) => hostDialog(h), addHost: () => hostDialog(null), hostInfo: openHostInfo, hostPage, hostAction: openHostAction, info: hostInfo, tasks, devices: openDevices, account: openAccount, security: openSecurity, nettools: openNetTools, alerts: openAlerts, signOut });
+if (M) await M.init({ state, api, esc, describeAgent, ago, connect: startDialog, edit: editDialog, add: (kind) => editDialog(null, kind), program: launchProgram, quick: quickDialog, folders: openFolders, editHost: (h) => hostDialog(h), addHost: () => hostDialog(null), hostInfo: openHostInfo, hostPage, hostAction: openHostAction, info: hostInfo, tasks, signOut, home: goHome, account: openAccount, security: openSecurity, devices: openDevices, nettools: openNetTools, alerts: openAlerts, tablet: tabletChoice });
+if (D) await D.init({ state, esc, api, connect: startDialog, edit: editDialog, add: () => editDialog(null), program: launchProgram, quick: quickDialog, folders: openFolders, editHost: (h) => hostDialog(h), addHost: () => hostDialog(null), hostInfo: openHostInfo, hostPage, hostAction: openHostAction, info: hostInfo, tasks, devices: openDevices, account: openAccount, security: openSecurity, nettools: openNetTools, alerts: openAlerts, signOut, tablet: tabletChoice });
 
 /* ---------- Geraete und Sitzungen ---------- */
 function describeAgent(ua) {

@@ -4,9 +4,13 @@ import assert from 'node:assert/strict';
 import { ddnsOutcomeText, ddnsOutcomeClass, historyRow, ddnsControlLine, certClass, certStateText, certDetail, certSummary, caddyHealthText, caddyHealthClass, logClass, TEMPLATES, templateById, fromTemplate, originOf, stateClass, stateText, errorText, msText, fmtMetric, fmtBytes, svcIcon, ICON_KEYS, loadModules, anyModule, routeParts, reachMap, reachText, reachClass, ddnsStateLabel, ddnsHeadline, ago, sourceLabel } from '../../src/JulOS.Frontend/wwwroot/modules.js';
 
 test('modules: only what the server switched on is shown, every error means off', async () => {
-  const off = { caddy: false, ddns: false, services: false, modes: { caddy: 'off', ddns: 'off', services: 'off' } };
+  const none = { canSwitch: false, forcedOff: [] };
+  const off = { caddy: false, ddns: false, services: false, modes: { caddy: 'off', ddns: 'off', services: 'off' }, switches: none };
   assert.deepEqual(await loadModules(async () => ({ caddy: 'read', ddns: 'off', services: 'control' })),
-    { caddy: true, ddns: false, services: true, modes: { caddy: 'read', ddns: 'off', services: 'control' } });
+    { caddy: true, ddns: false, services: true, modes: { caddy: 'read', ddns: 'off', services: 'control' }, switches: none });
+  // der Schalter am Server (Punkt 14): nur bekannte Module, nur ein echtes true
+  assert.deepEqual((await loadModules(async () => ({ caddy: 'off', ddns: 'off', services: 'off', switches: { canSwitch: true, forcedOff: ['caddy', 'docker'] } }))).switches, { canSwitch: true, forcedOff: ['caddy'] });
+  assert.deepEqual((await loadModules(async () => ({ caddy: 'off', switches: { canSwitch: 'yes', forcedOff: 'caddy' } }))).switches, none);
   assert.deepEqual(await loadModules(async () => ({ caddy: 'off', ddns: 'off' })), off);          // ein Server ohne das Modul Dienste
   assert.deepEqual(await loadModules(async () => ({ caddy: 'write', ddns: 5, services: 'off' })), off);   // unbekannte Werte gelten als aus
   assert.deepEqual(await loadModules(async () => { throw Object.assign(new Error('Nicht angemeldet.'), { status: 401 }); }), off);

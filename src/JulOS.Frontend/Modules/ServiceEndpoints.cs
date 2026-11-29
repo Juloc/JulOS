@@ -40,13 +40,16 @@ internal static class ServiceEndpoints
     public static void MapServices(this IEndpointRouteBuilder app)
     {
         var log = app.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("Services");
-        var mode = app.ServiceProvider.GetRequiredService<ModuleSettings>().Services.Mode;
+        var switches = app.ServiceProvider.GetRequiredService<ModuleSwitches>();       // Umgebung und Schalter am Server (Punkt 14), bei jeder Anfrage gelesen
         const string Name = "Dienste";
 
-        IResult? Gate(bool write) =>
-            mode == ModuleMode.Off ? Error(404, $"{Name} ist auf diesem Server nicht eingeschaltet.")
+        IResult? Gate(bool write)
+        {
+            var mode = switches.Mode("services");
+            return mode == ModuleMode.Off ? Error(404, $"{Name} ist auf diesem Server nicht eingeschaltet.")
             : write && mode != ModuleMode.Control ? Error(403, "Dienste sind auf diesem Server nur zum Ansehen eingeschaltet (JULOS_SERVICES=control erlaubt Ändern).")
             : null;
+        }
 
         app.MapGet("/api/modules/services", async (HttpContext ctx, HitCounter hits, ServiceStore store, SecretBox box) =>
         {
@@ -54,7 +57,7 @@ internal static class ServiceEndpoints
             if (Busy(ctx, hits, "list", 60)) return Error(429, "Zu viele Anfragen, bitte kurz warten.");
             var id = (SessionIdentity)ctx.Items[ApiGuard.IdentityKey]!;
             var list = await store.ListAsync(id.UserId, ctx.RequestAborted);
-            return Results.Json(new ServicesResponse([.. list], mode == ModuleMode.Control, box.Enabled, ServiceRules.MaxPerUser), AppJson.Default.ServicesResponse);
+            return Results.Json(new ServicesResponse([.. list], switches.Mode("services") == ModuleMode.Control, box.Enabled, ServiceRules.MaxPerUser), AppJson.Default.ServicesResponse);
         });
 
         // Zustand und Kennzahlen aller Dienste des Benutzers (je Dienst so oft neu, wie sein Intervall sagt)

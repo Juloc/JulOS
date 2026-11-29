@@ -48,7 +48,7 @@ public sealed class PasskeyService(IPasskeys keys, PasskeyStore store, UserStore
     /// </summary>
     private async Task NotifyAsync(Guid userId, string name, string rule)
     {
-        try { await push.SendAsync(userId, PushPayload.Build([new PushItem(name, rule, "alert", null)]), CancellationToken.None); }
+        try { await push.LogAndSendAsync(userId, name, rule, CancellationToken.None); }
         catch (Exception e) { log.LogWarning(e, "Meldung zum Passkey konnte nicht gesendet werden"); }
     }
 

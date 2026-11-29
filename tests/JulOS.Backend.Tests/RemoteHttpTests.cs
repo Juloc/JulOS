@@ -1051,6 +1051,28 @@ public sealed class RemoteHttpTests
     }
 
     [Fact]
+    public async Task A_fixed_resolution_is_saved_kept_when_not_sent_and_only_from_the_list()
+    {
+        await using var db = await TestDb.CreateAsync();
+        await using var app = new Server(db);
+        var c = app.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+        var (cookie, _) = await SignedInAsync(app, c, db);
+
+        var plain = await Json(await c.SendAsync(Send(HttpMethod.Post, "/api/connections", new { name = "Alt", kind = "desktop", host = "ziel", username = "u" }, cookie)));
+        Assert.Equal("", plain.GetProperty("resolution").GetString());                 // Standard: folgt dem Fenster
+        var made = await Json(await c.SendAsync(Send(HttpMethod.Post, "/api/connections", new { name = "Fest", kind = "vnc", host = "ziel", username = "", resolution = "1280x720" }, cookie)));
+        Assert.Equal("1280x720", made.GetProperty("resolution").GetString());
+        var id = made.GetProperty("id").GetGuid();
+        var rename = await Json(await c.SendAsync(Send(HttpMethod.Put, $"/api/connections/{id}", new { name = "Fest 2", kind = "vnc", host = "ziel", username = "" }, cookie)));
+        Assert.Equal("1280x720", rename.GetProperty("resolution").GetString());     // ohne Angabe bleibt sie
+        var back = await Json(await c.SendAsync(Send(HttpMethod.Put, $"/api/connections/{id}", new { name = "Fest 2", kind = "vnc", host = "ziel", username = "", resolution = "" }, cookie)));
+        Assert.Equal("", back.GetProperty("resolution").GetString());
+        Assert.Equal(HttpStatusCode.BadRequest, (await c.SendAsync(Send(HttpMethod.Post, "/api/connections", new { name = "x", kind = "desktop", host = "ziel", username = "u", resolution = "1366x768" }, cookie))).StatusCode);
+        var term = await Json(await c.SendAsync(Send(HttpMethod.Post, "/api/connections", new { name = "T", kind = "terminal", host = "ziel", username = "u", resolution = "1920x1080" }, cookie)));
+        Assert.Equal("", term.GetProperty("resolution").GetString());
+    }
+
+    [Fact]
     public async Task A_desktop_ticket_carries_the_domain_and_the_layout_of_the_connection()
     {
         Assert.SkipUnless(JulOS.Integrations.Display.ScreenStream.IsAvailable, "libopenh264 fehlt: ohne Kodierer gibt es keine Desktop-Verbindung");

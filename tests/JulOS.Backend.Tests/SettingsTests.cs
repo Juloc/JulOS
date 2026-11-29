@@ -122,6 +122,68 @@ public sealed class SettingsTests
         var bad = new[] { "[1]", "\"x\"", """{"accent":"red"}""", """{"accent":"#fff"}""", """{"accent":"#12345g"}""", """{"accent":5}""", """{"bg":"Neon Bunt!"}""", "{\"bg\":\"" + new string('a', 31) + "\"}",
             """{"icons":{"over":{"c1":{"k":"Bad Key"}}}}""", """{"icons":{"over":{"c1":{"c":"a;b"}}}}""", "{\"icons\":{\"over\":{" + many + "}}}" };
         foreach (var b in bad) Assert.NotNull(SettingsRules.Validate("appearance", J(b)).Error);
+
+        // Punkt 19: der Rand des Docks, das eigene Hintergrundbild (nur die Fassung) und die Abdunkelung
+        Assert.Equal("""{"bg":"own","bgv":3,"dim":25,"dock":{"side":"left"}}""", SettingsRules.Validate("appearance", J("""{"bg":"own","bgv":3,"dim":25,"dock":{"side":"left","mode":"auto"}}""")).Json);
+        Assert.Equal("{}", SettingsRules.Validate("appearance", J("""{"bgv":0,"dim":0,"dock":{"side":"bottom"}}""")).Json);
+        Assert.Equal("{}", SettingsRules.Validate("appearance", J("""{"dock":{"side":"top"}}""")).Json);                       // Unbekanntes: Standard
+        foreach (var b in new[] { """{"dim":61}""", """{"dim":-1}""", """{"dim":1.5}""", """{"bgv":-1}""", """{"bgv":2000000}""" }) Assert.NotNull(SettingsRules.Validate("appearance", J(b)).Error);
+    }
+
+    [Fact]
+    public void Desktop_icons_are_rewritten_and_refused_when_too_many_doubled_or_out_of_the_grid()
+    {
+        var (json, error) = SettingsRules.Validate("desktop.icons", J("""{"auto":true,"items":[{"k":"c","id":"0f1e2d3c-aaaa-bbbb-cccc-0123456789ab","x":0,"y":1,"extra":1},{"k":"a","id":"files","x":99,"y":0}]}"""));
+        Assert.Null(error);
+        Assert.Equal("""{"items":[{"k":"c","id":"0f1e2d3c-aaaa-bbbb-cccc-0123456789ab","x":0,"y":1},{"k":"a","id":"files","x":99,"y":0}]}""", json);   // auto nur, wenn aus; Fremdes faellt weg
+        Assert.Equal("""{"auto":false,"items":[]}""", SettingsRules.Validate("desktop.icons", J("""{"auto":false}""")).Json);
+        string Many(int n) => "{\"items\":[" + string.Join(",", Enumerable.Range(0, n).Select(i => $"{{\"k\":\"c\",\"id\":\"c{i}\",\"x\":{i % 100},\"y\":{i / 100}}}")) + "]}";
+        Assert.Null(SettingsRules.Validate("desktop.icons", J(Many(SettingsRules.MaxDesktopIcons))).Error);
+        var bad = new[] { "[]", "\"x\"", Many(SettingsRules.MaxDesktopIcons + 1), """{"items":{}}""", """{"items":[{"k":"z","id":"a","x":0,"y":0}]}""",
+            """{"items":[{"k":"a","id":"bad id","x":0,"y":0}]}""", """{"items":[{"k":"a","id":"files","x":100,"y":0}]}""", """{"items":[{"k":"a","id":"files","x":-1,"y":0}]}""",
+            """{"items":[{"k":"a","id":"files","x":1.5,"y":0}]}""", """{"items":[{"k":"a","id":"files","x":0,"y":0},{"k":"a","id":"files","x":1,"y":0}]}""", """{"items":[{"k":"a","id":"files","x":0}]}""" };
+        foreach (var b in bad) Assert.NotNull(SettingsRules.Validate("desktop.icons", J(b)).Error);
+    }
+
+    [Fact]
+    public void The_apps_library_keeps_known_modules_and_family_ids_only()
+    {
+        var (json, error) = SettingsRules.Validate("apps.library", J("""{"family":["0f1e2d3c-aaaa-bbbb-cccc-0123456789ab"],"modulesOff":["caddy"],"x":1}"""));
+        Assert.Null(error);
+        Assert.Equal("""{"family":["0f1e2d3c-aaaa-bbbb-cccc-0123456789ab"],"modulesOff":["caddy"]}""", json);
+        Assert.Equal("""{"family":[],"modulesOff":[]}""", SettingsRules.Validate("apps.library", J("{}")).Json);
+        Assert.Equal("""{"family":[],"modulesOff":[],"open":{"f1":"hub","f2":"window"}}""", SettingsRules.Validate("apps.library", J("""{"open":{"f1":"hub","f2":"window"}}""")).Json);   // wie eine App der Familie aufgeht (Punkt 14)
+        foreach (var b in new[] { """{"open":[]}""", """{"open":{"f1":"tab"}}""", """{"open":{"bad id":"hub"}}""", """{"open":{"f1":1}}""" }) Assert.NotNull(SettingsRules.Validate("apps.library", J(b)).Error);
+        var many = "{\"family\":[" + string.Join(",", Enumerable.Range(0, SettingsRules.MaxFamilyApps + 1).Select(i => $"\"f{i}\"")) + "]}";
+        var bad = new[] { "[]", many, """{"modulesOff":["docker"]}""", """{"modulesOff":["caddy","caddy"]}""", """{"family":["bad id"]}""", """{"family":"x"}""", """{"family":[1]}""" };
+        foreach (var b in bad) Assert.NotNull(SettingsRules.Validate("apps.library", J(b)).Error);
+    }
+
+    [Fact]
+    public void The_dock_pins_are_accepted_at_the_limits_and_refused_beyond()
+    {
+        string Ids(int n, int len = 10) => string.Join(",", Enumerable.Range(0, n).Select(i => "\"" + i.ToString().PadLeft(len, 'a') + "\""));
+        string Conns(int n) => "{" + string.Join(",", Enumerable.Range(0, n).Select(i => $"\"c{i}\":[\"x.desktop\"]")) + "}";
+        const string id = "3f2b8a52-6d1e-4c9a-9a57-0c1c2a7e9d10";
+
+        var (json, error) = SettingsRules.Validate("dock.pins", J($$"""{"{{id}}":["chromium.desktop","xfce4-terminal.desktop"],"empty":[]}"""));
+        Assert.Null(error);
+        Assert.Equal($$"""{"{{id}}":["chromium.desktop","xfce4-terminal.desktop"]}""", json);        // Reihenfolge bleibt, leere Listen fallen weg
+        Assert.Null(SettingsRules.Validate("dock.pins", J(Conns(SettingsRules.MaxPinConnections))).Error);
+        Assert.Null(SettingsRules.Validate("dock.pins", J("{\"c\":[" + Ids(SettingsRules.MaxPinsPerConnection, SettingsRules.MaxPinIdLength) + "]}")).Error);
+
+        var bad = new[] { "[1]", "\"x\"", Conns(SettingsRules.MaxPinConnections + 1), "{\"c\":[" + Ids(SettingsRules.MaxPinsPerConnection + 1) + "]}",
+            "{\"c\":[\"" + new string('x', SettingsRules.MaxPinIdLength + 1) + "\"]}", """{"c":["bad\nid"]}""", """{"c":["bad\u0085id"]}""", """{"c":[""]}""",
+            """{"c":["x","x"]}""", """{"c":[1]}""", """{"c":"x"}""", """{"bad key!":["x"]}""" };
+        foreach (var b in bad) Assert.NotNull(SettingsRules.Validate("dock.pins", J(b)).Error);
+    }
+
+    [Fact]
+    public void The_appearance_keeps_the_dock_switch_only_when_it_is_off()
+    {
+        Assert.Equal("""{"dock":{"remote":false}}""", SettingsRules.Validate("appearance", J("""{"dock":{"remote":false}}""")).Json);
+        Assert.Equal("{}", SettingsRules.Validate("appearance", J("""{"dock":{"remote":true}}""")).Json);
+        Assert.Equal("{}", SettingsRules.Validate("appearance", J("""{"dock":{"remote":"nein"}}""")).Json);
     }
 
     [Fact]
@@ -204,6 +266,12 @@ public sealed class SettingsTests
         Assert.Equal(HttpStatusCode.BadRequest, (await c.SendAsync(Req(HttpMethod.Put, "/api/settings/theme", cookie, new { }))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await c.SendAsync(Req(HttpMethod.Put, "/api/settings/sonstwas", cookie, theme))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await c.SendAsync(Req(HttpMethod.Delete, "/api/settings/sonstwas", cookie))).StatusCode);
+
+        // der Schluessel mit Punkt (angeheftete Programme im Dock) geht durch dieselbe Route
+        var pins = new { value = new Dictionary<string, string[]> { ["c1"] = ["chromium.desktop"] } };
+        Assert.Equal(HttpStatusCode.NoContent, (await c.SendAsync(Req(HttpMethod.Put, "/api/settings/dock.pins", cookie, pins))).StatusCode);
+        Assert.Equal("chromium.desktop", (await Json(await c.SendAsync(Req(HttpMethod.Get, "/api/settings", cookie)))).GetProperty("settings").GetProperty("dock.pins").GetProperty("c1")[0].GetString());
+        Assert.Equal(HttpStatusCode.NoContent, (await c.SendAsync(Req(HttpMethod.Delete, "/api/settings/dock.pins", cookie))).StatusCode);
 
         Assert.Equal(HttpStatusCode.NoContent, (await c.SendAsync(Req(HttpMethod.Delete, "/api/settings/keybar", cookie))).StatusCode);
         Assert.False((await Json(await c.SendAsync(Req(HttpMethod.Get, "/api/settings", cookie)))).GetProperty("settings").TryGetProperty("keybar", out _));

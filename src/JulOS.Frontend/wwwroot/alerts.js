@@ -4,17 +4,16 @@
 import { t, tk, fmtDate } from './i18n.js';
 import { serverMsg } from './i18n-errors.js';
 import { showDialog } from './desktop-window.js';
+import { RULE_TEXT, eventText, connEventsOn, setConnEvents } from './noticefeed.js';
 
 const $ = (s) => document.querySelector(s);
 const STORE_KEY = 'pd.push.id';        // die Kennung dieses Geraets beim Server (der Server nennt dem Browser keine Endpunkte)
 
 export const RULES = ['security', 'disk', 'service', 'offline', 'reboot'];
-const RULE_TEXT = { security: tk('alerts.r.security'), disk: tk('alerts.r.disk'), service: tk('alerts.r.service'), offline: tk('alerts.r.offline'), reboot: tk('alerts.r.reboot'), test: tk('alerts.r.test') };
-const OK_TEXT = { offline: tk('alerts.ok.offline'), disk: tk('alerts.ok.disk'), service: tk('alerts.ok.service') };
 const STATE_TEXT = { pending: tk('alerts.state.pending'), sent: tk('alerts.state.sent'), none: tk('alerts.state.none'), dropped: tk('alerts.state.dropped') };
 
-/** Der Text einer Meldung in der Liste ("Platte fast voll", "Agent wieder online"). */
-export const eventText = (row) => t((row.kind === 'ok' && OK_TEXT[row.rule]) || RULE_TEXT[row.rule] || RULE_TEXT.test);
+// Die Texte der Meldungen stehen in noticefeed.js: dieselben fuer diese Liste, die Glocke und (geprueft) die Push-Nachricht
+export { eventText };
 
 /** /#host=<Kennung> (aus einer Push-Nachricht): die Kennung oder null. */
 export const parseHostLink = (hash) => { const m = /^#host=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(hash || ''); return m ? m[1].toLowerCase() : null; };
@@ -81,6 +80,8 @@ export function initAlerts({ api, setMsg, esc, deviceLabel, openHost }) {
       ${rule('service')}${recover('recoverService')}
       ${rule('offline')}${number('offlineMinutes', 5, 1440, tk('alerts.offlineAfter'))}${recover('recoverOffline')}
       ${rule('reboot')}
+      <h3>${esc(t('alerts.bell'))}</h3>
+      <label class="check al-row"><input type="checkbox" data-local="connections"${connEventsOn() ? ' checked' : ''}><span>${esc(t('alerts.bellConnections'))}</span></label>
       <h3>${esc(t('alerts.quiet'))}</h3><p class="hint">${esc(t('alerts.quietHelp'))}</p>
       <label class="check al-row"><input type="checkbox" data-k="quiet"${s.quiet ? ' checked' : ''}><span>${esc(t('alerts.quietOn'))}</span></label>
       <div class="al-hours"><label>${esc(t('alerts.from'))} <select data-k="quietFrom">${hourOptions(s.quietFrom)}</select></label><label>${esc(t('alerts.to'))} <select data-k="quietTo">${hourOptions(s.quietTo)}</select></label></div>`;
@@ -167,6 +168,7 @@ export function initAlerts({ api, setMsg, esc, deviceLabel, openHost }) {
     else if (a.dataset.a === 'host' && a.dataset.host) { dlg.close(); openHost(a.dataset.host); }
   });
   dlg.addEventListener('change', (e) => {
+    if (e.target.dataset.local === 'connections') { setConnEvents(e.target.checked); return; }       // nur dieses Geraet, nicht beim Server
     if (!e.target.closest('[data-k]') || !data) return;
     clearTimeout(timer); timer = setTimeout(save, 400);
   });

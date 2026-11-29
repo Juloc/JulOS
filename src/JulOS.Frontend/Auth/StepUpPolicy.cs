@@ -34,25 +34,32 @@ internal static class StepUpPolicy
         ("PUT", "api/ai/**"),
         ("POST", "api/ai/**"),
         ("DELETE", "api/ai/**"),
+        // Zugang fuer KI-Agenten: Schalter, Zugaenge, Schluessel, Hosts und Stufen aendern (der Weg der Agenten, api/mcp/v1, geht nie hierher: er hat keine Sitzung)
+        ("PUT", "api/mcp/**"),
+        ("POST", "api/mcp/**"),
+        ("DELETE", "api/mcp/**"),
     ];
 
-    // Die Vorschau der Zielhosts aendert nichts und braucht keine Freigabe
-    private static readonly string[] Exempt = ["api/security/hosts/preview"];
+    // Die Vorschau der Zielhosts aendert nichts und braucht keine Freigabe; das Ende des Teilens eines Terminals mit einem KI-Agenten muss sofort gehen (docs/MCP-TERMINAL.md)
+    private static readonly (string Method, string Path)[] Exempt = [("POST", "api/security/hosts/preview"), ("DELETE", "api/mcp/terminals/*")];
 
     /// <summary>
     /// Wege, die die Freigabe auch dann verlangen, wenn der Schalter "zweiter Faktor fuer Aktionen" aus ist: die Verwaltung der Anmelde-Zentrale (Apps, Geheimnisse, Rueckkehr-Adressen, Rollen).
     /// Der Eigentuemer ist in jeder App admin; mit einem gestohlenen Cookie ohne diese Sperre liesse sich eine App umbiegen und dort als admin anmelden.
     /// Ebenso das Anlegen und Entfernen von Passkeys: ein neuer Passkey ist ein Zugang, der ein gestohlenes Cookie ueberlebt.
+    /// Ebenso der Schalter der Module am Server (Punkt 14): ein eingeschaltetes Modul liest Dateien und Dienste oder aendert DNS-Eintraege.
+    /// Ebenso das Teilen eines Terminals mit einem KI-Agenten (docs/MCP-TERMINAL.md): der Agent tippt dann in einer Shell.
     /// </summary>
     public static bool Always(string method, PathString path) =>
         !HttpMethods.IsGet(method) && !HttpMethods.IsHead(method) && Requires(method, path)
-        && (path.Value ?? "").Trim('/') is var p && (p.StartsWith("api/security/oidc", StringComparison.OrdinalIgnoreCase) || p.StartsWith("api/auth/passkeys/", StringComparison.OrdinalIgnoreCase));
+        && (path.Value ?? "").Trim('/') is var p && (p.StartsWith("api/security/oidc", StringComparison.OrdinalIgnoreCase) || p.StartsWith("api/auth/passkeys/", StringComparison.OrdinalIgnoreCase)
+            || p.StartsWith("api/security/modules/", StringComparison.OrdinalIgnoreCase) || (HttpMethods.IsPost(method) && p.Equals("api/mcp/terminals", StringComparison.OrdinalIgnoreCase)));
 
     public static bool Requires(string method, PathString path)
     {
         var segments = (path.Value ?? "").Trim('/').Split('/');
-        var joined = string.Join('/', segments);
-        if (Exempt.Contains(joined, StringComparer.OrdinalIgnoreCase)) return false;
+        foreach (var (m, pattern) in Exempt)
+            if (string.Equals(m, method, StringComparison.OrdinalIgnoreCase) && Matches(pattern.Split('/'), segments)) return false;
         foreach (var (m, pattern) in Rules)
             if (string.Equals(m, method, StringComparison.OrdinalIgnoreCase) && Matches(pattern.Split('/'), segments)) return true;
         return false;

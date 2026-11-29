@@ -29,6 +29,7 @@ internal static class ModuleEndpoints
     {
         var settings = ModuleSettings.From(k => config[k]);
         services.AddSingleton(settings);
+        services.AddSingleton(sp => new ModuleSwitches(settings.Env, sp.GetRequiredService<InstanceSettings>()));      // der Schalter am Server (Punkt 14)
         services.AddServices();
         services.AddSingleton(new CaddyModule(settings.Caddy));
         services.AddSingleton(sp =>
@@ -60,80 +61,101 @@ internal static class ModuleEndpoints
         foreach (var w in app.Services.GetRequiredService<ModuleSettings>().Warnings) app.Logger.LogWarning("Module: {Message}", w);
 
         // Welche Module eingeschaltet sind (die Oberflaeche zeigt nur diese); verraet keine Einstellung ausser dem Schalter
-        app.MapGet("/api/modules", (ModuleSettings s) => Results.Json(
-            new ModulesResponse(Mode(s.Caddy.Mode), Mode(s.Ddns.Mode), Mode(s.Services.Mode)), AppJson.Default.ModulesResponse));
+        // Welche Module an sind (die Stufe nach Umgebung und Schalter) und, fuer die App "Apps", ob die Umgebung eines ausschaltet und ob diese Person den Schalter umlegen darf
+        app.MapGet("/api/modules", async (HttpContext ctx, ModuleSwitches s, OidcAppStore apps) =>
+        {
+            var who = (SessionIdentity)ctx.Items[ApiGuard.IdentityKey]!;
+            var canSwitch = await apps.OwnerIdAsync(ctx.RequestAborted) == who.UserId;
+            return Results.Json(Modules(s, canSwitch), AppJson.Default.ModulesResponse);
+        });
+
+        // Der Schalter am Server (Punkt 14): nur der Eigentuemer, immer mit Freigabe durch den zweiten Faktor (StepUpPolicy.Always: auch wenn der Schalter dafuer aus ist; ein Code gilt fuer das eingestellte Zeitfenster), steht im Verlauf der Sicherheit.
+        // Die Umgebung gewinnt: ein Modul, das sie ausschaltet, laesst sich hier nicht einschalten (409). Wirkt sofort, ohne Neustart.
+        app.MapPut("/api/security/modules/{name}", async (string name, ModuleSwitchRequest body, HttpContext ctx, ModuleSwitches s, OidcAppStore apps, SecurityAuditStore audit, HitCounter hits) =>
+        {
+            var who = (SessionIdentity)ctx.Items[ApiGuard.IdentityKey]!;
+            if (!ModuleSwitches.Names.Contains(name)) return Error(404, "Unbekanntes Modul.");
+            if (await apps.OwnerIdAsync(ctx.RequestAborted) != who.UserId) return Error(403, "Nur der Eigentümer schaltet Module am Server.");
+            if (!hits.Allow("security-write:" + who.UserId, 30, Minute)) return TooMany();
+            if (body.On is not { } on) return Error(400, "Feld on fehlt.");
+            if (on && s.Env(name).ForcedOff) return Error(409, $"Die Umgebung des Servers schaltet dieses Modul aus (JULOS_{name.ToUpperInvariant()}=off).");
+            await s.SetAsync(name, on, ctx.RequestAborted);
+            app.Logger.LogWarning("Module: {Module} am Server {State} von {User}", name, on ? "eingeschaltet" : "ausgeschaltet", who.UserName);
+            await audit.AddAsync(who.UserName, on ? "module.on" : "module.off", name, CancellationToken.None);
+            return Results.Json(Modules(s, canSwitch: true), AppJson.Default.ModulesResponse);
+        });
 
         app.MapServices();
 
-        app.MapGet("/api/modules/caddy/routes", async (HttpContext ctx, HitCounter hits, CaddyModule caddy, CancellationToken ct) =>
+        app.MapGet("/api/modules/caddy/routes", async (HttpContext ctx, HitCounter hits, ModuleSwitches switches, CaddyModule caddy, CancellationToken ct) =>
         {
-            if (!caddy.Enabled) return Off("Caddy");
+            if (!switches.On("caddy")) return Off("Caddy");
             if (Busy(ctx, hits, "caddy", 60)) return TooMany();
             return Results.Json(await caddy.ReadAsync(ct), AppJson.Default.CaddyListing);
         });
 
-        app.MapGet("/api/modules/caddy/reachability", async (HttpContext ctx, HitCounter hits, CaddyModule caddy, CancellationToken ct) =>
+        app.MapGet("/api/modules/caddy/reachability", async (HttpContext ctx, HitCounter hits, ModuleSwitches switches, CaddyModule caddy, CancellationToken ct) =>
         {
-            if (!caddy.Enabled) return Off("Caddy");
+            if (!switches.On("caddy")) return Off("Caddy");
             if (Busy(ctx, hits, "caddy-check", 12)) return TooMany();
             return Results.Json(await caddy.CheckAsync(ct), AppJson.Default.CaddyReachability);
         });
 
         // Zustand der Admin-API (und was Caddy ueber seine Ziele zaehlt), Zertifikate aus TLS-Handshakes, Konfiguration ohne Geheimnisse, Zugriffsprotokoll: alle ohne Eingaben
-        app.MapGet("/api/modules/caddy/health", async (HttpContext ctx, HitCounter hits, CaddyModule caddy, CancellationToken ct) =>
+        app.MapGet("/api/modules/caddy/health", async (HttpContext ctx, HitCounter hits, ModuleSwitches switches, CaddyModule caddy, CancellationToken ct) =>
         {
-            if (!caddy.Enabled) return Off("Caddy");
+            if (!switches.On("caddy")) return Off("Caddy");
             if (Busy(ctx, hits, "caddy-health", 30)) return TooMany();
             return Results.Json(await caddy.HealthAsync(ct), AppJson.Default.CaddyHealth);
         });
 
-        app.MapGet("/api/modules/caddy/certificates", async (HttpContext ctx, HitCounter hits, CaddyModule caddy, CancellationToken ct) =>
+        app.MapGet("/api/modules/caddy/certificates", async (HttpContext ctx, HitCounter hits, ModuleSwitches switches, CaddyModule caddy, CancellationToken ct) =>
         {
-            if (!caddy.Enabled) return Off("Caddy");
+            if (!switches.On("caddy")) return Off("Caddy");
             if (Busy(ctx, hits, "caddy-certs", 12)) return TooMany();
             return Results.Json(await caddy.CertificatesAsync(ct), AppJson.Default.CaddyCertificates);
         });
 
-        app.MapGet("/api/modules/caddy/config", async (HttpContext ctx, HitCounter hits, CaddyModule caddy, CancellationToken ct) =>
+        app.MapGet("/api/modules/caddy/config", async (HttpContext ctx, HitCounter hits, ModuleSwitches switches, CaddyModule caddy, CancellationToken ct) =>
         {
-            if (!caddy.Enabled) return Off("Caddy");
+            if (!switches.On("caddy")) return Off("Caddy");
             if (Busy(ctx, hits, "caddy-config", 12)) return TooMany();
             return Results.Json(await caddy.ConfigAsync(ct), AppJson.Default.CaddyConfigText);
         });
 
-        app.MapGet("/api/modules/caddy/log", async (HttpContext ctx, HitCounter hits, CaddyModule caddy, CancellationToken ct) =>
+        app.MapGet("/api/modules/caddy/log", async (HttpContext ctx, HitCounter hits, ModuleSwitches switches, CaddyModule caddy, CancellationToken ct) =>
         {
-            if (!caddy.Enabled) return Off("Caddy");
+            if (!switches.On("caddy")) return Off("Caddy");
             if (Busy(ctx, hits, "caddy-log", 30)) return TooMany();
             return Results.Json(await caddy.LogAsync(ct), AppJson.Default.CaddyLog);
         });
 
-        app.MapGet("/api/modules/ddns/status", async (HttpContext ctx, HitCounter hits, DdnsMonitor ddns, CancellationToken ct) =>
+        app.MapGet("/api/modules/ddns/status", async (HttpContext ctx, HitCounter hits, ModuleSwitches switches, DdnsMonitor ddns, CancellationToken ct) =>
         {
-            if (!ddns.Enabled) return Off("DDNS");
+            if (!switches.On("ddns")) return Off("DDNS");
             if (Busy(ctx, hits, "ddns", 30)) return TooMany();
             return Results.Json(await ddns.GetAsync(ct), AppJson.Default.DdnsStatus);
         });
 
         // Schreibstufe (JULOS_DDNS=control): Zustand der Einstellungen, Aktualisieren per Knopf, Verlauf. Nichts davon nimmt eine Adresse oder einen Namen vom Browser an.
-        app.MapGet("/api/modules/ddns/control", (HttpContext ctx, HitCounter hits, DdnsMonitor ddns, DdnsUpdater updater) =>
+        app.MapGet("/api/modules/ddns/control", (HttpContext ctx, HitCounter hits, ModuleSwitches switches, DdnsMonitor ddns, DdnsUpdater updater) =>
         {
-            if (!ddns.Enabled) return Off("DDNS");
+            if (!switches.On("ddns")) return Off("DDNS");
             if (Busy(ctx, hits, "ddns-control", 30)) return TooMany();
             return Results.Json(updater.Info(), AppJson.Default.DdnsControlInfo);
         });
 
-        app.MapGet("/api/modules/ddns/history", async (HttpContext ctx, HitCounter hits, DdnsMonitor ddns, IDdnsHistory history, CancellationToken ct) =>
+        app.MapGet("/api/modules/ddns/history", async (HttpContext ctx, HitCounter hits, ModuleSwitches switches, DdnsMonitor ddns, IDdnsHistory history, CancellationToken ct) =>
         {
-            if (!ddns.Enabled) return Off("DDNS");
+            if (!switches.On("ddns")) return Off("DDNS");
             if (Busy(ctx, hits, "ddns-history", 30)) return TooMany();
             return Results.Json(new DdnsHistoryResponse([.. await history.RecentAsync(50, ct)]), AppJson.Default.DdnsHistoryResponse);
         });
 
-        app.MapPost("/api/modules/ddns/update", async (HttpContext ctx, HitCounter hits, DdnsMonitor ddns, DdnsUpdater updater, CancellationToken ct) =>
+        app.MapPost("/api/modules/ddns/update", async (HttpContext ctx, HitCounter hits, ModuleSwitches switches, DdnsMonitor ddns, DdnsUpdater updater, CancellationToken ct) =>
         {
-            if (!ddns.Enabled) return Off("DDNS");
-            if (!updater.IsControl) return Error(403, "DDNS ist auf diesem Server nur zum Ansehen eingeschaltet (JULOS_DDNS=control erlaubt Aktualisieren).");
+            if (!switches.On("ddns")) return Off("DDNS");
+            if (!updater.IsControl || switches.Mode("ddns") != ModuleMode.Control) return Error(403, "DDNS ist auf diesem Server nur zum Ansehen eingeschaltet (JULOS_DDNS=control erlaubt Aktualisieren).");
             if (!updater.CanUpdate) return Error(409, "Es ist kein DNS-Anbieter eingestellt (JULOS_DDNS_PROVIDER).");
             if (Busy(ctx, hits, "ddns-update", 3)) return TooMany();
             var result = await updater.UpdateAsync("button", ct);
@@ -143,7 +165,12 @@ internal static class ModuleEndpoints
     }
 
     private static string Mode(ModuleMode m) => ModuleModes.Name(m);
+    private static ModulesResponse Modules(ModuleSwitches s, bool canSwitch) =>
+        new(Mode(s.Mode("caddy")), Mode(s.Mode("ddns")), Mode(s.Mode("services")), new ModuleSwitchesDto(canSwitch, [.. ModuleSwitches.Names.Where(n => s.Env(n).ForcedOff)]));
 }
 
 internal sealed record DdnsHistoryResponse(DdnsHistoryEntry[] Entries);
-internal sealed record ModulesResponse(string Caddy, string Ddns, string Services);
+internal sealed record ModulesResponse(string Caddy, string Ddns, string Services, ModuleSwitchesDto Switches);
+/// <summary>canSwitch: diese Person (der Eigentuemer) darf den Schalter am Server umlegen; forcedOff: Module, die die Umgebung ausschaltet (der Schalter hilft dort nicht)</summary>
+internal sealed record ModuleSwitchesDto(bool CanSwitch, string[] ForcedOff);
+internal sealed record ModuleSwitchRequest(bool? On);

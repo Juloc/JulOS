@@ -190,6 +190,9 @@ public sealed unsafe class H264Encoder : IVideoEncoder
         return true;
     }
 
+    // How many seconds of the bit rate the rate controller holds back ("Schnellste Reaktion": fewer). Nothing with the library's own rate control.
+    public void SetBucketSeconds(double seconds) => _rate?.SetBucketSeconds(seconds);
+
     // True when the picture the viewer has is as sharp as this encoder makes it: encoding the same frame
     // once more would change nothing. After a change or a key frame it is false until the picture has been
     // encoded again often enough - once or twice where the bit rate is generous, more often where it is not.

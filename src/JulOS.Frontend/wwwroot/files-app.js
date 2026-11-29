@@ -1000,6 +1000,8 @@ export function mountFiles(box, deps) {
     back: () => goBack(), forward: () => goForward(),
     /** Oeffnet einen Ort (oder den ersten Host, den es gibt) */
     enter: (id, path) => { const p = C.findPlace(places, id); if (p) return enter(p, path); },
+    /** Oeffnet den ersten Ort eines Hosts (Home, sonst Root), fuer "Dateien" aus der Hosts-Uebersicht; false, wenn der Host keinen hat */
+    enterHost: (hostId) => { refreshPlaces(); const g = places.groups.find((x) => x.id === hostId), p = g && (g.places[0] || g.others[0]); if (p) enter(p); return !!p; },
     reload: () => (st.place ? reload() : Promise.resolve()),
     destroy() { st.dead = true; if (addr.__ro) addr.__ro.disconnect(); clearInterval(keepAlive); flushPrefs(); closeMenu(); if (st.place && !C.isLocal(st.place)) fapi.close(st.place.id); box.replaceChildren(); },
     state: st,

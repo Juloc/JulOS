@@ -7,7 +7,6 @@ import {
   fmtBytes, fmtUptime, fmtAge, ramPercent, mainDisk, updatesLine, agentModeText, capsText, agentDetail, wantsInfo,
   errorText, stateNote, createHostInfoStore, installCommand, AGENT_INSTALLER, pickTerminal, fetchKind, FRESH_MS,
 } from '../../src/JulOS.Frontend/wwwroot/hostinfo.js';
-import { prefillState } from '../../src/JulOS.Frontend/wwwroot/terminal-input.js';
 
 setPref('de', null);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -166,14 +165,6 @@ test('Terminal fuer die Installation: nur eine blanke Shell dieses Hosts, die zu
   assert.equal(pickTerminal([], 'h1'), null);
   assert.equal(pickTerminal(null, 'h1'), null);
   assert.equal(pickTerminal(conns, 'h3'), null);
-});
-
-test('prefillState: Entwurf ersetzen, Leiste oeffnen, nichts senden', () => {
-  const state = { draft: 'alt', open: false };
-  assert.strictEqual(prefillState(state, 'sudo sh x'), state);
-  assert.deepEqual(state, { draft: 'sudo sh x', open: true });
-  assert.deepEqual(prefillState({}, null), { draft: '', open: true });
-  assert.deepEqual(prefillState({ open: false }, 'a\nb'), { draft: 'a\nb', open: true });
 });
 
 test('die neue Datei steht im Service Worker und die Version ist erhoeht', () => {

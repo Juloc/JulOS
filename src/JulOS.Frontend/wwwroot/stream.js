@@ -33,7 +33,7 @@
 
 import { StreamAudio } from './stream-audio.js';
 import { StreamPerf, normalizeQuality, qualityOf } from './perf.js';
-import { codecMask, probeCodecs, codecStringOf, decoderConfig, CODEC_H264, CODEC_HEVC } from './codecs.js';
+import { codecMask, probeCodecs, probeSoftwareH264, codecStringOf, decoderConfig, CODEC_H264, CODEC_HEVC } from './codecs.js';
 import { t } from './i18n.js';
 import { flushesMove, MoveCoalescer } from './touch-pointer.js';
 import { serverMsg } from './i18n-errors.js';
@@ -166,6 +166,7 @@ class StreamDisplay {
 /* ---------- der Client ---------- */
 let supportCheck = null;
 let codecSupport = { h264: false, hevc: false };   // was isConfigSupported sagte; gilt, sobald supported() einmal fertig ist
+let softwareH264 = false;                           // ob H.264 auch ausdruecklich in Software geht (fuer den Schalter pd.softdec)
 
 export class StreamClient {
   /**
@@ -178,6 +179,7 @@ export class StreamClient {
         try {
           if (typeof VideoDecoder === 'undefined' || typeof EncodedVideoChunk === 'undefined') return false;
           codecSupport = await probeCodecs(VideoDecoder);
+          softwareH264 = await probeSoftwareH264(VideoDecoder);
           return codecSupport.h264;
         } catch { return false; }
       })();
@@ -224,6 +226,7 @@ export class StreamClient {
     this.encoder = null;                // was der Server meldet: { codec, hardware, name }
     this.perf = new StreamPerf();       // Zaehler fuer die Leistungsanzeige (perf.js, docs/STATUSBAR.md)
     this.quality = 'auto';              // gewaehlte Bildrate-Stufe (Nachricht 31)
+    this.decoderSoft = false;           // ob der offene Dekodierer ausdruecklich in Software arbeitet (pd.softdec)
   }
 
   getDisplay() { return this.display; }
@@ -242,6 +245,16 @@ export class StreamClient {
   setQuality(id) {
     this.quality = normalizeQuality(id);
     if (this.connected) this.send(Uint8Array.of(OUT.quality, qualityOf(this.quality).byte));
+    // Mit dem Schalter pd.softdec dekodiert die schnellste Stufe in Software: der Dekodierer wird mit dem naechsten Schluesselbild neu geoeffnet
+    if (this.connected && this.decoder && !this.hevc && this.decoderSoft !== this.wantsSoftware()) this.send1(OUT.keyframe);
+  }
+
+  // Versuch, standardmaessig aus (localStorage pd.softdec = "on"): bei "Schnellste Reaktion" H.264 in Software dekodieren, weil manche
+  // Hardware-Dekodierer Bilder zurueckhalten. Nur, wenn der Browser es nach isConfigSupported kann.
+  wantsSoftware() {
+    let on = false;
+    try { on = localStorage.getItem('pd.softdec') === 'on'; } catch { /* ohne Speicher: aus */ }
+    return on && softwareH264 && this.quality === 'fast';
   }
 
   // Ein Dekodierer, der Bilder angenommen hat und sie nicht mehr herausgibt (manche halten Bilder zurueck, weil sie auf spaetere warten):
@@ -480,7 +493,7 @@ export class StreamClient {
     if (hevc && !this.hevcOk) { this.stats.dropped++; this.ack(sequence); return; }
     if (isKey) {
       const codec = this.codecOf(data, hevc);
-      if (!this.decoder || this.decoder.state === 'closed' || codec !== this.codec) {
+      if (!this.decoder || this.decoder.state === 'closed' || codec !== this.codec || (!hevc && this.decoderSoft !== this.wantsSoftware())) {
         try { this.openDecoder(codec, sequence - 1); } catch { this.decoderFailed(); return; }
       }
     }
@@ -541,8 +554,9 @@ export class StreamClient {
       },
       error: () => { if (this.decoder === d) this.decoderFailed(); },
     });
-    d.configure(decoderConfig(codec));
-    this.decoder = d; this.codec = codec; this.hevc = !codec.startsWith('avc');
+    const software = !codec.startsWith('hvc1') && !codec.startsWith('hev1') && this.wantsSoftware();
+    d.configure(decoderConfig(codec, software));
+    this.decoder = d; this.codec = codec; this.hevc = !codec.startsWith('avc'); this.decoderSoft = software;
   }
 
   /* ---- zum Server ---- */

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { setPref } from '../../src/JulOS.Frontend/wwwroot/i18n.js';
 import { confirmHtml, confirmModel, confirmOptions, runAction, jobHtml, summaryHtml, errText, actionLabel, makeAct, canAct } from '../../src/JulOS.Frontend/wwwroot/hostactions.js';
 import { healthIssues, zfsState, zfsLines } from '../../src/JulOS.Frontend/wwwroot/hostinfo.js';
-import { healthCard, PANELS, attention } from '../../src/JulOS.Frontend/wwwroot/hostview.js';
+import { healthCard, SECTIONS, attention } from '../../src/JulOS.Frontend/wwwroot/hostview.js';
 
 setPref('de', null);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -128,7 +128,7 @@ test('SMART: Temperatur, der Hinweis auf das Wort disks und die neuen Gruende', 
 
 test('Updates auf Proxmox: Hinweis, kein Knopf je Paket, Reparieren neben den anderen Tasten', () => {
   const upd = (over) => ({ state: 'ok', updates: { manager: 'apt', count: 2, security: 0, securityKnown: true, listsAgeSeconds: 60, keptBack: [], held: [], removals: 0, truncated: false, packages: [{ name: 'pve-manager', from: '1', to: '2' }, { name: 'bash', from: '1', to: '2' }], ...over } });
-  const html = (over) => PANELS.find((p) => p.id === 'updates').html({ esc, host: host(), paused: false, data: { updates: upd(over) }, act: makeAct(host(), false, esc) });
+  const html = (over) => SECTIONS.find((p) => p.id === 'updates').html({ esc, host: host(), paused: false, data: { updates: upd(over) }, act: makeAct(host(), false, esc) });
   const px = html({ proxmox: true });
   assert.match(px, /Proxmox wird als Ganzes aktualisiert/);
   assert.doesNotMatch(px, /data-htarget="pve-manager"/);
@@ -149,7 +149,7 @@ test('Neustart nach neuem Kernel: Hinweis nennt die Version', () => {
 
 test('Halb eingerichtete Pakete: Warnung mit Namen und Reparieren, Updates unbekannt statt "keine"; in der Uebersicht als Hinweis', () => {
   const upd = (over) => ({ state: 'ok', updates: { manager: 'apt', count: 0, security: 0, securityKnown: true, listsAgeSeconds: 60, keptBack: [], held: [], removals: 0, truncated: false, packages: [], ...over } });
-  const html = (over) => PANELS.find((p) => p.id === 'updates').html({ esc, host: host(), paused: false, data: { updates: upd(over) }, act: makeAct(host(), false, esc) });
+  const html = (over) => SECTIONS.find((p) => p.id === 'updates').html({ esc, host: host(), paused: false, data: { updates: upd(over) }, act: makeAct(host(), false, esc) });
   const h = html({ broken: ['pve-manager', 'proxmox-mail-forward'], unreadable: true });
   assert.match(h, /2 Pakete sind halb eingerichtet/);
   assert.match(h, /pve-manager, proxmox-mail-forward/);

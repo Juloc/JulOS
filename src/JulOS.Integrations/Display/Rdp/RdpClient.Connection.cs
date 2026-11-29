@@ -508,9 +508,14 @@ public sealed partial class RdpClient
         // The time zone: UTC, no daylight saving time.
         info.I32(0).Utf16Field("UTC", 64).Zero(16).I32(0).Utf16Field("UTC", 64).Zero(16).I32(0);
         info.U32(0);
-        // Smooth fonts and desktop composition: the network between the client and the server can take it.
-        info.U32(0x00000180);
+        // What the desktop may spend on looks (performance flags, MS-RDPBCGR 2.2.1.11.1.1.1). By default smooth fonts and desktop
+        // composition: the network between the client and the server can take it. PreferSpeed asks for none of it.
+        info.U32(PerformanceFlags(_options.PreferSpeed));
         info.U16(0);
         Send(McsData(_ioChannel, info.Span));
     }
+
+    // 0x6F: no wallpaper, no full-window drag, no menu animations, no themes, no cursor shadow, no cursor blinking settings;
+    // 0x180: font smoothing and desktop composition allowed.
+    internal static uint PerformanceFlags(bool preferSpeed) => preferSpeed ? 0x0000006Fu : 0x00000180u;
 }

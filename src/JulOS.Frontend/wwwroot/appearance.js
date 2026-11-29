@@ -7,6 +7,7 @@
  * ===================================================================== */
 import { tk } from './i18n.js';
 import { cleanOverride } from './icons.js';
+import { SIDES } from './dock-side.js';
 
 export const MAX_OVERRIDES = 200;           // wie auf dem Server (SettingsRules.cs)
 export const AREAS = ['accent', 'bg', 'dock', 'icons'];
@@ -17,8 +18,9 @@ export const ICON_STYLES = ['outline', 'filled'];
 export const SIZE_LABEL = { s: tk('set.sizeS'), m: tk('set.sizeM'), l: tk('set.sizeL') };
 export const STYLE_LABEL = { outline: tk('set.styleOutline'), filled: tk('set.styleFilled') };
 const ICON_SCALE = { s: 0.85, m: 1, l: 1.2 }, DOCK_SCALE = { s: 0.8, m: 1, l: 1.2 };
-/** Platz, den ein sichtbarer Dock unten braucht (Fenster halten ihn frei): 96 px in der mittleren Groesse */
-export const dockHeight = (size) => Math.round(96 * (DOCK_SCALE[size] || 1));
+/** Hoehe der Insel des Docks (docs/SHELL-UMBAU.md Punkt 11 und 12): 52 px in der mittleren Groesse; gross (Tablet) 60 px, darin 44-px-Ziele */
+const DOCK_H = { s: 46, m: 52, l: 60 };
+export const dockHeight = (size) => DOCK_H[size] || DOCK_H.m;
 
 /** Feste Akzentfarben (Name -> Grundton). Dazu kommt eine eigene Farbe. Die Farben der Oberflaeche werden daraus berechnet (accentVars). */
 export const ACCENTS = [['violet', '#6a58e6'], ['blue', '#2f6fe0'], ['teal', '#0f8f8a'], ['green', '#2e8b57'], ['amber', '#b8700c'], ['rose', '#d6457f'], ['red', '#d13438'], ['slate', '#5b6a8a']];
@@ -39,9 +41,10 @@ export const WALLPAPERS = [
   { id: 'dots', label: tk('bg.dots'), light: ['#c3c0ee', '#d6d2f2', '#e4e2f8'], dark: ['#12102a', '#1d1a40', '#2a2556'], pattern: 'dots' },
   { id: 'grid', label: tk('bg.grid'), light: ['#b8cdea', '#cadaf0', '#dce7f6'], dark: ['#0c1424', '#14223a', '#1d3050'], pattern: 'grid' },
 ];
-const WALL_IDS = WALLPAPERS.map((w) => w.id);
+const WALL_IDS = [...WALLPAPERS.map((w) => w.id), 'own'];      // 'own': das eigene Bild (Punkt 19), liegt auf dem Server
 
-export const DEFAULTS = Object.freeze({ accent: null, bg: 'scene', dock: { mode: 'auto', size: 'm' }, icons: { size: 'm', style: 'outline', over: {} } });
+export const MAX_DIM = 60;      // Abdunkelung des Hintergrunds in Prozent (wie auf dem Server)
+export const DEFAULTS = Object.freeze({ accent: null, bg: 'scene', bgv: 0, dim: 0, dock: { mode: 'auto', size: 'm', side: 'bottom', remote: true }, icons: { size: 'm', style: 'outline', over: {} } });
 const pick = (v, list, d) => (list.includes(v) ? v : d);
 const HEX = /^#[0-9a-f]{6}$/i;
 const CONN_ID = /^[0-9A-Za-z_-]{1,64}$/;
@@ -61,7 +64,9 @@ export function normalizeAppearance(raw) {
   return {
     accent: typeof r.accent === 'string' && HEX.test(r.accent) ? r.accent.toLowerCase() : null,
     bg: pick(r.bg, WALL_IDS, DEFAULTS.bg),
-    dock: { mode: pick(dock.mode, DOCK_MODES, 'auto'), size: pick(dock.size, SIZES, 'm') },
+    bgv: Number.isInteger(r.bgv) && r.bgv > 0 && r.bgv <= 1000000 ? r.bgv : 0,
+    dim: Number.isInteger(r.dim) && r.dim > 0 ? Math.min(r.dim, MAX_DIM) : 0,
+    dock: { mode: pick(dock.mode, DOCK_MODES, 'auto'), size: pick(dock.size, SIZES, 'm'), side: pick(dock.side, SIDES, 'bottom'), remote: dock.remote !== false },      // remote: Linux-Programme im Dock (docs/DOCK.md)
     icons: { size: pick(icons.size, SIZES, 'm'), style: pick(icons.style, ICON_STYLES, 'outline'), over },
   };
 }
@@ -71,7 +76,8 @@ export function compactAppearance(a) {
   const n = normalizeAppearance(a), out = {};
   if (n.accent) out.accent = n.accent;
   if (n.bg !== DEFAULTS.bg) out.bg = n.bg;
-  const dock = {}; if (n.dock.mode !== 'auto') dock.mode = n.dock.mode; if (n.dock.size !== 'm') dock.size = n.dock.size;
+  if (n.bgv) out.bgv = n.bgv; if (n.dim) out.dim = n.dim;
+  const dock = {}; if (n.dock.mode !== 'auto') dock.mode = n.dock.mode; if (n.dock.size !== 'm') dock.size = n.dock.size; if (n.dock.side !== 'bottom') dock.side = n.dock.side; if (!n.dock.remote) dock.remote = false;
   if (Object.keys(dock).length) out.dock = dock;
   const icons = {}; if (n.icons.size !== 'm') icons.size = n.icons.size; if (n.icons.style !== 'outline') icons.style = n.icons.style; if (Object.keys(n.icons.over).length) icons.over = n.icons.over;
   if (Object.keys(icons).length) out.icons = icons;
@@ -83,7 +89,7 @@ export function resetArea(a, area) {
   const n = normalizeAppearance(a);
   if (area === 'all') return normalizeAppearance(null);
   if (area === 'accent') n.accent = null;
-  else if (area === 'bg') n.bg = DEFAULTS.bg;
+  else if (area === 'bg') { n.bg = DEFAULTS.bg; n.dim = 0; }
   else if (area === 'dock') n.dock = { ...DEFAULTS.dock };
   else if (area === 'icons') n.icons = { ...DEFAULTS.icons, over: n.icons.over };
   else if (area === 'iconsOver') n.icons = { ...n.icons, over: {} };
@@ -161,7 +167,9 @@ export function accentVars(hex, dark) {
 }
 
 /** Der CSS-Wert des Hintergrunds ('' fuer das gemalte Bild) */
-export function wallpaperCss(id, dark) {
+export function wallpaperCss(id, dark, version = 0) {
+  // 'own': das eigene Bild vom Server (Punkt 19), mit dem Verlauf "dusk" darunter, falls es nicht ladbar ist; die Fassung haengt am Namen, damit andere Geraete nach einer Aenderung neu laden
+  if (id === 'own') { const base = wallpaperCss('dusk', dark); return version > 0 ? `url("/api/wallpaper?v=${version}") center / cover no-repeat, ${base}` : base; }
   const w = WALLPAPERS.find((x) => x.id === id);
   if (!w || !w.light) return '';
   const [c1, c2, c3] = dark ? w.dark : w.light, ov = dark ? '0, 0, 0' : '255, 255, 255';
@@ -176,10 +184,11 @@ export function appearanceVars(a, dark) {
   const n = normalizeAppearance(a);
   const vars = { '--ic-s': String(ICON_SCALE[n.icons.size]), '--dk-dock-s': String(DOCK_SCALE[n.dock.size]) };
   if (n.accent) Object.assign(vars, accentVars(n.accent, dark));
-  const bg = wallpaperCss(n.bg, dark); if (bg) vars['--dk-bg-image'] = bg;
+  const bg = wallpaperCss(n.bg, dark, n.bgv); if (bg) vars['--dk-bg-image'] = bg;
+  vars['--dk-bg-dim'] = String(n.dim / 100);      // Abdunkelung jedes Hintergrunds (Punkt 19)
   return { vars, attrs: { 'data-bg': n.bg, 'data-icon-style': n.icons.style, 'data-dock-size': n.dock.size } };
 }
-const MANAGED = ['--ic-s', '--dk-dock-s', '--dk-bg-image', ...ACCENT_VARS];
+const MANAGED = ['--ic-s', '--dk-dock-s', '--dk-bg-image', '--dk-bg-dim', ...ACCENT_VARS];
 /** Setzt das Aussehen sofort auf das Dokument (CSS-Variablen, kein Neuladen); was nicht mehr gilt, wird entfernt */
 export function applyAppearance(a, dark, root = document.documentElement) {
   const { vars, attrs } = appearanceVars(a, dark);

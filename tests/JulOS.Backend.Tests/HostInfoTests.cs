@@ -324,4 +324,75 @@ public sealed partial class AgentLinkTests
         Assert.True(AgentControl.Permitted("updates", ["updates"], "updates"));
         Assert.False(AgentControl.IsLevel("root"));
     }
+
+    // ---- Uebersicht und Verlauf (docs/SHELL-UMBAU.md Punkt 15) ----
+
+    [Fact]
+    public async Task The_overview_has_every_own_host_with_values_update_counts_and_problems_in_one_call()
+    {
+        await using var db = await TestDb.CreateAsync();
+        await using var app = new Server(db);
+        await using var r = await RigAsync(db, app);
+        r.Agent.HostReplies["/v1/host/sysinfo"] = (200, SysinfoBody.Replace("\"proxmox\":null", "\"proxmox\":null,\"temps\":[{\"label\":\"coretemp\",\"c\":61},{\"label\":\"bad\",\"c\":300},{\"label\":\"x\"}]"));
+
+        var res = await r.Http.SendAsync(Send(HttpMethod.Get, "/api/hosts/overview", r.Cookie));
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var row = (await Json(res)).GetProperty("hosts").EnumerateArray().Single(h => h.GetProperty("id").GetGuid() == r.Host);
+        Assert.Equal("ok", row.GetProperty("state").GetString());
+        Assert.Equal("srv-01", row.GetProperty("info").GetProperty("hostname").GetString());
+        Assert.Equal([61], row.GetProperty("info").GetProperty("temps").EnumerateArray().Select(t => t.GetProperty("c").GetInt32()));    // unmoegliche und fehlende Werte fallen weg
+        Assert.Equal((2, 1), (row.GetProperty("updates").GetProperty("count").GetInt32(), row.GetProperty("updates").GetProperty("security").GetInt32()));
+        Assert.False(row.GetProperty("updates").TryGetProperty("packages", out _));        // die Liste steht nur auf der Seite des Hosts
+        Assert.Equal(1, row.GetProperty("failedServices").GetInt32());
+        Assert.Equal(1, row.GetProperty("dockerRestarting").GetInt32());
+        Assert.Empty(row.GetProperty("trend").EnumerateArray());
+
+        // ohne Sitzung nichts; der Verlauf eines Hosts, der nicht der eigene ist, ist 404 (die Liste kommt aus den eigenen Hosts, HostStore.ListAsync)
+        Assert.Equal(HttpStatusCode.Unauthorized, (await r.Http.GetAsync("/api/hosts/overview")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await r.Http.SendAsync(Send(HttpMethod.Get, $"/api/hosts/{Guid.NewGuid()}/trend", r.Cookie))).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_sampler_asks_each_connected_agent_once_per_round_keeps_points_and_backs_off_after_errors()
+    {
+        var clock = new ManualTime(DateTimeOffset.UtcNow);
+        await using var db = await TestDb.CreateAsync();
+        await using var app = new Server(db, s => s.AddSingleton<TimeProvider>(clock));
+        await using var r = await RigAsync(db, app);
+        var sampler = app.Services.GetRequiredService<JulOS.Frontend.Hosts.HostSampler>();
+        var ct = TestContext.Current.CancellationToken;
+
+        Assert.Equal(1, await sampler.RunOnceAsync(ct));
+        Assert.Equal(1, Hits(r.Agent, "/v1/host/sysinfo"));
+        Assert.Equal(0, Hits(r.Agent, "/v1/host/updates"));                     // nur die Systemwerte
+        var trend = (await Json(await r.Http.SendAsync(Send(HttpMethod.Get, $"/api/hosts/{r.Host}/trend", r.Cookie)))).GetProperty("points");
+        var p = trend.EnumerateArray().Single();
+        Assert.Equal((13, 50, 67), (p.GetProperty("cpu").GetInt32(), p.GetProperty("ram").GetInt32(), p.GetProperty("disk").GetInt32()));   // 0,52 von 4 Kernen, halber RAM, "/"
+        Assert.False(p.TryGetProperty("temp", out _));                          // ohne Sensor keine Temperatur
+
+        // innerhalb von 60 s kostet eine Runde nichts (der Zwischenspeicher der Seiten); ein Fehler laesst den Host Runden auslassen
+        clock.Advance(TimeSpan.FromMinutes(5));
+        r.Agent.HostReplies["/v1/host/sysinfo"] = (500, """{"error":"broken"}""");
+        await sampler.RunOnceAsync(ct);
+        var hits = Hits(r.Agent, "/v1/host/sysinfo");
+        clock.Advance(TimeSpan.FromMinutes(5));
+        Assert.Equal(0, await sampler.RunOnceAsync(ct));                        // ausgelassen
+        Assert.Equal(hits, Hits(r.Agent, "/v1/host/sysinfo"));
+        r.Agent.HostReplies["/v1/host/sysinfo"] = (200, SysinfoBody);
+        clock.Advance(TimeSpan.FromMinutes(5));
+        Assert.Equal(1, await sampler.RunOnceAsync(ct));
+        Assert.Equal(2, (await Json(await r.Http.SendAsync(Send(HttpMethod.Get, $"/api/hosts/{r.Host}/trend", r.Cookie)))).GetProperty("points").GetArrayLength());
+    }
+
+    [Fact]
+    public void The_trend_keeps_at_most_a_day()
+    {
+        var t = new JulOS.Frontend.Hosts.HostTrend();
+        var id = Guid.NewGuid(); var t0 = DateTimeOffset.UnixEpoch;
+        for (var i = 0; i < JulOS.Frontend.Hosts.HostTrend.Capacity + 10; i++) t.Add(id, new(t0.AddMinutes(5 * i), i, null, null, null));
+        var all = t.Get(id, t0);
+        Assert.Equal(JulOS.Frontend.Hosts.HostTrend.Capacity, all.Length);
+        Assert.Equal(10, all[0].Cpu);                                           // die aeltesten fallen heraus
+        Assert.Equal(2, t.Get(id, t0.AddMinutes(5 * (JulOS.Frontend.Hosts.HostTrend.Capacity + 8))).Length);
+    }
 }

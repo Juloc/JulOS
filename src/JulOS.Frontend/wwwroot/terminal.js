@@ -11,6 +11,7 @@ import { serverMsg } from './i18n-errors.js';
 import { noticeTexts } from './terminal-programs.js';
 import { LinkHealth, PROBE_MS } from './link-health.js';
 import { parseOsc7, sameHost, quotePaths, chooseClipboard } from './term-paste.js';
+import { termKey, wheelZoom, findInLines, parseOsc52, pasteNeedsConfirm } from './term-keys.js';
 
 const LIB = '/lib/xterm/';
 let libPromise = null;
@@ -27,7 +28,7 @@ function loadLib() {
 
 // Protokoll (siehe SshProtocol.cs)
 const TO = { data: 1, resize: 2, ping: 3, pause: 4, resume: 5 };
-const FROM = { data: 1, ready: 2, end: 3, pong: 4 };   // "Bereit" mit link = 1: der Server beantwortet Pings (TO.ping mit 4 Byte Nummer) mit pong; ohne link sendet der Browser nichts davon (alter Server)
+const FROM = { data: 1, ready: 2, end: 3, pong: 4, share: 5 };   // "Bereit" mit link = 1: der Server beantwortet Pings (TO.ping mit 4 Byte Nummer) mit pong; ohne link sendet der Browser nichts davon (alter Server)
 const END_HOSTKEY = 800, END_SESSION_EXPIRED = 802;
 const MAX_FRAME = 16 * 1024;                          // Eingaben werden in Stuecken dieser Groesse gesendet (der Server nimmt bis 64 kB)
 const HIGH_WATER = 256 * 1024, LOW_WATER = 64 * 1024; // so viel unverarbeitete Ausgabe, dann bittet der Browser den Server um Pause
@@ -38,6 +39,7 @@ const store = {
   set(k, v) { try { localStorage.setItem('pd.' + k, JSON.stringify(v)); } catch { /* ignorieren */ } },
 };
 const enc = new TextEncoder();
+const DEFAULT_FONT = 14;
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 
 /* ---------- Tasten: X11-Keysym (wie in app.js) -> Bytes fuer das Terminal ---------- */
@@ -137,7 +139,7 @@ const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls)
 
 /**
  * Die Terminal-Ansicht (xterm.js plus Verbindung zum Server); die Sitzungsart fuer den Verwalter ist terminal-session.js.
- * opts: { conn: {id, name}, sid, password, container, onState(state, info), onTitle(text), onKeyUsed(), onAuthExpired(), onTap(), externalKeyboard }
+ * opts: { conn: {id, name}, sid, password, container, onState(state, info), onTitle(text), onKeyUsed(), onAuthExpired(), onTap(), onShare(info), externalKeyboard }
  * sid: Sitzungskennung des Browsers (Slot auf dem Server, siehe docs/SESSIONS.md). externalKeyboard: die Bildschirmtastatur gehoert der Seite
  * (ein eigenes Eingabefeld): ein Tippen oeffnet sie ueber onTap, das Eingabefeld von xterm nimmt dann keinen Fokus und zeigt keine Tastatur.
  * Zustaende: 'connecting' | 'connected' | 'closed' ({message, code, fatal}) | 'error' ({message, fatal}); fatal = nicht wiederholen (Anmeldung abgelehnt, Schluessel abgelehnt).
@@ -178,7 +180,7 @@ export class TerminalView {
     try {
       const resp = await fetch('/api/remote/ticket', {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'X-JulOS': '1' }, signal: AbortSignal.timeout(10000),
-        body: JSON.stringify({ ...(this.conn.quick ? { quick: this.conn.quick } : { connection: this.conn.id }), sid: this.opts.sid || undefined, password: this.password || undefined, cols, rows, acceptHostKey: acceptHostKey || undefined }),
+        body: JSON.stringify({ ...(this.conn.quick ? { quick: this.conn.quick } : { connection: this.conn.id }), sid: this.opts.sid || undefined, tab: this.opts.tab || undefined, password: this.password || undefined, cols, rows, acceptHostKey: acceptHostKey || undefined }),
       });
       const data = await resp.json().catch(() => ({}));
       if (gen !== this.generation) return;
@@ -233,6 +235,8 @@ export class TerminalView {
     this.link.touchRx();
     switch (m[0]) {
       case FROM.pong: break;
+      // Geteilt mit einem KI-Agenten (docs/MCP-TERMINAL.md): an mit Zugang und Ende, aus mit Grund. Die Sitzung zeigt die Marke.
+      case FROM.share: { let info = null; try { info = JSON.parse(new TextDecoder().decode(m.subarray(1))); } catch { /* kaputt: nichts */ } if (info) this.opts.onShare?.(info); break; }
       case FROM.data: {
         const chunk = m.subarray(1);
         this.pending += chunk.length;
@@ -392,6 +396,8 @@ export class TerminalView {
       this.cwd = sameHost(r.host, this.oscHost, this.conn.host) ? r.path : null;
       return true;
     });
+    // OSC 52: ein Programm (tmux mit set-clipboard, vim, ...) setzt die Zwischenablage. Nur Schreiben, nie Lesen (die Abfrage "?" bleibt unbeantwortet), hoechstens 100 KB.
+    term.parser.registerOscHandler(52, (data) => { const r = parseOsc52(data); if (r) this._copyText(r.text); return true; });
     this.resizeObserver = new ResizeObserver(() => this._scheduleFit());
     this.resizeObserver.observe(this.host);
     // Design: folgt App-Farben (Stil der Wurzel aendert sich) und dem System (hell/dunkel)
@@ -435,18 +441,18 @@ export class TerminalView {
   fitSoon() { this._scheduleFit(); }
 
   /** Ansicht im Hintergrund (versteckt): nicht anpassen, die Verbindung bleibt. */
-  setActive(active) {
-    this.active = active;
-    this.host.style.visibility = active ? '' : 'hidden';
-    if (active) { this._scheduleFit(); this.focus(); }
+  setActive(active) { this.setShown(active); if (active) this.focus(); }
+  /** Sichtbar oder versteckt, ohne den Fokus zu nehmen (Tabs und Bereiche: nur der aktive bekommt den Fokus) */
+  setShown(on) {
+    this.active = !!on;
+    this.host.style.visibility = on ? '' : 'hidden';
+    if (on) this._scheduleFit();
   }
 
   /** Tastatur an das Terminal (mit externer Bildschirmtastatur: nichts, die Seite verwaltet ihr Eingabefeld). */
   focus() { if (!this.opts.externalKeyboard) this.focusInput(); }
   /** Das Eingabefeld von xterm bekommt den Fokus (echte Tastatur, Einfuegen). */
-  focusInput({ force = false } = {}) {
-    // Der Fokus im Textfeld der Eingabeleiste wird nicht von Aktivierungen (Fenster nach vorn, Verbinden) weggenommen; ein Tippen ins Terminal (force) holt ihn
-    if (!force && this.host.parentElement?.querySelector('.term-bar textarea:focus')) return;
+  focusInput() {
     try { this.term?.focus(); } catch { /* egal */ }
   }
   blur() { try { this.term?.blur(); } catch { /* egal */ } }
@@ -482,8 +488,8 @@ export class TerminalView {
   /* ---------- Kopieren und Einfuegen ---------- */
   getSelection() { return this.term ? this.term.getSelection() : ''; }
 
-  async copy() {
-    const text = this.getSelection();
+  async copy() { return this._copyText(this.getSelection()); }
+  async _copyText(text) {
     if (!text) return false;
     try { await navigator.clipboard.writeText(text); }
     catch {
@@ -519,7 +525,12 @@ export class TerminalView {
       const cd = e.clipboardData;
       if (!cd) return;
       const files = [...(cd.files || [])].map((f) => Object.assign(f, { fromClipboard: true }));
-      if (chooseClipboard({ files, text: cd.getData('text/plain') }) !== 'files') return;
+      const text = cd.getData('text/plain');
+      if (chooseClipboard({ files, text }) !== 'files') {
+        // Mehrere Zeilen: erst fragen (jede Zeile liefe sofort als Befehl). Eine Zeile geht wie bisher durch xterm (Klammer-Modus bleibt).
+        if (text && !files.length && pasteNeedsConfirm(text)) { e.preventDefault(); e.stopPropagation(); this._confirmPaste(text); }
+        return;
+      }
       e.preventDefault(); e.stopPropagation();
       this._files(files);
     }, true);
@@ -544,24 +555,76 @@ export class TerminalView {
     input.click();
   }
   async pasteFromClipboard() {
-    try { this.paste(await navigator.clipboard.readText()); }
+    try { const text = await navigator.clipboard.readText(); if (pasteNeedsConfirm(text)) this._confirmPaste(text); else this.paste(text); }
     catch { this._banner(t('term.pasteDenied'), 6000); }
     this.focus();
   }
 
+  /** Tasten wie im Windows Terminal (term-keys.js entscheidet, hier steht, was sie tun). Was Tabs und Bereiche betrifft, geht an das Fenster (opts.onCommand). */
+  /** Einfuegen von mehreren Zeilen: die ersten Zeilen zeigen, dann einfuegen oder abbrechen ("nicht mehr fragen" gilt fuer dieses Geraet) */
+  _confirmPaste(text) {
+    if (store.get('termPasteAsk', true) === false) { this.paste(text); return; }
+    this._closeDialog();
+    const lines = text.replace(/\r\n?/g, '\n').replace(/\n+$/, '').split('\n');
+    const wrap = el('div', 'term-dialog');
+    const box = el('div', 'box'); box.setAttribute('role', 'alertdialog');
+    box.append(el('h2', '', t('term.pasteTitle', { n: lines.length })));
+    const pre = el('pre', 'term-paste-preview'); pre.textContent = lines.slice(0, 6).join('\n') + (lines.length > 6 ? '\n…' : '');
+    box.append(pre);
+    const tick = el('label', 'hint'); const cb = document.createElement('input'); cb.type = 'checkbox'; tick.append(cb, document.createTextNode(' ' + t('term.pasteNoAsk')));
+    const row = el('div', 'actions');
+    const cancel = el('button', '', t('common.cancel')); cancel.type = 'button';
+    const ok = el('button', 'primary', t('term.paste')); ok.type = 'button';
+    const done = (doIt) => { if (cb.checked && doIt) store.set('termPasteAsk', false); this._closeDialog(); if (doIt) this.paste(text); this.focus(); };
+    cancel.addEventListener('click', () => done(false)); ok.addEventListener('click', () => done(true));
+    wrap.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); done(false); } });
+    row.append(cancel, ok); box.append(tick, row); wrap.append(box);
+    this.host.appendChild(wrap); this.dialogEl = wrap; ok.focus();
+  }
+  _closeDialog() { this.dialogEl?.remove(); this.dialogEl = null; }
+
+  /* ---------- Suchen im Verlauf (Strg+Umschalt+F) ---------- */
+  openSearch() {
+    if (this.searchEl) { this.searchEl.querySelector('input').focus(); this.searchEl.querySelector('input').select(); return; }
+    const bar = el('div', 'term-search'); bar.setAttribute('role', 'search');
+    const input = el('input'); input.type = 'search'; input.placeholder = t('term.search'); input.setAttribute('aria-label', t('term.search'));
+    const mk = (label, aria, fn) => { const b = el('button', '', label); b.type = 'button'; b.title = aria; b.setAttribute('aria-label', aria); b.addEventListener('mousedown', (e) => e.preventDefault()); b.addEventListener('click', fn); return b; };
+    const status = el('span', 'term-search-n');
+    this.searchFrom = { row: this.term.buffer.active.viewportY + this.term.rows - 1, col: 0 };
+    const go = (back) => {
+      const buf = this.term.buffer.active, lines = [];
+      for (let i = 0; i < buf.length; i++) lines.push(buf.getLine(i)?.translateToString(false) || '');
+      const hit = findInLines(lines, input.value, this.searchFrom, back);
+      status.textContent = input.value ? (hit ? '' : t('term.searchNone')) : '';
+      if (!hit) return;
+      this.term.select(hit.col, hit.row, hit.length);
+      this.term.scrollToLine(Math.max(0, hit.row - Math.floor(this.term.rows / 2)));
+      this.searchFrom = back ? { row: hit.row, col: hit.col } : { row: hit.row, col: hit.col + 1 };
+    };
+    input.addEventListener('input', () => { this.searchFrom = { row: 0, col: 0 }; go(false); });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); go(e.shiftKey); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.closeSearch(); }
+      e.stopPropagation();
+    });
+    bar.append(input, status, mk('↑', t('term.searchPrev'), () => go(true)), mk('↓', t('term.searchNext'), () => go(false)), mk('×', t('common.close'), () => this.closeSearch()));
+    this.host.appendChild(bar); this.searchEl = bar; input.focus();
+  }
+  closeSearch() { this.searchEl?.remove(); this.searchEl = null; this.term?.clearSelection(); this.focus(); }
+
   _keyHandler(e) {
     if (e.type !== 'keydown') return true;
-    const k = e.key.toLowerCase();
-    const mod = e.ctrlKey || e.metaKey;
-    // Umschalt+Strg+C / Strg+Einfg: kopieren; Umschalt+Strg+V / Umschalt+Einfg: einfuegen (das Einfuegen kommt dann als paste-Ereignis des Browsers)
-    if (mod && e.shiftKey && k === 'c') { this.copy(); return false; }
-    if (mod && e.shiftKey && k === 'v') return false;
-    if (e.ctrlKey && !e.shiftKey && e.key === 'Insert') { this.copy(); return false; }
-    if (e.shiftKey && !e.ctrlKey && e.key === 'Insert') return false;
-    if (e.metaKey && !e.ctrlKey && k === 'c' && this.term.hasSelection()) { this.copy(); return false; }
-    // Strg+C mit Auswahl kopiert (wie im Windows-Terminal), ohne Auswahl ist es das Unterbrechen (^C)
-    if (e.ctrlKey && !e.shiftKey && !e.altKey && k === 'c' && this.term.hasSelection()) { this.copy().then(() => this.term.clearSelection()); return false; }
-    return true;
+    const cmd = termKey(e, { hasSelection: !!this.term && this.term.hasSelection() });
+    if (!cmd) return true;
+    switch (cmd.a) {
+      case 'copy': this.copy().then(() => { if (cmd.thenClear) this.term.clearSelection(); }); break;
+      case 'paste': return false;                         // das Einfuegen kommt als paste-Ereignis des Browsers (_wireFiles prueft es, bei mehreren Zeilen mit Rueckfrage)
+      case 'search': this.openSearch(); break;
+      case 'zoom': if (cmd.delta) this.zoom(cmd.delta); else this.setFontSize(DEFAULT_FONT); break;
+      default: if (!this.opts.onCommand?.(cmd)) return true;
+    }
+    e.preventDefault();
+    return false;
   }
 
   /* ---------- Auswahl per Finger und Rechtsklick-Menue ---------- */
@@ -655,7 +718,21 @@ export class TerminalView {
 
   _setupSelection() {
     const host = this.host;
-    host.addEventListener('contextmenu', (e) => { e.preventDefault(); this._menu(e.clientX, e.clientY); });
+    // Rechtsklick wie im Windows Terminal: mit Auswahl kopieren (und die Auswahl aufheben), sonst einfuegen. Am Handy (kein feiner Zeiger) bleibt das kleine Menue.
+    host.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      if (!matchMedia('(pointer: fine)').matches) { this._menu(e.clientX, e.clientY); return; }
+      if (this.term.hasSelection()) this.copy().then(() => this.term.clearSelection()); else this.pasteFromClipboard();
+    });
+    // Strg + Mausrad: Schriftgroesse (nicht passiv, sonst zoomt der Browser die Seite)
+    host.addEventListener('wheel', (e) => { const d = wheelZoom(e); if (d) { e.preventDefault(); e.stopPropagation(); this.zoom(d); } }, { passive: false, capture: true });
+    // Meldet ein Programm die Maus (tmux, htop): ein Ziehen geht an das Programm. Einmal je Sitzung des Browsers der Hinweis, dass Umschalt + Ziehen markiert.
+    host.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || e.shiftKey || !this.term || this.term.modes.mouseTrackingMode === 'none' || this.shiftTipShown) return;
+      this.shiftTipShown = true;
+      try { if (sessionStorage.getItem('pd.termShiftTip')) return; sessionStorage.setItem('pd.termShiftTip', '1'); } catch { /* egal */ }
+      this._banner(t('term.shiftTip'), 6000);
+    }, true);
     host.addEventListener('mousedown', (e) => { if (e.button === 0 && !e.target.closest('.term-menu')) this._closeMenu(); }, true);
     // Finger: ziehen = scrollen (als Mausrad, dann funktionieren auch Programme mit Mausunterstuetzung), lange tippen = Wort waehlen und
     // dann ziehen = Auswahl erweitern, zwei Finger = Schriftgroesse. Ein kurzes Tippen bleibt ein Klick (Fokus, Tastatur).

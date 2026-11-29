@@ -42,7 +42,7 @@ if sys.version_info < MIN_PYTHON:
 import argparse, base64, hashlib, hmac, http.client, http.server, json, logging, logging.handlers, os, queue, random, re, shutil, signal, socket, socketserver, ssl, stat, struct, subprocess, tempfile, threading, time
 import urllib.error, urllib.parse, urllib.request
 
-AGENT_VERSION = "0.9.1"      # der Server lehnt aeltere ab (AgentLinks.MinAgentVersion); ab 0.4.0 aktualisiert er sich auf Anweisung selbst; ab 0.5.0 gibt es den Host-Modus; ab 0.6.0 Schreib-Aktionen; ab 0.7.0 beantwortet auch der Desktop-Agent die Host-Anfragen (hello: caps desktop/host); ab 0.8.0 Dateien als root (Wort files-root, /v1/host/files/*); ab 0.9.1 erkennt der Agent eine tote Verbindung in rund 10 s (Ping alle 5 s, Frist 10 s, hello: hb) und verbindet mit zufaellig gestreutem Abstand neu
+AGENT_VERSION = "0.12.0"     # der Server lehnt aeltere ab (AgentLinks.MinAgentVersion); ab 0.4.0 aktualisiert er sich auf Anweisung selbst; ab 0.5.0 gibt es den Host-Modus; ab 0.6.0 Schreib-Aktionen; ab 0.7.0 beantwortet auch der Desktop-Agent die Host-Anfragen (hello: caps desktop/host); ab 0.8.0 Dateien als root (Wort files-root, /v1/host/files/*); ab 0.9.1 erkennt der Agent eine tote Verbindung in rund 10 s (Ping alle 5 s, Frist 10 s, hello: hb) und verbindet mit zufaellig gestreutem Abstand neu; ab 0.10.0 nennt /v1/apps je Programm die Fensterklasse (wmclass) fuer den Dock; ab 0.11.0 nennt sysinfo die Temperatur echter CPU- und Board-Sensoren (temps); ab 0.12.0 nennt /v1/windows den Arbeitsbereich ohne Panels (workarea), damit JulOS die Leiste aus dem Bild schneidet
 API_VERSION = 1
 PLATFORM = "linux-x11"         # im Host-Modus "linux-host" (HOST_PLATFORM)
 HOST_PLATFORM = "linux-host"
@@ -1017,6 +1017,62 @@ def is_proxmox(exists=os.path.exists, run=None):
     return bool(r and r[0] == 0 and "install ok installed" in r[1])
 
 
+# Temperaturen (docs/SHELL-UMBAU.md Punkt 15): nur echte Sensoren von CPU und Board. Eine VM oder ein Container hat keine (was dort steht, ist erfunden oder fest), ACPI-Zonen
+# ("acpitz") liefern oft einen festen Wert, Platten haben ihren Wert schon bei SMART. Nur Dateien unter /sys lesen, kein root, kein Programm.
+TEMP_DRIVERS = ("coretemp", "k10temp", "zenpower", "cpu_thermal", "cpu-thermal", "soc_thermal", "soc-thermal", "x86_pkg_temp", "nct", "it8", "f71", "w83", "asus", "thinkpad", "dell_smm", "applesmc", "rpi")
+TEMP_SKIP = ("acpitz", "nvme", "drivetemp", "amdgpu", "nouveau", "radeon", "iwlwifi", "pch_", "virt")
+
+
+def _temp_driver_ok(name):
+    n = (name or "").strip().lower()
+    return bool(n) and not n.startswith(TEMP_SKIP) and n.startswith(TEMP_DRIVERS)
+
+
+def read_temps(sysfs="/sys", virt_kind="none", listdir=os.listdir):
+    """Temperaturen der CPU und des Boards in Grad Celsius: [{'label', 'c'}], hoechstens 8, heisseste zuerst. Leer in einer VM oder einem Container und ohne echten Sensor.
+    Quellen: /sys/class/hwmon/*/name und temp*_input (Tausendstel Grad), sonst /sys/class/thermal/thermal_zone*/type und temp. Werte ausserhalb 5 bis 125 Grad zaehlen nicht."""
+    if virt_kind != "none":
+        return []
+    out = []
+
+    def add(label, raw):
+        try:
+            c = int(raw.strip()) / 1000.0
+        except ValueError:
+            return
+        if 5 <= c <= 125:
+            out.append({"label": clean(label, 32), "c": int(round(c))})
+
+    base = os.path.join(sysfs, "class", "hwmon")
+    try:
+        dirs = sorted(listdir(base))[:32]
+    except OSError:
+        dirs = []
+    for d in dirs:
+        name = read_text(os.path.join(base, d, "name"), 64).strip()
+        if not _temp_driver_ok(name):
+            continue
+        try:
+            files = sorted(f for f in listdir(os.path.join(base, d)) if re.match(r"^temp\d{1,2}_input$", f))[:16]
+        except OSError:
+            continue
+        for f in files:
+            label = read_text(os.path.join(base, d, f.replace("_input", "_label")), 64).strip()
+            add(name + (" " + label if label else ""), read_text(os.path.join(base, d, f), 32))
+    if not out:                    # ohne hwmon (manche ARM-Boards): die Zonen der CPU
+        zones = os.path.join(sysfs, "class", "thermal")
+        try:
+            names = sorted(n for n in listdir(zones) if n.startswith("thermal_zone"))[:16]
+        except OSError:
+            names = []
+        for z in names:
+            kind = read_text(os.path.join(zones, z, "type"), 64).strip()
+            if _temp_driver_ok(kind):
+                add(kind, read_text(os.path.join(zones, z, "temp"), 32))
+    out.sort(key=lambda x: -x["c"])
+    return out[:8]
+
+
 def collect_sysinfo(proc="/proc", etc="/etc", var_run="/var/run", statvfs=os.statvfs, exists=os.path.exists):
     osr = read_os_release(os.path.join(etc, "os-release"))
     un = os.uname()
@@ -1024,6 +1080,7 @@ def collect_sysinfo(proc="/proc", etc="/etc", var_run="/var/run", statvfs=os.sta
     pkgs = [clean(l, 80) for l in read_text(os.path.join(var_run, "reboot-required.pkgs"), 8192).split() if l][:20] if flag else []
     new_kernel = kernel_pending(un.release, read_installed_kernels())      # neuer Kernel installiert, laeuft noch nicht: Neustart noetig, auch ohne die Datei
     reboot = flag or bool(new_kernel)
+    virt = detect_virt(proc, exists)
     return {
         "hostname": clean(socket.gethostname(), 64),
         "os": clean(osr.get("PRETTY_NAME") or osr.get("NAME"), 64), "osId": clean(osr.get("ID"), 24), "osVersion": clean(osr.get("VERSION_ID"), 24),
@@ -1032,7 +1089,7 @@ def collect_sysinfo(proc="/proc", etc="/etc", var_run="/var/run", statvfs=os.sta
         "memory": read_meminfo(proc), "disks": read_disks(proc, statvfs), "addresses": read_addresses(proc), "network": read_netdev(proc),
         "health": health_snapshot(),
         "rebootRequired": reboot, "rebootPackages": pkgs, "newKernel": new_kernel,
-        "virt": detect_virt(proc, exists), "proxmox": detect_proxmox(exists),
+        "virt": virt, "proxmox": detect_proxmox(exists), "temps": read_temps(virt_kind=virt["kind"]),
         "collectedAt": int(time.time()),
     }
 
@@ -2069,7 +2126,25 @@ def list_windows():
             "icon": window_icon(w),
         })
     sc = Gdk.Screen.get_default()
-    return {"api": API_VERSION, "mode": mode, "screen": {"w": sc.get_width(), "h": sc.get_height()}, "windows": out}
+    return {"api": API_VERSION, "mode": mode, "screen": {"w": sc.get_width(), "h": sc.get_height()}, "workarea": workarea_of(primary_monitor()), "windows": out}
+
+
+def workarea_of(monitor):
+    """Arbeitsbereich und ganze Flaeche des Bildschirms in Pixeln (Gdk rechnet in logischen Pixeln, darum mal Skalierung). Nur gelesen:
+    JulOS schneidet die Leisten (Panels) damit aus dem Bild, ohne am Rechner etwas zu aendern (docs/SHELL-UMBAU.md Punkt 18). None, wenn es nichts zu lesen gibt."""
+    if monitor is None:
+        return None
+    try:
+        k = max(1, int(monitor.get_scale_factor() or 1))
+        wa, geo = monitor.get_workarea(), monitor.get_geometry()
+        return {"x": (wa.x - geo.x) * k, "y": (wa.y - geo.y) * k, "w": wa.width * k, "h": wa.height * k, "mw": geo.width * k, "mh": geo.height * k}
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def primary_monitor():
+    d = Gdk.Display.get_default()
+    return (d.get_primary_monitor() or d.get_monitor(0)) if d else None
 
 
 def activate_window(xid, maximize=True):
@@ -2092,10 +2167,19 @@ def list_apps():
     for a in Gio.AppInfo.get_all():
         if not a.should_show():
             continue
-        out.append({"id": a.get_id(), "name": a.get_name(), "icon": gicon_b64(a.get_icon())})
+        out.append({"id": a.get_id(), "name": a.get_name(), "icon": gicon_b64(a.get_icon()), "wmclass": startup_wm_class(a)})
     out.sort(key=lambda x: x["name"].lower())
     apps_cache.update(t=time.time(), data=out)
     return out
+
+
+def startup_wm_class(a):
+    """StartupWMClass der .desktop-Datei: so ordnet der Dock offene Fenster dem Programm zu (docs/DOCK.md). Leer, wenn die Datei keine nennt."""
+    get = getattr(a, "get_startup_wm_class", None)       # nur DesktopAppInfo kennt sie
+    try:
+        return (get() if get else None) or ""
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 def launch_app(app_id):

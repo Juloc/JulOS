@@ -84,7 +84,7 @@ public static partial class SshLaunchRules
     /// Ein Name fuer die tmux-Sitzung, nur [a-z0-9-]: aus Programm und Name der Verbindung, dazu das Anfangsstueck der Kennung (zwei Verbindungen
     /// mit gleichem Namen teilen sich nie eine Sitzung). Gleiche Eingabe, gleicher Name: so findet "new-session -A" die Sitzung wieder.
     /// </summary>
-    public static string SessionName(Guid connectionId, string connectionName, string program)
+    public static string SessionName(Guid connectionId, string connectionName, string program, int tab = 0)
     {
         var slug = new StringBuilder();
         foreach (var c in connectionName.ToLowerInvariant())
@@ -100,7 +100,8 @@ public static partial class SshLaunchRules
         if (name.Length > 24) name = name[..24].TrimEnd('-');
         var id = connectionId.ToString("N")[..6];
         var prog = Programs.Contains(program) ? program : "shell";
-        return name.Length == 0 ? $"julos-{prog}-{id}" : $"julos-{prog}-{name}-{id}";
+        var baseName = name.Length == 0 ? $"julos-{prog}-{id}" : $"julos-{prog}-{name}-{id}";
+        return tab > 0 ? $"{baseName}-t{tab}" : baseName;        // ein weiterer Tab oder Bereich des Terminalfensters (Punkt 20) hat seine eigene tmux-Sitzung, Tab 0 behaelt den alten Namen
     }
 
     // Umlaute und gebraeuchliche Akzente als Buchstaben (ohne Unicode-Normalisierung: die fehlt im Image mit invarianter Kultur); alles andere wird zum Trenner
@@ -142,7 +143,7 @@ public static partial class SshLaunchRules
     /// Plan nach der Pruefung. Fehlt etwas, startet eine gewoehnliche Shell und der Browser bekommt einen Hinweis; nichts davon geschieht still.
     /// Fehlt das Verzeichnis, startet auch das Programm nicht (ein Programm im falschen Ordner waere gefaehrlich). Fehlt tmux: Sitzung ohne tmux, mit Hinweis.
     /// </summary>
-    public static SshStartPlan Plan(SshLaunch l, string connectionName, Guid connectionId, SshProbe? probe)
+    public static SshStartPlan Plan(SshLaunch l, string connectionName, Guid connectionId, SshProbe? probe, int tab = 0)
     {
         if (l.IsPlain) return new SshStartPlan(null, "shell", false, []);
         if (probe is null) return new SshStartPlan(null, "shell", false, ["probe-failed"]);
@@ -153,11 +154,11 @@ public static partial class SshLaunchRules
         if (IsTemplate(program) && !probe.Program) { notices.Add("program-missing"); program = "shell"; }
         var tmux = l.KeepAlive;
         if (tmux && !probe.Tmux) { notices.Add("tmux-missing"); tmux = false; }
-        return new SshStartPlan(Line(l with { Program = program }, tmux, connectionName, connectionId), program, tmux, notices);
+        return new SshStartPlan(Line(l with { Program = program }, tmux, connectionName, connectionId, tab), program, tmux, notices);
     }
 
     /// <summary>Die Zeile fuer die Shell des Ziels (beginnt mit einem Leerzeichen: viele Shells nehmen solche Zeilen nicht in den Verlauf; endet mit Zeilenvorschub). null: nichts zu tun.</summary>
-    public static string? Line(SshLaunch l, bool tmux, string connectionName, Guid connectionId)
+    public static string? Line(SshLaunch l, bool tmux, string connectionName, Guid connectionId, int tab = 0)
     {
         string? inner = l.Program switch { "claude" or "codex" => ProgramName(l.Program), "custom" => l.Custom, _ => null };
         if (inner is not null && inner.Any(char.IsControl)) throw new ArgumentException("Der Befehl enthält Steuerzeichen.", nameof(l));
@@ -168,8 +169,8 @@ public static partial class SshLaunchRules
         {
             // new-session -A: gibt es die Sitzung schon, haengt sich der Client wieder an (der Befehl gilt dann nicht noch einmal). Maus an: Wischen scrollt den Verlauf von tmux.
             // Die Statuszeile bleibt aus (am Handy ist jede Zeile kostbar). "\;" trennt die tmux-Befehle (die Shell reicht es als ; weiter).
-            var name = SessionName(connectionId, connectionName, l.Program);
-            start = $"exec tmux new-session -A -s {name}" + (inner is null ? "" : " " + Quote(inner)) + " \\; set-option mouse on \\; set-option status off";
+            var name = SessionName(connectionId, connectionName, l.Program, tab);
+            start = $"exec tmux new-session -A -s {name}" + (inner is null ? "" : " " + Quote(inner)) + " \\; set-option mouse on \\; set-option set-clipboard on \\; set-option status off";
         }
         else if (inner is null) start = null;
         else if (l.Program == "custom") start = "exec sh -c " + Quote(inner);

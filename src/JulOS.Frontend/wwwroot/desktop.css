@@ -37,13 +37,19 @@ html.desktop {
   --wp-snow: #fff; --wp-shade: #9aa0dd; --wp-glow: #fff; --wp-refl: #fff; --wp-branch: #7a5a6a;
   --wp-b1: #f7c3d9; --wp-b2: #f3a6c6; --wp-b3: #fbdbe8; --wp-b4: #ee92b8; --wp-b5: #fff;
   --dk-tile-fg: #fff; --dk-logo-a: #a06cf0; --dk-logo-b: #3f8cf5; --dk-logo-hi: #fff;
-  /* Pillen des eingeklappten Docks: Fenster, minimiertes Fenster, aktives Fenster; dieselben drei fuer Verbindungen in Blaugruen; ein feiner Rand trennt sie vom Hintergrund */
+  /* App-Kacheln (Stil C, app-icons.js): helle Flaeche aus dem Ton der App (--at) und dem Grund, das Zeichen im tiefen Ton; aktiv etwas kraeftiger.
+   * Linux-Programme stehen auf einer einheitlichen neutralen Kachel. */
+  --dk-at-base: #fff; --dk-at-k: 17%; --dk-at-k2: 30%; --dk-at-ink: #000; --dk-at-fk: 88%;
+  --dk-ra-tile: rgba(255, 255, 255, .72); --dk-ra-tile-act: rgba(255, 255, 255, .96); --dk-ra-edge: rgba(36, 38, 70, .1);
+  /* Farbe der Verbindungen (Rahmen der VM-Leiste, Fenstertitel); die anderen --dk-pill-Werte sind Reste der alten Pillen und nur noch Teil des Themas */
   --dk-pill: #6b6f96; --dk-pill-min: #a4a7c4; --dk-pill-act: #4b3fb8; --dk-pill-rem: #2f8f8c; --dk-pill-rem-min: #8fc4c1; --dk-pill-rem-act: #12706c; --dk-pill-edge: rgba(36, 38, 70, .3);
   --dk-snap-fill: rgba(106, 88, 230, .16); --dk-snap-edge: rgba(75, 63, 184, .75);
   --dk-tb-bg: #000; --dk-tb-dim: rgba(0, 0, 0, .18); --dk-tb-fill: rgba(47, 143, 140, .28); --dk-tb-dash: #fff; --dk-tb-tagfg: #fff;   /* Taskleiste der VM (Bild bleibt schwarz hinterlegt) */
-  --dk-tb-t: 0px; --dk-tb-r: 0px; --dk-tb-b: 0px; --dk-tb-l: 0px;   /* Platz am Rand, den die Taskleiste belegt (desktop.js setzt sie) */
+  --dk-tb-t: 0px; --dk-tb-r: 0px; --dk-tb-b: 0px; --dk-tb-l: 0px; --dk-bg-dim: 0; --dk-scrim: 0, 0, 0; --dk-veil: .16; --dk-vm-l: 0px; --dk-vm-r: 0px; --dk-dock-bot: 52px;   /* Platz am Rand, den die Taskleiste belegt (desktop.js setzt sie) */
 }
 html.desktop[data-scheme="dark"] {
+  --dk-at-base: #1d1c2c; --dk-at-k: 30%; --dk-at-k2: 46%; --dk-at-ink: #fff; --dk-at-fk: 55%;
+  --dk-ra-tile: rgba(255, 255, 255, .1); --dk-ra-tile-act: rgba(255, 255, 255, .22); --dk-ra-edge: rgba(255, 255, 255, .08);
   --dk-ink: #f3f1fc; --dk-t1: #ebe9f7; --dk-t2: #d3d0ea; --dk-t3: #bab7d8; --dk-sub: #bdbad9; --dk-hint: #b9b6d6; --dk-dis: #6f6c8e;
   --dk-accent: #9a8cff; --dk-accent2: #7b95ff; --dk-accent-text: #bcb1ff; --dk-accent-strong: #d3ccff; --dk-accent-ring: rgba(169, 156, 255, .65);
   --dk-ok: #34c48a; --dk-ok-text: #5fd9a6; --dk-ok-ring: rgba(52, 196, 138, .28); --dk-ok-bg: rgba(52, 196, 138, .18);
@@ -115,11 +121,9 @@ html.desktop #micLive { top: 42px; z-index: 4000; }
 .dk-bar .dk-sp { flex: 1; }
 .dk-bar .dk-ic { height: 26px; min-width: 28px; padding: 0 6px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 #desktop .dk-bar button.dk-ic:hover { background: var(--dk-hover); }
-.dk-bar .dk-clock { padding: 0 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dk-bar .dk-sess { color: var(--dk-ok-text); font-weight: 550; max-width: 200px; }
 .dk-bar .dk-sess span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dk-bar .dk-sess::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--dk-ok); box-shadow: 0 0 0 3px var(--dk-ok-ring); flex: 0 0 auto; }
-.dk-avatar { width: 24px; height: 24px; border-radius: 50%; background: linear-gradient(135deg, var(--dk-av1), var(--dk-av2)); color: var(--dk-av-fg); font-weight: 650; font-size: 12px; display: inline-flex; align-items: center; justify-content: center; text-transform: uppercase; }
 
 /* ---------- Menues und Popover ---------- */
 .dk-menu { position: absolute; z-index: 6000; min-width: 230px; padding: 6px; border-radius: 14px; background: var(--dk-glass-strong); backdrop-filter: blur(26px) saturate(1.5);
@@ -127,7 +131,8 @@ html.desktop #micLive { top: 42px; z-index: 4000; }
 .dk-menu .dk-it { width: 100%; display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; border-radius: 8px; color: var(--dk-t1); white-space: nowrap; }
 #desktop .dk-menu button.dk-it:hover:not(:disabled) { background: var(--dk-hover); }
 .dk-menu .dk-it .dk-hint { margin-left: auto; padding-left: 18px; font-size: 11.5px; color: var(--dk-hint); }
-.dk-menu .dk-it:disabled { color: var(--dk-dis); }
+.dk-menu .dk-it:disabled, .dk-menu .dk-it.dk-dis { color: var(--dk-dis); }
+#desktop .dk-menu button.dk-it.dk-dis:hover { background: none; cursor: default; }
 .dk-menu .dk-sepl { height: 1px; margin: 5px 6px; background: var(--dk-hover-n); }
 .dk-menu .dk-cap { padding: 6px 10px 2px; font-size: 11.5px; color: var(--dk-hint); letter-spacing: .02em; }
 @keyframes dkpop { from { opacity: 0; transform: translateY(4px) scale(.98); } to { opacity: 1; transform: none; } }
@@ -173,44 +178,22 @@ html.desktop .sv .sv-rowsTop { display: none; }
 html.desktop .sv .sv-dock, html.desktop .sv .sv-topbar { display: none !important; }
 html.desktop .sv .sv-overlay .box { border-radius: 20px; background: var(--dk-overlay-box); }
 
-/* ---------- Home-Fenster ---------- */
-.dk-home { flex: 1; min-height: 0; display: grid; grid-template-columns: 200px 1fr; }
-.dk-side { padding: 8px 10px 14px; display: flex; flex-direction: column; gap: 2px; border-right: 1px solid var(--dk-line); }
-.dk-side .dk-nav { height: 40px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-radius: 11px; color: var(--dk-t2); font-weight: 500; width: 100%; }
-#desktop .dk-side button.dk-nav:hover:not([aria-disabled="true"]) { background: var(--dk-hover-lo); }
-#desktop .dk-side button.dk-nav.sel { background: var(--dk-sel); color: var(--dk-accent-strong); }
-.dk-side .dk-nav[aria-disabled="true"] { color: var(--dk-dis); }
-.dk-side .dk-nav .dk-tag { margin-left: auto; }
-.dk-side hr { border: 0; height: 1px; background: var(--dk-line); margin: 8px 6px; }
+/* ---------- Fenster der Apps von JulOS (Verbindungen, Hosts, System, Einstellungen; Punkt 11): nur der Inhalt, ohne Seitenleiste ---------- */
+.dk-appwin .dk-main { flex: 1; min-height: 0; }
 .dk-main { overflow-y: auto; padding: 0 20px 22px; min-width: 0; }
 .dk-main::-webkit-scrollbar { width: 8px; } .dk-main::-webkit-scrollbar-thumb { background: var(--dk-scroll); border-radius: 8px; }
 .dk-main h3 { margin: 20px 0 10px; font-size: 15.5px; font-weight: 650; color: var(--dk-t1); display: flex; align-items: center; gap: 10px; }
 .dk-main h3 .dk-more { margin-left: auto; font-size: 13px; font-weight: 500; color: var(--dk-accent-text); }
-.dk-hero { position: relative; height: 150px; border-radius: 16px; overflow: hidden; margin-top: 2px; background: var(--dk-hero-bg); }
-.dk-hero .dk-wp { position: absolute; inset: 0; }
-.dk-hero .dk-wp svg { width: 100%; height: 100%; }
-.dk-hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, var(--dk-hero-a), var(--dk-hero-b) 70%); }
-.dk-hero .dk-hi { position: absolute; z-index: 2; left: 22px; top: 22px; }
-.dk-hero h2 { margin: 0; font-size: 30px; font-weight: 700; color: var(--dk-ink); letter-spacing: -.01em; }
-.dk-hero p { margin: 4px 0 0; color: var(--dk-t2); font-size: 14.5px; }
-.dk-hero .dk-hd { position: absolute; z-index: 2; right: 22px; top: 20px; text-align: right; color: var(--dk-t1); }
-.dk-hero .dk-hd b { display: block; font-size: 30px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.1; }
-.dk-hero .dk-hd span { font-size: 13.5px; color: var(--dk-t2); }
-.dk-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
-.dk-tile, .dk-qa button { background: var(--dk-card); border: 1px solid var(--dk-card-edge) !important; border-radius: 14px !important; box-shadow: 0 1px 3px rgba(var(--dk-shw), .08); transition: transform .12s, box-shadow .12s, background .12s; }
-#desktop button.dk-tile:hover, #desktop .dk-qa button:hover:not(:disabled) { background: var(--dk-card-hi); transform: translateY(-1px); box-shadow: 0 6px 16px rgba(var(--dk-shw), .16); }
-.dk-tile { display: flex !important; align-items: center; gap: 11px; padding: 11px 12px !important; text-align: left; min-width: 0; }
-.dk-tile .dk-tt { display: flex; flex-direction: column; min-width: 0; }
-.dk-tile .dk-tt b { font-weight: 600; color: var(--dk-t1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dk-tile .dk-tt i { font-style: normal; font-size: 12px; color: var(--dk-sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dk-tile .dk-tt i.on { color: var(--dk-ok-text); }
-.dk-tile .dk-tt i.on::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--dk-ok); margin-right: 5px; vertical-align: 1px; }
-.dk-tile.add { border-style: dashed !important; background: var(--dk-card-dim); color: var(--dk-accent-text); }
 .dk-ti { width: calc(38px * var(--ic-s, 1)); height: calc(38px * var(--ic-s, 1)); border-radius: 11px; display: inline-flex; align-items: center; justify-content: center; color: var(--dk-tile-fg); background: linear-gradient(145deg, var(--g1, #7b78ee), var(--g2, #5160e6)); box-shadow: 0 3px 8px rgba(var(--dk-tshw), .28), inset 0 1px 0 rgba(255, 255, 255, .35); flex: 0 0 auto; }
 .dk-ti svg { width: calc(21px * var(--ic-s, 1)); height: calc(21px * var(--ic-s, 1)); }
-.dk-qa { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
-.dk-qa button { display: flex !important; flex-direction: column; align-items: center; gap: 8px; padding: 14px 8px 12px !important; color: var(--dk-t2); font-weight: 500; text-align: center; }
-.dk-qa button svg { width: 26px; height: 26px; color: var(--dk-accent); stroke-width: 1.7; }
+/* Stil C (Punkt 11): die Kachel hell im Ton der App oder Verbindung (--at), das Zeichen im tiefen Ton; ein feiner Rand statt Glanz und Schatten */
+#desktop .dk-at { background: color-mix(in srgb, var(--at) var(--dk-at-k), var(--dk-at-base)); color: color-mix(in srgb, var(--at) var(--dk-at-fk), var(--dk-at-ink)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--at) 14%, transparent); }
+svg.ag { fill: currentColor; stroke: none; flex: 0 0 auto; }
+.dk-ti.dk-at svg.ag { width: 62%; height: 62%; }
+/* Fertige Bilder bringen ihre Kachel, Schatten und Glanz selbst mit: keine zweite Flaeche dahinter */
+.dk-ti.dk-img { background: none; box-shadow: none; overflow: visible; } .dk-ti.dk-img img { width: 100%; height: 100%; display: block; pointer-events: none; }
+.dk-ti.dk-tsm { width: 22px; height: 22px; border-radius: 7px; } .dk-ti.dk-tsm svg { width: 15px; height: 15px; }
+.dk-mic.dk-at { width: 20px; height: 20px; margin: 0 -1px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; } .dk-mic svg.ag { width: 14px; height: 14px; }
 .dk-sys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
 .dk-sysc { border-radius: 14px; border: 1px solid var(--dk-card-edge); background: var(--dk-card); box-shadow: 0 1px 3px rgba(var(--dk-shw), .08); padding: 12px 14px; color: var(--dk-t1); min-width: 0; }
 .dk-sysc b { display: flex; align-items: center; gap: 8px; color: var(--dk-t3); font-weight: 600; white-space: nowrap; }
@@ -269,28 +252,43 @@ html.desktop .sv .sv-overlay .box { border-radius: 20px; background: var(--dk-ov
 .dk-app .dk-tag { position: absolute; top: 4px; right: 4px; }
 .dk-app span.dk-n { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Titelleiste des Home-Fensters: Pfeile, Suche, Konto */
-.dk-nv { width: 28px; height: 28px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; color: var(--dk-t3); }
-#desktop .dk-nv:hover:not(:disabled) { background: var(--dk-hover-n); } .dk-nv:disabled { opacity: .35; }
-.dk-find { flex: 1; max-width: 440px; margin: 0 auto; height: 30px; border-radius: 99px; background: var(--dk-field); border: 1px solid var(--dk-ctl-edge); display: flex; align-items: center; gap: 8px; padding: 0 12px; color: var(--dk-hint); font-size: 13px; }
-#desktop button.dk-find { text-align: left; }
 
-/* ---------- Dock ---------- */
-.dk-dockrow { position: absolute; left: 50%; bottom: calc(14px + var(--dk-tb-b, 0px)); transform: translateX(-50%); z-index: 4500; display: flex; align-items: flex-end; gap: 12px; }
-.dk-dock { position: relative; display: flex; align-items: flex-end; gap: 10px; padding: 9px 14px; border-radius: 24px;
-  background: var(--dk-dock); backdrop-filter: blur(26px) saturate(1.6); border: 1px solid var(--dk-dock-edge); box-shadow: 0 12px 36px rgba(var(--dk-shw), .25); }
-.dk-di { position: relative; width: calc(54px * var(--dk-dock-s, 1)); height: calc(54px * var(--dk-dock-s, 1)); border-radius: 15px; display: inline-flex; align-items: center; justify-content: center; color: var(--dk-tile-fg); transition: transform .14s cubic-bezier(.3, 1.6, .5, 1);
-  background: linear-gradient(145deg, var(--g1, #7b78ee), var(--g2, #5160e6)); box-shadow: 0 4px 10px rgba(var(--dk-tshw), .3), inset 0 1px 0 rgba(255, 255, 255, .4); }
-.dk-di svg { width: calc(28px * var(--dk-dock-s, 1)); height: calc(28px * var(--dk-dock-s, 1)); }
-#desktop .dk-dock button.dk-di:hover { transform: translateY(-7px) scale(1.12); }
-.dk-di .dk-dot { position: absolute; left: 50%; bottom: -7px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--dk-accent-text); opacity: 0; }
+/* ---------- Dock (docs/SHELL-UMBAU.md Punkt 10 bis 12): links der Launcher, in der Mitte die Programme, rechts Kontrollzentrum, Glocke, Uhr.
+ * Immer die Insel in der Mitte mit Abstand zum Rand; mit einem Fenster in full vorn geht sie weg und kommt am Rand wieder (desktop.js, dockAway).
+ * Hoehe --dk-dock-h, Abstand --dk-dock-gap (desktop.js nach Aussehen und Groesse unter Darstellung). ---------- */
+.dk-dockrow { position: absolute; left: 0; right: 0; bottom: var(--dk-tb-b, 0px); z-index: 4500; display: flex; justify-content: center; padding-bottom: var(--dk-dock-gap, 0px); pointer-events: none; }
+.dk-dock { --dkb-h: var(--dk-dock-h, 44px); --dkb-it: calc(var(--dkb-h) - 10px); --dkb-sm: calc(var(--dkb-h) * .5); position: relative; height: var(--dkb-h); box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding: 0 10px;
+  background: var(--dk-dock); backdrop-filter: blur(26px) saturate(1.6); border-top: 1px solid var(--dk-dock-edge); box-shadow: 0 -6px 22px rgba(var(--dk-shw), .12); color: var(--dk-t1); font-size: 13px; }
+.dk-dock { flex: 0 1 auto; min-width: 0; pointer-events: auto; max-width: calc(100% - 32px); padding: 0 8px; gap: 6px; border: 1px solid var(--dk-dock-edge); border-radius: 18px; box-shadow: 0 12px 32px rgba(var(--dk-shw), .22), 0 1px 3px rgba(var(--dk-shw), .12); }
+.dk-dock .dk-dl, .dk-dock .dk-dr { flex: 0 0 auto; }
+.dk-dock .dk-dl { padding-right: 6px; border-right: 1px solid var(--dk-line2); }
+.dk-dock .dk-dr { padding-left: 4px; border-left: 1px solid var(--dk-line2); }
+.dk-dl, .dk-dr { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 4px; }
+.dk-dr { justify-content: flex-end; }
+.dk-dm { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; overflow-x: auto; overflow-y: visible; scrollbar-width: none; padding: 0 2px; }
+.dk-jo { display: flex; align-items: center; gap: 6px; }
+.dk-di { position: relative; flex: 0 0 auto; width: var(--dkb-it); height: var(--dkb-it); border-radius: calc(var(--dkb-it) * .28); display: inline-flex; align-items: center; justify-content: center; color: var(--dk-tile-fg); transition: transform .14s cubic-bezier(.3, 1.6, .5, 1), width .16s, height .16s;
+  background: linear-gradient(145deg, var(--g1, #7b78ee), var(--g2, #5160e6)); box-shadow: 0 2px 6px rgba(var(--dk-tshw), .25), inset 0 1px 0 rgba(255, 255, 255, .4); }
+.dk-di svg { width: calc(var(--dkb-it) * .52); height: calc(var(--dkb-it) * .52); }
+.dk-di.dk-at svg.ag { width: 64%; height: 64%; }
+.dk-di.dk-img { background: none; box-shadow: none; } .dk-di.dk-img img { width: 100%; height: 100%; display: block; pointer-events: none; filter: drop-shadow(0 2px 4px rgba(var(--dk-tshw, 40, 40, 80), .22)); } .dk-mic.dk-img { width: 20px; height: 20px; margin: 0 -1px; flex: 0 0 auto; display: inline-flex; } .dk-mic.dk-img img { width: 100%; height: 100%; }
+#desktop .dk-di svg.dk-i { width: 54%; height: 54%; }          /* Strichsymbol einer offenen Verbindung (Punkt 12) */
+#desktop .dk-mic svg.dk-i { width: 13px; height: 13px; stroke-width: 2.2; }
+/* die App, deren Fenster den Fokus hat: Punkt darunter und eine etwas kraeftigere Kachel */
+#desktop .dk-di.dk-at.act { background: color-mix(in srgb, var(--at) var(--dk-at-k2), var(--dk-at-base)); }
+.dk-di.act .dk-dot { width: 10px; margin-left: -5px; border-radius: 2px; }
+#desktop .dk-dock button.dk-di:hover { transform: scale(1.08); }
+.dk-di .dk-dot { position: absolute; left: 50%; bottom: -5px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--dk-accent-text); opacity: 0; }
 .dk-di.run .dk-dot { opacity: 1; } .dk-di.run.hid .dk-dot { opacity: .45; }
 .dk-di .dk-tip { position: absolute; bottom: calc(100% + 12px); left: 50%; transform: translateX(-50%); padding: 4px 10px; border-radius: 8px; background: var(--dk-tip-bg); color: var(--dk-tip-fg); font-size: 12px; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .12s; }
 .dk-di:hover .dk-tip { opacity: 1; }
-.dk-dsep { width: 1px; height: calc(40px * var(--dk-dock-s, 1)); align-self: center; background: var(--dk-line2); margin: 0 2px; }
+.dk-dsep { flex: 0 0 auto; width: 1px; height: calc(var(--dkb-h) * .5); align-self: center; background: var(--dk-line2); margin: 0 2px; }
+.dk-dock .dk-ic { height: calc(var(--dkb-h) - 12px); min-width: 30px; padding: 0 8px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 0 0 auto; }
+#desktop .dk-dock button.dk-ic:hover, #desktop .dk-dock button.dk-ic.open { background: var(--dk-hover); }
+.dk-dock .dk-clock { padding: 0 6px 0 8px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* ---------- Launcher ---------- */
-.dk-launch { position: absolute; left: 22px; bottom: calc(8px + 96px * var(--dk-dock-s, 1)); z-index: 4800; width: 372px; padding: 18px 18px 14px; border-radius: 20px; background: var(--dk-glass-strong); backdrop-filter: blur(28px) saturate(1.5);
+.dk-launch { position: absolute; left: 8px; bottom: calc(8px + var(--dk-dock-bot, 44px) + var(--dk-tb-b, 0px)); z-index: 4800; width: 372px; padding: 18px 18px 14px; border-radius: 20px; background: var(--dk-glass-strong); backdrop-filter: blur(28px) saturate(1.5);
   border: 1px solid var(--dk-edge); box-shadow: var(--dk-shadow); animation: dkpop .16s ease-out; }
 .dk-launch h2 { margin: 0 0 12px; display: flex; align-items: center; gap: 10px; font-size: 16.5px; font-weight: 650; color: var(--dk-t1); }
 .dk-launch h2 svg { width: 24px; height: 24px; }
@@ -299,11 +297,19 @@ html.desktop .sv .sv-overlay .box { border-radius: 20px; background: var(--dk-ov
 .dk-launch input::placeholder { color: var(--dk-hint); }
 .dk-launch .dk-grid { grid-template-columns: repeat(4, 1fr); gap: 2px; padding-top: 10px; }
 .dk-launch .dk-app .dk-ti { width: calc(50px * var(--ic-s, 1)); height: calc(50px * var(--ic-s, 1)); }
-.dk-launch .dk-sl { margin-top: 8px; display: flex; flex-direction: column; gap: 2px; max-height: 300px; overflow-y: auto; }
+.dk-launch .dk-sl { margin-top: 8px; display: flex; flex-direction: column; gap: 2px; max-height: 360px; overflow-y: auto; }
 .dk-launch .dk-sl button { display: flex; align-items: center; gap: 11px; height: 44px; padding: 0 8px; border-radius: 10px; width: 100%; color: var(--dk-t1); }
 #desktop .dk-launch .dk-sl button:hover:not(:disabled), #desktop .dk-launch .dk-sl button.sel { background: var(--dk-hover); }
 .dk-launch .dk-sl .dk-ti { width: calc(30px * var(--ic-s, 1)); height: calc(30px * var(--ic-s, 1)); border-radius: 9px; } .dk-launch .dk-sl .dk-ti svg { width: calc(17px * var(--ic-s, 1)); height: calc(17px * var(--ic-s, 1)); }
 .dk-launch .dk-sl i { margin-left: auto; font-style: normal; font-size: 12px; color: var(--dk-hint); }
+.dk-launch .dk-sl .dk-sgh { padding: 8px 8px 2px; font-size: 11.5px; font-weight: 600; color: var(--dk-hint); }
+.dk-launch .dk-sl .dk-sgh:first-child { padding-top: 2px; }
+.dk-launch .dk-sl .dk-sn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.dk-launch .dk-sl i { flex-shrink: 0; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-launch .dk-sl .dk-hic { display: inline-flex; flex-shrink: 0; }
+.dk-launch .dk-sl img.dk-timg { flex-shrink: 0; object-fit: contain; background: none; box-shadow: none; }
+/* Treffer der Suche in den Einstellungen: die Zeile leuchtet kurz auf */
+#desktop .dk-srow.dk-hl { background: var(--dk-hover); box-shadow: inset 0 0 0 2px var(--dk-accent-ring); border-radius: 10px; transition: background .3s; }
 .dk-launch .dk-none { padding: 22px 6px 10px; text-align: center; color: var(--dk-hint); }
 .dk-launch .dk-foot { display: flex; align-items: center; gap: 4px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--dk-line); }
 .dk-launch .dk-foot button { width: 32px; height: 32px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; color: var(--dk-t3); }
@@ -356,7 +362,7 @@ html.desktop .sv .sv-overlay .box { border-radius: 20px; background: var(--dk-ov
 .dk-fstat .dk-btn { height: 30px; }
 
 /* ---------- Hinweis ---------- */
-.dk-toast { position: absolute; left: 50%; bottom: 100px; transform: translateX(-50%); z-index: 7000; max-width: min(560px, 80vw); padding: 10px 18px; border-radius: 14px; background: var(--dk-tip-bg); color: var(--dk-tip-fg);
+.dk-toast { position: absolute; left: 50%; bottom: calc(var(--dk-dock-bot, 44px) + 24px); transform: translateX(-50%); z-index: 7000; max-width: min(560px, 80vw); padding: 10px 18px; border-radius: 14px; background: var(--dk-tip-bg); color: var(--dk-tip-fg);
   box-shadow: 0 10px 30px rgba(var(--dk-shw), .35); animation: dkpop .18s ease-out; }
 
 /* ---------- Hintergrund-Aufgaben (hosttasks.js): Eintrag in der Leiste, Panel als Fenster, Hinweis mit Taste ---------- */
@@ -388,12 +394,12 @@ html.desktop .sv .sv-overlay .box { border-radius: 20px; background: var(--dk-ov
 .dk-menu.sub { z-index: 6100; min-width: 150px; }
 .dk-menu .dk-it .dk-hint svg { width: 14px; height: 14px; }
 .dk-dockrow { transition: transform .22s cubic-bezier(.2, .8, .3, 1), opacity .18s, visibility 0s; }
-.dk-dockrow.away { transform: translate(-50%, calc(100% + 40px)); opacity: 0; visibility: hidden; pointer-events: none; transition: transform .22s ease-in, opacity .18s, visibility 0s .22s; }
-.dk-knob { position: absolute; left: 50%; bottom: calc(86px * var(--dk-dock-s, 1)); transform: translateX(-50%); z-index: 4400; width: 46px; height: 18px; border-radius: 99px; display: inline-flex; align-items: center; justify-content: center;
+.dk-dockrow.away { transform: translateY(100%); opacity: 0; visibility: hidden; pointer-events: none; transition: transform .22s ease-in, opacity .18s, visibility 0s .22s; }
+.dk-knob { position: absolute; left: 50%; bottom: calc(var(--dk-dock-bot, 44px) + 4px + var(--dk-tb-b, 0px)); transform: translateX(-50%); z-index: 4400; width: 46px; height: 18px; border-radius: 99px; display: inline-flex; align-items: center; justify-content: center;
   background: var(--dk-knob); backdrop-filter: blur(16px); border: 1px solid var(--dk-dock-edge); color: var(--dk-t3); box-shadow: 0 2px 8px rgba(var(--dk-shw), .18); transition: bottom .22s cubic-bezier(.2, .8, .3, 1), background .12s; }
 .dk-knob[hidden] { display: none; }
 .dk-knob svg { width: 14px; height: 14px; transition: transform .2s; }
-.dk-knob.closed { bottom: 4px; } #desktop.dk-haspills .dk-knob.closed { bottom: 22px; } .dk-knob.closed svg { transform: rotate(180deg); }
+.dk-knob.closed { bottom: 4px; } .dk-knob.closed svg { transform: rotate(180deg); }
 #desktop button.dk-knob:hover { background: var(--dk-card-hi); }
 .dk-win:fullscreen { border-radius: 0; }
 .dk-win:fullscreen .dk-wh, .dk-win:fullscreen .dk-rz { display: none; }
@@ -478,29 +484,6 @@ html.desktop .sv .sv-menu [data-only="phone"] { display: none; }
 /* Platzhaltertext in den Dialogen: lesbar in beiden Schemata (der Standard des Browsers ist ein festes Grau) */
 html.desktop dialog ::placeholder { color: var(--dk-hint); opacity: 1; }
 
-/* ---------- Dock eingeklappt: duenne Pillen (desktop-pills.js) ----------
- * Eine Pille je Fenster, 5 px hoch, am unteren Rand. Die Taste selbst ist hoeher als der sichtbare Balken (die Haelfte ist Luft zum Treffen); der Balken ist ::before.
- * Maus darauf oder Tastaturfokus klappt die Pillen zu Karten mit dem Namen auf; im Modus "automatisch" steigen sie mit dem Dock nach oben. Immer sichtbar (Modus "immer") gibt es keine Pillen. */
-.dk-pills { position: absolute; left: 50%; bottom: calc(3px + var(--dk-tb-b, 0px)); transform: translateX(-50%); z-index: 4400; display: flex; align-items: flex-end; max-width: calc(100% - 40px); transition: bottom .22s cubic-bezier(.2, .8, .3, 1); }
-.dk-pills:empty, #desktop[data-dock="always"] .dk-pills, #desktop[data-dock="toggle"]:not(.dk-folded) .dk-pills { display: none; }
-#desktop[data-dock="auto"]:not(.dk-folded) .dk-pills { bottom: calc(10px + 96px * var(--dk-dock-s, 1) + var(--dk-tb-b, 0px)); }
-#desktop .dk-pill { --pc: var(--dk-pill); position: relative; flex: 0 1 auto; height: 14px; min-height: 0; min-width: 40px; padding: 4px 3px; border: 0; background: none; color: var(--dk-t1); font: inherit; font-size: 12.5px; cursor: pointer;
-  display: inline-flex; align-items: flex-end; transition: height .2s cubic-bezier(.2, .8, .3, 1), min-width .2s; }
-#desktop .dk-pill.min { --pc: var(--dk-pill-min); } #desktop .dk-pill.act { --pc: var(--dk-pill-act); min-width: 64px; }
-#desktop .dk-pill.rem { --pc: var(--dk-pill-rem); } #desktop .dk-pill.rem.min { --pc: var(--dk-pill-rem-min); } #desktop .dk-pill.rem.act { --pc: var(--dk-pill-rem-act); }
-.dk-pill::before { content: ''; position: absolute; left: 3px; right: 3px; bottom: 4px; height: 5px; border-radius: 99px; background: var(--pc); box-shadow: 0 0 0 1px var(--dk-pill-edge);
-  transition: height .2s cubic-bezier(.2, .8, .3, 1), border-radius .2s, background .15s, box-shadow .15s; }
-.dk-pill .dk-pc { position: relative; display: flex; align-items: center; gap: 8px; height: 32px; max-width: 0; padding: 0; overflow: hidden; white-space: nowrap; opacity: 0; transition: max-width .2s, padding .2s, opacity .12s; }
-.dk-pill .dk-pi { display: inline-flex; flex: none; } .dk-pill .dk-pi .dk-ti { width: 20px !important; height: 20px !important; border-radius: 6px !important; } .dk-pill .dk-pi svg { width: 16px; height: 16px; }
-.dk-pill .dk-pn { overflow: hidden; text-overflow: ellipsis; }
-#desktop .dk-pills:hover .dk-pill, #desktop .dk-pills:focus-within .dk-pill, #desktop[data-dock="auto"]:not(.dk-folded) .dk-pill { height: 40px; min-width: 0; }
-.dk-pills:hover .dk-pill::before, .dk-pills:focus-within .dk-pill::before, #desktop[data-dock="auto"]:not(.dk-folded) .dk-pill::before { height: 32px; border-radius: 10px; background: var(--dk-dock); backdrop-filter: blur(26px) saturate(1.6);
-  box-shadow: 0 0 0 1px var(--dk-dock-edge), inset 0 -3px 0 var(--pc), 0 6px 18px rgba(var(--dk-shw), .2); }
-.dk-pills:hover .dk-pc, .dk-pills:focus-within .dk-pc, #desktop[data-dock="auto"]:not(.dk-folded) .dk-pc { max-width: 190px; padding: 0 12px; opacity: 1; }
-#desktop .dk-pill:focus-visible { outline: none; } .dk-pill:focus-visible::before { outline: 2px solid var(--dk-accent-ring); outline-offset: 2px; }
-.dk-pill.act .dk-pn { font-weight: 600; }
-@media (prefers-reduced-motion: reduce) { .dk-pills, .dk-pill, .dk-pill::before, .dk-pill .dk-pc { transition: none; } }
-
 /* ---------- Einrasten: Vorschau beim Ziehen, Verschieben mit der Tastatur (desktop-wm.js) ---------- */
 .dk-snapprev { position: absolute; z-index: 1; border-radius: 14px; background: var(--dk-snap-fill); border: 2px solid var(--dk-snap-edge); pointer-events: none; opacity: 0; box-sizing: border-box;
   transition: left .14s ease-out, top .14s ease-out, width .14s ease-out, height .14s ease-out, opacity .12s; }
@@ -542,3 +525,269 @@ html.desktop dialog ::placeholder { color: var(--dk-hint); opacity: 1; }
 #desktop .dk-st .dk-reset { align-self: flex-start; margin: 5px 0 0; padding: 2px 0; font-size: 12px; font-weight: 600; color: var(--dk-accent-text); text-decoration: underline; border-radius: 4px; }
 #desktop .dk-st .dk-reset:focus-visible { outline: 2px solid var(--dk-accent-ring); outline-offset: 2px; }
 .dk-gh-t > svg.dk-hg { width: 17px; height: 17px; margin: 0 7px 0 0; color: var(--dk-t2); }
+
+/* ---------- Linux-Programme im Dock (desktop-remote-apps.js, docs/DOCK.md): dieselben Kacheln wie die Apps von JulOS, Symbol vom Agenten auf Glas ---------- */
+.dk-ra { display: flex; align-items: center; gap: 6px; transition: opacity .15s; }
+.dk-ra[hidden] { display: none; }
+.dk-ra.dim { opacity: .55; }
+.dk-ra-host { display: none; }          /* der Name des Rechners: die Kachel seiner Verbindung steht schon davor (Punkt 12) */
+.dk-ra-i { background: var(--dk-ra-tile); box-shadow: inset 0 0 0 1px var(--dk-ra-edge); }
+.dk-ra-i img { width: 72%; height: 72%; pointer-events: none; }
+.dk-ra-gen .dk-ti { width: calc(var(--dkb-it) * .78); height: calc(var(--dkb-it) * .78); border-radius: 9px; }
+.dk-ra-dots { position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%); display: flex; gap: 3px; }
+.dk-ra-d { width: 5px; height: 5px; border-radius: 3px; background: var(--dk-accent-text); }
+.dk-ra-i.act .dk-ra-d:first-child { width: 12px; }
+/* das aktive Programm (Punkt 10): Akzentflaeche und -ring, der Punkt darunter breit */
+.dk-ra-i.act { background: var(--dk-ra-tile-act); box-shadow: inset 0 0 0 1px var(--dk-ra-edge), 0 2px 6px rgba(var(--dk-tshw), .18); }
+.dk-ra-i.act .dk-ra-d { background: var(--dk-accent); }
+.dk-ra-i.hid .dk-ra-d { opacity: .45; }
+.dk-ra-i.drag { opacity: .75; z-index: 2; cursor: grabbing; }
+.dk-ra-i.open .dk-tip, .dk-ra-i.drag .dk-tip { opacity: 0; }
+.dk-ra-pop { position: fixed; max-width: 380px; }
+.dk-ra-w { display: flex; align-items: center; gap: 2px; }
+.dk-ra-w .dk-it { flex: 1; min-width: 0; }
+.dk-ra-w .dk-it span { overflow: hidden; text-overflow: ellipsis; }
+.dk-ra-w.act .dk-it { font-weight: 600; }
+.dk-ra-w.min .dk-it { color: var(--dk-hint); }
+.dk-ra-x { flex: 0 0 auto; width: 28px; height: 28px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; color: var(--dk-hint); }
+.dk-ra-x svg { width: 15px; height: 15px; }
+#desktop .dk-ra-x:hover { background: var(--dk-hover); color: var(--dk-t1); }
+
+/* ---------- Auswahl an der Maximieren-Taste (desktop-wm.js, docs/SHELL-UMBAU.md Punkt 1): Layouts als kleine Raster ---------- */
+.dk-snapchoose { position: absolute; display: grid; grid-template-columns: repeat(3, auto); gap: 8px; padding: 10px; border-radius: 14px; background: var(--dk-glass-strong); backdrop-filter: blur(26px) saturate(1.5);
+  border: 1px solid var(--dk-edge); box-shadow: var(--dk-shadow); animation: dkpop .14s ease-out; }
+.dk-snapchoose .dk-slay { position: relative; width: 64px; height: 42px; border-radius: 7px; background: var(--dk-hover-n); }
+#desktop .dk-snapchoose .dk-scell { position: absolute; padding: 0; border-radius: 5px; background: var(--dk-field); border: 1px solid var(--dk-ctl-edge); color: var(--dk-t2); display: flex; align-items: center; justify-content: center; }
+#desktop .dk-snapchoose .dk-scell:hover, #desktop .dk-snapchoose .dk-scell:focus-visible { background: var(--dk-sel); border-color: var(--dk-accent); color: var(--dk-accent-strong); outline: none; }
+#desktop .dk-snapchoose .dk-scell.on { background: var(--dk-sel); border-color: var(--dk-accent); }
+.dk-snapchoose .dk-scell svg { width: 16px; height: 16px; }
+@media (prefers-reduced-motion: reduce) { .dk-snapchoose { animation: none; } }
+
+/* ---------- Arbeitsflaechen (docs/SHELL-UMBAU.md Punkt 2): Fenster anderer Flaechen sind unsichtbar, Ort und Groesse bleiben (wie minimiert, ohne Animation) ---------- */
+.dk-win.dk-off { visibility: hidden; pointer-events: none; animation: none; }
+.dk-spacename { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--dk-t2); margin-bottom: 12px; }
+
+/* ---------- full (docs/SHELL-UMBAU.md Punkt 10): eine Desktop-Sitzung fuellt die Flaeche zwischen Systemleiste und Dock-Leiste (Geometrie von .max), ohne Titelleiste und Rahmen.
+ * Die Fenstertasten stehen dann rechts in der Systemleiste (#dkWinCtl). ---------- */
+/* full (Punkt 10, 12, 13): jedes Fenster ausser Dialogen, wie maximiert ohne Rahmen; es endet ueber dem Dock, wenn der Modus ihn zeigt (--dk-reserve), sonst am Rand */
+.dk-win.dk-full { border: 0; border-radius: 0; box-shadow: none; backdrop-filter: none; animation: none; }
+.dk-win.dk-full .dk-wh, .dk-win.dk-full .dk-rz { display: none; }
+.dk-win.dk-full .dk-wb { border-radius: 0; }
+.dk-win.dk-full.keys { box-shadow: inset 0 0 0 2px var(--dk-accent-ring); }
+/* der Hinweis zu den Proxy-Adressen (style.css, unten links) laege sonst auf dem Launcher der Dock-Leiste */
+html.desktop .sec-hint { bottom: calc(var(--dk-dock-top, 52px) + 10px); }      /* ueber dem Dock (desktop.js setzt --dk-dock-top auch auf html, der Hinweis liegt ausserhalb von #desktop) */
+.dk-winctl { display: flex; align-items: center; gap: 2px; margin-left: 6px; padding-left: 6px; border-left: 1px solid var(--dk-line2); }
+.dk-winctl[hidden] { display: none; }
+.dk-winctl .dk-po[hidden] { display: none; }
+.dk-winctl button.dk-ic { color: var(--dk-t2); }
+.dk-winctl button.dk-ic svg { width: 15px; height: 15px; }
+#desktop .dk-bar .dk-winctl button.dk-cl:hover { background: var(--dk-close); color: var(--dk-close-fg); }
+
+/* ---------- Immersiv (docs/SHELL-UMBAU.md Punkt 3): ein Fernfenster fuellt die Seite, Leiste und Dock sind weg; die Leiste kommt vom oberen Rand herein (dk-peek) ---------- */
+#desktop .dk-win.dk-imm { left: 0 !important; top: 0 !important; width: 100% !important; height: 100% !important; border-radius: 0; border: 0; box-shadow: none; }
+.dk-win.dk-imm .dk-wh, .dk-win.dk-imm .dk-rz { display: none; }
+.dk-win.dk-imm .dk-wb { border-radius: 0; }
+#desktop.dk-immersive .dk-win:not(.dk-imm):not(.dk-dlgwin), #desktop.dk-immersive .dk-dockrow, #desktop.dk-immersive .dk-knob, #desktop.dk-immersive .dk-tb { display: none; }
+#desktop.dk-immersive .dk-bar { transform: translateY(-100%); transition: transform .2s ease-in; }
+#desktop.dk-immersive.dk-peek .dk-bar { transform: none; transition: transform .2s cubic-bezier(.2, .8, .3, 1); box-shadow: var(--dk-shadow); }
+.dk-bar .dk-immx { font-weight: 600; color: var(--dk-accent-text); white-space: nowrap; flex: 0 0 auto; }
+#desktop.dk-immersive .dk-keys { display: none; }          /* Platz fuer "Immersiv beenden"; die Tastatur gehoert ohnehin dem Fernfenster */
+.dk-bar .dk-immx[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { #desktop.dk-immersive .dk-bar { transition: none; } }
+
+/* Kontrollzentrum (desktop-centre.js, docs/SHELL-UMBAU.md Punkt 6): ein Menue-Panel; die Schalter sind Menuezeilen mit einem kleinen Knopf rechts */
+.dk-menu.dk-cc { width: 320px; }
+.dk-cc .dk-cc-sess { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px 8px; }
+.dk-cc .dk-cc-sess b { font-size: 13px; color: var(--dk-t1); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-cc .dk-cc-sess span { font-size: 11.5px; color: var(--dk-hint); line-height: 1.35; }
+.dk-cc .dk-cc-sw .dk-hint { padding-left: 8px; }
+.dk-cc .dk-cc-sw > span:not(.dk-hint):not(.dk-cc-knob) { overflow: hidden; text-overflow: ellipsis; }
+.dk-cc .dk-cc-knob { position: relative; flex-shrink: 0; width: 30px; height: 17px; margin-left: auto; border-radius: 999px; background: var(--dk-line2); transition: background .15s; }
+.dk-cc .dk-hint + .dk-cc-knob { margin-left: 10px; }
+.dk-cc .dk-cc-knob::after { content: ''; position: absolute; left: 2px; top: 2px; width: 13px; height: 13px; border-radius: 50%; background: var(--dk-pri-fg); transition: left .15s; }
+.dk-cc .dk-cc-knob.on { background: var(--dk-accent); }
+.dk-cc .dk-cc-knob.on::after { left: 15px; }
+.dk-cc .dk-it:disabled .dk-cc-knob { opacity: .45; }
+.dk-cc .dk-cc-vol { display: flex; flex-direction: row; margin: 0; align-items: center; gap: 10px; height: 32px; padding: 0 10px 0 38px; font-size: 12px; color: var(--dk-t2); }
+.dk-cc .dk-cc-vol input { flex: 1; accent-color: var(--dk-accent); }
+.dk-cc .dk-cc-vol input:disabled { opacity: .45; }
+.dk-cc .dk-cc-why { margin: 2px 10px 6px; font-size: 11.5px; line-height: 1.4; color: var(--dk-hint); }
+.dk-cc .dk-cc-ch { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; color: var(--dk-t1); }
+.dk-cc .dk-cc-opt { padding-left: 28px !important; height: 30px !important; font-size: 12.5px; }
+
+/* Mitteilungen (desktop-centre.js, notices.js, docs/SHELL-UMBAU.md Punkt 7): Glocke mit Zahl, Panel mit Gruppen */
+.dk-bell { position: relative; }
+.dk-bell .dk-badge { position: absolute; top: 3px; right: 1px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 999px; background: var(--dk-accent); color: var(--dk-pri-fg); font-size: 10px; font-weight: 700; line-height: 15px; text-align: center; pointer-events: none; }
+.dk-bell.dnd svg { opacity: .55; }
+.dk-menu.dk-nc { width: 360px; display: flex; flex-direction: column; max-height: min(70vh, 560px); }
+.dk-nc .dk-nc-head { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 10px; }
+.dk-nc .dk-nc-head b { flex: 1; font-size: 13px; color: var(--dk-t1); }
+.dk-nc .dk-nc-all { height: 26px; padding: 0 9px; border-radius: 8px; font-size: 12px; color: var(--dk-t2); }
+#desktop .dk-nc button.dk-nc-all:hover, #desktop .dk-nc button.dk-nc-x:hover { background: var(--dk-hover); }
+.dk-nc .dk-nc-none { margin: 4px 10px 10px; font-size: 12px; line-height: 1.4; color: var(--dk-hint); }
+.dk-nc .dk-nc-list { overflow-y: auto; min-height: 0; }
+.dk-nc .dk-nc-gh { display: flex; align-items: center; justify-content: space-between; padding: 8px 6px 2px 10px; font-size: 11.5px; color: var(--dk-hint); }
+.dk-nc .dk-nc-x { flex-shrink: 0; width: 24px; height: 24px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; color: var(--dk-t3); }
+.dk-nc .dk-nc-x svg { width: 13px; height: 13px; }
+.dk-nc .dk-nc-e { display: flex; align-items: flex-start; gap: 6px; padding: 7px 6px 7px 10px; border-radius: 9px; }
+.dk-nc .dk-nc-e.err .dk-nc-t { color: var(--dk-t1); font-weight: 600; }
+.dk-nc .dk-nc-b { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.dk-nc .dk-nc-t { flex-basis: 100%; font-size: 12.5px; line-height: 1.4; color: var(--dk-t1); overflow-wrap: anywhere; }
+.dk-nc .dk-nc-b i { font-style: normal; font-size: 11px; color: var(--dk-hint); }
+.dk-nc .dk-nc-act { height: 26px; padding: 0 10px !important; font-size: 12px; }
+.dk-nc .dk-nc-gh { justify-content: flex-start; gap: 6px; }
+.dk-nc .dk-nc-gh .dk-nc-x { margin-left: auto; }
+.dk-nc .dk-nc-n { min-width: 16px; padding: 0 5px; border-radius: 8px; background: var(--dk-hover); color: var(--dk-t2); font-size: 11px; line-height: 16px; text-align: center; }
+.dk-nc .dk-nc-h { flex-basis: 100%; font-size: 12.5px; font-weight: 650; color: var(--dk-t1); overflow-wrap: anywhere; }
+.dk-nc .dk-nc-h + .dk-nc-t { margin-top: -3px; }
+.dk-nc .dk-nc-side { display: flex; flex-direction: column; gap: 2px; }
+
+/* ---------- Tablet: die Touch-Variante (html.dk-touch, docs/SHELL-UMBAU.md Punkt 8) ----------
+ * Jedes Ziel mindestens 44 px: Menueleiste (BAR_H = 44 in desktop.js), Menue-Eintraege, Fenstertasten, Griffe; der Dock immer gross ('l').
+ * Langes Druecken ersetzt den Rechtsklick (desktop.js): der Browser soll dabei weder Text markieren noch sein eigenes Menue zeigen. */
+html.desktop.dk-touch { --dk-dock-s: 1.2 !important; }
+html.dk-touch #desktop .dk-bar, html.dk-touch #desktop .dk-dockrow, html.dk-touch #desktop .dk-wh, html.dk-touch #desktop .dk-menu,
+html.dk-touch #desktop .dk-snapchoose, html.dk-touch #desktop .dk-launch .dk-grid { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+html.dk-touch #desktop .dk-wh, html.dk-touch #desktop .dk-rz { touch-action: none; }      /* der Finger zieht das Fenster, die Seite rollt nicht mit */
+html.dk-touch .dk-bar { height: 44px; padding: 0 8px; }
+html.dk-touch .dk-bar .dk-mi { height: 44px; padding: 0 12px; white-space: nowrap; max-width: 180px; overflow: hidden; flex: 0 0 auto; }
+html.dk-touch #desktop .dk-keys { display: none; }        /* der Hinweis, wohin die Tasten gehen, gilt der Hardware-Tastatur; auf dem Tablet tippt man ueber die Tastenleiste im Fenster */
+html.dk-touch .dk-bar .dk-ic, html.dk-touch .dk-bar .dk-logo { height: 44px; min-width: 44px; }
+html.dk-touch .dk-bar .dk-tasks { height: 34px; }
+html.dk-touch.desktop #micLive { top: 52px; }
+html.dk-touch .dk-menu .dk-it, html.dk-touch .dk-cc .dk-cc-ch, html.dk-touch .dk-cc .dk-cc-vol { height: 44px; }
+html.dk-touch .dk-cc .dk-cc-opt { height: 44px !important; }
+html.dk-touch .dk-menu { max-height: 80vh; }
+html.dk-touch .dk-win.max { top: calc(44px + var(--dk-tb-t, 0px)) !important; height: calc(100% - 44px - var(--dk-tb-t, 0px) - var(--dk-reserve, 96px)) !important; }
+html.dk-touch .dk-wh { height: 48px; padding: 0 4px 0 14px; }
+html.dk-touch .dk-wc { gap: 0; }
+html.dk-touch .dk-wc button { width: 44px; height: 44px; border-radius: 10px; }
+html.dk-touch .dk-wc button svg { width: 18px; height: 18px; }
+html.dk-touch .dk-rz.n, html.dk-touch .dk-rz.s { height: 20px; } html.dk-touch .dk-rz.n { top: -10px; } html.dk-touch .dk-rz.s { bottom: -10px; }
+html.dk-touch .dk-rz.w, html.dk-touch .dk-rz.e { width: 20px; } html.dk-touch .dk-rz.w { left: -10px; } html.dk-touch .dk-rz.e { right: -10px; }
+html.dk-touch .dk-rz.nw, html.dk-touch .dk-rz.ne, html.dk-touch .dk-rz.sw, html.dk-touch .dk-rz.se { width: 36px; height: 36px; }
+html.dk-touch .dk-tb-top { top: 44px; }
+html.dk-touch .dk-tb-left, html.dk-touch .dk-tb-right { top: calc(44px + (100% - 44px) / 2); }
+html.dk-touch .dk-btn { height: 44px; }
+html.dk-touch .dk-btn.sq { width: 44px; }
+html.dk-touch .dk-launch .dk-q { height: 44px; }
+html.dk-touch .dk-ra-x, html.dk-touch .dk-nc-x { width: 44px; height: 44px; }
+html.dk-touch .dk-snapchoose .dk-slay { width: 150px; height: 100px; }
+html.dk-touch .dk-snapchoose .dk-scell svg { width: 22px; height: 22px; }
+/* Hover-Effekte bleiben auf dem Finger sonst haengen */
+html.dk-touch #desktop .dk-dock button.dk-di:hover { transform: none; }
+/* Dock-Leiste auf dem Tablet (Punkt 10): 52 px hoch, jedes Ziel 44 px, auch die kleine Gruppe (sie steht nur anders, sie schrumpft nicht unter 44 px) */
+html.dk-touch .dk-dock { --dkb-it: 44px; --dkb-sm: 44px; padding: 0 6px; }
+html.dk-touch .dk-dock .dk-ic { height: 44px; min-width: 44px; }
+html.dk-touch .dk-di:hover .dk-tip { opacity: 0; }
+/* Sitzungsfenster: die Tastenleiste des Handys (app.js, Tablet-Modus) steht unten im Fenster; das Kontrollzentrum blendet sie je Geraet aus (dk-nokeybar).
+   Die Fensterleiste der VM bleibt aus: ihre Programme stehen im Dock. */
+html.desktop.dk-touch .sv .sv-dock { display: block !important; }
+html.desktop.dk-touch .sv .sv-rowsTop:not([hidden]) { display: block; }
+#desktop.dk-nokeybar .sv .sv-dock { display: none !important; }
+
+/* ---------- Symbole auf dem Desktop (docs/SHELL-UMBAU.md Punkt 13): ueber dem Hintergrund, unter den Fenstern; die Ebene selbst laesst Klicks zum Hintergrund durch ---------- */
+.dk-icons { position: absolute; left: 0; right: 0; top: 34px; bottom: var(--dk-dock-top, 62px); z-index: 1; pointer-events: none; }
+html.dk-touch .dk-icons { top: 44px; }
+.dk-dicon { position: absolute; pointer-events: auto; display: flex !important; flex-direction: column; align-items: center; gap: 6px; padding: 8px 4px !important; border-radius: 14px !important; color: var(--dk-t1); }
+.dk-dicon .dk-ti { width: calc(48px * var(--ic-s, 1)); height: calc(48px * var(--ic-s, 1)); border-radius: 14px; box-shadow: 0 4px 12px rgba(var(--dk-shw), .18); }
+.dk-dicon .dk-dn { max-width: 100%; padding: 1px 7px; border-radius: 7px; background: var(--dk-card); font-size: 12px; line-height: 1.3; text-align: center; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
+#desktop button.dk-dicon:hover { background: var(--dk-card-dim); }
+#desktop button.dk-dicon.sel, #desktop button.dk-dicon:focus-visible { background: var(--dk-sel); }
+/* Apps der Familie: der Buchstabe auf der Kachel */
+.dk-fam b { font-weight: 750; font-size: 52%; line-height: 1; }
+.dk-ti.dk-fam b { font-size: calc(19px * var(--ic-s, 1)); }
+.dk-dicon .dk-ti.dk-fam b { font-size: calc(24px * var(--ic-s, 1)); }
+.dk-mic.dk-fam b { font-size: 11px; }
+#desktop .dk-di.dk-famdi { background: none; box-shadow: none; padding: 0; }
+.dk-di.dk-famdi .dk-ti { width: 100%; height: 100%; border-radius: inherit; }
+/* Ziehen: das Abbild folgt dem Zeiger, das Original wird blass; der Dock zeigt, dass er ein Ziel ist */
+.dk-ghost { position: fixed; left: 0; top: 0; z-index: 9000; pointer-events: none; margin: -24px 0 0 -24px; opacity: .9; }
+.dk-ghost .dk-ti { width: 48px; height: 48px; border-radius: 14px; box-shadow: 0 10px 26px rgba(var(--dk-shw), .3); }
+.dk-dragging { opacity: .4; }
+.dk-dock.drop { box-shadow: 0 0 0 2px var(--dk-accent), 0 12px 32px rgba(var(--dk-shw), .22); }
+html.dk-touch #desktop [data-drag] { touch-action: none; -webkit-user-select: none; user-select: none; }
+.dk-lib { margin-bottom: 8px; }
+
+/* Apps der Familie im Fenster von JulOS (Punkt 14): der Rahmen fuellt das Fenster */
+.dk-famwin .dk-wb { display: flex; }
+.dk-famframe { flex: 1; width: 100%; height: 100%; border: 0; background: var(--dk-surface); }
+
+/* ---------- Volle Leiste (Punkt 18): mit einem Fenster in full vorn wird die Insel zur Leiste in voller Breite, gleiche Flaeche, gleiche Symbole.
+ * Links Launcher und Apps, in der Mitte die Programme der Sitzung oder die Hosts mit Aufmerksamkeit (sonst leer), rechts der Status. ---------- */
+.dk-dockrow.bar { padding-bottom: 0; }
+.dk-dockrow.bar .dk-dock { flex: 1 1 auto; max-width: none; border-width: 1px 0 0; border-radius: 0; box-shadow: 0 -8px 24px rgba(var(--dk-shw), .16); padding: 0 12px; }
+.dk-dockrow.bar .dk-dock .dk-dm { display: contents; }
+.dk-dockrow.bar .dk-dock .dk-ra:not([hidden]), .dk-dockrow.bar .dk-dock .dk-hb:not([hidden]) { flex: 1 1 auto; justify-content: center; min-width: 0; }
+.dk-dockrow.bar .dk-dock .dk-dr { margin-left: auto; }
+.dk-hb { display: flex; align-items: center; gap: 6px; overflow: hidden; }
+.dk-hb[hidden] { display: none; }
+.dk-hb-i { display: inline-flex; align-items: center; gap: 7px; height: calc(var(--dkb-it) - 8px); padding: 0 12px; border-radius: 10px; background: var(--dk-hover); color: var(--dk-t1); font-size: 13px; white-space: nowrap; }
+.dk-hb-d { width: 8px; height: 8px; border-radius: 50%; background: var(--dk-accent); }
+.dk-hb-i.bad .dk-hb-d { background: var(--dk-st-bad); }
+.dk-hb-i.warn .dk-hb-d { background: var(--dk-st-busy); }
+.dk-hb-more { color: var(--dk-hint); font-size: 12px; white-space: nowrap; }
+html.dk-touch .dk-hb-i { height: 44px; }
+
+/* Bilder der Verbindungen (icons/conn, Punkt 21): in Kacheln wie die Bilder der Apps; klein vor dem Namen eines Hosts */
+.dk-hgp { width: 19px; height: 19px; margin: 0 7px 0 0; flex: none; display: block; pointer-events: none; }
+.dk-dicon .dk-ti.dk-img img { filter: drop-shadow(0 2px 4px rgba(var(--dk-tshw, 40, 40, 80), .22)); }
+
+/* ---------- Dock links oder rechts (Punkt 19): die Insel wird eine senkrechte Pille in der Mitte der Hoehe, in ganzer Flaeche eine Leiste in voller Hoehe ---------- */
+.dk-dockrow[data-side="left"], .dk-dockrow[data-side="right"] { top: calc(34px + var(--dk-tb-t, 0px)); bottom: var(--dk-tb-b, 0px); left: auto; right: auto; flex-direction: column; justify-content: center; padding: 0; }
+.dk-dockrow[data-side="left"] { left: var(--dk-vm-l, 0px); padding-left: var(--dk-dock-gap, 0px); align-items: flex-start; }
+.dk-dockrow[data-side="right"] { right: var(--dk-vm-r, 0px); padding-right: var(--dk-dock-gap, 0px); align-items: flex-end; }
+html.dk-touch .dk-dockrow[data-side] { top: calc(44px + var(--dk-tb-t, 0px)); }
+.dk-dockrow[data-side="left"].away { transform: translateX(-100%); } .dk-dockrow[data-side="right"].away { transform: translateX(100%); }
+.dk-dockrow[data-side="left"] .dk-dock, .dk-dockrow[data-side="right"] .dk-dock { flex-direction: column; height: auto; width: var(--dkb-h); max-width: none; max-height: calc(100% - 24px); padding: 8px 0; overflow: visible; }
+.dk-dockrow[data-side] .dk-dl, .dk-dockrow[data-side] .dk-dr { flex-direction: column; flex: 0 0 auto; }
+.dk-dockrow[data-side] .dk-dock .dk-dl { padding: 0 0 6px; border-right: 0; border-bottom: 1px solid var(--dk-line2); }
+.dk-dockrow[data-side] .dk-dock .dk-dr { padding: 6px 0 0; border-left: 0; border-top: 1px solid var(--dk-line2); }
+.dk-dockrow[data-side] .dk-dm { flex-direction: column; overflow-x: visible; overflow-y: auto; padding: 2px 0; }
+.dk-dockrow[data-side] .dk-jo, .dk-dockrow[data-side] .dk-ra { flex-direction: column; }
+.dk-dockrow[data-side] .dk-dsep { width: calc(var(--dkb-h) * .5); height: 1px; margin: 2px 0; }
+.dk-dockrow[data-side] .dk-dock .dk-clock { padding: 4px 0 0; font-size: 11px; }
+.dk-dockrow[data-side] .dk-di .dk-dot { left: 2px; bottom: auto; top: 50%; margin: -2px 0 0; }
+.dk-dockrow[data-side] .dk-di.act .dk-dot { width: 4px; height: 10px; margin: -5px 0 0; }
+.dk-dockrow[data-side="left"] .dk-di .dk-tip { bottom: auto; left: calc(100% + 12px); top: 50%; transform: translateY(-50%); }
+.dk-dockrow[data-side="right"] .dk-di .dk-tip { bottom: auto; left: auto; right: calc(100% + 12px); top: 50%; transform: translateY(-50%); }
+/* die Leiste in ganzer Flaeche: volle Hoehe, kein Abstand zum Rand */
+.dk-dockrow.bar[data-side="left"], .dk-dockrow.bar[data-side="right"] { padding: 0; align-items: stretch; }
+.dk-dockrow.bar[data-side] .dk-dock { flex: 1 1 auto; max-height: none; height: auto; width: var(--dkb-h); border-radius: 0; padding: 10px 0; justify-content: flex-start; }
+.dk-dockrow.bar[data-side="left"] .dk-dock { border-width: 0 1px 0 0; box-shadow: 8px 0 24px rgba(var(--dk-shw), .16); }
+.dk-dockrow.bar[data-side="right"] .dk-dock { border-width: 0 0 0 1px; box-shadow: -8px 0 24px rgba(var(--dk-shw), .16); }
+.dk-dockrow.bar[data-side] .dk-dock .dk-dr { margin: auto 0 0; }
+.dk-dockrow.bar[data-side] .dk-dock .dk-ra:not([hidden]), .dk-dockrow.bar[data-side] .dk-dock .dk-hb:not([hidden]) { flex: 1 1 auto; justify-content: center; flex-direction: column; min-height: 0; }
+.dk-dockrow.bar[data-side] .dk-hb-n { display: none; }
+.dk-dockrow.bar[data-side] .dk-hb-i { padding: 0; width: calc(var(--dkb-it) - 8px); justify-content: center; }
+#desktop[data-side] .dk-launch { bottom: auto; top: calc(34px + 8px); }
+#desktop[data-side="left"] .dk-launch { left: calc(var(--dk-dock-top, 62px) + 8px + var(--dk-vm-l, 0px)); }
+#desktop[data-side="right"] .dk-launch { left: auto; right: calc(var(--dk-dock-top, 62px) + 8px + var(--dk-vm-r, 0px)); }
+#desktop[data-side="left"] .dk-knob, #desktop[data-side="right"] .dk-knob { top: 50%; bottom: auto; width: 18px; height: 46px; transform: translateY(-50%); }
+#desktop[data-side="left"] .dk-knob { left: calc(var(--dk-dock-top, 62px) + 4px); right: auto; } #desktop[data-side="right"] .dk-knob { right: calc(var(--dk-dock-top, 62px) + 4px); left: auto; }
+#desktop[data-side="left"] .dk-knob.closed { left: 4px; } #desktop[data-side="right"] .dk-knob.closed { right: 4px; }
+#desktop[data-side="left"] .dk-knob svg { transform: rotate(-90deg); } #desktop[data-side="right"] .dk-knob svg { transform: rotate(90deg); }
+#desktop[data-side="left"] .dk-knob.closed svg { transform: rotate(90deg); } #desktop[data-side="right"] .dk-knob.closed svg { transform: rotate(-90deg); }
+html.dk-touch #desktop[data-side] .dk-launch { top: 52px; }
+#desktop[data-side="left"] .dk-icons { left: var(--dk-dock-top, 62px); bottom: 0; }
+#desktop[data-side="right"] .dk-icons { right: var(--dk-dock-top, 62px); bottom: 0; }
+
+/* ---------- Hintergrund: Abdunkelung und Schleier hinter Leiste und Dock (Punkt 19, wallpaper.js) ----------
+ * --dk-bg-dim (0 bis 0.6, Einstellung "Hintergrund abdunkeln") dunkelt jeden Hintergrund ab; der weiche Schleier an den Raendern haelt Menueleiste und Dock lesbar, auch ueber einem hellen eigenen Bild. */
+#desktop .dk-wp::after { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: rgba(var(--dk-scrim, 0, 0, 0), var(--dk-bg-dim, 0)); }
+#desktop .dk-wp::before { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: linear-gradient(rgba(var(--dk-scrim, 0, 0, 0), var(--dk-veil)), transparent 90px), linear-gradient(to top, rgba(var(--dk-scrim, 0, 0, 0), var(--dk-veil)), transparent 120px); }
+html[data-bg="own"] #desktop .dk-wp::before { --dk-veil: .34; }
+#desktop[data-side="left"] .dk-wp::before { background: linear-gradient(rgba(var(--dk-scrim, 0, 0, 0), var(--dk-veil)), transparent 90px), linear-gradient(to right, rgba(var(--dk-scrim, 0, 0, 0), var(--dk-veil)), transparent 120px); }
+#desktop[data-side="right"] .dk-wp::before { background: linear-gradient(rgba(var(--dk-scrim, 0, 0, 0), var(--dk-veil)), transparent 90px), linear-gradient(to left, rgba(var(--dk-scrim, 0, 0, 0), var(--dk-veil)), transparent 120px); }
+.dk-bgown { background: linear-gradient(135deg, var(--dk-accent), var(--dk-accent2)); }
+.dk-range { width: 160px; accent-color: var(--dk-accent); vertical-align: middle; }
+.dk-rangev { display: inline-block; min-width: 40px; margin-left: 8px; font-variant-numeric: tabular-nums; color: var(--dk-t2); }
+/* Terminal mit einem KI-Agenten geteilt (terminal-share.js): Marke in der Titelleiste, Rahmen in der Farbe der Marke */
+.dk-wh .dk-share { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; padding: 2px 4px 2px 10px; border-radius: 999px;
+  background: var(--dk-error); color: var(--dk-on-error); font-weight: 600; font-size: 12px; }
+.dk-share .dk-share-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: sv-share-pulse 1.6s ease-in-out infinite; }
+.dk-share .dk-share-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-share button { flex: none; height: 22px; padding: 0 10px; border: 0; border-radius: 999px; cursor: pointer; font: inherit; background: var(--dk-on-error); color: var(--dk-error); }
+.dk-win.dk-shared { outline: 2px solid var(--dk-error); outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) { .dk-share .dk-share-dot { animation: none; } }

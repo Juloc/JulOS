@@ -57,10 +57,11 @@ internal static class AuthEndpoints
             return Results.Json(new LoginResponse(r.User!, r.RecoveryLeft, r.RecoveryUsed), AppJson.Default.LoginResponse);
         });
 
-        app.MapPost("/api/auth/logout", async (HttpContext ctx, AuthService auth, Files.SftpPool pool, ScreenRelay relay, SecurityAuditStore audit) =>
+        app.MapPost("/api/auth/logout", async (HttpContext ctx, AuthService auth, Files.SftpPool pool, ScreenRelay relay, SecurityAuditStore audit, Mcp.TerminalShares shares) =>
         {
             var id = (SessionIdentity)ctx.Items[ApiGuard.IdentityKey]!;
             await auth.LogoutAsync(id.Hash, ctx.RequestAborted);
+            await shares.EndWhereAsync(s => s.AppSession == id.Id, "sign-out");     // ein geteiltes Terminal endet sofort, nicht erst mit der Wache des Terminals
             await pool.InvalidateUserAsync(id.UserId);          // die Dateien-App haelt nach dem Abmelden keine SFTP-Sitzung offen
             SessionCookie.Clear(ctx);
             // Zuletzt, mit Frist und Fehlerbehandlung: ein haengender oder werfender Abbau eines Desktops darf Cookie und SFTP-Sitzungen nie am Enden hindern.
@@ -77,10 +78,11 @@ internal static class AuthEndpoints
             return Results.NoContent();
         });
 
-        app.MapPost("/api/auth/logout-others", async (HttpContext ctx, AuthService auth, Files.SftpPool pool) =>
+        app.MapPost("/api/auth/logout-others", async (HttpContext ctx, AuthService auth, Files.SftpPool pool, Mcp.TerminalShares shares) =>
         {
             var id = (SessionIdentity)ctx.Items[ApiGuard.IdentityKey]!;
             var ended = await auth.LogoutOthersAsync(id.UserId, id.Hash, ctx.RequestAborted);
+            await shares.EndWhereAsync(s => s.UserId == id.UserId && s.AppSession != id.Id, "sign-out");
             await pool.InvalidateUserAsync(id.UserId);          // die anderen Geraete sind weg: ihre geoeffneten Orte auch
             return new EndedResponse(ended);
         });

@@ -1,6 +1,6 @@
 # Dock with the taskbar of the remote desktop (plan, not built)
 
-Status: **step 1 built** (not released, see "Step 1: what is built" below); steps 2 and 3 are planned. Wish of the owner, 2026-11-21. Part of the dock work in [BACKLOG.md](BACKLOG.md) (thin pills) and of the window manager in [MULTI-SCREEN.md](MULTI-SCREEN.md).
+Status: **step 1 built**; **steps 2 and 3 built as item 18 of [SHELL-UMBAU.md](SHELL-UMBAU.md)** (agent 0.12.0 reports the work area, the panel is cut from the picture and the island lists the windows; the marked strip stays the fallback without agent). Wish of the owner, 2026-11-21. Part of the dock work in [BACKLOG.md](BACKLOG.md) (thin pills) and of the window manager in [MULTI-SCREEN.md](MULTI-SCREEN.md).
 
 ## What the owner wants
 

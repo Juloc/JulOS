@@ -74,14 +74,14 @@ test('Seite: Haken setzen den Befehl zurueck, "Befehl kopieren" holt einen frisc
   const page = initHostPage({ state, api, esc, store: { load() {} }, openAction() {}, reloadHosts: async () => {}, installOverSsh: (c, cmd) => ssh.push([c.id, cmd]), origin: () => 'https://julos.example.org' });
   page.mount(rootEl, h, 'agent');
   await new Promise((r) => setTimeout(r, 20));
-  assert.match(els.get('#hostInfoBody [data-panel="agent"]').innerHTML, /data-hag-ssh="1"/);
-  assert.equal(calls.length, 0);                                                                 // nichts gelesen, nichts erzeugt, bevor jemand es verlangt
+  assert.match(els.get('#hostInfoBody [data-panel="manage"]').innerHTML, /data-hag-ssh="1"/);
+  assert.deepEqual(calls.filter((c) => c[0] !== 'GET'), []);                                 // nichts erzeugt, bevor jemand es verlangt (der Bereich Verwaltung liest nur den Login und den Verlauf)
   const change = (dataset, checked) => rootEl.fire('change', { target: { dataset, checked, id: '' } });
   change({ allow: 'updates' }, true); change({ allow: 'docker' }, true); change({ allow: 'logs' }, true); change({ allow: 'logs' }, false);
   const click = (attr) => rootEl.fire('click', { target: { closest: (sel) => (sel === attr ? { dataset: {} } : null), id: '' } });
   click('[data-hag-ssh]');
   await new Promise((r) => setTimeout(r, 20));
-  assert.deepEqual(calls, [['POST', '/api/hosts/h1/agent/code']]);
+  assert.deepEqual(calls.filter((c) => c[0] !== 'GET'), [['POST', '/api/hosts/h1/agent/code']]);
   assert.equal(ssh.length, 1);
   assert.equal(ssh[0][0], 'c1');
   assert.match(ssh[0][1], /^curl -fsSL https:\/\/julos\.example\.org\/agent-files\/install-agent\.sh -o julos-install-agent\.sh && sudo sh julos-install-agent\.sh --server https:\/\/julos\.example\.org --code ABCDE-FGHIJ --allow updates,docker$/);

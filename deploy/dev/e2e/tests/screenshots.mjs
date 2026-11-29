@@ -60,7 +60,12 @@ async function openApp(page, menu, name) {
     await page.locator('#desktop .dk-menu').getByRole('menuitem', { name }).first().click({ timeout: 3000 });
   }).toPass({ timeout: 20_000 });
 }
-const openConnections = async (page) => { await openApp(page, 'Apps', /^(Connections|Verbindungen)/); await expect(page.locator('#desktop .dk-win .dk-row').first()).toBeVisible(); };
+/** Die App Connections nach vorn: ueber das Menue "Apps"; steht eine Sitzung vorn, zeigt die obere Leiste deren Menues, dann ueber die Kachel im Dock (Modus "immer", siehe dockAlways) */
+async function openConnections(page) {
+  if (await page.locator('#desktop [data-menu="Apps"]').count()) await openApp(page, 'Apps', /^(Connections|Verbindungen)/);
+  else await page.locator('#desktop .dk-dock .dk-di').filter({ has: page.locator('.dk-tip', { hasText: /^(Connections|Verbindungen)$/ }) }).first().click();
+  await expect(page.locator('#desktop .dk-win .dk-row').first()).toBeVisible();
+}
 /** Der Knopf "Connect" oder "Open" in der Zeile einer Verbindung (die App Connections muss offen sein) */
 const rowGo = (page, name) => page.locator('#desktop .dk-win .dk-row', { hasText: name }).first().locator('[data-conn]');
 /** Verbindung wie ein Benutzer starten: App Connections, Zeile, Knopf */

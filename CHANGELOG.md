@@ -6,6 +6,8 @@ Wie eine Version veröffentlicht wird, steht in [docs/RELEASING.md](docs/RELEASI
 
 ## [Unveröffentlicht]
 
+## [0.34.1] - 2026-11-29
+
 ### Geändert
 - **Symbole passen sich dem hellen und dunklen Thema an** ([docs/ICONS.md](docs/ICONS.md), Punkt 23): die Kacheln der Apps, der Verbindungen, der Hosts und der Apps der Familie sind keine festen Pastellbilder mehr, sondern werden in CSS gezeichnet (Verlauf aus dem Ton des Symbols, im hellen Thema mit Weiß, im dunklen mit der dunklen Fläche gemischt, die weiche Welle, ein leichter Schatten); nur das weiße Zeichen ist ein Bild (`icons/sym/`). Das Logo und die PWA-Symbole bleiben. Service Worker pd-v112.
 

@@ -103,12 +103,29 @@ test('connectionIcon: Host aus der Liste, Ueberschreibung aus dem Aussehen', asy
   assert.equal(connectionIcon(null, [], null).key, 'monitor');
 });
 
-test('Bilder der Verbindungen: jeder Schluessel der Auswahl hat sein Bild, andere fallen auf die gezeichnete Kachel zurueck', async () => {
+test('Kacheln aus Zeichen und Ton (Punkt 23): jeder Schluessel hat sein weisses Zeichen und seinen Ton, die Dateien und der Service Worker stimmen', async () => {
   const fs = await import('node:fs');
-  for (const k of PICK_KEYS) { assert.equal(hasPicture(k), true, k); assert.ok(fs.statSync(new URL(`../../src/JulOS.Frontend/wwwroot/icons/conn/${k}.webp`, import.meta.url)).size > 500, k); }
+  const { SYM_TONES, hasSym, symTone, symHtml } = await import('../../src/JulOS.Frontend/wwwroot/sym-tiles.js');
+  const root = new URL('../../src/JulOS.Frontend/wwwroot/', import.meta.url);
+  const sw = fs.readFileSync(new URL('sw.js', root), 'utf8');
+  // jeder Schluessel der Auswahl, jede App mit Kachel und jede App der Familie
+  for (const k of PICK_KEYS) { assert.equal(hasPicture(k), true, k); assert.ok(hasSym('conn', k), 'conn ' + k); }
+  const { IMAGE_TILES } = await import('../../src/JulOS.Frontend/wwwroot/app-icons.js');
+  for (const id of IMAGE_TILES) assert.ok(hasSym('app', id), 'app ' + id);
+  // Dateien <-> Toene <-> Service Worker: nichts fehlt, nichts liegt ohne Eintrag herum
+  for (const [group, map] of Object.entries(SYM_TONES)) {
+    const files = fs.readdirSync(new URL(`icons/sym/${group}/`, root)).filter((f) => f.endsWith('.webp')).map((f) => f.replace('.webp', '')).sort();
+    assert.deepEqual(files, Object.keys(map).sort(), 'Dateien und Toene der Gruppe ' + group);
+    for (const [key, tone] of Object.entries(map)) {
+      assert.match(tone, /^#[0-9a-f]{6}$/i, key);
+      assert.ok(fs.statSync(new URL(`icons/sym/${group}/${key}.webp`, root)).size > 200, key);
+      assert.ok(sw.includes(`'/icons/sym/${group}/${key}.webp'`), `sw ${group}/${key}`);
+    }
+  }
+  assert.ok(sw.includes("'/sym-tiles.js'"));
   assert.equal(hasPicture('sliders'), false);
   assert.equal(pictureHtml('sliders'), '');
-  assert.match(pictureHtml('nas', 'x'), /^<img class="cpic x" src="\/icons\/conn\/nas\.webp"/);
-  const sw = fs.readFileSync(new URL('../../src/JulOS.Frontend/wwwroot/sw.js', import.meta.url), 'utf8');
-  for (const k of PICK_KEYS) assert.ok(sw.includes(`'/icons/conn/${k}.webp'`), `sw ${k}`);
+  assert.equal(symTone('app', 'files'), '#ffa123');
+  assert.equal(symHtml('app', 'gibt-es-nicht'), '');
+  assert.match(pictureHtml('nas', 'x'), /^<span class="symt x" style="--tone:#[0-9a-f]{6};--sym:url\(\/icons\/sym\/conn\/nas\.webp\)"/);
 });

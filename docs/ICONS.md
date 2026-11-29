@@ -82,3 +82,14 @@ See [APPEARANCE.md](APPEARANCE.md).
 - No brand logos (Debian, Docker, Proxmox ... have trademark rules); the neutral symbols above stand in.
 - JulOS does not yet know the operating system of every host (it comes from the agent); without it a connection shows its kind. A Home Assistant or Synology host is recognised only when the agent
   or the host name says so.
+
+
+## Symbols and tones: tiles that follow light and dark (item 23, 0.34.1)
+
+The fixed pastel pictures looked wrong in dark mode. The tile is drawn in CSS again and only the **white symbol** is a picture:
+
+- **Files:** `wwwroot/icons/sym/<group>/<key>.webp`, 128 px, a white symbol with alpha. Groups: `app` (JulOS's own apps), `conn` (the 28 connection and host pictures) and `family` (apps of the family). The old pictures in `icons/app`, `icons/conn` and `icons/family` are gone.
+- **Tones:** `sym-tiles.js` holds one deep base tone per symbol (`SYM_TONES`) and the helpers `symHtml(group, key, cls)`, `symStyle` and `hasSym`.
+- **Tile** (`.symt` in `icons.css`): a gradient from the tone, in light mode mixed with white (`color-mix(in oklab, tone 38%, white)` to `72%`), in dark mode mixed with the dark surface (`58%` to `86%`); the same soft wave as an SVG layer (white, opacity .18), the same radius (27 %) and a light shadow; on top a white layer masked with the symbol. The variables `--sym-a`, `--sym-b`, `--sym-base` and `--sym-ink` switch with `html[data-scheme="dark"]`.
+- **Where:** `appTileHtml`, `familyTileHtml`, the dock's app tiles, `pictureHtml` (every connection and host tile on the desktop, the phone, the host header and the icon picker). The element fills its parent, which gives the size.
+- **A new icon:** put the white symbol (WebP, 128 px, alpha) into `icons/sym/<group>/<key>.webp`, add the key with its tone to `SYM_TONES`, add it to the service worker's list (the frontend test fails if a file, a tone or the list entry is missing) and, for an app, to `IMAGE_TILES` in `app-icons.js` (for a connection icon to `PICK_KEYS` in `icons.js`). The JulOS logo and the PWA icons stay as they are.

@@ -297,5 +297,5 @@ button.hl-u { cursor: pointer; } button.hl-u:hover { background: var(--hu-soft);
 
 /* Bild des Hosts (icons/conn, Punkt 21): bringt Kachel und Schatten selbst mit */
 .hu-hi.pic, .hu-host.off .hu-hi.pic { background: none; }
-.hu-hi.pic img { width: 100%; height: 100%; display: block; }
-.hu-host.off .hu-hi.pic img { opacity: .55; filter: grayscale(.6); }
+.hu-hi.pic .symt { width: 100%; height: 100%; }
+.hu-host.off .hu-hi.pic .symt { opacity: .55; filter: grayscale(.6); }

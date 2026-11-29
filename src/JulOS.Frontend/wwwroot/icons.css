@@ -21,5 +21,16 @@ html[data-icon-style="filled"] :is(.dk-ti, .dk-di, .tile .ti, .icon-prev, .icon-
 
 /* Bilder der Verbindungen (icons/conn, Punkt 21): Vorschau und Auswahl zeigen das Bild, die Farbe steckt darin */
 .icon-prev.pic { background: none; }
-.icon-prev img, .icon-pick button.pk img { width: 100%; height: 100%; display: block; pointer-events: none; }
 .icon-pick button.pk.pic { background: none; padding: 1px; width: 44px; height: 44px; }
+
+/* Kacheln aus weissem Zeichen und Ton (sym-tiles.js, Punkt 23): ein Verlauf aus dem Ton, im hellen Thema mit Weiss, im dunklen mit der dunklen Flaeche gemischt; dazu die weiche
+ * Welle, der leichte Schatten und das weisse Zeichen als Maske. Die Groesse gibt das Elternelement (die Kachel fuellt es). */
+html { --sym-a: 38%; --sym-b: 72%; --sym-base: #fff; --sym-ink: #fff; --sym-wave: .18; }
+html[data-scheme="dark"] { --sym-a: 58%; --sym-b: 86%; --sym-base: #17162b; }
+.symt { position: relative; display: block; width: 100%; height: 100%; border-radius: 27%; box-sizing: border-box; pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M0 78 C25 66 45 84 70 72 S95 64 100 62 V100 H0Z' fill='white' fill-opacity='.18'/%3E%3C/svg%3E") center / 100% 100% no-repeat,
+    linear-gradient(145deg, color-mix(in oklab, var(--tone) var(--sym-a), var(--sym-base)), color-mix(in oklab, var(--tone) var(--sym-b), var(--sym-base)));
+  box-shadow: 0 2px 6px rgba(var(--dk-tshw, 0, 0, 0), .14); }
+.symt::after { content: ''; position: absolute; inset: 0; background: var(--sym-ink); -webkit-mask: var(--sym) center / 100% no-repeat; mask: var(--sym) center / 100% no-repeat; }
+.icon-prev.pic, .icon-pick button.pk.pic { overflow: visible; }
+.icon-prev .symt, .icon-pick button.pk .symt { width: 100%; height: 100%; }

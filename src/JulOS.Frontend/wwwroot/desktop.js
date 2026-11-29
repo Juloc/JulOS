@@ -2,6 +2,7 @@ import { remoteApi, statusLine, getScheme, setTheme, setLanguage, getAppearance,
 import { SCHEMES } from './scheme.js';
 import { glyph, hostIconFor, connectionIcon, hasPicture, pictureHtml } from './icons.js';
 import { prepare as prepareWallpaper, upload as uploadWallpaper, remove as removeWallpaper } from './wallpaper.js';
+import { symHtml } from './sym-tiles.js';
 import { effectiveSide, dockInset, workArea, atEdge, swipeIn } from './dock-side.js';
 import { appTile, appTileHtml, appGlyph, familyTileHtml, NEUTRAL, IMAGE_TILES } from './app-icons.js';
 import { PINS_KEY, appPins, toggleAppPin, insertPin, dropIndex, catalog, familyOpen, dockApps, dockAway, canFull as kindCanFull, rememberedState, opensFull, restoreApp } from './desktop-apps.js';
@@ -1090,7 +1091,7 @@ function buildDock() {
 /** Ein Eintrag im Dock: die Kachel der App (Stil C), Punkt fuer "laeuft", Tooltip */
 function dockItem(id, name) {
   const img = IMAGE_TILES.has(id);
-  const b = btn(img ? 'dk-di dk-img' : 'dk-di dk-at', `${img ? `<img src="/icons/app/${id}.webp" alt="" draggable="false">` : appGlyph(appTile(id).glyph)}<span class="dk-dot"></span><span class="dk-tip"></span>`, name);
+  const b = btn(img ? 'dk-di dk-img' : 'dk-di dk-at', `${img ? symHtml('app', id) : appGlyph(appTile(id).glyph)}<span class="dk-dot"></span><span class="dk-tip"></span>`, name);
   b.querySelector('.dk-tip').textContent = name; b.dataset.dock = id; b.dataset.tok = id; b.style.setProperty('--at', appTile(id).tone);
   b.addEventListener('click', () => dockClick(id, b));
   return b;

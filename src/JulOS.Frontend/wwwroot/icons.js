@@ -8,6 +8,7 @@
  * ===================================================================== */
 import { tk } from './i18n.js';
 import { tileKind, programOf } from './terminal-programs.js';
+import { hasSym, symHtml } from './sym-tiles.js';
 
 const F = ' class="f"';
 /** Alle Symbole. Die ersten stehen schon lange im Desktop (Menues, Kacheln), die letzten sind fuer Betriebssysteme, Hosts und Programme neu. */
@@ -88,10 +89,9 @@ export const GLYPH_LABEL = {
  * Bilder der Verbindungen (docs/ICONS.md, "Connection pictures"): zu jedem Schluessel aus PICK_KEYS gibt es icons/conn/<schluessel>.webp, ruhige Kacheln mit eigener Farbe.
  * Die gezeichnete Kachel mit Farbverlauf bleibt nur fuer Schluessel ohne Bild (Rueckfall).
  */
-export const hasPicture = (key) => PICK_KEYS.includes(key);
-export const picturePath = (key) => `/icons/conn/${key}.webp`;
-/** Das Bild als img (leer, wenn es keins gibt); die Umgebung gibt Kachel, Groesse und Schatten */
-export const pictureHtml = (key, cls = '') => (hasPicture(key) ? `<img class="cpic${cls ? ' ' + cls : ''}" src="${picturePath(key)}" alt="" draggable="false">` : '');
+export const hasPicture = (key) => PICK_KEYS.includes(key) && hasSym('conn', key);
+/** Die Kachel der Verbindung als Element (sym-tiles.js, Punkt 23: weisses Zeichen und Ton, die Kachel zeichnet icons.css); leer, wenn es keine gibt. Es fuellt seinen Platz. */
+export const pictureHtml = (key, cls = '') => (hasPicture(key) ? symHtml('conn', key, cls) : '');
 
 /** Das SVG eines Symbols (leer, wenn es das Symbol nicht gibt). cls: zusaetzliche Klasse (der Desktop setzt "dk-i") */
 export const glyph = (key, cls = '') => `<svg class="fi${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" aria-hidden="true">${GLYPHS[key] || ''}</svg>`;

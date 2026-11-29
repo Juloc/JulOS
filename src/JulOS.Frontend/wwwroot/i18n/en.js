@@ -2245,6 +2245,7 @@ export default {
   "term.shiftTip": "The program uses the mouse. Hold Shift and drag to select text.",
   "term.keyCtrlHold": "Hold Ctrl (for the next key)",
   "term.keyAltHold": "Hold Alt (for the next key)",
+  "term.keyCtrlShort": "Ctrl",
   "term.keyCtrlD": "Ctrl+D (end of input)",
   "term.keyCtrlO": "Ctrl+O",
   "term.keyDown": "Arrow down",

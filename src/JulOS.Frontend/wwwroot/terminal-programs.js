@@ -4,7 +4,7 @@
  * Hier: welche Kachel (Symbol, Name) zu einer Verbindung gehoert, welche Verbindung ein Tipp auf "Claude" oeffnet, die Schnelltasten je Programm,
  * die Pruefung des Arbeitsverzeichnisses (wie auf dem Server) und die Texte zu den Hinweisen des Servers.
  * ===================================================================== */
-import { tk } from './i18n.js';
+import { t, tk } from './i18n.js';
 
 export const PROGRAMS = ['shell', 'claude', 'codex', 'custom'];
 export const ASSISTANTS = ['claude', 'codex'];
@@ -59,7 +59,7 @@ const KEYS = {
   ctrlC: K('ctrlC', 'Strg+C', tk('term.keyCtrlC'), 0x63, { ctrl: true }),
   ctrlD: K('ctrlD', 'Strg+D', tk('term.keyCtrlD'), 0x64, { ctrl: true }),
   ctrlO: K('ctrlO', 'Strg+O', tk('term.keyCtrlO'), 0x6f, { ctrl: true }),
-  ctrl: { id: 'ctrl', label: 'Strg', aria: tk('term.keyCtrlHold'), mod: 'ctrl' },
+  ctrl: { id: 'ctrl', get label() { return t('term.keyCtrlShort'); }, aria: tk('term.keyCtrlHold'), mod: 'ctrl' },
   alt: { id: 'alt', label: 'Alt', aria: tk('term.keyAltHold'), mod: 'alt' },
   up: K('up', '↑', tk('term.keyUp'), 0xff52),
   down: K('down', '↓', tk('term.keyDown'), 0xff54),

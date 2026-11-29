@@ -2245,6 +2245,7 @@ export default {
   "term.shiftTip": "Das Programm nutzt die Maus. Zum Markieren die Umschalttaste halten und ziehen.",
   "term.keyCtrlHold": "Strg halten (für die nächste Taste)",
   "term.keyAltHold": "Alt halten (für die nächste Taste)",
+  "term.keyCtrlShort": "Strg",
   "term.keyCtrlD": "Strg+D (Ende der Eingabe)",
   "term.keyCtrlO": "Strg+O",
   "term.keyDown": "Pfeil runter",

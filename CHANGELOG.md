@@ -10,6 +10,7 @@ Wie eine Version veröffentlicht wird, steht in [docs/RELEASING.md](docs/RELEASI
 - **Symbole passen sich dem hellen und dunklen Thema an** ([docs/ICONS.md](docs/ICONS.md), Punkt 23): die Kacheln der Apps, der Verbindungen, der Hosts und der Apps der Familie sind keine festen Pastellbilder mehr, sondern werden in CSS gezeichnet (Verlauf aus dem Ton des Symbols, im hellen Thema mit Weiß, im dunklen mit der dunklen Fläche gemischt, die weiche Welle, ein leichter Schatten); nur das weiße Zeichen ist ein Bild (`icons/sym/`). Das Logo und die PWA-Symbole bleiben. Service Worker pd-v112.
 
 ### Behoben
+- **Zwei unzuverlässige Testläufe in der Entwicklung** (kein Fehler des Programms): der Test der Bildschirm-Engine `LostUpdateTests` gab dem Kodierer nach den Änderungen nur eine feste Sekunde zum Aufholen und scheiterte auf einem langsamen CI-Rechner mit „noch als geändert markiert“; er wartet jetzt bis zu 20 Sekunden, bis nichts mehr aussteht, die Prüfungen bleiben gleich. Die Datenbank-Tests liefen unbegrenzt parallel und überschritten auf dem CI-Rechner die 100 Verbindungen des Datenbankservers („53300: too many clients“, 31 Tests im Lauf 46239606800); höchstens fünf laufen jetzt gleichzeitig, mit kleineren Pools.
 - **Der Dock unten war senkrecht zerlegt**: die Regeln für den Dock links und rechts (Punkt 19) trafen durch einen Selektor ohne Wert auch den Standard unten. Sie gelten jetzt nur für links und rechts; ein Test bewacht es.
 
 ## [0.34.0] - 2026-11-29

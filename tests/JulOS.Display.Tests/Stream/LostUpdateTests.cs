@@ -9,7 +9,7 @@ namespace JulOS.Integrations.Display.Tests;
 // An update reported while the encoder converts must not be lost (bug of 0.31.0 and before: doubled, shifted lines while
 // scrolling). A source draws into its frame buffer and reports Updated() exactly like the RDP and VNC readers do (draw under
 // FrameLock, release, then Updated) while the real encode loop runs. Afterwards, with nothing pending, the encoder's picture
-// must equal the whole frame buffer. A timing test: it never fails on correct code, and caught the bug in 5 of 9 runs.
+// must equal the whole frame buffer. A timing test: it never fails on correct code (given enough time to catch up, see below), and caught the bug in 5 of 9 runs.
 public sealed class LostUpdateTests
 {
     private const int W = 640, H = 480;
@@ -104,8 +104,14 @@ public sealed class LostUpdateTests
             if (random.Next(4) == 0) Thread.Sleep(1);
         }
 
-        await Task.Delay(1000);       // let the encoder catch up on everything still marked dirty
-        var dirty = (bool)typeof(ScreenStream).GetField("_dirty", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(stream)!;
+        // Let the encoder catch up on everything still marked dirty. A fixed one second was not enough on a slow, shared CI runner (the failure was "still dirty": the loop had not
+        // yet reached the last rectangle, nothing was lost), so wait until nothing is dirty, for up to 20 seconds, and then a moment longer for a conversion that began just before
+        // the flag was cleared. A lost update does not get better with waiting: it leaves the picture stale (or the flag stuck), and the assertions below still catch both.
+        var dirtyField = typeof(ScreenStream).GetField("_dirty", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        var settleUntil = Environment.TickCount64 + 20_000;
+        while ((bool)dirtyField.GetValue(stream)! && Environment.TickCount64 < settleUntil) await Task.Delay(20);
+        await Task.Delay(500);
+        var dirty = (bool)dirtyField.GetValue(stream)!;
         var frame = (I420Frame)typeof(ScreenStream).GetField("_frame", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(stream)!;
         using var truth = new I420Frame(W, H);
         int differentY;

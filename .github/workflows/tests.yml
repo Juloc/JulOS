@@ -3,7 +3,7 @@ name: tests
 # Reine Doku-Aenderungen (docs/, *.md, LICENSE) aendern weder Code noch Image und loesen nichts aus.
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
     paths-ignore: ["docs/**", "**/*.md", "LICENSE"]
   pull_request:
     paths-ignore: ["docs/**", "**/*.md", "LICENSE"]

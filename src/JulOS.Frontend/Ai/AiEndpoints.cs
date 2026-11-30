@@ -87,7 +87,7 @@ internal static class AiEndpoints
         }
 
         async Task<AppDto> ToAppDto(AiApp a, AiUsageStore usage, CancellationToken ct) =>
-            new(a.Id, a.Name, a.KeyHint, a.Active, a.Allowed, a.DailyTokens, a.MonthlyTokens, a.RatePerMinute, a.AllowFiles, a.CreatedAt, a.LastUsedAt, AiGateway.ToDto(await usage.BudgetAsync(a, ct)));
+            new(a.Id, a.Name, a.KeyHint, a.Active, a.Allowed, a.DailyTokens, a.MonthlyTokens, a.RatePerMinute, a.AllowFiles, a.CreatedAt, a.LastUsedAt, AiGateway.ToDto(await usage.BudgetAsync(a, ct)), a.Scopes);
 
         app.MapGet("/api/ai", async (HttpContext ctx, AiSettings settings, AiRegistry registry, AiProviderStore providers, AiAppStore apps, AiUsageStore usage) =>
         {
@@ -121,7 +121,7 @@ internal static class AiEndpoints
             }
             var appList = new List<AppDto>();
             foreach (var a in await apps.ListAsync(ct)) appList.Add(await ToAppDto(a, usage, ct));
-            return Results.Json(new AiStateDto(settings.Enabled, settings.DefaultModel, providers.CanStoreKeys, [.. list], [.. appList]), AiJson.Default.AiStateDto);
+            return Results.Json(new AiStateDto(settings.Enabled, settings.DefaultModel, providers.CanStoreKeys, [.. list], [.. appList], new PersonLimitsDto(settings.PersonDayTokens, settings.PersonMonthTokens)), AiJson.Default.AiStateDto);
         });
 
         app.MapGet("/api/ai/models", async (HttpContext ctx, AiGateway gw) =>
@@ -136,6 +136,27 @@ internal static class AiEndpoints
             var names = (await apps.ListAsync(ctx.RequestAborted)).ToDictionary(a => a.Id, a => a.Name);
             var rows = await usage.ListAsync(null, days, ctx.RequestAborted);
             return Results.Json(new AdminUsageDto([.. rows.Select(r => new UsageRowDto(r.Day.ToString("yyyy-MM-dd"), r.AppId, names.GetValueOrDefault(r.AppId, "?"), r.Provider, r.Model, r.Requests, r.Ok, r.Failed, r.Aborted, r.TokensIn, r.TokensOut, r.Millis))]), AiJson.Default.AdminUsageDto);
+        });
+
+        // Verbrauch je Person ueber alle Apps: nur die ersten 8 Zeichen der Kennung und Summen
+        app.MapGet("/api/ai/persons", async (HttpContext ctx, AiUsageStore usage) =>
+        {
+            var days = int.TryParse(ctx.Request.Query["days"], out var n) ? n : 31;
+            var rows = await usage.PersonsAsync(days, ctx.RequestAborted);
+            return Results.Json(new PersonUsageListDto([.. rows.Select(r => new PersonUsageDto(r.Person[..8], r.Requests, r.TokensToday, r.TokensMonth, r.TokensTotal))]), AiJson.Default.PersonUsageListDto);
+        });
+
+        // Grenzen je Person und Tag oder Monat ueber alle Apps; 0 oder leer: keine Grenze
+        app.MapPut("/api/ai/person-limits", async (PersonLimitsDto body, HttpContext ctx, AiSettings settings, SecurityAuditStore audit, HitCounter hits) =>
+        {
+            if (Limited(ctx, hits)) return TooMany();
+            var (day, dayProblem) = AiRules.ValidatePersonLimit(body.DayTokens);
+            var (month, monthProblem) = AiRules.ValidatePersonLimit(body.MonthTokens);
+            if ((dayProblem ?? monthProblem) is { } problem) return Error(400, problem);
+            if (day is { } d && month is { } m && d > m) return Error(400, "Die Grenze je Person und Tag darf nicht größer sein als die je Monat.");
+            await settings.SetPersonLimitsAsync(day, month, ctx.RequestAborted);
+            await Audit(audit, ctx, "ai.person.limits", $"day={day?.ToString() ?? "-"} month={month?.ToString() ?? "-"}");
+            return Results.NoContent();
         });
 
         app.MapPut("/api/ai/enabled", async (EnabledRequest body, HttpContext ctx, AiSettings settings, AiRegistry registry, AiProviderStore providers, SecurityAuditStore audit, HitCounter hits) =>
@@ -262,6 +283,8 @@ internal static class AiEndpoints
         // ---- Apps ----
         (AppRequest? Body, string[]? Allowed, IResult? Fail) CheckApp(AppRequest body, AiRegistry registry)
         {
+            // Rechte: fehlt die Angabe, bleibt es beim Vorhandenen (neue App: ai); eine leere oder unbekannte Liste wird abgelehnt
+            if (body.Scopes is not null && AiRules.ValidateScopes(body.Scopes).Error is { } scopeProblem) return (null, null, Error(400, scopeProblem, "bad_scopes"));
             if (AiRules.ValidateName(body.Name) is { } nameProblem) return (null, null, Error(400, nameProblem));
             var (allowed, allowedProblem) = AiRules.ValidateAllowed(body.Allowed, registry.Get(AiRules.FakeId) is not null);
             if (allowed is null) return (null, null, Error(400, allowedProblem!));
@@ -274,9 +297,9 @@ internal static class AiEndpoints
             if (Limited(ctx, hits)) return TooMany();
             var (b, allowed, fail) = CheckApp(body, registry);
             if (fail is not null) return fail;
-            var (created, key) = await apps.CreateAsync(b!.Name!, allowed!, b.DailyTokens, b.MonthlyTokens, b.RatePerMinute ?? 30, b.AllowFiles == true, ctx.RequestAborted);
+            var (created, key) = await apps.CreateAsync(b!.Name!, allowed!, b.DailyTokens, b.MonthlyTokens, b.RatePerMinute ?? 30, b.AllowFiles == true, b.Scopes is null ? ["ai"] : AiRules.ValidateScopes(b.Scopes).Scopes!, ctx.RequestAborted);
             if (created is null) return Error(409, "Eine App mit diesem Namen gibt es schon.", "name_taken");
-            await Audit(audit, ctx, "ai.app.create", created.Name);
+            await Audit(audit, ctx, "ai.app.create", created.Name + " scopes=" + string.Join(",", created.Scopes));
             return Results.Json(new AppCreatedDto(await ToAppDto(created, usage, ctx.RequestAborted), key!), AiJson.Default.AppCreatedDto, statusCode: 201);
         });
 
@@ -285,10 +308,10 @@ internal static class AiEndpoints
             if (Limited(ctx, hits)) return TooMany();
             var (b, allowed, fail) = CheckApp(body, registry);
             if (fail is not null) return fail;
-            var (found, conflict) = await apps.UpdateAsync(id, b!.Name!, allowed!, b.DailyTokens, b.MonthlyTokens, b.RatePerMinute ?? 30, b.AllowFiles == true, ctx.RequestAborted);
+            var (found, conflict) = await apps.UpdateAsync(id, b!.Name!, allowed!, b.DailyTokens, b.MonthlyTokens, b.RatePerMinute ?? 30, b.AllowFiles == true, b.Scopes is null ? null : AiRules.ValidateScopes(b.Scopes).Scopes, ctx.RequestAborted);
             if (conflict) return Error(409, "Eine App mit diesem Namen gibt es schon.", "name_taken");
             if (!found) return Error(404, "App nicht gefunden.", "not_found");
-            await Audit(audit, ctx, "ai.app.edit", b.Name!.Trim());
+            await Audit(audit, ctx, "ai.app.edit", b.Name!.Trim() + (b.Scopes is null ? "" : " scopes=" + string.Join(",", AiRules.ValidateScopes(b.Scopes).Scopes!)));
             return Results.NoContent();
         });
 

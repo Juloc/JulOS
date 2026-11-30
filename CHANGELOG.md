@@ -6,6 +6,10 @@ Wie eine Version veröffentlicht wird, steht in [docs/RELEASING.md](docs/RELEASI
 
 ## [Unveröffentlicht]
 
+### Neu
+- **Ein Schlüssel je App mit Rechten** ([docs/AI-GATEWAY.md](docs/AI-GATEWAY.md), Hub): jede App am Hub hat Rechte (`ai`, `notify`, `bindings`), in *Einstellungen, KI, Apps am Hub* anzuhaken; `notify` und `bindings` lassen sich schon speichern, haben aber noch keine Wirkung (*kommt später*). Ohne das Recht `ai` lehnt das Tor die Aufrufe unter `/api/ai/v1` mit `403 scope_missing` ab, vor jedem Anbieter. Vorhandene Apps bekommen `ai` (Migration 034), für sie ändert sich nichts.
+- **Zählung und Grenzen je Person über alle Apps** ([docs/AI-GATEWAY.md](docs/AI-GATEWAY.md), [docs/SECURITY.md](docs/SECURITY.md)): eine App kann bei `/chat` die Kopfzeile `X-AI-Person` mit einer zufälligen Kennung der Person senden (22 bis 64 Zeichen `A-Z a-z 0-9 _ -`, sonst `400 bad_person`). JulOS speichert die Kennung nur als Schlüssel eines Zählers, nie im Log, im Verlauf oder beim Anbieter. In den Einstellungen: Tokens je Person und Tag und Monat (0 = keine Grenze; darüber `429 budget_exceeded` mit `scope` `person_day` oder `person_month`, Hinweis ab 80 %) und der Verbrauch je Kennung (nur die ersten 8 Zeichen). Ohne die Kopfzeile ändert sich nichts.
+
 ## [0.34.1] - 2026-11-29
 
 ### Geändert

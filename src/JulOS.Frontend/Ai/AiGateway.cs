@@ -35,6 +35,8 @@ internal sealed class AiGateway(AiAppStore apps, AiUsageStore usage, AiSettings 
         var app = await apps.FindByKeyAsync(key, ctx.RequestAborted);
         if (app is null) { limiter.Fail(client); return (null, new AiFail(401, "invalid_key", "Der Schlüssel ist ungültig.")); }
         if (!app.Active) return (null, new AiFail(403, "app_disabled", "Diese App ist gesperrt."));
+        // Das Recht ai gilt fuer alle Wege unter /api/ai/v1; geprueft nach dem Schluessel und vor allem, was einen Anbieter erreicht
+        if (!app.Scopes.Contains("ai")) return (null, new AiFail(403, "scope_missing", "Der Schlüssel dieser App hat das Recht ai nicht.", Scope: "ai"));
         return (app, null);
     }
 
@@ -98,6 +100,14 @@ internal sealed class AiGateway(AiAppStore apps, AiUsageStore usage, AiSettings 
         if (!settings.Enabled) { await WriteFail(ctx, new AiFail(503, "ai_disabled", "Der KI-Zugang ist in JulOS ausgeschaltet.")); return; }
         if (!hits.Allow("ai-rate:" + app.Id, app.RatePerMinute, Minute)) { await WriteFail(ctx, new AiFail(429, "rate_limited", $"Mehr als {app.RatePerMinute} Anfragen pro Minute.", RetryAfter: 15)); return; }
 
+        // X-AI-Person (docs/AI-GATEWAY.md): optional; ist sie da, muss sie die feste Form haben. Der Wert wird weder gelogt noch in einer Fehlermeldung wiederholt.
+        string? person = null;
+        if (ctx.Request.Headers.TryGetValue(AiRules.PersonHeader, out var personHeader))
+        {
+            if (personHeader.Count != 1 || !AiRules.ValidPerson(personHeader[0])) { await WriteFail(ctx, new AiFail(400, "bad_person", "X-AI-Person hat 22 bis 64 Zeichen aus A-Z, a-z, 0-9, _ und -.")); return; }
+            person = personHeader[0];
+        }
+
         var (request, stream, providerId, parseFail) = await ParseAsync(ctx, app);
         if (parseFail is not null || request is null) { await WriteFail(ctx, parseFail!); return; }
         var provider = (await registry.ActiveAsync(ct, forApps: true)).FirstOrDefault(p => p.Id == providerId);
@@ -116,14 +126,28 @@ internal sealed class AiGateway(AiAppStore apps, AiUsageStore usage, AiSettings 
         catch (AiProviderException e) { await WriteFail(ctx, FromProvider(e)); return; }
         catch (Exception e) when (e is HttpRequestException or IOException) { await WriteFail(ctx, new AiFail(503, "provider_unavailable", "Der Anbieter ist gerade nicht erreichbar.")); return; }
 
+        DateTimeOffset Resets(string which)
+        {
+            var now = time.GetUtcNow();
+            return which == "day" ? new DateTimeOffset(now.UtcDateTime.Date.AddDays(1), TimeSpan.Zero) : new DateTimeOffset(new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddMonths(1), TimeSpan.Zero);
+        }
         var before = await usage.BudgetAsync(app, ct);
         if (before.Exceeded is { } scope)
         {
-            var now = time.GetUtcNow();
-            var resets = scope == "day" ? new DateTimeOffset(now.UtcDateTime.Date.AddDays(1), TimeSpan.Zero) : new DateTimeOffset(new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddMonths(1), TimeSpan.Zero);
-            await WriteFail(ctx, new AiFail(429, "budget_exceeded", scope == "day" ? "Das Tagesbudget dieser App ist aufgebraucht." : "Das Monatsbudget dieser App ist aufgebraucht.", scope, resets));
+            await WriteFail(ctx, new AiFail(429, "budget_exceeded", scope == "day" ? "Das Tagesbudget dieser App ist aufgebraucht." : "Das Monatsbudget dieser App ist aufgebraucht.", scope, Resets(scope)));
             return;
         }
+        // Grenze je Person ueber alle Apps (Einstellungen, KI); ohne Kopfzeile oder ohne Grenze gibt es keine Abfrage
+        var (personDay, personMonth) = (settings.PersonDayTokens, settings.PersonMonthTokens);
+        var checkPerson = person is not null && (personDay is not null || personMonth is not null);
+        AiBudget? personBefore = checkPerson ? await usage.PersonBudgetAsync(person!, personDay, personMonth, ct) : null;
+        if (personBefore?.Exceeded is { } pscope)
+        {
+            await WriteFail(ctx, new AiFail(429, "budget_exceeded", pscope == "day" ? "Das Tagesbudget für diese Person ist aufgebraucht." : "Das Monatsbudget für diese Person ist aufgebraucht.", AiRules.PersonScope(pscope), Resets(pscope)));
+            return;
+        }
+        // Der Hinweis ab 80 %: zuerst das Budget der App, sonst das der Person (person_day oder person_month)
+        static string? Warn(AiBudget appBudget, AiBudget? personBudget) => appBudget.Warning ?? AiRules.PersonScope(personBudget?.Warning);
         if (!concurrency.TryEnter(app.Id)) { await WriteFail(ctx, new AiFail(429, "too_many_requests", $"Höchstens {AiRules.MaxConcurrentPerApp} Anfragen gleichzeitig.", RetryAfter: 5)); return; }
 
         var id = "req_" + Guid.NewGuid().ToString("N")[..16];
@@ -141,10 +165,11 @@ internal sealed class AiGateway(AiAppStore apps, AiUsageStore usage, AiSettings 
             // Gebucht wird das Groessere aus der Angabe des Anbieters und der Schaetzung; ein Abbruch ohne Angabe kostet mindestens maxTokens (AiRules.Book)
             var estimatedIn = request.Messages.Sum(m => AiText.EstimateTokens(m.Text) + (m.Images?.Count ?? 0) * AiRules.TokensPerImage);
             (tin, tout) = AiRules.Book(reported?.InputTokens ?? 0, reported?.OutputTokens ?? 0, estimatedIn, AiText.EstimateTokens(text.ToString()), result == "aborted", request.MaxTokens);
-            try { await usage.RecordAsync(app.Id, providerId, request.Model, result, tin, tout, watch.ElapsedMilliseconds); await apps.TouchAsync(app.Id); }
+            try { await usage.RecordAsync(app.Id, providerId, request.Model, result, tin, tout, watch.ElapsedMilliseconds, person); await apps.TouchAsync(app.Id); }
             catch (Exception e) when (e is Npgsql.NpgsqlException or InvalidOperationException) { log.LogError(e, "KI: Verbrauch konnte nicht gebucht werden"); }
             return await usage.BudgetAsync(app, CancellationToken.None);
         }
+        async Task<AiBudget?> PersonNow() => checkPerson ? await usage.PersonBudgetAsync(person!, personDay, personMonth, CancellationToken.None) : null;
 
         async Task Emit(string evt, string json)
         {
@@ -154,7 +179,7 @@ internal sealed class AiGateway(AiAppStore apps, AiUsageStore usage, AiSettings 
 
         try
         {
-            if (before.Warning is { } w0) ctx.Response.Headers["X-AI-Budget-Warning"] = w0;
+            if (Warn(before, personBefore) is { } w0) ctx.Response.Headers["X-AI-Budget-Warning"] = w0;
             await using var chunks = provider.ChatAsync(request, cts.Token).GetAsyncEnumerator(cts.Token);
             var has = await chunks.MoveNextAsync();     // Fehler des Anbieters vor der ersten Antwort werden noch ein richtiger HTTP-Fehler
             if (stream)
@@ -177,9 +202,10 @@ internal sealed class AiGateway(AiAppStore apps, AiUsageStore usage, AiSettings 
                 has = await chunks.MoveNextAsync();
             }
             var after = await Record("ok");
+            var warning = Warn(after, await PersonNow());
             var used = new UsageDto(tin, tout);
-            if (stream) await Emit("done", JsonSerializer.Serialize(new DoneEventDto(id, model, used, ToDto(after), after.Warning), AiJson.Default.DoneEventDto));
-            else await WriteJson(ctx, new ChatResponseDto(id, model, text.ToString(), used, ToDto(after), after.Warning), AiJson.Default.ChatResponseDto);
+            if (stream) await Emit("done", JsonSerializer.Serialize(new DoneEventDto(id, model, used, ToDto(after), warning), AiJson.Default.DoneEventDto));
+            else await WriteJson(ctx, new ChatResponseDto(id, model, text.ToString(), used, ToDto(after), warning), AiJson.Default.ChatResponseDto);
         }
         catch (Exception e) when (ctx.RequestAborted.IsCancellationRequested && (e is OperationCanceledException or IOException or ObjectDisposedException))
         {

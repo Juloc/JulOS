@@ -141,4 +141,24 @@ public sealed class AiRulesTests
         limiter.Fail("11.0.0.1");                                                        // das Fenster ist um: aufgeraeumt, die neue Adresse wird gemerkt
         Assert.True(limiter.Tracked < 10);
     }
+
+    [Fact]
+    public void The_person_label_has_a_fixed_shape_and_scopes_are_a_known_non_empty_set()
+    {
+        Assert.True(AiRules.ValidPerson(new string('a', 22)));
+        Assert.True(AiRules.ValidPerson(new string('Z', 64)));
+        Assert.True(AiRules.ValidPerson("a_b-c" + new string('0', 17)));
+        foreach (var bad in new[] { null, "", new string('a', 21), new string('a', 65), new string('a', 21) + "!", new string('a', 21) + " ", new string('a', 21) + "ä", new string('a', 21) + "\n", new string('a', 21) + "." })
+            Assert.False(AiRules.ValidPerson(bad), bad);
+
+        Assert.Equal(["ai", "notify"], AiRules.ValidateScopes(["notify", "ai", "ai"]).Scopes!);
+        Assert.NotNull(AiRules.ValidateScopes([]).Error);
+        Assert.NotNull(AiRules.ValidateScopes(null).Error);
+        Assert.NotNull(AiRules.ValidateScopes(["ai", "root"]).Error);
+        Assert.Equal("person_day", AiRules.PersonScope("day"));
+        Assert.Null(AiRules.PersonScope(null));
+        Assert.Equal((null, null), AiRules.ValidatePersonLimit(0));
+        Assert.Equal((5L, null), AiRules.ValidatePersonLimit(5));
+        Assert.NotNull(AiRules.ValidatePersonLimit(-1).Error);
+    }
 }

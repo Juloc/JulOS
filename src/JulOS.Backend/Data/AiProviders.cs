@@ -55,7 +55,19 @@ public sealed class AiProviderStore(NpgsqlDataSource db, SecretBox box)
 /// <summary>Die Schalter des KI-Zugangs in den Einstellungen der Instanz: an oder aus (aus ist der Anfang) und das Standardmodell ("anbieter/modell").</summary>
 public sealed class AiSettings(InstanceSettings settings)
 {
-    public const string EnabledKey = "ai.enabled", DefaultModelKey = "ai.defaultModel", CodexConfirmedKey = "ai.codexConfirmed", CodexSelfTestKey = "ai.codexSelfTest";
+    public const string EnabledKey = "ai.enabled", DefaultModelKey = "ai.defaultModel", CodexConfirmedKey = "ai.codexConfirmed", CodexSelfTestKey = "ai.codexSelfTest", PersonDayKey = "ai.personDayTokens", PersonMonthKey = "ai.personMonthTokens";
+
+    /// <summary>Tokens je Person und Tag oder Monat ueber alle Apps (Kopfzeile X-AI-Person); null: keine Grenze.</summary>
+    public long? PersonDayTokens => Limit(PersonDayKey);
+    public long? PersonMonthTokens => Limit(PersonMonthKey);
+
+    private long? Limit(string key) => settings.GetElement(key) is { ValueKind: System.Text.Json.JsonValueKind.Number } e && e.TryGetInt64(out var n) && n > 0 ? n : null;
+
+    public async Task SetPersonLimitsAsync(long? day, long? month, CancellationToken ct = default)
+    {
+        foreach (var (key, v) in new[] { (PersonDayKey, day), (PersonMonthKey, month) })
+            if (v is { } n) await settings.SetAsync(key, n.ToString(System.Globalization.CultureInfo.InvariantCulture), ct); else await settings.DeleteAsync(key, ct);
+    }
 
     /// <summary>Das letzte Ergebnis des Selbsttests des Codex-Containers als JSON (docs/CODEX-SIDECAR.md), oder null.</summary>
     public System.Text.Json.JsonElement? CodexSelfTest => settings.GetElement(CodexSelfTestKey);

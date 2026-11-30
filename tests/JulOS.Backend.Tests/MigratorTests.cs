@@ -22,4 +22,17 @@ public sealed class MigratorTests
         await db.ExecAsync("delete from users");
         Assert.Equal(0L, await db.ScalarAsync<long>("select count(*) from sessions"));
     }
+
+    [Fact]
+    public async Task Apps_that_existed_before_scopes_get_ai_and_the_table_refuses_an_empty_or_unknown_scope()
+    {
+        await using var db = await TestDb.CreateAsync();
+        // so sieht eine App aus, die vor den Rechten angelegt wurde: die Spalte fehlt in der Anweisung, die Vorgabe gibt ai
+        await db.ExecAsync("insert into ai_apps (name, key_hash, key_hint, allowed) values ('Alt', '\\x01', 'abcd', array['openai'])");
+        Assert.Equal("ai", await db.ScalarAsync<string>("select array_to_string(scopes, ',') from ai_apps where name = 'Alt'"));
+        var empty = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => db.ExecAsync("update ai_apps set scopes = '{}'"));
+        Assert.Equal("23514", empty.SqlState);
+        var unknown = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => db.ExecAsync("update ai_apps set scopes = array['ai', 'root']"));
+        Assert.Equal("23514", unknown.SqlState);
+    }
 }

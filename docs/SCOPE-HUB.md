@@ -37,7 +37,7 @@ The apps of the family and the AI agents of the owner use JulOS as their one hub
 3. **Real before done:** each part is called done after a real try on the owner's installation, not after tests alone. Say what was not tried.
 4. **The owner types every key and password himself.** An agent never sees an app key or a ChatGPT sign-in.
 
-## The four parts
+## The parts
 
 ### (a) AI access for apps, really usable (priority 1)
 
@@ -122,7 +122,23 @@ Authorization: Bearer <app key with scope notify>
 - JulOS puts the app's name in front of the title, so no app can pass as JulOS. Nothing private in a message (rule of [PUSH.md](PUSH.md)).
 - The call needs no session and no cookie, so it is a **new exception** to "every API needs a session" next to `/api/ai/v1` and `/api/mcp/v1`, with the same guards: a key that opens only this path, wrong keys limited per address before the key is compared, an entry in the audit for each message sent or dropped (never the text), an entry in the route-list test.
 
-Questions for the owner: (1) is `notify` wanted now, or only after the first apps run on the hub? (2) one key with scopes (`ai`, `notify`) or one key per purpose (the same question as for the AI key)? (3) may an app write to the owner only, or also to other people with a role?
+Questions for the owner: (1) is `notify` wanted now, or only after the first apps run on the hub? (2) decided 2026-11-30: one key per app with scopes. (3) may an app write to the owner only, or also to other people with a role?
+
+### (e) Link an app by signing in once (owner, 2026-11-30)
+
+The owner wants no key pasting. In an app he types only the JulOS address, signs in once as admin, ticks what the app may do, and the app is linked: its app key with scopes and, if ticked, its client in the sign-in centre (later `notify` through the same key). Way (b) of his wish first; apps from the JulOS store linking by themselves (way a) builds on this later. Pasting by hand stays as the fallback. The base builds the app half.
+
+The exchange, shaped like the OAuth code flow with PKCE (owner's choice: the app fetches with a code; keys never pass through the browser, JulOS never calls out to the app):
+
+1. The app sends the browser to `GET {hub}/apps/link?name=<display name>&return=<app URL>&state=<random>&code_challenge=<S256 of a verifier>&oidc_redirect=<URL>&oidc_logout=<URL>` (the last two only if the app wants sign-in). `return`, `oidc_redirect` and `oidc_logout` must share one origin, `https` (plain `http` only for `127.0.0.1` and `localhost`), no fragment. `state` and the verifier are 22 to 128 characters.
+2. JulOS needs an admin session with a fresh second factor. The page shows the app's **origin** large (the name is only what the app claims), the scopes to tick (`ai`, sign-in with its roles; `notify` and `bindings` greyed until built) and the budget defaults. If an app with that origin exists, the page offers to re-link it (new keys, old ones revoked) instead of a second entry. JulOS does not fetch anything from the app.
+3. On *Verbinden* JulOS creates the entry and redirects to `return?code=<one-time code>&state=<state>`. The code is random, kept only as a hash, valid 60 seconds, usable once, bound to the challenge and to `return`. *Abbrechen* redirects with `error=access_denied`.
+4. The app's server calls `POST {hub}/api/apps/link/token` with `{code, code_verifier, return}` and gets once `{appId, scopes, ai: {base, key} | null, oidc: {issuer, clientId, clientSecret} | null}`. A wrong verifier, an expired code or a second use fails with `400 invalid_grant`; a second use also revokes what the code created. Wrong tries are limited per address before anything is compared, like wrong app keys.
+5. There is one app key; no separate "hub key".
+
+Security: `/api/apps/link/token` is a new path without a session, next to `/api/ai/v1` and `/api/mcp/v1`, guarded by the code and the verifier. It needs an entry in the route-list test, an audit entry for each link, re-link and failed exchange (never a key or a code), and a review. The same design can later serve the MCP pairing (phase 1b in [MCP.md](MCP.md)).
+
+Size: M for JulOS. Built after the scopes and `X-AI-Person`, by the same builder.
 
 ## Order of work
 
@@ -131,6 +147,7 @@ Questions for the owner: (1) is `notify` wanted now, or only after the first app
 3. **(c)** review, `pages` side, real trial, release. Needs (a) not at all; start the review as soon as someone has time.
 4. **(d)** only after the owner's go, and after (c), because it relies on roles and identities.
 5. **(b) stage 3:** plan and review first; code only on the owner's go.
+6. **(e)** after the key scopes (owner, 2026-11-30: next, same builder); it does not wait for (a).
 
 The base works on H2 (its AI client) now and H5 (the notify outbox) later; JulOS provides the hub side of each, in the order above.
 

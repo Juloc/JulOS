@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseTokens, fmtTokens, percent, budgetTone, splitAllowed, buildAllowed, usageByDay, aiMarkup, providerChip } from '../../src/JulOS.Frontend/wwwroot/ai.js';
+import { parseTokens, fmtTokens, percent, budgetTone, splitAllowed, buildAllowed, usageByDay, aiMarkup, providerChip, pickScopes } from '../../src/JulOS.Frontend/wwwroot/ai.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -61,4 +61,18 @@ test('die Anzeige maskiert Namen und zeigt keinen Schluessel der Anbieter, ein S
   assert.ok(once.includes('jos_ai_NEUER') && once.includes('https://julos.example/api/ai/v1'));
   assert.equal(providerChip({ enabled: false, status: 'ready' }).key, 'ai.status.off');
   assert.equal(providerChip({ enabled: true, status: 'ready' }).tone, 'ok');
+});
+
+test('Rechte: feste Reihenfolge, Unbekanntes faellt weg; notify und bindings zeigen den Hinweis "kommt spaeter"; je Person nur die ersten 8 Zeichen', () => {
+  assert.deepEqual(pickScopes(['bindings', 'ai', 'x']), ['ai', 'bindings']);
+  assert.deepEqual(pickScopes([]), []);
+  globalThis.location = { origin: 'https://julos.example' };
+  const app = { id: 'x', name: 'Notizen', keyHint: 'abcd', active: true, allowed: ['openai'], dailyTokens: null, monthlyTokens: null, ratePerMinute: 30, allowFiles: false, createdAt: '2026-11-23T10:00:00Z', lastUsedAt: null, budget: { day: { used: 0, limit: null }, month: { used: 0, limit: null } }, scopes: ['ai', 'notify'] };
+  const state = { enabled: true, defaultModel: null, canStoreKeys: true, providers: [], apps: [app], personLimits: { dayTokens: 50000, monthTokens: null } };
+  const ui = { keys: {}, msg: {}, models: [], usage: [], persons: [{ label: 'AbCdEfGh', requests: 2, tokensToday: 10, tokensMonth: 20, tokensTotal: 30 }], editing: 'x', form: { name: 'Notizen', allowed: ['openai'], daily: '', monthly: '', rate: '30', files: false, scopes: ['ai', 'notify'] }, shown: null, error: '' };
+  const html = aiMarkup(state, ui, esc);
+  assert.equal((html.match(/data-scope="/g) || []).length, 3);
+  assert.ok(/data-scope="ai" checked/.test(html) && /data-scope="notify" checked/.test(html) && !/data-scope="bindings" checked/.test(html));
+  assert.equal((html.match(/kommt später/g) || []).length, 2);     // nur notify und bindings tragen den Hinweis
+  assert.ok(html.includes('AbCdEfGh…') && html.includes('value="50k"'));
 });

@@ -44,7 +44,7 @@ The apps of the family and the AI agents of the owner use JulOS as their one hub
 | | |
 |---|---|
 | **Built** | The whole gateway, **released** in 0.25.0; the Codex bridge in its own container with the self-test, released in 0.33.0 ([AI-GATEWAY.md](AI-GATEWAY.md), [CODEX-SIDECAR.md](CODEX-SIDECAR.md)). Settings, *KI*: switch, providers, apps with key, budget, rate limit, allowed models, usage. The API `/api/ai/v1` (`models`, `chat`, `usage`) with the error shape `{error:{code,message,scope,resetsAt}}`. Counting per app, day, month and model. |
-| **Missing** | A **real try**: a real ChatGPT sign-in, the real `codex app-server` and the real API providers were never run. Likely small fixes after the first real call. The base's shared AI client (H2) is being built on the AI-only key; a first test of it against this hub is part of this. Two owner decisions are open: one app identity with several scopes or keys per purpose, and an optional `X-AI-Person` label ([AI-GATEWAY.md](AI-GATEWAY.md), "Decisions with the base"). |
+| **Missing** | A **real try**: a real ChatGPT sign-in, the real `codex app-server` and the real API providers were never run. Likely small fixes after the first real call. The base's shared AI client (H2) is being built on the AI-only key; a first test of it against this hub is part of this. The owner decided on 2026-11-30: one key per app with scopes, and counting and limits per person through an optional `X-AI-Person` label ([AI-GATEWAY.md](AI-GATEWAY.md), "Owner decisions"); being built, not released. |
 | **Owner does** | The steps in the German guide below; then gives the calendar its address and key. |
 | **Size** | S for JulOS (fixes after the real try), the work of the owner is about 20 minutes. |
 
@@ -137,7 +137,7 @@ The base works on H2 (its AI client) now and H5 (the notify outbox) later; JulOS
 ## What the owner does, in one list
 
 - Switch AI on, sign in ChatGPT, run the self-test, issue the key, give the calendar address and key (the German guide in part a).
-- Decide: one identity with scopes or keys per purpose; the optional `X-AI-Person` label; whether `notify` is wanted now.
+- Decide whether `notify` is wanted now (scopes and per-person counting were decided on 2026-11-30).
 - Give the go for merging MCP stage 2, and try the first proposals on the phone.
 - Register `pages` in the sign-in centre and take part in the real trial.
 - Walk through the phone pass for 1.0 ([PHONE-PASS-1.0.md](PHONE-PASS-1.0.md)).

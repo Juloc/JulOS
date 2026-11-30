@@ -57,6 +57,7 @@ export const PROVIDERS = { codex: tk('ai.p.codex'), openai: tk('ai.p.openai'), a
 const LOGIN_END = { failed: tk('ai.login.failed'), expired: tk('ai.login.expired') };
 
 export const SCOPES = ['ai', 'notify', 'bindings'];
+const SCOPE_NAMES = { ai: tk('ai.scope.ai'), notify: tk('ai.scope.notify'), bindings: tk('ai.scope.bindings') };
 /** Rechte, die schon eine Wirkung haben; die anderen lassen sich nur speichern. */
 export const SCOPES_ACTIVE = ['ai'];
 
@@ -161,7 +162,7 @@ function appForm(a, state, ui, esc) {
     <label>${esc(t('ai.app.monthly'))}<input id="aiMonthly" type="text" inputmode="text" autocomplete="off" placeholder="2M" value="${esc(f.monthly)}"></label></div><p class="hint">${esc(t('ai.app.budgetHelp'))}</p>
     <label>${esc(t('ai.app.rate'))}<input id="aiRate" type="number" min="1" max="600" step="1" value="${esc(f.rate)}"></label>
     <label class="sec-check"><span><input id="aiFiles" type="checkbox"${f.files ? ' checked' : ''}> ${esc(t('ai.app.files'))}</span></label>
-    <fieldset class="ai-scopes"><legend>${esc(t('ai.scopes'))}</legend>${SCOPES.map((id) => `<label class="sec-check"><span><input type="checkbox" data-scope="${id}"${f.scopes.includes(id) ? ' checked' : ''}> ${esc(t('ai.scope.' + id))}${SCOPES_ACTIVE.includes(id) ? '' : ` <span class="hint">(${esc(t('ai.scope.later'))})</span>`}</span></label>`).join('')}</fieldset><p class="hint">${esc(t('ai.scopes.help'))}</p>
+    <fieldset class="ai-scopes"><legend>${esc(t('ai.scopes'))}</legend>${SCOPES.map((id) => `<label class="sec-check"><span><input type="checkbox" data-scope="${id}"${f.scopes.includes(id) ? ' checked' : ''}> ${esc(t(SCOPE_NAMES[id]))}${SCOPES_ACTIVE.includes(id) ? '' : ` <span class="hint">(${esc(t('ai.scope.later'))})</span>`}</span></label>`).join('')}</fieldset><p class="hint">${esc(t('ai.scopes.help'))}</p>
     <div class="dlg-btns"><button type="button" class="primary" data-ai="app-save">${esc(a ? t('common.save') : t('ai.app.create'))}</button><button type="button" class="ghost" data-ai="form-cancel">${esc(t('common.cancel'))}</button></div>${msgLine('form', ui, esc)}</div>`;
 }
 
@@ -171,7 +172,7 @@ function appCard(a, state, ui, esc) {
   const key = ui.shown && ui.shown.id === a.id ? `<div class="sec-key"><p class="hint">${esc(t('ai.key.shownOnce'))}</p><code class="mono ai-appkey">${esc(ui.shown.key)}</code><p class="hint">${esc(t('ai.key.address'))} <code>${esc(location.origin)}/api/ai/v1</code></p>
       <div class="dlg-btns"><button type="button" class="ghost" data-ai="copy-key">${esc(t('sec.copy'))}</button><button type="button" class="primary" data-ai="key-done">${esc(t('ai.key.done'))}</button></div></div>` : '';
   return `<div class="ai-app${a.active ? '' : ' off'}" data-app="${a.id}"><div class="ai-app-head"><b>${esc(a.name)}</b>${a.active ? '' : `<span class="ai-chip ai-warn">${esc(t('ai.app.blocked'))}</span>`}<span class="hint mono">…${esc(a.keyHint)}</span></div>
-    <p class="hint">${esc(t('ai.scopes.line', { scopes: (a.scopes || ['ai']).map((id) => t('ai.scope.' + id)).join(', ') }))}</p>
+    <p class="hint">${esc(t('ai.scopes.line', { scopes: (a.scopes || ['ai']).map((id) => t(SCOPE_NAMES[id] || id)).join(', ') }))}</p>
     <p class="hint">${esc(t('ai.app.allows', { allowed }))} · ${esc(t('ai.app.rateLine', { n: a.ratePerMinute }))} · ${esc(a.allowFiles ? t('ai.app.filesOn') : t('ai.app.filesOff'))}${a.lastUsedAt ? ' · ' + esc(t('ai.app.lastUsed', { at: fmtDate(a.lastUsedAt) })) : ''}</p>
     ${budgetBar(t('ai.today'), a.budget.day, esc)}${budgetBar(t('ai.month'), a.budget.month, esc)}${key}
     <div class="dlg-btns ai-actions"><button type="button" class="ghost" data-ai="app-edit" data-id="${a.id}">${esc(t('ai.app.edit'))}</button><button type="button" class="ghost" data-ai="app-active" data-id="${a.id}" data-on="${a.active ? '0' : '1'}">${esc(a.active ? t('ai.app.block') : t('ai.app.unblock'))}</button><button type="button" class="ghost" data-ai="app-rotate" data-id="${a.id}">${esc(t('ai.app.rotate'))}</button><button type="button" class="ghost ai-danger" data-ai="app-delete" data-id="${a.id}">${esc(t('ai.app.delete'))}</button></div>${msgLine('a-' + a.id, ui, esc)}</div>`;

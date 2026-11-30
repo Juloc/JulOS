@@ -22,3 +22,10 @@ Roll-out order: proxy config, port forward 443 to the proxy, DNS; optionally a c
 
 Browsers only install PWAs and allow the clipboard API on **HTTPS**. Put a reverse proxy in front (Caddy examples: [caddy/Caddyfile.lan-first.example](../caddy/Caddyfile.lan-first.example) for a first HTTPS test inside your network,
 [caddy/Caddyfile.example](../caddy/Caddyfile.example) with client certificate and proxy secret for internet access). Over plain HTTP in the LAN the page works but passwords travel unencrypted.
+
+## AI gateway: scopes and the person label
+
+Details in [AI-GATEWAY.md](AI-GATEWAY.md). Two rules for the keys of the apps at `/api/ai/v1`:
+
+- **Scopes.** A key has scopes (`ai`, `notify`, `bindings`); only `ai` has a route today. A key without `ai` gets `403 scope_missing` after the key is verified and before anything reaches a provider. Changing scopes is a dangerous change like the others (second factor, audit event `ai.app.edit` with the scope names). A new scope never widens an old key: the migration gives existing apps `ai` only.
+- **`X-AI-Person` is a stored, pseudonymous identifier.** It is a random id chosen by the app for one of its people (22 to 64 characters of `A-Z a-z 0-9 _ -`). It is stored only as the key of a usage counter (per day, app, provider, model), so the owner can limit tokens per person across apps; Settings show its first 8 characters. It is **not** used to sign anyone in, to authorize anything, or to find who a person is, and it is never written to the log, the audit trail or an error text and never sent to a provider. An app must not put a name, a mail address or a token in it; JulOS cannot tell, it only checks the shape. Counters are deleted with the app and after 400 days. Because it can still be linked to a person by the app that chose it, treat the table as personal data in the sense of a pseudonym.

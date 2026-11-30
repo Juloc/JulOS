@@ -56,6 +56,14 @@ const STATUS = {
 export const PROVIDERS = { codex: tk('ai.p.codex'), openai: tk('ai.p.openai'), anthropic: tk('ai.p.anthropic'), fake: tk('ai.p.fake') };
 const LOGIN_END = { failed: tk('ai.login.failed'), expired: tk('ai.login.expired') };
 
+export const SCOPES = ['ai', 'notify', 'bindings'];
+const SCOPE_NAMES = { ai: tk('ai.scope.ai'), notify: tk('ai.scope.notify'), bindings: tk('ai.scope.bindings') };
+/** Rechte, die schon eine Wirkung haben; die anderen lassen sich nur speichern. */
+export const SCOPES_ACTIVE = ['ai'];
+
+/** Die Rechte aus den Haken des Formulars, in fester Reihenfolge; leer ist nicht erlaubt (der Server prueft es auch). */
+export const pickScopes = (checked) => SCOPES.filter((s) => checked.includes(s));
+
 /** Summe je Tag und App aus den Zeilen des Servers (die Tabelle des Verbrauchs). */
 export function usageByDay(rows) {
   const map = new Map();
@@ -154,6 +162,7 @@ function appForm(a, state, ui, esc) {
     <label>${esc(t('ai.app.monthly'))}<input id="aiMonthly" type="text" inputmode="text" autocomplete="off" placeholder="2M" value="${esc(f.monthly)}"></label></div><p class="hint">${esc(t('ai.app.budgetHelp'))}</p>
     <label>${esc(t('ai.app.rate'))}<input id="aiRate" type="number" min="1" max="600" step="1" value="${esc(f.rate)}"></label>
     <label class="sec-check"><span><input id="aiFiles" type="checkbox"${f.files ? ' checked' : ''}> ${esc(t('ai.app.files'))}</span></label>
+    <fieldset class="ai-scopes"><legend>${esc(t('ai.scopes'))}</legend>${SCOPES.map((id) => `<label class="sec-check"><span><input type="checkbox" data-scope="${id}"${f.scopes.includes(id) ? ' checked' : ''}> ${esc(t(SCOPE_NAMES[id]))}${SCOPES_ACTIVE.includes(id) ? '' : ` <span class="hint">(${esc(t('ai.scope.later'))})</span>`}</span></label>`).join('')}</fieldset><p class="hint">${esc(t('ai.scopes.help'))}</p>
     <div class="dlg-btns"><button type="button" class="primary" data-ai="app-save">${esc(a ? t('common.save') : t('ai.app.create'))}</button><button type="button" class="ghost" data-ai="form-cancel">${esc(t('common.cancel'))}</button></div>${msgLine('form', ui, esc)}</div>`;
 }
 
@@ -163,6 +172,7 @@ function appCard(a, state, ui, esc) {
   const key = ui.shown && ui.shown.id === a.id ? `<div class="sec-key"><p class="hint">${esc(t('ai.key.shownOnce'))}</p><code class="mono ai-appkey">${esc(ui.shown.key)}</code><p class="hint">${esc(t('ai.key.address'))} <code>${esc(location.origin)}/api/ai/v1</code></p>
       <div class="dlg-btns"><button type="button" class="ghost" data-ai="copy-key">${esc(t('sec.copy'))}</button><button type="button" class="primary" data-ai="key-done">${esc(t('ai.key.done'))}</button></div></div>` : '';
   return `<div class="ai-app${a.active ? '' : ' off'}" data-app="${a.id}"><div class="ai-app-head"><b>${esc(a.name)}</b>${a.active ? '' : `<span class="ai-chip ai-warn">${esc(t('ai.app.blocked'))}</span>`}<span class="hint mono">…${esc(a.keyHint)}</span></div>
+    <p class="hint">${esc(t('ai.scopes.line', { scopes: (a.scopes || ['ai']).map((id) => t(SCOPE_NAMES[id] || id)).join(', ') }))}</p>
     <p class="hint">${esc(t('ai.app.allows', { allowed }))} · ${esc(t('ai.app.rateLine', { n: a.ratePerMinute }))} · ${esc(a.allowFiles ? t('ai.app.filesOn') : t('ai.app.filesOff'))}${a.lastUsedAt ? ' · ' + esc(t('ai.app.lastUsed', { at: fmtDate(a.lastUsedAt) })) : ''}</p>
     ${budgetBar(t('ai.today'), a.budget.day, esc)}${budgetBar(t('ai.month'), a.budget.month, esc)}${key}
     <div class="dlg-btns ai-actions"><button type="button" class="ghost" data-ai="app-edit" data-id="${a.id}">${esc(t('ai.app.edit'))}</button><button type="button" class="ghost" data-ai="app-active" data-id="${a.id}" data-on="${a.active ? '0' : '1'}">${esc(a.active ? t('ai.app.block') : t('ai.app.unblock'))}</button><button type="button" class="ghost" data-ai="app-rotate" data-id="${a.id}">${esc(t('ai.app.rotate'))}</button><button type="button" class="ghost ai-danger" data-ai="app-delete" data-id="${a.id}">${esc(t('ai.app.delete'))}</button></div>${msgLine('a-' + a.id, ui, esc)}</div>`;
@@ -184,7 +194,17 @@ export function aiMarkup(state, ui, esc) {
     ${msgLine('apps', ui, esc)}</section>`;
   const rows = usageByDay(ui.usage);
   const usage = `<section class="sec-sec"><h3>${esc(t('ai.usage'))}</h3>${rows.length ? `<table class="ai-usage"><thead><tr><th>${esc(t('ai.usage.day'))}</th><th>${esc(t('ai.usage.app'))}</th><th>${esc(t('ai.usage.requests'))}</th><th>${esc(t('ai.usage.tokens'))}</th></tr></thead><tbody>${rows.slice(0, 40).map((r) => `<tr><td>${esc(r.day)}</td><td>${esc(r.app)}</td><td>${r.requests}${r.failed ? ` <span class="hint">(${esc(t('ai.usage.failed', { n: r.failed }))})</span>` : ''}</td><td>${esc(fmtTokens(r.tokensIn))} → ${esc(fmtTokens(r.tokensOut))}</td></tr>`).join('')}</tbody></table>` : `<p class="hint">${esc(t('ai.usage.none'))}</p>`}<p class="hint">${esc(t('ai.usage.privacy'))}</p></section>`;
-  return sw + providers + apps + usage;
+  return sw + providers + apps + personsSection(state, ui, esc) + usage;
+}
+
+/** Grenzen je Person (alle Apps) und der Verbrauch je Kennung; von der Kennung nur die ersten 8 Zeichen (der Server schickt nicht mehr). */
+function personsSection(state, ui, esc) {
+  const lim = state.personLimits || {}, rows = ui.persons || [];
+  const table = rows.length ? `<table class="ai-usage"><thead><tr><th>${esc(t('ai.persons.label'))}</th><th>${esc(t('ai.persons.today'))}</th><th>${esc(t('ai.persons.month2'))}</th><th>${esc(t('ai.persons.total'))}</th></tr></thead><tbody>${rows.map((r) => `<tr><td class="mono">${esc(r.label)}…</td><td>${esc(fmtTokens(r.tokensToday))}</td><td>${esc(fmtTokens(r.tokensMonth))}</td><td>${esc(fmtTokens(r.tokensTotal))}</td></tr>`).join('')}</tbody></table>` : `<p class="hint">${esc(t('ai.persons.none'))}</p>`;
+  return `<section class="sec-sec"><h3>${esc(t('ai.persons'))}</h3><p class="hint">${esc(t('ai.persons.help'))}</p>
+    <div class="ai-two"><label>${esc(t('ai.persons.day'))}<input id="aiPersonDay" type="text" autocomplete="off" placeholder="50k" value="${esc(lim.dayTokens ? fmtTokens(lim.dayTokens, 'en') : '')}"></label>
+    <label>${esc(t('ai.persons.month'))}<input id="aiPersonMonth" type="text" autocomplete="off" placeholder="500k" value="${esc(lim.monthTokens ? fmtTokens(lim.monthTokens, 'en') : '')}"></label></div>
+    <div class="dlg-btns"><button type="button" class="primary" data-ai="person-limits">${esc(t('ai.persons.save'))}</button></div>${msgLine('persons', ui, esc)}${table}</section>`;
 }
 
 // ---------------------------------------------------------------- Dialog
@@ -207,7 +227,7 @@ function createDialog(api, esc) {
   document.body.append(dlg);
   const body = dlg.querySelector('#aiBody');
   let state = null, timer = 0;
-  const fresh = () => ({ keys: {}, msg: {}, models: [], usage: [], editing: null, form: null, shown: null, error: '' });
+  const fresh = () => ({ keys: {}, msg: {}, models: [], usage: [], persons: [], editing: null, form: null, shown: null, error: '' });
   let ui = fresh();
 
   const errText = (e) => (e && e.message) || '';       // der Text des Servers kommt schon in der Sprache der Oberflaeche (serverMsg)
@@ -225,6 +245,7 @@ function createDialog(api, esc) {
       state = await api('/api/ai');
       ui.error = '';
       ui.usage = (await api('/api/ai/usage?days=7').catch(() => ({ rows: [] }))).rows || [];
+      ui.persons = (await api('/api/ai/persons').catch(() => ({ persons: [] }))).persons || [];
       ui.models = state.enabled ? (await api('/api/ai/models').catch(() => ({ models: [] }))).models || [] : [];
     } catch (e) { ui.error = errText(e); }
     render();
@@ -251,14 +272,16 @@ function createDialog(api, esc) {
   const call = (path, method, bodyObj) => api(path, { method, body: bodyObj });
 
   const formFrom = (a) => a
-    ? { name: a.name, allowed: [...a.allowed], daily: a.dailyTokens ? fmtTokens(a.dailyTokens, 'en') : '', monthly: a.monthlyTokens ? fmtTokens(a.monthlyTokens, 'en') : '', rate: String(a.ratePerMinute), files: a.allowFiles }
-    : { name: '', allowed: state.providers.filter((p) => p.enabled).map((p) => p.id), daily: '200k', monthly: '2M', rate: '30', files: false };
+    ? { name: a.name, allowed: [...a.allowed], daily: a.dailyTokens ? fmtTokens(a.dailyTokens, 'en') : '', monthly: a.monthlyTokens ? fmtTokens(a.monthlyTokens, 'en') : '', rate: String(a.ratePerMinute), files: a.allowFiles, scopes: [...(a.scopes || ['ai'])] }
+    : { name: '', allowed: state.providers.filter((p) => p.enabled).map((p) => p.id), daily: '200k', monthly: '2M', rate: '30', files: false, scopes: ['ai'] };
 
   const readForm = () => {
     const daily = parseTokens(body.querySelector('#aiDaily').value), monthly = parseTokens(body.querySelector('#aiMonthly').value);
     if (daily === undefined || monthly === undefined) return { error: t('ai.err.badTokens') };
     const providers = [...body.querySelectorAll('[data-prov]')].filter((c) => c.checked).map((c) => c.dataset.prov);
-    return { name: body.querySelector('#aiName').value.trim(), allowed: buildAllowed(providers, body.querySelector('#aiModels').value), dailyTokens: daily, monthlyTokens: monthly, ratePerMinute: parseInt(body.querySelector('#aiRate').value, 10) || 30, allowFiles: body.querySelector('#aiFiles').checked };
+    const scopes = pickScopes([...body.querySelectorAll('[data-scope]')].filter((c) => c.checked).map((c) => c.dataset.scope));
+    if (!scopes.length) return { error: t('ai.err.noScope') };
+    return { scopes, name: body.querySelector('#aiName').value.trim(), allowed: buildAllowed(providers, body.querySelector('#aiModels').value), dailyTokens: daily, monthlyTokens: monthly, ratePerMinute: parseInt(body.querySelector('#aiRate').value, 10) || 30, allowFiles: body.querySelector('#aiFiles').checked };
   };
 
   const ACTIONS = {
@@ -281,13 +304,18 @@ function createDialog(api, esc) {
       try { const r = await api('/api/ai/providers/' + b.dataset.id + '/test'); say('p-' + b.dataset.id, r.ok ? t('ai.key.testOk', { n: r.models }) : t('ai.key.testFail', { code: r.code || '' }), r.ok); }
       catch (e) { say('p-' + b.dataset.id, errText(e)); }
     },
+    'person-limits': () => {
+      const day = parseTokens(body.querySelector('#aiPersonDay').value), month = parseTokens(body.querySelector('#aiPersonMonth').value);
+      if (day === undefined || month === undefined) return say('persons', t('ai.err.badTokens'));
+      return run('persons', () => call('/api/ai/person-limits', 'PUT', { dayTokens: day, monthTokens: month }), t('ai.persons.saved'));
+    },
     'app-new': () => { ui.editing = 'new'; ui.form = formFrom(null); ui.msg = {}; render(); },
     'app-edit': (b) => { ui.editing = b.dataset.id; ui.form = formFrom(state.apps.find((a) => a.id === b.dataset.id)); ui.msg = {}; render(); },
     'form-cancel': () => { ui.editing = null; ui.form = null; render(); },
     'app-save': async () => {
       const f = readForm();
       if (f.error) return say('form', f.error);
-      ui.form = { name: f.name, allowed: f.allowed, daily: body.querySelector('#aiDaily').value, monthly: body.querySelector('#aiMonthly').value, rate: String(f.ratePerMinute), files: f.allowFiles };
+      ui.form = { name: f.name, allowed: f.allowed, daily: body.querySelector('#aiDaily').value, monthly: body.querySelector('#aiMonthly').value, rate: String(f.ratePerMinute), files: f.allowFiles, scopes: f.scopes };
       try {
         if (ui.editing === 'new') {
           const r = await call('/api/ai/apps', 'POST', f);

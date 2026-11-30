@@ -29,8 +29,12 @@ internal sealed record PlanWindowDto(double UsedPercent, int? Minutes, DateTimeO
 internal sealed record PlanUsageDto(string? Plan, PlanWindowDto[] Windows);
 internal sealed record ProviderDto(string Id, bool Enabled, bool KeySet, string Status, string? Detail, CodexDto? Codex, PlanUsageDto? Plan);
 internal sealed record AppDto(Guid Id, string Name, string KeyHint, bool Active, string[] Allowed, long? DailyTokens, long? MonthlyTokens, int RatePerMinute, bool AllowFiles,
-    DateTimeOffset CreatedAt, DateTimeOffset? LastUsedAt, BudgetDto Budget);
-internal sealed record AiStateDto(bool Enabled, string? DefaultModel, bool CanStoreKeys, ProviderDto[] Providers, AppDto[] Apps);
+    DateTimeOffset CreatedAt, DateTimeOffset? LastUsedAt, BudgetDto Budget, string[] Scopes);
+internal sealed record PersonLimitsDto(long? DayTokens, long? MonthTokens);
+internal sealed record AiStateDto(bool Enabled, string? DefaultModel, bool CanStoreKeys, ProviderDto[] Providers, AppDto[] Apps, PersonLimitsDto PersonLimits);
+/// <summary>Nur die ersten 8 Zeichen der Kennung verlassen den Server.</summary>
+internal sealed record PersonUsageDto(string Label, int Requests, long TokensToday, long TokensMonth, long TokensTotal);
+internal sealed record PersonUsageListDto(PersonUsageDto[] Persons);
 internal sealed record AppCreatedDto(AppDto App, string Key);
 internal sealed record KeyDto(string Key);
 internal sealed record AdminModelsDto(ModelDto[] Models);
@@ -40,7 +44,7 @@ internal sealed record AdminUsageDto(UsageRowDto[] Rows);
 internal sealed record EnabledRequest(bool? Enabled);
 internal sealed record DefaultModelRequest(string? Model);
 internal sealed record ProviderRequest(bool? Enabled, string? Key);
-internal sealed record AppRequest(string? Name, string[]? Allowed, long? DailyTokens, long? MonthlyTokens, int? RatePerMinute, bool? AllowFiles);
+internal sealed record AppRequest(string? Name, string[]? Allowed, long? DailyTokens, long? MonthlyTokens, int? RatePerMinute, bool? AllowFiles, string[]? Scopes);
 internal sealed record ActiveRequest(bool? Active);
 internal sealed record ConfirmRequest(bool? Confirmed);
 
@@ -62,6 +66,8 @@ internal sealed record ConfirmRequest(bool? Confirmed);
 [JsonSerializable(typeof(AdminModelsDto))]
 [JsonSerializable(typeof(TestDto))]
 [JsonSerializable(typeof(AdminUsageDto))]
+[JsonSerializable(typeof(PersonUsageListDto))]
+[JsonSerializable(typeof(PersonLimitsDto))]
 [JsonSerializable(typeof(LoginDto))]
 [JsonSerializable(typeof(EnabledRequest))]
 [JsonSerializable(typeof(DefaultModelRequest))]

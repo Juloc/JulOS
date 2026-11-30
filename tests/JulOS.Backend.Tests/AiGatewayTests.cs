@@ -49,6 +49,15 @@ public sealed class AiGatewayTests
         public Task<HttpResponseMessage> Chat(string? key, string text, string model = "fake/echo", bool stream = false, object? extra = null) =>
             Call(HttpMethod.Post, "/api/ai/v1/chat", key, new { model, messages = new[] { new { role = "user", content = text } }, stream, extra });
 
+        /// <summary>Ein Chat mit der Kopfzeile X-AI-Person (mehrere Werte moeglich; keiner: ohne Kopfzeile).</summary>
+        public Task<HttpResponseMessage> ChatAs(string key, string text, params string[] person)
+        {
+            var req = new HttpRequestMessage(HttpMethod.Post, "/api/ai/v1/chat") { Content = JsonContent.Create(new { model = "fake/echo", messages = new[] { new { role = "user", content = text } } }) };
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+            if (person.Length > 0) req.Headers.TryAddWithoutValidation("X-AI-Person", person);
+            return Http.SendAsync(req, TestContext.Current.CancellationToken);
+        }
+
         public async Task<string> DumpAsync()
         {
             var sb = new StringBuilder();
@@ -348,7 +357,7 @@ public sealed class AiGatewayTests
         Assert.Equal(HttpStatusCode.Unauthorized, (await env.Http.SendAsync(Req(HttpMethod.Post, "/api/ai/apps", null, new { name = "x", allowed = new[] { "fake" } }), TestContext.Current.CancellationToken)).StatusCode);
 
         foreach (var (m, p) in new[] { ("PUT", "/api/ai/enabled"), ("PUT", "/api/ai/providers/openai"), ("DELETE", "/api/ai/providers/openai/key"), ("POST", "/api/ai/providers/codex/login"), ("POST", "/api/ai/providers/codex/logout"),
-                                       ("POST", "/api/ai/apps"), ("PUT", "/api/ai/apps/x"), ("PUT", "/api/ai/apps/x/active"), ("POST", "/api/ai/apps/x/key"), ("DELETE", "/api/ai/apps/x"), ("PUT", "/api/ai/default-model") })
+                                       ("POST", "/api/ai/apps"), ("PUT", "/api/ai/apps/x"), ("PUT", "/api/ai/apps/x/active"), ("POST", "/api/ai/apps/x/key"), ("DELETE", "/api/ai/apps/x"), ("PUT", "/api/ai/default-model"), ("PUT", "/api/ai/person-limits") })
             Assert.True(JulOS.Frontend.Auth.StepUpPolicy.Requires(m, p), m + " " + p);
         Assert.False(JulOS.Frontend.Auth.StepUpPolicy.Requires("GET", "/api/ai"));
         Assert.False(JulOS.Frontend.Auth.StepUpPolicy.Requires("GET", "/api/ai/providers/openai/test"));
@@ -358,6 +367,137 @@ public sealed class AiGatewayTests
         Assert.Equal(HttpStatusCode.Conflict, (await env.Admin(HttpMethod.Post, "/api/ai/apps", new { name = "notizen", allowed = new[] { "fake" } })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await env.Admin(HttpMethod.Post, "/api/ai/apps", new { name = "Neu", allowed = new[] { "evil" } })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await env.Admin(HttpMethod.Post, "/api/ai/apps", new { name = "Neu", allowed = new[] { "fake" }, dailyTokens = 500, monthlyTokens = 100 })).StatusCode);
+    }
+
+    // ---------------------------------------------------------------- Hub: Rechte je Schluessel und X-AI-Person (docs/AI-GATEWAY.md, "As built")
+
+    private static string Person(char c, int length = 22) => new(c, length);
+
+    [Fact]
+    public async Task A_key_without_the_ai_scope_gets_403_scope_missing_before_any_provider_call_and_scopes_are_validated()
+    {
+        await using var env = await Start();
+        var created = await env.Admin(HttpMethod.Post, "/api/ai/apps", new { name = "Nur-Mitteilungen", allowed = new[] { "fake" }, scopes = new[] { "notify", "bindings" } });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var j = await Json(created);
+        var key = j.GetProperty("key").GetString()!;
+        Assert.Equal(["notify", "bindings"], j.GetProperty("app").GetProperty("scopes").EnumerateArray().Select(e => e.GetString()).ToArray());
+
+        foreach (var (m, url) in new[] { (HttpMethod.Post, "/api/ai/v1/chat"), (HttpMethod.Get, "/api/ai/v1/models"), (HttpMethod.Get, "/api/ai/v1/usage") })
+        {
+            var r = await env.Call(m, url, key, m == HttpMethod.Post ? new { model = "fake/echo", messages = new[] { new { role = "user", content = "hi" } } } : null);
+            Assert.Equal(HttpStatusCode.Forbidden, r.StatusCode);
+            Assert.Equal("scope_missing", await Code(r));
+        }
+        Assert.Equal(0, env.Fake.Calls);
+        Assert.Equal(0L, await env.Db.ScalarAsync<long>("select count(*) from ai_usage"));
+        // ein falscher Schluessel bleibt invalid_key (der Schluessel wird zuerst geprueft)
+        Assert.Equal("invalid_key", await Code(await env.Chat("jos_ai_falsch", "hi")));
+
+        // Rechte aendern: leer oder unbekannt wird abgelehnt, ohne Angabe bleibt alles wie es ist, mit ai geht es sofort
+        var id = j.GetProperty("app").GetProperty("id").GetGuid();
+        object Body(string[] scopes) => new { name = "Nur-Mitteilungen", allowed = new[] { "fake" }, scopes };
+        Assert.Equal(HttpStatusCode.BadRequest, (await env.Admin(HttpMethod.Put, $"/api/ai/apps/{id}", Body([]))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await env.Admin(HttpMethod.Put, $"/api/ai/apps/{id}", Body(["ai", "admin"]))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await env.Admin(HttpMethod.Post, "/api/ai/apps", new { name = "Leer", allowed = new[] { "fake" }, scopes = Array.Empty<string>() })).StatusCode);
+        Assert.Equal("scope_missing", await Code(await env.Chat(key, "hi")));
+        Assert.Equal(HttpStatusCode.NoContent, (await env.Admin(HttpMethod.Put, $"/api/ai/apps/{id}", new { name = "Nur-Mitteilungen", allowed = new[] { "fake" } })).StatusCode);   // ohne scopes: unveraendert
+        Assert.Equal("scope_missing", await Code(await env.Chat(key, "hi")));
+        Assert.Equal(HttpStatusCode.NoContent, (await env.Admin(HttpMethod.Put, $"/api/ai/apps/{id}", Body(["bindings", "ai"]))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await env.Chat(key, "hi")).StatusCode);
+        var listed = (await Json(await env.Admin(HttpMethod.Get, "/api/ai"))).GetProperty("apps")[0].GetProperty("scopes");
+        Assert.Equal(["ai", "bindings"], listed.EnumerateArray().Select(e => e.GetString()).ToArray());     // in fester Reihenfolge
+
+        // eine App ohne Angabe bei der Anlage bekommt ai (so legen alle alten Clients sie an)
+        var (_, plainKey) = await env.NewApp("Alt");
+        Assert.Equal(HttpStatusCode.OK, (await env.Chat(plainKey, "hi")).StatusCode);
+    }
+
+    [Fact]
+    public async Task X_AI_Person_must_have_the_fixed_shape_or_the_call_is_refused_with_400_before_the_provider_and_the_value_is_never_logged()
+    {
+        await using var env = await Start();
+        var (_, key) = await env.NewApp();
+        var secret = "geheim-person-0123456789!";           // bewusst mit einem ungueltigen Zeichen
+        foreach (var bad in new[] { Person('a', 21), Person('a', 65), new string('a', 21) + "!", new string('a', 21) + " ", new string('a', 21) + "é", secret })      // ein leerer Wert wird vom Test-Server nicht durchgereicht: der Fall ist mit curl gegen Kestrel geprueft
+        {
+            var r = await env.ChatAs(key, "hi", bad);
+            Assert.True(r.StatusCode == HttpStatusCode.BadRequest, $"Wert mit {bad.Length} Zeichen: {r.StatusCode}");
+            Assert.Equal("bad_person", await Code(r));
+        }
+        Assert.Equal("bad_person", await Code(await env.ChatAs(key, "hi", Person('a'), Person('b'))));        // zwei Werte: ebenfalls ungueltig
+        Assert.Equal(0, env.Fake.Calls);
+        Assert.Equal(0L, await env.Db.ScalarAsync<long>("select count(*) from ai_usage"));
+        Assert.DoesNotContain(env.Log, l => l.Contains(secret, StringComparison.Ordinal));
+
+        // die Grenzen der Form sind gueltig: 22 und 64 Zeichen, _ und -
+        Assert.Equal(HttpStatusCode.OK, (await env.ChatAs(key, "hi", Person('a', 22))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await env.ChatAs(key, "hi", "A_-" + Person('9', 61))).StatusCode);
+        Assert.Equal(2, env.Fake.Calls);
+    }
+
+    [Fact]
+    public async Task Tokens_per_person_are_counted_and_limited_across_apps_and_the_label_is_stored_only_in_its_counter()
+    {
+        await using var env = await Start();
+        var (_, keyA) = await env.NewApp("App-A");
+        var (_, keyB) = await env.NewApp("App-B");
+        var anna = Person('A') + "ZZ"; var bert = Person('B');
+        Assert.Equal(HttpStatusCode.BadRequest, (await env.Admin(HttpMethod.Put, "/api/ai/person-limits", new { dayTokens = 500, monthTokens = 100 })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await env.Admin(HttpMethod.Put, "/api/ai/person-limits", new { dayTokens = -1 })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await env.Admin(HttpMethod.Put, "/api/ai/person-limits", new { dayTokens = 100 })).StatusCode);
+        var limits = (await Json(await env.Admin(HttpMethod.Get, "/api/ai"))).GetProperty("personLimits");
+        Assert.Equal(100, limits.GetProperty("dayTokens").GetInt64());
+
+        // jede Anfrage kostet 22 Tokens; Anna ruft abwechselnd zwei Apps: 22, 44, 66 ohne Hinweis, 88 mit Hinweis person_day
+        foreach (var (key, n) in new[] { (keyA, 1), (keyB, 2), (keyA, 3) })
+            Assert.False((await Json(await env.ChatAs(key, Forty, anna))).TryGetProperty("warning", out _), $"Anfrage {n}");
+        var fourth = await env.ChatAs(keyB, Forty, anna);
+        Assert.Equal("person_day", (await Json(fourth)).GetProperty("warning").GetString());
+        var fifth = await env.ChatAs(keyA, Forty, anna);                                // 88 < 100: erlaubt, der Hinweis steht schon in der Kopfzeile
+        Assert.Equal("person_day", fifth.Headers.GetValues("X-AI-Budget-Warning").Single());
+        Assert.Equal(5, env.Fake.Calls);
+
+        var refused = await env.ChatAs(keyB, Forty, anna);                              // 110 von 100, ueber beide Apps
+        Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
+        var error = (await Json(refused)).GetProperty("error");
+        Assert.Equal("budget_exceeded", error.GetProperty("code").GetString()); Assert.Equal("person_day", error.GetProperty("scope").GetString()); Assert.True(error.TryGetProperty("resetsAt", out _));
+        Assert.Equal(5, env.Fake.Calls);                                                // der Anbieter wurde nicht mehr gerufen
+
+        // eine andere Person und Anfragen ohne Kopfzeile sind nicht betroffen (ohne Kopfzeile aendert sich nichts)
+        Assert.Equal(HttpStatusCode.OK, (await env.ChatAs(keyA, Forty, bert)).StatusCode);
+        for (var i = 0; i < 6; i++) Assert.Equal(HttpStatusCode.OK, (await env.Chat(keyA, Forty)).StatusCode);
+        Assert.Equal(1L, await env.Db.ScalarAsync<long>("select count(*) from ai_usage_person where person = '" + bert + "'"));
+
+        // Einstellungen: nur die ersten 8 Zeichen verlassen den Server, mit Summen ueber alle Apps
+        var persons = await env.Admin(HttpMethod.Get, "/api/ai/persons");
+        var text = await persons.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        Assert.DoesNotContain(anna, text); Assert.DoesNotContain(bert, text);
+        var top = (await Json(await env.Admin(HttpMethod.Get, "/api/ai/persons"))).GetProperty("persons").EnumerateArray().Single(r => r.GetProperty("label").GetString() == "AAAAAAAA");
+        Assert.Equal(5, top.GetProperty("requests").GetInt32());
+        Assert.Equal(110, top.GetProperty("tokensToday").GetInt64());
+
+        // die Kennung steht nur im eigenen Zaehler: nicht in anderen Tabellen, nicht im Log, nicht im Verlauf
+        var dump = await env.DumpAsync();
+        foreach (var line in dump.Split('\n').Where(l => l.Contains(anna, StringComparison.Ordinal))) Assert.StartsWith("ai_usage_person:", line);
+        Assert.DoesNotContain(env.Log, l => l.Contains(anna, StringComparison.Ordinal));
+
+        // Grenze aufheben (0): Anna darf wieder
+        Assert.Equal(HttpStatusCode.NoContent, (await env.Admin(HttpMethod.Put, "/api/ai/person-limits", new { dayTokens = 0 })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await env.ChatAs(keyB, Forty, anna)).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_monthly_limit_per_person_refuses_with_person_month()
+    {
+        await using var env = await Start();
+        var (_, key) = await env.NewApp();
+        Assert.Equal(HttpStatusCode.NoContent, (await env.Admin(HttpMethod.Put, "/api/ai/person-limits", new { monthTokens = 40 })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await env.ChatAs(key, Forty, Person('c'))).StatusCode);                  // 22
+        Assert.Equal(HttpStatusCode.OK, (await env.ChatAs(key, Forty, Person('c'))).StatusCode);                  // 44
+        var refused = await env.ChatAs(key, Forty, Person('c'));
+        Assert.Equal("person_month", (await Json(refused)).GetProperty("error").GetProperty("scope").GetString());
+        Assert.Equal(2, env.Fake.Calls);
     }
 
     // ---------------------------------------------------------------- Pruefbefunde (F3 bis F6, Codex-Freigabe, Pfade)

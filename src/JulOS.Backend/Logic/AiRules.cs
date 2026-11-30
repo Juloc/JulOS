@@ -7,7 +7,7 @@ namespace JulOS.Backend.Logic;
 /// <summary>Wo das Budget einer App steht: Verbrauch und Grenze je Tag und Monat, in Tokens (Grenze null: keine).</summary>
 public sealed record AiBudget(long DayUsed, long? DayLimit, long MonthUsed, long? MonthLimit)
 {
-    /// <summary>"day" oder "month", wenn eine Grenze erreicht ist, sonst null.</summary>
+    /// <summary>"day" oder "month", wenn eine Grenze erreicht ist, sonst null. (Je Person heissen die Bereiche person_day und person_month, siehe <see cref="AiRules.PersonScope"/>.)</summary>
     public string? Exceeded => DayLimit is { } d && DayUsed >= d ? "day" : MonthLimit is { } m && MonthUsed >= m ? "month" : null;
 
     /// <summary>"day" oder "month", wenn der Verbrauch 80 % einer Grenze erreicht hat (und sie noch nicht ueberschritten ist), sonst null.</summary>
@@ -22,6 +22,10 @@ public static class AiRules
     /// <summary>Der Fake-Anbieter ist nur mit JULOS_AI_FAKE=on da; er ist kein Teil der festen Liste der Datenbank.</summary>
     public const string FakeId = "fake";
     public static readonly string[] Efforts = ["minimal", "low", "medium", "high", "xhigh"];
+
+    /// <summary>Die Rechte eines Schluessels: ai (die KI-API), notify und bindings (beide noch ohne Weg: sie lassen sich speichern, tun aber nichts).</summary>
+    public static readonly string[] Scopes = ["ai", "notify", "bindings"];
+    public const string PersonHeader = "X-AI-Person";
 
     public const int MaxNameLength = 60;
     public const int MaxRatePerMinute = 600;
@@ -106,6 +110,25 @@ public static class AiRules
         if (daily is { } d && monthly is { } m && d > m) return "Das Tagesbudget darf nicht größer sein als das Monatsbudget.";
         return rate is < 1 or > MaxRatePerMinute ? $"Das Ratenlimit muss zwischen 1 und {MaxRatePerMinute} Anfragen pro Minute liegen." : null;
     }
+
+    /// <summary>Prueft die Rechte einer App: nur bekannte, mindestens eines, ohne Doppelte, in fester Reihenfolge.</summary>
+    public static (string[]? Scopes, string? Error) ValidateScopes(string[]? input)
+    {
+        if (input is null || input.Length == 0) return (null, "Mindestens ein Recht (ai, notify, bindings) wählen.");
+        if (input.Any(s => s is null || !Scopes.Contains(s))) return (null, "Unbekanntes Recht; erlaubt sind ai, notify und bindings.");
+        return ([.. Scopes.Where(input.Contains)], null);
+    }
+
+    /// <summary>Die Kennung der Person aus X-AI-Person: 22 bis 64 Zeichen aus A-Z a-z 0-9 _ - (eine zufaellige Kennung der App, nie ein Name oder eine Adresse).</summary>
+    public static bool ValidPerson(string? label) =>
+        label is { Length: >= 22 and <= 64 } && label.All(c => c is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or >= '0' and <= '9' or '_' or '-');
+
+    /// <summary>Die Bereiche der Grenzen je Person ("day" wird "person_day", "month" wird "person_month").</summary>
+    public static string? PersonScope(string? scope) => scope is null ? null : "person_" + scope;
+
+    /// <summary>Die Grenze je Person aus den Einstellungen: 0 oder leer heisst keine Grenze; sonst nur eine ganze Zahl bis 10^12.</summary>
+    public static (long? Limit, string? Error) ValidatePersonLimit(long? value) =>
+        value is null or 0 ? (null, null) : value is < 0 or > 1_000_000_000_000 ? (null, "Die Grenze je Person ist 0 (keine) oder eine Zahl von Tokens.") : (value, null);
 
     public static bool ValidEffort(string? effort) => effort is null || Efforts.Contains(effort);
 

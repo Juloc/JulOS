@@ -148,7 +148,10 @@ Collected so the owner can decide; nothing here is planned until he says so.
 
 - **finance (2026-11-30)**, design in the finance repository, `docs/ARCHITECTURE.md` section 19:
   1. A start-page card that reads the capability `finance.balances` with the person's `sub` (balances and net worth, through the capability only, not through the hub status). JulOS has no capability or binding mechanism yet (contract stage 2+).
-  2. Pairing keys and a choice of which apps are connected (relates to pairing 1b in [MCP.md](MCP.md) and the open decision "one app identity with scopes or keys per purpose").
+  2. Pairing keys and a choice of which apps are connected (relates to pairing 1b in [MCP.md](MCP.md) and the owner's decision of 2026-11-30: one key per app with scopes).
   3. `POST /api/apps/notify` for the app's notices (part d).
   4. Showing the app's hub status in JulOS (today JulOS reads the app's `/api/about` for the window; no status view).
   5. AI access through base's AI client (part a; usable once the owner switches AI on and issues a key).
+- **todo (2026-11-30)**, for its milestones 2 and 3:
+  1. A role `member` per family member in todo, arriving as `role` in the ID token: built (part c), waits for the sign-in centre's release.
+  2. `POST /api/apps/notify` for chore reminders (part d); until then todo's reminders come only from the calendar block.

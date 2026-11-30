@@ -111,13 +111,13 @@ The shared base (`base` repository) builds the one AI client for all apps of the
 
 - **The client** is built on the **AI-only app key**: `POST /api/ai/v1/chat` with `{model, messages, effort, maxTokens, stream}`, `GET /models`, `GET /usage`. The key opens only `/api/ai/v1`. There is **no `X-Hub-Token`** and no other header: address and key are the only settings of an app.
 - **Errors** are mapped on `error.code` (never on the German `message`): `scope` and `resetsAt` come with `budget_exceeded` and `rate_limited`. Without a hub, or with a code like `ai_disabled`, `provider_off`, `provider_unverified`, the app says "not available" and keeps working.
-- **Counting** in JulOS is **per app, day, month and model, not per person**. If an app wants a limit per person, it counts that itself (in the app). JulOS does not learn who is asking.
+- **Counting** in JulOS is **per app, day, month and model** today. Per-person counting is decided (below) and not built yet; until it is released JulOS ignores the header.
 - **Admin "levels"** in the apps (for example "quick" and "careful") are built by the base on `GET /models`: one level is a model plus an effort from that list. The gateway has no concept of a level.
 
-**Open owner decisions** (nothing is built for either; today the answer is "no", which is the safe default):
+**Owner decisions (2026-11-30)**, replacing the two open questions of 2026-11-29. Being built on its own branch; nothing of it is released yet.
 
-1. **One app identity with several scopes, or one key per purpose?** Today an app is one registered entry with one key, one budget and one set of allowed models. Several purposes in one app (for example "calendar: summaries" and "calendar: suggestions") would either need several entries (several keys, each with its own budget and models: works today, no code) or a new field "scope" inside one key (new code, one budget for all). Recommendation: keys per purpose, until a real need shows up.
-2. **An optional pseudonymous `X-AI-Person` label?** The app could send an opaque label (a hash chosen by the app, never a name, a mail address or a token) so that JulOS can show usage per person. It would be shown only in Settings, stored as a counter key, and never used to decide anything. It needs a column in the usage table and a rule on the label's shape. Not needed for the first version; the owner decides if per-person numbers in JulOS are worth a stored identifier.
+1. **One key per app, with scopes.** Each app has one entry and one key at JulOS. The owner ticks what the key may do: `ai` (the AI calls), `notify` and `bindings` (both later, they have no route yet). Existing keys get `ai`. A key without the scope for a path gets `403 scope_missing`. One place shows every app, its scopes and its usage, and revokes it.
+2. **Counting and limits per person, across apps.** An app may send `X-AI-Person: <label>`: a stable random id per person chosen by the app, never a name, a mail address or a sign-in token. Shape: 22 to 64 characters of `A-Z a-z 0-9 _ -`; any other value is refused with `400 bad_person`. JulOS stores the label only as a counter key, shows usage per label in Settings and can limit tokens per person and day or month across all apps (`budget_exceeded` with `scope` `person_day` or `person_month`). Without the header nothing changes.
 
 ## Security
 

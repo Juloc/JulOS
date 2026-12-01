@@ -857,8 +857,8 @@ function tickClock() {
  *  dafuer), die des Hosts holt ein Takt von 3 s von GET /api/hosts/{id}/status?live=1, nur solange die Leiste zu sehen ist, die Sitzung vorn liegt und ihr Host einen Agenten
  *  mit sysinfo hat. Der Server liest dann alle 3 s vom Agenten, sonst alle 60 s (docs/HOST-AGENT.md).
  * ===================================================================== */
-let bsInfo = null;
-const bsPoll = new HostPoll({ fetchInfo: (id) => ctx.api(`/api/hosts/${id}/status?live=1`), onInfo: (i) => { bsInfo = i; } });
+let bsInfo = null, bsInfoFor = null;      // die Werte und der Host, zu dem sie gehoeren
+const bsPoll = new HostPoll({ fetchInfo: (id) => ctx.api(`/api/hosts/${id}/status?live=1`), onInfo: (i) => { bsInfo = i; bsInfoFor = bsPoll.hostId; } });
 const bsSession = () => (remoteActive() && Sessions.active) || null;
 function bsHost(s) { const c = s && ctx.state.connections.find((x) => x.id === s.conn.id); return (c && ctx.state.hosts.find((h) => h.id === c.hostId)) || null; }
 function renderBarStatus() {
@@ -866,6 +866,7 @@ function renderBarStatus() {
   const s = bsSession(), st = s && remoteApi.status();
   if (!st) { box.hidden = true; return; }
   box.hidden = false;
+  const hostNow = bsHost(s); if (bsInfoFor !== (hostNow ? hostNow.id : null)) bsInfo = null;      // nach einem Wechsel der Sitzung nicht die Balken des vorigen Hosts zeigen
   const lvl = connLevel(st, Date.now());
   const dot = box.querySelector('.dk-sdot'); dot.className = 'dk-sdot ' + (lvl === 'ok' ? 'ok' : lvl === 'warn' ? 'busy' : 'bad');
   const parts = connParts(st.sample, formatRate);
@@ -879,11 +880,13 @@ function renderBarStatus() {
   }
   box.title = tip.join(' · ');
 }
+/** Die Leiste ist wirklich zu sehen: nicht eingefahren (Dock automatisch oder eingeklappt) und nicht im immersiven Fenster (ausser sie wird gerade hereingeschoben) */
+const barVisible = () => !!root && !root.classList.contains('dk-folded') && (!root.classList.contains('dk-immersive') || root.classList.contains('dk-peek'));
 function barStatusTick(n) {
   renderBarStatus();
   if (n % 3) return;                                                        // die Verbindung zeigt jede Sekunde, der Host alle 3 s
-  const dock = root && $('.dk-dock', root), s = bsSession(), h = bsHost(s);
-  const watching = !document.hidden && dock && !dock.classList.contains('away') && s && wantsLive(h);
+  const s = bsSession(), h = bsHost(s);
+  const watching = !document.hidden && barVisible() && s && wantsLive(h);
   bsPoll.tick(watching ? h.id : null);
 }
 
@@ -1118,7 +1121,7 @@ function buildDock() {
   const clock = el('div', 'dk-clock'); clock.id = 'dkClock';
   // Status der vordersten Sitzung (Punkt 29): Punkt, Bilder/s, Reaktion, Datenrate und dünne Balken für Last, Speicher, Platte des Hosts; ein Klick öffnet das Kontrollzentrum
   const bs = btn('dk-bs', '<span class="dk-sdot"></span><span class="dk-bs-n"></span><span class="dk-bs-b"><i class="dk-mb" data-k="cpu"><b></b></i><i class="dk-mb" data-k="ram"><b></b></i><i class="dk-mb" data-k="disk"><b></b></i></span>', t('barstat.label'));
-  bs.hidden = true; bs.addEventListener('click', () => openControl(bs));
+  bs.hidden = true; bs.dataset.panel = 'cc'; bs.addEventListener('click', () => openControl(bs));      // data-panel: ein zweiter Klick schliesst das Kontrollzentrum, statt es nach dem Schliessen neu zu oeffnen
   right.append(bs, cc, bell, clock);
   dock.append(left, mid, right);
   dock.addEventListener('contextmenu', (e) => {
@@ -1340,8 +1343,8 @@ function applyBarLayout(l) {
 }
 /** Das Sitzungsfenster nach vorn (ein Klick im Dock gilt dem Fern-Desktop, also soll man ihn auch sehen) */
 function raFront(s) { const w = sessWins.get(s.id); if (!w) return; if (w.minimized) restoreWin(w); else if (!raFocused(s)) focusWin(w); }
-function setPins(list) {
-  const s = raSess; if (!s) return;
+function setPins(list, sess = raSess) {
+  const s = sess; if (!s) return;
   const next = { ...raPins };
   if (list.length) next[s.conn.id] = list; else delete next[s.conn.id];
   if (!validPins(next)) { notify(t('dock.raPinsFull')); return; }
@@ -1416,7 +1419,7 @@ function openStart(anchor) {
       togglePin: (a) => {
         const list = pinnedNow();
         if (!list.includes(a.id) && list.length >= PIN_LIMITS.ids) { notify(t('dock.raPinsFull')); return; }
-        setPins(togglePin(list, a.id)); menu.update({ pinned: pinnedNow() });
+        setPins(togglePin(list, a.id), s); menu.update({ pinned: pinnedNow() });
       },
     },
   });

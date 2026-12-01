@@ -17,10 +17,10 @@ internal sealed class LinkAuthLimiter(TimeProvider time)
 
 /// <summary>
 /// Eine App durch einmaliges Anmelden verbinden (docs/SCOPE-HUB.md Teil e). Drei Wege:
-/// 1. <c>GET /apps/link</c>: die Seite fuer den Besitzer (Sitzung und frische Freigabe mit dem zweiten Faktor), zeigt den Ursprung der App und was sie bekommt.
-/// 2. <c>POST /apps/link</c>: Verbinden oder Abbrechen von dieser Seite aus (eigener Origin, Sonderkopfzeile, Einmal-Zeichen der Sitzung, Freigabe verbraucht); antwortet mit der Adresse, zu der der Browser geht.
-/// 3. <c>POST /api/apps/link/token</c>: der Server der App tauscht Code und Verifier gegen die Schluessel (ohne Sitzung: Code, Verifier und Rueckkehr-Adresse sind der Nachweis) und
-///    <c>DELETE /api/apps/me</c>: die App entkoppelt sich mit ihrem Schluessel.
+/// 1. <c>GET /connect</c>: die Seite fuer den Besitzer (Sitzung und frische Freigabe mit dem zweiten Faktor), zeigt den Ursprung der App und was sie bekommt.
+/// 2. <c>POST /connect</c>: Verbinden oder Abbrechen von dieser Seite aus (eigener Origin, Sonderkopfzeile, Einmal-Zeichen der Sitzung, Freigabe verbraucht); antwortet mit der Adresse, zu der der Browser geht.
+/// 3. <c>POST /api/connect/token</c>: der Server der App tauscht Code und Verifier gegen die Schluessel (ohne Sitzung: Code, Verifier und Rueckkehr-Adresse sind der Nachweis) und
+///    <c>DELETE /api/connect/me</c>: die App entkoppelt sich mit ihrem Schluessel.
 /// Die beiden letzten sind ausserhalb der Sitzung (<see cref="ApiGuard"/> laesst genau diese durch). JulOS ruft nie bei der App an und holt nichts von ihr.
 /// </summary>
 internal static class AppLinkEndpoints
@@ -28,7 +28,7 @@ internal static class AppLinkEndpoints
     private static readonly TimeSpan Minute = TimeSpan.FromMinutes(1);
     private static string Ip(HttpContext c) => ClientAddress.Key(c.Connection.RemoteIpAddress);
 
-    public const string TokenPath = "/api/apps/link/token", MePath = "/api/apps/me";
+    public const string TokenPath = "/api/connect/token", MePath = "/api/connect/me";
 
     /// <summary>Die zwei Wege ohne Sitzung unter /api (nur diese Methode und dieser Pfad).</summary>
     public static bool IsPath(PathString path, string method) =>
@@ -43,19 +43,20 @@ internal static class AppLinkEndpoints
     private static IResult Json<T>(T value, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> info, int status = 200) =>
         Results.Text(JsonSerializer.Serialize(value, info), "application/json; charset=utf-8", System.Text.Encoding.UTF8, status);
 
-    private static IResult Grant(string error, string text, int status) => Json(new LinkErrorBody(error, text), LinkJson.Default.LinkErrorBody, status);
+    /// <summary>Fehler in der Form der KI-API: {error:{code,message}}.</summary>
+    private static IResult Grant(string code, string text, int status) => Results.Text(JsonSerializer.Serialize(new AiErrorBody(new AiErrorDto(code, text)), AiJson.Default.AiErrorBody), "application/json; charset=utf-8", System.Text.Encoding.UTF8, status);
 
     public static void MapAppLink(this IEndpointRouteBuilder app)
     {
         // ------------------------------------------------------------------ die Seite
-        app.MapGet("/apps/link", async (HttpContext ctx, AuthService auth, OidcAppStore oidcApps, OidcService oidc, OidcIssuer issuer, AppLinkStore links, OidcFormTokens formTokens, HitCounter hits) =>
+        app.MapGet("/connect", async (HttpContext ctx, AuthService auth, OidcAppStore oidcApps, OidcService oidc, OidcIssuer issuer, AppLinkStore links, OidcFormTokens formTokens, HitCounter hits) =>
         {
             ctx.Response.Headers.CacheControl = "no-store";
             var req = ctx.Request;
             if (!hits.Allow("app-link-page:" + Ip(ctx), 120, Minute)) return OidcPages.TooMany(req);
             var q = req.Query;
-            var (r, error) = AppLinkRules.Check(One(q, "name"), One(q, "return"), One(q, "state"), One(q, "code_challenge"), One(q, "code_challenge_method"),
-                One(q, "oidc_redirect"), One(q, "oidc_post_logout"), One(q, "oidc_backchannel_logout"), One(q, "oidc_roles"));
+            var (r, error) = AppLinkRules.Check(One(q, "app"), One(q, "return"), One(q, "want"), One(q, "state"), One(q, "code_challenge"), One(q, "code_challenge_method"),
+                One(q, "signin_redirect"), One(q, "signin_post_logout"), One(q, "signin_backchannel_logout"), One(q, "signin_roles"));
             if (r is null) return AppLinkPages.BadRequest(req, error!);
 
             var who = await ApiGuard.ResolveAsync(ctx, auth, rotate: true);
@@ -68,7 +69,7 @@ internal static class AppLinkEndpoints
 
             // Die Adresse fuer das Abmelden im Hintergrund: im lokalen Netz nur mit dem Haken; was nie erlaubt ist, macht die Anfrage ungueltig (nichts davon wird abgerufen)
             var offerPrivate = false; string? backProblem = null;
-            if (r.WantsSignIn && r.OidcBackchannel is { } back)
+            if (r.WantsSignIn && r.SigninBackchannel is { } back)
             {
                 var strict = OidcRules.BackchannelProblem(back, issuer.Value, allowPrivate: false);
                 if (strict is not null)
@@ -76,13 +77,13 @@ internal static class AppLinkEndpoints
                     if (OidcRules.BackchannelProblem(back, issuer.Value, allowPrivate: true) is { } hard) backProblem = hard; else offerPrivate = true;
                 }
             }
-            if (backProblem is not null) return AppLinkPages.BadRequest(req, "oidc_backchannel_logout: " + backProblem);
+            if (backProblem is not null) return AppLinkPages.BadRequest(req, "signin_backchannel_logout: " + backProblem);
             var existing = await links.FindByOriginAsync(r.Origin, ctx.RequestAborted);
             return AppLinkPages.Consent(req, r, existing, oidc.Ready && r.WantsSignIn, r.WantsSignIn && !oidc.Ready, offerPrivate, formTokens.Issue(who.Id));
         });
 
         // ------------------------------------------------------------------ Verbinden oder Abbrechen
-        app.MapPost("/apps/link", async (HttpContext ctx, AuthService auth, OidcAppStore oidcApps, OidcService oidc, OidcIssuer issuer, AppLinkService service, AppLinkStore links, OidcFormTokens formTokens, HitCounter hits) =>
+        app.MapPost("/connect", async (HttpContext ctx, AuthService auth, OidcAppStore oidcApps, OidcService oidc, OidcIssuer issuer, AppLinkService service, AppLinkStore links, OidcFormTokens formTokens, HitCounter hits) =>
         {
             ctx.Response.Headers.CacheControl = "no-store";
             var req = ctx.Request;
@@ -101,11 +102,12 @@ internal static class AppLinkEndpoints
             if (!formTokens.Take(body.FormToken, who.Id)) return Msg(400, "Die Seite ist abgelaufen, bitte neu laden.");
 
             // Alles wird noch einmal geprueft: die Felder kommen aus dem Browser, nicht aus der ersten Anfrage der App
-            var (r, error) = AppLinkRules.Check(body.Name, body.Return, body.State, body.CodeChallenge, "S256", body.OidcRedirect, body.OidcPostLogout, body.OidcBackchannelLogout, body.OidcRoles);
+            var (r, error) = AppLinkRules.Check(body.App, body.Return, body.Want, body.State, body.CodeChallenge, body.CodeChallengeMethod, body.SigninRedirect, body.SigninPostLogout, body.SigninBackchannelLogout, body.SigninRoles);
             if (r is null) return Msg(400, error!);
 
+            var iss = issuer.Value ?? $"{req.Scheme}://{req.Host}";           // die oeffentliche Adresse von JulOS: die App prueft sie gegen den Gewaehrer, zu dem sie die Person geschickt hat (RFC 9207)
             if (body.Action == "deny")
-                return Json(new LinkConfirmResponse(OidcRules.WithQuery(r.Return, ("error", "access_denied"), ("state", r.State))), LinkJson.Default.LinkConfirmResponse);
+                return Json(new LinkConfirmResponse(OidcRules.WithQuery(r.Return, ("error", "access_denied"), ("state", r.State), ("iss", iss))), LinkJson.Default.LinkConfirmResponse);
             if (body.Action != "link") return Msg(400, "Ungültige Anfrage.");
 
             // Verbinden braucht die frische Freigabe mit dem zweiten Faktor, auch bei ausgeschaltetem Schalter; sie wird hier verbraucht
@@ -116,19 +118,19 @@ internal static class AppLinkEndpoints
             if (wantsSignIn && !oidc.Ready) return Msg(409, "Die Anmeldung über JulOS ist nicht eingerichtet (Einstellungen, Sicherheit, öffentliche Adresse).");
             if (body.Ai != true && !wantsSignIn) return Msg(400, "Mindestens eines wählen: KI oder Anmelden.");
             var privateNet = false;
-            if (wantsSignIn && r.OidcBackchannel is { } back)
+            if (wantsSignIn && r.SigninBackchannel is { } back)
             {
                 privateNet = body.Private == true;
-                if (OidcRules.BackchannelProblem(back, issuer.Value, privateNet) is { } p) return Msg(400, "oidc_backchannel_logout: " + p);
+                if (OidcRules.BackchannelProblem(back, issuer.Value, privateNet) is { } p) return Msg(400, "signin_backchannel_logout: " + p);
             }
             long? daily = body.Daily is > 0 ? body.Daily : null, monthly = body.Monthly is > 0 ? body.Monthly : null;
             if (body.Ai == true && AiRules.ValidateLimits(daily, monthly, 30) is { } limitProblem) return Msg(400, limitProblem);
 
-            var hubBase = issuer.Value ?? $"{req.Scheme}://{req.Host}";
+            var hubBase = iss;
             string code;
             try { (code, _) = await service.LinkAsync(r, new LinkChoice(body.Ai == true, wantsSignIn, privateNet, daily, monthly), hubBase, issuer.Value, who.UserName, ctx.RequestAborted); }
             catch (InvalidOperationException e) when (e.Message == "name_taken") { return Msg(409, "Der Name der App ist bei JulOS schon vergeben."); }
-            return Json(new LinkConfirmResponse(OidcRules.WithQuery(r.Return, ("code", code), ("state", r.State))), LinkJson.Default.LinkConfirmResponse);
+            return Json(new LinkConfirmResponse(OidcRules.WithQuery(r.Return, ("code", code), ("state", r.State), ("iss", iss))), LinkJson.Default.LinkConfirmResponse);
         });
 
         // ------------------------------------------------------------------ der Austausch (ohne Sitzung)
@@ -151,10 +153,11 @@ internal static class AppLinkEndpoints
             async Task<IResult> Fail(string why)
             {
                 limiter.Inner.Fail(ip);
-                await service.AuditSystem("app.link.failed", why);       // nie der Code, der Verifier oder ein Schluessel
+                await service.AuditSystem("app.connect.failed", why);       // nie der Code, der Verifier oder ein Schluessel
                 return Grant("invalid_grant", "Der Code gilt nicht (mehr).", 400);
             }
-            if (body?.Code is not { Length: > 0 and <= 200 } code) return await Fail("ohne Code");
+            // eine kaputte oder unvollstaendige Anfrage ist ein Fehler der App, kein Angriff auf den Code: invalid_request, ohne Zaehler der Sperre
+            if (body is not { Code: { Length: > 0 and <= 200 } code, CodeVerifier: { Length: > 0 and <= 200 }, Return: { Length: > 0 and <= 300 } }) return Grant("invalid_request", "Erwartet {code, code_verifier, return}.", 400);
 
             var (result, redeemed, linkId) = await links.RedeemAsync(OidcRules.Hash(code), body.CodeVerifier, body.Return, ctx.RequestAborted);
             if (result == AppLinkRedeem.Reused)
@@ -170,11 +173,10 @@ internal static class AppLinkEndpoints
             if (result != AppLinkRedeem.Ok || redeemed is null) return await Fail("Code, Verifier oder Adresse stimmen nicht");
 
             var payload = JsonSerializer.Deserialize(redeemed.PayloadJson, LinkJson.Default.LinkPayload)!;
-            var response = new LinkTokenResponse(payload.AppId, payload.Scopes,
-                payload.AiKey is { } key ? new LinkAiAccess(redeemed.HubBase + "/api/ai/v1", key) : null,
-                payload.OidcClientSecret is { } secret && payload.OidcIssuer is { } iss && payload.OidcClientId is { } cid ? new LinkOidcAccess(iss, cid, secret) : null);
+            var response = new LinkTokenResponse(payload.AppId, payload.Scopes, payload.AiKey, redeemed.HubBase + "/api/ai/v1",
+                payload.ClientSecret is { } secret && payload.Issuer is { } issuerUrl && payload.ClientId is { } cid ? new LinkSignin(issuerUrl, cid, secret) : null);
             var linked = await links.FindAsync(redeemed.LinkId, ctx.RequestAborted);
-            await service.AuditSystem("app.link.done", linked is null ? null : $"{linked.Name} ({linked.Origin})");
+            await service.AuditSystem("app.connect.done", linked is null ? null : $"{linked.Name} ({linked.Origin})");
             return Json(response, LinkJson.Default.LinkTokenResponse);
         });
 

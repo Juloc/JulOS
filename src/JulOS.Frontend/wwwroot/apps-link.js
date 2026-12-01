@@ -1,5 +1,5 @@
-/* Eine App verbinden (/apps/link, docs/SCOPE-HUB.md Teil e). Die Seite wird vom Server gebaut; dieses Skript macht nur zwei Dinge: den Code des zweiten Faktors an den vorhandenen Weg
- * /api/auth/step-up schicken, und Verbinden oder Abbrechen an POST /apps/link schicken. Die Antwort nennt die Adresse der App, zu der der Browser dann geht (ein Formular koennte das
+/* Eine App verbinden (/connect, docs/SCOPE-HUB.md Teil e). Die Seite wird vom Server gebaut; dieses Skript macht nur zwei Dinge: den Code des zweiten Faktors an den vorhandenen Weg
+ * /api/auth/step-up schicken, und Verbinden oder Abbrechen an POST /connect schicken. Die Antwort nennt die Adresse der App, zu der der Browser dann geht (ein Formular koennte das
  * wegen form-action 'self' der CSP nicht). Nur eigene Adresse, kein Fremdcode. */
 const msgEl = () => document.getElementById('msg');
 
@@ -27,14 +27,15 @@ if (form) {
     const box = (n) => (form.elements[n] ? form.elements[n].checked : false);
     const num = (n) => { const v = (field(n) || '').trim(); return v === '' ? null : Number(v); };
     const body = {
-      action, form_token: field('form_token'), name: field('name'), return: field('return'), state: field('state'), code_challenge: field('code_challenge'),
-      oidc_redirect: field('oidc_redirect') || null, oidc_post_logout: field('oidc_post_logout') || null, oidc_backchannel_logout: field('oidc_backchannel_logout') || null, oidc_roles: field('oidc_roles') || null,
+      action, form_token: field('form_token'), app: field('app') || null, return: field('return'), want: field('want'), state: field('state'),
+      code_challenge: field('code_challenge'), code_challenge_method: field('code_challenge_method'),
+      signin_redirect: field('signin_redirect') || null, signin_post_logout: field('signin_post_logout') || null, signin_backchannel_logout: field('signin_backchannel_logout') || null, signin_roles: field('signin_roles') || null,
       ai: box('ai'), signIn: box('signin'), private: box('private'), daily: num('daily'), monthly: num('monthly'),
     };
     form.querySelectorAll('button').forEach((b) => { b.disabled = true; });
     msg.textContent = '';
     try {
-      const r = await fetch('/apps/link', { method: 'POST', headers: { 'X-JulOS': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const r = await fetch('/connect', { method: 'POST', headers: { 'X-JulOS': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       let data = null; try { data = await r.json(); } catch { /* kein JSON */ }
       if (r.ok && data && data.location) { location.assign(data.location); return; }
       msg.textContent = (data && data.error) || 'Fehler ' + r.status;

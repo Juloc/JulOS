@@ -49,7 +49,9 @@ internal sealed class FakeSshSession : ISshSession
         return n;
     }
 
-    public ValueTask WriteAsync(ReadOnlyMemory<byte> data, CancellationToken ct) { lock (Written) Written.Add(data.ToArray()); return ValueTask.CompletedTask; }
+    /// <summary>Gesetzt: Schreiben scheitert damit (die Shell ist gerade beendet, der Kanal zu)</summary>
+    public Exception? WriteThrows { get; set; }
+    public ValueTask WriteAsync(ReadOnlyMemory<byte> data, CancellationToken ct) { if (WriteThrows is { } w) throw w; lock (Written) Written.Add(data.ToArray()); return ValueTask.CompletedTask; }
     public void Resize(int cols, int rows) { lock (Resizes) Resizes.Add((cols, rows)); }
     public ValueTask DisposeAsync() { Disposed = true; return ValueTask.CompletedTask; }
 }
@@ -242,6 +244,26 @@ public sealed class SshRelayTests
         var run = Relay(session).RunAsync(server, Target(), Alive, CancellationToken.None);
         await ReceiveAsync(browser);
         session.Output.Writer.Complete();
+        var d = Body(await ReceiveAsync(browser));
+        Assert.Equal(SshProtocol.EndShellClosed, d.GetProperty("code").GetInt32());
+        await run.WaitAsync(Wait);
+    }
+
+    [Fact]
+    public async Task The_last_output_and_the_end_still_arrive_when_writing_the_last_key_fails_because_the_shell_just_ended()
+    {
+        // Strg+D: die Shell schreibt ihre letzte Zeile und endet, waehrend die Taste noch geschrieben wird; das Schreiben scheitert
+        var session = new FakeSshSession { WriteThrows = new SshException(SshFailure.Failed, "Kanal zu") };
+        var (browser, server) = await SocketPairAsync();
+        var run = Relay(session).RunAsync(server, Target(), Alive, CancellationToken.None);
+        await ReceiveAsync(browser);
+        await SendAsync(browser, [SshProtocol.ToShellData, 4]);
+        await Task.Delay(100);                                                   // die Empfangsschleife ist gescheitert, die Pumpe hat noch nichts gesendet
+        session.Output.Writer.TryWrite("ENDE-MARK\r\n"u8.ToArray());
+        session.Output.Writer.Complete();
+        var data = await ReceiveAsync(browser);
+        Assert.Equal(SshProtocol.FromShellData, data[0]);
+        Assert.Contains("ENDE-MARK", System.Text.Encoding.UTF8.GetString(data[1..]));
         var d = Body(await ReceiveAsync(browser));
         Assert.Equal(SshProtocol.EndShellClosed, d.GetProperty("code").GetInt32());
         await run.WaitAsync(Wait);

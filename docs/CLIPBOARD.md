@@ -29,6 +29,20 @@ pastes the old text. So the browser waits for the remote:
   keeps its pause. Tests: `tests/frontend/clip-sync.test.mjs`, `ClipboardBridgeTests`, e2e test 19 (twenty pastes in a row, each time the new text in a real window of the test desktop).
 - Not covered: an answer to the previous paste that arrives between two pastes within one round trip can release the next one early (then it behaves like the old pause).
 
+### Ctrl+V like the Windows client (item 25, `paste-rules.js`)
+
+Rules adapted from Matgate (MIT, attribution in `licenses.txt`), written anew. On Ctrl+V (or Shift+Insert) the browser looks at the clipboard of the device and at what the VM copied last:
+
+- **The VM already has it:** the VM copied something last (text, picture or files) and the page has not lost the focus since, or the device holds the very same text, or the VM's text has not yet reached the device: only the key is pressed. The device does not overwrite the VM's clipboard, so files, formatting and big tables the device cannot carry survive. After a loss of focus the device wins (something else may have been copied there).
+- **Text wins over the picture:** Excel, Word and Outlook put a picture of the cells or text next to the text, a web page puts its image next to the HTML. That is a text paste (`classifyPaste`). Only a picture alone (screenshot) or files with nothing but their names as text count as files.
+- **Files or a picture from the device:** they go to the clipboard of the VM first, the browser waits for the VM's answer (as for text, `PasteGate`), then presses the key. Before, files were only sent and the user had to press Ctrl+V again. A **single picture** was already pasted by the upload itself when "Foto sofort einfügen" (`autoPaste`, default on) is on: then Ctrl+V does not press the key a second time (`sendPastesItself`); with it off, Ctrl+V presses it once.
+- **A picture copied in the VM:** JulOS writes it to the device clipboard (as PNG) and notes that (`written`). The next Ctrl+V sees that file as the VM's own and presses only the key (no upload back as BMP, transparency stays). If the page lost the focus in between, the device wins.
+- **"Copy image" on a web page** (html, a picture, no plain text) is a file paste.
+- **Copy or cut inside the JulOS page** (a terminal, a field) marks the VM copy as left: the next Ctrl+V uses the device.
+- **Item 22 stays:** a copy the browser sends to the VM clears the "VM copied last" note, a newer copy from the VM replaces it; the echo filter and newest-wins are unchanged.
+- **Held Ctrl:** Matgate re-presses a Ctrl the user still holds because its remote holds modifier state. JulOS sends every chord with its own Ctrl down and up, so a held Ctrl is never stuck in the VM and the next Ctrl+V works; nothing to re-press.
+- Not covered: the pop-out window (`popout.js`) has its own paste path and is unchanged; the real key press cannot be driven headless on Linux (Playwright does not fire a paste event for Ctrl+V), so the whole chain is on the owner checklist.
+
 ### Copy to the device, retried
 
 A text or picture from the remote is written to the device clipboard at once (`storeVmText`, `showRemoteImage`). Browsers only allow that inside a user gesture

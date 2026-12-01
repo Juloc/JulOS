@@ -42,7 +42,7 @@ if sys.version_info < MIN_PYTHON:
 import argparse, base64, hashlib, hmac, http.client, http.server, json, logging, logging.handlers, os, queue, random, re, shutil, signal, socket, socketserver, ssl, stat, struct, subprocess, tempfile, threading, time
 import urllib.error, urllib.parse, urllib.request
 
-AGENT_VERSION = "0.12.0"     # der Server lehnt aeltere ab (AgentLinks.MinAgentVersion); ab 0.4.0 aktualisiert er sich auf Anweisung selbst; ab 0.5.0 gibt es den Host-Modus; ab 0.6.0 Schreib-Aktionen; ab 0.7.0 beantwortet auch der Desktop-Agent die Host-Anfragen (hello: caps desktop/host); ab 0.8.0 Dateien als root (Wort files-root, /v1/host/files/*); ab 0.9.1 erkennt der Agent eine tote Verbindung in rund 10 s (Ping alle 5 s, Frist 10 s, hello: hb) und verbindet mit zufaellig gestreutem Abstand neu; ab 0.10.0 nennt /v1/apps je Programm die Fensterklasse (wmclass) fuer den Dock; ab 0.11.0 nennt sysinfo die Temperatur echter CPU- und Board-Sensoren (temps); ab 0.12.0 nennt /v1/windows den Arbeitsbereich ohne Panels (workarea), damit JulOS die Leiste aus dem Bild schneidet
+AGENT_VERSION = "0.13.0"     # der Server lehnt aeltere ab (AgentLinks.MinAgentVersion); ab 0.4.0 aktualisiert er sich auf Anweisung selbst; ab 0.5.0 gibt es den Host-Modus; ab 0.6.0 Schreib-Aktionen; ab 0.7.0 beantwortet auch der Desktop-Agent die Host-Anfragen (hello: caps desktop/host); ab 0.8.0 Dateien als root (Wort files-root, /v1/host/files/*); ab 0.9.1 erkennt der Agent eine tote Verbindung in rund 10 s (Ping alle 5 s, Frist 10 s, hello: hb) und verbindet mit zufaellig gestreutem Abstand neu; ab 0.10.0 nennt /v1/apps je Programm die Fensterklasse (wmclass) fuer den Dock; ab 0.11.0 nennt sysinfo die Temperatur echter CPU- und Board-Sensoren (temps); ab 0.12.0 nennt /v1/windows den Arbeitsbereich ohne Panels (workarea), damit JulOS die Leiste aus dem Bild schneidet; ab 0.13.0 nennt /v1/apps je Programm die Kategorien der .desktop-Datei (categories) fuer das Startmenue
 API_VERSION = 1
 PLATFORM = "linux-x11"         # im Host-Modus "linux-host" (HOST_PLATFORM)
 HOST_PLATFORM = "linux-host"
@@ -2167,7 +2167,7 @@ def list_apps():
     for a in Gio.AppInfo.get_all():
         if not a.should_show():
             continue
-        out.append({"id": a.get_id(), "name": a.get_name(), "icon": gicon_b64(a.get_icon()), "wmclass": startup_wm_class(a)})
+        out.append({"id": a.get_id(), "name": a.get_name(), "icon": gicon_b64(a.get_icon()), "wmclass": startup_wm_class(a), "categories": app_categories(a)})
     out.sort(key=lambda x: x["name"].lower())
     apps_cache.update(t=time.time(), data=out)
     return out
@@ -2180,6 +2180,16 @@ def startup_wm_class(a):
         return (get() if get else None) or ""
     except Exception:  # noqa: BLE001
         return ""
+
+
+def app_categories(a):
+    """Categories= der .desktop-Datei als Liste (ab 0.13.0): das Startmenue von JulOS gruppiert damit. Leer, wenn die Datei keine nennt; hoechstens 8 Eintraege."""
+    get = getattr(a, "get_categories", None)       # nur DesktopAppInfo kennt sie
+    try:
+        raw = (get() if get else None) or ""
+    except Exception:  # noqa: BLE001
+        return []
+    return [c for c in raw.split(";") if c][:8]
 
 
 def launch_app(app_id):

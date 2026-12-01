@@ -1300,3 +1300,41 @@ The pictures of item 21 are fixed bright pastels and looked wrong in dark mode. 
 - **Found while doing it:** (1) the menu entries' label landed in the new symbol tile (a selector took the first inner `span`): fixed in `desktop.js`; (2) the Ctrl key of the touch key row said "Strg" in the English UI: now translated (`term.keyCtrlShort`); (3) the dock rules of item 19 broke the bottom dock (see item 23).
 - **Tests:** `LostUpdateTests` and the database tests, see the CHANGELOG (*Behoben*). CI run 46239606800 (32 server failures before the merge): 31 were `53300 too many clients already`, one a JSON parse error in a test; the post-merge server job was green. The database tests now run at most five at a time with pools of 8; the local peak of server connections went from about 70 to about 57 (the stack's own baseline is 12).
 - **Session-end bug (lost last output):** not understood, in BACKLOG with the reproduction and what was ruled out.
+
+
+## 29. Status of the focused session in the bar (owner, 2026-11-30)
+
+The status was planned in item 10 and **removed on purpose in item 11** (calmer desktop: "the session status line is gone"), so it was not lost by accident. The owner asked for it again, as a compact element with live host numbers.
+
+### As built (item 29)
+- **Where:** `.dk-bs` in `.dk-dr`, before the control centre. Shown while a remote window is in front (`remoteActive()`), hidden otherwise. A click opens the control centre; the tooltip holds the whole line and the three values.
+- **Connection part:** dot (`connLevel`), frames per second, reaction, data rate from the session's existing counters (`remoteApi.status`, `perf.js`); one 1 s timer renders, nothing is polled for it. `remoteApi.status` now also says `connected`.
+- **Host part:** `HostPoll` asks `GET /api/hosts/{id}/status?live=1` every 3 s, only while the bar is not folded away, the tab is visible, and the host has an online agent with `sysinfo` (`wantsLive`). One request at a time, a 30 s pause after an error, an answer for a host that is no longer in front is dropped. Bars: load per core, memory, disk (`hostBars`), yellow from 75 %, red from 90 %.
+- **Server:** `HostInfoService.GetAsync` has an optional `maxAge`; `?live=1` on the status route passes `LiveFloor` (2.5 s: the bar polls every 3 s and the stored value counts from the answer, so a floor of 3 s would read only every second poll) and counts against its own limit (`host-live`, 45 a minute); the 60 s cache and the 15 s `?fresh` of everything else are unchanged. Cost in [HOST-AGENT.md](HOST-AGENT.md): one `sysinfo` call every 3 s to the focused host's agent.
+- **Corrected in my proposal:** the server cache for host values is 60 s (`HostInfoService.Ttl`), not the 12 s I wrote (that is the agent request timeout).
+- **Load, not CPU:** the agent sends no CPU percentage, so "CPU" is the one-minute load per core (labelled *Last* / *Load*).
+- **Tests:** `bar-status.test.js` (levels, bars, which host is asked, the poll: one at a time, pause, stale answers), `HostInfoTests` (3 s floor, own limit, other routes unaffected). Display not tested.
+- **Debug hook:** with `?debug`, `window.__shell.state` shows connections and hosts (for checking in the browser).
+
+## 30. A Start menu for the VM's programs (owner, 2026-11-30)
+
+In a full-screen desktop session the VM's own panel is cut away (item 18), so its start menu is gone.
+
+### As built (item 30)
+- **Button:** `.dk-start-btn` first in the bar's middle zone (top of it with a side dock), only while `raSess` (a session whose agent knows the programs). A click opens the panel above the bar (`showPanel`, so Esc, a click outside and one panel at a time behave as for the control centre).
+- **Panel** (`desktop-start.js`, `start-menu.js`): search field first (Enter starts the first hit, arrows move), then **pinned** (the same `dock.pins` as the dock, a star on every row pins and unpins), **recently started from JulOS** (last 8 per connection, in the browser: programs started by hand inside the VM are not seen) and **all programs**. Starting a program uses `launchApp`.
+- **Categories:** agent 0.13.0 adds `categories` (the `Categories=` list of the `.desktop` file, at most 8) to `/v1/apps`. Programs are grouped by the first matching main category (office, internet, graphics, multimedia, development, games, system, accessories, education, other). With an older agent (no categories at all) the list is A to Z with letter headings.
+- **Tablet:** rows 48 px, pin button 44 px and always visible.
+- **Only with the agent:** without it the button is hidden (no program list). A freshly logged-in remote desktop starts its agent only after the first picture, so the one probe at connect came too early and the dock and menu stayed empty until the next connect (found while checking): `startWindowBar` now asks again every 5 s for a minute.
+- **Checked end to end** (julos-ui stack, real agent 0.13.0, no stubs): 6 real programs with their real icons and the categories System and Accessories, a launch of *Xfce Terminal* really opened the window, the entry appeared under "recently started from JulOS"; also seen in light mode, with the dock on the left, and in the tablet shell (rows 48 px, pin buttons 44 px).
+- **Tests:** `start-menu.test.js` (grouping, A to Z, search order, resolve, recent, keys), `test_agent.py` (categories). The panel's look is checked in the browser, not by tests.
+
+
+## 27. Tab previews on the phone (owner, 2026-11-29; idea from Matgate)
+
+### As built (item 27)
+- **Cards, not rows:** in the phone shell the session switcher sheet (`openSwitcher`) and the "open sessions" block of the start page show every open session as a card, two per row (more on a wide screen). A card has the connection symbol, the title, the state dot and text, the close cross, and below it the last picture of the session; the open one has a green border. A tap on the card switches (and closes the sheet), the cross only closes that session. Tablet and desktop are unchanged (they have real windows).
+- **The picture is taken once** when the sheet opens (the start page at most every 3 s, it redraws often), kept only in the page's memory (`PreviewStore`: nothing on disk, nothing to the server), and dropped when the session closes. A session that draws nothing now (ended, reconnecting) keeps its last picture.
+- **Sources** (`tab-previews.js`): RDP and VNC of the own engine: `display.flatten()` (video plus the lossless layer) scaled to at most 480 wide, JPEG 0.72; a terminal (xterm.js): the visible lines are drawn again on a small canvas with the terminal's colours and cursor (the WebGL canvas cannot be read back reliably; the text has no per-character colours); everything else (files, databases, pages): the large symbol. A tall picture fills the card width from the top, a wide one is shown whole.
+- **Attribution:** the idea is Matgate's (MIT, `tab-previews`, 0.61.0 and 0.62.0); the code is new.
+- **Tests:** `tab-previews.test.js` (scale rule, fit rule, source choice, terminal lines, the store). The cards' look is checked in the browser.

@@ -12,8 +12,8 @@ One finger scrolls like on a tablet. JulOS turns the fingers into pointer, butto
 | One finger swipes (vertical or horizontal) | pointer moved to the finger without a click, then wheel notches; the content follows the finger (setting: natural or classic), faster swipes scroll further, after lifting it coasts on and slows down (not with `prefers-reduced-motion`) |
 | Touch a coasting list | stops it at once; this touch is not a click |
 | Tap | left click at the finger |
-| Tap twice (within 330 ms, 36 px) | double click: the second click goes to the spot of the first, so the target sees two clicks at the same place |
-| Hold still, ring half full (about 320 ms, short buzz, ring changes colour): "ready to drag" | moving now presses the left button at the start spot and holds it until you lift (marker shown): select text, move windows, sliders, scroll bars; lifting without moving is a left click |
+| Tap twice (within 300 ms, 36 px) | double click: the second click goes to the spot of the first, so the target sees two clicks at the same place |
+| Hold still, ring half full (about 375 ms with the default hold time, short buzz, ring changes colour): "ready to drag" | moving now presses the left button at the start spot and holds it until you lift (marker shown): select text, move windows, sliders, scroll bars; lifting without moving is a left click |
 | Hold still, ring full (500 ms by default, longer buzz) | lifting without moving is a right click at the finger; moving still drags. The ring is wider than a fingertip (104 px) and a small label above the finger says what the hold is becoming: "Halten …", "Ziehen", "Rechtsklick" (below the finger near the top edge) |
 | Two fingers spread or pinch | **nothing by default** (since 0.31.0): zooming is done with the magnifier buttons of the bar, so a scroll can never turn into a zoom. With the setting "Pinch" on "magnify the picture": optical zoom in the browser, up to 4 times, around the fingers; the VM resolution stays |
 | Two fingers slide | scrolls; with an optically magnified picture it moves the picture instead. A changed display size (resolution) alone does not: there is nothing to move, two fingers keep scrolling |
@@ -54,10 +54,10 @@ Mode "Maus" (internally `direct`; the old default) and "Touchpad" (`pad`) work a
 | Gesture | Effect |
 | --- | --- |
 | Tap | left click (Maus: at the finger, Touchpad: at the pointer) |
-| Hold (ring fills, 300 to 1000 ms, default 500) | right click, short vibration; moving more than 12 px cancels |
+| Hold (the ring appears once **half** of the hold time is gone, at least 200 ms, and fills until the full time; 300 to 1000 ms, default 500) | right click, short vibration; moving more than 12 px cancels |
 | Two-finger tap | right click (method setting: hold, two fingers, both) |
 | Two fingers slide | scroll vertically and horizontally (natural or classic, slow/normal/fast); zoom only after a clear change of distance |
-| Double tap and hold | drag: left button stays down until the finger lifts (marker shown); Touchpad: tap and drag |
+| Double tap and hold (second touch within **300 ms** of the tap, as on a laptop) | drag: left button stays down until the finger lifts (marker shown); Touchpad: tap and drag. The button goes down 100 ms after the touch, at the first movement or when the finger lifts (whichever is first), so a two-finger tap right after a tap is a clean right click with no left click before it |
 | One finger moves | Maus: drag (can be switched off); Touchpad: moves the pointer (moderate acceleration, speed setting) |
 | Pinch | zoom that changes the VM resolution (sharp text, the picture fills the screen; no panning needed) |
 | Two-finger double tap | reset zoom (only when zoomed; the first right click then waits 380 ms) |
@@ -104,3 +104,13 @@ zoomed back, and `touchcancel` in a drag removed the marker and released the but
 ## Not verified
 Real fingers: the feel of the hold times and the "ready to drag" buzz, swipe gain and coasting length, how browser gestures (back swipe, pull to refresh, the text menu) react to a real finger on Android Chrome (the events are
 prevented and `touch-action` is `none`, but only a phone shows it), vibration, the real Android keyboard and its dictation, iOS. VNC sessions use the same code but were not run in this round.
+
+
+## Fine-tuning (item 28, ideas from Matgate)
+
+Taken from Matgate's touch fixes 0.58.1 and 0.62.1 (MIT, `agent-screen.js`), written anew in `touch-gestures.js`:
+
+- **The right-click ring appears later:** only once half of the hold time is gone (`ringDelay`, at least 200 ms; before it was a fixed 140 ms). A slow tap or a finger that rests a moment before a swipe no longer shows a ring all the time. "Ready to drag" stays half way between ring start and full, so it is now at 375 ms with the default 500 ms hold (was 320).
+- **Tap, then touch again to drag, only within 300 ms** (`DOUBLE_MS`, was 330): whoever tapped and then moved the pointer on straight away used to drag with the button held.
+- **A two-finger tap right after a tap is a clean right click** (mouse and touchpad modes): the left button of "double tap and hold" goes down only 100 ms after the touch, at the first movement or when the finger lifts (`PRESS_DELAY`, `flushDrag`); a second finger in that time cancels it, so the stray left click before the right click is gone. The tablet mode never had it (its second tap clicks on lift).
+- Tests: `touch-gestures.test.mjs` (300 ms window, the clean two-finger right click, the lift-without-move double click) and `touch-tablet.test.mjs` (the new ring and ready times). Not verified: a real finger on a real phone or tablet; the numbers are Matgate's, tuned there on real devices.

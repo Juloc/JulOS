@@ -169,6 +169,8 @@ Security: `/api/connect/token` and `DELETE /api/connect/me` are new paths withou
 - The local-network tick uses `OidcRules.BackchannelProblem` (an issuer that is itself `http://localhost` is the development mode of that check, where the tick is never needed).
 - Checked by running with a small fake asking app on 127.0.0.1 (page, sign-in, Verbinden, callback with `iss`, exchange, `DELETE`, reconnect note, 375 px dark). Not checked: a real app, an app behind a hairpin NAT, a phone. A review is still due.
 
+**A4 (JulOS asks the `ai` app, 2026-12-01).** JulOS is also an *asking* app of the same protocol: the owner links JulOS to the `ai` app once (want `apps.manage`, the way back is `/settings/ai/link-return`, details in [AI-GATEWAY.md](AI-GATEWAY.md)). With that link, ticking `ai` at JulOS's connect makes the app's entry in `ai`; the answer carries `ai: {base, key}` as an extra field (unknown fields are ignored by clients that do not use it), and the key at JulOS carries no `ai` scope. `app_links.ai_remote_id` (migration 037) remembers the entry in `ai`. Failures of `ai` roll the connect back.
+
 Size: M for JulOS. Built after the scopes and `X-AI-Person`, by the same builder. The base gets a dev pre-release tag to build its asking half against.
 
 ## Order of work

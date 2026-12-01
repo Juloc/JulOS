@@ -813,7 +813,7 @@ html[data-bg="own"] #desktop .dk-wp::before { --dk-veil: .34; }
 .dk-st-q:focus-visible { outline: 2px solid var(--dk-accent-ring); outline-offset: 1px; }
 .dk-st-body { overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
 .dk-st-note { padding: 18px 8px; color: var(--dk-sub); font-size: 13px; text-align: center; }
-.dk-st-sec { position: sticky; top: 0; background: var(--dk-glass-strong); }
+.dk-st-sec { margin-top: 4px; }
 .dk-st-list { display: flex; flex-direction: column; }
 .dk-st-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; }
 .dk-st-r { display: flex; align-items: center; border-radius: 8px; min-width: 0; }

@@ -1462,7 +1462,7 @@ export class RemoteSession extends Session {
   /* =====================================================================
    *  Fensterleiste und Programm-Modus (braucht den Agenten auf dem Zielrechner)
    * ===================================================================== */
-  async startWindowBar() {
+  async startWindowBar(tries = 0) {
     this.stopWindowBar();
     const gen = this.gen, W = this.W;
     W.available = false;
@@ -1472,12 +1472,14 @@ export class RemoteSession extends Session {
     this.dbg('agent', { available: W.available });
     if (this.conn.kind === 'desktop' && !this.conn.quick) store.set('winbar.' + this.conn.id, W.available);
     this.renderWindows();
+    // Ein frisch angemeldeter Fern-Desktop startet seinen Agenten erst nach dem ersten Bild: die eine Frage beim Verbinden kam dann zu frueh. Eine Minute lang alle 5 s noch einmal.
+    if (!W.available && this.conn.kind === 'desktop' && !this.conn.quick && tries < 12) W.probeTimer = setTimeout(() => { if (gen === this.gen && !this.disposed && this.connected) this.startWindowBar(tries + 1); }, 5000);
     if (!W.available) return;
     this.pollWindows(); W.timer = setInterval(() => this.pollWindows(), 2000);
     // Handy: die Leiste gruppiert nach Programm wie der Dock (remote-apps.js); dafuer die Programmliste und die angehefteten
     if (phoneStrip()) Promise.all([loadDockPins(), this.loadApps()]).then(() => { if (gen === this.gen && !this.disposed) { this.winSig = ''; this.renderWindows(); } });
   }
-  stopWindowBar() { const W = this.W; clearInterval(W.timer); W.timer = null; W.list = []; W.lastCls = null; W.candCls = null; this.winSig = ''; }
+  stopWindowBar() { const W = this.W; clearInterval(W.timer); W.timer = null; clearTimeout(W.probeTimer); W.probeTimer = null; W.list = []; W.lastCls = null; W.candCls = null; this.winSig = ''; }
   async pollWindows() {
     const W = this.W;
     // im Hintergrund wird nicht abgefragt; zeigt der Dock die Programme dieser Sitzung (dockWatch, docs/DOCK.md), fragt sie auch mit verstecktem Fenster

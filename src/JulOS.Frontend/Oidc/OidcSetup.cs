@@ -1,5 +1,6 @@
 using JulOS.Backend.Data;
 using JulOS.Backend.Services;
+using JulOS.Frontend.Link;
 
 namespace JulOS.Frontend.Oidc;
 
@@ -17,6 +18,7 @@ internal static class OidcSetup
         services.AddSingleton<FamilyEmbed>();          // Apps der Familie im Fenster von JulOS (Punkt 14): Zustimmung aus about, frame-src der CSP
         services.AddSingleton<OidcService>();
         services.AddSingleton<OidcLogoutService>();
+        services.AddAppLink();
         services.AddHostedService<OidcLogoutWorker>();
         // JSON der Verwaltung ohne Reflection: die Typen stehen in OidcJson (AppJson bleibt unberuehrt)
         services.ConfigureHttpJsonOptions(o => o.SerializerOptions.TypeInfoResolverChain.Add(OidcJson.Default));

@@ -101,6 +101,14 @@ public sealed class OidcAppStore(NpgsqlDataSource db, TimeProvider clock)
         return await cmd.ExecuteNonQueryAsync(ct) == 1;
     }
 
+    /// <summary>Stellt eine App so wieder her, wie sie war (Rueckgaengig nach einem Fehler beim Verbinden): Adressen, Rollen, Geheimnis, Schalter.</summary>
+    public async Task RestoreAsync(OidcApp a, CancellationToken ct = default)
+    {
+        await using var cmd = db.Cmd("update oidc_apps set name = $2, secret_hash = $3, redirect_uris = $4, post_logout_uris = $5, backchannel_uri = $6, roles = $7, enabled = $8, secret_changed_at = $9, backchannel_private = $10 where id = $1",
+            a.Id, a.Name, a.SecretHash, a.RedirectUris, a.PostLogoutUris, a.BackchannelUri, a.Roles, a.Enabled, a.SecretChangedAt, a.BackchannelPrivate);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
     public async Task<bool> DeleteAsync(Guid id, CancellationToken ct = default)
     {
         await using var cmd = db.Cmd("delete from oidc_apps where id = $1", id);

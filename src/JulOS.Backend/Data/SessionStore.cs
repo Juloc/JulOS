@@ -114,6 +114,20 @@ public sealed class SessionStore(NpgsqlDataSource db)
         return await take.ExecuteNonQueryAsync(ct) == 1;
     }
 
+    /// <summary>Ob die Sitzung jetzt freigegeben ist, ohne eine Freigabe "fuer eine Aktion" zu verbrauchen (nur zum Anzeigen: die Aktion selbst nimmt sie mit <see cref="TakeStepUpAsync"/>).</summary>
+    public async Task<bool> StepUpActiveAsync(Guid sessionId, DateTimeOffset now, CancellationToken ct = default)
+    {
+        await using var cmd = db.Cmd("select step_up_until > $2 from sessions where id = $1", sessionId, now);
+        return await cmd.ExecuteScalarAsync(ct) is true;
+    }
+
+    /// <summary>Verbraucht die Freigabe, auch wenn sie ein Zeitfenster hat: gibt true, wenn sie galt. Fuer Wege, die jedes Mal einen frischen Code verlangen.</summary>
+    public async Task<bool> ConsumeStepUpAsync(Guid sessionId, DateTimeOffset now, CancellationToken ct = default)
+    {
+        await using var cmd = db.Cmd("update sessions set step_up_until = null, step_up_once = false where id = $1 and step_up_until > $2", sessionId, now);
+        return await cmd.ExecuteNonQueryAsync(ct) == 1;
+    }
+
     public async Task DeleteAsync(string hash, CancellationToken ct = default)
     {
         await using var cmd = db.Cmd("delete from sessions where hash = $1", hash);

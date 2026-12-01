@@ -141,15 +141,15 @@ test('Kein Nachlauf: Finger ruht vor dem Heben, langsamer Wisch, reduzierte Bewe
   assert.ok(rm.some((a) => a.type === 'scroll'), 'das Wischen selbst scrollt');
 });
 
-test('Halten: Ring ab 140 ms, "Ziehen bereit" in der Mitte, "Rechtsklick bereit" bei voller Haltedauer; der Rechtsklick kommt erst beim Heben', () => {
+test('Halten: Ring ab der halben Haltedauer, "Ziehen bereit" in der Mitte, "Rechtsklick bereit" bei voller Haltedauer; der Rechtsklick kommt erst beim Heben', () => {
   const g = tab();
   const acts = run(g, [[0, 'down', 1, 40, 40], [700, 'up', 1, 40, 40]]);
   assert.deepEqual(kinds(acts), ['hover', 'ring:start', 'ring:ready', 'ring:armed', 'ring:cancel', 'click:right']);
-  assert.equal(acts.find((a) => a.phase === 'start').t, 140);
+  assert.equal(acts.find((a) => a.phase === 'start').t, 250);
   assert.equal(acts.find((a) => a.phase === 'ready').t, dragReadyMs(500));
-  assert.equal(dragReadyMs(500), 320);
+  assert.equal(dragReadyMs(500), 375);
   assert.equal(acts.find((a) => a.phase === 'armed').t, 500);
-  assert.equal(acts.find((a) => a.phase === 'start').ms, 360, 'der Ring fuellt sich bis zur vollen Haltedauer');
+  assert.equal(acts.find((a) => a.phase === 'start').ms, 250, 'der Ring fuellt sich bis zur vollen Haltedauer');
   assert.equal(clicks(acts)[0].t, 700, 'der Rechtsklick geht beim Loslassen hinaus, nicht schon beim vollen Ring');
   assert.deepEqual(logs(acts), ['right']);
 });
@@ -163,7 +163,7 @@ test('Halten und loslassen zwischen "Ziehen bereit" und "voll": ein gewoehnliche
 test('Rechtsklick nur mit zwei Fingern: Halten kennt nur "Ziehen bereit", der Ring fuellt sich bis dahin', () => {
   const acts = run(tab({ rightClick: 'two' }), [[0, 'down', 1, 40, 40], [900, 'up', 1, 40, 40]]);
   assert.ok(!acts.some((a) => a.phase === 'armed'));
-  assert.equal(acts.find((a) => a.phase === 'start').ms, 180);
+  assert.equal(acts.find((a) => a.phase === 'start').ms, 125);
   assert.equal(clicks(acts)[0].button, 'left');
 });
 
@@ -193,7 +193,7 @@ test('Zittern beim Halten (unter der Schwelle) bricht weder Ring noch Rechtsklic
 });
 
 test('Wisch zu spaet begonnen (der Finger lag schon ueber "Ziehen bereit"): das ist ein Ziehen, kein Scrollen', () => {
-  const acts = run(tab(), [[0, 'down', 1, 100, 100], [330, 'move', 1, 100, 160], [360, 'up', 1, 100, 160]]);
+  const acts = run(tab(), [[0, 'down', 1, 100, 100], [400, 'move', 1, 100, 160], [430, 'up', 1, 100, 160]]);
   assert.ok(!acts.some((a) => a.type === 'scroll'));
   assert.ok(acts.some((a) => a.type === 'press'));
 });

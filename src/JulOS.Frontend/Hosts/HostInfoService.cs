@@ -21,8 +21,12 @@ internal sealed partial class HostInfoService(AgentLinks links, HostStore hosts,
 {
     public static readonly TimeSpan Ttl = TimeSpan.FromSeconds(60);
     public static readonly TimeSpan FreshMin = TimeSpan.FromSeconds(15);
-    /// <summary>Die Leiste des Desktops (Punkt 29) darf die Systemwerte des Hosts der vordersten Sitzung alle 3 s lesen, sonst nichts</summary>
-    public static readonly TimeSpan LiveFloor = TimeSpan.FromSeconds(3);
+    /// <summary>
+    /// Die Leiste des Desktops (Punkt 29) fragt alle 3 s. Der Stand gilt ab dem Eintreffen der Antwort, die naechste Frage kommt also einen Hauch frueher als 3 s danach:
+    /// mit genau 3 s hier traefe jede zweite Frage den Speicher und der Agent wuerde nur alle 6 s gelesen. Darum 2,5 s: der Agent wird bei einer Leiste alle 3 s gelesen,
+    /// bei zwei Fenstern nicht oefter als alle 2,5 s.
+    /// </summary>
+    public static readonly TimeSpan LiveFloor = TimeSpan.FromSeconds(2.5);
 
     private sealed record Entry(DateTimeOffset At, object Data);
     private readonly ConcurrentDictionary<(Guid Host, string Kind), Entry> _cache = new();

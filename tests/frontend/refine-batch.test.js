@@ -39,6 +39,27 @@ test('tiles inside a cleared rectangle are dropped, others stay', () => {
   assert.deepEqual(out, [[64]]);
 });
 
+test('a run that is only partly cleared stays and gets a hole, a fully cleared one goes and frees its bitmap', () => {
+  const c = clock(), out = [];
+  const b = new RefineBatch((i) => out.push(i), { ...c });
+  const closed = [];
+  const bmp = (n) => ({ close: () => closed.push(n) });
+  b.add({ x: 0, y: 0, w: 320, h: 32, bitmap: bmp('run') });          // zehn Kacheln in einer Zeile
+  b.add({ x: 0, y: 64, w: 32, h: 32, bitmap: bmp('one') });
+  b.drop([[64, 0, 32, 32], [0, 64, 32, 32]]);                         // eine Kachel des Laufs, die ganze andere
+  assert.deepEqual(closed, ['one']);
+  c.advance(300);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].length, 1);
+  assert.deepEqual(out[0][0].holes, [[64, 0, 32, 32]]);
+});
+test('clear frees the waiting bitmaps', () => {
+  const c = clock(); const closed = [];
+  const b = new RefineBatch(() => {}, { ...c });
+  b.add({ x: 0, y: 0, w: 32, h: 32, bitmap: { close: () => closed.push(1) } });
+  b.clear();
+  assert.deepEqual(closed, [1]);
+});
 test('clear forgets everything and cancels the timer', () => {
   const c = clock(), out = [];
   const b = new RefineBatch(i => out.push(i), { ...c });

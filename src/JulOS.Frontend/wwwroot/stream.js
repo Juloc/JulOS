@@ -90,7 +90,7 @@ class StreamDisplay {
     this.overlay.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;';
     this.overlayCtx = this.overlay.getContext('2d');
     this.overlayChain = Promise.resolve(); this.overlayEpoch = 0;
-    this.refineBatch = new RefineBatch(items => { for (const i of items) { this.overlayCtx.drawImage(i.bitmap, i.x, i.y); i.bitmap.close(); } });
+    this.refineBatch = new RefineBatch(items => { for (const i of items) { this.overlayCtx.drawImage(i.bitmap, i.x, i.y); i.bitmap.close(); for (const [x, y, w, h] of i.holes || []) this.overlayCtx.clearRect(x, y, w, h); } });
     this.cursorCanvas = document.createElement('canvas');
     this.cursorCanvas.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;display:none;';
     this.element.append(this.canvas, this.overlay, this.cursorCanvas);

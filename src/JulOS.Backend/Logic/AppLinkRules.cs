@@ -40,6 +40,17 @@ public static class AppLinkRules
         return $"{u.Scheme}://{host}{(u.IsDefaultPort ? "" : ":" + u.Port)}".ToLowerInvariant();
     }
 
+    /// <summary>
+    /// Sieht ein Name nach dem Internet aus? Ein Name mit einem einzigen Teil ("ai", der Name eines Containers) oder auf .local, .lan, .internal, .localhost, .home.arpa, .docker nicht. Nur eine Hilfe beim Eintragen einer inneren
+    /// http-Adresse; entschieden wird bei jedem Aufruf nach der Namensaufloesung (<see cref="JulOS.Backend.Services.OidcHttp.InnerAllowed"/>).
+    /// </summary>
+    public static bool IsPublicLookingName(string host)
+    {
+        var h = host.TrimEnd('.').ToLowerInvariant();
+        if (!h.Contains('.')) return false;
+        return !new[] { ".local", ".lan", ".internal", ".localhost", ".home.arpa", ".docker" }.Any(h.EndsWith);
+    }
+
     /// <summary>Pfad und Suchteil der Rueckkehr-Adresse (zum Anzeigen unter dem Ursprung).</summary>
     public static string ReturnPath(string uri) => Uri.TryCreate(uri, UriKind.Absolute, out var u) ? u.PathAndQuery : "";
 

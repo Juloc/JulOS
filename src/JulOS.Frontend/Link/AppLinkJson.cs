@@ -25,7 +25,7 @@ internal sealed record LinkMessage(string Error);
 internal sealed record LinkPayload(Guid AppId, string[] Scopes, string? AiKey, string? Issuer, string? ClientId, string? ClientSecret, string? RemoteAiBase = null, string? RemoteAiKey = null);
 
 // Einstellungen: JulOS mit der KI-App verbinden (A4)
-internal sealed record AiLinkStateDto(bool Linked, string? Base, string? Inner, bool Private, DateTimeOffset? LinkedAt);
+internal sealed record AiLinkStateDto(bool Linked, string? Base, string? Inner, bool Private, DateTimeOffset? LinkedAt, int Pending = 0);
 internal sealed record AiLinkStartRequest(string? Url, string? Inner, bool? Private);
 internal sealed record AiLinkStartResponse(string Location);
 

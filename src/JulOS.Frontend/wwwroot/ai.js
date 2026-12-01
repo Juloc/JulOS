@@ -207,6 +207,7 @@ function linkSection(ui, esc) {
     <label class="sec-check"><span><input id="aiLinkPrivate" type="checkbox"${l.private ? ' checked' : ''}> ${esc(t('ai.link.private'))}</span></label><p class="hint">${esc(t('ai.link.privateHelp'))}</p>`;
   return `<section class="sec-sec"><h3>${esc(t('ai.link.title'))}</h3><p class="hint">${esc(t('ai.link.help'))}</p>
     ${l.linked ? `<p class="hint" role="status">${esc(t('ai.link.linked', { base: l.base, when }))}</p>` : `<p class="sec-warn" role="status">${esc(t('ai.link.none'))}</p>`}
+    ${l.pending ? `<p class="sec-warn" role="status">${esc(t('ai.link.pending', { n: l.pending }))}</p>` : ''}
     ${form}<div class="dlg-btns"><button type="button" class="primary" data-ai="link-start">${esc(l.linked ? t('ai.link.again') : t('ai.link.start'))}</button>${l.linked ? `<button type="button" class="ghost" data-ai="link-cut">${esc(t('ai.link.cut'))}</button>` : ''}</div>${msgLine('link', ui, esc)}</section>`;
 }
 

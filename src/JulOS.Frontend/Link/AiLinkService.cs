@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -74,13 +75,27 @@ internal sealed class AiLinkService(InstanceSettings settings, SecretBox box, Oi
     }
 
     /// <summary>Eine Adresse der KI-App: nur der Ursprung (https, http nur fuer die Entwicklung), geprueft wie die Adresse fuer das Abmelden im Hintergrund. null: in Ordnung.</summary>
-    public string? AddressProblem(string? value, bool allowPrivate, string label)
+    public string? AddressProblem(string? value, bool allowPrivate, string label, bool inner = false)
     {
         if (string.IsNullOrWhiteSpace(value)) return label + ": fehlt.";
         var v = value.Trim().TrimEnd('/');
+        // die innere Adresse darf http sein (der Name des Containers im Docker-Netz hat kein Zertifikat), aber NUR mit dem Haken fuers lokale Netz und nur, wenn sie ins lokale Netz oder auf diesen Rechner zeigt
+        // (eine IP wird hier geprueft, ein Name bei jedem Aufruf nach der Aufloesung); die oeffentliche Adresse bleibt https
+        if (inner && v.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+        {
+            if (AppLinkRules.OriginOf(v) != v.ToLowerInvariant() || !Uri.TryCreate(v, UriKind.Absolute, out var u) || u.UserInfo.Length > 0) return label + ": nur die Adresse, zum Beispiel http://ai:8080 (ohne Pfad).";
+            if (!allowPrivate) return label + ": http nur mit dem Haken „KI-App im lokalen Netz“.";
+            if (IPAddress.TryParse(u.Host.Trim('[', ']'), out var ip) && !OidcHttp.InnerAllowed(ip)) return label + ": http nur zu Loopback oder einer Adresse im lokalen Netz, nie öffentlich oder Link-Local.";
+            if (!IPAddress.TryParse(u.Host.Trim('[', ']'), out _) && AppLinkRules.IsPublicLookingName(u.Host)) return label + ": http nur zu einem Namen im lokalen Netz (zum Beispiel ai oder ai.local).";
+            return null;
+        }
         if (AppLinkRules.OriginOf(v) != v.ToLowerInvariant() || OidcRules.UriProblem(v, allowQuery: false) is not null) return label + ": nur die Adresse, zum Beispiel https://ki.example.com (ohne Pfad).";
         return OidcRules.BackchannelProblem(v, issuer.Value, allowPrivate) is { } p ? label + ": " + p : null;
     }
+
+    /// <summary>Der Client fuer die Adresse, an die gesendet wird: ein innerer http-Weg nur ueber den Client fuer das lokale Netz, sonst der geschuetzte Client der Anmelde-Zentrale.</summary>
+    private HttpClient ClientFor(string? inner, bool priv) =>
+        inner is not null && inner.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ? http.CreateInner() : http.Create(OidcNetPolicy.For(priv, issuer.Value));
 
     public static string Origin(string v) => v.Trim().TrimEnd('/').ToLowerInvariant();
 
@@ -92,7 +107,7 @@ internal sealed class AiLinkService(InstanceSettings settings, SecretBox box, Oi
         if (!CanSeal) return (null, "Ohne Server-Schlüssel kann JulOS den Schlüssel der KI-App nicht verwahren (JULOS_SECRET_KEY setzen).");
         if (AddressProblem(url, priv, "Adresse") is { } p) return (null, p);
         var innerUrl = string.IsNullOrWhiteSpace(inner) ? null : Origin(inner);
-        if (innerUrl is not null && AddressProblem(innerUrl, priv, "Innere Adresse") is { } ip) return (null, ip);
+        if (innerUrl is not null && AddressProblem(innerUrl, priv, "Innere Adresse", inner: true) is { } ip) return (null, ip);
         var ret = julosBase.TrimEnd('/') + ReturnPath;
         var state = flows.Start(sessionId, Origin(url!), innerUrl, priv, ret, out var verifier);
         var location = OidcRules.WithQuery(Origin(url!) + "/connect", ("app", "JulOS"), ("return", ret), ("want", "apps.manage"), ("state", state), ("code_challenge", OidcRules.S256(verifier)), ("code_challenge_method", "S256"));
@@ -102,7 +117,7 @@ internal sealed class AiLinkService(InstanceSettings settings, SecretBox box, Oi
     /// <summary>Der Rueckweg: tauscht den Code bei der KI-App gegen den Schluessel und verwahrt ihn. Gibt einen Fehlertext (deutsch) oder null.</summary>
     public async Task<string?> CompleteAsync(string user, AiLinkFlows.Flow flow, string code, CancellationToken ct)
     {
-        using var client = http.Create(OidcNetPolicy.For(flow.Private, issuer.Value));
+        using var client = ClientFor(flow.Inner, flow.Private);
         client.Timeout = TimeSpan.FromSeconds(10);
         using var request = new HttpRequestMessage(HttpMethod.Post, (flow.Inner ?? flow.Public) + "/api/connect/token")
         { Content = new StringContent(JsonSerializer.Serialize(new LinkTokenRequestOut(code, flow.Verifier, flow.Return), AiLinkJson.Default.LinkTokenRequestOut), Encoding.UTF8, "application/json") };
@@ -143,11 +158,47 @@ internal sealed class AiLinkService(InstanceSettings settings, SecretBox box, Oi
         return reached;
     }
 
+    // ------------------------------------------------------------------ Eintraege, die in der KI-App noch entfernt werden muessen
+
+    public const string PendingKey = "ai.link.pending";
+    private readonly object _pendingLock = new();
+
+    public IReadOnlyList<Guid> Pending() =>
+        settings.GetElement(PendingKey) is { ValueKind: JsonValueKind.Array } a ? [.. a.EnumerateArray().Select(e => Guid.TryParse(e.GetString(), out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty)] : [];
+
+    /// <summary>Merkt einen Eintrag vor, der in der KI-App noch entfernt werden muss (die KI-App war nicht erreichbar). Er wird bei jedem naechsten Aufruf und stuendlich erneut versucht, bis es gelingt.</summary>
+    public async Task AddPendingAsync(Guid id, CancellationToken ct = default)
+    {
+        string json;
+        lock (_pendingLock) { var all = Pending().ToList(); if (!all.Contains(id)) all.Add(id); json = JsonSerializer.Serialize(all.Select(g => g.ToString())); }
+        await settings.SetAsync(PendingKey, json, ct);
+    }
+
+    /// <summary>Versucht, jeden vorgemerkten Eintrag zu entfernen. Gelingt es (oder gibt es ihn dort nicht mehr), faellt er aus der Liste. Ohne Verbindung zur KI-App oder ohne Erreichbarkeit bleibt alles stehen. Gibt die Zahl der noch offenen.</summary>
+    public async Task<int> RetryPendingAsync(CancellationToken ct = default)
+    {
+        var all = Pending();
+        if (all.Count == 0 || Config() is null) return all.Count;
+        var left = new List<Guid>();
+        foreach (var id in all)
+        {
+            try { await DeleteEntryOnceAsync(id, ct); }
+            catch (AiRemoteException) { left.Add(id); }
+        }
+        if (left.Count != all.Count)
+        {
+            if (left.Count == 0) await settings.DeleteAsync(PendingKey, ct);
+            else await settings.SetAsync(PendingKey, JsonSerializer.Serialize(left.Select(g => g.ToString())), ct);
+            await Audit("app-link", "ai.pending.removed", $"{all.Count - left.Count} Eintrag/Einträge in der KI-App entfernt, {left.Count} offen");
+        }
+        return left.Count;
+    }
+
     // ------------------------------------------------------------------ Eintraege in der KI-App (/api/system/apps)
 
     private async Task<HttpResponseMessage> SendAsync(AiLinkConfig config, HttpMethod method, string path, string key, string? json, CancellationToken ct)
     {
-        var client = http.Create(OidcNetPolicy.For(config.Private, issuer.Value));
+        var client = ClientFor(config.Inner, config.Private);
         client.Timeout = TimeSpan.FromSeconds(10);
         var request = new HttpRequestMessage(method, (config.Inner ?? config.Public) + path);
         request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key);
@@ -167,6 +218,7 @@ internal sealed class AiLinkService(InstanceSettings settings, SecretBox box, Oi
     /// <summary>Legt den Eintrag der App in der KI-App an; gibt seine Kennung und den Schluessel (nur jetzt im Klartext). Ist der Name dort vergeben, wird der naechste Name aus der Liste versucht.</summary>
     public async Task<(Guid Id, string Key, string Base)> CreateEntryAsync(IEnumerable<string> names, string[] allowed, long? daily, long? monthly, CancellationToken ct)
     {
+        await TryPendingAsync(ct);
         var config = Config() ?? throw new AiRemoteException("Die KI-App ist nicht verbunden.");
         var key = Key(config) ?? throw new AiRemoteException("Der Schlüssel der KI-App lässt sich nicht lesen. Bitte neu verbinden.");
         foreach (var name in names)
@@ -195,6 +247,18 @@ internal sealed class AiLinkService(InstanceSettings settings, SecretBox box, Oi
 
     /// <summary>Entfernt einen Eintrag in der KI-App. Ein Eintrag, den es dort nicht mehr gibt (404), zaehlt als entfernt.</summary>
     public async Task DeleteEntryAsync(Guid id, CancellationToken ct)
+    {
+        await TryPendingAsync(ct);
+        await DeleteEntryOnceAsync(id, ct);
+    }
+
+    /// <summary>Vor dem naechsten Aufruf bei der KI-App noch einmal versuchen, was vorgemerkt ist (ein Fehler dabei stoert den eigentlichen Aufruf nicht).</summary>
+    private async Task TryPendingAsync(CancellationToken ct)
+    {
+        try { await RetryPendingAsync(ct); } catch (Exception e) when (e is AiRemoteException or InvalidOperationException) { }
+    }
+
+    private async Task DeleteEntryOnceAsync(Guid id, CancellationToken ct)
     {
         var config = Config() ?? throw new AiRemoteException("Die KI-App ist nicht verbunden.");
         var key = Key(config) ?? throw new AiRemoteException("Der Schlüssel der KI-App lässt sich nicht lesen.");

@@ -505,7 +505,8 @@ for (const ev of ['pointerdown', 'keydown']) {
     s.retryDevice();
   }, true);
 }
-for (const ev of ['copy', 'cut']) document.addEventListener(ev, () => { for (const s of Sessions.list()) s.dropPending && s.dropPending('copy'); }, true);
+// Ein Kopieren oder Ausschneiden in der Seite von JulOS (Terminal, Feld): das Geraet hat jetzt etwas Neues, Strg+V in der VM darf es nicht durch den alten Stand der VM ersetzen
+for (const ev of ['copy', 'cut']) document.addEventListener(ev, () => { for (const s of Sessions.list()) { if (s.dropPending) s.dropPending('copy'); if (s.vmCopy) s.vmCopy.left = true; } }, true);
 /* Aktionen, die eine Taste in der Leiste ausloesen kann (frei zuordenbar im Tasten-Editor); sie bekommen die Sitzung, in deren Leiste getippt wurde */
 const ACTIONS = {
   keyboard: () => { if (kbOpen) el.kb.blur(); else { el.kb.blur(); el.kb.focus(); } },
@@ -1733,6 +1734,7 @@ export class RemoteSession extends Session {
       if (ok && this.devPending === item) {
         this.devPending = null;
         this.devKnown = item.kind === 'text' ? textSig(item.data) : (await imageSig(item.data)) || null;
+        if (this.vmCopy && this.vmCopy.kind === item.kind) this.vmCopy.written = true;
         this.toast(t(item.kind === 'text' ? 'app.copied' : 'app.imageCopiedFromVm'), 1600);
         if (item.kind === 'text') { this.clipDiag.vmText(item.data.length, 'stored'); if (cur() === this) renderClipDiag(); }
       }
@@ -2065,7 +2067,7 @@ export class RemoteSession extends Session {
         // der Reihe nach und nur, wenn es noch die neueste Kopie aus der VM ist (ein noch ladendes aelteres Bild darf ein neueres nicht ueberschreiben)
         const wrote = await this.devWrites.add(seq, async () => { await copyImageToLocal(png); return true; });
         if (wrote === false) { this.dbg('remote-image', { kb: Math.round(png.size / 1024), how, copied: false, dropped: 'older' }); return; }
-        this.devKnown = (await imageSig(png)) || null;
+        this.devKnown = (await imageSig(png)) || null; if (this.vmCopy && this.vmCopy.kind === 'image') this.vmCopy.written = true;
         this.toast(t('app.imageCopiedFromVm'), 2200); this.dbg('remote-image', { kb: Math.round(png.size / 1024), how, copied: true }); return;
       } catch { /* Dialog */ }
     }

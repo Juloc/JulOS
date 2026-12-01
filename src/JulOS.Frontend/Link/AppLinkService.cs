@@ -73,10 +73,10 @@ internal sealed class AppLinkService(AiAppStore ai, AiRegistry registry, OidcApp
             var oldOidc = existing?.OidcAppId is { } oo ? await oidc.FindAsync(oo, ct) : null;
             if (choice.SignIn && req.WantsSignIn)
             {
-                string[] redirects = [req.OidcRedirect!], post = req.OidcPostLogout is null ? [] : [req.OidcPostLogout];
+                string[] redirects = [req.SigninRedirect!], post = req.SigninPostLogout is null ? [] : [req.SigninPostLogout];
                 if (oldOidc is not null)
                 {
-                    var done = await oidc.UpdateAsync(oldOidc.Id, oldOidc.Name, redirects, post, req.OidcBackchannel, req.OidcRoles!, choice.PrivateNetwork, ct)
+                    var done = await oidc.UpdateAsync(oldOidc.Id, oldOidc.Name, redirects, post, req.SigninBackchannel, req.SigninRoles!, choice.PrivateNetwork, ct)
                         ?? throw new InvalidOperationException("oidc_update");
                     foreach (var dropped in done.Dropped) await flow.EnqueueLogoutsAsync(oldOidc.Id, dropped, "role_removed", clock.GetUtcNow(), ct);
                     clientSecret = await oidc.NewSecretAsync(oldOidc.Id, ct);
@@ -88,7 +88,7 @@ internal sealed class AppLinkService(AiAppStore ai, AiRegistry registry, OidcApp
                 {
                     foreach (var candidate in Names(req))
                     {
-                        if (await oidc.CreateAsync(candidate, redirects, post, req.OidcBackchannel, req.OidcRoles!, choice.PrivateNetwork, ct) is not { } made) continue;
+                        if (await oidc.CreateAsync(candidate, redirects, post, req.SigninBackchannel, req.SigninRoles!, choice.PrivateNetwork, ct) is not { } made) continue;
                         oidcId = made.App.Id; clientId = made.App.ClientId; clientSecret = made.Secret;
                         break;
                     }
@@ -102,7 +102,7 @@ internal sealed class AppLinkService(AiAppStore ai, AiRegistry registry, OidcApp
             var scopes = choice.Ai ? new[] { "ai" } : [];
             var payload = new LinkPayload(link.Id, scopes, aiKey, oidcId is null ? null : issuer, clientId, clientSecret);
             await links.IssueCodeAsync(link.Id, OidcRules.Hash(code), req.Challenge, req.Return, hubBase, JsonSerializer.Serialize(payload, LinkJson.Default.LinkPayload), ct);
-            await Audit(user, existing is null ? "app.link" : "app.relink", $"{name} ({req.Origin}) ai={(choice.Ai ? "ja" : "nein")} anmeldung={(oidcId is null ? "nein" : "ja")}");
+            await Audit(user, existing is null ? "app.connect" : "app.reconnect", $"{name} ({req.Origin}) ai={(choice.Ai ? "ja" : "nein")} anmeldung={(oidcId is null ? "nein" : "ja")}");
             return (code, existing is not null);
         }
         catch
@@ -153,7 +153,7 @@ internal sealed class AppLinkService(AiAppStore ai, AiRegistry registry, OidcApp
     /// <summary>Entkoppeln durch die App selbst (DELETE /api/apps/me): ohne Verbindungszeile gibt es nur den Schluessel.</summary>
     public async Task UnlinkAsync(AiApp app, CancellationToken ct)
     {
-        if (await links.FindByAiAppAsync(app.Id, ct) is { } link) { await RevokeAsync(link, "app_unlinked", ct); await AuditSystem("app.unlink", $"{link.Name} ({link.Origin})"); }
-        else { await RevokeAiAsync(app.Id, ct); await AuditSystem("app.unlink", app.Name); }
+        if (await links.FindByAiAppAsync(app.Id, ct) is { } link) { await RevokeAsync(link, "app_unlinked", ct); await AuditSystem("app.unconnect", $"{link.Name} ({link.Origin})"); }
+        else { await RevokeAiAsync(app.Id, ct); await AuditSystem("app.unconnect", app.Name); }
     }
 }

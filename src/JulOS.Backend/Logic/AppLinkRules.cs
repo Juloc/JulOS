@@ -3,11 +3,17 @@ using System.Text;
 
 namespace JulOS.Backend.Logic;
 
-/// <summary>Was eine App beim Verbinden vorschlaegt (GET /apps/link, docs/SCOPE-HUB.md Teil e). Origin: Schema, Host und Port der Rueckkehr-Adresse, alle anderen Adressen haben denselben.</summary>
-public sealed record AppLinkRequest(string Name, string Return, string Origin, string State, string Challenge,
-    string? OidcRedirect, string? OidcPostLogout, string? OidcBackchannel, string[]? OidcRoles)
+/// <summary>
+/// Was eine App beim Verbinden vorschlaegt (GET /connect, docs/SCOPE-HUB.md Teil e). Origin: Schema, Host und Port der Rueckkehr-Adresse, alle anderen Adressen haben denselben. Name: die Angabe der App
+/// (kann fehlen; dann steht der Ursprung als Name). Want: die gewuenschten Rechte (ai, signin, notify, bindings).
+/// </summary>
+public sealed record AppLinkRequest(string? GivenName, string Return, string Origin, string State, string Challenge, string[] Want,
+    string? SigninRedirect, string? SigninPostLogout, string? SigninBackchannel, string[]? SigninRoles)
 {
-    public bool WantsSignIn => OidcRedirect is not null;
+    public bool WantsSignIn => Want.Contains("signin") && SigninRedirect is not null;
+
+    /// <summary>Der Name fuer die Eintraege: die Angabe der App, sonst der Host.</summary>
+    public string Name => GivenName ?? (Uri.TryCreate(Origin, UriKind.Absolute, out var u) ? u.Authority : Origin);
 }
 
 /// <summary>
@@ -39,36 +45,44 @@ public static class AppLinkRules
         return a.Length == b.Length && CryptographicOperations.FixedTimeEquals(a, b);
     }
 
+    /// <summary>Die Rechte, die eine Anfrage nennen darf (ihre Namen gehoeren dem Gewaehrer; das sind die von JulOS).</summary>
+    public static readonly string[] KnownScopes = ["ai", "signin", "notify", "bindings"];
+
     /// <summary>
-    /// Prueft die Angaben der App. Gibt die Anfrage oder einen Fehlertext (deutsch, fuer die Seite). Nichts davon wird abgerufen. oidc_* gehoert zusammen: ohne Rueckkehr-Adresse der Anmeldung
-    /// oder ohne Rollen gilt es nicht. Die Adresse fuer das Abmelden im Hintergrund prueft zusaetzlich die Anmelde-Zentrale mit ihrer Richtlinie (<see cref="OidcRules.BackchannelProblem"/>).
+    /// Prueft die Angaben der App. Gibt die Anfrage oder einen Fehlertext (deutsch, fuer die Seite). Nichts davon wird abgerufen. want: mindestens ein bekanntes Recht, Unbekanntes wird uebergangen.
+    /// Wer signin will, braucht signin_redirect und signin_roles; ohne signin zaehlen die signin_*-Angaben nicht. Die Adresse fuer das Abmelden im Hintergrund prueft zusaetzlich die Anmelde-Zentrale
+    /// mit ihrer Richtlinie (<see cref="OidcRules.BackchannelProblem"/>).
     /// </summary>
-    public static (AppLinkRequest? Request, string? Error) Check(string? name, string? ret, string? state, string? challenge, string? challengeMethod,
-        string? oidcRedirect, string? oidcPostLogout, string? oidcBackchannel, string? oidcRoles)
+    public static (AppLinkRequest? Request, string? Error) Check(string? app, string? ret, string? want, string? state, string? challenge, string? challengeMethod,
+        string? signinRedirect, string? signinPostLogout, string? signinBackchannel, string? signinRoles)
     {
-        if (OidcRules.NameProblem(name) is { } np) return (null, "name: " + np);
+        var name = Blank(app);
+        if (name is not null && OidcRules.NameProblem(name) is { } np) return (null, "app: " + np);
         if (ret is null) return (null, "return fehlt.");
         if (OidcRules.UriProblem(ret) is { } rp) return (null, "return: " + rp);
         var origin = OriginOf(ret)!;
         if (!TokenShape(state)) return (null, "state: 22 bis 128 Zeichen (A-Z a-z 0-9 . _ ~ -).");
         if (!OidcRules.ChallengeOk(challenge)) return (null, "code_challenge: fehlt oder keine S256-Herausforderung (43 Zeichen, base64url).");
-        if (challengeMethod is not null && challengeMethod != "S256") return (null, "code_challenge_method: nur S256.");
+        if (challengeMethod != "S256") return (null, "code_challenge_method: nur S256.");
+        var wanted = (want ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Where(KnownScopes.Contains).Distinct().ToArray();
+        if (wanted.Length == 0) return (null, "want: mindestens eines von ai, signin, notify, bindings.");
 
-        string? redirect = Blank(oidcRedirect), post = Blank(oidcPostLogout), back = Blank(oidcBackchannel), rolesText = Blank(oidcRoles);
-        if (redirect is null && (post is not null || back is not null || rolesText is not null)) return (null, "oidc_redirect fehlt (die oidc_*-Angaben gehören zusammen).");
+        string? redirect = Blank(signinRedirect), post = Blank(signinPostLogout), back = Blank(signinBackchannel), rolesText = Blank(signinRoles);
         string[]? roles = null;
-        if (redirect is not null)
+        if (wanted.Contains("signin"))
         {
-            foreach (var (label, value) in new[] { ("oidc_redirect", redirect), ("oidc_post_logout", post), ("oidc_backchannel_logout", back) })
+            if (redirect is null) return (null, "signin_redirect fehlt (want enthält signin).");
+            foreach (var (label, value) in new[] { ("signin_redirect", redirect), ("signin_post_logout", post), ("signin_backchannel_logout", back) })
             {
                 if (value is null) continue;
                 if (OidcRules.UriProblem(value) is { } p) return (null, label + ": " + p);
                 if (OriginOf(value) != origin) return (null, label + ": nicht derselbe Ursprung wie return (" + origin + ").");
             }
             roles = (rolesText ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-            if (OidcRules.RolesProblem(roles) is { } rp2) return (null, "oidc_roles: " + rp2);
+            if (OidcRules.RolesProblem(roles) is { } rp2) return (null, "signin_roles: " + rp2);
         }
-        return (new AppLinkRequest(name!.Trim(), ret, origin, state!, challenge!, redirect, post, back, roles), null);
+        else redirect = post = back = null;
+        return (new AppLinkRequest(name, ret, origin, state!, challenge!, wanted, redirect, post, back, roles), null);
     }
 
     private static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();

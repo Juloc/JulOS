@@ -29,13 +29,13 @@ public sealed class AppLinkTests
     {
         var verifier = OidcRig.NewVerifier();
         var state = State;
-        var q = new Dictionary<string, string?> { ["name"] = name, ["return"] = Return, ["state"] = state, ["code_challenge"] = OidcRules.S256(verifier), ["code_challenge_method"] = "S256" };
+        var q = new Dictionary<string, string?> { ["app"] = name, ["return"] = Return, ["want"] = signIn ? "ai,signin" : "ai", ["state"] = state, ["code_challenge"] = OidcRules.S256(verifier), ["code_challenge_method"] = "S256" };
         if (signIn)
         {
-            q["oidc_redirect"] = "https://app.example/cb"; q["oidc_post_logout"] = "https://app.example/bye"; q["oidc_backchannel_logout"] = "https://app.example/logout"; q["oidc_roles"] = "member,viewer";
+            q["signin_redirect"] = "https://app.example/cb"; q["signin_post_logout"] = "https://app.example/bye"; q["signin_backchannel_logout"] = "https://app.example/logout"; q["signin_roles"] = "member,viewer";
         }
         tweak?.Invoke(q);
-        return new Ask(verifier, state, "/apps/link?" + string.Join("&", q.Where(p => p.Value is not null).Select(p => Uri.EscapeDataString(p.Key) + "=" + Uri.EscapeDataString(p.Value!))));
+        return new Ask(verifier, state, "/connect?" + string.Join("&", q.Where(p => p.Value is not null).Select(p => Uri.EscapeDataString(p.Key) + "=" + Uri.EscapeDataString(p.Value!))));
     }
 
     private static HttpRequestMessage Page(string url, string? cookie, bool bounced = true)
@@ -69,28 +69,28 @@ public sealed class AppLinkTests
         var q = System.Web.HttpUtility.ParseQueryString(ask.Url[(ask.Url.IndexOf('?') + 1)..]);
         var body = new Dictionary<string, object?>
         {
-            ["action"] = action, ["form_token"] = token ?? FormToken(html), ["name"] = q["name"], ["return"] = q["return"], ["state"] = q["state"], ["code_challenge"] = q["code_challenge"],
-            ["oidc_redirect"] = q["oidc_redirect"], ["oidc_post_logout"] = q["oidc_post_logout"], ["oidc_backchannel_logout"] = q["oidc_backchannel_logout"], ["oidc_roles"] = q["oidc_roles"],
-            ["ai"] = true, ["signIn"] = q["oidc_redirect"] is not null, ["daily"] = 1000, ["monthly"] = 5000,
+            ["action"] = action, ["form_token"] = token ?? FormToken(html), ["app"] = q["app"], ["want"] = q["want"], ["code_challenge_method"] = "S256", ["return"] = q["return"], ["state"] = q["state"], ["code_challenge"] = q["code_challenge"],
+            ["signin_redirect"] = q["signin_redirect"], ["signin_post_logout"] = q["signin_post_logout"], ["signin_backchannel_logout"] = q["signin_backchannel_logout"], ["signin_roles"] = q["signin_roles"],
+            ["ai"] = true, ["signIn"] = q["signin_redirect"] is not null, ["daily"] = 1000, ["monthly"] = 5000,
         };
         if (choice is not null) foreach (var p in choice.GetType().GetProperties()) body[p.Name] = p.GetValue(choice);
-        var res = await rig.Http.SendAsync(Req(HttpMethod.Post, "/apps/link", cookie ?? rig.Cookie, body), TestContext.Current.CancellationToken);
+        var res = await rig.Http.SendAsync(Req(HttpMethod.Post, "/connect", cookie ?? rig.Cookie, body), TestContext.Current.CancellationToken);
         return (res, res.Content.Headers.ContentType?.MediaType == "application/json" ? await Json(res) : default);
     }
 
     private static Dictionary<string, string> Location(JsonElement body) => OidcRig.Query(new HttpResponseMessage { Headers = { Location = new Uri(body.GetProperty("location").GetString()!) } });
 
     private static Task<HttpResponseMessage> Exchange(OidcRig rig, string? code, string? verifier, string? ret = Return) =>
-        rig.Http.SendAsync(new HttpRequestMessage(HttpMethod.Post, "/api/apps/link/token") { Content = JsonContent.Create(new Dictionary<string, string?> { ["code"] = code, ["code_verifier"] = verifier, ["return"] = ret }) }, TestContext.Current.CancellationToken);
+        rig.Http.SendAsync(new HttpRequestMessage(HttpMethod.Post, "/api/connect/token") { Content = JsonContent.Create(new Dictionary<string, string?> { ["code"] = code, ["code_verifier"] = verifier, ["return"] = ret }) }, TestContext.Current.CancellationToken);
 
     private static async Task<(string Code, JsonElement Tokens)> LinkAsync(OidcRig rig, Ask ask, object? choice = null)
     {
         var (res, body) = await ConfirmAsync(rig, ask, choice);
         Assert.True(res.StatusCode == HttpStatusCode.OK, res.StatusCode + " " + body);
         var q = Location(body);
-        Assert.Equal(ask.State, q["state"]);
-        var ex = await Exchange(rig, q["code"], ask.Verifier);
-        Assert.Equal(HttpStatusCode.OK, ex.StatusCode);
+        Assert.Equal(ask.State, q["state"]); Assert.Equal("http://localhost", q["iss"]);          // der Gewaehrer nennt sich im Rueckweg (RFC 9207)
+        var ex = await Exchange(rig, q["code"], ask.Verifier, System.Web.HttpUtility.ParseQueryString(ask.Url[(ask.Url.IndexOf('?') + 1)..])["return"]);
+        Assert.True(ex.StatusCode == HttpStatusCode.OK, ex.StatusCode + " " + await ex.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         return (q["code"], await Json(ex));
     }
 
@@ -100,13 +100,13 @@ public sealed class AppLinkTests
     public void The_request_of_the_app_is_checked_one_origin_https_no_fragment_state_challenge_roles()
     {
         string v = OidcRules.S256("verifier-" + new string('x', 40));
-        (AppLinkRequest? R, string? E) Check(string? ret = Return, string? state = "state-0123456789012345678", string? challenge = null, string? method = null, string? redirect = null, string? post = null, string? back = null, string? roles = null) =>
-            AppLinkRules.Check("Calendar", ret, state, challenge ?? v, method, redirect, post, back, roles);
+        (AppLinkRequest? R, string? E) Check(string? ret = Return, string? want = null, string? state = "state-0123456789012345678", string? challenge = null, string? method = null, string? redirect = null, string? post = null, string? back = null, string? roles = null) =>
+            AppLinkRules.Check("Calendar", ret, want ?? (redirect is null ? "ai" : "ai,signin"), state, challenge ?? v, method ?? "S256", redirect, post, back, roles);
 
         Assert.NotNull(Check().R);
         Assert.Equal(Origin, Check().R!.Origin);
         Assert.Equal("https://app.example", AppLinkRules.OriginOf("https://APP.example:443/x"));            // klein geschrieben, Standardport weg
-        Assert.NotNull(Check(ret: "http://127.0.0.1:5000/linked", redirect: "http://127.0.0.1:5000/cb", roles: "member").R);       // http nur fuer 127.0.0.1 und localhost
+        Assert.NotNull(Check(ret: "http://127.0.0.1:5000/linked", want: "ai,signin", redirect: "http://127.0.0.1:5000/cb", roles: "member").R);       // http nur fuer 127.0.0.1 und localhost
         Assert.NotNull(Check(ret: "http://localhost:5000/linked").R);
         Assert.NotNull(Check(redirect: "https://app.example/cb", post: "https://app.example/bye", back: "https://app.example/out", roles: "member, viewer").R);
 
@@ -124,8 +124,13 @@ public sealed class AppLinkTests
         Assert.Null(Check(redirect: "https://app.example/cb").R);                                         // Rollen fehlen
         Assert.Null(Check(redirect: "https://app.example/cb", roles: "Member").R);                        // keine einfachen Namen
         Assert.Null(Check(redirect: "https://app.example/cb", roles: "a,a").R);
-        Assert.Null(Check(post: "https://app.example/bye").R);                                            // oidc_* ohne Rueckkehr der Anmeldung
-        Assert.Null(Check(roles: "member").R);
+        Assert.NotNull(Check(post: "https://app.example/bye", roles: "x").R);                              // ohne signin in want zaehlen die signin_*-Angaben nicht
+        Assert.Null(Check(want: "signin", roles: "member").R);                                             // signin ohne signin_redirect
+        Assert.Null(Check(want: "nothing").R);                                                             // kein bekanntes Recht
+        Assert.Null(Check(want: "").R);
+        Assert.Equal(["ai", "notify"], Check(want: "ai, notify, unknown, ai").R!.Want);
+        Assert.Null(AppLinkRules.Check("Calendar", Return, "ai", "state-0123456789012345678", v, null, null, null, null, null).Request);      // code_challenge_method fehlt: nur S256
+        Assert.Equal("app.example", AppLinkRules.Check(null, Return, "ai", "state-0123456789012345678", v, "S256", null, null, null, null).Request!.Name);   // ohne Namen steht der Host da
         Assert.Null(Check(state: new string('a', 21)).R);                                                  // state 22 bis 128
         Assert.NotNull(Check(state: new string('a', 22)).R);
         Assert.NotNull(Check(state: new string('a', 128)).R);
@@ -149,12 +154,12 @@ public sealed class AppLinkTests
         await using var rig = await Start();
         foreach (var tweak in new Action<Dictionary<string, string?>>[]
         {
-            q => q["oidc_redirect"] = "https://other.example/cb",
+            q => q["signin_redirect"] = "https://other.example/cb",
             q => q["return"] = "http://app.example/linked",
             q => q["return"] = "https://app.example/linked#x",
             q => q["state"] = "short",
             q => q["code_challenge_method"] = "plain",
-            q => q["oidc_roles"] = "Bad Role",
+            q => q["signin_roles"] = "Bad Role",
         })
         {
             var res = await rig.Http.SendAsync(Page(NewAsk(tweak: tweak).Url, rig.Cookie), TestContext.Current.CancellationToken);
@@ -171,7 +176,7 @@ public sealed class AppLinkTests
         await Fresh(rig, true);
         foreach (var host in new[] { "127.0.0.1", "169.254.169.254", "localhost" })
         {
-            var ask = NewAsk(tweak: q => { q["return"] = $"https://{host}/linked"; q["oidc_redirect"] = $"https://{host}/cb"; q["oidc_post_logout"] = null; q["oidc_backchannel_logout"] = $"https://{host}/logout"; });
+            var ask = NewAsk(tweak: q => { q["return"] = $"https://{host}/linked"; q["signin_redirect"] = $"https://{host}/cb"; q["signin_post_logout"] = null; q["signin_backchannel_logout"] = $"https://{host}/logout"; });
             var res = await rig.Http.SendAsync(Page(ask.Url, rig.Cookie), TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
             Assert.DoesNotContain("linkForm", await Html(res));
@@ -216,19 +221,19 @@ public sealed class AppLinkTests
         Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from ai_apps"));
 
         // ohne Sitzung oder ohne Kopfzeile und Origin geht das Verbinden nicht (401, 403)
-        var anon = await rig.Http.SendAsync(Req(HttpMethod.Post, "/apps/link", null, new { action = "link" }), TestContext.Current.CancellationToken);
+        var anon = await rig.Http.SendAsync(Req(HttpMethod.Post, "/connect", null, new { action = "link" }), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Unauthorized, anon.StatusCode);
-        var req = Req(HttpMethod.Post, "/apps/link", rig.Cookie, new { action = "link" }); req.Headers.Remove("Origin"); req.Headers.Add("Origin", "https://evil.example");
+        var req = Req(HttpMethod.Post, "/connect", rig.Cookie, new { action = "link" }); req.Headers.Remove("Origin"); req.Headers.Add("Origin", "https://evil.example");
         Assert.Equal(HttpStatusCode.Forbidden, (await rig.Http.SendAsync(req, TestContext.Current.CancellationToken)).StatusCode);
     }
 
     private static async Task<(HttpResponseMessage, JsonElement)> ConfirmAsyncRaw(OidcRig rig, Ask ask, string token)
     {
         var q = System.Web.HttpUtility.ParseQueryString(ask.Url[(ask.Url.IndexOf('?') + 1)..]);
-        var res = await rig.Http.SendAsync(Req(HttpMethod.Post, "/apps/link", rig.Cookie, new Dictionary<string, object?>
+        var res = await rig.Http.SendAsync(Req(HttpMethod.Post, "/connect", rig.Cookie, new Dictionary<string, object?>
         {
-            ["action"] = "link", ["form_token"] = token, ["name"] = q["name"], ["return"] = q["return"], ["state"] = q["state"], ["code_challenge"] = q["code_challenge"],
-            ["oidc_redirect"] = q["oidc_redirect"], ["oidc_roles"] = q["oidc_roles"], ["ai"] = true, ["signIn"] = true,
+            ["action"] = "link", ["form_token"] = token, ["app"] = q["app"], ["want"] = q["want"], ["code_challenge_method"] = "S256", ["return"] = q["return"], ["state"] = q["state"], ["code_challenge"] = q["code_challenge"],
+            ["signin_redirect"] = q["signin_redirect"], ["signin_roles"] = q["signin_roles"], ["ai"] = true, ["signIn"] = true,
         }), TestContext.Current.CancellationToken);
         return (res, await Json(res));
     }
@@ -240,7 +245,7 @@ public sealed class AppLinkTests
     {
         await using var rig = await Start();
         var ask = NewAsk();
-        var page = await Html(await rig.Http.SendAsync(Page(ask.Url, rig.Cookie), TestContext.Current.CancellationToken));
+        var page = System.Net.WebUtility.HtmlDecode(await Html(await rig.Http.SendAsync(Page(ask.Url, rig.Cookie), TestContext.Current.CancellationToken)));
         Assert.Contains("https://app.example", page);                                                        // der Ursprung steht da
         Assert.Contains("member, viewer", page);                                                             // die vorgeschlagenen Rollen
         Assert.Contains("kommt später", page);                                                               // notify und bindings sind grau
@@ -261,13 +266,13 @@ public sealed class AppLinkTests
         Assert.Equal(HttpStatusCode.OK, ex.StatusCode);
         Assert.Equal("no-store", ex.Headers.CacheControl?.ToString());
         var t = await Json(ex);
-        var key = t.GetProperty("ai").GetProperty("key").GetString()!;
-        var secret = t.GetProperty("oidc").GetProperty("clientSecret").GetString()!;
+        var key = t.GetProperty("key").GetString()!;
+        var secret = t.GetProperty("signin").GetProperty("clientSecret").GetString()!;
         Assert.StartsWith("jos_ai_", key);
         Assert.Equal(["ai"], t.GetProperty("scopes").EnumerateArray().Select(e => e.GetString()).ToArray());
-        Assert.Equal("http://localhost/api/ai/v1", t.GetProperty("ai").GetProperty("base").GetString());           // die oeffentliche Adresse, keine innere
-        Assert.Equal("http://localhost", t.GetProperty("oidc").GetProperty("issuer").GetString());
-        var clientId = t.GetProperty("oidc").GetProperty("clientId").GetString()!;
+        Assert.Equal("http://localhost/api/ai/v1", t.GetProperty("base").GetString());           // die oeffentliche Adresse, keine innere
+        Assert.Equal("http://localhost", t.GetProperty("signin").GetProperty("issuer").GetString());
+        var clientId = t.GetProperty("signin").GetProperty("clientId").GetString()!;
 
         // die Eintraege: KI mit dem Recht ai, die App der Anmelde-Zentrale mit den vorgeschlagenen Rollen und den Adressen
         Assert.Equal("ai", await rig.Db.ScalarAsync<string>("select array_to_string(scopes, ',') from ai_apps where name = 'Calendar'"));
@@ -282,8 +287,8 @@ public sealed class AppLinkTests
         var dump = await DumpAsync(rig);
         foreach (var plain in new[] { code, key, secret, ask.Verifier }) Assert.DoesNotContain(plain, dump);
         Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from app_link_codes where payload is null and delivered"));          // geleert
-        Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from security_audit where event = 'app.link'"));
-        Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from security_audit where event = 'app.link.done'"));
+        Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from security_audit where event = 'app.connect'"));
+        Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from security_audit where event = 'app.connect.done'"));
     }
 
     private static HttpRequestMessage Bearer(HttpMethod m, string url, string key)
@@ -316,7 +321,7 @@ public sealed class AppLinkTests
         var (res, body) = await ConfirmAsync(rig, ask, action: "deny");
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         var q = Location(body);
-        Assert.Equal("access_denied", q["error"]); Assert.Equal(ask.State, q["state"]); Assert.False(q.ContainsKey("code"));
+        Assert.Equal("access_denied", q["error"]); Assert.Equal("http://localhost", q["iss"]); Assert.Equal(ask.State, q["state"]); Assert.False(q.ContainsKey("code"));
         Assert.StartsWith(Return + "?", body.GetProperty("location").GetString());
         Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from app_links"));
         Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from ai_apps"));
@@ -333,7 +338,7 @@ public sealed class AppLinkTests
         Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from app_links"));
 
         // eine fremde Adresse im Feld return (der Browser koennte veraendert sein): die Pruefung gilt auch hier
-        var (res2, _) = await ConfirmAsync(rig, ask, choice: new { oidc_redirect = "https://evil.example/cb" });
+        var (res2, _) = await ConfirmAsync(rig, ask, choice: new { signin_redirect = "https://evil.example/cb" });
         Assert.Equal(HttpStatusCode.BadRequest, res2.StatusCode);
         Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from ai_apps"));
 
@@ -354,18 +359,18 @@ public sealed class AppLinkTests
         var (_, confirmed) = await ConfirmAsync(rig, ask);
         var code = Location(confirmed)["code"];
 
-        async Task<string> Err(HttpResponseMessage r) { Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode); return (await Json(r)).GetProperty("error").GetString()!; }
+        async Task<string> Err(HttpResponseMessage r) { Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode); return (await Json(r)).GetProperty("error").GetProperty("code").GetString()!; }
         Assert.Equal("invalid_grant", await Err(await Exchange(rig, code, OidcRig.NewVerifier())));            // falscher Verifier: der Code ist damit verbraucht
         Assert.Equal("invalid_grant", await Err(await Exchange(rig, code, ask.Verifier)));                    // auch der richtige geht nun nicht mehr
         Assert.Equal("invalid_grant", await Err(await Exchange(rig, "made-up-code", ask.Verifier)));
-        Assert.Equal("invalid_grant", await Err(await Exchange(rig, null, null)));
+        Assert.Equal("invalid_request", await Err(await Exchange(rig, null, null)));            // kaputte Anfrage: invalid_request, ohne Zaehler
 
         var ask2 = NewAsk(name: "Second");
         var (_, c2) = await ConfirmAsync(rig, ask2);
         Assert.Equal("invalid_grant", await Err(await Exchange(rig, Location(c2)["code"], ask2.Verifier, "https://app.example/other")));     // andere Rueckkehr-Adresse
         Assert.Equal("invalid_grant", await Err(await Exchange(rig, Location(c2)["code"], ask2.Verifier)));
-        Assert.Equal(0, await rig.Db.ScalarAsync<int>("select count(*) from app_link_codes where payload is not null and used_at is not null"));          // ein abgelehnter Code gibt nichts mehr her
-        Assert.True(await rig.Db.ScalarAsync<long>("select count(*) from security_audit where event = 'app.link.failed'") >= 4);
+        Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from app_link_codes where payload is not null and used_at is not null"));          // ein abgelehnter Code gibt nichts mehr her
+        Assert.True(await rig.Db.ScalarAsync<long>("select count(*) from security_audit where event = 'app.connect.failed'") >= 4);
     }
 
     [Fact]
@@ -379,7 +384,7 @@ public sealed class AppLinkTests
         time.Advance(TimeSpan.FromSeconds(61));
         var res = await Exchange(rig, code, ask.Verifier);
         Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
-        Assert.Equal("invalid_grant", (await Json(res)).GetProperty("error").GetString());
+        Assert.Equal("invalid_grant", (await Json(res)).GetProperty("error").GetProperty("code").GetString());
 
         // knapp vor Ablauf geht es
         var ask2 = NewAsk(name: "Again");
@@ -394,18 +399,18 @@ public sealed class AppLinkTests
         await using var rig = await Start();
         var ask = NewAsk();
         var (code, t) = await LinkAsync(rig, ask);
-        var key = t.GetProperty("ai").GetProperty("key").GetString()!;
-        var clientId = t.GetProperty("oidc").GetProperty("clientId").GetString()!;
+        var key = t.GetProperty("key").GetString()!;
+        var clientId = t.GetProperty("signin").GetProperty("clientId").GetString()!;
         Assert.Equal(HttpStatusCode.ServiceUnavailable, (await rig.Http.SendAsync(Bearer(HttpMethod.Get, "/api/ai/v1/models", key), TestContext.Current.CancellationToken)).StatusCode);
 
         var again = await Exchange(rig, code, ask.Verifier);
         Assert.Equal(HttpStatusCode.BadRequest, again.StatusCode);
-        Assert.Equal("invalid_grant", (await Json(again)).GetProperty("error").GetString());
+        Assert.Equal("invalid_grant", (await Json(again)).GetProperty("error").GetProperty("code").GetString());
         // der Schluessel und das Geheimnis, die der Code geschaffen hat, gelten nicht mehr
         Assert.Equal(HttpStatusCode.Unauthorized, (await rig.Http.SendAsync(Bearer(HttpMethod.Get, "/api/ai/v1/models", key), TestContext.Current.CancellationToken)).StatusCode);
         Assert.False(await rig.Db.ScalarAsync<bool>("select enabled from oidc_apps where client_id = $1", clientId));
         Assert.False(await rig.Db.ScalarAsync<bool>("select active from ai_apps where name = 'Calendar'"));
-        Assert.True(await rig.Db.ScalarAsync<long>("select count(*) from security_audit where event = 'app.link.failed' and detail like 'Code wiederverwendet, widerrufen%'") == 1);
+        Assert.True(await rig.Db.ScalarAsync<long>("select count(*) from security_audit where event = 'app.connect.failed' and detail like 'Code wiederverwendet, widerrufen%'") == 1);
     }
 
     [Fact]
@@ -418,7 +423,7 @@ public sealed class AppLinkTests
         for (var i = 0; i < 20; i++) Assert.Equal(HttpStatusCode.BadRequest, (await Exchange(rig, "falsch-" + i, ask.Verifier)).StatusCode);
         var blocked = await Exchange(rig, code, ask.Verifier);                                                // jetzt der richtige Code: erst warten
         Assert.Equal(HttpStatusCode.TooManyRequests, blocked.StatusCode);
-        Assert.Equal("rate_limited", (await Json(blocked)).GetProperty("error").GetString());
+        Assert.Equal("rate_limited", (await Json(blocked)).GetProperty("error").GetProperty("code").GetString());
         Assert.True(blocked.Headers.Contains("Retry-After"));
         Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from app_link_codes where used_at is null"));              // der Code wurde nicht einmal angefasst
         // die Sperre der KI-Schluessel ist eine andere: sie trifft die Schluessel der KI-API nicht
@@ -432,21 +437,21 @@ public sealed class AppLinkTests
     {
         await using var rig = await Start();
         var (_, first) = await LinkAsync(rig, NewAsk());
-        var oldKey = first.GetProperty("ai").GetProperty("key").GetString()!;
-        var oldSecret = first.GetProperty("oidc").GetProperty("clientSecret").GetString()!;
+        var oldKey = first.GetProperty("key").GetString()!;
+        var oldSecret = first.GetProperty("signin").GetProperty("clientSecret").GetString()!;
         var ask = NewAsk();
         Assert.Contains("schon verbunden", await Html(await rig.Http.SendAsync(Page(ask.Url, rig.Cookie), TestContext.Current.CancellationToken)));
 
         var (_, second) = await LinkAsync(rig, ask);
         Assert.Equal(first.GetProperty("appId").GetGuid(), second.GetProperty("appId").GetGuid());
-        Assert.NotEqual(oldKey, second.GetProperty("ai").GetProperty("key").GetString());
-        Assert.NotEqual(oldSecret, second.GetProperty("oidc").GetProperty("clientSecret").GetString());
+        Assert.NotEqual(oldKey, second.GetProperty("key").GetString());
+        Assert.NotEqual(oldSecret, second.GetProperty("signin").GetProperty("clientSecret").GetString());
         Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from ai_apps"));
         Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from oidc_apps"));
         Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from app_links"));
         Assert.Equal(HttpStatusCode.Unauthorized, (await rig.Http.SendAsync(Bearer(HttpMethod.Get, "/api/ai/v1/models", oldKey), TestContext.Current.CancellationToken)).StatusCode);      // der alte gilt nicht mehr
-        Assert.Equal(OidcRules.Hash(second.GetProperty("oidc").GetProperty("clientSecret").GetString()!), await rig.Db.ScalarAsync<string>("select secret_hash from oidc_apps"));
-        Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from security_audit where event = 'app.relink'"));
+        Assert.Equal(OidcRules.Hash(second.GetProperty("signin").GetProperty("clientSecret").GetString()!), await rig.Db.ScalarAsync<string>("select secret_hash from oidc_apps"));
+        Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from security_audit where event = 'app.reconnect'"));
     }
 
     [Fact]
@@ -454,9 +459,9 @@ public sealed class AppLinkTests
     {
         await using var rig = await OidcRig.CreateAsync(publicUrl: "https://julos.example");           // ein Aussteller im Netz: nur mit dem Haken geht das lokale Netz
         await Fresh(rig, true);
-        Action<Dictionary<string, string?>> lan = q => q["oidc_backchannel_logout"] = "https://192.168.1.10/logout";
+        Action<Dictionary<string, string?>> lan = q => q["signin_backchannel_logout"] = "https://192.168.1.10/logout";
         // die Adresse muss denselben Ursprung haben wie return: hier liegt auch die App im lokalen Netz
-        Action<Dictionary<string, string?>> sameLan = q => { lan(q); q["return"] = "https://192.168.1.10/linked"; q["oidc_redirect"] = "https://192.168.1.10/cb"; q["oidc_post_logout"] = null; };
+        Action<Dictionary<string, string?>> sameLan = q => { lan(q); q["return"] = "https://192.168.1.10/linked"; q["signin_redirect"] = "https://192.168.1.10/cb"; q["signin_post_logout"] = null; };
         var ask = NewAsk(tweak: sameLan);
         var page = await Html(await rig.Http.SendAsync(Page(ask.Url, rig.Cookie), TestContext.Current.CancellationToken));
         Assert.Contains("name=\"private\"", page);                                                           // das Haekchen wird angeboten, aus
@@ -474,10 +479,10 @@ public sealed class AppLinkTests
     {
         await using var rig = await Start();
         var (_, t) = await LinkAsync(rig, NewAsk());
-        var key = t.GetProperty("ai").GetProperty("key").GetString()!;
-        var clientId = t.GetProperty("oidc").GetProperty("clientId").GetString()!;
+        var key = t.GetProperty("key").GetString()!;
+        var clientId = t.GetProperty("signin").GetProperty("clientId").GetString()!;
 
-        async Task<HttpStatusCode> Delete(string? k) => (await rig.Http.SendAsync(k is null ? new HttpRequestMessage(HttpMethod.Delete, "/api/apps/me") : Bearer(HttpMethod.Delete, "/api/apps/me", k), TestContext.Current.CancellationToken)).StatusCode;
+        async Task<HttpStatusCode> Delete(string? k) => (await rig.Http.SendAsync(k is null ? new HttpRequestMessage(HttpMethod.Delete, "/api/connect/me") : Bearer(HttpMethod.Delete, "/api/connect/me", k), TestContext.Current.CancellationToken)).StatusCode;
         Assert.Equal(HttpStatusCode.Unauthorized, await Delete(null));
         Assert.Equal(HttpStatusCode.Unauthorized, await Delete("jos_ai_falsch"));
         Assert.True(await rig.Db.ScalarAsync<bool>("select enabled from oidc_apps"));
@@ -486,8 +491,8 @@ public sealed class AppLinkTests
         Assert.False(await rig.Db.ScalarAsync<bool>("select enabled from oidc_apps"));                       // die App der Anmelde-Zentrale ist gesperrt
         Assert.False(await rig.Db.ScalarAsync<bool>("select active from ai_apps"));
         Assert.Equal(HttpStatusCode.Unauthorized, (await rig.Http.SendAsync(Bearer(HttpMethod.Get, "/api/ai/v1/models", key), TestContext.Current.CancellationToken)).StatusCode);   // der Schluessel ist ungueltig
-        Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from security_audit where event = 'app.unlink'"));
-        Assert.NotNull(await rig.Db.ScalarAsync<DateTimeOffset?>("select revoked_at from app_links"));
+        Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from security_audit where event = 'app.unconnect'"));
+        Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from app_links where revoked_at is not null"));
 
         // ein Schluessel ohne das Recht ai kann sich trotzdem entkoppeln (die KI-API sagt zu ihm scope_missing)
         var created = await rig.Http.SendAsync(Req(HttpMethod.Post, "/api/ai/apps", rig.Cookie, new { name = "Nur-Mitteilungen", allowed = new[] { "openai" }, scopes = new[] { "notify" } }), TestContext.Current.CancellationToken);
@@ -502,18 +507,18 @@ public sealed class AppLinkTests
     {
         await using var rig = await Start();
         var (_, aiOnly) = await LinkAsync(rig, NewAsk(signIn: false, name: "Nur KI"));
-        Assert.Equal(JsonValueKind.Null, aiOnly.GetProperty("oidc").ValueKind);
-        Assert.NotEqual(JsonValueKind.Null, aiOnly.GetProperty("ai").ValueKind);
+        Assert.Equal(JsonValueKind.Null, aiOnly.GetProperty("signin").ValueKind);
+        Assert.NotEqual(JsonValueKind.Null, aiOnly.GetProperty("key").ValueKind);
         Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from oidc_apps"));
 
-        var ask = NewAsk(name: "Nur Anmeldung", tweak: q => { q["return"] = "https://other-app.example/linked"; q["oidc_redirect"] = "https://other-app.example/cb"; q["oidc_post_logout"] = null; q["oidc_backchannel_logout"] = null; });
+        var ask = NewAsk(name: "Nur Anmeldung", tweak: q => { q["return"] = "https://other-app.example/linked"; q["signin_redirect"] = "https://other-app.example/cb"; q["signin_post_logout"] = null; q["signin_backchannel_logout"] = null; });
         var (_, signInOnly) = await LinkAsync(rig, ask, new { ai = false });
-        Assert.Equal(JsonValueKind.Null, signInOnly.GetProperty("ai").ValueKind);
-        Assert.NotEqual(JsonValueKind.Null, signInOnly.GetProperty("oidc").ValueKind);
+        Assert.Equal(JsonValueKind.Null, signInOnly.GetProperty("key").ValueKind);
+        Assert.NotEqual(JsonValueKind.Null, signInOnly.GetProperty("signin").ValueKind);
         Assert.Empty(signInOnly.GetProperty("scopes").EnumerateArray());
 
         // nichts angehakt: nichts zu verbinden
-        var (none, _) = await ConfirmAsync(rig, NewAsk(name: "Leer", tweak: q => { q["return"] = "https://third.example/linked"; q["oidc_redirect"] = "https://third.example/cb"; q["oidc_post_logout"] = null; q["oidc_backchannel_logout"] = null; }), new { ai = false, signIn = false });
+        var (none, _) = await ConfirmAsync(rig, NewAsk(name: "Leer", tweak: q => { q["return"] = "https://third.example/linked"; q["signin_redirect"] = "https://third.example/cb"; q["signin_post_logout"] = null; q["signin_backchannel_logout"] = null; }), new { ai = false, signIn = false });
         Assert.Equal(HttpStatusCode.BadRequest, none.StatusCode);
     }
 }

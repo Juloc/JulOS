@@ -16,6 +16,7 @@ import { barText, barPercent, barTone, chipText, panelHtml, finishNotice } from 
 import { jobFinal } from './hostactions.js';
 import { icon as huIcon, button as huButton } from './hostui.js';
 import { connLabels } from './conn-names.js';
+import { PreviewStore, refresh as refreshPreviews } from './tab-previews.js';
 import { loginUser, loginSaved } from './hostlogin.js';
 import { search, settingsEntries, SEARCH_GROUPS } from './search.js';
 import { createNotices, badgeText, shouldToast, connectionNotice, REMOTE_GROUPS } from './notices.js';
@@ -491,12 +492,19 @@ function activityRows(limit) {
 
 /* Offene Sitzungen: Karten mit Zustandspunkt, ein Tipp wechselt hin, das Kreuz schliesst */
 const dotClass = (st) => (st === 'connected' ? 'ok' : st === 'connecting' || st === 'reconnecting' ? 'busy' : 'bad');
-const sessionRows = () => Sessions.list().map((s) => `<div class="m3-li sess ${s === Sessions.active ? 'act' : ''}" data-act="sess" data-sid="${s.id}" role="button" tabindex="0" aria-label="${esc(t('mobile.sessAria', { title: s.title, state: s.stateText }))}">
-    <span class="lead">${connIcon(s.conn)}</span><span class="txt"><span class="hl">${esc(s.title)}</span><span class="sl"><span class="m3-dot sdot ${dotClass(s.state)}"></span>${esc(s.stateText)} · ${esc(s.conn.name === s.title ? kindText(s.kind) : s.conn.name)}</span></span>
-    <button type="button" class="mb sx m3-state" data-act="sessclose" data-sid="${s.id}" aria-label="${esc(t('mobile.sessClose', { title: s.title }))}">${icon('close')}</button></div>`).join('');
+/* Karten mit dem letzten Bild der Sitzung (Punkt 27, tab-previews.js): das Bild wird einmal aufgenommen, wenn die Liste aufgeht (die Startseite hoechstens alle 3 s) */
+const previews = new PreviewStore();
+const sessionCards = () => Sessions.list().map((s) => {
+  const pv = previews.get(s.id);
+  return `<div class="m3-sc ${s === Sessions.active ? 'act' : ''}" data-act="sess" data-sid="${s.id}" role="button" tabindex="0" aria-label="${esc(t('mobile.sessAria', { title: s.title, state: s.stateText }))}">
+    <div class="sch"><span class="lead">${connIcon(s.conn)}</span><span class="txt"><span class="hl">${esc(s.title)}</span><span class="sl"><span class="m3-dot sdot ${dotClass(s.state)}"></span>${esc(s.stateText)}</span></span>
+    <button type="button" class="mb sx m3-state" data-act="sessclose" data-sid="${s.id}" aria-label="${esc(t('mobile.sessClose', { title: s.title }))}">${icon('close')}</button></div>
+    <div class="scp ${pv ? 'pic fit-' + pv.fit : 'sym'}">${pv ? `<img src="${pv.url}" alt="">` : `<span class="big">${connIcon(s.conn)}</span>`}</div></div>`;
+}).join('');
 function sessionsSection() {
   if (!Sessions.count) return '';
-  return `<h2 class="m3-sec">${esc(t('mobile.openSessions'))}</h2><div class="m3-card acts sesslist">${sessionRows()}</div>`;
+  if (previews.due(Date.now())) refreshPreviews(previews, Sessions.list());
+  return `<h2 class="m3-sec">${esc(t('mobile.openSessions'))}</h2><div class="sesscards">${sessionCards()}</div>`;
 }
 
 /** Die grosse Zeile "Weiter": die zuletzt benutzte Verbindung mit Host und Zeitpunkt; ohne Verbindung die Hauptaktion "Neue Verbindung" */
@@ -913,6 +921,7 @@ function buildStrip() {
 }
 /** Wird bei jeder Aenderung der Sitzungen gerufen (neue, geschlossene, Zustand, Wechsel): Leiste, Startseite, Umschalter neu zeichnen. */
 export function sessionsChanged() {
+  previews.prune(Sessions.list().map((s) => s.id));         // das Bild einer geschlossenen Sitzung nicht im Speicher halten
   if (!root) return;
   noteConnections();
   buildStrip();
@@ -927,7 +936,7 @@ export function sessionsChanged() {
 }
 function fillSwitcher(dlg) {
   dlg.innerHTML = `<h2>${t('mobile.sessions')}</h2><p class="hint">${Sessions.count ? t('mobile.switcherHint') : t('mobile.noSession')}</p>
-    <div class="m3-card acts sesslist" style="margin:0">${sessionRows()}</div>
+    <div class="sesscards">${sessionCards()}</div>
     <div class="row" style="margin-top:14px"><button type="button" class="mb m3-btn tonal m3-state" data-a="home">${icon('home')}${t('mobile.startPage')}</button><button type="button" class="mb m3-btn filled m3-state" data-a="new">${icon('add')}${t('mobile.newSession')}</button></div>`;
 }
 export function openSwitcher() {
@@ -945,6 +954,7 @@ export function openSwitcher() {
       if (b.dataset.a === 'new') go('services');
     });
   }
+  refreshPreviews(previews, Sessions.list());          // das Bild jeder Sitzung, einmal beim Oeffnen
   fillSwitcher(dlg);
   if (!dlg.open) dlg.showModal();
 }

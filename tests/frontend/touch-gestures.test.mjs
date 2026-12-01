@@ -56,8 +56,8 @@ test('Halten: Ring erscheint nach kurzer Zeit, fuellt sich ueber die Haltedauer,
   const acts = run(g, [[0, 'down', 1, 40, 40], [700, 'up', 1, 40, 40]]);
   assert.deepEqual(types(acts), ['hover', 'ring:start', 'ring:full', 'click:right']);
   const ring = acts.find((a) => a.type === 'ring' && a.phase === 'start');
-  assert.equal(ring.t, 140);
-  assert.equal(ring.ms, 360, 'die Fuellung dauert bis zur vollen Haltedauer (500 - 140)');
+  assert.equal(ring.t, 250, 'der Ring erscheint erst, wenn die halbe Haltedauer um ist');
+  assert.equal(ring.ms, 250, 'die Fuellung dauert bis zur vollen Haltedauer (500 - 250)');
   assert.equal(acts.find((a) => a.type === 'click').t, 500);
   assert.equal(acts.find((a) => a.type === 'click').how, 'hold');
 });
@@ -242,10 +242,28 @@ test('Doppeltipp und halten: die linke Taste bleibt gedrueckt, bis der Finger he
   const acts = run(g, [[0, 'down', 1, 100, 100], [60, 'up', 1, 100, 100], [200, 'down', 1, 104, 98], [300, 'move', 1, 150, 120], [350, 'move', 1, 220, 160], [900, 'move', 1, 230, 170], [1000, 'up', 1, 230, 170]]);
   assert.deepEqual(types(acts).filter((x) => !x.startsWith('mark')), ['hover', 'click:left', 'hover', 'press:left', 'move', 'move', 'move', 'release:left']);
   const press = acts.find((a) => a.type === 'press'), release = acts.find((a) => a.type === 'release');
-  assert.deepEqual([press.t, press.how, release.t, release.x, release.y], [200, 'double', 1000, 230, 170]);
+  assert.deepEqual([press.t, press.how, release.t, release.x, release.y], [300, 'double', 1000, 230, 170], 'die Taste geht bei der ersten Bewegung hinunter (spaetestens nach 100 ms)');
   assert.deepEqual(acts.filter((a) => a.type === 'mark').map((a) => a.on), [true, true, true, true, false]);
   assert.ok(!acts.some((a) => a.type === 'ring'), 'beim Ziehen gibt es keinen Halte-Ring');
   assert.equal(clicks(acts).length, 1, 'nur das erste Tippen ist ein Klick');
+});
+
+test('Tippen und erneut beruehren zieht nur innerhalb von 300 ms (wie am Laptop), spaeter ist es ein neues Tippen', () => {
+  const inTime = run(new TouchGestures({ mode: 'pad' }), [[0, 'down', 1, 100, 100], [60, 'up', 1, 100, 100], [360, 'down', 1, 100, 100], [420, 'move', 1, 130, 100], [500, 'up', 1, 130, 100]]);
+  assert.ok(inTime.some((a) => a.type === 'press'), '300 ms nach dem Heben zieht noch');
+  const late = run(new TouchGestures({ mode: 'pad' }), [[0, 'down', 1, 100, 100], [60, 'up', 1, 100, 100], [361, 'down', 1, 100, 100], [420, 'move', 1, 130, 100], [500, 'up', 1, 130, 100]]);
+  assert.ok(!late.some((a) => a.type === 'press'), 'ein Hauch spaeter ist es ein neues Tippen, das den Zeiger nur bewegt');
+});
+
+test('Zwei-Finger-Tipp gleich nach einem Tippen: ein sauberer Rechtsklick, die linke Taste geht nie hinunter', () => {
+  const acts = run(new TouchGestures({ mode: 'direct' }), [[0, 'down', 1, 100, 100], [60, 'up', 1, 100, 100], [200, 'down', 1, 100, 100], [230, 'down', 2, 180, 100], [270, 'up', 2, 180, 100], [275, 'up', 1, 100, 100], [900, 'move', 1, 0, 0]]);
+  assert.ok(!acts.some((a) => a.type === 'press' || a.type === 'release'), 'kein Druecken und Loslassen der linken Taste');
+  assert.deepEqual(clicks(acts).map((c) => c.button + ':' + c.how), ['left:tap', 'right:two']);
+});
+
+test('Tippen, erneut beruehren und heben ohne Bewegung: der zweite Klick eines Doppelklicks (die Taste wird beim Heben gedrueckt)', () => {
+  const acts = run(new TouchGestures({ mode: 'direct' }), [[0, 'down', 1, 100, 100], [60, 'up', 1, 100, 100], [200, 'down', 1, 102, 100], [240, 'up', 1, 102, 100]]);
+  assert.deepEqual(types(acts).filter((x) => !x.startsWith('mark') && x !== 'hover'), ['click:left', 'press:left', 'release:left']);
 });
 
 test('Doppeltipp zu langsam oder zu weit weg: zwei einzelne Klicks', () => {

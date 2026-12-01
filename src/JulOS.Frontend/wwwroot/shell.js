@@ -102,6 +102,7 @@ let securityUi = null;                                      // Einstellungen, Si
 const busy = (form, on) => { for (const b of form.querySelectorAll('button[type=submit]')) b.disabled = on; };
 
 const state = { user: null, connections: [], folders: [], hosts: [], actionsPaused: false, canStore: false, driveAvailable: false, editing: null, editingHost: null, starting: null };
+if (location.search.includes('debug')) window.__shell = { state };      // nur zum Pruefen im Browser (Verbindungen und Hosts)
 
 /* ---------- Start: wo stehen wir? ---------- */
 async function boot() {

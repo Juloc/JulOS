@@ -94,3 +94,15 @@ sich nur auf einem Gerät mit Hardware-Dekodierer (Handy, PC mit GPU); bis dahin
 **Leistung vor Aussehen** (je Verbindung, siehe [ARCHITECTURE.md](ARCHITECTURE.md)) ist davon getrennt: es ändert, was das Ziel zeichnet, nicht den Strom.
 Der xrdp der Test-Instanz (Debian-Paket) übergeht die Wünsche des Clients, solange in `/etc/xrdp/xrdp.ini` `perf.allow_client_experiencesettings=true`
 nicht gesetzt ist; dort ändert die Option also nichts, gemessen wurde sie deshalb nicht. Windows wertet sie aus (nicht geprüft).
+
+
+## In der Leiste des Desktops (Punkt 29)
+
+Rechts in der Leiste, vor dem Kontrollzentrum, steht für die vorderste Sitzung ein kleines Feld (`bar-status.js`, `desktop.js`): ein Punkt, Bilder/s, Reaktion, Datenrate
+(dieselben Zähler wie die Statusleiste, kein eigener Zeitgeber dafür) und, wenn der Host der Sitzung einen Agenten mit `sysinfo` hat, drei dünne Balken für Last,
+Speicher und Platte. Ein Klick öffnet das Kontrollzentrum, der Hinweistext nennt alle Werte. Ohne Sitzung vorn ist das Feld weg, ohne Agent fehlen die Balken.
+
+- **Punkt:** rot ohne Verbindung oder beim Neuverbinden, gelb bei einer Reaktion über 300 ms oder einer Neuverbindung in den letzten 5 Minuten, sonst grün. Eine ruhende Fläche (0 Bilder/s) und fehlende Reaktion sind kein Grund zur Sorge.
+- **Balken:** ab 75 % gelb, ab 90 % rot. *Last* ist das Lastmittel der letzten Minute je Kern (der Agent liefert keine echte Prozessorauslastung), *Speicher* der belegte Anteil, *Platte* `/` oder die vollste. Ein veralteter Stand (der Agent antwortet nicht) ist blass.
+- **Abfrage:** `GET /api/hosts/{id}/status?live=1` alle 3 s, nur solange die Leiste zu sehen ist (nicht eingefahren), der Browser-Tab sichtbar ist und die Sitzung vorn liegt. Der Server liest dann alle 3 s vom Agenten, sonst alle 60 s ([HOST-AGENT.md](HOST-AGENT.md)). Nach einem Fehler (zum Beispiel 429) 30 s Pause.
+- **Seitliches Dock:** nur Punkt und Balken, senkrecht.

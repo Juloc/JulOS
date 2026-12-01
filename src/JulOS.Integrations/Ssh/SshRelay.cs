@@ -16,6 +16,8 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
 {
     public static readonly TimeSpan SessionCheck = TimeSpan.FromSeconds(15);
     public static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(5);
+    /// <summary>So lange darf die Pumpe nach einem gescheiterten Schreiben noch die letzte Ausgabe der Shell senden</summary>
+    public static readonly TimeSpan DrainTimeout = TimeSpan.FromSeconds(2);
 
     private readonly Func<ISshSession> _factory = factory ?? (() => new SshNetSession());
     private readonly SemaphoreSlim _slots = new(maxSessions);
@@ -114,6 +116,16 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
             var watch = WatchAsync(sessionAlive, sessionCheck, stop.Token);
             var silent = link.WaitDeadAsync(stop.Token);
             var first = await Task.WhenAny(send, receive, watch, silent).ConfigureAwait(false);
+            // Die Shell endet oft genau, waehrend eine Taste des Browsers noch geschrieben wird (Strg+D): das Schreiben scheitert, die Empfangsschleife endet vor der Pumpe,
+            // und die Pumpe haette die letzte Ausgabe der Shell und das Ende noch zu senden. Sie wird nicht abgebrochen, sondern darf kurz leeren (sonst fehlt die letzte Ausgabe
+            // und das Ende, der Browser sieht nur einen Abriss).
+            if (first == receive && receive.IsFaulted && !ct.IsCancellationRequested && !lease.Replaced)
+            {
+                log.LogInformation("SSH-Ende: Schreiben in die Shell scheiterte ({Type}), die Ausgabe wird noch geleert", receive.Exception?.GetBaseException().GetType().Name);
+                await Task.WhenAny(send, Task.Delay(DrainTimeout, ct)).ConfigureAwait(false);
+                if (send.IsCompleted) first = send;
+            }
+
             if (first == silent && silent.IsCompletedSuccessfully)
             {
                 log.LogInformation("SSH-Verbindung: Leitung still, seit {Seconds} s kein Lebenszeichen vom Browser", link.SilentMs / 1000);
@@ -129,7 +141,7 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
             foreach (var task in new[] { send, receive, watch, silent })
             {
                 try { await task.ConfigureAwait(false); }
-                catch (Exception e) when (e is OperationCanceledException or WebSocketException or IOException or ObjectDisposedException or Renci.SshNet.Common.SshException)
+                catch (Exception e)       // die Schleifen werden beendet: was sie beim Abbau werfen (auch ein Fehler der Shell, SshException), ist hier kein Grund, die Sitzung abzureissen
                 {
                     log.LogDebug("SSH-Ende: {Type}", e.GetType().Name);
                 }
@@ -295,6 +307,11 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
         }
     }
 
+    /// <summary>
+    /// Schliesst den WebSocket ordentlich: Close-Rahmen senden und die Antwort des Browsers abwarten (dabei wird weggelesen, was noch unterwegs ist, zum Beispiel ein Ping).
+    /// Ohne das schliesst der Server den Socket mit ungelesenen Daten darin; Linux schickt dann ein RST statt FIN, und der Browser wirft die schon angekommene letzte
+    /// Ausgabe, das Ende und den Close-Rahmen weg und meldet nur "1006" (so ging beim Beenden der Shell die letzte Ausgabe verloren).
+    /// </summary>
     private static async Task CloseAsync(WebSocket ws)
     {
         if (ws.State is not (WebSocketState.Open or WebSocketState.CloseReceived)) return;
@@ -302,8 +319,15 @@ public sealed class SshRelay(ILogger<SshRelay> log, Func<ISshSession>? factory =
         {
             using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(3));
             await ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, limit.Token).ConfigureAwait(false);
+            if (ws.State != WebSocketState.CloseSent) return;
+            var scratch = new byte[256];
+            while (ws.State == WebSocketState.CloseSent)
+            {
+                var r = await ws.ReceiveAsync(scratch, limit.Token).ConfigureAwait(false);
+                if (r.MessageType == WebSocketMessageType.Close) break;
+            }
         }
-        catch (Exception e) when (e is OperationCanceledException or WebSocketException or ObjectDisposedException)
+        catch (Exception e) when (e is OperationCanceledException or WebSocketException or ObjectDisposedException or InvalidOperationException)
         {
             // egal
         }

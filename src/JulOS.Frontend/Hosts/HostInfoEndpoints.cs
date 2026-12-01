@@ -14,6 +14,7 @@ namespace JulOS.Frontend.Hosts;
 internal static class HostInfoEndpoints
 {
     private static readonly TimeSpan Minute = TimeSpan.FromMinutes(1);
+    public const int LiveRatePerMinute = 45;
 
     public static readonly HostQuery<HostSysinfo> Status = new("status", "sysinfo", "/v1/host/sysinfo", TimeSpan.FromSeconds(12), HostReportParser.Sysinfo);
     public static readonly HostQuery<HostUpdates> Updates = new("updates", "updates", "/v1/host/updates", TimeSpan.FromSeconds(50), HostReportParser.Updates);
@@ -27,9 +28,11 @@ internal static class HostInfoEndpoints
     private static async Task<IResult> Run<T, R>(Guid host, HttpContext ctx, HostInfoService svc, HitCounter hits, HostQuery<T> query, Func<HostInfoResult<T>, R> wrap, JsonTypeInfo<R> info) where T : class
     {
         var id = (SessionIdentity)ctx.Items[ApiGuard.IdentityKey]!;
-        if (!hits.Allow("host-info:" + id.UserId, 90, Minute)) return Error(429, "Zu viele Anfragen, bitte kurz warten.");
+        // ?live=1 (nur die Systemwerte, nur fuer die Leiste des Desktops): hoechstens alle 3 s neu gelesen, mit eigener Grenze (zwei Fenster, je alle 3 s, passen hinein)
+        var live = query.Kind == Status.Kind && ctx.Request.Query["live"] == "1";
+        if (!hits.Allow((live ? "host-live:" : "host-info:") + id.UserId, live ? LiveRatePerMinute : 90, Minute)) return Error(429, "Zu viele Anfragen, bitte kurz warten.");
         var fresh = ctx.Request.Query["fresh"] == "1";
-        var result = await svc.GetAsync(id.UserId, host, query, fresh, ctx.RequestAborted);
+        var result = await svc.GetAsync(id.UserId, host, query, fresh, ctx.RequestAborted, live ? HostInfoService.LiveFloor : null);
         return result is null ? Error(404, "Host nicht gefunden.") : Results.Json(wrap(result), info);
     }
 

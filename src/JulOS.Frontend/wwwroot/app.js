@@ -20,6 +20,7 @@ import { t, tp, tk, applyDom, getPref, setPref, isPref, fmtTime } from './i18n.j
 import { serverMsg } from './i18n-errors.js';
 import { showDialog, focusField, askWindow } from './desktop-window.js';
 import { ClipDiag } from './clipdiag.js';
+import { classifyPaste, vmHolds, sendPastesItself } from './paste-rules.js';
 import { PasteGate, pendingStep, EchoFilter, Newest, WriteQueue, moved, fileSig, textSig } from './clip-sync.js';
 import { queryState, browserKind, readDeviceText, copyToDevice } from './clipperm.js';
 import { KS, MODSYM, MODNAME, charKeysym, parseChord, parseSequence, sequenceOps, heldAfter, textOps, chunk, TEMPLATES, LIMITS as KEY_LIMITS, validateKeyDef, keyApplies, looksLikeSecret } from './keys-shortcuts.js';
@@ -494,6 +495,8 @@ setInterval(renderAudioDiag, 500);
 // Durfte der Browser Text oder ein Bild aus der VM nicht gleich ablegen (Safari, Handy, kein Fokus), wird es beim naechsten Fokus, Zeigerdruck oder Tastendruck in der
 // Sitzung noch einmal versucht: nur dort erlaubt der Browser das Schreiben. Verworfen wird es bei eigenem Kopieren, Neuerem aus der VM, Sitzungsende und nach einer Minute.
 window.addEventListener('focus', () => { const s = cur(); if (s) s.retryDevice(); });
+// Nach einem Fokusverlust kann auf dem Geraet etwas anderes kopiert worden sein: Strg+V nimmt dann das Geraet (paste-rules.js)
+window.addEventListener('blur', () => { for (const s of Sessions.list()) if (s.vmCopy) s.vmCopy.left = true; });
 for (const ev of ['pointerdown', 'keydown']) {
   document.addEventListener(ev, (e) => {
     const s = cur();
@@ -502,7 +505,8 @@ for (const ev of ['pointerdown', 'keydown']) {
     s.retryDevice();
   }, true);
 }
-for (const ev of ['copy', 'cut']) document.addEventListener(ev, () => { for (const s of Sessions.list()) s.dropPending && s.dropPending('copy'); }, true);
+// Ein Kopieren oder Ausschneiden in der Seite von JulOS (Terminal, Feld): das Geraet hat jetzt etwas Neues, Strg+V in der VM darf es nicht durch den alten Stand der VM ersetzen
+for (const ev of ['copy', 'cut']) document.addEventListener(ev, () => { for (const s of Sessions.list()) { if (s.dropPending) s.dropPending('copy'); if (s.vmCopy) s.vmCopy.left = true; } }, true);
 /* Aktionen, die eine Taste in der Leiste ausloesen kann (frei zuordenbar im Tasten-Editor); sie bekommen die Sitzung, in deren Leiste getippt wurde */
 const ACTIONS = {
   keyboard: () => { if (kbOpen) el.kb.blur(); else { el.kb.blur(); el.kb.focus(); } },
@@ -655,7 +659,7 @@ export class RemoteSession extends Session {
     this.sticky = new StickyMods({ down: (sym) => this.kdown(sym), up: (sym) => this.kup(sym), changed: () => this.refreshModButtons() });   // Haltetasten (keys-sticky.js)
     this.keyChain = Promise.resolve();
     this.actOn = {};
-    this.clipText = ''; this.clipDiag = new ClipDiag(); this.devPending = null; this.devBusy = false; this.pasteGate = new PasteGate();
+    this.clipText = ''; this.clipDiag = new ClipDiag(); this.devPending = null; this.devBusy = false; this.pasteGate = new PasteGate(); this.vmCopy = null;
     // Das Neueste gewinnt (Punkt 22): was wir an die VM gaben (Echo), die Nummer der neuesten Kopie aus der VM, geordnetes Schreiben, der zuletzt bekannte Stand des Geraets
     this.echo = new EchoFilter(); this.newest = new Newest(); this.devWrites = new WriteQueue(() => this.newest.n); this.devKnown = null;
     this.xferAbort = null; this.xferCancelExtra = null; this.remoteItem = { image: null, imageUrl: null, files: null };
@@ -1208,7 +1212,7 @@ export class RemoteSession extends Session {
       else { this.setState('error', t('app.stateError')); this.showOverlay(msg); }
     };
     client.onclipboard = (data) => {
-      this.clipText = data; this.dropPending('newer'); this.newest.next();
+      this.clipText = data; this.dropPending('newer'); this.newest.next(); this.vmCopy = { kind: 'text', text: data, written: false, left: !document.hasFocus() };
       if (cur() === this) el.remoteClip.value = data;
       // Strg+C / Strg+X in der VM: Text gleich in die Zwischenablage dieses Browsers legen (braucht HTTPS oder localhost, den Fokus der Seite und je nach Browser eine
       // eben erfolgte Eingabe). Nur fuer die aktive Sitzung: eine im Hintergrund darf die Zwischenablage nicht ueberschreiben.
@@ -1459,7 +1463,7 @@ export class RemoteSession extends Session {
   /* =====================================================================
    *  Fensterleiste und Programm-Modus (braucht den Agenten auf dem Zielrechner)
    * ===================================================================== */
-  async startWindowBar() {
+  async startWindowBar(tries = 0) {
     this.stopWindowBar();
     const gen = this.gen, W = this.W;
     W.available = false;
@@ -1469,12 +1473,14 @@ export class RemoteSession extends Session {
     this.dbg('agent', { available: W.available });
     if (this.conn.kind === 'desktop' && !this.conn.quick) store.set('winbar.' + this.conn.id, W.available);
     this.renderWindows();
+    // Ein frisch angemeldeter Fern-Desktop startet seinen Agenten erst nach dem ersten Bild: die eine Frage beim Verbinden kam dann zu frueh. Eine Minute lang alle 5 s noch einmal.
+    if (!W.available && this.conn.kind === 'desktop' && !this.conn.quick && tries < 12) W.probeTimer = setTimeout(() => { if (gen === this.gen && !this.disposed && this.connected) this.startWindowBar(tries + 1); }, 5000);
     if (!W.available) return;
     this.pollWindows(); W.timer = setInterval(() => this.pollWindows(), 2000);
     // Handy: die Leiste gruppiert nach Programm wie der Dock (remote-apps.js); dafuer die Programmliste und die angehefteten
     if (phoneStrip()) Promise.all([loadDockPins(), this.loadApps()]).then(() => { if (gen === this.gen && !this.disposed) { this.winSig = ''; this.renderWindows(); } });
   }
-  stopWindowBar() { const W = this.W; clearInterval(W.timer); W.timer = null; W.list = []; W.lastCls = null; W.candCls = null; this.winSig = ''; }
+  stopWindowBar() { const W = this.W; clearInterval(W.timer); W.timer = null; clearTimeout(W.probeTimer); W.probeTimer = null; W.list = []; W.lastCls = null; W.candCls = null; this.winSig = ''; }
   async pollWindows() {
     const W = this.W;
     // im Hintergrund wird nicht abgefragt; zeigt der Dock die Programme dieser Sitzung (dockWatch, docs/DOCK.md), fragt sie auch mit verstecktem Fenster
@@ -1706,7 +1712,7 @@ export class RemoteSession extends Session {
     // Geschrieben wird der Reihe nach und nur, wenn es noch die neueste Kopie aus der VM ist (Punkt 22)
     const r = await this.devWrites.add(seq, () => copyToDevice(data));
     if (r === false) return;
-    if (r.ok) { if (this.devPending && this.devPending.kind === 'text') this.devPending = null; this.devKnown = textSig(data); diag.vmText(n, 'stored'); this.toast(t('app.copied'), 1200); if (cur() === this) renderClipDiag(); }
+    if (r.ok) { if (this.devPending && this.devPending.kind === 'text') this.devPending = null; this.devKnown = textSig(data); if (this.vmCopy && this.vmCopy.kind === 'text') this.vmCopy.written = true; diag.vmText(n, 'stored'); this.toast(t('app.copied'), 1200); if (cur() === this) renderClipDiag(); }
     else fallback(r.reason === 'error' ? 'denied' : r.reason, r.detail || '');
   }
   dropPending(event) { this.devPending = pendingStep(this.devPending, event, Date.now()).pending; }
@@ -1728,6 +1734,7 @@ export class RemoteSession extends Session {
       if (ok && this.devPending === item) {
         this.devPending = null;
         this.devKnown = item.kind === 'text' ? textSig(item.data) : (await imageSig(item.data)) || null;
+        if (this.vmCopy && this.vmCopy.kind === item.kind) { this.vmCopy.written = true; if (item.kind === 'image') this.vmCopy.sig = this.devKnown; }
         this.toast(t(item.kind === 'text' ? 'app.copied' : 'app.imageCopiedFromVm'), 1600);
         if (item.kind === 'text') { this.clipDiag.vmText(item.data.length, 'stored'); if (cur() === this) renderClipDiag(); }
       }
@@ -1743,6 +1750,7 @@ export class RemoteSession extends Session {
   sendClipboard(txt) {
     const r = this.client ? this.client.sendClipboardText(txt) : 'offline';
     this.clipDiag.sentText(txt.length, r);
+    if (r === 'sent') this.vmCopy = null;       // jetzt hat die VM, was das Geraet hat
     const problem = ClipDiag.sendProblem(r);
     if (problem) this.toast(problem, 3600, () => openClipDlg());
     if (cur() === this) renderClipDiag();
@@ -1756,11 +1764,27 @@ export class RemoteSession extends Session {
     const answer = this.pasteGate.wait();
     this.enqueue(async () => {
       if ((await answer) === 'refused') { this.toast(t('clipdiag.errListRefused'), 3600, () => openClipDlg()); return; }
-      // wie sendChord, aber ohne neuen Eintrag in der Kette (er wuerde auf diesen warten)
-      for (const k of keys) { this.kdown(k); await sleep(8); }
-      for (const k of [...keys].reverse()) { this.kup(k); await sleep(8); }
-      this.consumeOnce();
+      await this.pressKeys(keys);
     });
+  }
+  // wie sendChord, aber ohne neuen Eintrag in der Kette (er wuerde auf diesen warten). Die Umschalter gehen mit jeder Kombination neu hinaus und
+  // zurueck: eine Strg-Taste, die der Mensch weiter haelt, bleibt in der VM nicht haengen und gilt beim naechsten Strg+V wieder.
+  async pressKeys(keys) {
+    for (const k of keys) { this.kdown(k); await sleep(8); }
+    for (const k of [...keys].reverse()) { this.kup(k); await sleep(8); }
+    this.consumeOnce();
+  }
+  // Strg+V, obwohl die VM schon hat, was eingefuegt werden soll (dort kopiert, oder Dateien, Bild, Formatierung): nur die Taste, nichts ueberschreiben
+  pasteKeysOnly(keys) { return this.enqueue(() => this.pressKeys(keys)); }
+  // Dateien oder ein Bild vom Geraet: in die Zwischenablage der VM, danach die Taste (wie beim Windows-Client)
+  async pasteFilesToRemote(files, keys) {
+    const ok = await this.sendToRemote(files);
+    if (!ok || !keys) return ok;
+    this.vmCopy = null;
+    if (sendPastesItself(files, S.autoPaste)) return ok;       // ein einzelnes Bild fuegt sendImage selbst ein: die Taste nur einmal
+    const answer = this.pasteGate.wait();       // der Server meldet die neue Liste der VM (sonst Frist), erst dann die Taste
+    this.enqueue(async () => { await answer; await this.pressKeys(keys); });
+    return ok;
   }
   refreshModButtons() {
     this.element.querySelectorAll('.sv-rowsTop .k[data-mod], .sv-rowsBottom .k[data-mod]').forEach((b) => {
@@ -2043,7 +2067,7 @@ export class RemoteSession extends Session {
         // der Reihe nach und nur, wenn es noch die neueste Kopie aus der VM ist (ein noch ladendes aelteres Bild darf ein neueres nicht ueberschreiben)
         const wrote = await this.devWrites.add(seq, async () => { await copyImageToLocal(png); return true; });
         if (wrote === false) { this.dbg('remote-image', { kb: Math.round(png.size / 1024), how, copied: false, dropped: 'older' }); return; }
-        this.devKnown = (await imageSig(png)) || null;
+        this.devKnown = (await imageSig(png)) || null; if (this.vmCopy && this.vmCopy.kind === 'image') { this.vmCopy.written = true; this.vmCopy.sig = this.devKnown; }
         this.toast(t('app.imageCopiedFromVm'), 2200); this.dbg('remote-image', { kb: Math.round(png.size / 1024), how, copied: true }); return;
       } catch { /* Dialog */ }
     }
@@ -2060,7 +2084,7 @@ export class RemoteSession extends Session {
       // Kommt ein Bild zurueck, das JulOS eben selbst an die VM gegeben hat (spaetes Echo, auch ueber den Agenten), ist es keine neue Kopie: Geraet und Dialog bleiben unberuehrt
       if (this.echo.isEcho(await imageSig(png), Date.now())) { this.dbg('remote-image', { dropped: 'echo' }); return; }
       if (!this.newest.isLatest(seq)) return;
-      this.dropPending('newer');
+      this.dropPending('newer'); this.vmCopy = { kind: 'image', left: !document.hasFocus() };
       await this.showRemoteImage(png, 'push', seq);
     } catch (e) { this.toast(t('app.errImageUnreadable', { msg: e.message }), 3600); }
   }
@@ -2068,7 +2092,7 @@ export class RemoteSession extends Session {
     this.newest.next();
     // Dateien, die JulOS eben selbst an die VM gesendet hat, kommen als neue Kopie zurueck: nicht anzeigen
     if (list.length && this.echo.isEcho(fileSig(list), Date.now())) { this.dbg('remote-files', { dropped: 'echo' }); return; }
-    this.dropPending('newer');
+    this.dropPending('newer'); this.vmCopy = list.length ? { kind: 'files', left: !document.hasFocus() } : null;
     if (!list.length) { this.remoteItem.files = null; if (cur() === this) renderRemoteItem(); return; }
     this.remoteItem.files = { batch, list }; this.remoteItem.image = null; if (cur() === this) renderRemoteItem();
     const rows = topLevel(list), n = list.filter((f) => !f.dir).length;
@@ -2276,14 +2300,26 @@ async function handleKbFiles(files) {
   return true;
 }
 function onKbPaste(e) {
-  const dt = e.clipboardData;
-  if (dt && dt.files && dt.files.length) { e.preventDefault(); handleKbFiles(dt.files); return; }
-  const txt = dt && dt.getData('text/plain');
-  const s = cur();
+  const dt = e.clipboardData, s = cur();
+  const viaKey = !!s && s.client && Date.now() - pasteKeyAt < 800;       // Strg+V (oder Umschalt+Einfg), nicht das Menue
+  const files = dt && dt.files ? [...dt.files] : [];
+  const txt = (dt && dt.getData('text/plain')) || '';
+  const kind = classifyPaste({ types: dt ? [...dt.types] : [], files, plain: txt });
+  // Ein Bild aus der VM, das JulOS auf das Geraet geschrieben hat: liegt dort noch genau dieses Bild (gleiche Signatur), geht nur die Taste, sonst wird hochgeladen
+  if (viaKey && kind === 'files' && s.vmCopy && s.vmCopy.kind === 'image' && s.vmCopy.written && !s.vmCopy.left && files.length === 1) {
+    e.preventDefault();
+    const keys = pasteKeys;
+    imageSig(files[0]).then((sig) => {
+      if (vmHolds(s.vmCopy, { kind, plain: txt, sig })) s.pasteKeysOnly(keys); else s.pasteFilesToRemote(files, keys);
+    }, () => s.pasteFilesToRemote(files, keys));
+    return;
+  }
+  if (viaKey && vmHolds(s.vmCopy, { kind, plain: txt })) { e.preventDefault(); s.pasteKeysOnly(pasteKeys); return; }
+  if (kind === 'files') { e.preventDefault(); if (viaKey) s.pasteFilesToRemote(files, pasteKeys); else handleKbFiles(files); return; }
   if (!s) return;
-  if (!txt) { if (Date.now() - pasteKeyAt < 800 && s.client) { e.preventDefault(); toast(t('clipdiag.noText'), 2600); } return; }    // Strg+V ohne Text (zum Beispiel nur ein Bild oder Formatierung): sagen, statt nichts zu tun
+  if (kind === 'none') { if (viaKey) { e.preventDefault(); toast(t('clipdiag.noText'), 2600); } return; }    // Strg+V ohne Text (zum Beispiel nur Formatierung): sagen, statt nichts zu tun
   e.preventDefault();
-  if (Date.now() - pasteKeyAt < 800 && s.client) { s.pasteToRemote(txt, pasteKeys); return; }   // Strg+V: wie am echten Rechner einfuegen
+  if (viaKey) { s.pasteToRemote(txt, pasteKeys); return; }   // Strg+V: wie am echten Rechner einfuegen
   s.typeText(txt);                                         // Einfuegen ueber das Menue der Bildschirmtastatur: Text direkt eintippen
 }
 function onKbBeforeInput(e) {
@@ -2795,7 +2831,7 @@ export const remoteApi = {
   perfShown: () => S.perf, setPerf: (on) => setPerf(on),
   quality: () => (cur() ? cur().quality : 'auto'), setQuality: (id) => cur() && cur().setQualityMode(id), qualities: QUALITIES,
   /** Die Werte der Statusleiste fuer eine kurze Zeile (Kontrollzentrum): Name, Zustand, Bilder/s und Reaktion (perf.js, nur Stream), Neuverbindungen (link-health.js) */
-  status: () => { const s = cur(); if (!s) return null; const c = s.client; return { title: s.title, conn: s.conn, state: s.stateText, sample: c && c.perf ? c.perf.sample(performance.now()) : null, link: s.stats || null }; },
+  status: () => { const s = cur(); if (!s) return null; const c = s.client; return { title: s.title, conn: s.conn, connected: !!s.connected, state: s.stateText, sample: c && c.perf ? c.perf.sample(performance.now()) : null, link: s.stats || null }; },
   /** Sonstiges */
   reconnect: () => { const s = cur(); if (s) { s.retry = 0; if (s.hasCredentials()) s.start(); } },
   action: (name) => ACTIONS[name] && ACTIONS[name](cur()),

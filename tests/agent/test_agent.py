@@ -349,6 +349,22 @@ class AppsTests(unittest.TestCase):
             out = agent.list_apps()
         self.assertEqual([(a["id"], a["wmclass"]) for a in out], [("chromium.desktop", "chromium-browser"), ("plain", ""), ("xterm.desktop", "")])
 
+    def test_list_apps_names_the_categories_of_the_desktop_file(self):
+        FakeApp = self.FakeApp
+
+        class DesktopApp(FakeApp):
+            def get_categories(self): return self.wm
+
+        apps = [DesktopApp("a.desktop", "A", "Network;WebBrowser;"), DesktopApp("b.desktop", "B", None), self.PlainApp("plain", "Plain"),
+                DesktopApp("c.desktop", "C", ";".join(f"K{i}" for i in range(12)))]
+        fake_gio = mock.Mock(); fake_gio.AppInfo.get_all.return_value = apps
+        with mock.patch.object(agent, "Gio", fake_gio, create=True), mock.patch.object(agent, "gicon_b64", lambda g: ""), \
+                mock.patch.dict(agent.apps_cache, {"t": 0, "data": []}):
+            out = {a["id"]: a["categories"] for a in agent.list_apps()}
+        self.assertEqual(out["a.desktop"], ["Network", "WebBrowser"])
+        self.assertEqual((out["b.desktop"], out["plain"]), ([], []))
+        self.assertEqual(len(out["c.desktop"]), 8)
+
 
 if __name__ == "__main__":
     unittest.main()

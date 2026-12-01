@@ -124,23 +124,38 @@ Authorization: Bearer <app key with scope notify>
 
 Questions for the owner: (1) is `notify` wanted now, or only after the first apps run on the hub? (2) decided 2026-11-30: one key per app with scopes. (3) may an app write to the owner only, or also to other people with a role?
 
-### (e) Link an app by signing in once (owner, 2026-11-30)
+### (e) Connect an app by signing in once (owner, 2026-11-30)
 
-The owner wants no key pasting. In an app he types only the JulOS address, signs in once as admin, ticks what the app may do, and the app is linked: its app key with scopes and, if ticked, its client in the sign-in centre (later `notify` through the same key). Way (b) of his wish first; apps from the JulOS store linking by themselves (way a) builds on this later. Pasting by hand stays as the fallback. The base builds the app half.
+The owner wants no key pasting. In an app he types only the JulOS address, signs in once as admin, ticks what the app may do, and the app is connected: its app key with scopes and, if ticked, its client in the sign-in centre (later `notify` through the same key). Way (b) of his wish first; apps from the JulOS store connecting by themselves (way a) builds on this later. Pasting by hand stays as the fallback.
 
-The exchange, shaped like the OAuth code flow with PKCE (owner's choice: the app fetches with a code; keys never pass through the browser, JulOS never calls out to the app):
+**One protocol for the family** (agreed with the base chief, 2026-12-01): the same *connect* serves app to hub and app to app. JulOS is the first granter. The base builds both halves (asking and granting) for its apps. Shaped like the OAuth code flow with PKCE and the issuer in the answer (RFC 9207). The app fetches with a code (the owner's choice); keys never pass through the browser, and the granter never calls out to the asking app.
 
-1. The app sends the browser to `GET {hub}/apps/link?name=<display name>&return=<app URL>&state=<random>&code_challenge=<S256 of a verifier>&oidc_redirect=<URL>&oidc_post_logout=<URL>&oidc_backchannel_logout=<URL>&oidc_roles=<role,role>` (the `oidc_*` fields only if the app wants sign-in; the roles are the names the app knows, for example `member`). `return` and every `oidc_*` address must share one origin, `https` (plain `http` only for `127.0.0.1` and `localhost`), no fragment. `state` and the verifier are 22 to 128 characters.
-2. JulOS needs an admin session with a fresh second factor. The page shows the app's **origin** large (the name is only what the app claims), the scopes to tick (`ai`, sign-in with its roles; `notify` and `bindings` greyed until built) the app's proposed roles, the budget defaults and, when the back-channel address is on the local network, the tick "App on the local network" with its explanation ([SIGN-IN.md](SIGN-IN.md); off by default). If an app with that origin exists, the page offers to re-link it (new keys, old ones revoked) instead of a second entry. JulOS does not fetch anything from the app.
-3. On *Verbinden* JulOS creates the entry and redirects to `return?code=<one-time code>&state=<state>`. The code is random, kept only as a hash, valid 60 seconds, usable once, bound to the challenge and to `return`. *Abbrechen* redirects with `error=access_denied`.
-4. The app's server calls `POST {hub}/api/apps/link/token` with `{code, code_verifier, return}` and gets once `{appId, scopes, ai: {base, key} | null, oidc: {issuer, clientId, clientSecret} | null}`. A wrong verifier, an expired code or a second use fails with `400 invalid_grant`; a second use also revokes what the code created. Wrong tries are limited per address before anything is compared, like wrong app keys.
-5. There is one app key; no separate "hub key".
-6. **Inner address.** The app's server may not reach the hub's public address (same Docker host, hairpin NAT). The app keeps an optional "inner address of the hub" on its own card and uses it for server calls (the token call, AI, later `notify`); the browser always uses the public address, and `return` and the checks above use the public addresses only. The answer's `ai.base` is the public one; JulOS does not know its own inner address and returns none.
-7. **Unlinking from the app:** `DELETE {hub}/api/apps/me` with the app key revokes the key and the app's client in the sign-in centre (its sessions get a logout token), with an audit entry. The app forgets its keys in any case.
+1. **Start.** The asking app sends the browser to `GET {granter}/connect?app=<display name>&return=<URL>&want=<scope,scope>&state=<22–128 chars>&code_challenge=<base64url SHA-256 of the verifier>&code_challenge_method=S256`.
+   - A granter may define extras; others ignore unknown ones. The JulOS hub's extras are `signin_redirect`, `signin_post_logout`, `signin_backchannel_logout` and `signin_roles=<role,role>`.
+   - `return` and every `signin_*` address share **one origin**, `https` (plain `http` only for `127.0.0.1` and `localhost`), no fragment. The verifier is 22 to 128 characters.
+   - Bad parameters show an error page at the granter, never a redirect to an unchecked `return`.
+2. **Consent.** At JulOS: an admin session with a fresh second factor. The page shows:
+   - the asking app's **origin**, large;
+   - the scopes to adjust: `ai`; `signin` with the proposed roles; `notify` and `bindings` greyed until built;
+   - the budget defaults;
+   - when the back-channel address is on the local network, the tick "App on the local network" with its explanation ([SIGN-IN.md](SIGN-IN.md); off by default);
+   - the display name, if given, marked as given by the app.
 
-Security: `/api/apps/link/token` is a new path without a session, next to `/api/ai/v1` and `/api/mcp/v1`, guarded by the code and the verifier. It needs an entry in the route-list test, an audit entry for each link, re-link and failed exchange (never a key or a code), and a review. The same design can later serve the MCP pairing (phase 1b in [MCP.md](MCP.md)).
+   The Allow button (*Verbinden*) is a form of JulOS's own page with its own form token. If an app with that origin exists, connecting again replaces it (new key, old ones revoked) instead of adding a second entry. JulOS fetches nothing from the app.
+3. **Back.** The browser returns to `return?code=<one-time code>&state=<state>&iss=<granter origin>`, or with *Abbrechen* to `return?error=access_denied&state=<state>&iss=<granter origin>`. The code is random, kept only as a hash, valid 60 seconds, usable once, and bound to the challenge and to `return`.
+4. **Asking side** (the base's half): `state` and the verifier are kept on the app's server, bound to the person's session, used once, and valid 10 minutes. The app checks `iss` against the granter it sent the person to, so a code is never sent to the wrong granter. The exchange runs only if `state`, `iss` and the session all match.
+5. **Exchange,** server to server: `POST {granter}/api/connect/token` with JSON `{code, code_verifier, return}`.
+   - It answers once with `200 {appId, scopes, key, base, signin: {issuer, clientId, clientSecret} | null}`. `base` is the granter's public API base; extra fields may follow and are ignored when unknown.
+   - A wrong verifier, an expired code or a second use fails with `400 invalid_grant`, and a second use also revokes what the code created. A bad body fails with `400 invalid_request`.
+   - Wrong tries are limited per address before anything is compared (`429 rate_limited` with `Retry-After`), like wrong app keys.
+   - There is one app key; no separate "hub key".
+6. **Inner address.** The app's server may not reach the granter's public address (same Docker host, hairpin NAT). The app keeps an optional inner address on its own side for server calls. The browser and all checks above use public addresses only, and JulOS returns no inner address.
+7. **Unlink:** `DELETE {granter}/api/connect/me` with `Authorization: Bearer <key>` gives `204` and revokes the key and, at JulOS, the app's sign-in client (its sessions get a logout token), with an audit entry. A wrong key gets `401 invalid_key`. The app forgets its keys in any case.
+8. **Errors** have the AI gateway's shape `{error:{code,message}}`. Scope names belong to the granter; the hub's are `ai`, `notify`, `bindings`, `signin`.
 
-Size: M for JulOS. Built after the scopes and `X-AI-Person`, by the same builder.
+Security: `/api/connect/token` and `DELETE /api/connect/me` are new paths without a session, next to `/api/ai/v1` and `/api/mcp/v1`, guarded by the code and verifier or by the key. They need entries in the route-list test, an audit entry for each connect, re-connect, unlink and failed exchange (never a key or a code), and a review. The same design can later serve the MCP pairing (phase 1b in [MCP.md](MCP.md)).
+
+Size: M for JulOS. Built after the scopes and `X-AI-Person`, by the same builder. The base gets a dev pre-release tag to build its asking half against.
 
 ## Order of work
 

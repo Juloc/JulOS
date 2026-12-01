@@ -39,6 +39,14 @@ Each step ends with a review by the chief, then a merge into `dev` of the `ai` r
 
 Later, in `ai`: the assistant ([ASSISTANT.md](ASSISTANT.md)), the making of apps, the update advisor (system plan, steps 1.4, 1.6, 2.3).
 
+## Codex and the extras (owner, 2026-12-01)
+
+The Codex bridge is the one JulOS has: like Jularr's (`codex app-server`, models and efforts from `model/list`, the plan windows), in its own locked container with a self-test, with budgets and limits per app and per person. Three extras:
+
+1. **The plan stays the owner's first.** Apps stop using Codex when a plan window passes a mark the owner sets (default 70 %), with `plan_limit` and the window's reset time.
+2. **A fallback model per app,** off by default: on a limit, a call goes on once to a model the owner chose; the answer names the model used and warns `fallback`. A money, documents or health app never falls back to a provider that is not trusted.
+3. **PDF input** besides pictures, where the provider supports it; otherwise `unsupported_input`.
+
 ## What stays in JulOS
 
 - The sign-in centre, connecting apps (part e), messages from apps (`notify`, part d), the desktop and the phone, machines and the terminal.

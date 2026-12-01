@@ -47,9 +47,13 @@ test('a single picture is pasted by the upload itself when auto paste is on, fil
 test('"Copy image" on a web page (html, a picture, no text) is a file paste, not nothing', () => {
   assert.equal(classifyPaste({ types: ['text/html', 'Files'], files: [png], plain: '' }), 'files');
 });
-test('a picture copied in the VM that JulOS wrote to the device is the VM\'s own: only the key', () => {
-  const echo = { kind: 'image', written: true, left: false };
-  assert.equal(vmHolds(echo, { kind: 'files', plain: '' }), true);
-  assert.equal(vmHolds({ ...echo, left: true }, { kind: 'files', plain: '' }), false);          // Fokus war weg: das Geraet gilt
-  assert.equal(vmHolds({ kind: 'image', written: false, left: false }, { kind: 'files', plain: '' }), false);   // nie geschrieben: die Datei ist etwas anderes
+test('a picture copied in the VM that JulOS wrote to the device is the VM\'s own: only the key, but only that very picture', () => {
+  const echo = { kind: 'image', written: true, left: false, sig: 'i:20x20:abc' };
+  assert.equal(vmHolds(echo, { kind: 'files', plain: '', sig: 'i:20x20:abc' }), true);
+  assert.equal(vmHolds(echo, { kind: 'files', plain: '', sig: 'i:20x20:new' }), false, 'a new picture on the device with the same focus (PrtSc, clipboard sync, another session) is uploaded');
+  assert.equal(vmHolds(echo, { kind: 'files', plain: '' }), false, 'unknown picture: upload');
+  assert.equal(vmHolds({ ...echo, sig: '' }, { kind: 'files', plain: '', sig: '' }), false, 'no signature kept: upload');
+  assert.equal(vmHolds({ ...echo, left: true }, { kind: 'files', plain: '', sig: 'i:20x20:abc' }), false);          // Fokus war weg: das Geraet gilt
+  assert.equal(vmHolds({ kind: 'image', written: false, left: false }, { kind: 'files', plain: '', sig: 'x' }), false);   // nie geschrieben: die Datei ist etwas anderes
+  assert.equal(vmHolds(echo, { kind: 'text', plain: 'x' }), true, 'text on the device does not replace the VM picture');
 });

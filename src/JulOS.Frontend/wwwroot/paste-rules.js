@@ -28,14 +28,15 @@ const sameText = (a, b) => String(a).replace(/\r\n/g, '\n') === String(b).replac
  * Soll Strg+V nur die Taste druecken, weil die VM schon hat, was eingefuegt werden soll?
  * vm: was zuletzt in der VM kopiert wurde und noch dort liegt { kind: 'text'|'image'|'files', text, written, left } oder null
  *     (written: Text oder Bild ist inzwischen auch in der Zwischenablage des Geraets; left: die Seite hat seitdem den Fokus verloren)
- * local: { kind, plain } was das Geraet jetzt hat (classifyPaste und Text)
+ * local: { kind, plain, sig } was das Geraet jetzt hat (classifyPaste und Text; sig: Signatur des Bildes, wenn es eine einzelne Bilddatei ist)
  * Hat die VM Dateien, ein Bild oder formatierten Text, darf der Text des Geraets sie nicht ueberschreiben: alles ginge verloren, was er nicht traegt.
  * Nach einem Fokusverlust kann auf dem Geraet etwas anderes kopiert worden sein: dann gilt das Geraet.
  */
 export function vmHolds(vm, local) {
   if (!vm) return false;
   // Ein Bild aus der VM hat JulOS selbst in die Zwischenablage des Geraets geschrieben (written): was dort als Datei liegt, ist dieses Bild, nicht etwas Neues vom Geraet
-  if (vm.kind === 'image' && vm.written && !vm.left) return true;
+  // Liegt als Datei etwas auf dem Geraet, zaehlt es nur, wenn es genau dieses Bild ist (gleiche Signatur): ein anderes Bild (Bildschirmfoto, Zwischenablage eines anderen Geraets, eine andere Sitzung) wird hochgeladen
+  if (vm.kind === 'image' && vm.written && !vm.left) return local.kind === 'files' ? !!vm.sig && local.sig === vm.sig : true;
   if (vm.kind !== 'text') return !vm.left && local.kind !== 'files';
   if (local.kind === 'files') return false;
   if (local.kind === 'text' && sameText(local.plain, vm.text)) return true;

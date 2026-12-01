@@ -1734,7 +1734,7 @@ export class RemoteSession extends Session {
       if (ok && this.devPending === item) {
         this.devPending = null;
         this.devKnown = item.kind === 'text' ? textSig(item.data) : (await imageSig(item.data)) || null;
-        if (this.vmCopy && this.vmCopy.kind === item.kind) this.vmCopy.written = true;
+        if (this.vmCopy && this.vmCopy.kind === item.kind) { this.vmCopy.written = true; if (item.kind === 'image') this.vmCopy.sig = this.devKnown; }
         this.toast(t(item.kind === 'text' ? 'app.copied' : 'app.imageCopiedFromVm'), 1600);
         if (item.kind === 'text') { this.clipDiag.vmText(item.data.length, 'stored'); if (cur() === this) renderClipDiag(); }
       }
@@ -2067,7 +2067,7 @@ export class RemoteSession extends Session {
         // der Reihe nach und nur, wenn es noch die neueste Kopie aus der VM ist (ein noch ladendes aelteres Bild darf ein neueres nicht ueberschreiben)
         const wrote = await this.devWrites.add(seq, async () => { await copyImageToLocal(png); return true; });
         if (wrote === false) { this.dbg('remote-image', { kb: Math.round(png.size / 1024), how, copied: false, dropped: 'older' }); return; }
-        this.devKnown = (await imageSig(png)) || null; if (this.vmCopy && this.vmCopy.kind === 'image') this.vmCopy.written = true;
+        this.devKnown = (await imageSig(png)) || null; if (this.vmCopy && this.vmCopy.kind === 'image') { this.vmCopy.written = true; this.vmCopy.sig = this.devKnown; }
         this.toast(t('app.imageCopiedFromVm'), 2200); this.dbg('remote-image', { kb: Math.round(png.size / 1024), how, copied: true }); return;
       } catch { /* Dialog */ }
     }
@@ -2305,6 +2305,15 @@ function onKbPaste(e) {
   const files = dt && dt.files ? [...dt.files] : [];
   const txt = (dt && dt.getData('text/plain')) || '';
   const kind = classifyPaste({ types: dt ? [...dt.types] : [], files, plain: txt });
+  // Ein Bild aus der VM, das JulOS auf das Geraet geschrieben hat: liegt dort noch genau dieses Bild (gleiche Signatur), geht nur die Taste, sonst wird hochgeladen
+  if (viaKey && kind === 'files' && s.vmCopy && s.vmCopy.kind === 'image' && s.vmCopy.written && !s.vmCopy.left && files.length === 1) {
+    e.preventDefault();
+    const keys = pasteKeys;
+    imageSig(files[0]).then((sig) => {
+      if (vmHolds(s.vmCopy, { kind, plain: txt, sig })) s.pasteKeysOnly(keys); else s.pasteFilesToRemote(files, keys);
+    }, () => s.pasteFilesToRemote(files, keys));
+    return;
+  }
   if (viaKey && vmHolds(s.vmCopy, { kind, plain: txt })) { e.preventDefault(); s.pasteKeysOnly(pasteKeys); return; }
   if (kind === 'files') { e.preventDefault(); if (viaKey) s.pasteFilesToRemote(files, pasteKeys); else handleKbFiles(files); return; }
   if (!s) return;

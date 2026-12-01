@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using JulOS.Frontend.Link;
 
 namespace JulOS.Frontend.Link;
 
@@ -6,7 +7,9 @@ namespace JulOS.Frontend.Link;
 internal sealed record LinkTokenRequest(string? Code, [property: JsonPropertyName("code_verifier")] string? CodeVerifier, string? Return);
 internal sealed record LinkSignin(string Issuer, string ClientId, string ClientSecret);
 /// <summary>Key: der Schluessel der App (immer). Base: die oeffentliche Adresse von JulOS (nur der Ursprung; die Wege haengt der Client selbst an).</summary>
-internal sealed record LinkTokenResponse(Guid AppId, string[] Scopes, string Key, string Base, LinkSignin? Signin);
+/// <summary>Ai: die KI laeuft ueber die KI-App; Base ist deren oeffentliche Adresse, Key der Schluessel der App dort (sonst null: die KI laeuft ueber JulOS selbst).</summary>
+internal sealed record LinkAi(string Base, string Key);
+internal sealed record LinkTokenResponse(Guid AppId, string[] Scopes, string Key, string Base, LinkSignin? Signin, LinkAi? Ai = null);
 
 /// <summary>Die Anfrage der Seite auf Verbinden oder Abbrechen (die versteckten Felder der Seite und was angehakt ist).</summary>
 internal sealed record LinkConfirmRequest(
@@ -19,7 +22,12 @@ internal sealed record LinkConfirmResponse(string Location);
 internal sealed record LinkMessage(string Error);
 
 /// <summary>Das, was zwischen Verbinden und Austausch verschluesselt in der Datenbank liegt (nur bis zum Einloesen des Codes).</summary>
-internal sealed record LinkPayload(Guid AppId, string[] Scopes, string? AiKey, string? Issuer, string? ClientId, string? ClientSecret);
+internal sealed record LinkPayload(Guid AppId, string[] Scopes, string? AiKey, string? Issuer, string? ClientId, string? ClientSecret, string? RemoteAiBase = null, string? RemoteAiKey = null);
+
+// Einstellungen: JulOS mit der KI-App verbinden (A4)
+internal sealed record AiLinkStateDto(bool Linked, string? Base, string? Inner, bool Private, DateTimeOffset? LinkedAt);
+internal sealed record AiLinkStartRequest(string? Url, string? Inner, bool? Private);
+internal sealed record AiLinkStartResponse(string Location);
 
 /// <summary>JSON ohne Reflection fuer das Verbinden (eigener Kontext). Felder ohne Wert stehen als null in der Antwort des Austauschs: die App unterscheidet "nicht verbunden" von "nicht geliefert".</summary>
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.Never)]
@@ -29,4 +37,18 @@ internal sealed record LinkPayload(Guid AppId, string[] Scopes, string? AiKey, s
 [JsonSerializable(typeof(LinkConfirmResponse))]
 [JsonSerializable(typeof(LinkMessage))]
 [JsonSerializable(typeof(LinkPayload))]
+[JsonSerializable(typeof(LinkAi))]
+[JsonSerializable(typeof(AiLinkStateDto))]
+[JsonSerializable(typeof(AiLinkStartRequest))]
+[JsonSerializable(typeof(AiLinkStartResponse))]
 internal sealed partial class LinkJson : JsonSerializerContext;
+
+/// <summary>JSON der Aufrufe an die KI-App (A4): Namen wie dort (camelCase, Code und Verifier snake_case).</summary>
+internal sealed record LinkTokenRequestOut(string Code, [property: JsonPropertyName("code_verifier")] string CodeVerifier, string Return);
+internal sealed record SystemAppOut(string Name, string[] Allowed, long? DailyTokens, long? MonthlyTokens, int RatePerMinute, bool AllowFiles, string[] Scopes);
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.Never)]
+[JsonSerializable(typeof(AiLinkConfig))]
+[JsonSerializable(typeof(LinkTokenRequestOut))]
+[JsonSerializable(typeof(SystemAppOut))]
+internal sealed partial class AiLinkJson : JsonSerializerContext;

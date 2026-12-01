@@ -3,7 +3,7 @@ using Npgsql;
 
 namespace JulOS.Backend.Data;
 
-public sealed record AppLink(Guid Id, string Origin, string Name, Guid? AiAppId, Guid? OidcAppId, DateTimeOffset LinkedAt, DateTimeOffset? RevokedAt, string ReturnUri = "");
+public sealed record AppLink(Guid Id, string Origin, string Name, Guid? AiAppId, Guid? OidcAppId, DateTimeOffset LinkedAt, DateTimeOffset? RevokedAt, string ReturnUri = "", Guid? AiRemoteId = null);
 
 /// <summary>Was ein eingeloester Code liefert: die Verbindung, die Adresse von JulOS wie die App sie sah, und die Schluessel (JSON, nur jetzt im Klartext).</summary>
 public sealed record AppLinkRedeemed(Guid LinkId, string HubBase, string PayloadJson);
@@ -16,10 +16,10 @@ public enum AppLinkRedeem { Ok, Invalid, Reused }
 /// </summary>
 public sealed class AppLinkStore(NpgsqlDataSource db, SecretBox box, TimeProvider clock)
 {
-    private const string Columns = "id, origin, name, ai_app_id, oidc_app_id, linked_at, revoked_at, return_uri";
+    private const string Columns = "id, origin, name, ai_app_id, oidc_app_id, linked_at, revoked_at, return_uri, ai_remote_id";
 
     private static AppLink Read(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetGuid(3), r.IsDBNull(4) ? null : r.GetGuid(4),
-        r.GetFieldValue<DateTimeOffset>(5), r.IsDBNull(6) ? null : r.GetFieldValue<DateTimeOffset>(6), r.GetString(7));
+        r.GetFieldValue<DateTimeOffset>(5), r.IsDBNull(6) ? null : r.GetFieldValue<DateTimeOffset>(6), r.GetString(7), r.IsDBNull(8) ? null : r.GetGuid(8));
 
     public bool CanSeal => box.Enabled;
 
@@ -45,11 +45,11 @@ public sealed class AppLinkStore(NpgsqlDataSource db, SecretBox box, TimeProvide
     }
 
     /// <summary>Legt die Verbindung an oder setzt die Eintraege einer vorhandenen neu (Verbinden und erneut Verbinden); revoked_at wird dabei geleert.</summary>
-    public async Task<AppLink> SaveAsync(string origin, string name, Guid? aiAppId, Guid? oidcAppId, string returnUri, CancellationToken ct = default)
+    public async Task<AppLink> SaveAsync(string origin, string name, Guid? aiAppId, Guid? oidcAppId, string returnUri, Guid? aiRemoteId = null, CancellationToken ct = default)
     {
-        await using var cmd = db.Cmd($@"insert into app_links (origin, name, ai_app_id, oidc_app_id, linked_at, return_uri) values ($1, $2, $3, $4, $5, $6)
-            on conflict (lower(origin)) do update set name = excluded.name, ai_app_id = excluded.ai_app_id, oidc_app_id = excluded.oidc_app_id, linked_at = excluded.linked_at, return_uri = excluded.return_uri, revoked_at = null
-            returning {Columns}", origin, name, aiAppId, oidcAppId, clock.GetUtcNow(), returnUri);
+        await using var cmd = db.Cmd($@"insert into app_links (origin, name, ai_app_id, oidc_app_id, linked_at, return_uri, ai_remote_id) values ($1, $2, $3, $4, $5, $6, $7)
+            on conflict (lower(origin)) do update set name = excluded.name, ai_app_id = excluded.ai_app_id, oidc_app_id = excluded.oidc_app_id, linked_at = excluded.linked_at, return_uri = excluded.return_uri, ai_remote_id = excluded.ai_remote_id, revoked_at = null
+            returning {Columns}", origin, name, aiAppId, oidcAppId, clock.GetUtcNow(), returnUri, aiRemoteId);
         await using var r = await cmd.ExecuteReaderAsync(ct);
         await r.ReadAsync(ct);
         return Read(r);
@@ -59,8 +59,8 @@ public sealed class AppLinkStore(NpgsqlDataSource db, SecretBox box, TimeProvide
     public async Task RestoreAsync(Guid id, AppLink? before, CancellationToken ct = default)
     {
         if (before is null) { await using var del = db.Cmd("delete from app_links where id = $1", id); await del.ExecuteNonQueryAsync(ct); return; }
-        await using var cmd = db.Cmd("update app_links set name = $2, ai_app_id = $3, oidc_app_id = $4, linked_at = $5, revoked_at = $6, return_uri = $7 where id = $1",
-            id, before.Name, before.AiAppId, before.OidcAppId, before.LinkedAt, before.RevokedAt, before.ReturnUri);
+        await using var cmd = db.Cmd("update app_links set name = $2, ai_app_id = $3, oidc_app_id = $4, linked_at = $5, revoked_at = $6, return_uri = $7, ai_remote_id = $8 where id = $1",
+            id, before.Name, before.AiAppId, before.OidcAppId, before.LinkedAt, before.RevokedAt, before.ReturnUri, before.AiRemoteId);
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
@@ -75,6 +75,13 @@ public sealed class AppLinkStore(NpgsqlDataSource db, SecretBox box, TimeProvide
         await cmd.ExecuteNonQueryAsync(ct);
         await using var del = db.Cmd("delete from app_link_codes where expires_at < $1", now - AppLinkRules.CodeRetention);
         await del.ExecuteNonQueryAsync(ct);
+    }
+
+    /// <summary>Der Eintrag der App in der KI-App ist dort entfernt: die Spalte wird geleert.</summary>
+    public async Task ClearRemoteAsync(Guid id, CancellationToken ct = default)
+    {
+        await using var cmd = db.Cmd("update app_links set ai_remote_id = null where id = $1", id);
+        await cmd.ExecuteNonQueryAsync(ct);
     }
 
     public async Task MarkRevokedAsync(Guid id, CancellationToken ct = default)

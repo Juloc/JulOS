@@ -14,18 +14,18 @@ namespace JulOS.Backend.Tests;
 /// </summary>
 public sealed class AppLinkTests
 {
-    private const string Origin = "https://app.example";
-    private const string Return = "https://app.example/linked";
+    internal const string Origin = "https://app.example";
+    internal const string Return = "https://app.example/linked";
 
-    private static string State => "state-" + Guid.NewGuid().ToString("N");            // 38 Zeichen
+    internal static string State => "state-" + Guid.NewGuid().ToString("N");            // 38 Zeichen
 
     /// <summary>Eine Anfrage der App: Verifier, Herausforderung und die Adresse der Seite.</summary>
-    private sealed record Ask(string Verifier, string State, string Url)
+    internal sealed record Ask(string Verifier, string State, string Url)
     {
         public string Challenge => OidcRules.S256(Verifier);
     }
 
-    private static Ask NewAsk(bool signIn = true, string name = "Calendar", Action<Dictionary<string, string?>>? tweak = null)
+    internal static Ask NewAsk(bool signIn = true, string name = "Calendar", Action<Dictionary<string, string?>>? tweak = null)
     {
         var verifier = OidcRig.NewVerifier();
         var state = State;
@@ -38,22 +38,22 @@ public sealed class AppLinkTests
         return new Ask(verifier, state, "/connect?" + string.Join("&", q.Where(p => p.Value is not null).Select(p => Uri.EscapeDataString(p.Key) + "=" + Uri.EscapeDataString(p.Value!))));
     }
 
-    private static HttpRequestMessage Page(string url, string? cookie, bool bounced = true)
+    internal static HttpRequestMessage Page(string url, string? cookie, bool bounced = true)
     {
         var req = new HttpRequestMessage(HttpMethod.Get, bounced ? url + "&jb=1" : url);
         if (cookie is not null) req.Headers.Add("Cookie", cookie);
         return req;
     }
 
-    private static async Task<string> Html(HttpResponseMessage r) => await r.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+    internal static async Task<string> Html(HttpResponseMessage r) => await r.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
-    private static string FormToken(string html) => Regex.Match(html, "name=\"form_token\" value=\"([^\"]+)\"").Groups[1].Value;
+    internal static string FormToken(string html) => Regex.Match(html, "name=\"form_token\" value=\"([^\"]+)\"").Groups[1].Value;
 
     /// <summary>Die Freigabe mit dem zweiten Faktor direkt setzen (oder nehmen): der Weg dorthin ist in den Tests der Anmeldung geprueft.</summary>
-    private static Task Fresh(OidcRig rig, bool on) =>
+    internal static Task Fresh(OidcRig rig, bool on) =>
         rig.Db.ExecAsync(on ? "update sessions set step_up_until = now() + interval '30 minutes', step_up_once = false" : "update sessions set step_up_until = null, step_up_once = false");
 
-    private static async Task<OidcRig> Start(TimeProvider? time = null)
+    internal static async Task<OidcRig> Start(TimeProvider? time = null)
     {
         var rig = await OidcRig.CreateAsync(time: time);
         await Fresh(rig, true);
@@ -61,7 +61,7 @@ public sealed class AppLinkTests
     }
 
     /// <summary>Seite laden und Verbinden (oder Abbrechen) wie das Skript der Seite: gibt die Adresse, zu der der Browser geht.</summary>
-    private static async Task<(HttpResponseMessage Response, JsonElement Body)> ConfirmAsync(OidcRig rig, Ask ask, object? choice = null, string action = "link", string? cookie = null, string? token = null)
+    internal static async Task<(HttpResponseMessage Response, JsonElement Body)> ConfirmAsync(OidcRig rig, Ask ask, object? choice = null, string action = "link", string? cookie = null, string? token = null)
     {
         await Fresh(rig, true);                                                       // das Verbinden verbraucht die Freigabe jedes Mal
         var page = await rig.Http.SendAsync(Page(ask.Url, cookie ?? rig.Cookie), TestContext.Current.CancellationToken);
@@ -79,12 +79,12 @@ public sealed class AppLinkTests
         return (res, res.Content.Headers.ContentType?.MediaType == "application/json" ? await Json(res) : default);
     }
 
-    private static Dictionary<string, string> Location(JsonElement body) => OidcRig.Query(new HttpResponseMessage { Headers = { Location = new Uri(body.GetProperty("location").GetString()!) } });
+    internal static Dictionary<string, string> Location(JsonElement body) => OidcRig.Query(new HttpResponseMessage { Headers = { Location = new Uri(body.GetProperty("location").GetString()!) } });
 
-    private static Task<HttpResponseMessage> Exchange(OidcRig rig, string? code, string? verifier, string? ret = Return) =>
+    internal static Task<HttpResponseMessage> Exchange(OidcRig rig, string? code, string? verifier, string? ret = Return) =>
         rig.Http.SendAsync(new HttpRequestMessage(HttpMethod.Post, "/api/connect/token") { Content = JsonContent.Create(new Dictionary<string, string?> { ["code"] = code, ["code_verifier"] = verifier, ["return"] = ret }) }, TestContext.Current.CancellationToken);
 
-    private static async Task<(string Code, JsonElement Tokens)> LinkAsync(OidcRig rig, Ask ask, object? choice = null)
+    internal static async Task<(string Code, JsonElement Tokens)> LinkAsync(OidcRig rig, Ask ask, object? choice = null)
     {
         var (res, body) = await ConfirmAsync(rig, ask, choice);
         Assert.True(res.StatusCode == HttpStatusCode.OK, res.StatusCode + " " + body);
@@ -228,7 +228,7 @@ public sealed class AppLinkTests
         Assert.Equal(HttpStatusCode.Forbidden, (await rig.Http.SendAsync(req, TestContext.Current.CancellationToken)).StatusCode);
     }
 
-    private static async Task<(HttpResponseMessage, JsonElement)> ConfirmAsyncRaw(OidcRig rig, Ask ask, string token)
+    internal static async Task<(HttpResponseMessage, JsonElement)> ConfirmAsyncRaw(OidcRig rig, Ask ask, string token)
     {
         var q = System.Web.HttpUtility.ParseQueryString(ask.Url[(ask.Url.IndexOf('?') + 1)..]);
         var res = await rig.Http.SendAsync(Req(HttpMethod.Post, "/connect", rig.Cookie, new Dictionary<string, object?>
@@ -292,14 +292,14 @@ public sealed class AppLinkTests
         Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from security_audit where event = 'app.connect.done'"));
     }
 
-    private static HttpRequestMessage Bearer(HttpMethod m, string url, string key)
+    internal static HttpRequestMessage Bearer(HttpMethod m, string url, string key)
     {
         var req = new HttpRequestMessage(m, url);
         req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key);
         return req;
     }
 
-    private static async Task<string> DumpAsync(OidcRig rig)
+    internal static async Task<string> DumpAsync(OidcRig rig)
     {
         var sb = new StringBuilder();
         await using var tables = rig.Db.Data.CreateCommand("select table_name from information_schema.tables where table_schema = current_schema()");

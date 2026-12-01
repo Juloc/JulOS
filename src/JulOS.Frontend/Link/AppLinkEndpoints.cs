@@ -48,6 +48,7 @@ internal static class AppLinkEndpoints
 
     public static void MapAppLink(this IEndpointRouteBuilder app)
     {
+        app.MapAiLink();           // JulOS mit der KI-App verbinden (A4): Stand, Start, Trennen hinter der Sitzung und der Rueckweg
         // ------------------------------------------------------------------ die Seite
         app.MapGet("/connect", async (HttpContext ctx, AuthService auth, OidcAppStore oidcApps, OidcService oidc, OidcIssuer issuer, AppLinkStore links, OidcFormTokens formTokens, HitCounter hits) =>
         {
@@ -135,6 +136,8 @@ internal static class AppLinkEndpoints
             string code;
             try { (code, _) = await service.LinkAsync(r, new LinkChoice(body.Ai == true, wantsSignIn, privateNet, daily, monthly), hubBase, issuer.Value, who.UserName, ctx.RequestAborted); }
             catch (InvalidOperationException e) when (e.Message == "name_taken") { return Msg(409, "Der Name der App ist bei JulOS schon vergeben."); }
+            // die KI-App hat den Eintrag nicht angelegt: das ganze Verbinden ist zurueckgenommen (nichts bleibt), die Seite sagt warum
+            catch (AiRemoteException e) { return Msg(502, "Verbinden nicht möglich: " + e.Message + " Es wurde nichts verbunden."); }
             return Json(new LinkConfirmResponse(OidcRules.WithQuery(r.Return, ("code", code), ("state", r.State), ("iss", iss))), LinkJson.Default.LinkConfirmResponse);
         });
 
@@ -180,7 +183,8 @@ internal static class AppLinkEndpoints
 
             var payload = JsonSerializer.Deserialize(redeemed.PayloadJson, LinkJson.Default.LinkPayload)!;
             var response = new LinkTokenResponse(payload.AppId, payload.Scopes, payload.AiKey!, redeemed.HubBase,
-                payload.ClientSecret is { } secret && payload.Issuer is { } issuerUrl && payload.ClientId is { } cid ? new LinkSignin(issuerUrl, cid, secret) : null);
+                payload.ClientSecret is { } secret && payload.Issuer is { } issuerUrl && payload.ClientId is { } cid ? new LinkSignin(issuerUrl, cid, secret) : null,
+                payload.RemoteAiBase is { } rb && payload.RemoteAiKey is { } rk ? new LinkAi(rb, rk) : null);
             var linked = await links.FindAsync(redeemed.LinkId, ctx.RequestAborted);
             await service.AuditSystem("app.connect.done", linked is null ? null : $"{linked.Name} ({linked.Origin})");
             return Json(response, LinkJson.Default.LinkTokenResponse);

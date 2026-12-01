@@ -11,6 +11,8 @@ internal static class AppLinkSetup
         services.ConfigureHttpJsonOptions(o => o.SerializerOptions.TypeInfoResolverChain.Add(LinkJson.Default));
         services.AddSingleton<AppLinkStore>();
         services.AddSingleton<AppLinkService>();
+        services.AddSingleton<AiLinkService>();
+        services.AddSingleton<AiLinkFlows>();
         services.AddSingleton(sp => new LinkAuthLimiter(sp.GetRequiredService<TimeProvider>()));
         return services;
     }

@@ -37,51 +37,64 @@ internal sealed class AppLinkService(AiAppStore ai, AiRegistry registry, OidcApp
     public async Task<(string Code, bool Relinked)> LinkAsync(AppLinkRequest req, LinkChoice choice, string hubBase, string? issuer, string user, CancellationToken ct)
     {
         var existing = await links.FindByOriginAsync(req.Origin, ct);
-        var name = req.Name;
+        var name = existing?.Name ?? req.Name;
         Guid? aiId = null, oidcId = null;
         string? aiKey = null, clientId = null, clientSecret = null;
-        var createdAi = false;
+        var wantsSignIn = choice.SignIn && req.WantsSignIn;
+        // Was nach dem Gelingen noch geschieht (Logout-Token); was bei einem Fehler zurueckgenommen wird, steht in undo (in umgekehrter Reihenfolge): kein Schluessel wird erneuert, den die App nie bekommt,
+        // und kein Eintrag bleibt als Waise. (Zuweisungen von Rollen, die die App nicht mehr kennt, kommen dabei nicht zurueck.)
+        var after = new List<Func<Task>>(); var undo = new List<Func<Task>>();
 
         try
         {
-            // ---- KI: ein Eintrag mit dem Schluessel der App ----
+            // ---- KI-Eintrag: der Schluessel der App, immer (auch bei nur "Anmelden": ohne ihn koennte sich die App nicht selbst trennen) ----
             var oldAi = existing?.AiAppId is { } oa ? await ai.GetAsync(oa, ct) : null;
-            if (choice.Ai)
+            string[] ticked = [.. (choice.Ai ? new[] { "ai" } : []), .. (wantsSignIn ? new[] { "signin" } : [])];
+            string[] keyScopes;
+            if (oldAi is not null)
             {
-                if (oldAi is not null)
+                // die anderen Rechte des Schluessels (notify, bindings) bleiben, ai und signin gelten so, wie es jetzt angehakt ist
+                keyScopes = [.. AiRules.Scopes.Where(sc => ticked.Contains(sc) || (sc is not ("ai" or "signin") && oldAi.Scopes.Contains(sc)))];
+                var oldKey = await ai.KeyOfAsync(oldAi.Id, ct);
+                undo.Add(async () =>
                 {
-                    await ai.UpdateAsync(oldAi.Id, oldAi.Name, oldAi.Allowed, choice.Daily, choice.Monthly, oldAi.RatePerMinute, oldAi.AllowFiles, ["ai"], ct);
-                    await ai.SetActiveAsync(oldAi.Id, true, ct);
-                    aiKey = await ai.RotateKeyAsync(oldAi.Id, ct);
-                    aiId = oldAi.Id; name = oldAi.Name;
-                }
-                else
-                {
-                    foreach (var candidate in Names(req))
-                    {
-                        var (made, key) = await ai.CreateAsync(candidate, Allowed(), choice.Daily, choice.Monthly, 30, false, ["ai"], ct);
-                        if (made is null) continue;
-                        aiId = made.Id; aiKey = key; name = candidate; createdAi = true;
-                        break;
-                    }
-                    if (aiId is null) throw new InvalidOperationException("name_taken");
-                }
+                    await ai.UpdateAsync(oldAi.Id, oldAi.Name, oldAi.Allowed, oldAi.DailyTokens, oldAi.MonthlyTokens, oldAi.RatePerMinute, oldAi.AllowFiles, oldAi.Scopes, CancellationToken.None);
+                    await ai.SetActiveAsync(oldAi.Id, oldAi.Active, CancellationToken.None);
+                    if (oldKey is { } k) await ai.RestoreKeyAsync(oldAi.Id, k.Hash, k.Hint, CancellationToken.None);
+                });
+                await ai.UpdateAsync(oldAi.Id, oldAi.Name, oldAi.Allowed, choice.Ai ? choice.Daily : oldAi.DailyTokens, choice.Ai ? choice.Monthly : oldAi.MonthlyTokens, oldAi.RatePerMinute, oldAi.AllowFiles, keyScopes, ct);
+                await ai.SetActiveAsync(oldAi.Id, true, ct);
+                aiKey = await ai.RotateKeyAsync(oldAi.Id, ct);
+                aiId = oldAi.Id; name = oldAi.Name;
             }
-            else if (oldAi is not null) await RevokeAiAsync(oldAi.Id, ct);       // nicht mehr angehakt: der alte Schluessel gilt nicht mehr
+            else
+            {
+                keyScopes = ticked;
+                foreach (var candidate in Names(req))
+                {
+                    var (made, key) = await ai.CreateAsync(candidate, Allowed(), choice.Daily, choice.Monthly, 30, false, keyScopes, ct);
+                    if (made is null) continue;
+                    aiId = made.Id; aiKey = key; name = candidate;
+                    var created = made.Id;
+                    undo.Add(() => ai.DeleteAsync(created, CancellationToken.None));
+                    break;
+                }
+                if (aiId is null) throw new InvalidOperationException("name_taken");
+            }
 
             // ---- Anmelde-Zentrale: die App als Client mit ihren Rollen ----
             var oldOidc = existing?.OidcAppId is { } oo ? await oidc.FindAsync(oo, ct) : null;
-            if (choice.SignIn && req.WantsSignIn)
+            if (wantsSignIn)
             {
                 string[] redirects = [req.SigninRedirect!], post = req.SigninPostLogout is null ? [] : [req.SigninPostLogout];
                 if (oldOidc is not null)
                 {
-                    var done = await oidc.UpdateAsync(oldOidc.Id, oldOidc.Name, redirects, post, req.SigninBackchannel, req.SigninRoles!, choice.PrivateNetwork, ct)
-                        ?? throw new InvalidOperationException("oidc_update");
-                    foreach (var dropped in done.Dropped) await flow.EnqueueLogoutsAsync(oldOidc.Id, dropped, "role_removed", clock.GetUtcNow(), ct);
+                    undo.Add(() => oidc.RestoreAsync(oldOidc, CancellationToken.None));
+                    var done = await oidc.UpdateAsync(oldOidc.Id, oldOidc.Name, redirects, post, req.SigninBackchannel, req.SigninRoles!, choice.PrivateNetwork, ct) ?? throw new InvalidOperationException("oidc_update");
+                    foreach (var dropped in done.Dropped) { var u = dropped; after.Add(() => flow.EnqueueLogoutsAsync(oldOidc.Id, u, "role_removed", clock.GetUtcNow(), CancellationToken.None)); }
                     clientSecret = await oidc.NewSecretAsync(oldOidc.Id, ct);
                     await oidc.SetEnabledAsync(oldOidc.Id, true, ct);
-                    await flow.EnqueueLogoutsAsync(oldOidc.Id, null, "app_relinked", clock.GetUtcNow(), ct);       // Sitzungen mit dem alten Geheimnis enden
+                    after.Add(() => flow.EnqueueLogoutsAsync(oldOidc.Id, null, "app_relinked", clock.GetUtcNow(), CancellationToken.None));       // Sitzungen mit dem alten Geheimnis enden
                     oidcId = oldOidc.Id; clientId = oldOidc.ClientId;
                 }
                 else
@@ -90,25 +103,32 @@ internal sealed class AppLinkService(AiAppStore ai, AiRegistry registry, OidcApp
                     {
                         if (await oidc.CreateAsync(candidate, redirects, post, req.SigninBackchannel, req.SigninRoles!, choice.PrivateNetwork, ct) is not { } made) continue;
                         oidcId = made.App.Id; clientId = made.App.ClientId; clientSecret = made.Secret;
+                        var created = made.App.Id;
+                        undo.Add(() => oidc.DeleteAsync(created, CancellationToken.None));
                         break;
                     }
                     if (oidcId is null) throw new InvalidOperationException("name_taken");
                 }
             }
-            else if (oldOidc is not null) await RevokeOidcAsync(oldOidc.Id, "app_relinked", ct);
+            else if (oldOidc is not null)
+            {
+                undo.Add(() => oidc.RestoreAsync(oldOidc, CancellationToken.None));
+                await RevokeOidcAsync(oldOidc.Id, null, ct);
+                after.Add(() => flow.EnqueueLogoutsAsync(oldOidc.Id, null, "app_relinked", clock.GetUtcNow(), CancellationToken.None));
+            }
 
-            var link = await links.SaveAsync(req.Origin, name, aiId, oidcId, ct);
+            var link = await links.SaveAsync(req.Origin, name, aiId, oidcId ?? oldOidc?.Id, req.Return, ct);
+            undo.Add(() => links.RestoreAsync(link.Id, existing, CancellationToken.None));
             var code = AppLinkRules.NewCode();
-            var scopes = choice.Ai ? new[] { "ai" } : [];
-            var payload = new LinkPayload(link.Id, scopes, aiKey, oidcId is null ? null : issuer, clientId, clientSecret);
+            var payload = new LinkPayload(link.Id, keyScopes, aiKey, oidcId is null ? null : issuer, clientId, clientSecret);
             await links.IssueCodeAsync(link.Id, OidcRules.Hash(code), req.Challenge, req.Return, hubBase, JsonSerializer.Serialize(payload, LinkJson.Default.LinkPayload), ct);
-            await Audit(user, existing is null ? "app.connect" : "app.reconnect", $"{name} ({req.Origin}) ai={(choice.Ai ? "ja" : "nein")} anmeldung={(oidcId is null ? "nein" : "ja")}");
+            foreach (var step in after) { try { await step(); } catch (Exception e) { log.LogError(e, "App verbinden: Nachbereitung fehlgeschlagen"); } }
+            await Audit(user, existing is null ? "app.connect" : "app.reconnect", $"{name} ({req.Origin}) scopes={string.Join(",", keyScopes)} anmeldung={(oidcId is null ? "nein" : "ja")}");
             return (code, existing is not null);
         }
         catch
         {
-            // ein halb angelegter Zugang bleibt nicht liegen: was dieser Aufruf neu angelegt hat, wird wieder entfernt
-            if (createdAi && aiId is { } id && existing?.AiAppId != id) await ai.DeleteAsync(id, CancellationToken.None);
+            for (var i = undo.Count - 1; i >= 0; i--) { try { await undo[i](); } catch (Exception e) { log.LogError(e, "App verbinden: Rueckgaengig fehlgeschlagen"); } }
             throw;
         }
     }
@@ -132,11 +152,11 @@ internal sealed class AppLinkService(AiAppStore ai, AiRegistry registry, OidcApp
         await ai.RotateKeyAsync(id, ct);                    // der neue Schluessel wird nirgends gezeigt: der alte gilt nicht mehr, einen neuen gibt es nur beim erneuten Verbinden
     }
 
-    private async Task RevokeOidcAsync(Guid id, string reason, CancellationToken ct)
+    private async Task RevokeOidcAsync(Guid id, string? reason, CancellationToken ct)
     {
         await oidc.SetEnabledAsync(id, false, ct);
         await oidc.NewSecretAsync(id, ct);
-        await flow.EnqueueLogoutsAsync(id, null, reason, clock.GetUtcNow(), ct);      // die Sitzungen der App bekommen ihr Logout-Token
+        if (reason is not null) await flow.EnqueueLogoutsAsync(id, null, reason, clock.GetUtcNow(), ct);      // die Sitzungen der App bekommen ihr Logout-Token
     }
 
     /// <summary>

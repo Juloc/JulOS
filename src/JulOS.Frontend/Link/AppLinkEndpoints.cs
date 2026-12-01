@@ -54,6 +54,7 @@ internal static class AppLinkEndpoints
             ctx.Response.Headers.CacheControl = "no-store";
             var req = ctx.Request;
             if (!hits.Allow("app-link-page:" + Ip(ctx), 120, Minute)) return OidcPages.TooMany(req);
+            await links.SweepAsync(ctx.RequestAborted);
             var q = req.Query;
             var (r, error) = AppLinkRules.Check(One(q, "app"), One(q, "return"), One(q, "want"), One(q, "state"), One(q, "code_challenge"), One(q, "code_challenge_method"),
                 One(q, "signin_redirect"), One(q, "signin_post_logout"), One(q, "signin_backchannel_logout"), One(q, "signin_roles"));
@@ -110,10 +111,8 @@ internal static class AppLinkEndpoints
                 return Json(new LinkConfirmResponse(OidcRules.WithQuery(r.Return, ("error", "access_denied"), ("state", r.State), ("iss", iss))), LinkJson.Default.LinkConfirmResponse);
             if (body.Action != "link") return Msg(400, "Ungültige Anfrage.");
 
-            // Verbinden braucht die frische Freigabe mit dem zweiten Faktor, auch bei ausgeschaltetem Schalter; sie wird hier verbraucht
-            if (!await auth.StepUpFreshAsync(who, ctx.RequestAborted, always: true)) return Json(new LinkMessage("Bitte mit dem Code aus der Authenticator-App bestätigen."), LinkJson.Default.LinkMessage, 403);
+            // Zuerst alles, was nichts kostet: erst danach wird die Freigabe mit dem zweiten Faktor verbraucht
             if (!links.CanSeal) return Msg(409, "Ohne Server-Schlüssel kann JulOS keine Schlüssel für die App bereithalten (JULOS_SECRET_KEY setzen).");
-
             var wantsSignIn = body.SignIn == true && r.WantsSignIn;
             if (wantsSignIn && !oidc.Ready) return Msg(409, "Die Anmeldung über JulOS ist nicht eingerichtet (Einstellungen, Sicherheit, öffentliche Adresse).");
             if (body.Ai != true && !wantsSignIn) return Msg(400, "Mindestens eines wählen: KI oder Anmelden.");
@@ -125,6 +124,12 @@ internal static class AppLinkEndpoints
             }
             long? daily = body.Daily is > 0 ? body.Daily : null, monthly = body.Monthly is > 0 ? body.Monthly : null;
             if (body.Ai == true && AiRules.ValidateLimits(daily, monthly, 30) is { } limitProblem) return Msg(400, limitProblem);
+            // Ein bekannter Ursprung mit anderer Rueckkehr-Adresse: nur mit dem ausdruecklichen Haken (sonst koennte eine Seite derselben Herkunft die Schluessel an einen anderen Pfad umleiten)
+            if (await links.FindByOriginAsync(r.Origin, ctx.RequestAborted) is { ReturnUri.Length: > 0 } known && known.ReturnUri != r.Return && body.ReplaceReturn != true)
+                return Msg(409, "Diese App war mit einer anderen Rückkehr-Adresse verbunden. Zum Ersetzen den Haken „Rückkehr-Adresse ersetzen“ setzen.");
+
+            // Verbinden braucht jedes Mal einen frischen Code des zweiten Faktors, auch bei ausgeschaltetem Schalter und auch bei einem Zeitfenster: die Freigabe wird hier verbraucht
+            if (!await auth.StepUpConsumeAsync(who, ctx.RequestAborted)) return Json(new LinkMessage("Bitte mit dem Code aus der Authenticator-App bestätigen."), LinkJson.Default.LinkMessage, 403);
 
             var hubBase = iss;
             string code;
@@ -146,6 +151,7 @@ internal static class AppLinkEndpoints
                 return Grant("rate_limited", "Zu viele Versuche, bitte später wieder versuchen.", 429);
             }
             if (ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = 4 * 1024;
+            await links.SweepAsync(ctx.RequestAborted);
             LinkTokenRequest? body;
             try { body = await JsonSerializer.DeserializeAsync(ctx.Request.Body, LinkJson.Default.LinkTokenRequest, ctx.RequestAborted); }
             catch (Exception e) when (e is JsonException or BadHttpRequestException) { body = null; }
@@ -173,7 +179,7 @@ internal static class AppLinkEndpoints
             if (result != AppLinkRedeem.Ok || redeemed is null) return await Fail("Code, Verifier oder Adresse stimmen nicht");
 
             var payload = JsonSerializer.Deserialize(redeemed.PayloadJson, LinkJson.Default.LinkPayload)!;
-            var response = new LinkTokenResponse(payload.AppId, payload.Scopes, payload.AiKey, redeemed.HubBase + "/api/ai/v1",
+            var response = new LinkTokenResponse(payload.AppId, payload.Scopes, payload.AiKey!, redeemed.HubBase,
                 payload.ClientSecret is { } secret && payload.Issuer is { } issuerUrl && payload.ClientId is { } cid ? new LinkSignin(issuerUrl, cid, secret) : null);
             var linked = await links.FindAsync(redeemed.LinkId, ctx.RequestAborted);
             await service.AuditSystem("app.connect.done", linked is null ? null : $"{linked.Name} ({linked.Origin})");
@@ -184,7 +190,7 @@ internal static class AppLinkEndpoints
         app.MapDelete(MePath, async (HttpContext ctx, AiGateway gw, AppLinkService service) =>
         {
             // der Schluessel der App, wie bei der KI-API (gleiche Sperre bei falschen Schluesseln), aber auch ohne das Recht ai: eine App muss sich immer entkoppeln koennen
-            var (caller, fail) = await gw.AuthenticateAsync(ctx, requireAi: false);
+            var (caller, fail) = await gw.AuthenticateAsync(ctx, forUnlink: true);
             if (fail is not null || caller is null) { await AiGateway.WriteFail(ctx, fail!); return; }
             await service.UnlinkAsync(caller, ctx.RequestAborted);
             ctx.Response.StatusCode = 204;

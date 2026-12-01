@@ -29,12 +29,25 @@ public static class AppLinkRules
 
     public static string NewCode() => OidcRules.NewCode();
 
-    /// <summary>"https://host:port" (klein geschrieben, Standardport weggelassen) einer geprueften Adresse; null, wenn sie keine gueltige absolute Adresse ist.</summary>
-    public static string? OriginOf(string? uri) =>
-        Uri.TryCreate(uri, UriKind.Absolute, out var u) && u.Host.Length > 0 ? $"{u.Scheme}://{u.Authority}".ToLowerInvariant() : null;
+    /// <summary>
+    /// "https://host:port" einer geprueften Adresse, klein geschrieben, Standardport weggelassen, der Host in Punycode (<see cref="Uri.IdnHost"/>): ein kyrillisches "a" steht als xn--... da und gleicht
+    /// nie dem lateinischen. null, wenn es keine gueltige absolute Adresse ist.
+    /// </summary>
+    public static string? OriginOf(string? uri)
+    {
+        if (!Uri.TryCreate(uri, UriKind.Absolute, out var u) || u.Host.Length == 0) return null;
+        var host = u.HostNameType == UriHostNameType.IPv6 ? "[" + u.IdnHost.Trim('[', ']') + "]" : u.IdnHost;
+        return $"{u.Scheme}://{host}{(u.IsDefaultPort ? "" : ":" + u.Port)}".ToLowerInvariant();
+    }
 
-    /// <summary>state und Verifier: 22 bis 128 Zeichen aus A-Z a-z 0-9 . _ ~ - (Zeichen ohne Sonderbedeutung in Adressen).</summary>
+    /// <summary>Pfad und Suchteil der Rueckkehr-Adresse (zum Anzeigen unter dem Ursprung).</summary>
+    public static string ReturnPath(string uri) => Uri.TryCreate(uri, UriKind.Absolute, out var u) ? u.PathAndQuery : "";
+
+    /// <summary>Der Verifier (RFC 7636): 22 bis 128 Zeichen aus A-Z a-z 0-9 . _ ~ -.</summary>
     public static bool TokenShape(string? s) => s is { Length: >= 22 and <= 128 } && s.All(c => c is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or >= '0' and <= '9' or '.' or '_' or '~' or '-');
+
+    /// <summary>state: 22 bis 128 Zeichen, base64 und base64url (A-Z a-z 0-9 . _ ~ + / = -); im Rueckweg wird er kodiert.</summary>
+    public static bool StateShape(string? s) => s is { Length: >= 22 and <= 128 } && s.All(c => c is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or >= '0' and <= '9' or '.' or '_' or '~' or '+' or '/' or '=' or '-');
 
     /// <summary>Gehoert der Verifier zur Herausforderung (nur S256)? Form geprueft, Vergleich in konstanter Zeit.</summary>
     public static bool VerifierMatches(string? verifier, string challenge)
@@ -61,7 +74,7 @@ public static class AppLinkRules
         if (ret is null) return (null, "return fehlt.");
         if (OidcRules.UriProblem(ret) is { } rp) return (null, "return: " + rp);
         var origin = OriginOf(ret)!;
-        if (!TokenShape(state)) return (null, "state: 22 bis 128 Zeichen (A-Z a-z 0-9 . _ ~ -).");
+        if (!StateShape(state)) return (null, "state: 22 bis 128 Zeichen (A-Z a-z 0-9 . _ ~ + / = -).");
         if (!OidcRules.ChallengeOk(challenge)) return (null, "code_challenge: fehlt oder keine S256-Herausforderung (43 Zeichen, base64url).");
         if (challengeMethod != "S256") return (null, "code_challenge_method: nur S256.");
         var wanted = (want ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Where(KnownScopes.Contains).Distinct().ToArray();

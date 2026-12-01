@@ -52,8 +52,12 @@ internal static class AppLinkPages
         var local = offerPrivate
             ? $@"<label class=""link-check""><input type=""checkbox"" name=""private""> <span>{E(T(r, "App im lokalen Netz", "App on the local network"))}<small>{E(T(r, "Die Adresse zum Abmelden liegt im lokalen Netz. Nur ankreuzen, wenn die App wirklich bei dir zu Hause läuft; sonst lehnt JulOS die Adresse ab. Standard: aus.", "The sign-out address is on the local network. Tick only if the app really runs at your place; otherwise JulOS refuses the address. Default: off."))}</small></span></label>"
             : "";
+        var replace = existing is { ReturnUri.Length: > 0 } && existing.ReturnUri != req.Return
+            ? $@"<label class=""link-check""><input type=""checkbox"" name=""replace_return""> <span>{E(T(r, "Rückkehr-Adresse ersetzen", "Replace the return address"))}<small>{E(T(r, $"Die App war mit {AppLinkRules.ReturnPath(existing.ReturnUri)} verbunden, jetzt will sie {AppLinkRules.ReturnPath(req.Return)}. Nur ankreuzen, wenn du das erwartest.", $"The app was connected with {AppLinkRules.ReturnPath(existing.ReturnUri)}, now it wants {AppLinkRules.ReturnPath(req.Return)}. Tick only if you expect this."))}</small></span></label>"
+            : "";
         var body = $@"<h1>{E(title)}</h1>
 <p class=""link-origin"">{E(req.Origin)}</p>
+<p class=""link-path"">{E(T(r, "Rückkehr-Adresse: ", "Return address: "))}<code>{E(AppLinkRules.ReturnPath(req.Return))}</code></p>
 <p class=""hint"">{E(req.GivenName is null ? T(r, "Die App nennt keinen Namen. Verlass dich auf die Adresse oben.", "The app gives no name. Trust the address above.") : T(r, $"Name, wie ihn die App angibt: „{req.GivenName}“. Das ist nur ihre Angabe; verlass dich auf die Adresse oben.", $"Name as given by the app: “{req.GivenName}”. That is only its claim; trust the address above."))}</p>
 {note}
 <form id=""linkForm"" data-return=""{E(req.Return)}"" autocomplete=""off"">{hidden}
@@ -63,6 +67,7 @@ internal static class AppLinkPages
 <label class=""link-check off""><input type=""checkbox"" disabled> <span>{E(T(r, "Mitteilungen", "Notifications"))}<small>{E(T(r, "kommt später", "coming later"))}</small></span></label>
 <label class=""link-check off""><input type=""checkbox"" disabled> <span>{E(T(r, "Verbindungen", "Bindings"))}<small>{E(T(r, "kommt später", "coming later"))}</small></span></label>
 {local}
+{replace}
 </fieldset>
 <fieldset><legend>{E(T(r, "Grenzen der KI (Tokens, leer: keine)", "AI limits (tokens, empty: none)"))}</legend>
 <div class=""link-two""><label>{E(T(r, "pro Tag", "per day"))}<input name=""daily"" inputmode=""numeric"" value=""{AppLinkService.DefaultDaily}""></label>

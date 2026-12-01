@@ -11,3 +11,5 @@
 .link-two { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
 .link-buttons { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .5rem; }
 @media (max-width: 420px) { .link-two { grid-template-columns: 1fr; } .link-origin { font-size: 1.1rem; } }
+.link-path { margin: -.4rem 0 .75rem; color: var(--o-dim); font-size: .85rem; overflow-wrap: anywhere; }
+.link-path code { font: inherit; font-family: ui-monospace, Menlo, Consolas, monospace; }

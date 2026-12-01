@@ -1,0 +1,13 @@
+/* Die Seite "App verbinden" (apps-link.js): ergaenzt oidc-page.css, Hell und Dunkel ueber dessen Variablen. */
+.oidc-card { width: min(32rem, 100% - 2rem); }
+.link-origin { margin: .25rem 0 .75rem; padding: .6rem .8rem; font: 600 1.35rem/1.25 ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; border: 2px solid var(--o-accent); border-radius: .6rem; }
+.link-note { margin: 0 0 1rem; padding: .6rem .8rem; border: 1px solid var(--o-line); border-left: 4px solid var(--o-accent); border-radius: .4rem; }
+.oidc-card fieldset { margin: 1rem 0 0; padding: .4rem .8rem .8rem; border: 1px solid var(--o-line); border-radius: .6rem; }
+.oidc-card legend { padding: 0 .3rem; color: var(--o-dim); font-size: .9rem; }
+.oidc-card .link-check { display: flex; gap: .6rem; align-items: flex-start; margin: .7rem 0 0; color: var(--o-fg); font-size: 1rem; }
+.oidc-card .link-check input { width: 1.15rem; height: 1.15rem; margin: .2rem 0 0; flex: none; }
+.oidc-card .link-check small { display: block; color: var(--o-dim); font-size: .85rem; }
+.oidc-card .link-check.off { opacity: .6; }
+.link-two { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+.link-buttons { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .5rem; }
+@media (max-width: 420px) { .link-two { grid-template-columns: 1fr; } .link-origin { font-size: 1.1rem; } }

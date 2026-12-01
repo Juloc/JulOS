@@ -110,6 +110,10 @@ The solution that needs nothing on the host (proved in the first real trial with
 3. At JulOS register the app's three addresses with these names and tick "App on the local network" (the alias resolves to the Docker network, a private address).
 4. Take care that a health check of the image does not ask the old port (the trial had to turn the sample's check off).
 
+## Linking an app by signing in once
+
+An app can create its own client here without anybody pasting a secret: it sends the owner to `GET /apps/link`, the owner ticks what it may do (AI, signing in with the roles the app proposes, and on the local network the same tick "App on the local network" as above), and the app's server fetches the client id, secret and issuer once. The address check for the back channel is the one of this page (`OidcRules.BackchannelProblem`), not a copy. The exchange, the checks and what is as built are in [SCOPE-HUB.md](SCOPE-HUB.md), part (e); the new no-session path is in [SECURITY.md](SECURITY.md).
+
 ## Adding more people (proposal, not built)
 
 Today a person is created only with `dotnet JulOS.dll user add NAME` in a terminal (the password is typed there). A trial, a script or a family member helping needs a terminal.

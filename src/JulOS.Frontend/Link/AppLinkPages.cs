@@ -1,0 +1,76 @@
+using JulOS.Backend.Data;
+using JulOS.Backend.Logic;
+using JulOS.Frontend.Oidc;
+using static JulOS.Frontend.Oidc.OidcPages;
+
+namespace JulOS.Frontend.Link;
+
+/// <summary>
+/// Die Seiten zum Verbinden einer App (GET /apps/link): auf dem Server gebaut, alles Fremde HTML-kodiert, Skript nur aus der eigenen Adresse (CSP, /apps-link.js). Der Ursprung der App steht gross
+/// da: der Name ist nur, was die App von sich behauptet. Deutsch oder Englisch nach Accept-Language wie die Seiten der Anmelde-Zentrale.
+/// </summary>
+internal static class AppLinkPages
+{
+    public static IResult BadRequest(HttpRequest r, string detail) =>
+        Html(400, T(r, "App verbinden nicht möglich", "Cannot link the app"),
+            $"<h1>{E(T(r, "App verbinden nicht möglich", "Cannot link the app"))}</h1><p>{E(T(r, "Die Anfrage der App ist nicht in Ordnung:", "The request of the app is not valid:"))}</p><p class=\"msg\">{E(detail)}</p>");
+
+    public static IResult OwnerOnly(HttpRequest r) =>
+        Html(403, T(r, "Nur der Eigentümer", "Owner only"),
+            $"<h1>{E(T(r, "Nur der Eigentümer", "Owner only"))}</h1><p>{E(T(r, "Nur der Eigentümer von JulOS verbindet Apps. Bitte melde dich mit seinem Konto an.", "Only the owner of JulOS links apps. Please sign in with that account."))}</p>");
+
+    /// <summary>Die Freigabe mit dem zweiten Faktor fehlt: nur die Frage nach dem Code (das Skript schickt sie an /api/auth/step-up und laedt die Seite neu).</summary>
+    public static IResult NeedStepUp(HttpRequest r, string origin)
+    {
+        var title = T(r, "Mit dem zweiten Faktor bestätigen", "Confirm with your second factor");
+        return Html(200, title, $@"<h1>{E(title)}</h1>
+<p class=""link-origin"">{E(origin)}</p>
+<p class=""hint"">{E(T(r, "Eine App möchte sich mit JulOS verbinden. Bestätige zuerst mit dem Code aus der Authenticator-App (oder einem Wiederherstellungscode).", "An app wants to link with JulOS. First confirm with the code from your authenticator app (or a recovery code)."))}</p>
+<form id=""linkStepUp"" autocomplete=""off"">
+<label>{E(T(r, "Code", "Code"))}<input id=""c"" name=""code"" inputmode=""numeric"" autocomplete=""one-time-code"" required></label>
+<p id=""msg"" class=""msg"" role=""alert""></p>
+<button type=""submit"" class=""primary"">{E(T(r, "Bestätigen", "Confirm"))}</button>
+</form>
+<script src=""/apps-link.js""></script>", head: "<link rel=\"stylesheet\" href=\"/apps-link.css\">");
+    }
+
+    private static string Hidden(string name, string? value) => value is null ? "" : $"<input type=\"hidden\" name=\"{E(name)}\" value=\"{E(value)}\">";
+
+    public static IResult Consent(HttpRequest r, AppLinkRequest req, AppLink? existing, bool offerSignIn, bool signInUnavailable, bool offerPrivate, string formToken)
+    {
+        var title = T(r, "App verbinden", "Link an app");
+        var hidden = Hidden("form_token", formToken) + Hidden("name", req.Name) + Hidden("return", req.Return) + Hidden("state", req.State) + Hidden("code_challenge", req.Challenge)
+            + Hidden("oidc_redirect", req.OidcRedirect) + Hidden("oidc_post_logout", req.OidcPostLogout) + Hidden("oidc_backchannel_logout", req.OidcBackchannel)
+            + Hidden("oidc_roles", req.OidcRoles is null ? null : string.Join(",", req.OidcRoles));
+        var again = existing is not null;
+        var note = again ? $"<p class=\"link-note\">{E(T(r, $"Diese Adresse ist schon verbunden („{existing!.Name}“). Neu verbinden erzeugt neue Schlüssel; die alten gelten dann nicht mehr.", $"This address is already linked (“{existing!.Name}”). Linking again creates new keys; the old ones stop working."))}</p>" : "";
+
+        var signIn = offerSignIn
+            ? $@"<label class=""link-check""><input type=""checkbox"" name=""signin"" checked> <span>{E(T(r, "Anmelden mit JulOS", "Sign in with JulOS"))}<small>{E(T(r, "Rollen, die die App kennt: ", "Roles the app knows: "))}{E(string.Join(", ", req.OidcRoles ?? []))}. {E(T(r, "Wer welche Rolle bekommt, legst du danach in Einstellungen, Sicherheit fest.", "You decide who gets which role afterwards in Settings, Security."))}</small></span></label>"
+            : signInUnavailable ? $"<p class=\"hint\">{E(T(r, "Die App möchte Anmeldung über JulOS. Sie ist nicht eingerichtet (Einstellungen, Sicherheit, öffentliche Adresse).", "The app wants sign-in through JulOS. It is not set up (Settings, Security, public address)."))}</p>" : "";
+        var local = offerPrivate
+            ? $@"<label class=""link-check""><input type=""checkbox"" name=""private""> <span>{E(T(r, "App im lokalen Netz", "App on the local network"))}<small>{E(T(r, "Die Adresse zum Abmelden liegt im lokalen Netz. Nur ankreuzen, wenn die App wirklich bei dir zu Hause läuft; sonst lehnt JulOS die Adresse ab. Standard: aus.", "The sign-out address is on the local network. Tick only if the app really runs at your place; otherwise JulOS refuses the address. Default: off."))}</small></span></label>"
+            : "";
+        var body = $@"<h1>{E(title)}</h1>
+<p class=""link-origin"">{E(req.Origin)}</p>
+<p class=""hint"">{E(T(r, $"Die App nennt sich „{req.Name}“. Das ist nur ihre Angabe; verlass dich auf die Adresse oben.", $"The app calls itself “{req.Name}”. That is only its claim; trust the address above."))}</p>
+{note}
+<form id=""linkForm"" data-return=""{E(req.Return)}"" autocomplete=""off"">{hidden}
+<fieldset><legend>{E(T(r, "Was die App darf", "What the app may do"))}</legend>
+<label class=""link-check""><input type=""checkbox"" name=""ai"" checked> <span>{E(T(r, "KI über JulOS", "AI through JulOS"))}<small>{E(T(r, "Die App ruft die KI mit ihrem eigenen Schlüssel. Du kannst das später ändern.", "The app calls the AI with a key of its own. You can change this later."))}</small></span></label>
+{signIn}
+<label class=""link-check off""><input type=""checkbox"" disabled> <span>{E(T(r, "Mitteilungen", "Notifications"))}<small>{E(T(r, "kommt später", "coming later"))}</small></span></label>
+<label class=""link-check off""><input type=""checkbox"" disabled> <span>{E(T(r, "Verbindungen", "Bindings"))}<small>{E(T(r, "kommt später", "coming later"))}</small></span></label>
+{local}
+</fieldset>
+<fieldset><legend>{E(T(r, "Grenzen der KI (Tokens, leer: keine)", "AI limits (tokens, empty: none)"))}</legend>
+<div class=""link-two""><label>{E(T(r, "pro Tag", "per day"))}<input name=""daily"" inputmode=""numeric"" value=""{AppLinkService.DefaultDaily}""></label>
+<label>{E(T(r, "pro Monat", "per month"))}<input name=""monthly"" inputmode=""numeric"" value=""{AppLinkService.DefaultMonthly}""></label></div>
+</fieldset>
+<p id=""msg"" class=""msg"" role=""alert""></p>
+<div class=""link-buttons""><button type=""submit"" class=""primary"" data-action=""link"">{E(again ? T(r, "Neu verbinden", "Link again") : T(r, "Verbinden", "Link"))}</button> <button type=""button"" data-action=""deny"">{E(T(r, "Abbrechen", "Cancel"))}</button></div>
+</form>
+<script src=""/apps-link.js""></script>";
+        return Html(200, title, body, head: "<link rel=\"stylesheet\" href=\"/apps-link.css\">");
+    }
+}

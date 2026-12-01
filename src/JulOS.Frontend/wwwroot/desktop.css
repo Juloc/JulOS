@@ -832,3 +832,4 @@ html.dk-touch .dk-st-i { height: 48px; }
 html.dk-touch .dk-st-pin { width: 44px; height: 44px; opacity: 1; }
 .dk-dm .dk-start-btn[hidden] { display: none; }
 .dk-dockrow:is([data-side="left"], [data-side="right"]) .dk-dm .dk-start-btn { align-self: center; }
+.dk-st-gen .dk-ti { width: 24px; height: 24px; border-radius: 7px; } .dk-st-gen .dk-ti svg { width: 14px; height: 14px; }

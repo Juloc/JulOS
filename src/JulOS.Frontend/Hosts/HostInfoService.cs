@@ -21,6 +21,8 @@ internal sealed partial class HostInfoService(AgentLinks links, HostStore hosts,
 {
     public static readonly TimeSpan Ttl = TimeSpan.FromSeconds(60);
     public static readonly TimeSpan FreshMin = TimeSpan.FromSeconds(15);
+    /// <summary>Die Leiste des Desktops (Punkt 29) darf die Systemwerte des Hosts der vordersten Sitzung alle 3 s lesen, sonst nichts</summary>
+    public static readonly TimeSpan LiveFloor = TimeSpan.FromSeconds(3);
 
     private sealed record Entry(DateTimeOffset At, object Data);
     private readonly ConcurrentDictionary<(Guid Host, string Kind), Entry> _cache = new();
@@ -35,7 +37,7 @@ internal sealed partial class HostInfoService(AgentLinks links, HostStore hosts,
     }
 
     /// <summary>Null, wenn der Host nicht dem Benutzer gehoert (404).</summary>
-    public async Task<HostInfoResult<T>?> GetAsync<T>(Guid userId, Guid hostId, HostQuery<T> query, bool fresh, CancellationToken ct) where T : class
+    public async Task<HostInfoResult<T>?> GetAsync<T>(Guid userId, Guid hostId, HostQuery<T> query, bool fresh, CancellationToken ct, TimeSpan? maxAge = null) where T : class
     {
         if (await hosts.AgentEnrolledAsync(userId, hostId, ct) is not { } enrolled) return null;
         var key = (hostId, query.Kind);
@@ -66,7 +68,7 @@ internal sealed partial class HostInfoService(AgentLinks links, HostStore hosts,
         finally { gate.Release(); }
 
         HostInfoResult<T>? Fresh(Entry? e, bool explicitRefresh) =>
-            e is not null && time.GetUtcNow() - e.At < (explicitRefresh ? FreshMin : Ttl) && e.Data is T data ? new HostInfoResult<T>("ok", e.At, false, null, data) : null;
+            e is not null && time.GetUtcNow() - e.At < (maxAge ?? (explicitRefresh ? FreshMin : Ttl)) && e.Data is T data ? new HostInfoResult<T>("ok", e.At, false, null, data) : null;
     }
 
     private HostInfoResult<T> Evaluate<T>(AgentReply reply, Guid hostId, HostQuery<T> query, Entry? cached) where T : class

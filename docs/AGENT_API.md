@@ -181,7 +181,7 @@ All bodies are JSON. Window ids are opaque numbers (X11 window ids on Linux).
 | POST | `/v1/windows/<id>/activate` | `{maximize?: true}` | `{ok}` (restores, maximises and focuses) |
 | POST | `/v1/windows/<id>/minimize` | | `{ok}` |
 | POST | `/v1/windows/<id>/close` | | `{ok}` |
-| GET | `/v1/apps` | | `{apps:[{id, name, icon, wmclass}]}`; `wmclass` (agent 0.10.0) is the `StartupWMClass` of the `.desktop` file, empty if none: the dock matches open windows to programs by it ([DOCK.md](DOCK.md)) |
+| GET | `/v1/apps` | | `{apps:[{id, name, icon, wmclass, categories}]}`; `categories` (agent 0.13.0) is the `Categories=` list of the `.desktop` file (at most 8, empty if none or for an older agent): the Start menu groups by it; `wmclass` (agent 0.10.0) is the `StartupWMClass` of the `.desktop` file, empty if none: the dock matches open windows to programs by it ([DOCK.md](DOCK.md)) |
 | POST | `/v1/apps/launch` | `{id}` | `{ok}` |
 | POST | `/v1/mode` | `{mode: "apps" \| "desktop"}` | `{ok, mode}` |
 

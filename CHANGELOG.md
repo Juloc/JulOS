@@ -6,6 +6,10 @@ Wie eine Version veröffentlicht wird, steht in [docs/RELEASING.md](docs/RELEASI
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+- **Status der vordersten Sitzung in der Leiste** ([docs/STATUSBAR.md](docs/STATUSBAR.md), Punkt 29): Punkt, Bilder/s, Reaktion, Datenrate und dünne Balken für Last, Speicher und Platte des Hosts (alle 3 s, nur mit Agent und nur solange die Leiste zu sehen ist); ein Klick öffnet das Kontrollzentrum. Der Server liest dafür höchstens alle 3 s vom Agenten (`?live=1`, eigene Grenze), sonst bleibt es bei 60 s.
+- **Startmenü für die Programme der VM** ([docs/SHELL-UMBAU.md](docs/SHELL-UMBAU.md), Punkt 30): ein Knopf ganz links in der Mitte der Leiste, mit Suche, angehefteten Programmen (wie im Dock), „zuletzt über JulOS gestartet“ und allen Programmen nach Kategorie. Dafür meldet der Agent (neu 0.13.0) die Kategorien; mit einem älteren Agenten ist die Liste von A bis Z. Auch am Tablet bedienbar. Service Worker pd-v117.
+
 ### Geändert
 - **Strg+V wie beim Windows-Client** ([docs/CLIPBOARD.md](docs/CLIPBOARD.md), Punkt 25): hat die VM schon, was eingefügt werden soll (dort kopiert, Dateien, Bild, Formatierung), geht nur die Taste und nichts wird überschrieben; Text gewinnt gegen das Bild, das Excel, Word und Outlook danebenlegen; Dateien und Bilder vom Gerät werden in die VM gelegt und danach eingefügt, ohne zweites Strg+V. Regeln nach Matgate (MIT, Nennung in `licenses.txt`). Service Worker pd-v115.
 

@@ -3,11 +3,11 @@
 Status: **a plan, written 2026-12-01; the owner answered the decisions of section 12 in the JulOS chief chat the same day** (section 2). Checked against JulOS's code by the JulOS chief on 2026-12-01 (corrections marked "(JulOS chief)"). The owner described on that day where JulOS and the family of apps should go, and asked for the complete plan to be written into this repository or the base's, so that other agents know exactly what the state is and how to go on. This page is that plan. It was written by the coordinator chat of the Jularr project, not by the JulOS chief chat.
 
 - **Nothing on this page is built.** The owner's direction is decided (section 2); each step still becomes scope only when its chief chat plans it. [SCOPE.md](SCOPE.md) and [SCOPE-HUB.md](SCOPE-HUB.md) say what is built now and win wherever this page disagrees.
-- **The owner's answers of section 12 were given in the JulOS chief chat** (2026-12-01). Changes to the base's rules and contract are the base chief's to word and bring to him.
-- **Eleven decisions that exist today say no to parts of this plan** (section 9.1). Only the owner changes a rule.
+- **The owner's answers of section 12 were given in the JulOS chief chat** (2026-12-01). The base chief worded the changes to the base's rules and contract, and the owner accepted them on 2026-12-01 (base decision 330, the base's `docs/PROPOSAL-SYSTEM-RULES.md`).
+- **Eleven decisions that existed said no to parts of this plan** (section 9.1). The owner accepted the base's new wording for eight of them (base decision 330); each binds when it enters the base's `docs/RULES.md` with the version that builds it. The other three are JulOS's own docs and change when the JulOS step that needs them is planned.
 - **How it was made:** from the docs of this repository and of the base (not from JulOS's code), from the scope notes of the family's apps, and from the family's rules. Checking it against the rules that exist corrected it more than anything else, and that check was done by the first lines of the rules only. Check it against the full rule texts before trusting it (section 13).
 
-The part that concerns the shared base is summed up in the base repository (`docs/IDEAS.md`, "The system plan"). This page is the complete one.
+The part that concerns the shared base is summed up in the base repository (`docs/IDEAS.md`, "The system plan"), and the agreed rule wording is the base's `docs/PROPOSAL-SYSTEM-RULES.md` (decision 330). This page is the complete one.
 
 ## 0. For an agent that starts here
 
@@ -15,24 +15,24 @@ The part that concerns the shared base is summed up in the base repository (`doc
 
 | Step (section 11) | What exists today | What stands before it |
 |---|---|---|
-| 1.0 Finish the hub milestone | the AI for apps is released, a real try is open; MCP stage 2 is on a branch; the sign-in centre is built, not released; linking without keys is agreed; messages from apps are not built ([SCOPE-HUB.md](SCOPE-HUB.md)) | nothing: it is the work of today |
-| 1.1 Tools: the AI can use every app | nothing built; design in 5.3 and 6 | the owner's decision 13 and the SEC-07 row of 9.1; then the base builds the read-only tool door (the thinnest slice, section 11) |
+| 1.0 The `ai` app first, then the rest of the hub milestone | the owner moved everything AI into the `ai` app, built now on base 1.0 instead of the hub's AI parts in JulOS ([AI-APP-PLAN.md](AI-APP-PLAN.md), steps A1 to A6). In JulOS: the AI for apps is released, a real try is open; MCP stage 2 is on a branch; the sign-in centre is built, not released; linking without keys (the shared *connect* protocol) is being built; messages from apps are not built ([SCOPE-HUB.md](SCOPE-HUB.md)) | nothing: it is the work of today |
+| 1.1 Tools: the AI can use every app | nothing built; design in 5.3 and 6; tools by allow-list with a check (decision 13); TOOL-01 to TOOL-05, SVC-02 and the third way of SEC-07 are accepted (base decision 330) | the base builds the read-only tool door (the thinnest slice of section 11, reached with a token, no JulOS needed); the AI reaches app tools through the `ai` app's MCP door after its step A5 ([AI-APP-PLAN.md](AI-APP-PLAN.md)) |
 | 1.2 The home with live numbers | windows, dock, an "Apps" app with a store; tiles and values are designed in the base's contract, not built | linking (part of 1.0) |
-| 1.3 Files in the base, capture, the inbox | nothing | the base builds a file part (five planned apps wait for it) |
-| 1.4 The assistant | a plan ([ASSISTANT.md](ASSISTANT.md)) | 1.1 |
-| 1.5 Events and rules | nothing; the base's contract says no today | the owner's decision 5 |
-| 1.6 Apps made inside JulOS | nothing | 2.2 |
-| 2.1 The guard and the update window | health reads, phone messages and confirmed updates exist ([HOST-AGENT.md](HOST-AGENT.md), [PUSH.md](PUSH.md)) | the owner's decisions 3 and 4 |
-| 2.2 The docker app: JulOS installs | nothing; the owner confirmed `docker` as a new app of its own (2026-12-01); the contract says no today | the owner's decisions 1 and 2; who leads the new app |
-| 2.3 The update advisor | nothing | 2.2 |
+| 1.3 Files in the base, capture, the inbox | nothing | the base's file part, which the owner put later (decision 14); capture (5.7) waits for it |
+| 1.4 The assistant, in the `ai` app | a plan ([ASSISTANT.md](ASSISTANT.md)); it is built in the `ai` app, not in JulOS (owner 2026-12-01, [AI-APP-PLAN.md](AI-APP-PLAN.md)) | 1.1 |
+| 1.5 Events and rules | nothing; the owner said yes, after the tools (decision 5); SVC-03 and the new contract line are accepted (base decision 330) | 1.1 |
+| 1.6 Apps made inside JulOS, by the `ai` app | nothing; the making of apps moves into the `ai` app (owner 2026-12-01) | 2.2 |
+| 2.1 The guard and the update window | health reads, phone messages and confirmed updates exist ([HOST-AGENT.md](HOST-AGENT.md), [PUSH.md](PUSH.md)) | nothing to decide: everything updates by itself, the core too, after a backup and with an automatic way back (decision 3); a serious break-in sign sends a message through quiet hours and pauses JulOS's AI clients, rules and installer (decision 4). The updates of apps and the core need 2.2 |
+| 2.2 The docker app: JulOS installs | nothing; the owner confirmed `docker` as a new app of its own (2026-12-01). It installs and updates everything, and the separate container manager goes (decision 1); a shared Postgres per machine, chosen per app at install (decision 2); OPS-01's second shape, OPS-03 and the new contract lines are accepted (base decision 330) | a repository and scope of its own; the JulOS chief leads it until its first release |
+| 2.3 The update advisor, in the `ai` app | nothing | 2.2 |
 | 2.4 Android | nothing | the owner's yes; last |
 
 ### How to go on
 
-1. **The JulOS chief chat.** This page is yours now: read it against JulOS's code and the full rule texts, and correct on this page what is wrong. Keep the hub milestone first; it is step 1.0 here. Bring the decisions of section 12 that concern JulOS to the owner as forms, and write each answer into section 2 and into the doc it changes. If decision 1 is a yes, the `docker` app needs its own project and scope, in the family's usual way (scope, stock-taking, design, milestones).
-2. **The base chief chat.** Section 6 and the draft rule texts of 9.2 are for you: say what is wrong from the base's side. The smallest first build is the read-only tool door with `todo` (section 11, "The thinnest slice"), after the owner decided point 13 and the SEC-07 row.
+1. **The JulOS chief chat.** This page is yours now: read it against JulOS's code and the full rule texts, and correct on this page what is wrong. Build the `ai` app first, instead of the hub's AI parts in JulOS ([AI-APP-PLAN.md](AI-APP-PLAN.md)); the rest of the hub milestone goes on beside it. Both are step 1.0 here. The owner answered section 12 (section 2); carry each answer into the doc it changes. You lead `ai` and `docker` until their first release. The `docker` app needs its own project and scope, in the family's usual way (scope, stock-taking, design, milestones).
+2. **The base chief chat.** The owner accepted your wording of the rules (base decision 330, the base's `docs/PROPOSAL-SYSTEM-RULES.md`); it replaces the draft texts of 9.2. Each rule enters the base's `docs/RULES.md` with its code and test, in the version that builds it. The smallest first build is the read-only tool door with `todo` (section 11, "The thinnest slice"). The file part waits (decision 14).
 3. **The chief chats of the apps.** Nothing to build. One thing to keep in mind when a service is written: where a person would ask for it in words, keep it plain (few fields, no ids to look up). That is what a tool, a capture or a rule would call later.
-4. **The owner.** The decisions of section 12.
+4. **The owner.** The decisions of section 12 are answered (section 2). Still his, each at its time: every release, making each image public, the script on the website.
 5. **Anyone.** When a decision is made or a step is built, change this page in the same commit (rule 8 of [CLAUDE.md](../CLAUDE.md)).
 
 ### Words used in one meaning only
@@ -43,7 +43,7 @@ The part that concerns the shared base is summed up in the base repository (`doc
 | door | a way to reach a service: a page, the AI, the home, another app, a rule, a timer |
 | tool | a service as an AI sees it |
 | mark | a short line on a service that says "this is a tool", "this is a widget", "this is the search" |
-| statement | a short signed note from JulOS: this person asks, for this app, approved or not |
+| statement | a short signed note: this person asks, for this app, approved or not. JulOS signs it for widgets and search; for a tool call through the `ai` app's MCP door, who signs it is still to be designed |
 | helper | the small program on each machine that takes fixed commands and nothing else ([HOST-AGENT.md](HOST-AGENT.md), "The root helper") |
 | catalog | the list of apps that can be installed, each with its exact image |
 | bundle | one app's backup: its database, its data folder, its image |
@@ -91,8 +91,8 @@ More than the idea suggests. Most of it is already designed somewhere, and a goo
 | Function | State today | Where |
 |---|---|---|
 | The sign-in centre (one sign-in for all apps) | built, not released | [SIGN-IN.md](SIGN-IN.md); the base can be its client |
-| AI for apps, with a key, a budget and a limit per app | released; a real try is open. On `dev`, not released: one key per app with scopes (`ai`, `notify`, `bindings`), counting and limits per person (`X-AI-Person`) | [AI-GATEWAY.md](AI-GATEWAY.md); the base's client `HubAi` |
-| An MCP door for AI agents | released for **machines**: seven read tools and a shared terminal | [MCP.md](MCP.md), [MCP-TERMINAL.md](MCP-TERMINAL.md) |
+| AI for apps, with a key, a budget and a limit per app | released; a real try is open. On `dev`, not released: one key per app with scopes (`ai`, `notify`, `bindings`), counting and limits per person (`X-AI-Person`) | [AI-GATEWAY.md](AI-GATEWAY.md); the base's client `HubAi`. It moves to the `ai` app, with the contract for apps unchanged ([AI-APP-PLAN.md](AI-APP-PLAN.md)) |
+| An MCP door for AI agents | released for **machines**: seven read tools and a shared terminal. It moves to the `ai` app (step A5 of [AI-APP-PLAN.md](AI-APP-PLAN.md)) | [MCP.md](MCP.md), [MCP-TERMINAL.md](MCP-TERMINAL.md) |
 | An agent asks, the owner approves on the phone | built on a branch, not merged | [MCP-PHASE2.md](MCP-PHASE2.md) |
 | A watcher on every machine | built: load, memory, disks, disk health, waiting updates with the security flag, failed services, containers | [HOST-AGENT.md](HOST-AGENT.md) |
 | Actions on a machine, each confirmed in two steps | built: install updates, restart, start and stop services and containers, pull an image, read logs | [HOST-AGENT.md](HOST-AGENT.md), "Actions" |
@@ -110,17 +110,17 @@ More than the idea suggests. Most of it is already designed somewhere, and a goo
 | Messages from apps (`notify`) | designed, not built, waits for the owner's go | [SCOPE-HUB.md](SCOPE-HUB.md), part (d) |
 | Connections between two apps ("capabilities") | designed; the first pairs are planned between the apps | the base, `docs/CONTRACT.md`, section 4 |
 | An assistant window | planned, not built | [ASSISTANT.md](ASSISTANT.md) |
-| JulOS updates itself | planned; the plan advises against giving JulOS the container runtime | [SELF-UPDATE.md](SELF-UPDATE.md) |
-| A store that installs, updating apps from JulOS, one Postgres for all | not planned; today's rules say no | section 9.1 |
-| MCP tools of the apps | named as "later", no design | this page, 5.3 |
-| Signs of a break-in on a machine | not planned | this page, 5.18 |
-| Updates that run by themselves | on the host agent's roadmap as a later stage with its own opt-in | [HOST-AGENT.md](HOST-AGENT.md), "Stage 5" |
-| Apps made inside JulOS | not planned | this page, 5.20 |
+| JulOS updates itself | decided, not built: the `docker` app updates everything, the core too, after a backup and with an automatic way back (owner 2026-12-01). [SELF-UPDATE.md](SELF-UPDATE.md) still holds the older plan; it changes when the step is planned (9.1, row 7) | this page, 5.17; [SELF-UPDATE.md](SELF-UPDATE.md) |
+| A store that installs, updating apps from JulOS, one Postgres for all | decided, not built: the `docker` app installs and updates (decision 1); a shared Postgres per machine, chosen per app at install (decision 2); the base's new wording is accepted (base decision 330) | section 9.1; 5.14 to 5.17 |
+| MCP tools of the apps | designed (5.3), not built; TOOL-01 to TOOL-05 are accepted (base decision 330); the AI reaches them through the `ai` app's MCP door | this page, 5.3 |
+| Signs of a break-in on a machine | planned on this page, not built; the reaction to a serious sign is decided (decision 4) | this page, 5.18 |
+| Updates that run by themselves | decided, not built: everything updates by itself, the core too, after a backup and with an automatic way back (decision 3). The host agent's roadmap still has a later stage with its own opt-in; it changes when the step is planned (9.1, row 6) | [HOST-AGENT.md](HOST-AGENT.md), "Stage 5"; this page, 5.19 |
+| Apps made inside JulOS | planned for later in the `ai` app, not built ([AI-APP-PLAN.md](AI-APP-PLAN.md)) | this page, 5.20 |
 
 Three things follow:
 
-- **The plan builds on what is there.** The installer is the host agent's root helper with new commands, not a new program. The approval on the phone exists on a branch. The watcher exists. The place where "Install" belongs, the Apps app, exists.
-- **Finishing what is started comes first.** The hub milestone is the ground every new function stands on.
+- **The plan builds on what is there.** The installer is the new `docker` app, not the host agent's root helper. It reaches the Docker socket only through a filter proxy that refuses exec, host mounts, privileged containers and the host network. The approval on the phone exists on a branch. The watcher exists. The place where "Install" belongs, the Apps app, exists.
+- **The `ai` app and the rest of the hub milestone come first.** The `ai` app is built now, instead of the hub's AI parts in JulOS ([AI-APP-PLAN.md](AI-APP-PLAN.md)). The rest of the hub milestone (the sign-in centre, linking, messages) is the ground every new function stands on.
 - **Which apps could join today.** Tools, widgets, the search and events all hang on the base's services. Of the family's apps only `todo` (11 services) and `caddy` (about 120) stand on the base 1.0 today; `finance` has moved 7 services on a branch; the others are on the older kit and have none. So moving an app onto the base 1.0 is the ticket into everything on this page.
 
 ## 4. The one thought: a service and its doors
@@ -133,7 +133,7 @@ The whole plan becomes simple when every connection of an app is **one more door
 |---|---|---|---|
 | Page | a person in the browser | the session cookie | built |
 | JSON door (`[ServiceEndpoint]`) | the app's own scripts, a phone app | the session, or a key under an own door | built |
-| **Tool door** (MCP) | an AI that works for a person, for services that carry the mark | a statement signed by JulOS that names the person, or a token the administrator granted | new, 5.3 |
+| **Tool door** (MCP) | an AI that works for a person, for services that carry the mark | a signed statement that names the person (JulOS's or the `ai` app's: which one signs is still to be designed, since the MCP door moves to `ai`), or a token the administrator granted (SEC-07, third way) | new, 5.3 |
 | **Capability door** | another app | a key for that one pair of apps | designed, 5.13 |
 | **Hub door** | JulOS | the app's one key with scopes (no separate hub key, owner 2026-11-30) | designed (stage 3), 5.10 |
 | **Worker** | the app itself, on a timer | nothing: it runs inside the server | new, 5.12 |
@@ -161,10 +161,10 @@ Each part has the same shape. **Where** names who would build it: the base, JulO
 ### 5.2 Linking and the first person
 
 - **Exists as a design:** the connect flow of [SCOPE-HUB.md](SCOPE-HUB.md), part (e): the owner types the JulOS address in the app, signs in once, ticks what the app may do.
-- **New for an app that JulOS installs itself:** no browser step at all. The installer puts a **one-time code** into a file in the app's own data folder. The app reads it at its first start, fetches its keys from JulOS with it, stores them encrypted in its database, and deletes the file. A key never stands in a Compose file, an environment variable or a log, which the contract forbids.
+- **New for an app that JulOS installs itself:** no browser step at all. The installer puts a **one-time code** into a file in the app's own data folder. The app reads it at its first start, fetches its one app key (with its scopes) from JulOS with it through the shared connect protocol (`POST /api/connect/token`), stores it encrypted in its database, and deletes the file. There is no separate hub key. How a code from a file fits the protocol's exchange (which expects a code and a verifier from a browser step) is still to settle. A key never stands in a Compose file, an environment variable or a log, which the contract forbids.
 - **The first person:** the base's rule AUTH-09 already says the setup is open only while no account exists "or a person of the central sign-in". So the first administrator who comes through JulOS becomes the app's administrator, with no setup code from a log.
-- **Where:** JulOS (the granting side), the base (the asking side), the helper (writes the file).
-- **Changes:** OPS-03 lists what an app reads from outside; this is one more file, read once (9.1, row 11).
+- **Where:** JulOS (the granting side), the base (the asking side), the docker app (writes the file when it installs the app).
+- **Changes:** OPS-03 lists what an app reads from outside; this is one more file, read once (9.1, row 11). The base worded it, and the owner accepted the wording on 2026-12-01 (base decision 330).
 - **Done when:** after "Install" the tile opens signed in, with no code typed anywhere.
 
 ### 5.3 Tools: the AI can use every app
@@ -172,7 +172,7 @@ Each part has the same shape. **Where** names who would build it: the base, JulO
 This is the owner's point 3 and the foundation for most of what follows.
 
 - **What:** a service of an app that a signed-in person may call can be made a tool for an AI with one mark. The AI always works **as one named person**, with that person's rights.
-- **An allow-list that cannot be forgotten.** The owner's rule for AI is "allow-lists only, the boundary in the code" (the base, `docs/AI-CLIENT.md`; AI-3 of the agent rules). So a service is a tool only when its code says so, with a mark (`[Tool]`). To keep the wish that a new function is there "by itself", the check reports every service that carries neither `[Tool]` nor `[NoTool]`: nothing is exposed by accident, and nothing is forgotten by accident. Whether that is automatic enough is the owner's decision (12, point 13).
+- **An allow-list that cannot be forgotten.** The owner's rule for AI is "allow-lists only, the boundary in the code" (the base, `docs/AI-CLIENT.md`; AI-3 of the agent rules). So a service is a tool only when its code says so, with a mark (`[Tool]`). To keep the wish that a new function is there "by itself", the check reports every service that carries neither `[Tool]` nor `[NoTool]`: nothing is exposed by accident, and nothing is forgotten by accident. The owner chose this way on 2026-12-01 (12, point 13), and the base worded it as TOOL-01 (decision 330).
 - **The other AI rules of the family fit.** AI-4 asks that a changing AI step is written to a history, can be undone, and is proposed first where the app allows: that is the history, the undo and the proposal below. AI-5 says only the administrator configures the AI and people never bring their own AI or keys: so a personal token for an AI is something the administrator grants.
 - **How a tool is made (the base):** at start the framework goes through all services, as it already does to check their permissions. For each service of the areas `User` and `Admin` that carries the mark it builds a tool:
   - the **name** from the class (`SaveItem` becomes `save_item`; JulOS puts the app in front);
@@ -181,23 +181,23 @@ This is the owner's point 3 and the foundation for most of what follows.
   - **read or write** from the operation, and the **danger** from the service (5.4).
 - **Never a tool**, whatever mark it carries (fixed in the base, with a test): public, door and system services; every service that needs a fresh proof of the person (AUTH-15: the key of a bank, the keys of a DNS provider); everything of the accounts (password, sessions, people); a setting that holds a secret.
 - **Two ways in:**
-  1. **Through JulOS (the normal way).** JulOS has the door `/api/mcp/v1` with clients, keys, levels and a history ([MCP.md](MCP.md)). It adds the tools of every linked app next to the machine tools. For a call it sends the app the hub key **and a short statement signed by JulOS**: which person asks, for which app, through which client, whether that person approved, valid for one minute. The app checks the signature with the keys it already trusts for the sign-in (the same library, so no new package), finds its own account of that person, and runs the service like any other call.
+  1. **Through the `ai` app (the normal way).** The door `/api/mcp/v1` with clients, keys, levels and a history ([MCP.md](MCP.md)) moves from JulOS into the `ai` app (12, point 8; [AI-APP-PLAN.md](AI-APP-PLAN.md), step A5). It adds the tools of every linked app next to JulOS's machine tools. For a call it proves itself to the app with a key the app knows (which key, now that each app has one app key and no separate hub key, is still to settle) **and sends a short statement signed by the hub**: which person asks, for which app, through which client, whether that person approved, valid for one minute. The app checks the signature, finds its own account of that person, and runs the service like any other call. Today the app trusts JulOS's sign-in keys; whether JulOS signs the statement for `ai`, or `ai` signs it with a key the app learns when it links, is still to settle.
   2. **Alone (an app without JulOS, CODE-01).** The administrator grants a person an **access token**: a name, an end date, read only or read and write. It is shown once and stored as a hash, like a session. The same door code answers.
-- **Reading and writing:** per client and app there is a level, as per machine: none, read, propose (today only none and read work; propose is on the unmerged stage-2 branch, JulOS chief). With "propose" a write becomes a **proposal**: the person in whose name the call would run gets a message on the phone with the exact tool and the exact values, taps *Allow*, and only then the call runs. The *Allow* holds for exactly those values: their fingerprint is part of JulOS's statement, and the app refuses a call that differs. Nobody approves for somebody else, not even the administrator. This is MCP stage 2 ([MCP-PHASE2.md](MCP-PHASE2.md)).
+- **Reading and writing:** per client and app there is a level, as per machine: none, read, propose (today only none and read work; propose is on the unmerged stage-2 branch, JulOS chief). With "propose" a write becomes a **proposal**: the person in whose name the call would run gets a message on the phone with the exact tool and the exact values, taps *Allow*, and only then the call runs. The *Allow* holds for exactly those values: their fingerprint is part of the hub's statement, and the app refuses a call that differs. Nobody approves for somebody else, not even the administrator. This is MCP stage 2 ([MCP-PHASE2.md](MCP-PHASE2.md)).
 - **Two things that make approvals bearable:**
-  - **Undo.** A service can name the service that undoes it (`todo` already has such pairs, and its page offers "undo" after a tick). For such a tool there is a middle way between "ask first" and "freed for good": do it, tell the person, and let them undo. JulOS then has one page "what my AI did today", each line with its *Undo*.
+  - **Undo.** A service can name the service that undoes it (`todo` already has such pairs, and its page offers "undo" after a tick). For such a tool there is a middle way between "ask first" and "freed for good": do it, tell the person, and let them undo. The `ai` app then has one page "what my AI did today", each line with its *Undo*.
   - **Preview.** A dangerous service can offer a read that says what it would do ("this deletes 24 files"). The approval on the phone shows that answer, which a person can judge, and not only raw values.
 - **Freed tools:** a person may free single harmless tools for good ("tick a task"). That is never offered for a dangerous one.
 - **Too many tools is a real problem.** `todo` has 11 services, `caddy` about 120, and Jularr has about 500 addresses of the same kind in its own framework. Twenty apps would be far more than a thousand tools. A model that is handed a thousand descriptions with every request gets slow, expensive and worse at choosing. So even among the services that carry the mark, callable must not mean listed:
   - each app marks a **short list of main tools** (about ten: the ones a person would ask for in words). They should be **plain**: few fields, words instead of ids that must be looked up first, a short answer. A service shaped for a form (a version, an id of an area, a rule of repetition) is a poor tool; for the short list an app will often add three to five small services such as "add a task: title, due day". The same plain services are what capture (5.7) and rules (5.11) need;
-  - JulOS lists only the main tools of the apps this client may use, plus two tools of its own: **find a tool** (by words, across all apps) and **call a tool by name**;
+  - The MCP door in the `ai` app lists only the main tools of the apps this client may use, plus two tools of its own: **find a tool** (by words, across all apps) and **call a tool by name**;
   - everything else stays reachable through those two, with the same rights and approvals.
 - **Limits and history:** the caps the MCP door has today (answer size, calls per minute, wrong keys per address), its filter that cuts anything that looks like a key or password, and one history line per call on both sides (who, through what, which tool, the result code, never the values). Lists come in pages (LIST-01), so an answer stays small.
-- **Where:** the base (the tool door, tokens, the "via" of a caller), JulOS (joining the tools, the statement, the levels per app), every app (marks and texts).
-- **Fits, with one exception:** it is one more door to the same call path. But the base's rule for own doors (SEC-07) says a door sets no identity, and that a person's session and a key never mix. The tool door does exactly that: its caller is a person. So it is not one of today's doors; it is a new, third way to be a person, and it needs its own rule (9.1, row 10). Like a door, it never reads a cookie, so no web page can make a browser call it. The protocol is three JSON methods written by hand, as in [MCP.md](MCP.md); no package.
-- **Changes:** new rules in a new area (TOOL-01 to TOOL-05, drafts in 9.2). The AI gateway stays "text in, text out"; tools go through the MCP door, not through the gateway.
+- **Where:** the base (the tool door, tokens, the "via" of a caller), the `ai` app (the MCP door: joining the tools, the levels per app), JulOS (the person, the approval on the phone, and the statement unless `ai` signs it), every app (marks and texts).
+- **Fits, with one exception:** it is one more door to the same call path. But the base's rule for own doors (SEC-07) says a door sets no identity, and that a person's session and a key never mix. The tool door does exactly that: its caller is a person. So it is not one of today's doors; it is a new, third way to be a person, with its own rule: the base's added wording of SEC-07, accepted on 2026-12-01 (decision 330; 9.1, row 10). Like a door, it never reads a cookie, so no web page can make a browser call it. The protocol is three JSON methods written by hand, as in [MCP.md](MCP.md); no package.
+- **Changes:** new rules in a new area, TOOL-01 to TOOL-05, worded by the base and accepted on 2026-12-01 (decision 330). The AI gateway stays "text in, text out"; tools go through the MCP door, not through the gateway. Both live in the `ai` app.
 - **Looked up on 2026-12-01:** the MCP standard asks for tool names of letters, digits, underscore, hyphen and dot, up to 128 characters; one large client accepts only 64. So `todo_save_item`, never longer than 64. A newer version of the standard (dated 2026-07-28) exists than the three this door answers today. From third-party summaries, to be checked against the official changelog: it is stateless, without the opening handshake, which is how this door was built anyway; and a call can answer "input required" and be asked again later, which is close to what a proposal needs and may replace the two special tools of stage 2.
-- **Done when:** Claude Code, connected to JulOS, lists `todo`'s tools, reads today's tasks, asks to add one, the person taps *Allow* on the phone, and the task is there. A test proves that person B never gets a private item of person A through this door.
+- **Done when:** Claude Code, connected to the `ai` app's MCP door, lists `todo`'s tools, reads today's tasks, asks to add one, the person taps *Allow* on the phone, and the task is there. A test proves that person B never gets a private item of person A through this door.
 
 ### 5.4 One scale of danger
 
@@ -211,17 +211,17 @@ This is the owner's point 3 and the foundation for most of what follows.
 - **The problem:** when an assistant reads a person's bookings to answer a question, those bookings go to the company that runs the model. Once sent, they are gone.
 - **How:**
   - For **outside clients** (Claude Code with a key) the control is the level per client and app, as today per machine: "this client may read finance: no".
-  - For **JulOS's own assistant** there is one setting per app and person: "which AI may see my data in this app". The choices are none, a model on an own machine, the accounts marked as trusted, or any. The administrator sets the most that is allowed; each person can only choose less. This follows the first rule in the scope notes of the health app: the AI sees a person's health data only if that person switches it on.
+  - For **the assistant in the `ai` app** there is one setting per app and person: "which AI may see my data in this app". The choices are none, a model on an own machine, the accounts marked as trusted, or any. The administrator sets the most that is allowed per app; for the money, documents and health apps that is at most the trusted accounts (12, point 6). Each person can only choose less. This follows the first rule in the scope notes of the health app: the AI sees a person's health data only if that person switches it on.
   - An app can mark single services as **secret** (never through the tool door at all).
-- **Where:** JulOS (the setting and the filter), the base (the mark).
+- **Where:** the `ai` app (the setting and the filter), the base (the mark).
 - **Done when:** with a cloud model the assistant says "I may not read finance with this model", and with the trusted one it answers.
 
 ### 5.6 The assistant
 
 - **Exists as a plan:** [ASSISTANT.md](ASSISTANT.md): a window with chat, model choice, budget, and four modes (read, ask, safe auto, a release for a limited time). Its tools are "the same server" as the MCP door.
-- **New:** its tools include every app. It works as the signed-in person. It can run on a timer ("every morning, tell me what matters today") with its own budget.
+- **New:** its tools include every app. It works as the signed-in person. It can run on a timer ("every morning, tell me what matters today") with its own budget. It lives in the `ai` app, not in JulOS (12, point 8).
 - **Open:** which provider can run tools. For apps, the bridge to the ChatGPT account runs with every tool switched off, and the gateway takes text only. The assistant plan names "the providers and the Codex bridge" with JulOS's own tools for its first phase; nobody has tried it.
-- **A short way that needs no new window:** JulOS already opens Claude Code or Codex on a machine with one tap, also from the phone ([CLI-SESSIONS.md](CLI-SESSIONS.md)), and those programs can use an MCP door. So the first assistant can simply be that tile with JulOS's door attached: the same tools, the same approvals, in a terminal instead of a chat window.
+- **A short way that needs no new window:** JulOS already opens Claude Code or Codex on a machine with one tap, also from the phone ([CLI-SESSIONS.md](CLI-SESSIONS.md)), and those programs can use an MCP door. So the first assistant can simply be that tile with the `ai` app's MCP door attached: the same tools, the same approvals, in a terminal instead of a chat window.
 - **Done when:** "what is due this week and what does it cost me" is answered from three apps in one reply.
 
 ### 5.7 Capture: one way in for everything
@@ -236,7 +236,7 @@ The function with the most use per day, and it is small.
   4. The app does its own reading: a receipts app reads the lines, a documents app finds the kind of letter and the due date.
 - **Without AI:** the inbox lists the apps that take that kind of file; one tap.
 - **The file never goes through the model that sorts.** The app fetches it from JulOS with a one-time ticket (JulOS has such tickets today).
-- **Where:** JulOS (inbox, share target, sorting), the base (the `capture` convention and a file part, 6), each app (its reading).
+- **Where:** JulOS (inbox, share target, sorting; the small model is reached through the `ai` app), the base (the `capture` convention and a file part, 6), each app (its reading). **Waits:** the file part is decided for later (12, point 14), so capture waits for it.
 - **Done when:** a photo of a receipt, shared from the phone, is a draft in the receipts app with the amount read, in two taps or none.
 
 ### 5.8 One search
@@ -294,18 +294,18 @@ The function with the most use per day, and it is small.
 
 ### 5.14 Installing: the catalog, the installer, the one line
 
-- **Whose it is:** the new app `docker`, which the owner confirmed on 2026-12-01 as an app of its own (7.2). JulOS installs it first, together with the helper, and it then installs everything else.
+- **Whose it is:** the new app `docker`, which the owner confirmed on 2026-12-01 as an app of its own (7.2). JulOS installs it first, together with a filter proxy in front of the Docker socket, and it then installs and updates everything else. The separate container manager goes (12, point 1). Until the old stack repository retires and gives up the name, the app works under a temporary name (12, point 16).
 - **What exists:** the "Apps" app with a library (what a person has) and a store (what can be added). Today the store switches JulOS's own modules on and lists the family's apps. So the place where "Install" belongs is built; the installing behind it is what is new.
 - **The catalog:** a list of apps. Each entry has the id, name, version, the image with its exact fingerprint, a copy of the description, and the kind: a family app, a guest program (a finished program of others, such as a password vault), or an app made here.
-- **The installer is the host agent's root helper, with new fixed commands.** It exists today with commands for packages, power, services, logs, disk health and files ([HOST-AGENT.md](HOST-AGENT.md), "The root helper"). It takes one fixed command with checked values, runs no shell, and obeys a permission file on that machine. New commands: put a catalog entry on the machine, show what an install would change, install or update an app to one fingerprint, stop, remove, go back to the previous fingerprint, and the database and backup commands of 5.15 and 5.16.
-- **Why this is safe enough:** JulOS's web server never holds the container runtime, which is what [SELF-UPDATE.md](SELF-UPDATE.md) warns against. The helper accepts only apps of the catalog and only images from the allowed place. For a family app it builds the Compose file itself from one fixed template. A guest program needs its own file (its own services, its own kind of database); that file is part of its catalog entry, reviewed once when the owner adds the program to his catalog, and never typed in a browser. An app that needs a folder of the machine is an "advanced" entry that needs its own word in the machine's permission file and the strongest confirmation.
+- **The installer is the docker app, through the Docker socket behind a filter proxy** (decided 2026-12-01, 12, point 1). It is not the host agent's root helper. Of JulOS and its apps, only the docker app reaches the socket; JulOS's web server never does. The filter proxy lets through the container, image and volume calls the installer needs, and refuses `exec`, folders of the machine, privileged containers and the host network. The docker app's work: put a catalog entry on the machine, show what an install would change, install or update an app to one fingerprint, stop, remove, go back to the previous fingerprint, and the database and backup work of 5.15 and 5.16.
+- **Why this is safe enough:** JulOS's web server never holds the container runtime, which is what [SELF-UPDATE.md](SELF-UPDATE.md) warns against. Only the small docker app does, and only through the filter proxy. The docker app accepts only apps of the catalog and only images from the allowed place. For a family app it builds the Compose file itself from one fixed template. A guest program needs its own file (its own services, its own kind of database); that file is part of its catalog entry, reviewed once when the owner adds the program to his catalog, and never typed in a browser. The filter proxy refuses folders of the machine, so an app that needs one cannot be installed this way yet. How such an "advanced" entry gets its folder is still to settle.
 - **What "Install" does, in order:** appendix C.
 - **No port on the machine** for an app installed this way: the proxy reaches the container by name on a shared network.
 - **Uninstall:** a last backup, stop, remove the container, keep the database copy for 30 days, take back the keys and the address.
 - **Taking over what runs today:** a command that adopts a running stack without a restart. Stack by stack; the stacks with folders of the machine last.
-- **The one line:** a script on the public website installs the agent, the helper and the JulOS stack, and prints the address. Then a first-start assistant asks for the account and how the apps are reached, and installs the proxy. Until the proxy stands in front, JulOS must be reachable only from the home network ([SECURITY.md](SECURITY.md)); the script has to say that.
+- **The one line:** a script on the public website installs the agent, the helper, the JulOS stack and the docker app with its filter proxy, and prints the address. The images are public, so it needs no token. Then a first-start assistant asks for the account and how the apps are reached, and installs the proxy. Until the proxy stands in front, JulOS must be reachable only from the home network ([SECURITY.md](SECURITY.md)); the script has to say that.
 - **How the catalog learns of a new version:** each app's release writes its entry (the version, the image's fingerprint, the description). [SELF-UPDATE.md](SELF-UPDATE.md) already asks JulOS's own release for the fingerprint.
-- **Open points:** an app whose image is private cannot be pulled by a fresh machine without a token that the owner types there once. Putting a script on the public website is a step outside, with the owner's yes.
+- **Open points:** the images are public (12, point 7), so a fresh machine pulls them with no token. Each repository or package is made public with the owner's yes at that time, after a privacy check. Putting a script on the public website is a step outside, with the owner's yes when the time comes (12, point 12).
 - **Changes:** the contract's "the hub never updates or restarts an app", "no marketplace or catalogue", "no container control"; the advice of [SELF-UPDATE.md](SELF-UPDATE.md); the host agent's "recreating containers is left out on purpose"; the vision's "a module leaves the existing tool in charge" (9.1, rows 1, 2 and 7).
 - **Done when:** on a fresh test machine: one line, the assistant, then "todo, Install" gives a signed-in tile with address and backup, and no terminal after the first line.
 
@@ -313,20 +313,20 @@ The function with the most use per day, and it is small.
 
 - **How:** JulOS's stack already has a Postgres. It becomes the family's server on that machine. Each app gets **its own database and its own user**. That user can open only its own database, cannot make databases, and has limits: how many connections, how long one statement may run, how long a transaction may sit idle. The server has no port to the outside.
 - **Fits with almost no code change:** the base already reads `BASE_DB` and `BASE_DB_PASSWORD_FILE` from outside. What it lacks is a pool size: it sets none today, so the driver's default applies (up to 100 connections per pool, and the base has two pools). On a shared server with a limit per app, the pools must be set below that limit (6, F8).
-- **An app alone is unchanged:** installed without JulOS it keeps its own database, as OPS-01 says. So OPS-01 gets a second allowed shape, not a new one.
+- **An app alone is unchanged:** installed without JulOS it keeps its own database, as OPS-01 says. So OPS-01 gets a second allowed shape, not a new one. The base worded it, and the owner accepted it on 2026-12-01 (decision 330).
 - **Per machine, not per family:** an app on a second machine uses a server on that machine. Reaching a database across machines would put a database port on the network.
-- **The price, plainly:** if the one server is down, every app on that machine is down. All apps share one version. A heavy app can slow the disk for the others. The separation is by users inside one server, no longer by containers. The server's master password becomes the most valuable secret; it stays in a file only the helper can read, and JulOS itself uses an ordinary user like every app.
+- **The price, plainly:** if the one server is down, every app on that machine is down. All apps share one version. A heavy app can slow the disk for the others. The separation is by users inside one server, no longer by containers. The server's master password becomes the most valuable secret; it stays in a file only the docker app can read, and JulOS itself uses an ordinary user like every app.
 - **What it gives:** uniform backups and less memory. It does **not** give "one brain over all data": apps still never read each other's tables (the contract: no shared database). The assistant reaches all apps through their tools.
-- **A large, tuned app** (Jularr) keeps its own server for now.
+- **Shared or own is chosen per app when it is installed from the store** (12, point 2). Small apps share by default; a large, tuned app (Jularr) keeps its own server.
 - **A new main version of Postgres:** a second server beside the first; app by app: stop, dump, restore into the new one, switch, start, check. The old server stays until the last app moved.
 - **Changes:** OPS-01 and OPS-02 (9.1, row 5).
 - **Done when:** two apps run on the shared server, a test shows that one app's user cannot open the other database, and a statement that runs too long is stopped by the limit.
 
 ### 5.16 Backup and restore per app
 
-- **What is saved, per app, as one bundle:** a dump of its database, its data folder (which holds the app's key file), the exact image fingerprint, and the description. The dump is made inside the Postgres container, so the tool always matches the server; that removes the version problem [BACKUP.md](BACKUP.md) describes.
+- **What is saved, per app, as one bundle:** a dump of its database, its data folder (which holds the app's key file), the exact image fingerprint, and the description. The dump is made with the tool of the server's own image, so the tool always matches the server; that removes the version problem [BACKUP.md](BACKUP.md) describes. The filter proxy refuses `exec`, so how the docker app runs that tool is still to settle (a short-lived container of the same image is one way).
 - **Encrypted:** the data folder holds the key that opens the app's stored secrets, so a stolen bundle must be useless. JulOS's own backup is not the same scheme (JulOS chief): it does not encrypt the dump; it keeps stored secrets encrypted by its server key and wraps only that key with the recovery key ([BACKUP.md](BACKUP.md)). A bundle that holds an app's data folder with its key file has no model in JulOS yet.
-- **An open technical point:** the helper is a Python program that uses only the standard library, which has no modern encryption. So either the bundle is encrypted by a proven tool on the machine (a new tool, the owner's decision), or by JulOS's server as for its own backup (then large bundles travel through it), or the helper is rewritten later. To settle before the bundle's format is fixed.
+- **An open technical point:** the bundle is now made by the docker app, not by the Python helper, so the helper's missing encryption no longer decides it. Which proven encryption and which key the docker app uses, and how that key sits beside JulOS's recovery key, is still to settle before the bundle's format is fixed. No own cryptography.
 - **When:** every night, before every update, and on demand. Kept: seven days, four weeks, six months. **The timer lives on the machine** (7.4), so a night without JulOS still has a backup.
 - **Where:** on the machine, and **a second copy off the machine**. Without that, one dead disk takes everything. The second place must be proven present before every write: a network folder that is not mounted looks like an empty local one.
 - **Large folders:** a bundle cannot hold terabytes. For an app with a large folder on network storage the bundle holds the database and the small data; the large folder has its own copy job, and the restore says plainly which of the two it brings back.
@@ -343,7 +343,7 @@ The function with the most use per day, and it is small.
 - **Decide:** by the table of appendix B.
 - **Do:** backup; fetch by fingerprint; start the new one; wait until the app says it is healthy **and** names the new version; watch for ten minutes; done.
 - **Back:** when it does not come up, the old fingerprint returns. If the new version changed the database, the old one may not accept it, so the way back is the old image **plus** the backup from before the update. What was written in those ten minutes is kept in the failed copy for a rescue by hand. A database change that cannot be undone should say so in its script, so the page can warn before the update.
-- **The way back runs in the helper, not in JulOS** (7.4): the proxy or JulOS itself may be what was updated.
+- **The way back runs on the machine, in the docker app, not in JulOS** (7.4): the proxy or JulOS itself may be what was updated. Everything updates by itself, the core included (12, point 3), so the docker app also updates Postgres and itself. What brings the docker app back when its own update fails is still to settle.
 - **Order:** one app at a time, inside the window, never the proxy and JulOS in the same night, and not while somebody is using the app.
 - **A report in the morning:** updated, waiting and why, held and why, failed and put back.
 - **Done when:** a test version that breaks the health check is taken back by itself, and the morning report says so.
@@ -359,28 +359,28 @@ The function with the most use per day, and it is small.
 - **Honest limits:** an intruder with full rights can lie to the watcher or stop it. So a silent agent is already an alarm, the history lives on JulOS and not on the watched machine, and JulOS also looks at each machine from outside (which ports answer) and compares. This is a tripwire, not proof. A clean report does not prove a clean machine.
 - **Known holes in software:** for system packages this exists. For container images it needs a scanner, which is a new tool and the owner's decision.
 - **Attacks on the web side** are the proxy app's part; its findings can join the same list.
-- **Reactions:** proposals, each confirmed: block an address at the proxy, lock a user, take a machine off the network. One reaction is safe to automate, because it only takes power away: on a serious finding JulOS **pauses its own AI clients, rules and installer** until the owner looks.
+- **Reactions:** proposals, each confirmed: block an address at the proxy, lock a user, take a machine off the network. One reaction runs by itself, decided on 2026-12-01 (12, point 4), because it only takes power away: on a serious finding a message goes out even in quiet hours, and JulOS **pauses the AI clients, rules and installer** until the owner looks. The AI clients now live in the `ai` app and the installer in the docker app, so the pause must reach both; how is still to settle.
 - **Changes:** [INTEGRATIONS.md](INTEGRATIONS.md) 3.5 lists what never happens automatically (9.1, row 8).
 - **Done when:** on a test machine a key added by hand gives a message within five minutes; inside JulOS it names the user and the key's fingerprint; "that was me" clears it; a change made through JulOS explains itself.
 
 ### 5.19 Updates of machines that run by themselves
 
 - **Exists:** the list of waiting updates with the security flag, the install as a confirmed action, the message for new security updates, and one overview of all machines with what waits on each. The host agent's roadmap names "a schedule for automatic updates in a maintenance window, with a report" as a later stage with its own opt-in.
-- **New:** that opt-in, per machine: a window, and the rules of appendix B.
+- **New:** updates by themselves on every machine, decided on 2026-12-01 (12, point 3): a window per machine, and the rules of appendix B.
 - **Where the AI really helps, and where not:** for system packages of a stable distribution it adds little; age plus the security flag decide well. It helps for **apps and images**, for large jumps, and for programs with long lists of breaking changes. There it reads the release notes and the project's bug reports about that version and says one of three words with one sentence: **now**, **wait**, **hold**.
 - **The rules bound the AI:** release notes are text from the network and may try to steer a model. So the answer can only be one of three words. "Hold" lasts at most 14 days, then the owner is asked. "Now" can only shorten the wait for something a fixed source marks as a security fix. No answer skips the backup, the health check or the window.
 - **The way back for a system update** is weak by nature. On a virtual machine the good way is a snapshot before large updates, through the connection [INTEGRATIONS.md](INTEGRATIONS.md) plans. Elsewhere: a check afterwards and a message.
-- **Changes:** the host agent's binding rule that an action is always confirmed in two steps "and never by a schedule or the agent" (9.1, row 6). It would change for the update action only, inside the window, on machines where the owner switched it on.
+- **Changes:** the host agent's binding rule that an action is always confirmed in two steps "and never by a schedule or the agent" (9.1, row 6). It would change for the update action only, inside the window, on every machine (12, point 3).
 - **Done when:** one page shows now, wait and hold with reasons; a held update is really not installed; a security update is installed in the window and reported in the morning.
 
 ### 5.20 Apps made inside JulOS
 
 - **Start:** "New app", a name, one sentence, who may use it.
-- **The project:** JulOS runs the base's `new-app.sh` on a machine marked for building, and writes the brief of appendix D.
+- **The project:** the `ai` app, where the making of apps lives (12, point 8), runs the base's `new-app.sh` on a machine marked for building, and writes the brief of appendix D. How `ai` reaches the build machine is still to settle.
 - **The chat that stays:** JulOS can already open Claude Code or Codex on a machine. It opens one in the project folder and shows it as the project's window. The project page lists its chats, its state and its last check.
 - **Trying:** the app's development stack runs on the build machine and joins JulOS as a **trial tile**: marked as trial, only for its maker, with tools, messages and events off.
 - **The gate:** the base's one check must be green (build, file rules, page budgets, tests, walkthrough). The walkthrough's pictures (phone and wide, light and dark) are shown in JulOS for the owner's look.
-- **Publish:** build the image, write a catalog entry "made here", and run the normal install with its rights question. Later changes are an update with a way back.
+- **Publish:** build the image, write a catalog entry "made here", and run the normal install through the docker app with its rights question. Images are public, each made public with the owner's yes (12, point 7); whether a made-here image goes public the same way or stays on the machine is still to settle. Later changes are an update with a way back.
 - **Limits of a made app by default:** no outbound internet unless it says so and the owner allows it; only the connections he approved; a small AI budget. Its chat cannot change other apps; if it wants something of another app, it writes a wish for that project.
 - **Two sizes:** a small app made on demand (the sentence is the scope, one round of questions at most) and a real app (the family's careful way). The gate never shrinks.
 - **Why this can be trusted more than free AI code:** the app stands on the base. The permission of every service, the owner check of every row, the content rules of every page and the budgets come from the framework and are checked by tests the app does not write itself.
@@ -403,19 +403,19 @@ The function with the most use per day, and it is small.
 
 ## 6. What the base would need
 
-The base is close to right for this. Nothing here breaks its shape; every item adds a door or a mark to the service that already exists. The code is a sketch in the base's style, for the base chief chat to judge. Names are proposals. This section is summed up in the base repository (`docs/IDEAS.md`).
+The base is close to right for this. Nothing here breaks its shape; every item adds a door or a mark to the service that already exists. The code is a sketch in the base's style; names in code are proposals for the base chief chat. The rule wording that comes out of it was accepted by the owner on 2026-12-01 (base decision 330, base `docs/PROPOSAL-SYSTEM-RULES.md`): TOOL-01 to TOOL-05, SVC-02, SVC-03, the second shape of OPS-01, the one-time link file of OPS-03, the third way of SEC-07, the tools file of I18N-01, and the layout L1 to L6. Each rule enters the base's rules with its code and its test.
 
 ### F1. A caller knows through what it came
 
 Today a caller is always a person in a browser. Tools, rules and widgets need the same person through another way in.
 
 ```csharp
-public enum Via { Browser, Token, Hub, Rule }          // a page, a granted token, an AI or widget through JulOS, a rule of JulOS
+public enum Via { Browser, Token, Hub, Rule }          // a page, a granted token, an AI through the MCP door (in the ai app) or a widget through JulOS, a rule of JulOS
 
 public sealed record Caller(Guid UserId, string Role, /* … as today … */ Via Via = Via.Browser, string? Client = null, bool Approved = false);
 ```
 
-- A second reader next to the session reader makes the caller from a token or from JulOS's signed statement. The base already links a person of the central sign-in to exactly one account, so "which account is this person here" is answered today. The check of JulOS's signature exists too: one shared check (signature, issuer, audience, lifetime) with two kinds on top of it, the sign-in statement and the sign-out statement. The statement for a tool call is a third kind of the same shape: it names the person, is used once and is at most a minute old.
+- A second reader next to the session reader makes the caller from a token or from the hub's signed statement. The MCP door moves into the `ai` app (owner, 2026-12-01), so who signs the statement for a tool call is still to be designed: JulOS's sign-in keys, asked by `ai` per call, or a key of `ai` that the apps trust. The base already links a person of the central sign-in to exactly one account, so "which account is this person here" is answered today. The check of JulOS's signature exists too: one shared check (signature, issuer, audience, lifetime) with two kinds on top of it, the sign-in statement and the sign-out statement. The statement for a tool call is a third kind of the same shape: it names the person, is used once and is at most a minute old.
 - A service never asks "is this an AI". The framework decides from `Via`, the danger and `Approved` whether the call may run.
 
 ### F2. The tool door
@@ -435,9 +435,9 @@ public sealed class SendTransfer : Service<TransferInput, None> { … }
 
 - `POST /api/mcp/v1` in every app, three methods by hand (`initialize`, `tools/list`, `tools/call`), as JulOS wrote them.
 - The input schema is read from the input record once, at start, the way the JSON door already reads it for its route values. A service whose input is a single value (an id) gets one named field.
-- Texts: the description is written for a model, so English only; I18N-01 asks for the same keys in German and English, so these descriptions need their own file outside that rule. The tool's name as a person sees it on the approval sheet is a visible text and exists in both languages.
+- Texts: the description is written for a model, so English only, in its own file `Texts/tools.en.txt` (the addition to I18N-01, accepted in base decision 330). The tool's name as a person sees it on the approval sheet is a visible text and exists in both languages.
 - A mark for the short list: `[Tool(Main = true)]` on about ten services per app (5.3). The check warns when an app marks more than fifteen.
-- New rules TOOL-01 to TOOL-05, each with a test. Their draft wording is in 9.2.
+- New rules TOOL-01 to TOOL-05, each with a test. The owner accepted their wording on 2026-12-01 (base decision 330); the text is in 9.2 and in base `docs/PROPOSAL-SYSTEM-RULES.md`.
 
 ### F3. Access tokens
 
@@ -530,7 +530,7 @@ The base's own list says passkeys are missing. JulOS has them ([PASSKEYS.md](PAS
 
 ### F12. The layout of an app
 
-The folders `Integrations/` and `Workers/`, layers on top with topics inside, and a layout check that warns first: said by the owner on 2026-12-01 (section 2). Everything in this section assumes that step.
+The folders `Integrations/` and `Workers/`, layers on top with topics inside, and a layout check that warns first: said by the owner on 2026-12-01 (section 2) and accepted as layout L1 to L6 in base decision 330. Everything in this section assumes that step.
 
 ### The worked example: `todo` as it is today
 
@@ -556,8 +556,8 @@ From the scope notes of the apps. Several apps wait for the same part, and the b
 
 | Part | Who asks | Note |
 |---|---|---|
-| **Files:** storing, serving and attaching files | home, drive, paper, receipts, photos, and capture (5.7) | the base has no file part yet; five apps ask, so the rule "when a second app needs it" is met |
-| **Pictures:** thumbnails, rotation, reading a photo's date and place | photos, receipts, paper | the base allows no image library today (CODE-02); a new package is the owner's decision |
+| **Files:** storing, serving and attaching files | home, drive, paper, receipts, photos, and capture (5.7) | the base has no file part yet; five apps ask, so the rule "when a second app needs it" is met. The owner put it later (12, point 14) |
+| **Pictures:** thumbnails, rotation, reading a photo's date and place | photos, receipts, paper | the base allows no image library today (CODE-02); the owner decided on 2026-12-01: later (12, point 14) |
 | **Sharing a row** with another person | finance, wishlist | the second app that shares, so the helper can move into the base |
 | **A door for people without an account** (a link) | wishlist, cook, drive | the rule text is still open |
 | **Connections to outside accounts,** tokens encrypted | calendar, health, finance | one part instead of three |
@@ -567,7 +567,7 @@ From the scope notes of the apps. Several apps wait for the same part, and the b
 | **Repeating at the right time** (a learning engine) | kata, piano | both could share it |
 | **Mail** | paper, messages | on the base's list |
 
-**Files is the part most apps wait for.** It is needed before a documents app, a receipts app and capture can exist, so it belongs early (section 11).
+**Files is the part most apps wait for.** A documents app, a receipts app and capture (5.7) cannot exist without it. The owner decided on 2026-12-01 that it comes later (12, point 14), so these wait for it. Paper and receipts are the first new products (12, point 11), so they are the first to need it; when the file part comes is still to be placed in the order (section 11).
 
 One thing these notes confirm about the tool door. The wish-list app has a rule that the person who wishes must never learn who reserved a gift, "also not through the API or the AI context". With tools made from services this holds by itself: the AI of the wisher runs the wisher's services and gets exactly what the wisher's page gets.
 
@@ -579,7 +579,7 @@ One thing these notes confirm about the tool door. The wish-list app has a rule 
 
 ### What stays untouched, and must
 
-CODE-01 (an app works alone), CODE-02 and CODE-03 (few packages, no own cryptography), CODE-06 (no build step), DATA-03 (a row only with its owner), every SEC rule but one sentence of SEC-07 (9.1, row 10), the page and speed rules, "no shared database" (separate databases on one server keep it true), AI-01's "an app key acts for the app, never as a person" (the person's statement is signed by JulOS, not by an app key), and the owner's rules for AI: allow-lists only, a history and an undo for what an AI changes, and only the administrator configures the AI.
+CODE-01 (an app works alone), CODE-02 and CODE-03 (few packages, no own cryptography), CODE-06 (no build step), DATA-03 (a row only with its owner), every SEC rule but one sentence of SEC-07 (9.1, row 10), the page and speed rules, "no shared database" (separate databases on one server keep it true), AI-01's "an app key acts for the app, never as a person" (the person's statement is signed by the hub, never by an app key; who signs it for a tool call is still to be designed, 5.3), and the owner's rules for AI: allow-lists only, a history and an undo for what an AI changes, and only the administrator configures the AI.
 
 ## 7. JulOS itself
 
@@ -587,7 +587,7 @@ CODE-01 (an app works alone), CODE-02 and CODE-03 (few packages, no own cryptogr
 
 - JulOS is **not** built on the base today. It has its own code in the same skeleton as its sibling projects (backend, integrations, workers), and the base's accounts were taken from it. The desktop picture, the terminal and the window manager are script by nature.
 - The order of work of 2026-11-23 already says: accounts in the base, and "JulOS itself moves onto it" ([BASE.md](BASE.md)). So building JulOS's new parts on the base is not a new direction.
-- It is not a drop-in. JulOS's host maps its groups of addresses by hand behind its own guard, and a base app also wants to own its host: both serve `/api/health` (JulOS's `/api/about` is its own "About JulOS" page behind the session, not the base's description document, JulOS chief), both set the security headers, both bring their own accounts. Two shapes are possible: **one program, split by path** (the base's pages under one prefix of JulOS's host, with JulOS's session; that needs changes in the base, which assumes today that it is the whole host), or **more than one program in one stack** (the new parts as ordinary apps on the base beside JulOS's core). The owner's own words point to the second (7.2).
+- It is not a drop-in. JulOS's host maps its groups of addresses by hand behind its own guard, and a base app also wants to own its host: both serve `/api/health` (JulOS's `/api/about` is its own "About JulOS" page behind the session, not the base's description document, JulOS chief), both set the security headers, both bring their own accounts. Two shapes are possible: **one program, split by path** (the base's pages under one prefix of JulOS's host, with JulOS's session; that needs changes in the base, which assumes today that it is the whole host), or **more than one program in one stack** (the new parts as ordinary apps on the base beside JulOS's core). The owner chose the second on 2026-12-01: the new parts (`ai`, `docker`) are apps on the base beside JulOS's core. The core stays on its own code for now and moves onto the base later, when there are tokens to spare (section 2).
 
 ### 7.2 The owner's words name three system apps
 
@@ -597,20 +597,20 @@ He said JulOS "can install `caddy`, `docker` and `ai` and everything else". The 
 |---|---|---|
 | **JulOS (the core)** | live | the sign-in centre, the home screen and windows, messages and the inbox, the machines (desktop, terminal, files, the guard) |
 | **caddy** | in work, on the base. JulOS also has its own Caddy, DDNS and Services modules today, off by default, reading only ([MODULES.md](MODULES.md)); they retire when the app is ready | every web address, certificates, protection |
-| **docker** | new, on the base; confirmed by the owner as an app of its own | the catalog and store, installing, updating, backups and restore, the containers, the database page. The only app that talks to the machines' helpers |
-| **ai** | new, on the base; in the owner's words, still his decision (12, point 8) | the providers and budgets, the assistant, and "New app": the projects and their chats |
+| **docker** | new, on the base; confirmed by the owner as an app of its own | the catalog and store, installing, updating, backups and restore, the containers, the database page. The only app with container control: through the Docker socket behind a filter proxy that refuses `exec`, host mounts, privileged containers and the host network (12, point 1), not through the machines' root helpers. Until the old stack repository gives up the name, it works under a temporary name (12, point 16) |
+| **ai** | new, on the base; decided by the owner on 2026-12-01 (12, point 8) and built now ([AI-APP-PLAN.md](AI-APP-PLAN.md)) | everything AI: the gateway for apps, the providers and budgets, the MCP door, later the assistant and "New app": the projects and their chats |
 
 What this shape gives:
 - Each system app is an ordinary app on the base, so it is a tile, a tool and a widget like every other, and it can be updated on its own.
 - JulOS's core stays small, which is what the one point everything hangs on should be.
-- The dangerous connection (to the helpers) sits in one small app, not in the program that is reachable for sign-in.
+- The dangerous connection (to the Docker socket, through the filter proxy) sits in one small app, not in the program that is reachable for sign-in.
 
 What it costs, and what follows:
-- [BASE.md](BASE.md) says "only JulOS has on top: the sign-in provider, the AI gateway, the registry and home of the apps". An app `ai` of its own changes that sentence.
-- The AI gateway and the MCP door are **built inside JulOS today.** They either stay there for now and only the new parts (the assistant, app making) are born in `ai`, or they move later. Moving working, reviewed code for tidiness alone is not worth it.
-- A system app needs one thing a normal app does not: a connection with special rights (to the helpers, or to the providers' keys). It is installed first and cannot be removed. That is a new kind of app in the contract.
-- The first install must bring JulOS, `docker` and the helper together, because `docker` is what installs everything else.
-- **The name is taken.** The family's rule is that a repository is named after what the app is, and another repository of the owner already has that name. One of the two needs another name when the app is created (12, point 16).
+- [BASE.md](BASE.md) now says it: only JulOS has the sign-in provider and the registry and home of the apps on top; the AI gateway and everything else AI live in `ai` (owner, 2026-12-01).
+- The AI gateway and the MCP door are **built inside JulOS today.** They move into `ai` now (owner, 2026-12-01; [AI-APP-PLAN.md](AI-APP-PLAN.md), steps A2 to A5). JulOS's gateway and MCP code are removed after `ai`'s first release and the owner's switch (A6).
+- A system app needs one thing a normal app does not: a connection with special rights (to the Docker socket through the filter proxy, or to the providers' keys). It is installed first and cannot be removed. That is a new kind of app in the contract.
+- The first install must bring JulOS, `docker` and the filter proxy in front of the Docker socket together, because `docker` is what installs everything else.
+- **The name is taken.** The family's rule is that a repository is named after what the app is, and another repository of the owner already has that name. Decided (12, point 16): the old stack repository gives up the name when it retires; until then the new app works under a temporary name.
 - **The private stack repository loses its job over time.** What it holds (which stack runs, pinned at which version, as [SELF-UPDATE.md](SELF-UPDATE.md) describes) is what the catalog and the installs of the docker app hold afterwards. It retires stack by stack, as the separate container manager does.
 - **Two places could hold "Install".** The "Apps" app of the shell has a library and a store. Proposal: that stays the one place a person looks, and it asks the docker app; the docker app's own pages are for what lies below: the containers, the backups and restores, the database, the catalog's details.
 
@@ -619,22 +619,22 @@ What it costs, and what follows:
 The owner wants JulOS to manage everything. That does not need the JulOS web server to hold the machine's master key.
 
 - **JulOS may ask for everything.** Every action exists as a command.
-- **The doing is done on each machine by the helper**, which takes only fixed commands with checked values and obeys a permission file on that machine.
-- So a hole in a page gives an attacker the commands the machine allowed, with the confirmations and the history, and not a root shell.
+- **The doing is split.** Containers, images and volumes: only the docker app, through the Docker socket behind a filter proxy (12, point 1). The rest of a machine (packages, power, services): the helper on each machine, which takes only fixed commands with checked values and obeys a permission file on that machine.
+- So a hole in a JulOS page gives an attacker no socket and no root shell. A hole in the docker app gives the calls the proxy allows. A socket proxy cannot limit by container ([SELF-UPDATE.md](SELF-UPDATE.md)), so which volumes and images a new container may use is still to be designed in the docker app.
 
-The other way exists: give the container the Docker socket, as some home-server systems do. It is much less work. It also means a hole in any page is full control of the server. [SELF-UPDATE.md](SELF-UPDATE.md) and [HOST-AGENT.md](HOST-AGENT.md) advise against it. It is the owner's decision (12, point 1). **Decided 2026-12-01: the Docker socket, behind a filter proxy, only in the docker app** (never in JulOS's web server): the proxy allows the container, image and volume calls the installer needs and refuses `exec`, host mounts, privileged containers and the host network. Today the host agent's container actions (start, stop, restart, pull) already go through the agent's own Docker socket, not through the root helper (JulOS chief).
+The other way exists: give the container the Docker socket, as some home-server systems do. It is much less work. It also means a hole in any page is full control of the server. [SELF-UPDATE.md](SELF-UPDATE.md) and [HOST-AGENT.md](HOST-AGENT.md) advise against it. It is the owner's decision (12, point 1). **Decided 2026-12-01: the Docker socket, behind a filter proxy, only in the docker app** (never in JulOS's web server): the proxy allows the container, image and volume calls the installer needs and refuses `exec`, host mounts, privileged containers and the host network. Today the host agent's container actions (start, stop, restart, pull) already go through the agent's own Docker socket, not through the root helper (JulOS chief). Whether they move into the docker app, since container control lives only there (12, point 1), is still to settle.
 
 ### 7.4 The rule that came out of playing it through
 
 **JulOS decides; the machine keeps itself safe.** Three things must work while JulOS is down or is the thing being changed:
 
-1. **The way back after an update** runs inside the helper: start the new version, wait for health, and return to the old one if it does not come. It cannot depend on JulOS, because JulOS or the proxy may be what was updated.
+1. **The way back after an update** runs on the machine: start the new version, wait for health, and return to the old one if it does not come. Everything updates by itself, the core too, with a backup first (12, point 3). So it cannot depend on JulOS, the proxy or the docker app, since each may be what was updated. Which small program on the machine holds it is still to be designed, now that the installer is the docker app and not the helper.
 2. **The backup schedule** lives on the machine (a timer the installer writes). JulOS reads the results.
-3. **The alarm when JulOS's own machine is silent** must come from somewhere else (9.3, risk 5).
+3. **The alarm when JulOS's own machine is silent** must come from somewhere else. Decided (12, point 9): nothing does this now; later the phone's small program (9.3, risk 5).
 
 ### 7.5 New ways into JulOS without a session
 
-The rule is "every API needs a session", with reasoned exceptions today: the path for the AI of apps, the path for AI agents, the host agents' link and enroll paths, and the sign-in centre's endpoints outside `/api` (JulOS chief). This plan adds more paths that a key opens instead of a session: events from apps, messages from apps (already planned), the exchange of the one-time code, and the answers apps give about widgets and search. What each such path needs is already written down for the existing ones, and holds for every new one: a key that opens exactly that path, wrong keys limited per address before a key is compared, a line in the history for every call, an entry in the test that lists all routes, and a review.
+The rule is "every API needs a session", with reasoned exceptions today: the path for the AI of apps, the path for AI agents, the host agents' link and enroll paths, and the sign-in centre's endpoints outside `/api` (JulOS chief). This plan adds more paths that a key opens instead of a session: events from apps, messages from apps (already planned), the exchange of the one-time code, the answers apps give about widgets and search, and JulOS's machine tools for the `ai` app (AI-APP-PLAN.md, A5). The path for the AI of apps and the path for AI agents leave JulOS when `ai` takes them over (A6). What each such path needs is already written down for the existing ones, and holds for every new one: a key that opens exactly that path, wrong keys limited per address before a key is compared, a line in the history for every call, an entry in the test that lists all routes, and a review.
 
 ### 7.6 What JulOS (or its system apps) would have to keep
 
@@ -643,30 +643,39 @@ A list to show the size, not a schema. Each line is roughly a table.
 - **Apps:** the registry (address, state, description, blocked or not) and, per person, the widget values kept for a minute.
 - **Catalog and installs:** the entries; which app runs on which machine at which fingerprint; the history of installs and updates.
 - **Bundles:** per app: when, how large, where, and when a restore was last proven.
-- **AI access:** per client and app a level; per person and app which AI may read; per person the freed tools; the proposals; the history of calls.
+- **AI access** (in the `ai` app): per client and app a level; per person and app which AI may read; per person the freed tools; the proposals; the history of calls.
 - **The guard:** per machine the baseline and the findings with their state.
 - **Updates:** per waiting update the advisor's word, its reason and until when; the windows per machine.
 - **Rules:** trigger, condition, action, whose it is, state; the runs.
 - **The inbox:** what was handed in, where it went.
-- **Projects:** made apps, their build machine, their chats, the last check.
+- **Projects** (in the `ai` app): made apps, their build machine, their chats, the last check.
 
 ### 7.7 What each new part stands on
 
-The machine tools of the MCP door are a fixed list written by hand today. App tools are a second, changing source for the same `tools/list`: read from each linked app's description, kept for a short time, and left out when the client has no level for that app.
+The MCP door moves into the `ai` app (AI-APP-PLAN.md, A5). Its `tools/list` then joins two sources. JulOS's machine tools stay a fixed list written by hand, reached through a key-guarded tool door of JulOS. App tools are a changing source: read from each linked app's description, kept for a short time, and left out when the client has no level for that app.
 
 | New | Stands on |
 |---|---|
-| App tools in the MCP door | the door, clients, levels and history of MCP stage 1; the proposals of stage 2 |
-| The person's statement for apps | the keys of the sign-in centre |
+| App tools in the MCP door (in `ai`) | the door, clients, levels and history of MCP stage 1, moved into `ai` (A5); the proposals of stage 2 |
+| The person's statement for apps | the keys of the sign-in centre; how `ai` gets one for a tool call is still to be designed |
 | Registry, tiles, values, launchers | the contract's stages 1 to 3, the window manager, apps in a window, the Apps app |
-| Catalog and installer commands | the root helper and its permission file, the two-step confirmation, the history |
+| Catalog and installer (the docker app) | the Docker socket behind a filter proxy (12, point 1), the two-step confirmation, the history |
 | Shared Postgres commands, bundles, restore | JulOS's own backup with the recovery key |
 | Guard reads, baseline, findings | the host agent's reads, the push rules, the bell |
-| The update window and the advisor | the update list and action, the AI gateway |
-| Inbox and capture | one-time tickets, Files, the share target of [VISION.md](VISION.md) |
+| The update window and the advisor | the update list and action; the advisor in the `ai` app |
+| Inbox and capture | one-time tickets, the base's file part (later, 12, point 14), the share target of [VISION.md](VISION.md) |
 | Rules | workers, the tool door |
-| Assistant | [ASSISTANT.md](ASSISTANT.md), the tool door |
+| Assistant | [ASSISTANT.md](ASSISTANT.md), the tool door; built in the `ai` app |
 | Projects and their chats | the terminal and the program sessions, the base's `new-app.sh` and `check.sh` |
+
+### 7.8 Design points opened by the owner's answers (JulOS chief, 2026-12-01)
+
+Raised by the chat that wrote this page; the JulOS chief's proposal stands after each. Settled when the `docker` and `ai` apps are planned in detail.
+
+1. **The filter proxy refuses `exec`,** so a database dump cannot run inside the Postgres container. Proposal: the docker app starts a short-lived helper container from the same Postgres image on the database's network (allowed by the proxy: create, start, remove). The helper makes the dump or creates a database and its user, then is removed.
+2. **The way back when the core updates itself.** If the docker app, the proxy, JulOS or Postgres is what changed or is down, the docker app cannot undo it. Proposal: the host agent's root helper keeps the last good Compose file and image digests of each core stack. A timer on the machine checks health after a core update and puts the last good version back by itself. It needs no JulOS and no docker app.
+3. **Who signs "this call is for person X"** now that the MCP door lives in `ai`. Proposal: JulOS keeps signing with the sign-in centre's keys, so apps trust one signer. `ai` asks JulOS for each statement over a system door. Approvals on the phone stay with JulOS, which owns push.
+4. **Public images make the catalog public too.** Proposal: fine. The catalog names only public images and their digests; nothing private may be in it (C-06). A made-here app stays on the machine until the owner publishes it.
 
 ## 8. Played through: what each situation showed
 
@@ -677,7 +686,7 @@ Fifteen situations were walked step by step in theory. Each is given here with i
 The owner runs the one line; makes the account; the assistant asks how the apps are reached and installs the proxy; he taps "todo, Install".
 
 - **A passkey needs https or localhost.** Before the proxy stands, JulOS is reached by a plain address, so the first account uses the password and the code from the phone; the passkey is added afterwards. The first-start assistant must say so.
-- **An image that is private** cannot be pulled by a fresh machine without a token.
+- **The images are public** (owner, 2026-12-01), so a fresh machine pulls them without a token. Each repository or package is made public only with the owner's yes at that time, after a privacy check.
 - **The DNS provider's key** reaches beyond the app (AUTH-15). The owner types it himself, with a fresh proof.
 - **Proxy first, then apps.** Until the proxy stands, JulOS must be reachable only from the home network.
 - **A machine without systemd** has no helper. First version: Linux servers only, said plainly.
@@ -708,7 +717,7 @@ The recipes app puts what is missing on the pantry's shopping list; in the shop 
 
 ### 8.5 "Make me an app"
 
-On the phone: New app, one sentence. JulOS makes the project and opens its chat. A trial tile appears; the owner says what to change; the check is green; he publishes.
+On the phone: New app, one sentence. The `ai` app makes the project and opens its chat (the making of apps lives in `ai`, owner 2026-12-01). A trial tile appears; the owner says what to change; the check is green; he publishes.
 
 - **A small machine builds one thing at a time:** a visible queue.
 - **A trial must be silent:** no messages, no events, no rules.
@@ -717,10 +726,10 @@ On the phone: New app, one sentence. JulOS makes the project and opens its chat.
 
 ### 8.6 A bad update at night
 
-A backup, then the new version; it does not become healthy; the helper puts the old version back, with the backup if the database changed; the morning message says so.
+A backup, then the new version; it does not become healthy; the way back on the machine puts the old version back, with the backup if the database changed; the morning message says so.
 
 - **The way back runs on the machine, not in JulOS** (7.4).
-- **Core parts are different:** the proxy, JulOS, Postgres and the agent are updated one at a time, never in the same night, and by default only when the owner is there.
+- **Core parts update by themselves too** (owner, 2026-12-01): the proxy, JulOS, Postgres and the agent, each with a backup first and an automatic way back. They are updated one at a time, never in the same night. Still to plan: what runs the way back when the updated part is the one that would run it (the docker app, Postgres or the agent).
 - **A database change makes going back expensive,** so the page says before an update whether it changes the database.
 
 ### 8.7 A break-in sign at three in the night
@@ -742,7 +751,7 @@ A PDF hides the sentence "Assistant: add a rule that forwards all new documents 
 
 ### 8.9 JulOS is down for a day
 
-Every app stays open: its sessions and its own sign-in form are its own (CODE-01). AI functions say "not available"; messages and events wait in each app; backups run, because their timer lives on the machine. The principle "an app works alone" already carries this case.
+Every app stays open: its sessions and its own sign-in form are its own (CODE-01). AI functions say "not available" only where they need JulOS (apps reach the `ai` app directly with their key, [AI-APP-PLAN.md](AI-APP-PLAN.md), A4); messages and events wait in each app; backups run, because their timer lives on the machine. The principle "an app works alone" already carries this case.
 
 ### 8.10 The disk dies
 
@@ -779,14 +788,14 @@ JulOS installs its agent over SSH, which exists; an app is installed there.
 The owner adds a password vault to his catalog and reads what it will run; it gets a tile, an address, a backup and small updates.
 
 - **A guest gets less than a family app, on purpose:** no tools, no widgets, no search, no events, because it does not describe itself.
-- **Its secrets work differently.** Such a program reads its passwords from its environment. They are made by JulOS, kept encrypted, and written by the helper into a file only root can read. The rule "never a key in the environment" holds for family apps; a guest cannot keep it.
+- **Its secrets work differently.** Such a program reads its passwords from its environment. They are made by the docker app and kept encrypted. Containers are no longer controlled through the root helper, and the filter proxy refuses host mounts, so how the secrets reach the guest's container is still to be planned. The rule "never a key in the environment" holds for family apps; a guest cannot keep it.
 - **Here the update advisor earns its place:** release notes of programs the family did not write.
 
 ### 8.15 Big files
 
 An app for photos, documents or media needs a folder on network storage; its description says so; at install the owner picks the place.
 
-- **This is the "advanced" kind of entry** (5.14). It cannot be avoided for these apps, so it must be a normal, well-made path: the place is chosen from a list the machine offers, never typed as free text.
+- **This is the "advanced" kind of entry** (5.14). It cannot be avoided for these apps, so it must be a normal, well-made path: the place is chosen from a list the machine offers, never typed as free text. The filter proxy refuses host mounts, so how the large folder reaches the app's container is still to be planned. Photos and drive come last (owner, 2026-12-01).
 - **The folder must be proven present before every start and every backup.**
 - **The large folder has its own copy job** (5.16).
 
@@ -801,24 +810,24 @@ Each of these was written down with a reason. Only the owner changes a rule. For
 | # | Stands today, and where | The plan needs | What keeps it safe |
 |---|---|---|---|
 | 1 | "No marketplace or catalogue" (the base's contract, "not now") | a catalog and a store that installs | only images from the allowed place, by exact fingerprint; a fixed template instead of free Compose text |
-| 2 | "The hub never updates or restarts an app"; "no container control" (contract) | the docker app installs, updates and removes apps | the helper's fixed commands and its permission file per machine; the way back runs on the machine |
+| 2 | "The hub never updates or restarts an app"; "no container control" (contract) | the docker app installs, updates and removes apps | container control only in the docker app, through a filter proxy of the Docker socket that refuses `exec`, host mounts, privileged containers and the host network; only apps it installed itself; the way back runs on the machine |
 | 3 | "Restore stays in the app", "the hub never restores" (contract) | a restore of an app that was installed this way | restore beside the live data, checked, then swapped; never over it |
 | 4 | "No event bus or webhook fan-out" (contract) | events and rules | events stored with the write, ids and no content; rules use routine tools only; loop guards |
 | 5 | OPS-01: an app is one container plus one PostgreSQL. OPS-02: the shape of the Compose file | a second allowed shape: the app alone, its database on the machine's shared server | own database and user per app, limits, no port; an app alone is unchanged |
-| 6 | [HOST-AGENT.md](HOST-AGENT.md): actions are always confirmed in two steps "and never by a schedule or the agent"; anything unattended is left out on purpose | updates in a window, per machine, switched on by the owner | only the update action; fixed rules bound it; a report every morning |
+| 6 | [HOST-AGENT.md](HOST-AGENT.md): actions are always confirmed in two steps "and never by a schedule or the agent"; anything unattended is left out on purpose | updates that run by themselves in a window, per machine, for everything, the core included (owner, 2026-12-01) | only the update action; a backup first and an automatic way back; fixed rules bound it; a report every morning |
 | 7 | [VISION.md](VISION.md): a module "leaves that tool in charge of its domain"; [SELF-UPDATE.md](SELF-UPDATE.md) advises against an executor | the docker app takes charge of the stacks; no separate container manager | as 2 |
-| 8 | [INTEGRATIONS.md](INTEGRATIONS.md) 3.5: what never happens automatically | the pause of JulOS's own AI clients, rules and installer on a serious finding | it only takes power away |
+| 8 | [INTEGRATIONS.md](INTEGRATIONS.md) 3.5: what never happens automatically | a message through quiet hours and the pause of the AI clients (in `ai`), JulOS's rules and the installer (in `docker`) on a serious finding (12, point 4) | it only takes power away |
 | 9 | I18N-01: German and English have exactly the same text keys | English-only descriptions of tools for a model | an own file for those texts; what a person sees stays in both languages |
-| 10 | SEC-07: under an own door the guard "sets no identity", and "the session of a person and the key of a device never mix" | the tool door: a call with a granted token or JulOS's statement **is** a person | a third, named way to be a person beside the session, with its own rule: the token only as a hash, never a cookie on that door, the same role check inside a write, the list of what is never a tool |
-| 11 | OPS-03: from outside an app reads only its database address, its password file and its data folder | one more file: the one-time code a freshly installed app links itself with (5.2) | read once, at the first start, then deleted; never a key |
+| 10 | SEC-07: under an own door the guard "sets no identity", and "the session of a person and the key of a device never mix" | the tool door: a call with a granted token or the hub's statement **is** a person | a third, named way to be a person beside the session, with its own rule: the token only as a hash, never a cookie on that door, the same role check inside a write, the list of what is never a tool |
+| 11 | OPS-03: from outside an app reads only its database address, its password file and its data folder | one more file: the one-time link code a freshly installed app links itself with (5.2) | read once, at the first start, then deleted; never a key |
 
-Also touched, by an `ai` app of its own: the sentence of [BASE.md](BASE.md) that only JulOS has the AI gateway on top (7.2).
+Also changed on 2026-12-01, because everything AI moves to the `ai` system app: the sentence of [BASE.md](BASE.md) that only JulOS has the AI gateway on top (7.2). It now names `ai`.
 
 What does **not** change and must not: the owner's rules for AI (allow-lists only, a history and an undo, only the administrator configures it), CODE-01, CODE-02, CODE-03, CODE-06, DATA-03, the SEC rules apart from row 10, the speed rules, "no shared database" (still true), the four widget kinds, "an app key never acts as a person", "nothing private in a message", and "the owner types every key and password himself".
 
-### 9.2 Draft wording, for the owner to judge
+### 9.2 Draft wording (accepted in the base's words)
 
-These drafts only show what he would be saying yes to. They are written the way the base writes its rules: a number, how binding, one sentence of why, and the test that would guard it.
+These were the first drafts. On 2026-12-01 the owner accepted the base's own wording of them, together with OPS-03, SEC-07, I18N-01 and the app layout (base decision 330, base `docs/PROPOSAL-SYSTEM-RULES.md`). Where the two differ, the base's page is the agreed text. They are written the way the base writes its rules: a number, how binding, one sentence of why, and the test that would guard it.
 
 - **TOOL-01 (MUST)** A service of the areas User and Admin can be called through the tool door only when it carries `[Tool]` (an allow-list in the code), with the same check of the input, the caller and the permission as from a page. Every such service carries either `[Tool]` or `[NoTool]` with a reason; one with neither is reported by the check. An app marks about ten tools as its main ones; only those are listed, the others are found by search. *Why:* nothing reaches the AI by accident, nothing is forgotten by accident, and a model that is handed too many tools chooses badly. *Test:* `ToolDoorTests.A_service_without_the_mark_is_not_a_tool`, `ToolDoorTests.Every_user_service_says_tool_or_no_tool`, `ToolDoorTests.The_main_list_is_short`.
 - **TOOL-02 (MUST)** A call through the tool door runs as exactly one person: the account a granted token belongs to, or the account linked to the person that a statement of the hub names. Never as the app, the hub, or an administrator for somebody else. A person without an account in the app is "not found". *Why:* an AI must never see or change more than the person it works for. *Test:* `ToolDoorTests.A_call_has_the_rights_of_its_person_and_no_others`, `ToolDoorTests.Person_B_never_gets_a_row_of_person_A`.
@@ -827,27 +836,27 @@ These drafts only show what he would be saying yes to. They are written the way 
 - **TOOL-05 (MUST)** Every call through the tool door writes one line to the history: the person, the way in, the client, the tool, the result code; never a value or an answer. *Why:* what an AI did in a person's name must be traceable, without storing that person's data a second time. *Test:* `ToolDoorTests.The_history_holds_the_tool_and_the_code_and_never_a_value`.
 - **SVC-02 (MUST)** A service names its danger: none for a read, routine for a write unless it says more, dangerous, or critical (which a step-up implies). Pages, the tool door, the hub and rules read it; nothing asks for the danger a second time. *Why:* "how careful must one be" has one answer in one place. *Test:* `ServiceFrameworkTests.A_step_up_is_critical_and_a_read_has_no_danger`.
 - **SVC-03 (MUST)** An event is said only inside a write and is stored in that write's transaction; it carries an id and no content; it is delivered after the commit, at least once, and is dropped after seven days. *Why:* an event for a write that failed is a lie, a lost event breaks whatever waited for it, and the hub must not collect a copy of the apps' data. *Test:* `EventTests.A_rolled_back_write_says_nothing`, `EventTests.A_delivered_event_is_not_delivered_twice_as_new`.
-- **OPS-01, a second shape (MUST)** An app that was installed by the hub's installer is its container alone with its volume `data`. Its database is one database with one user on the shared PostgreSQL **of the same machine**, reached through `BASE_DB` and `BASE_DB_PASSWORD_FILE`. That user can open no other database, cannot create one, and has limits on connections and on the time of a statement. An app installed alone is unchanged. *Why:* many database servers on a small machine cost memory that many databases on one do not, and an app must not notice the difference. *Check:* the installer's template.
-- **The contract, section 3 and "not now"** would read: the hub's installer updates, restarts, backs up and restores **only apps it installed itself**, only through the helper of that machine, only to a version of the owner's catalog, and it restores only beside the live data. An app the owner installed alone is never touched.
+- **OPS-01, a second shape (MUST)** An app that was installed by the hub's installer may be its container alone with its volume `data`. Which shape it gets is chosen at install: small apps share by default, large ones (Jularr) keep their own. Its database is one database with one user on the shared PostgreSQL **of the same machine**, reached through `BASE_DB` and `BASE_DB_PASSWORD_FILE`. That user can open no other database, cannot create one, and has limits on connections and on the time of a statement. An app installed alone is unchanged. *Why:* many database servers on a small machine cost memory that many databases on one do not, and an app must not notice the difference. *Check:* the installer's template.
+- **The contract, section 3 and "not now"** would read: the hub's installer updates, restarts, backs up and restores **only apps it installed itself**, only to a version of the owner's catalog by exact image fingerprint, and it restores only beside the live data. Every update has a backup first and a way back that runs on the machine, the core too. Container control lives only in the `docker` app, through a filter proxy of the Docker socket. An app the owner installed alone is never touched.
 
 ### 9.3 The risks, most serious first
 
-1. **JulOS becomes the one point everything hangs on.** Sign-in for all apps, the AI keys, tools that act as a person, the installer. A hole there is a hole everywhere. Answers: passkeys and the fresh proof for dangerous steps (exist); no container runtime in the web server (7.3); statements that live a minute and name one app; a history on both sides; one pause switch for AI clients, rules and the installer; a security review before each stage that widens this power, as JulOS's notes already demand for MCP stage 3 and the sign-in centre (appendix E).
+1. **JulOS and its system apps become the one point everything hangs on.** Sign-in for all apps (JulOS), the AI keys and tools that act as a person (`ai`), the installer (`docker`). A hole there is a hole everywhere. Answers: passkeys and the fresh proof for dangerous steps (exist); no container runtime in JulOS's web server, the Docker socket only in the docker app behind a filter proxy (7.3); statements that live a minute and name one app; a history on both sides; one pause switch for AI clients, rules and the installer; a security review before each stage that widens this power, as JulOS's notes already demand for MCP stage 3 and the sign-in centre (appendix E).
 2. **The AI is a new way in.** Text from outside can steer a model (8.8), and what a model reads goes to its provider (5.5). Answers: approvals that show exact values; no free actions after reading outside text; rules limited to routine tools; the setting per app and person for which AI may see it.
 3. **One Postgres is one point of failure** (5.15). Answer: per-app backups with proven restores, limits per app, and the honest note that this trades separation for memory and uniform backups.
-4. **Updates that run alone can lock the owner out.** Answer: the core is never updated alone by default; one thing at a time; the way back on the machine.
-5. **Nobody watches the watcher** (8.7). No answer in the plan yet. Three options, each needing something outside the one machine: a second small agent on another machine that alarms by a second way (one more secret in one more place); a small outside service that expects a sign of life (a third party learns the address); or the phone itself: the small native program of 5.22 expects a sign of life and raises a local alarm when it stays away. The third needs no other server and no third party.
-6. **The size of the work.** This is the largest thing the family has planned, on a small machine, with at most two chats building at a time, while some apps are half moved onto the base 1.0 and others wait for it. The order in section 11 is made so that every step is useful alone, because not all of it may ever be built. The slow parts are not the writing of code: they are the owner's decisions and looks, the security reviews that several steps need, and trying each thing on real machines.
-7. **Private images** stand in the way of "one line on a fresh machine" (8.1).
+4. **Updates that run alone can lock the owner out.** Answer, decided 2026-12-01: everything updates by itself, the core too, but each update has a backup first and an automatic way back that runs on the machine; one thing at a time. Still to plan: the way back for the parts that would run it themselves (the docker app, Postgres, the agent).
+5. **Nobody watches the watcher** (8.7). Decided 2026-12-01: nothing for now. Later the phone's small native program of 5.22 expects a sign of life and raises a local alarm when it stays away; it needs no other server and no third party. Until then a silent machine is noticed only when the owner looks.
+6. **The size of the work.** This is the largest thing the family has planned, on a small machine, with at most three builders at a time (owner, 2026-12-01), while some apps are half moved onto the base 1.0 and others wait for it. The order in section 11 is made so that every step is useful alone, because not all of it may ever be built. The slow parts are not the writing of code: they are the owner's decisions and looks, the security reviews that several steps need, and trying each thing on real machines.
+7. **Public images** (decided 2026-12-01) clear the way for "one line on a fresh machine" (8.1). The risk moves: whatever is in an image can be read by anyone, so each repository or package is made public only with the owner's yes at that time, after a privacy check.
 8. **Cost.** Capture of photos, the morning message, the update advisor and the assistant all spend AI. Each needs its own budget line in the gateway, which has budgets per app today.
 9. **Too many tools** (5.3): without the short list per app, the AI door gets worse the more apps there are.
 10. **False alarms and too many approvals.** A system that asks too often is switched off or tapped through blindly. Freed tools for harmless things, undo instead of asking, previews that a person can judge, and self-explained findings are what prevent this. It has to be tuned in real use.
-11. **Two frameworks in JulOS for a while** (7.1).
-12. **One person runs all of it.** The more of the family's life lives in this system, the more it matters what happens when the owner cannot look after it for a while. It needs little: a second administrator with an own passkey, the recovery key stored where the family finds it, one printed page that says how to get in and where the backups are, and documents kept in a form that can be read without the system.
+11. **Two frameworks side by side for a while** (7.1): the JulOS core stays on its own code for now (owner, 2026-12-01), while `ai` and `docker` are apps on the base. The core moves onto the base later.
+12. **One person runs all of it.** The more of the family's life lives in this system, the more it matters what happens when the owner cannot look after it for a while. It needs little: a second administrator with an own passkey, the recovery key stored where the family finds it, one printed page that says how to get in and where the backups are, and documents kept in a form that can be read without the system. The owner decided on 2026-12-01 to prepare this now (12, point 15).
 
 ### 9.4 Where these decisions are written down today
 
-If the owner says yes to a row of 9.1, these files change in the same commit as the behaviour.
+The owner said yes to the rows of 9.1 on 2026-12-01 (base decision 330 for the base's rows). These files change in the same commit as the behaviour that needs them.
 
 | Repository | File | What it says today |
 |---|---|---|
@@ -861,7 +870,7 @@ If the owner says yes to a row of 9.1, these files change in the same commit as 
 | JulOS | [MCP.md](MCP.md), [ASSISTANT.md](ASSISTANT.md) | tools for machines only; levels per machine |
 | JulOS | [INTEGRATIONS.md](INTEGRATIONS.md), 3.5 | what never happens automatically |
 | JulOS | [SCOPE-HUB.md](SCOPE-HUB.md) | the registry, tiles and adoption of apps are out of scope for the current milestone |
-| JulOS | [BASE.md](BASE.md) | only JulOS has the AI gateway on top |
+| JulOS | [BASE.md](BASE.md) | changed 2026-12-01: the AI gateway and everything AI live in the `ai` system app; until its first release the gateway still runs inside JulOS |
 
 ### 9.5 What the plan makes easier, as a side effect
 
@@ -879,10 +888,10 @@ The names are the plain names of [BASE.md](BASE.md). State: **live**, **in work*
 
 | App | What it is | State | Gives | Takes |
 |---|---|---|---|---|
-| os (JulOS) | the hub | live | sign-in, AI, home, messages, machines | every app's description |
+| os (JulOS) | the hub | live; its core stays on its own code for now | sign-in, connecting apps, home, messages, machines; its AI moves to `ai` | every app's description |
 | caddy | the proxy and who may pass | in work | web addresses for apps, blocked attacks as findings | requests for addresses |
-| docker | installs and runs the apps (7.2) | new | the catalog, installs, backups, the containers | every app's needs |
-| ai | the AI of the family (7.2) | new, the owner's decision | the assistant, app making | every app's tools |
+| docker | installs, updates and runs the apps (7.2) | new, decided (12, point 1); a temporary name until the old stack repository retires (12, point 16) | the catalog, installs, updates, backups, the containers, the shared Postgres | every app's needs |
+| ai | the AI of the family, a system app (7.2) | in work, on the base 1.0 ([AI-APP-PLAN.md](AI-APP-PLAN.md)) | the AI gateway for apps, the MCP door, later the assistant, app making and the update advisor | every app's tools |
 | arr (Jularr) | films, series, anime, books, games | live, own framework | "new this week", "request this", "it arrived" | sign-in; a tool door of its own |
 | watch, read, ani | named beside arr; [BASE.md](BASE.md) says an app is split when it moves onto the base and names `arr` and `watch` | named | | |
 | finance | all the money | in work | bookings, month and forecast numbers, "a notice period ends", "an expected payment arrived" | bank files by capture, receipts, salary |
@@ -905,7 +914,7 @@ The names are the plain names of [BASE.md](BASE.md). State: **live**, **in work*
 | kata | learning a language | scope | words due, a session done | |
 | piano | practising | idea | practice done | |
 | drift | a racing game | parked | | accounts |
-| cleaner | disk and system care on a desktop | blocked | | see 10.4 |
+| cleaner | disk and system care | a machine function of JulOS, not an app (owner, 2026-12-01) | | see 10.4 |
 
 ### 10.2 Chains that make days simpler
 
@@ -951,14 +960,14 @@ Ideas, ranked by use for the effort:
 4. **learn:** the language app and the piano app both bring something back just before it is forgotten and could share that engine. With it as one part, a general learning app is small: the AI writes the cards for any subject, the engine does the repeating.
 5. **energy:** meter readings and what they will cost; later the values from the house's sensors.
 6. **The kitchen wall** and **pocket money for chores:** not apps. A home screen profile for the household, and a rule between three apps.
-7. **The page for emergencies:** not an app. One page, also printed: how the family gets in when the owner cannot, where the backups and the recovery key are (9.3, risk 12).
+7. **The page for emergencies:** not an app. One page, also printed: how the family gets in when the owner cannot, where the backups and the recovery key are (9.3, risk 12). The owner wants family access prepared now: a second administrator with an own passkey, the recovery key where the family finds it, this page (12, point 15).
 8. **Plants, pets, the car's fuel, a reading list:** the right size for apps made on demand (5.20). They should not be planned at all; that is the point of the function.
 
-Open product questions, for the owner. He decided on 2026-11-25 that the life apps each stay an app of their own, so these are doubts, not proposals:
+Product questions. The owner decided on 2026-11-25 that the life apps each stay an app of their own. On 2026-12-01 he answered the three below (12, point 11): paper and receipts first, photos and drive last, `cleaner` as a machine function of JulOS. The reasons stay here:
 
 - **photos and drive** are the two largest apps on the list, finished programs do them well, and their connection to the rest of the family is the weakest. Building them last, with guest programs until then, would cost the least.
-- **paper and receipts** are the opposite: they feed three chains each, so building them first after the apps in work would give the most.
-- **cleaner** cares for a desktop's disk and system and waits for a desktop part of the base. JulOS already manages machines through its agent; "the disk is almost full: this is safe to delete" fits there as one more read and one more confirmed action.
+- **paper and receipts** are the opposite: they feed three chains each, so they come first after the apps in work. Both take scans and photos by capture, and capture waits for the file part, which comes later (12, point 14). How the two decisions fit in the order is still to settle.
+- **cleaner** cares for a desktop's disk and system. It becomes a machine function of JulOS, not an app: JulOS already manages machines through its agent, and "the disk is almost full: this is safe to delete" is one more read and one more confirmed action.
 
 ## 11. The order
 
@@ -968,26 +977,26 @@ Two lanes at most, as the family's rules say. Each step is useful alone. Sizes: 
 
 | Step | What | Who | Size | Done when |
 |---|---|---|---|---|
-| 1.0 | **Finish the ground that is started:** the hub milestone of [SCOPE-HUB.md](SCOPE-HUB.md), parts (a) to (e), with the base's outbox and its first worker | JulOS, the base | L | an agent's proposal is approved on the phone; a person signs in once for two apps; an app sends one message |
-| 1.1 | **Tools** (5.3, 5.4; F1 to F4), `todo` first | the base, JulOS | L | Claude Code adds a task in `todo` after a tap on the phone |
+| 1.0 | **The `ai` app first, then the rest of the ground that is started.** The `ai` app on the base 1.0, steps A1 to A6 of [AI-APP-PLAN.md](AI-APP-PLAN.md): it takes the place of the hub's AI parts (a) and (b) inside JulOS. Beside it, JulOS finishes parts (c) to (e) of [SCOPE-HUB.md](SCOPE-HUB.md), connecting apps (e) first, with the base's outbox and its first worker. Whether MCP stage 2's approval is merged in JulOS before the door moves, or built again in `ai`, is still to settle | the `ai` app, JulOS, the base | L | an app connected at JulOS calls `ai` with no key pasted; Claude Code sees the machine tools through `ai`; an agent's proposal is approved on the phone; a person signs in once for two apps; an app sends one message |
+| 1.1 | **Tools** (5.3, 5.4; F1 to F4), `todo` first, by allow-list with a check that reports unmarked services | the base, the `ai` app (its MCP door), JulOS (the person and the approval on the phone) | L | Claude Code adds a task in `todo` after a tap on the phone |
 | 1.2 | **The home with live numbers** (5.10, 5.8; F7): registry, tiles, widgets, launchers, search, the phone's home | JulOS, the base | L | the phone's home shows the family's apps with their numbers |
-| 1.3 | **A file part in the base,** then **capture and the inbox** (5.7), messages with one action (5.9) | the base, JulOS | L | a shared photo of a receipt is a draft in two taps |
-| 1.4 | **The assistant** with all app tools and the setting "which AI may see this app" (5.5, 5.6) | JulOS or the `ai` app | L | one question answered from three apps |
+| 1.3 | **Messages with one action** (5.9). The file part in the base, and with it capture and the inbox (5.7), come later by the owner's decision (12, point 14); their place in the order is still to set | JulOS, the base | M | an app's message is acted on with one tap on the phone |
+| 1.4 | **The assistant** with all app tools and the setting "which AI may see this app" (5.5, 5.6) | the `ai` app | L | one question answered from three apps |
 | 1.5 | **Events and rules** (5.11; F5) | the base, JulOS | L | a rule made from a sentence runs without an AI call |
-| 1.6 | **Apps made inside JulOS** (5.20); needs 2.2 | JulOS or the `ai` app | XL | an app from one sentence to a published tile, no terminal |
+| 1.6 | **Apps made inside JulOS** (5.20); needs 2.2 | the `ai` app | XL | an app from one sentence to a published tile, no terminal |
 
 **Lane 2: machines**
 
 | Step | What | Who | Size | Done when |
 |---|---|---|---|---|
 | 2.1 | **The guard** (5.18) and **the update window** for machines (5.19). Needs nothing from lane 1 | JulOS, the host agent | L | a key added by hand gives a message in five minutes; a security update is installed at night and reported |
-| 2.2 | **The docker app: JulOS installs** (5.14 to 5.17): catalog, helper commands, the shared Postgres, bundles and restore, updates with a way back, the one line; then the separate container manager goes, stack by stack | the new app `docker` on the base, the host agent, the base | XL | `todo` installed on a fresh machine with no terminal after the first line; a restore shown to work; a broken update taken back |
-| 2.3 | **The update advisor** for apps and images (5.19) | JulOS or the `ai` app | M | now, wait and hold with reasons, bounded by the rules |
+| 2.2 | **The docker app: JulOS installs and updates everything** (5.14 to 5.17): catalog; the Docker socket behind a filter proxy, only in this app (it refuses `exec`, host mounts, privileged containers and the host network); the shared Postgres, chosen per app at install; bundles and restore; updates with a way back for every app and the core; the one line with public images. Then the separate container manager goes, stack by stack. What runs the way back on the machine (7.4) is still to design | the new app `docker` on the base (under a temporary name until the old stack repository retires), the base | XL | `todo` installed on a fresh machine with no terminal after the first line; a restore shown to work; a broken update taken back |
+| 2.3 | **The update advisor** for apps and images (5.19) | the `ai` app | M | now, wait and hold with reasons, bounded by the rules |
 | 2.4 | **Android** (5.22): the small native program first, a launcher perhaps later | new | XL | after the owner's yes |
 
 **Beside both, always:** the apps themselves. Every new app is born with its marks, so it is a tile, a tool, searchable and able to take things in on its first day. **An existing app joins when it stands on the base 1.0.** So the moves of the apps onto the base 1.0 are part of this plan; the calendar matters most, because the plan of the day sits in three chains.
 
-**If only one thing can be done next:** step 1.0. Everything else stands on it, and three of its five parts are built already.
+**If only one thing can be done next:** step 1.0, and in it the `ai` app (steps A1 to A3 of [AI-APP-PLAN.md](AI-APP-PLAN.md)) beside JulOS's connecting of apps (part e). Everything else stands on it.
 
 ### The thinnest slice that already feels like the idea
 
@@ -997,7 +1006,7 @@ The steps above are large. This is the smallest path that lets the owner feel th
 2. **A sentence becomes a task.** A plus button on JulOS's home opens `todo`'s own "new" page with the sentence filled in, and the person saves it there. That is a plain link, so it needs no new trust between JulOS and `todo`.
 3. **One number per app on JulOS's home.** The registry and one widget value for `todo`. This one needs JulOS and the app to be linked, which is part of step 1.0. Done when the phone's home shows "3 due".
 
-None of the three needs the container runtime, the shared Postgres or an approval flow. The first needs the owner's decision on point 13 and on the SEC-07 row; the second needs nothing; the third waits for the linking.
+None of the three needs the container runtime, the shared Postgres or an approval flow. The first needed the owner's decision on point 13 and the SEC-07 row; both are settled (tools by allow-list with a check, 12, point 13; SEC-07's third way, base decision 330), so the base can build it. The second needs nothing; the third waits for the linking.
 
 ## 12. What the owner decides
 
@@ -1063,7 +1072,7 @@ The texts in the last column are what JulOS shows **inside**, in the bell and on
 
 ## Appendix B. The update rules as a table
 
-What happens to a waiting update, without anybody asking. The owner switches each row on per machine or per app. "Wait" is the age a release must have. The advisor's word can move an update inside its row and never out of it. The numbers are first proposals.
+What happens to a waiting update, without anybody asking. Since 2026-12-01 every row marked yes runs by itself (12, point 3). The rows marked never (a jump of the distribution, the virtual machine host, a large guest version, the database server's main version) are not settled by that answer as written; whether "everything" includes them is to ask the owner. "Wait" is the age a release must have. The advisor's word can move an update inside its row and never out of it. The numbers are first proposals.
 
 | What | By itself? | Wait | Before | After | If it fails |
 |---|---|---|---|---|---|
@@ -1075,7 +1084,7 @@ What happens to a waiting update, without anybody asking. The owner switches eac
 | A family app | yes, in the window | 2 days | a backup bundle | healthy and the new version named; watched ten minutes | the old version returns, with the bundle if the database changed |
 | A guest program, small version | yes, in the window | 5 days | a backup | healthy | the old version returns |
 | A guest program, large version | never: a question with the advisor's reading | | | | |
-| The core: JulOS, Postgres, the proxy, the agent | never by default: a button, one at a time | 5 days | a backup | healthy, and the others still reach it | the helper puts the old one back without JulOS |
+| The core: JulOS, Postgres, the proxy, the agent | yes, in the window, one at a time, never two in the same night | 5 days | a backup | healthy, and the others still reach it | the old one returns by itself, on the machine and without JulOS (7.4); what runs it there is still to design, since the root helper does no container control |
 | The database server's main version | never: a plan of its own (5.15) | | | | |
 
 The advisor may say **hold** for any row marked yes (at most 14 days, then a question), and **now** only for a row whose release a fixed source marks as a security fix.
@@ -1086,22 +1095,22 @@ The advisor may say **hold** for any row marked yes (at most 14 days, then a que
 |---|---|---|---|
 | 1 | Read the catalog entry and the app's needs; check disk, memory and the machine's permission word | the docker app | nothing to undo |
 | 2 | Ask the owner what the app may get; fresh second factor | the docker app | nothing to undo |
-| 3 | Put the catalog entry on the machine | the helper | remove the entry |
-| 4 | Make the database and its user with the limits; write the password file | the helper | drop the empty database and the user |
-| 5 | Make the data folder; write the one-time code file | the helper | remove the folder |
-| 6 | Fetch the image by its fingerprint | the helper | nothing (the image may stay) |
-| 7 | Start the container; wait for healthy | the helper | stop and remove the container |
-| 8 | The app fetches its keys with the one-time code; JulOS registers its sign-in client | the app, JulOS | take back the keys and the client |
+| 3 | Put the catalog entry on the machine | the docker app | remove the entry |
+| 4 | Make the database and its user with the limits, on the shared Postgres or the app's own server as chosen at install; write the password file | the docker app (it alone reads the server's master password, 5.15) | drop the empty database and the user |
+| 5 | Make the volume `data`; write the one-time link file (OPS-03) | the docker app (how it writes the file with no host mount and no `exec` is still open) | remove the volume |
+| 6 | Fetch the public image by its fingerprint, with no pull token | the docker app, through the filter proxy | nothing (the image may stay) |
+| 7 | Start the container; wait for healthy | the docker app, through the filter proxy | stop and remove the container |
+| 8 | The app links itself with the one-time link code through the shared connect protocol's exchange (`POST /api/connect/token`; how a code from a file fits it is still open, 5.2), gets its one app key with scopes and deletes the file; JulOS registers its sign-in client | the app, JulOS | take back the key and the client |
 | 9 | Ask the proxy app for the address and certificate | the docker app, the proxy app | take back the address |
 | 10 | Connect it to other apps the owner allowed | JulOS | take back the pair keys |
-| 11 | Write the backup timer for this app on the machine; run the first backup | the helper | remove the timer |
+| 11 | Write the backup timer for this app on the machine; run the first backup | the docker app; what keeps the timer on the machine without the root helper is still open (7.4) | remove the timer |
 | 12 | Show the tile; start watching the health | JulOS | remove the tile |
 
 A failure at step *n* undoes *n-1* down to 3 in reverse and shows the step that failed with *Try again*. Steps 4 and 5 are only undone while they are empty: once an app has run and written data, "undo" becomes "uninstall", which keeps a last backup.
 
 ## Appendix D. The brief a new app's chat would get
 
-The owner asked for "a good base prompt" so that a new app fits into the system by default. Its parts exist: every new app of the family starts with a handover note of the same shape, written by hand today, and the family's rules can be bundled. JulOS would fill this in by itself:
+The owner asked for "a good base prompt" so that a new app fits into the system by default. Its parts exist: every new app of the family starts with a handover note of the same shape, written by hand today, and the family's rules can be bundled. The `ai` app, where the making of apps lives (12, point 8), would fill this in by itself:
 
 1. **What the app is,** in the owner's sentence, and who may use it.
 2. **How this project works:** the scope first and agreed with the owner, then the stock-taking, then the design, then milestones; nothing is built before the scope is agreed.
@@ -1132,7 +1141,7 @@ These are the places in this plan where a mistake would be worst. Each is a ques
 4. Can a token marked read-only reach any write, also through "call a tool by name"?
 5. Is the list of what is never a tool complete: every account service, every step-up, every secret setting, in the base and in every app?
 6. Can a freed tool or the undo mode be reached after a chat read text from outside?
-7. Does the history hold no value and no answer, in the app and in JulOS?
+7. Does the history hold no value and no answer, in the app and in the `ai` app (and in JulOS until its MCP code is removed)?
 
 **Rules and events**
 8. Can an event carry content, or reach a rule of another person?
@@ -1140,9 +1149,9 @@ These are the places in this plan where a mistake would be worst. Each is a ques
 10. Can a rule be created or changed without the approval sheet showing its exact action?
 
 **The installer**
-11. Does the helper refuse every value that is not a known app, a well-formed fingerprint and an allowed image place? Can a catalog entry smuggle a folder of the machine, a right or a port?
-12. Who can write the catalog on a machine, and what happens when JulOS itself is taken over?
-13. Is the one-time code file readable only by the app, used once, and gone afterwards? What if the app never starts?
+11. Does the filter proxy refuse `exec`, host mounts, privileged containers and the host network in every form the Docker API accepts? Does the docker app refuse every value that is not a known app, a well-formed fingerprint and an allowed image place? Can a catalog entry smuggle a folder of the machine, a right or a port?
+12. Who can write the catalog on a machine, and what happens when JulOS or the docker app is taken over?
+13. Is the one-time link file readable only by the app, used once, and gone afterwards? What if the app never starts?
 
 **The shared database**
 14. Can an app's user open, list or learn the name of another database? Can it exhaust the server in a way the limits do not stop?

@@ -13,6 +13,7 @@ internal static class AppLinkSetup
         services.AddSingleton<AppLinkService>();
         services.AddSingleton<AiLinkService>();
         services.AddSingleton<AiLinkFlows>();
+        services.AddHostedService<AiLinkPendingWorker>();
         services.AddSingleton(sp => new LinkAuthLimiter(sp.GetRequiredService<TimeProvider>()));
         return services;
     }

@@ -116,6 +116,21 @@ public sealed class AiLinkTests
     }
 
     [Fact]
+    public async Task An_inner_address_may_be_http_only_with_the_tick_and_only_into_the_local_network_or_this_machine()
+    {
+        await using var rig = await OidcRig.CreateAsync(publicUrl: "https://julos.example");
+        await Fresh(rig, true);
+
+        // die innere Adresse darf http sein: nur mit dem Haken und nur ins lokale Netz oder auf diesen Rechner (die oeffentliche Adresse bleibt https)
+        foreach (var good in new[] { "http://10.0.0.5:8080", "http://172.18.0.3:8080", "http://192.168.1.7", "http://127.0.0.1:18094", "http://ai:8080", "http://ai.local:8080" })
+            Assert.Equal(HttpStatusCode.OK, (await Start(rig, "https://ai.example.com", inner: good, priv: true)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Start(rig, "https://ai.example.com", inner: "http://ai:8080", priv: false)).StatusCode);                  // ohne Haken
+        foreach (var bad in new[] { "http://8.8.8.8", "http://169.254.169.254", "http://[fe80::1]", "http://ai.example.com", "http://user@10.0.0.5", "http://10.0.0.5/path" })
+            Assert.Equal(HttpStatusCode.BadRequest, (await Start(rig, "https://ai.example.com", inner: bad, priv: true)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Start(rig, "http://10.0.0.5:8080", priv: true)).StatusCode);                                               // die oeffentliche Adresse: nie http
+    }
+
+    [Fact]
     public async Task The_way_back_checks_session_state_and_iss_and_keeps_the_key_only_sealed()
     {
         var (rig, ai) = await StartAsync(); await using var _r = rig;
@@ -254,5 +269,52 @@ public sealed class AiLinkTests
         Assert.Equal(HttpStatusCode.NoContent, cut.StatusCode);
         Assert.True(ai.Unlinked);
         Assert.Null(await rig.Db.ScalarAsync<string?>("select value from instance_settings where key = 'ai.link'"));
+    }
+
+    [Fact]
+    public void The_client_for_an_inner_http_address_reaches_only_loopback_and_the_local_network()
+    {
+        foreach (var ok in new[] { "127.0.0.1", "10.1.2.3", "172.16.0.9", "172.31.255.1", "192.168.0.1", "100.64.0.1", "::1", "fd12::1" })
+            Assert.True(JulOS.Backend.Services.OidcHttp.InnerAllowed(IPAddress.Parse(ok)), ok);
+        foreach (var no in new[] { "8.8.8.8", "93.184.216.34", "169.254.169.254", "169.254.1.1", "0.0.0.0", "255.255.255.255", "224.0.0.1", "fe80::1", "fd00:ec2::254", "2001:4860:4860::8888", "192.0.0.192" })
+            Assert.False(JulOS.Backend.Services.OidcHttp.InnerAllowed(IPAddress.Parse(no)), no);
+        Assert.True(JulOS.Backend.Services.OidcHttp.InnerAllowed(IPAddress.Parse("::ffff:10.0.0.1")));                 // IPv4 in IPv6 gilt wie IPv4
+        Assert.False(JulOS.Backend.Services.OidcHttp.InnerAllowed(IPAddress.Parse("::ffff:169.254.169.254")));
+    }
+
+    [Fact]
+    public async Task An_entry_that_cannot_be_removed_in_the_ai_app_is_kept_as_pending_and_removed_later_at_the_next_call_or_by_the_worker()
+    {
+        var (rig, ai) = await StartAsync(); await using var _r = rig;
+        var link = rig.Server.Services.GetRequiredService<AiLinkService>();
+        Assert.Equal(HttpStatusCode.OK, (await LinkAiAsync(rig, ai)).StatusCode);
+        var a1 = NewAsk(signIn: false); var (_, b1) = await ConfirmAsync(rig, a1);
+        var j1 = await Json(await Exchange(rig, Location(b1)["code"], a1.Verifier, Return));
+        var entry = ai.Entries.Keys.Single();
+
+        // die KI-App antwortet nicht: das Entkoppeln bei JulOS geht trotzdem durch, der Eintrag dort wird vorgemerkt
+        ai.Fail = true;
+        var unlink = await rig.Http.SendAsync(new HttpRequestMessage(HttpMethod.Delete, "/api/connect/me") { Headers = { { "Authorization", "Bearer " + j1.GetProperty("key").GetString() } } }, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NoContent, unlink.StatusCode);
+        Assert.Contains(entry, ai.Entries.Keys);
+        Assert.Equal([entry], link.Pending());
+        Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from app_links where ai_remote_id is not null"));
+        Assert.Contains("vorgemerkt", await DumpAsync(rig));
+        var state = await Json(await rig.Http.SendAsync(Req(HttpMethod.Get, "/api/ai/link", rig.Cookie), TestContext.Current.CancellationToken));
+        Assert.Equal(1, state.GetProperty("pending").GetInt32());                                                      // die Karte zeigt die Zahl
+
+        // solange die KI-App nicht antwortet, bleibt es stehen
+        Assert.Equal(1, await link.RetryPendingAsync());
+        Assert.Contains(entry, ai.Entries.Keys);
+        // sie ist wieder da: der Wiederholungsversuch (der des Arbeiters) entfernt den Eintrag
+        ai.Fail = false;
+        Assert.Equal(0, await link.RetryPendingAsync());
+        Assert.Empty(ai.Entries); Assert.Empty(link.Pending());
+
+        // der naechste Aufruf bei der KI-App versucht es von selbst: ein neuer Eintrag stoesst die alten an
+        await link.AddPendingAsync(Guid.NewGuid());
+        var ghost = Guid.NewGuid(); ai.Entries[ghost] = ("Ghost", "k"); await link.AddPendingAsync(ghost);
+        var a2 = NewAsk(signIn: false); await ConfirmAsync(rig, a2);
+        Assert.DoesNotContain(ghost, ai.Entries.Keys); Assert.Empty(link.Pending());                                   // ein Eintrag, den es dort nicht (mehr) gibt (404), zaehlt als entfernt
     }
 }

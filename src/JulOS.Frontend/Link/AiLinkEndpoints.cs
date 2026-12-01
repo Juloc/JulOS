@@ -28,7 +28,7 @@ internal static class AiLinkEndpoints
         app.MapGet("/api/ai/link", (HttpContext ctx, AiLinkService link) =>
         {
             var c = link.Config();
-            return Json(new AiLinkStateDto(c is not null, c?.Public, c?.Inner, c?.Private ?? false, c?.LinkedAt), LinkJson.Default.AiLinkStateDto);
+            return Json(new AiLinkStateDto(c is not null, c?.Public, c?.Inner, c?.Private ?? false, c?.LinkedAt, link.Pending().Count), LinkJson.Default.AiLinkStateDto);
         });
 
         app.MapPost("/api/ai/link/start", async (HttpContext ctx, AiLinkService link, OidcIssuer issuer, HitCounter hits) =>

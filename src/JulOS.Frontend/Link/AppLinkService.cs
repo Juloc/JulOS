@@ -195,8 +195,14 @@ internal sealed class AppLinkService(AiAppStore ai, AiRegistry registry, AiLinkS
         // der Eintrag der App in der KI-App wird dort entfernt; erreicht JulOS sie nicht, bleibt die Kennung stehen (das Entkoppeln hier geht trotzdem durch: es nimmt nur Macht weg) und der Verlauf sagt es
         if (link.AiRemoteId is { } remoteId)
         {
-            try { await aiLink.DeleteEntryAsync(remoteId, ct); await links.ClearRemoteAsync(link.Id, ct); }
-            catch (AiRemoteException e) { await AuditSystem("app.unconnect.ki-app", $"{link.Name}: Eintrag in der KI-App nicht entfernt ({e.Message})"); }
+            try { await aiLink.DeleteEntryAsync(remoteId, ct); }
+            catch (AiRemoteException e)
+            {
+                // nicht erreichbar: der Eintrag wird vorgemerkt und bei jedem naechsten Aufruf und stuendlich erneut zu entfernen versucht (AiLinkPendingWorker); der Verlauf sagt es
+                await aiLink.AddPendingAsync(remoteId, ct);
+                await AuditSystem("app.unconnect.ki-app", $"{link.Name}: Eintrag in der KI-App vorgemerkt, noch nicht entfernt ({e.Message})");
+            }
+            await links.ClearRemoteAsync(link.Id, ct);
         }
         await links.MarkRevokedAsync(link.Id, ct);
     }

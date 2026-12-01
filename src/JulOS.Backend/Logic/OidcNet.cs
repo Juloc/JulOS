@@ -61,7 +61,7 @@ public static class OidcNet
         return null;
     }
 
-    private static bool IsLocalNetwork(IPAddress ip)
+    public static bool IsLocalNetwork(IPAddress ip)
     {
         if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
         var b = ip.GetAddressBytes();

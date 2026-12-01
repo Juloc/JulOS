@@ -165,7 +165,7 @@ public sealed partial class AgentLinkTests
     }
 
     [Fact]
-    public async Task The_bar_may_read_the_system_values_every_3_seconds_with_a_limit_of_its_own_and_nothing_else_gets_that()
+    public async Task The_bar_may_read_the_system_values_every_2_5_seconds_with_a_limit_of_its_own_and_nothing_else_gets_that()
     {
         var clock = new ManualTime(DateTimeOffset.UtcNow);
         await using var db = await TestDb.CreateAsync();
@@ -176,9 +176,12 @@ public sealed partial class AgentLinkTests
         clock.Advance(TimeSpan.FromSeconds(2));
         await GetInfo(r, "status", "?live=1");                                   // 2 s: noch der Stand von eben
         Assert.Equal(1, Hits(r.Agent, "/v1/host/sysinfo"));
-        clock.Advance(TimeSpan.FromSeconds(1.5));
-        await GetInfo(r, "status", "?live=1");                                   // 3,5 s: neu lesen
+        clock.Advance(TimeSpan.FromSeconds(0.6));
+        await GetInfo(r, "status", "?live=1");                                   // 2,6 s: neu lesen (die Leiste fragt alle 3 s und kommt knapp unter 3 s nach der Antwort)
         Assert.Equal(2, Hits(r.Agent, "/v1/host/sysinfo"));
+        clock.Advance(TimeSpan.FromSeconds(2.9));
+        await GetInfo(r, "status", "?live=1");                                   // wie die Leiste im Takt von 3 s: jede Frage liest, nicht jede zweite
+        Assert.Equal(3, Hits(r.Agent, "/v1/host/sysinfo"));
 
         await GetInfo(r, "updates", "?live=1");                                  // ?live gilt nur fuer die Systemwerte
         clock.Advance(TimeSpan.FromSeconds(5));

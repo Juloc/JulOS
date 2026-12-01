@@ -170,7 +170,7 @@ the proxy must allow `POST /containers/<id>/start|stop|restart`, `GET /container
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| GET | `/api/hosts/{id}/status` | system values (`info`), session needed, 404 for a host that is not yours. `?live=1` (item 29, only this route): the desktop bar reads at most every **3 s** instead of every 60 s, with a limit of its own (45 a minute per person). **Cost:** one `sysinfo` call every 3 s to the agent of the host of the focused session, only while the bar is visible, the browser tab is shown and the host has an online agent with `sysinfo`; nothing is asked otherwise. Everything else (the Hosts view, the overview, the 5-minute sampler) keeps the 60 s cache |
+| GET | `/api/hosts/{id}/status` | system values (`info`), session needed, 404 for a host that is not yours. `?live=1` (item 29, only this route): the desktop bar polls every **3 s** and the server re-reads from the agent when the stored value is older than **2.5 s** (the stored value counts from the arrival of the answer, so a floor of exactly 3 s would read only every second poll, that is every 6 s) instead of every 60 s, with a limit of its own (45 a minute per person). **Cost:** one `sysinfo` call every 3 s (never more often than every 2.5 s, also with two windows) to the agent of the host of the focused session, only while the bar is visible, the browser tab is shown and the host has an online agent with `sysinfo`; nothing is asked otherwise. Everything else (the Hosts view, the overview, the 5-minute sampler) keeps the 60 s cache |
 | GET | `/api/hosts/{id}/updates` | list, counts, age of the package lists |
 | GET | `/api/hosts/{id}/services` | failed units |
 | GET | `/api/hosts/{id}/docker` | containers |

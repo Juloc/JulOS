@@ -136,6 +136,9 @@ public sealed class AuthService(UserStore users, SessionStore sessions, Password
     /// <summary>Ob eine frische Freigabe besteht (auch bei ausgeschaltetem Schalter), ohne sie zu verbrauchen: fuer Seiten, die erst fragen, ob sie den Code verlangen muessen.</summary>
     public Task<bool> StepUpActiveAsync(SessionIdentity who, CancellationToken ct = default) => sessions.StepUpActiveAsync(who.Id, clock.GetUtcNow(), ct);
 
+    /// <summary>Verbraucht die Freigabe immer (auch bei einem Zeitfenster): jeder Aufruf verlangt einen neuen Code.</summary>
+    public Task<bool> StepUpConsumeAsync(SessionIdentity who, CancellationToken ct = default) => sessions.ConsumeStepUpAsync(who.Id, clock.GetUtcNow(), ct);
+
     public sealed record StepUpResult(bool Ok, int Status, string? Error = null, int RetryAfter = 0, DateTimeOffset? Until = null, int Minutes = 0);
 
     /// <summary>

@@ -27,10 +27,10 @@ export function createStartMenu(o) {
   };
   function row(a, big) {
     const wrap = el('div', 'dk-st-r' + (big ? ' big' : ''));
-    const b = el('button', 'dk-st-i'); b.type = 'button'; b.append(icon(a), el('span', 'dk-st-n', a.name));
+    const b = el('button', 'dk-b dk-st-i'); b.type = 'button'; b.append(icon(a), el('span', 'dk-st-n', a.name));
     b.addEventListener('click', () => state.actions.launch(a));
     const pinned = state.pinned.includes(a.id);
-    const p = el('button', 'dk-st-pin' + (pinned ? ' on' : '')); p.type = 'button'; p.innerHTML = state.glyph('star');
+    const p = el('button', 'dk-b dk-st-pin' + (pinned ? ' on' : '')); p.type = 'button'; p.innerHTML = state.glyph('star');
     p.setAttribute('aria-pressed', String(pinned)); p.setAttribute('aria-label', state.text(pinned ? 'unpin' : 'pin', { name: a.name })); p.title = state.text(pinned ? 'unpin' : 'pin', { name: a.name });
     p.addEventListener('click', (e) => { e.stopPropagation(); state.actions.togglePin(a); });
     wrap.append(b, p); items.push(b);

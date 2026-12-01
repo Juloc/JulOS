@@ -196,6 +196,16 @@ public sealed class RefineTests
     }
 
     [Fact]
+    public void The_row_of_the_change_comes_first_not_the_row_below_it()
+    {
+        var refiner = new TileRefiner(32 * 10, 32 * 10, quietMilliseconds: 10);
+        refiner.Mark(0, 0, 32 * 10, 32 * 10, 1);
+        refiner.Mark(32 * 5, 32 * 8, 32, 32, 1);                 // Kachel (5, 8): Zeile 8 und Zeile 9 durften nicht gleich weit weg sein
+        var run = Assert.Single(refiner.TakeQuiet(100, maxTiles: 10));
+        Assert.Equal(new TileRect(0, 32 * 8, 32 * 10, 32), run);
+    }
+
+    [Fact]
     public void A_picture_the_encoder_cannot_use_is_marked_as_not_refined()
     {
         var refiner = new TileRefiner(64, 32, quietMilliseconds: 10);

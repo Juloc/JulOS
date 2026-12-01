@@ -68,7 +68,8 @@ export function createStartMenu(o) {
   root.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sel = moveSel(sel, e.key, items.length); mark(); if (sel < 0) q.focus(); else items[sel].focus({ preventScroll: true }); return; }
     if (e.key === 'Enter' && document.activeElement === q) {
-      const b = items[Math.max(0, sel)]; if (b) { e.preventDefault(); b.click(); }
+      // nur ein Treffer der Suche oder eine gewaehlte Zeile startet etwas; ohne Suche und ohne Auswahl tut Enter nichts
+      const b = q.value.trim() ? items[Math.max(0, sel)] : items[sel]; if (b) { e.preventDefault(); b.click(); }
     }
   });
   render();

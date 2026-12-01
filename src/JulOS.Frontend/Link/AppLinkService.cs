@@ -14,7 +14,7 @@ internal sealed record LinkChoice(bool Ai, bool SignIn, bool PrivateNetwork, lon
 /// in app_links und gibt den Einmal-Code aus. Ein erneutes Verbinden desselben Ursprungs erzeugt neue Schluessel an denselben Eintraegen; die alten gelten nicht mehr. Nie steht ein Schluessel oder
 /// ein Code im Verlauf oder im Log.
 /// </summary>
-internal sealed class AppLinkService(AiAppStore ai, AiRegistry registry, OidcAppStore oidc, OidcFlowStore flow, AppLinkStore links, SecurityAuditStore audit, TimeProvider clock, ILogger<AppLinkService> log)
+internal sealed class AppLinkService(AiAppStore ai, AiRegistry registry, AiLinkService aiLink, OidcAppStore oidc, OidcFlowStore flow, AppLinkStore links, SecurityAuditStore audit, TimeProvider clock, ILogger<AppLinkService> log)
 {
     public const long DefaultDaily = 200_000, DefaultMonthly = 2_000_000;
 
@@ -41,15 +41,33 @@ internal sealed class AppLinkService(AiAppStore ai, AiRegistry registry, OidcApp
         Guid? aiId = null, oidcId = null;
         string? aiKey = null, clientId = null, clientSecret = null;
         var wantsSignIn = choice.SignIn && req.WantsSignIn;
+        // A4: ist die KI-App verbunden und die KI angehakt, bekommt die App ihren KI-Eintrag dort (der Schluessel kommt aus der Antwort der KI-App); der Schluessel bei JulOS traegt dann kein ai
+        var remote = choice.Ai && aiLink.Linked;
+        Guid? remoteId = null; string? remoteKey = null, remoteBase = null;
         // Was nach dem Gelingen noch geschieht (Logout-Token); was bei einem Fehler zurueckgenommen wird, steht in undo (in umgekehrter Reihenfolge): kein Schluessel wird erneuert, den die App nie bekommt,
         // und kein Eintrag bleibt als Waise. (Zuweisungen von Rollen, die die App nicht mehr kennt, kommen dabei nicht zurueck.)
         var after = new List<Func<Task>>(); var undo = new List<Func<Task>>();
 
         try
         {
+            // ---- KI-App: der Eintrag der App dort, zuerst (schlaegt es fehl, ist hier noch nichts veraendert); wird er nach einem spaeteren Fehler zurueckgenommen, entfernt undo ihn wieder ----
+            var oldRemote = existing?.AiRemoteId;
+            string[] remoteAllowed = ["codex", "openai", "anthropic"];
+            if (remote)
+            {
+                var wanted = existing?.Name ?? req.Name;
+                // beim erneuten Verbinden traegt der neue Eintrag kurz einen Hilfsnamen: der alte ist noch da (die System-API aendert keine Schluessel; sie legt an, aendert und entfernt)
+                var temp = oldRemote is null ? null : $"{wanted} ·neu{Guid.NewGuid().ToString("N")[..6]}";
+                var names = temp is not null ? [temp] : Names(req).Prepend(wanted).Distinct().ToArray();
+                var made = await aiLink.CreateEntryAsync(names, remoteAllowed, choice.Daily, choice.Monthly, ct);
+                remoteId = made.Id; remoteKey = made.Key; remoteBase = made.Base;
+                var createdRemote = made.Id;
+                undo.Add(async () => { try { await aiLink.DeleteEntryAsync(createdRemote, CancellationToken.None); } catch (AiRemoteException) { } });
+            }
+
             // ---- KI-Eintrag: der Schluessel der App, immer (auch bei nur "Anmelden": ohne ihn koennte sich die App nicht selbst trennen) ----
             var oldAi = existing?.AiAppId is { } oa ? await ai.GetAsync(oa, ct) : null;
-            string[] ticked = [.. (choice.Ai ? new[] { "ai" } : []), .. (wantsSignIn ? new[] { "signin" } : [])];
+            string[] ticked = [.. (choice.Ai && !remote ? new[] { "ai" } : []), .. (wantsSignIn ? new[] { "signin" } : [])];
             string[] keyScopes;
             if (oldAi is not null)
             {
@@ -117,13 +135,20 @@ internal sealed class AppLinkService(AiAppStore ai, AiRegistry registry, OidcApp
                 after.Add(() => flow.EnqueueLogoutsAsync(oldOidc.Id, null, "app_relinked", clock.GetUtcNow(), CancellationToken.None));
             }
 
-            var link = await links.SaveAsync(req.Origin, name, aiId, oidcId ?? oldOidc?.Id, req.Return, ct);
+            // der alte Eintrag in der KI-App geht (neu verbunden, oder die KI ist nicht mehr angehakt); danach bekommt der neue seinen richtigen Namen. Der alte laesst sich nicht zurueckholen: schlaegt ein
+            // Schritt ab hier fehl, bleibt die App bis zum naechsten Verbinden ohne KI-Eintrag dort (selten: der Aufruf an die KI-App gelang eben noch).
+            if (oldRemote is { } gone && aiLink.Linked)
+            {
+                await aiLink.DeleteEntryAsync(gone, ct);
+                if (remote && remoteId is { } fresh) await aiLink.RenameEntryAsync(fresh, name, remoteAllowed, choice.Daily, choice.Monthly, ct);
+            }
+            var link = await links.SaveAsync(req.Origin, name, aiId, oidcId ?? oldOidc?.Id, req.Return, remoteId, ct);
             undo.Add(() => links.RestoreAsync(link.Id, existing, CancellationToken.None));
             var code = AppLinkRules.NewCode();
-            var payload = new LinkPayload(link.Id, keyScopes, aiKey, oidcId is null ? null : issuer, clientId, clientSecret);
+            var payload = new LinkPayload(link.Id, keyScopes, aiKey, oidcId is null ? null : issuer, clientId, clientSecret, remoteBase, remoteKey);
             await links.IssueCodeAsync(link.Id, OidcRules.Hash(code), req.Challenge, req.Return, hubBase, JsonSerializer.Serialize(payload, LinkJson.Default.LinkPayload), ct);
             foreach (var step in after) { try { await step(); } catch (Exception e) { log.LogError(e, "App verbinden: Nachbereitung fehlgeschlagen"); } }
-            await Audit(user, existing is null ? "app.connect" : "app.reconnect", $"{name} ({req.Origin}) scopes={string.Join(",", keyScopes)} anmeldung={(oidcId is null ? "nein" : "ja")}");
+            await Audit(user, existing is null ? "app.connect" : "app.reconnect", $"{name} ({req.Origin}) scopes={string.Join(",", keyScopes)} anmeldung={(oidcId is null ? "nein" : "ja")} ki={(remote ? "ki-app" : choice.Ai ? "julos" : "nein")}");
             return (code, existing is not null);
         }
         catch
@@ -167,6 +192,12 @@ internal sealed class AppLinkService(AiAppStore ai, AiRegistry registry, OidcApp
     {
         if (link.AiAppId is { } a) await RevokeAiAsync(a, ct);
         if (link.OidcAppId is { } o) await RevokeOidcAsync(o, reason, ct);
+        // der Eintrag der App in der KI-App wird dort entfernt; erreicht JulOS sie nicht, bleibt die Kennung stehen (das Entkoppeln hier geht trotzdem durch: es nimmt nur Macht weg) und der Verlauf sagt es
+        if (link.AiRemoteId is { } remoteId)
+        {
+            try { await aiLink.DeleteEntryAsync(remoteId, ct); await links.ClearRemoteAsync(link.Id, ct); }
+            catch (AiRemoteException e) { await AuditSystem("app.unconnect.ki-app", $"{link.Name}: Eintrag in der KI-App nicht entfernt ({e.Message})"); }
+        }
         await links.MarkRevokedAsync(link.Id, ct);
     }
 

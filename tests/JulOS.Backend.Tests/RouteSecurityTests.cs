@@ -38,6 +38,7 @@ public sealed class RouteSecurityTests
         // Eine App verbinden (docs/SCOPE-HUB.md Teil e, AppLinkTests prueft jeden Fehlerfall)
         ["GET /connect"] = "App verbinden: die Seite fuer den Besitzer; ohne Sitzung kommt nur die Anmeldung, mit Sitzung ohne frische Freigabe nur die Frage nach dem Code, nie ein Formular oder Zeichen",
         ["POST /api/connect/token"] = "App verbinden: der Server der App tauscht Code und Verifier gegen die Schluessel (Code einmal, 60 Sekunden, PKCE, Rueckkehr-Adresse; falsche Vorlagen je Adresse begrenzt vor dem Vergleich)",
+        ["GET /settings/ai/link-return"] = "KI-App verbinden (A4): der Rueckweg von der KI-App; ohne Sitzung nur die Anmeldung, mit Sitzung nur der Eigentuemer, state nur im Speicher und an die Sitzung gebunden (einmal, 10 Minuten), iss muss stimmen (AiLinkTests)",
         ["DELETE /api/connect/me"] = "App entkoppeln mit dem Schluessel der App statt Sitzung (falsche Schluessel je Adresse begrenzt wie bei der KI-API)",
         // Anmelde-Zentrale (docs/SIGN-IN.md): die begruendete Ausnahme, jeder Weg schuetzt sich selbst (OidcTests prueft jeden einzeln)
         ["GET /.well-known/openid-configuration"] = "OIDC: Beschreibung der Zentrale (oeffentlich, nur lesen; dazu der Anzeigename \"julos_display_name\", damit Apps den Knopf ohne Sitzung beschriften; Ratenlimit 120/min; keine Version, kein Host)",

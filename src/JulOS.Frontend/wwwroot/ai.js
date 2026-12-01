@@ -194,7 +194,20 @@ export function aiMarkup(state, ui, esc) {
     ${msgLine('apps', ui, esc)}</section>`;
   const rows = usageByDay(ui.usage);
   const usage = `<section class="sec-sec"><h3>${esc(t('ai.usage'))}</h3>${rows.length ? `<table class="ai-usage"><thead><tr><th>${esc(t('ai.usage.day'))}</th><th>${esc(t('ai.usage.app'))}</th><th>${esc(t('ai.usage.requests'))}</th><th>${esc(t('ai.usage.tokens'))}</th></tr></thead><tbody>${rows.slice(0, 40).map((r) => `<tr><td>${esc(r.day)}</td><td>${esc(r.app)}</td><td>${r.requests}${r.failed ? ` <span class="hint">(${esc(t('ai.usage.failed', { n: r.failed }))})</span>` : ''}</td><td>${esc(fmtTokens(r.tokensIn))} → ${esc(fmtTokens(r.tokensOut))}</td></tr>`).join('')}</tbody></table>` : `<p class="hint">${esc(t('ai.usage.none'))}</p>`}<p class="hint">${esc(t('ai.usage.privacy'))}</p></section>`;
-  return sw + providers + apps + personsSection(state, ui, esc) + usage;
+  return sw + linkSection(ui, esc) + providers + apps + personsSection(state, ui, esc) + usage;
+}
+
+/** JulOS mit der KI-App verbinden (A4): die Adresse der KI-App, der Haken fuers lokale Netz, Verbinden / Trennen. Der Schluessel der KI-App kommt nie hierher, nur der Stand. */
+function linkSection(ui, esc) {
+  const l = ui.link;
+  if (!l) return '';
+  const when = l.linkedAt ? new Date(l.linkedAt).toLocaleString() : '';
+  const form = `<label>${esc(t('ai.link.url'))}<input id="aiLinkUrl" type="text" autocomplete="off" placeholder="https://ki.example.com" value="${esc(l.base || '')}"></label>
+    <label>${esc(t('ai.link.inner'))}<input id="aiLinkInner" type="text" autocomplete="off" placeholder="http://ai:8080" value="${esc(l.inner || '')}"></label>
+    <label class="sec-check"><span><input id="aiLinkPrivate" type="checkbox"${l.private ? ' checked' : ''}> ${esc(t('ai.link.private'))}</span></label><p class="hint">${esc(t('ai.link.privateHelp'))}</p>`;
+  return `<section class="sec-sec"><h3>${esc(t('ai.link.title'))}</h3><p class="hint">${esc(t('ai.link.help'))}</p>
+    ${l.linked ? `<p class="hint" role="status">${esc(t('ai.link.linked', { base: l.base, when }))}</p>` : `<p class="sec-warn" role="status">${esc(t('ai.link.none'))}</p>`}
+    ${form}<div class="dlg-btns"><button type="button" class="primary" data-ai="link-start">${esc(l.linked ? t('ai.link.again') : t('ai.link.start'))}</button>${l.linked ? `<button type="button" class="ghost" data-ai="link-cut">${esc(t('ai.link.cut'))}</button>` : ''}</div>${msgLine('link', ui, esc)}</section>`;
 }
 
 /** Grenzen je Person (alle Apps) und der Verbrauch je Kennung; von der Kennung nur die ersten 8 Zeichen (der Server schickt nicht mehr). */
@@ -245,6 +258,7 @@ function createDialog(api, esc) {
       state = await api('/api/ai');
       ui.error = '';
       ui.usage = (await api('/api/ai/usage?days=7').catch(() => ({ rows: [] }))).rows || [];
+      ui.link = await api('/api/ai/link').catch(() => null);
       ui.persons = (await api('/api/ai/persons').catch(() => ({ persons: [] }))).persons || [];
       ui.models = state.enabled ? (await api('/api/ai/models').catch(() => ({ models: [] }))).models || [] : [];
     } catch (e) { ui.error = errText(e); }
@@ -308,6 +322,16 @@ function createDialog(api, esc) {
       const day = parseTokens(body.querySelector('#aiPersonDay').value), month = parseTokens(body.querySelector('#aiPersonMonth').value);
       if (day === undefined || month === undefined) return say('persons', t('ai.err.badTokens'));
       return run('persons', () => call('/api/ai/person-limits', 'PUT', { dayTokens: day, monthTokens: month }), t('ai.persons.saved'));
+    },
+    'link-start': async () => {
+      const url = body.querySelector('#aiLinkUrl').value.trim(), inner = body.querySelector('#aiLinkInner').value.trim(), priv = body.querySelector('#aiLinkPrivate').checked;
+      if (!url) return say('link', t('ai.link.err.url'));
+      try { const r = await call('/api/ai/link/start', 'POST', { url, inner: inner || null, private: priv }); window.location.assign(r.location); }
+      catch (e) { say('link', errText(e)); }
+    },
+    'link-cut': async () => {
+      if (!await askWindow({ title: t('ai.link.cut'), text: t('ai.link.cutAsk'), yes: t('ai.link.cut'), no: t('common.cancel'), danger: true })) return;
+      try { await call('/api/ai/link', 'DELETE'); ui.msg = {}; await load(); } catch (e) { say('link', errText(e)); }
     },
     'app-new': () => { ui.editing = 'new'; ui.form = formFrom(null); ui.msg = {}; render(); },
     'app-edit': (b) => { ui.editing = b.dataset.id; ui.form = formFrom(state.apps.find((a) => a.id === b.dataset.id)); ui.msg = {}; render(); },

@@ -5,7 +5,7 @@ if (form) {
   const msg = document.getElementById('msg');
   const next = form.dataset.next || '';
   // nur zurueck zur eigenen Anfrage, nie irgendwohin
-  const safe = next.startsWith('/oidc/authorize?') || next.startsWith('/oidc/end-session?');
+  const safe = next.startsWith('/oidc/authorize?') || next.startsWith('/oidc/end-session?') || next.startsWith('/apps/link?');
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const button = form.querySelector('button[type=submit]');

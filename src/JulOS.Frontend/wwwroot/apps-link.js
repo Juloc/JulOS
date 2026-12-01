@@ -1,0 +1,46 @@
+/* Eine App verbinden (/apps/link, docs/SCOPE-HUB.md Teil e). Die Seite wird vom Server gebaut; dieses Skript macht nur zwei Dinge: den Code des zweiten Faktors an den vorhandenen Weg
+ * /api/auth/step-up schicken, und Verbinden oder Abbrechen an POST /apps/link schicken. Die Antwort nennt die Adresse der App, zu der der Browser dann geht (ein Formular koennte das
+ * wegen form-action 'self' der CSP nicht). Nur eigene Adresse, kein Fremdcode. */
+const msgEl = () => document.getElementById('msg');
+
+const step = document.getElementById('linkStepUp');
+if (step) {
+  step.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const button = step.querySelector('button[type=submit]'), msg = msgEl();
+    button.disabled = true; msg.textContent = '';
+    try {
+      const r = await fetch('/api/auth/step-up', { method: 'POST', headers: { 'X-JulOS': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ code: step.code.value.replace(/\s+/g, '') }) });
+      if (r.ok) { location.reload(); return; }
+      let data = null; try { data = await r.json(); } catch { /* kein JSON */ }
+      msg.textContent = (data && data.error) || 'Fehler ' + r.status;
+      step.code.value = ''; button.disabled = false;
+    } catch { msg.textContent = 'Server nicht erreichbar.'; button.disabled = false; }
+  });
+}
+
+const form = document.getElementById('linkForm');
+if (form) {
+  const msg = msgEl();
+  const send = async (action) => {
+    const field = (n) => (form.elements[n] ? form.elements[n].value : undefined);
+    const box = (n) => (form.elements[n] ? form.elements[n].checked : false);
+    const num = (n) => { const v = (field(n) || '').trim(); return v === '' ? null : Number(v); };
+    const body = {
+      action, form_token: field('form_token'), name: field('name'), return: field('return'), state: field('state'), code_challenge: field('code_challenge'),
+      oidc_redirect: field('oidc_redirect') || null, oidc_post_logout: field('oidc_post_logout') || null, oidc_backchannel_logout: field('oidc_backchannel_logout') || null, oidc_roles: field('oidc_roles') || null,
+      ai: box('ai'), signIn: box('signin'), private: box('private'), daily: num('daily'), monthly: num('monthly'),
+    };
+    form.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    msg.textContent = '';
+    try {
+      const r = await fetch('/apps/link', { method: 'POST', headers: { 'X-JulOS': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      let data = null; try { data = await r.json(); } catch { /* kein JSON */ }
+      if (r.ok && data && data.location) { location.assign(data.location); return; }
+      msg.textContent = (data && data.error) || 'Fehler ' + r.status;
+    } catch { msg.textContent = 'Server nicht erreichbar.'; }
+    form.querySelectorAll('button').forEach((b) => { b.disabled = false; });
+  };
+  form.addEventListener('submit', (e) => { e.preventDefault(); send('link'); });
+  form.querySelector('[data-action=deny]').addEventListener('click', () => send('deny'));
+}

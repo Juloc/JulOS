@@ -26,7 +26,7 @@ internal sealed class AiGateway(AiAppStore apps, AiUsageStore usage, AiSettings 
     /// <summary>
     /// Der Schluessel aus "Authorization: Bearer ...". Ein Cookie wird nie gelesen. Die Sperre nach Fehlversuchen gilt vor der Pruefung des Schluessels; auch eine Anfrage ohne Schluessel zaehlt.
     /// </summary>
-    public async Task<(AiApp? App, AiFail? Fail)> AuthenticateAsync(HttpContext ctx)
+    public async Task<(AiApp? App, AiFail? Fail)> AuthenticateAsync(HttpContext ctx, bool requireAi = true)
     {
         var client = ctx.Connection.RemoteIpAddress?.ToString() ?? "?";
         if (limiter.Blocked(client)) return (null, new AiFail(429, "rate_limited", "Zu viele ungültige Anfragen, bitte später wieder versuchen.", RetryAfter: 60));
@@ -36,7 +36,7 @@ internal sealed class AiGateway(AiAppStore apps, AiUsageStore usage, AiSettings 
         if (app is null) { limiter.Fail(client); return (null, new AiFail(401, "invalid_key", "Der Schlüssel ist ungültig.")); }
         if (!app.Active) return (null, new AiFail(403, "app_disabled", "Diese App ist gesperrt."));
         // Das Recht ai gilt fuer alle Wege unter /api/ai/v1; geprueft nach dem Schluessel und vor allem, was einen Anbieter erreicht
-        if (!app.Scopes.Contains("ai")) return (null, new AiFail(403, "scope_missing", "Der Schlüssel dieser App hat das Recht ai nicht.", Scope: "ai"));
+        if (requireAi && !app.Scopes.Contains("ai")) return (null, new AiFail(403, "scope_missing", "Der Schlüssel dieser App hat das Recht ai nicht.", Scope: "ai"));
         return (app, null);
     }
 

@@ -133,6 +133,9 @@ public sealed class AuthService(UserStore users, SessionStore sessions, Password
     public async Task<bool> StepUpFreshAsync(SessionIdentity who, CancellationToken ct = default, bool always = false) =>
         (!always && security is not { StepUp.Enabled: true }) || await sessions.TakeStepUpAsync(who.Id, clock.GetUtcNow(), ct);
 
+    /// <summary>Ob eine frische Freigabe besteht (auch bei ausgeschaltetem Schalter), ohne sie zu verbrauchen: fuer Seiten, die erst fragen, ob sie den Code verlangen muessen.</summary>
+    public Task<bool> StepUpActiveAsync(SessionIdentity who, CancellationToken ct = default) => sessions.StepUpActiveAsync(who.Id, clock.GetUtcNow(), ct);
+
     public sealed record StepUpResult(bool Ok, int Status, string? Error = null, int RetryAfter = 0, DateTimeOffset? Until = null, int Minutes = 0);
 
     /// <summary>

@@ -16,7 +16,7 @@ self.addEventListener('activate', (e) => {
 });
 self.addEventListener('fetch', (e) => {
   const req = e.request, url = new URL(req.url);
-  if (req.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/') || url.pathname.startsWith('/oidc/') || url.pathname.startsWith('/.well-known/')) return;     // die Anmelde-Zentrale nie aus dem Speicher
+  if (req.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/') || url.pathname.startsWith('/oidc/') || url.pathname.startsWith('/apps/link') || url.pathname.startsWith('/.well-known/')) return;     // die Anmelde-Zentrale nie aus dem Speicher
   // eigene Fassung, entfernen sobald base 0.4.7 das hat: ein Seitenaufruf ohne Netz (oder mit "Server nicht erreichbar" vom Proxy davor) bekommt die ruhige Seite
   // offline.html statt der gespeicherten Startseite: JulOS ohne Server kann nichts Wahres zeigen, die Startseite liefe nur in Fehler oder in die Anmeldung.
   const nav = req.mode === 'navigate', calm = () => caches.match(OFFLINE);

@@ -12,14 +12,14 @@ internal static class OidcPages
 {
     private static bool English(HttpRequest r) => r.Headers.AcceptLanguage.ToString().TrimStart().StartsWith("en", StringComparison.OrdinalIgnoreCase);
 
-    private static string E(string? s) => WebUtility.HtmlEncode(s ?? "");
+    internal static string E(string? s) => WebUtility.HtmlEncode(s ?? "");
 
-    private static IResult Html(int status, string title, string body, string? head = null) =>
+    internal static IResult Html(int status, string title, string body, string? head = null) =>
         Results.Content($"<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"color-scheme\" content=\"light dark\">"
             + $"<meta name=\"robots\" content=\"noindex\"><title>{E(title)}</title><link rel=\"stylesheet\" href=\"/oidc-page.css\">{head}</head><body><main class=\"oidc-card\">{body}</main></body></html>",
             "text/html; charset=utf-8", Encoding.UTF8, status);
 
-    private static string T(HttpRequest r, string de, string en) => English(r) ? en : de;
+    internal static string T(HttpRequest r, string de, string en) => English(r) ? en : de;
 
     /// <summary>Anmelden. next: die Adresse der Anfrage, zu der es nach der Anmeldung zurueck geht (nur Pfad und Suchteil, vom Server gebaut).</summary>
     public static IResult Login(HttpRequest r, string appName, string next, bool fresh)

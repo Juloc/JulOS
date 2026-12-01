@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyPaste, vmHolds } from '../../src/JulOS.Frontend/wwwroot/paste-rules.js';
+import { classifyPaste, vmHolds, sendPastesItself } from '../../src/JulOS.Frontend/wwwroot/paste-rules.js';
 
 const png = { name: 'image.png', type: 'image/png' };
 
@@ -33,4 +33,13 @@ test('files or a picture in the VM stay until the page lost the focus', () => {
   assert.equal(vmHolds({ kind: 'image', left: true }, { kind: 'text', plain: 'x' }), false);
   assert.equal(vmHolds({ kind: 'files', left: false }, { kind: 'files', plain: '' }), false);
   assert.equal(vmHolds(null, { kind: 'text', plain: 'x' }), false);
+});
+
+test('a single picture is pasted by the upload itself when auto paste is on, files and folders never', () => {
+  const img = { type: 'image/png', name: 'image.png' };
+  assert.equal(sendPastesItself([img], true), true);
+  assert.equal(sendPastesItself([img], false), false);
+  assert.equal(sendPastesItself([img, img], true), false);
+  assert.equal(sendPastesItself([{ type: 'text/plain', name: 'a.txt' }], true), false);
+  assert.equal(sendPastesItself([{ type: 'image/png', webkitRelativePath: 'dir/a.png' }], true), false);
 });

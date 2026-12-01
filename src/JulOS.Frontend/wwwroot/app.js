@@ -20,7 +20,7 @@ import { t, tp, tk, applyDom, getPref, setPref, isPref, fmtTime } from './i18n.j
 import { serverMsg } from './i18n-errors.js';
 import { showDialog, focusField, askWindow } from './desktop-window.js';
 import { ClipDiag } from './clipdiag.js';
-import { classifyPaste, vmHolds } from './paste-rules.js';
+import { classifyPaste, vmHolds, sendPastesItself } from './paste-rules.js';
 import { PasteGate, pendingStep, EchoFilter, Newest, WriteQueue, moved, fileSig, textSig } from './clip-sync.js';
 import { queryState, browserKind, readDeviceText, copyToDevice } from './clipperm.js';
 import { KS, MODSYM, MODNAME, charKeysym, parseChord, parseSequence, sequenceOps, heldAfter, textOps, chunk, TEMPLATES, LIMITS as KEY_LIMITS, validateKeyDef, keyApplies, looksLikeSecret } from './keys-shortcuts.js';
@@ -1779,6 +1779,7 @@ export class RemoteSession extends Session {
     const ok = await this.sendToRemote(files);
     if (!ok || !keys) return ok;
     this.vmCopy = null;
+    if (sendPastesItself(files, S.autoPaste)) return ok;       // ein einzelnes Bild fuegt sendImage selbst ein: die Taste nur einmal
     const answer = this.pasteGate.wait();       // der Server meldet die neue Liste der VM (sonst Frist), erst dann die Taste
     this.enqueue(async () => { await answer; await this.pressKeys(keys); });
     return ok;

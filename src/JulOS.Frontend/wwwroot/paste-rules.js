@@ -39,3 +39,13 @@ export function vmHolds(vm, local) {
   if (local.kind === 'text' && sameText(local.plain, vm.text)) return true;
   return !vm.written && !vm.left;
 }
+
+/**
+ * Drueckt sendToRemote die Einfuege-Taste schon selbst? Ein einzelnes Bild geht als Bild (sendImage) und wird bei eingeschaltetem "Foto sofort einfuegen" gleich mit
+ * Strg+V eingefuegt; dann darf die Taste von Strg+V nicht noch einmal gedrueckt werden (das Bild stuende zweimal da).
+ */
+export function sendPastesItself(files, autoPaste) {
+  if (!autoPaste || !files || files.length !== 1) return false;
+  const f = files[0];
+  return /^image\//.test(f.type || '') && !String(f.webkitRelativePath || '').includes('/');
+}

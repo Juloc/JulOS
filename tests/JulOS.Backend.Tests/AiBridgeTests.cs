@@ -217,8 +217,14 @@ public sealed class AiBridgeTests : IDisposable
     public async Task Cancelling_before_the_answer_to_turn_start_still_interrupts_the_turn()
     {
         var bridge = Bridge();
-        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(400));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Drain(bridge, Ask("SLOWSTART"), cts.Token));
+        // Abgebrochen wird erst, wenn turn/start beim Programm angekommen ist (es antwortet dann eine Sekunde spaeter): mit einer festen Frist traf der Abbruch bei
+        // belasteter Maschine noch den Start des Programms, dann gab es keine Runde zu unterbrechen
+        using var cts = new CancellationTokenSource();
+        var drain = Assert.ThrowsAnyAsync<OperationCanceledException>(() => Drain(bridge, Ask("SLOWSTART"), cts.Token));
+        for (var i = 0; i < 400 && !_fake.Has("turn-start.json"); i++) await Task.Delay(50, TestContext.Current.CancellationToken);
+        Assert.True(_fake.Has("turn-start.json"), "turn/start kam beim Programm an");
+        cts.Cancel();
+        await drain;
         for (var i = 0; i < 100 && !_fake.Has("interrupted"); i++) await Task.Delay(50, TestContext.Current.CancellationToken);
         Assert.True(_fake.Has("interrupted"));
     }

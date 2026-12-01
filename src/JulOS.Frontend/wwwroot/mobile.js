@@ -921,6 +921,7 @@ function buildStrip() {
 }
 /** Wird bei jeder Aenderung der Sitzungen gerufen (neue, geschlossene, Zustand, Wechsel): Leiste, Startseite, Umschalter neu zeichnen. */
 export function sessionsChanged() {
+  previews.prune(Sessions.list().map((s) => s.id));         // das Bild einer geschlossenen Sitzung nicht im Speicher halten
   if (!root) return;
   noteConnections();
   buildStrip();

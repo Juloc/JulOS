@@ -880,8 +880,8 @@ function renderBarStatus() {
   }
   box.title = tip.join(' · ');
 }
-/** Die Leiste ist wirklich zu sehen: nicht eingefahren (Dock automatisch oder eingeklappt) und nicht im immersiven Fenster (ausser sie wird gerade hereingeschoben) */
-const barVisible = () => !!root && !root.classList.contains('dk-folded') && (!root.classList.contains('dk-immersive') || root.classList.contains('dk-peek'));
+/** Die Leiste ist wirklich zu sehen: nicht eingefahren (Dock automatisch oder eingeklappt) und kein immersives Fenster (dort ist die Reihe des Docks ganz weg, auch beim Hereinschieben der Menueleiste) */
+const barVisible = () => !!root && !root.classList.contains('dk-folded') && !root.classList.contains('dk-immersive');
 function barStatusTick(n) {
   renderBarStatus();
   if (n % 3) return;                                                        // die Verbindung zeigt jede Sekunde, der Host alle 3 s

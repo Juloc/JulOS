@@ -794,6 +794,8 @@ An app for photos, documents or media needs a folder on network storage; its des
 
 ### 9.1 Decisions that exist today and would change
 
+**Update 2026-12-01:** the owner said yes to the base's wording of rows 1 to 5, 9, 10 and 11 and of TOOL-01 to TOOL-05, SVC-02, SVC-03 and the app layout (base `docs/PROPOSAL-SYSTEM-RULES.md`, base decision 330). Each rule enters the base's RULES.md in the version that builds it. Row 6 to 8 (JulOS's own docs) change when the JulOS step that needs them is planned. The BASE.md sentence about the AI gateway is changed.
+
 Each of these was written down with a reason. Only the owner changes a rule. For each: what stands, what the plan needs, and what keeps it safe afterwards.
 
 | # | Stands today, and where | The plan needs | What keeps it safe |

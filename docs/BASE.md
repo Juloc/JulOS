@@ -32,7 +32,7 @@ Status: **agreed draft**, 2026-11-23 (the decisions are at the end). The reposit
 | **Services** | mail (SMTP), push (Web Push), background jobs, files, connections to outside accounts (Google and the like, tokens encrypted), the AI client | JulOS (push), the three Codex bridges (one client) |
 | **Project** | Dockerfile, Compose, CI, the agent rules, the rulebook, a start project that is a running app in minutes | new |
 
-Only JulOS has on top: the **sign-in provider**, the **AI gateway**, the **registry and home of the apps**.
+Only JulOS has on top: the **sign-in provider** and the **registry and home of the apps**. The **AI gateway** (and everything else AI: the MCP door, the assistant, the making of apps) lives in the system app **`ai`**, built on the base (owner, 2026-12-01; [AI-APP-PLAN.md](AI-APP-PLAN.md)); until its first release the gateway still runs inside JulOS.
 
 Delivery (decided): the base is **copied** into an app by a script, with its version in the files and a check that shows drift. No package server, every app builds alone. NuGet stays possible later for the C# part.
 
@@ -83,7 +83,7 @@ Today three apps each carry a copy of the bridge and each is signed in separatel
 2. `base` with Core, Data, Web, Look and the start project; the first rules with numbers. **First app on it: the web of `notes`** (small, and its look is the one the owner dislikes).
 3. Accounts in the base (taken out of JulOS, plus passkeys and roles). JulOS itself moves onto it.
 4. JulOS as sign-in provider; `notes` signs in through it. Review of the whole sign-in before release.
-5. The AI gateway in JulOS and the one client; the apps drop their own bridges.
+5. The AI gateway (in the `ai` system app from its first release, inside JulOS until then) and the one client; the apps drop their own bridges.
 6. One app after the other moves onto the base; an app is split when it moves (`arr` and `watch`, `finance` and `receipts`), not before.
 
 ## Decisions of the owner (2026-11-23, asked one by one)

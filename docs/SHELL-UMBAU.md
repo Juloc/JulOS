@@ -1328,3 +1328,13 @@ In a full-screen desktop session the VM's own panel is cut away (item 18), so it
 - **Only with the agent:** without it the button is hidden (no program list). A freshly logged-in remote desktop starts its agent only after the first picture, so the one probe at connect came too early and the dock and menu stayed empty until the next connect (found while checking): `startWindowBar` now asks again every 5 s for a minute.
 - **Checked end to end** (julos-ui stack, real agent 0.13.0, no stubs): 6 real programs with their real icons and the categories System and Accessories, a launch of *Xfce Terminal* really opened the window, the entry appeared under "recently started from JulOS"; also seen in light mode, with the dock on the left, and in the tablet shell (rows 48 px, pin buttons 44 px).
 - **Tests:** `start-menu.test.js` (grouping, A to Z, search order, resolve, recent, keys), `test_agent.py` (categories). The panel's look is checked in the browser, not by tests.
+
+
+## 27. Tab previews on the phone (owner, 2026-11-29; idea from Matgate)
+
+### As built (item 27)
+- **Cards, not rows:** in the phone shell the session switcher sheet (`openSwitcher`) and the "open sessions" block of the start page show every open session as a card, two per row (more on a wide screen). A card has the connection symbol, the title, the state dot and text, the close cross, and below it the last picture of the session; the open one has a green border. A tap on the card switches (and closes the sheet), the cross only closes that session. Tablet and desktop are unchanged (they have real windows).
+- **The picture is taken once** when the sheet opens (the start page at most every 3 s, it redraws often), kept only in the page's memory (`PreviewStore`: nothing on disk, nothing to the server), and dropped when the session closes. A session that draws nothing now (ended, reconnecting) keeps its last picture.
+- **Sources** (`tab-previews.js`): RDP and VNC of the own engine: `display.flatten()` (video plus the lossless layer) scaled to at most 480 wide, JPEG 0.72; a terminal (xterm.js): the visible lines are drawn again on a small canvas with the terminal's colours and cursor (the WebGL canvas cannot be read back reliably; the text has no per-character colours); everything else (files, databases, pages): the large symbol. A tall picture fills the card width from the top, a wide one is shown whole.
+- **Attribution:** the idea is Matgate's (MIT, `tab-previews`, 0.61.0 and 0.62.0); the code is new.
+- **Tests:** `tab-previews.test.js` (scale rule, fit rule, source choice, terminal lines, the store). The cards' look is checked in the browser.

@@ -43,3 +43,13 @@ test('a single picture is pasted by the upload itself when auto paste is on, fil
   assert.equal(sendPastesItself([{ type: 'text/plain', name: 'a.txt' }], true), false);
   assert.equal(sendPastesItself([{ type: 'image/png', webkitRelativePath: 'dir/a.png' }], true), false);
 });
+
+test('"Copy image" on a web page (html, a picture, no text) is a file paste, not nothing', () => {
+  assert.equal(classifyPaste({ types: ['text/html', 'Files'], files: [png], plain: '' }), 'files');
+});
+test('a picture copied in the VM that JulOS wrote to the device is the VM\'s own: only the key', () => {
+  const echo = { kind: 'image', written: true, left: false };
+  assert.equal(vmHolds(echo, { kind: 'files', plain: '' }), true);
+  assert.equal(vmHolds({ ...echo, left: true }, { kind: 'files', plain: '' }), false);          // Fokus war weg: das Geraet gilt
+  assert.equal(vmHolds({ kind: 'image', written: false, left: false }, { kind: 'files', plain: '' }), false);   // nie geschrieben: die Datei ist etwas anderes
+});

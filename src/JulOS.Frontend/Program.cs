@@ -15,6 +15,7 @@ using JulOS.Frontend.Files;
 using JulOS.Frontend.Folders;
 using JulOS.Frontend.Hosts;
 using JulOS.Frontend.Modules;
+using JulOS.Frontend.Link;
 using JulOS.Frontend.Oidc;
 using JulOS.Frontend.Push;
 using JulOS.Frontend.Remote;
@@ -281,6 +282,7 @@ app.MapNetTools();
 app.MapAi();
 app.MapMcp();
 app.MapOidcAll();
+app.MapAppLink();
 
 app.Run();
 return 0;

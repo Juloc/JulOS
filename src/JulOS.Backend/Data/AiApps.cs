@@ -73,6 +73,20 @@ public sealed class AiAppStore(NpgsqlDataSource db, TimeProvider time)
         return await cmd.ExecuteNonQueryAsync(ct) == 1 ? key : null;
     }
 
+    /// <summary>Hash und Hinweis des Schluessels (nur fuer das Rueckgaengig nach einem Fehler beim Verbinden einer App).</summary>
+    public async Task<(byte[] Hash, string Hint)?> KeyOfAsync(Guid id, CancellationToken ct = default)
+    {
+        await using var cmd = db.Cmd("select key_hash, key_hint from ai_apps where id = $1", id);
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        return await r.ReadAsync(ct) ? (r.GetFieldValue<byte[]>(0), r.GetString(1)) : null;
+    }
+
+    public async Task RestoreKeyAsync(Guid id, byte[] hash, string hint, CancellationToken ct = default)
+    {
+        await using var cmd = db.Cmd("update ai_apps set key_hash = $2, key_hint = $3 where id = $1", id, hash, hint);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
     public async Task<bool> DeleteAsync(Guid id, CancellationToken ct = default)
     {
         await using var cmd = db.Cmd("delete from ai_apps where id = $1", id);

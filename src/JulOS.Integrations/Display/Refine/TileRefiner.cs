@@ -210,7 +210,7 @@ internal sealed class TileRefiner
     }
 
     // Ganze Zeilen nahe der Aenderung zuerst (so bleiben es wenige, lange Rechtecke), in der Zeile die Kacheln nahe der Aenderung
-    private double Distance(int i) => Math.Abs(i / _columns - _lastRow) * 1000 + Math.Abs(i % _columns - _lastColumn);
+    private double Distance(int i) => Math.Abs(i / _columns + 0.5 - _lastRow) * 1000 + Math.Abs(i % _columns + 0.5 - _lastColumn);       // Mitte der Kachel (Zeile + 0,5), _lastRow ist die Mitte der Aenderung in Kachelkanten
 
     private bool IsReady(int i, long now) => _changedAt[i] != 0 && now - _changedAt[i] >= QuietMilliseconds;
 

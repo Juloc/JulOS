@@ -12,6 +12,7 @@ Wie eine Version veröffentlicht wird, steht in [docs/RELEASING.md](docs/RELEASI
 - **Startmenü für die Programme der VM** ([docs/SHELL-UMBAU.md](docs/SHELL-UMBAU.md), Punkt 30): ein Knopf ganz links in der Mitte der Leiste, mit Suche, angehefteten Programmen (wie im Dock), „zuletzt über JulOS gestartet“ und allen Programmen nach Kategorie. Dafür meldet der Agent (neu 0.13.0) die Kategorien; mit einem älteren Agenten ist die Liste von A bis Z. Auch am Tablet bedienbar. Service Worker pd-v117.
 
 ### Geändert
+- **Touch feiner abgestimmt** ([docs/TOUCH.md](docs/TOUCH.md), Punkt 28, Ideen aus Matgate): der Rechtsklick-Ring erscheint erst nach der halben Haltezeit; Tippen und erneut Berühren zieht nur noch innerhalb von 300 ms; ein Zwei-Finger-Tipp gleich nach einem Tippen ist ein sauberer Rechtsklick ohne Linksklick davor (Maus und Touchpad).
 - **Strg+V wie beim Windows-Client** ([docs/CLIPBOARD.md](docs/CLIPBOARD.md), Punkt 25): hat die VM schon, was eingefügt werden soll (dort kopiert, Dateien, Bild, Formatierung), geht nur die Taste und nichts wird überschrieben; Text gewinnt gegen das Bild, das Excel, Word und Outlook danebenlegen; Dateien und Bilder vom Gerät werden in die VM gelegt und danach eingefügt, ohne zweites Strg+V. Regeln nach Matgate (MIT, Nennung in `licenses.txt`). Service Worker pd-v115.
 
 ### Behoben

@@ -55,8 +55,9 @@ export function compactTouch(cfg) {
 
 /* ---------- Schwellen (Pixel des Bildschirms, Millisekunden) ---------- */
 export const SLOP = 12;               // so weit darf der Finger beim Halten wandern
-export const RING_DELAY = 140;        // der Ring erscheint erst nach dieser Zeit (ein Tippen soll nichts aufblitzen lassen)
-export const DOUBLE_MS = 330;         // Doppeltipp: zweiter Finger so schnell nach dem Tippen ...
+export const RING_MIN = 200;          // der Ring erscheint erst, wenn die halbe Haltedauer um ist, aber nicht vor dieser Zeit (ein Tippen soll nichts aufblitzen lassen)
+export const PRESS_DELAY = 100;       // Doppeltipp und halten (Maus, Touchpad): die linke Taste geht erst nach so langer Zeit, bei Bewegung oder beim Heben hinunter (ein zweiter Finger in der Zeit macht einen sauberen Zwei-Finger-Klick)
+export const DOUBLE_MS = 300;         // Doppeltipp, Tippen und ziehen: zweiter Finger so schnell nach dem Tippen (wie am Laptop; laenger zog, wer tippte und gleich den Zeiger weiterschob) ...
 export const DOUBLE_DIST = 36;        // ... und (direkt) so nah an der Stelle
 export const TWO_TAP_MS = 320;        // Zwei-Finger-Tipp: so kurz
 export const TWO_DOUBLE_MS = 380;     // Doppeltipp mit zwei Fingern
@@ -74,7 +75,8 @@ const PINCH_DOMINANCE = 1.3, SCROLL_DOMINANCE = 0.6;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 /** Tablet: ab wann "Ziehen bereit" gilt (der Ring ist halb voll): in der Mitte zwischen Ring-Beginn und voller Haltedauer. */
-export const dragReadyMs = (holdMs) => Math.round(RING_DELAY + (holdMs - RING_DELAY) / 2);
+export const ringDelay = (holdMs) => Math.max(RING_MIN, Math.round(holdMs / 2));
+export const dragReadyMs = (holdMs) => Math.round(ringDelay(holdMs) + (holdMs - ringDelay(holdMs)) / 2);
 
 /** Pixel des Fingers je Raste des Mausrads: eine Raste verschiebt am Ziel etwa 40 Pixel der VM (am Terminal des Testziels gemessen: gut 2 Zeilen), mal dem Massstab des Bildes (Finger-Pixel je VM-Pixel),
  *  damit der Inhalt moeglichst mit dem Finger geht. Ohne Massstab (Tests, Touchpad) wie bisher feste Werte. */
@@ -180,10 +182,11 @@ export class TouchGestures {
     const one = this.one;
     const list = [];
     if (this.phase === 'one' && this.tablet) {
-      if (!one.ring) list.push(one.t0 + RING_DELAY);
+      if (!one.ring) list.push(one.t0 + ringDelay(this.cfg.holdMs));
       if (one.stage < 1) list.push(one.t0 + this.readyMs);
       if (one.stage < 2 && this.ctxMs !== null) list.push(one.t0 + this.ctxMs);
-    } else if (this.phase === 'one' && one.holdArmed) { if (!one.ring) list.push(one.t0 + RING_DELAY); list.push(one.t0 + this.cfg.holdMs); }
+    } else if (this.phase === 'one' && one.holdArmed) { if (!one.ring) list.push(one.t0 + ringDelay(this.cfg.holdMs)); list.push(one.t0 + this.cfg.holdMs); }
+    if (this.phase === 'one' && one.pendingDrag) list.push(one.t0 + PRESS_DELAY);
     if (this.pendingRight) list.push(this.pendingRight.at);
     if (this.fling) list.push(this.fling.last + FLING_FRAME);
     return list.length ? Math.min(...list) : null;
@@ -193,9 +196,10 @@ export class TouchGestures {
   tick(t) {
     const acts = [];
     const one = this.one;
+    if (this.phase === 'one' && one.pendingDrag && t >= one.t0 + PRESS_DELAY) acts.push(...this.flushDrag());
     if (this.phase === 'one' && this.tablet) acts.push(...this.tickHold(t));
     else if (this.phase === 'one' && one.holdArmed) {
-      if (!one.ring && t >= one.t0 + RING_DELAY && t < one.t0 + this.cfg.holdMs) {
+      if (!one.ring && t >= one.t0 + ringDelay(this.cfg.holdMs) && t < one.t0 + this.cfg.holdMs) {
         one.ring = true;
         acts.push({ type: 'ring', phase: 'start', x: one.sx, y: one.sy, ms: one.t0 + this.cfg.holdMs - t });
       }
@@ -211,10 +215,10 @@ export class TouchGestures {
     return acts;
   }
 
-  /** Tablet, Finger liegt still: Ring (ab 140 ms), "Ziehen bereit" (Ring halb voll, kurze Vibration), "Rechtsklick bereit" (Ring voll, laengere Vibration). */
+  /** Tablet, Finger liegt still: Ring (ab der halben Haltedauer), "Ziehen bereit" (Ring halb voll, kurze Vibration), "Rechtsklick bereit" (Ring voll, laengere Vibration). */
   tickHold(t) {
     const one = this.one, acts = [], end = this.ctxMs ?? this.readyMs;
-    if (!one.ring && t >= one.t0 + RING_DELAY && t < one.t0 + end) {
+    if (!one.ring && t >= one.t0 + ringDelay(this.cfg.holdMs) && t < one.t0 + end) {
       one.ring = true;
       acts.push({ type: 'ring', phase: 'start', x: one.sx, y: one.sy, ms: one.t0 + end - t });
     }
@@ -318,8 +322,8 @@ export class TouchGestures {
     if (this.cfg.mode === 'direct') acts.push({ type: 'hover', x: ev.x, y: ev.y });       // Zeiger vorab hinbewegen: die Zeigerform (Textfeld?) kommt dann schon an
     if (double) {
       // Doppeltipp und halten: die linke Taste bleibt gedrueckt, bis der Finger hebt (ohne Bewegung ergibt das den zweiten Klick eines Doppelklicks)
-      this.one.holdArmed = false; this.lastTap = null;
-      acts.push(...this.beginDrag(ev.x, ev.y, 'double'));
+      // Die Taste geht erst kurz danach hinunter (tick, Bewegung oder Heben): kommt in der Zeit ein zweiter Finger, ist es ein sauberer Zwei-Finger-Klick ohne Linksklick davor
+      this.one.holdArmed = false; this.lastTap = null; this.one.pendingDrag = { x: ev.x, y: ev.y };
     }
     return acts;
   }
@@ -331,6 +335,14 @@ export class TouchGestures {
     this.one = { sx, sy, ax: ev.x, ay: ev.y, x: ev.x, y: ev.y, t0: ev.t, lastT: ev.t, ring: false, stage: 0, double, noTap: stopped, samples: [{ t: ev.t, x: ev.x, y: ev.y }] };
     this.phase = 'one';
     return [{ type: 'hover', x: sx, y: sy }];       // Zeiger vorab hinbewegen: Zeigerform (Textfeld?) kommt an, und das Fenster unter dem Finger ist das aktive fuers Rad
+  }
+
+  /** Die aufgeschobene linke Taste (Doppeltipp und halten) jetzt druecken */
+  flushDrag() {
+    const one = this.one, p = one && one.pendingDrag;
+    if (!p) return [];
+    one.pendingDrag = null;
+    return this.beginDrag(p.x, p.y, 'double');
   }
 
   beginDrag(x, y, how) {
@@ -417,6 +429,7 @@ export class TouchGestures {
   moveOne(ev) {
     const acts = [], one = this.one, p = { x: ev.x, y: ev.y };
     const pad = this.cfg.mode === 'pad';
+    if (this.phase === 'one' && one.pendingDrag) acts.push(...this.flushDrag());       // bei Bewegung geht die Taste sofort hinunter
     if (this.phase === 'one') {
       if (dist(p, { x: one.sx, y: one.sy }) <= SLOP) { one.x = ev.x; one.y = ev.y; return acts; }
       // ueber die Schwelle: der Halte-Ring bricht ab
@@ -492,6 +505,7 @@ export class TouchGestures {
     if (!this.fingers.has(ev.id)) return acts;
     this.fingers.delete(ev.id);
     const left = this.fingers.size;
+    if (this.phase === 'one' && this.one.pendingDrag && !left) acts.push(...this.flushDrag());       // Heben ohne zweiten Finger: die Taste war schon gemeint (zweiter Klick des Doppelklicks)
     switch (this.phase) {
       case 'one': {
         const one = this.one;

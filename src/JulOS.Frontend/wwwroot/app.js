@@ -2817,7 +2817,7 @@ export const remoteApi = {
   perfShown: () => S.perf, setPerf: (on) => setPerf(on),
   quality: () => (cur() ? cur().quality : 'auto'), setQuality: (id) => cur() && cur().setQualityMode(id), qualities: QUALITIES,
   /** Die Werte der Statusleiste fuer eine kurze Zeile (Kontrollzentrum): Name, Zustand, Bilder/s und Reaktion (perf.js, nur Stream), Neuverbindungen (link-health.js) */
-  status: () => { const s = cur(); if (!s) return null; const c = s.client; return { title: s.title, conn: s.conn, state: s.stateText, sample: c && c.perf ? c.perf.sample(performance.now()) : null, link: s.stats || null }; },
+  status: () => { const s = cur(); if (!s) return null; const c = s.client; return { title: s.title, conn: s.conn, connected: !!s.connected, state: s.stateText, sample: c && c.perf ? c.perf.sample(performance.now()) : null, link: s.stats || null }; },
   /** Sonstiges */
   reconnect: () => { const s = cur(); if (s) { s.retry = 0; if (s.hasCredentials()) s.start(); } },
   action: (name) => ACTIONS[name] && ACTIONS[name](cur()),

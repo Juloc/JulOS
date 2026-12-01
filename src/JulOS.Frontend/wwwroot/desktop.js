@@ -20,6 +20,10 @@ import { badgeText as shareBadgeText } from './terminal-share.js';
 import { hostRowHtml, menuOpen } from './hostview.js';
 import { sortRows, summary as hostSummary, hasTemps, barHosts } from './hostlist.js';
 import { pickTerminal } from './hostinfo.js';
+import { connLevel, levelOf, hostBars, wantsLive, connParts, HostPoll } from './bar-status.js';
+import { formatRate } from './perf.js';
+import { createStartMenu } from './desktop-start.js';
+import { addRecent, cleanRecent } from './start-menu.js';
 import { barText, barPercent, barTone, chipText, panelHtml, finishNotice } from './hosttasks.js';
 import { jobFinal } from './hostactions.js';
 import { loginUser, loginSaved } from './hostlogin.js';
@@ -849,6 +853,41 @@ function tickClock() {
 }
 
 /* =====================================================================
+ *  Status der vordersten Sitzung in der Leiste (Punkt 29, bar-status.js rechnet). Die Zahlen der Verbindung kommen aus dem Zaehler der Sitzung (kein eigener Zeitgeber
+ *  dafuer), die des Hosts holt ein Takt von 3 s von GET /api/hosts/{id}/status?live=1, nur solange die Leiste zu sehen ist, die Sitzung vorn liegt und ihr Host einen Agenten
+ *  mit sysinfo hat. Der Server liest dann alle 3 s vom Agenten, sonst alle 60 s (docs/HOST-AGENT.md).
+ * ===================================================================== */
+let bsInfo = null;
+const bsPoll = new HostPoll({ fetchInfo: (id) => ctx.api(`/api/hosts/${id}/status?live=1`), onInfo: (i) => { bsInfo = i; } });
+const bsSession = () => (remoteActive() && Sessions.active) || null;
+function bsHost(s) { const c = s && ctx.state.connections.find((x) => x.id === s.conn.id); return (c && ctx.state.hosts.find((h) => h.id === c.hostId)) || null; }
+function renderBarStatus() {
+  const box = root && $('.dk-bs', root); if (!box) return;
+  const s = bsSession(), st = s && remoteApi.status();
+  if (!st) { box.hidden = true; return; }
+  box.hidden = false;
+  const lvl = connLevel(st, Date.now());
+  const dot = box.querySelector('.dk-sdot'); dot.className = 'dk-sdot ' + (lvl === 'ok' ? 'ok' : lvl === 'warn' ? 'busy' : 'bad');
+  const parts = connParts(st.sample, formatRate);
+  box.querySelector('.dk-bs-n').textContent = parts.join(' · ');
+  const bars = bsInfo && hostBars(bsInfo), names = { cpu: t('barstat.cpu'), ram: t('barstat.ram'), disk: t('barstat.disk') }, tip = [statusLine(st)];
+  const box2 = box.querySelector('.dk-bs-b'); box2.hidden = !bars;
+  for (const k of ['cpu', 'ram', 'disk']) {
+    const m = box.querySelector(`.dk-mb[data-k="${k}"]`), v = bars ? bars[k] : null;
+    m.hidden = v === null; m.className = 'dk-mb ' + levelOf(v) + (bsInfo && bsInfo.stale ? ' stale' : ''); m.firstElementChild.style.width = (v || 0) + '%';
+    if (v !== null) tip.push(`${names[k]} ${v} %`);
+  }
+  box.title = tip.join(' · ');
+}
+function barStatusTick(n) {
+  renderBarStatus();
+  if (n % 3) return;                                                        // die Verbindung zeigt jede Sekunde, der Host alle 3 s
+  const dock = root && $('.dk-dock', root), s = bsSession(), h = bsHost(s);
+  const watching = !document.hidden && dock && !dock.classList.contains('away') && s && wantsLive(h);
+  bsPoll.tick(watching ? h.id : null);
+}
+
+/* =====================================================================
  *  Immersiv (docs/SHELL-UMBAU.md Punkt 3): ein Fenster einer Verbindung fuellt die ganze Seite, Menueleiste und Dock sind weg; der Browser bleibt im normalen Fenster.
  *  Der Weg hinaus haengt an keiner Taste (die gehoeren dem Fernrechner): die Maus 400 ms am oberen Rand (2 px) oder ein Wischen von oben schiebt die Leiste herein,
  *  mit "Immersiv beenden". Verlaesst die Maus die Leiste, geht sie nach 1 s wieder. Gespeichert als Zustand "immersive" im Arbeitsplatz.
@@ -1067,14 +1106,20 @@ function buildDock() {
   left.append(launch);
   const jo = el('div', 'dk-jo'); jo.setAttribute('role', 'group'); jo.setAttribute('aria-label', t('desktop.julosApps'));
   const hb = el('div', 'dk-hb'); hb.id = 'dkHostBar'; hb.hidden = true; hb.setAttribute('role', 'group'); hb.setAttribute('aria-label', t('hostlist.barGroup'));
-  const mid = el('div', 'dk-dm'); mid.append(jo, rapps.el, hb);
+  // Startmenue der VM (Punkt 30): ganz links in der Mitte (bei einem Dock am Rand oben), nur mit der Sitzung, deren Agent die Programme kennt
+  const startBtn = btn('dk-ic dk-start-btn', ic('grid'), t('start.label')); startBtn.hidden = true; startBtn.dataset.panel = 'start'; startBtn.title = t('start.label');
+  startBtn.addEventListener('click', () => openStart(startBtn));
+  const mid = el('div', 'dk-dm'); mid.append(startBtn, jo, rapps.el, hb);
   const right = el('div', 'dk-dr');
   // Kontrollzentrum (Punkt 6) und Mitteilungen (Punkt 7, Glocke mit der Zahl der ungelesenen), dann die Uhr
   const cc = btn('dk-ic', ic('toggles'), t('centre.title')); cc.dataset.panel = 'cc'; cc.title = t('centre.title'); cc.addEventListener('click', () => openControl(cc));
   const bell = btn('dk-ic dk-bell', ic('bell') + '<span class="dk-badge" hidden></span>', t('notices.title')); bell.id = 'dkBell'; bell.dataset.panel = 'nc'; bell.title = t('notices.title');
   bell.addEventListener('click', () => openNotices(bell));
   const clock = el('div', 'dk-clock'); clock.id = 'dkClock';
-  right.append(cc, bell, clock);
+  // Status der vordersten Sitzung (Punkt 29): Punkt, Bilder/s, Reaktion, Datenrate und dünne Balken für Last, Speicher, Platte des Hosts; ein Klick öffnet das Kontrollzentrum
+  const bs = btn('dk-bs', '<span class="dk-sdot"></span><span class="dk-bs-n"></span><span class="dk-bs-b"><i class="dk-mb" data-k="cpu"><b></b></i><i class="dk-mb" data-k="ram"><b></b></i><i class="dk-mb" data-k="disk"><b></b></i></span>', t('barstat.label'));
+  bs.hidden = true; bs.addEventListener('click', () => openControl(bs));
+  right.append(bs, cc, bell, clock);
   dock.append(left, mid, right);
   dock.addEventListener('contextmenu', (e) => {
     if (e.target.closest('.dk-dr')) return;
@@ -1280,6 +1325,7 @@ function syncRemoteApps() {
 function renderRemoteApps() {
   const s = raSess;
   if (!rapps) return;
+  const sb = root && $('.dk-start-btn', root); if (sb) sb.hidden = !s;
   if (!s) { rapps.update({ entries: [] }); applyBarLayout(barLayout(0, false)); return; }
   const groups = groupWindows(s.W.list, s.W.apps, raPins[s.conn.id] || [], raPrev);
   raPrev = groups.map((e) => e.key);
@@ -1340,6 +1386,45 @@ function buildRemoteApps() {
       move: (e, index) => setPins(movePin(pins(), e.appId, index)),
     },
   });
+}
+
+/* ---------- Startmenue der VM (Punkt 30; start-menu.js rechnet, desktop-start.js zeichnet) ---------- */
+const START_TEXT = {
+  title: tk('start.title'), search: tk('start.search'), pinned: tk('start.pinned'), recent: tk('start.recent'), all: tk('start.all'), empty: tk('start.empty'), loading: tk('start.loading'),
+  noResult: tk('start.noResult'), pin: tk('start.pin'), unpin: tk('start.unpin'),
+  'group.office': tk('start.group.office'), 'group.internet': tk('start.group.internet'), 'group.graphics': tk('start.group.graphics'), 'group.media': tk('start.group.media'),
+  'group.dev': tk('start.group.dev'), 'group.games': tk('start.group.games'), 'group.system': tk('start.group.system'), 'group.tools': tk('start.group.tools'),
+  'group.science': tk('start.group.science'), 'group.other': tk('start.group.other'),
+};
+let startMenu = null;
+/** Zuletzt ueber JulOS gestartet: je Verbindung im Browser (der Agent kennt nur, was er gestartet hat, nicht was in der VM von Hand gestartet wurde) */
+const recentKey = (s) => 'pd.start.recent.' + s.conn.id;
+function readRecent(s) { try { return cleanRecent(JSON.parse(localStorage.getItem(recentKey(s)))); } catch { return []; } }
+function openStart(anchor) {
+  if (startMenu && menuEl === startMenu.el) { closeMenu(); startMenu = null; return; }
+  const s = raSess; if (!s) return;
+  let recent = readRecent(s);
+  const pinnedNow = () => raPins[s.conn.id] || [];
+  const menu = createStartMenu({
+    apps: s.W.apps || null, pinned: pinnedNow(), recent, text: (k, v) => t(START_TEXT[k], v), glyph: (n) => ic(n),
+    genericIcon: `<span class="dk-ti dk-at" style="--at:${NEUTRAL[1]}">${appGlyph(NEUTRAL[0])}</span>`,
+    actions: {
+      launch: (a) => {
+        recent = addRecent(recent, a.id); try { localStorage.setItem(recentKey(s), JSON.stringify(recent)); } catch { /* ohne Speicher keine Liste */ }
+        closeMenu(); startMenu = null; raFront(s); s.launchApp(a);
+      },
+      togglePin: (a) => {
+        const list = pinnedNow();
+        if (!list.includes(a.id) && list.length >= PIN_LIMITS.ids) { notify(t('dock.raPinsFull')); return; }
+        setPins(togglePin(list, a.id)); menu.update({ pinned: pinnedNow() });
+      },
+    },
+  });
+  startMenu = menu;
+  showPanel(anchor, menu.el);
+  if (dockSide() === 'bottom') { const w = menu.el.offsetWidth; menu.el.style.left = clamp(anchor.getBoundingClientRect().left, 8, innerWidth - w - 8) + 'px'; }      // links bündig mit dem Knopf
+  menu.focus();
+  if (!s.W.apps) s.loadApps().then(() => { if (menuEl === menu.el) menu.update({ apps: s.W.apps || [] }); });
 }
 
 /* ---------- Dock: drei Modi (localStorage "pd.dockMode"): auto = erscheint am unteren Rand (Standard), always = immer sichtbar, toggle = per Knopf einklappbar ---------- */
@@ -2450,6 +2535,7 @@ export async function init(context) {
   // Ein Klick auf einen Knopf, die Leiste, den Dock oder eine Titelleiste darf den Fokus nicht vom Tastaturfeld wegnehmen
   root.addEventListener('mousedown', (e) => { if (e.target.closest && e.target.closest('button, .dk-bar, .dk-dockrow, .dk-wh, .dk-menu') && !e.target.closest('input, textarea, select, [contenteditable="true"]')) e.preventDefault(); });
   setInterval(tickClock, 15000); tickClock();
+  { let n = 0; setInterval(() => barStatusTick(n++), 1000); }
   // die Hosts-Uebersicht frisch halten, solange sie offen und sichtbar ist (der Server liest hoechstens alle 60 s neu)
   setInterval(() => { const w = wins.get('hosts'); if (w && !w.minimized && !w.off && !w.hostId && !document.hidden) loadOverview(); }, 60000);
   // Beim Wegklicken auf den Hintergrund: Menues zu (Fenster nehmen den Fokus selbst)

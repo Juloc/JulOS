@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using JulOS.Backend.Logic;
+using JulOS.Frontend.Hosts;
 using JulOS.Integrations.Agent;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -161,6 +162,36 @@ public sealed partial class AgentLinkTests
         await GetInfo(r, "status");                                              // ohne fresh gilt 60 s
         Assert.Equal(4, Hits(r.Agent, "/v1/host/sysinfo"));
         Assert.Equal(0, Hits(r.Agent, "/v1/host/updates"));                      // jede Art hat ihren eigenen Speicher
+    }
+
+    [Fact]
+    public async Task The_bar_may_read_the_system_values_every_3_seconds_with_a_limit_of_its_own_and_nothing_else_gets_that()
+    {
+        var clock = new ManualTime(DateTimeOffset.UtcNow);
+        await using var db = await TestDb.CreateAsync();
+        await using var app = new Server(db, s => s.AddSingleton<TimeProvider>(clock));
+        await using var r = await RigAsync(db, app);
+
+        await GetInfo(r, "status", "?live=1");
+        clock.Advance(TimeSpan.FromSeconds(2));
+        await GetInfo(r, "status", "?live=1");                                   // 2 s: noch der Stand von eben
+        Assert.Equal(1, Hits(r.Agent, "/v1/host/sysinfo"));
+        clock.Advance(TimeSpan.FromSeconds(1.5));
+        await GetInfo(r, "status", "?live=1");                                   // 3,5 s: neu lesen
+        Assert.Equal(2, Hits(r.Agent, "/v1/host/sysinfo"));
+
+        await GetInfo(r, "updates", "?live=1");                                  // ?live gilt nur fuer die Systemwerte
+        clock.Advance(TimeSpan.FromSeconds(5));
+        await GetInfo(r, "updates", "?live=1");
+        Assert.Equal(1, Hits(r.Agent, "/v1/host/updates"));
+
+        var limited = 0;
+        for (var i = 0; i < HostInfoEndpoints.LiveRatePerMinute + 5; i++)
+        {
+            if ((await GetInfo(r, "status", "?live=1")).Status == HttpStatusCode.TooManyRequests) limited++;
+        }
+        Assert.True(limited >= 4, "the live reads have a limit of their own");
+        Assert.Equal(HttpStatusCode.OK, (await GetInfo(r, "updates")).Status);   // die anderen Abfragen bleiben davon unberuehrt
     }
 
     [Fact]

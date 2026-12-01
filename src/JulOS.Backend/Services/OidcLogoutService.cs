@@ -14,6 +14,32 @@ public sealed class OidcHttp
 {
     public Func<OidcNetPolicy, HttpClient> Create { get; set; } = Guarded;
 
+    /// <summary>Der Client fuer die INNERE Adresse der KI-App (A4), wenn sie http ist: nur Loopback und lokales Netz (auch die Docker-Netze), nie oeffentlich, nie Link-Local oder Metadaten. Tests setzen ihn.</summary>
+    public Func<HttpClient> CreateInner { get; set; } = GuardedInner;
+
+    /// <summary>Darf JulOS eine innere http-Adresse auf diese IP erreichen? Nur Loopback und lokales Netz; was <see cref="OidcNet.Allowed"/> immer ausschliesst (Link-Local, Metadaten ...) bleibt ausgeschlossen.</summary>
+    public static bool InnerAllowed(IPAddress address)
+    {
+        if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
+        var local = IPAddress.IsLoopback(address) || OidcNet.IsLocalNetwork(address);
+        return local && OidcNet.Allowed(address, new OidcNetPolicy(AllowPrivate: true, Dev: true));
+    }
+
+    public static HttpClient GuardedInner() => OutboundHttp.Create(new SocketsHttpHandler
+    {
+        AllowAutoRedirect = false, UseProxy = false, ConnectTimeout = TimeSpan.FromSeconds(3),
+        ConnectCallback = async (context, ct) =>
+        {
+            var host = context.DnsEndPoint.Host;
+            var all = IPAddress.TryParse(host.Trim('[', ']'), out var literal) ? [literal] : await Dns.GetHostAddressesAsync(host, ct);
+            var allowed = all.Where(InnerAllowed).ToArray();
+            if (allowed.Length == 0) throw new HttpRequestException("Ziel nicht erlaubt.");
+            var socket = new System.Net.Sockets.Socket(System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Tcp) { NoDelay = true };
+            try { await socket.ConnectAsync(allowed, context.DnsEndPoint.Port, ct); return new System.Net.Sockets.NetworkStream(socket, ownsSocket: true); }
+            catch { socket.Dispose(); throw; }
+        },
+    });
+
     public static HttpClient Guarded(OidcNetPolicy policy) => OutboundHttp.Create(new SocketsHttpHandler
     {
         AllowAutoRedirect = false, UseProxy = false, ConnectTimeout = TimeSpan.FromSeconds(3),

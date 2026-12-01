@@ -7,7 +7,7 @@ Wie eine Version veröffentlicht wird, steht in [docs/RELEASING.md](docs/RELEASI
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
-- **Vorschaubilder der Sitzungen am Handy** ([docs/SHELL-UMBAU.md](docs/SHELL-UMBAU.md), Punkt 27): die offenen Sitzungen stehen als Karten mit ihrem letzten Bild (RDP, VNC, Terminal) in der Liste der Sitzungen und auf der Startseite, zwei nebeneinander; das Bild wird einmal beim Öffnen aufgenommen und nur im Speicher der Seite gehalten. Die Idee stammt aus Matgate (MIT). Service Worker pd-v119.
+- **Vorschaubilder der Sitzungen am Handy** ([docs/SHELL-UMBAU.md](docs/SHELL-UMBAU.md), Punkt 27): die offenen Sitzungen stehen als Karten mit ihrem letzten Bild (RDP, VNC, Terminal) in der Liste der Sitzungen und auf der Startseite, zwei nebeneinander; das Bild wird einmal beim Öffnen aufgenommen und nur im Speicher der Seite gehalten. Die Idee stammt aus Matgate (MIT). Service Worker pd-v120.
 - **Status der vordersten Sitzung in der Leiste** ([docs/STATUSBAR.md](docs/STATUSBAR.md), Punkt 29): Punkt, Bilder/s, Reaktion, Datenrate und dünne Balken für Last, Speicher und Platte des Hosts (alle 3 s, nur mit Agent und nur solange die Leiste zu sehen ist); ein Klick öffnet das Kontrollzentrum. Der Server liest dafür höchstens alle 3 s vom Agenten (`?live=1`, eigene Grenze), sonst bleibt es bei 60 s.
 - **Startmenü für die Programme der VM** ([docs/SHELL-UMBAU.md](docs/SHELL-UMBAU.md), Punkt 30): ein Knopf ganz links in der Mitte der Leiste, mit Suche, angehefteten Programmen (wie im Dock), „zuletzt über JulOS gestartet“ und allen Programmen nach Kategorie. Dafür meldet der Agent (neu 0.13.0) die Kategorien; mit einem älteren Agenten ist die Liste von A bis Z. Auch am Tablet bedienbar. Service Worker pd-v117.
 

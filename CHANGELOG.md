@@ -6,6 +6,9 @@ Wie eine Version veröffentlicht wird, steht in [docs/RELEASING.md](docs/RELEASI
 
 ## [Unveröffentlicht]
 
+### Behoben
+- **Nach einer Wiederherstellung scheiterte der nächste neue Verlaufseintrag mit „duplicate key“**: die Zähler der Tabellen mit laufender Nummer (DDNS-Verlauf, Sicherheits-, Host-, Datei- und MCP-Verlauf, Meldungsprotokoll, Abmelde-Aufträge) standen nach `backup restore` auf 1. Die Wiederherstellung setzt sie jetzt auf die höchste Nummer.
+
 ## [0.37.0] - 2026-12-02
 
 ### Entfernt

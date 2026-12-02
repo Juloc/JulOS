@@ -19,7 +19,7 @@ A dump is written as `.tmp` and renamed at the end, so a crash leaves no dump th
 
 Why not `pg_dump`? The image has no matching client (Debian ships PostgreSQL 17 tools; `pg_dump` refuses a PostgreSQL 18 server), and a second container
 just for this is not worth it. The server writes a plain text dump itself (`COPY` blocks, one consistent snapshot, readable with `gunzip` and `psql`).
-It holds the data only: the schema comes from the migrations, so a dump from an older JulOS restores into a newer one; a dump from a newer JulOS is refused.
+It holds the data only: the schema comes from the migrations, so a dump from an older JulOS restores into a newer one; a dump from a newer JulOS is refused. A restore also sets the id counters of the history tables (audit, alert log, DDNS) to the highest restored id, so new entries do not clash with restored ones.
 
 ## Settings
 

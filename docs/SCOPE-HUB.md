@@ -97,7 +97,7 @@ Die Wörter in Anführungszeichen stehen genauso in JulOS. Jede Änderung verlan
 | **Owner does** | Registers `pages` in *Einstellungen*, *Sicherheit*, *Anmelde-Zentrale* (return address, back-channel address, roles), keeps the shown secret for the app (typed in by him), gives himself the role, and signs in and out. Decides who may read the review. Adding more people needs the invitation link, which is **not built** (today: `dotnet JulOS.dll user add NAME` in a terminal). |
 | **Size** | M (review and fixes, the `pages` side, the trial); the owner's part about an hour. |
 
-### (d) `notify` for apps (needs the owner's go)
+### (d) `notify` for apps (built 2026-12-02, owner's go)
 
 | | |
 |---|---|
@@ -106,7 +106,19 @@ Die Wörter in Anführungszeichen stehen genauso in JulOS. Jede Änderung verlan
 | **Owner does** | Gives the go (or not), and decides the open questions below. |
 | **Size** | M for JulOS (S for the route itself, the rest is the key class, the review and the tests). |
 
-**Open proposal, not a contract yet: needs the owner's go.** Taken from the base's draft; nothing of it exists.
+**As built (2026-12-02).** `POST /api/apps/notify` exists as proposed below, with these decisions and details:
+
+- **Key and scope:** the app key with the scope `notify` (a tick on the connect page, pre-ticked when the app asks with `want=notify`; a connect with only this tick is allowed). Without the scope 403 `scope_missing`; wrong keys: the same lockout per address as the AI API (`AiGateway.AuthenticateAsync(scope: "notify")`); a blocked key 403 `app_disabled`. Errors have the AI gateway's shape `{error:{code,message}}`. Only the POST is exempt from the session rule in `ApiGuard`; `GET` and `PUT /api/apps/notify...` are the person's settings and need a session.
+- **Audience:** `{person}` is the hub `sub` (the user id), `{role}` a role name. Both reach only people who hold a role **in this app** (`oidc_roles` of the app's sign-in client; an app linked without sign-in reaches nobody: `dropped: "no_recipient"`). At most 50 people per call.
+- **Limits:** 20 calls per app and hour (429 `rate_limited`), 5 messages per person **and app** and hour (that person's result is `limit`; counted per app so one chatty app cannot silence the others), the same `dedupe` per app and audience dropped for 30 minutes (`dropped: "duplicate"`, not counted; kept in memory, a restart forgets it), quiet hours of the person (`quiet`: dropped, not held back; the app may send again later). The 30 push messages per person and hour of [PUSH.md](PUSH.md) still apply (`limit`).
+- **Message:** title up to 60 and body up to 200 characters, plain text; `href` relative (`/path`, no `//`, no scheme, no spaces), joined with the origin registered for the app, no redirect followed. The app name (up to 40 characters) is put in front of the title. On the device the service worker shows it as plain text and opens the address on tap.
+- **The person's choice per app:** *über JulOS* (default) or *von der App selbst* (the app's own installed web app). With "app" JulOS sends nothing to that person and answers their part with `delivered: "app"`, so the app pushes itself. Settings, *Push-Meldungen*, section *Meldungen von Apps* (phone and desktop): the apps with `notify` and the choice, saved at once (`GET /api/apps/notify`, `PUT /api/apps/notify/{app}`).
+- **Answer:** `{results: [{person, delivered}], dropped?}` with `delivered` one of `hub`, `app`, `quiet`, `limit`, `none` (no device), `failed`.
+- **Audit:** one line per message sent or dropped in the security history (`app.notify`, user `app:<name>`, result and audience, never the text).
+- **Not built:** a bell entry for app messages (they only come as push), holding messages over quiet hours, a delivery receipt from the device.
+- **Tests:** `AppNotifyTests` (scope and message checks, role only in this app, limits and dedupe, quiet hours, the choice, the audit), `AppLinkTests` (the tick), the route-list test.
+
+**Original proposal** (from the base's draft), kept for reference:
 
 ```
 POST /api/apps/notify

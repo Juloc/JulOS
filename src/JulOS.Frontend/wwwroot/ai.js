@@ -59,7 +59,7 @@ const LOGIN_END = { failed: tk('ai.login.failed'), expired: tk('ai.login.expired
 export const SCOPES = ['ai', 'signin', 'notify', 'bindings', 'tools'];
 const SCOPE_NAMES = { ai: tk('ai.scope.ai'), signin: tk('ai.scope.signin'), notify: tk('ai.scope.notify'), bindings: tk('ai.scope.bindings'), tools: tk('ai.scope.tools') };
 /** Rechte, die schon eine Wirkung haben; die anderen lassen sich nur speichern. */
-export const SCOPES_ACTIVE = ['ai', 'signin', 'tools'];
+export const SCOPES_ACTIVE = ['ai', 'signin', 'tools', 'notify'];
 
 /** Die Rechte aus den Haken des Formulars, in fester Reihenfolge; leer ist nicht erlaubt (der Server prueft es auch). */
 export const pickScopes = (checked) => SCOPES.filter((s) => checked.includes(s));

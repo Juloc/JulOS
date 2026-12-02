@@ -40,6 +40,7 @@ export function initAlerts({ api, setMsg, esc, deviceLabel, openHost }) {
   async function load() {
     try {
       data = await api('/api/push');
+      data.apps = (await api('/api/apps/notify').catch(() => ({ apps: [] }))).apps || [];
       const id = localStorage.getItem(STORE_KEY);
       here = pushSupport() === 'ok' && !!id && data.devices.some((d) => d.id === id) && !!(await localSubscription());
       if (navigator.brave && navigator.brave.isBrave) brave = await navigator.brave.isBrave().catch(() => false);
@@ -87,6 +88,13 @@ export function initAlerts({ api, setMsg, esc, deviceLabel, openHost }) {
       <div class="al-hours"><label>${esc(t('alerts.from'))} <select data-k="quietFrom">${hourOptions(s.quietFrom)}</select></label><label>${esc(t('alerts.to'))} <select data-k="quietTo">${hourOptions(s.quietTo)}</select></label></div>`;
   }
 
+  // Meldungen von Apps (Teil d): je verbundener App mit dem Recht notify die Wahl dieser Person, ueber JulOS oder von der App selbst
+  function appsSection() {
+    if (!data.apps || !data.apps.length) return '';
+    const rows = data.apps.map((a) => `<label class="al-app"><span><b>${esc(a.name)}</b><small>${esc(a.origin)}</small></span><select data-app="${esc(a.id)}" aria-label="${esc(t('alerts.appChoice', { name: a.name }))}"><option value="hub"${a.choice === 'hub' ? ' selected' : ''}>${esc(t('alerts.viaHub'))}</option><option value="app"${a.choice === 'app' ? ' selected' : ''}>${esc(t('alerts.fromApp'))}</option></select></label>`).join('');
+    return `<h3>${esc(t('alerts.apps'))}</h3><p class="hint">${esc(t('alerts.appsHelp'))}</p>${rows}`;
+  }
+
   function logSection() {
     const rows = data.log.map((r) => `<li><button type="button" class="al-log" data-a="host"${r.hostId ? ` data-host="${esc(r.hostId)}"` : ' disabled'}><b>${esc(r.host)}</b><span>${esc(eventText(r))}${r.detail && r.rule !== 'security' ? ' · ' + esc(r.detail) : ''}</span><i>${esc(fmtDate(r.at))} · ${esc(t(STATE_TEXT[r.push] || STATE_TEXT.sent))}</i></button></li>`).join('');
     return `<h3>${esc(t('alerts.log'))}</h3>${rows ? `<ul class="al-logs">${rows}</ul>` : `<p class="hint">${esc(t('alerts.logEmpty'))}</p>`}`;
@@ -94,7 +102,7 @@ export function initAlerts({ api, setMsg, esc, deviceLabel, openHost }) {
 
   function render() {
     const top = dlg.scrollTop;
-    body.innerHTML = `<p class="hint">${esc(t('alerts.intro'))}</p>${deviceSection()}${devicesSection()}${rulesSection()}${logSection()}`;
+    body.innerHTML = `<p class="hint">${esc(t('alerts.intro'))}</p>${deviceSection()}${devicesSection()}${rulesSection()}${appsSection()}${logSection()}`;
     dlg.scrollTop = top;
   }
 
@@ -168,6 +176,11 @@ export function initAlerts({ api, setMsg, esc, deviceLabel, openHost }) {
     else if (a.dataset.a === 'host' && a.dataset.host) { dlg.close(); openHost(a.dataset.host); }
   });
   dlg.addEventListener('change', (e) => {
+    if (e.target.dataset.app) {         // die Wahl je App: sofort speichern
+      const id = e.target.dataset.app, choice = e.target.value;
+      api(`/api/apps/notify/${id}`, { method: 'PUT', body: { choice } }).then(() => { const a = data.apps.find((x) => x.id === id); if (a) a.choice = choice; setMsg(msg, t('alerts.saved'), true); }, (err) => { setMsg(msg, serverMsg(err.message)); load(); });
+      return;
+    }
     if (e.target.dataset.local === 'connections') { setConnEvents(e.target.checked); return; }       // nur dieses Geraet, nicht beim Server
     if (!e.target.closest('[data-k]') || !data) return;
     clearTimeout(timer); timer = setTimeout(save, 400);

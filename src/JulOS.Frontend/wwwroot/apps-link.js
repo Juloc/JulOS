@@ -32,7 +32,7 @@ if (form) {
       action, form_token: field('form_token'), app: field('app') || null, return: field('return'), want: field('want'), state: field('state'),
       code_challenge: field('code_challenge'), code_challenge_method: field('code_challenge_method'),
       signin_redirect: field('signin_redirect') || null, signin_post_logout: field('signin_post_logout') || null, signin_backchannel_logout: field('signin_backchannel_logout') || null, signin_roles: field('signin_roles') || null,
-      ai: box('ai'), tools: box('tools'), signIn: box('signin'), private: box('private'), replaceReturn: box('replace_return'), daily: num('daily'), monthly: num('monthly'),
+      ai: box('ai'), tools: box('tools'), notify: box('notify'), signIn: box('signin'), private: box('private'), replaceReturn: box('replace_return'), daily: num('daily'), monthly: num('monthly'),
     };
     form.querySelectorAll('button').forEach((b) => { b.disabled = true; });
     msg.textContent = '';

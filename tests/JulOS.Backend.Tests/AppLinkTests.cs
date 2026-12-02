@@ -283,6 +283,23 @@ public sealed class AppLinkTests
     }
 
     [Fact]
+    public async Task The_notify_tick_is_active_when_the_app_asks_and_a_connect_with_only_that_tick_gives_the_scope_notify()
+    {
+        await using var rig = await Start();
+        var ask = NewAsk(signIn: false, tweak: q => q["want"] = "notify");
+        var page = System.Net.WebUtility.HtmlDecode(await Html(await rig.Http.SendAsync(Page(ask.Url, rig.Cookie), TestContext.Current.CancellationToken)));
+        Assert.Contains("name=\"notify\" checked", page);                                       // aktiv und vorab angehakt, nicht mehr grau
+        Assert.Contains("Messages from the app", page.Replace("Meldungen der App", "Messages from the app"));
+        Assert.DoesNotContain("Mitteilungen", page);
+        var (res, _) = await ConfirmAsync(rig, ask, new { ai = false, signIn = false, notify = true });
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        Assert.Equal("notify", await rig.Db.ScalarAsync<string>("select array_to_string(scopes, ',') from ai_apps order by created_at desc limit 1"));
+        // abgewaehlt (und nichts anderes): nichts gewaehlt
+        var (res2, _) = await ConfirmAsync(rig, NewAsk(signIn: false, name: "Zwei", tweak: q => q["want"] = "notify"), new { ai = false, signIn = false, notify = false });
+        Assert.Equal(HttpStatusCode.BadRequest, res2.StatusCode);
+    }
+
+    [Fact]
     public async Task A_connect_with_only_the_tools_tick_is_allowed_and_gives_a_key_with_only_that_scope()
     {
         await using var rig = await Start();
@@ -723,14 +740,14 @@ public sealed class AppLinkTests
         var (_, first) = await LinkAsync(rig, NewAsk(signIn: false));
         var id = await rig.Db.ScalarAsync<Guid>("select id from ai_apps");
         await Fresh(rig, true);  // Verbinden hat die Freigabe verbraucht
-        var put = await rig.Http.SendAsync(Req(HttpMethod.Put, $"/api/ai/apps/{id}", rig.Cookie, new { name = "Calendar", allowed = new[] { "openai" }, scopes = new[] { "ai", "notify" } }), TestContext.Current.CancellationToken);
+        var put = await rig.Http.SendAsync(Req(HttpMethod.Put, $"/api/ai/apps/{id}", rig.Cookie, new { name = "Calendar", allowed = new[] { "openai" }, scopes = new[] { "ai", "bindings" } }), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, put.StatusCode);
         var ask = NewAsk(signIn: true, tweak: q => q["state"] = "ab+cd/ef=gh+ij/kl=mn+op/qr==");
         var (res, body) = await ConfirmAsync(rig, ask);
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         Assert.Equal("ab+cd/ef=gh+ij/kl=mn+op/qr==", Location(body)["state"]);
         var ex = await Exchange(rig, Location(body)["code"], ask.Verifier);
-        Assert.Equal(["ai", "signin", "notify"], (await Json(ex)).GetProperty("scopes").EnumerateArray().Select(e => e.GetString()).ToArray());
+        Assert.Equal(["ai", "signin", "bindings"], (await Json(ex)).GetProperty("scopes").EnumerateArray().Select(e => e.GetString()).ToArray());
     }
 
     [Fact]

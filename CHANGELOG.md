@@ -6,6 +6,8 @@ Wie eine Version veröffentlicht wird, steht in [docs/RELEASING.md](docs/RELEASI
 
 ## [Unveröffentlicht]
 
+## [0.36.0] - 2026-12-02
+
 ## [0.35.0] - 2026-12-02
 
 ### Hinzugefügt

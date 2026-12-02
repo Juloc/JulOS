@@ -65,12 +65,14 @@ internal sealed class AppLinkService(AiAppStore ai, AiLinkService aiLink, OidcAp
 
             // ---- Schluessel der App bei JulOS: immer (auch bei nur "Anmelden": ohne ihn koennte sich die App nicht selbst trennen) ----
             var oldAi = existing?.AiAppId is { } oa ? await ai.GetAsync(oa, ct) : null;
-            string[] ticked = [.. (wantsSignIn ? new[] { "signin" } : []), .. (choice.Tools && req.Want.Contains("tools") ? new[] { "tools" } : []), .. (choice.Notify && req.Want.Contains("notify") ? new[] { "notify" } : [])];
+            // statements (docs/TOOL-STATEMENTS.md) is not a tick: the key of the app that JulOS is linked to as the AI app gets it, and no other key ever does (an old one is taken away when the app is not the AI app)
+            var isAiApp = aiLink.IsAiApp(req.Origin);
+            string[] ticked = [.. (wantsSignIn ? new[] { "signin" } : []), .. (choice.Tools && req.Want.Contains("tools") ? new[] { "tools" } : []), .. (choice.Notify && req.Want.Contains("notify") ? new[] { "notify" } : []), .. (isAiApp ? new[] { "statements" } : [])];
             string[] keyScopes;
             if (oldAi is not null)
             {
                 // die anderen Rechte des Schluessels (bindings) bleiben, signin, tools und notify gelten so, wie es jetzt angehakt ist
-                keyScopes = [.. AiRules.Scopes.Where(sc => ticked.Contains(sc) || (sc is not ("signin" or "tools" or "notify") && oldAi.Scopes.Contains(sc)))];
+                keyScopes = [.. AiRules.Scopes.Where(sc => ticked.Contains(sc) || (sc is not ("signin" or "tools" or "notify" or "statements") && oldAi.Scopes.Contains(sc)))];
                 var oldKey = await ai.KeyOfAsync(oldAi.Id, ct);
                 undo.Add(async () =>
                 {

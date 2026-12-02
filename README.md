@@ -8,7 +8,7 @@ It runs on your own server, so nothing leaves your home. Free and open source.
 ## What it does
 
 - **Your PC on your phone.** Use your computer's desktop from your phone, with your normal phone keyboard and the keys a phone is missing (Esc, Ctrl, arrows).
-- **Your PC in any browser.** On a laptop or at work your desktop opens in a window, with sound and copy and paste between both sides.
+- **Your PC in any browser.** On a laptop or at work your desktop opens in a window, with sound, copy and paste between both sides, a Start menu of the PC's programs and the connection's state at a glance.
 - **A terminal with one tap.** Open a command line on any of your machines, or start Claude Code or Codex there, also from your phone.
 - **All your files in one place.** Browse, preview and move files on all your machines, like in a normal file explorer.
 - **See how your machines are doing.** Every machine on one page: is it on, is the disk getting full, are updates waiting. Install them with one tap.

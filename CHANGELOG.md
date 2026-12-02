@@ -6,6 +6,8 @@ Wie eine Version veröffentlicht wird, steht in [docs/RELEASING.md](docs/RELEASI
 
 ## [Unveröffentlicht]
 
+## [0.35.0] - 2026-12-02
+
 ### Hinzugefügt
 - **Verbinden einer App feiner** ([docs/SCOPE-HUB.md](docs/SCOPE-HUB.md)): ein Verbinden nur mit dem Haken „Werkzeuge für KI-Agenten“ geht jetzt; der Haken ist vorab gesetzt, wenn die App `tools` verlangt; die Grenzen der KI verschwinden, solange KI nicht angehakt ist; alle Meldungen des Verbindens folgen der Sprache der Seite; nach einer Ablehnung bringt die Antwort ein frisches Zeichen der Seite mit, der zweite Versuch ist nicht mehr „abgelaufen“.
 - **Werkzeug-Tor für die KI-App (A5, JulOS-Seite)** ([docs/MCP.md](docs/MCP.md)): neues Recht `tools` für Schlüssel von Apps (Haken beim Verbinden, aus vorab) und `POST /api/tools/v1` (`tools/list`, `tools/call`) mit `X-Tool-Client`. Jeder KI-Client dort erscheint in den Einstellungen als „über die KI-App: <Name>“ mit Stufe none auf jedem Host, bis der Besitzer sie hebt; Stufen, geteilte Terminals, Grenzen und Verlauf wie beim eigenen Tor; ein gesperrter App-Schlüssel sperrt alle seine Clients, das Entkoppeln entfernt sie.

@@ -55,19 +55,41 @@ public static class NotifyRules
     }
 }
 
-/// <summary>Merkt sich, welche Meldung (App, Zielgruppe, Kennung) in den letzten 30 Minuten schon kam. Nur im Speicher: ein Neustart vergisst es, die Kennung ist eine Hilfe der App, kein Schutz.</summary>
+/// <summary>
+/// Merkt sich, welche Meldung (App, Zielgruppe, Kennung) in den letzten 30 Minuten schon zugestellt wurde. Gemerkt wird erst nach der Zustellung (<see cref="Record"/>): ein verworfener Aufruf (Grenze,
+/// niemand erreicht) verbraucht die Kennung nicht. Hoechstens <see cref="MaxPerApp"/> Eintraege je App (der aelteste geht zuerst), abgelaufene werden bei jedem Aufruf entfernt. Nur im Speicher: ein
+/// Neustart vergisst es, die Kennung ist eine Hilfe der App, kein Schutz.
+/// </summary>
 public sealed class NotifyDedupe(TimeProvider time)
 {
-    private readonly ConcurrentDictionary<string, DateTimeOffset> _seen = new();
+    public const int MaxPerApp = 2000;
+    private readonly Lock _gate = new();
+    private readonly Dictionary<Guid, Dictionary<string, DateTimeOffset>> _apps = [];
 
-    /// <summary>true: neu, wird gemerkt; false: dieselbe Kennung kam schon innerhalb des Fensters.</summary>
-    public bool Fresh(Guid app, string audience, string dedupe)
+    private Dictionary<string, DateTimeOffset> Live(Guid app, DateTimeOffset now)
     {
-        var now = time.GetUtcNow();
-        if (_seen.Count > 5000) foreach (var (k, v) in _seen) if (now - v >= NotifyRules.DedupeWindow) _seen.TryRemove(k, out _);
-        var key = app.ToString("N") + "|" + audience + "|" + dedupe;
-        var fresh = true;
-        _seen.AddOrUpdate(key, now, (_, old) => { if (now - old < NotifyRules.DedupeWindow) { fresh = false; return old; } return now; });
-        return fresh;
+        if (!_apps.TryGetValue(app, out var map)) _apps[app] = map = [];
+        foreach (var k in map.Where(e => now - e.Value >= NotifyRules.DedupeWindow).Select(e => e.Key).ToList()) map.Remove(k);
+        return map;
     }
+
+    /// <summary>true: dieselbe Kennung kam schon innerhalb des Fensters (nichts wird gemerkt).</summary>
+    public bool Seen(Guid app, string audience, string dedupe)
+    {
+        lock (_gate) return Live(app, time.GetUtcNow()).ContainsKey(audience + "|" + dedupe);
+    }
+
+    /// <summary>Die Kennung gilt ab jetzt als zugestellt.</summary>
+    public void Record(Guid app, string audience, string dedupe)
+    {
+        lock (_gate)
+        {
+            var now = time.GetUtcNow();
+            var map = Live(app, now);
+            map[audience + "|" + dedupe] = now;
+            while (map.Count > MaxPerApp) map.Remove(map.MinBy(e => e.Value).Key);
+        }
+    }
+
+    public int Count(Guid app) { lock (_gate) return Live(app, time.GetUtcNow()).Count; }
 }

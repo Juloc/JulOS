@@ -7,20 +7,33 @@ namespace JulOS.Backend.Data;
 /// Ein Zugang fuer KI-Agenten (Tabelle mcp_clients): ein KI-Client, den die KI-App bei JulOS meldet (X-Tool-Client), "ueber die KI-App: Name". Er hat keinen eigenen Schluessel; er gehoert zum Schluessel einer App mit dem
 /// Recht tools. Hosts: die Hosts, die er sehen darf, mit ihrer Stufe; ein Host ohne Eintrag ist fuer ihn nicht da.
 /// </summary>
-public sealed record McpClient(Guid Id, Guid UserId, string Name, bool Active, DateTimeOffset CreatedAt, DateTimeOffset? LastUsedAt, IReadOnlyDictionary<Guid, string> Hosts, Guid ViaAppId, string ViaClient)
+public sealed record McpClient(Guid Id, Guid UserId, string Name, bool Active, DateTimeOffset CreatedAt, DateTimeOffset? LastUsedAt, IReadOnlyDictionary<Guid, string> Hosts, Guid ViaAppId, string ViaClient,
+    string Kind = McpClientKind.Agent, bool Trusted = false, IReadOnlyDictionary<Guid, string>? Apps = null)
 {
+    /// <summary>The level of this client for one connected app (docs/TOOL-STATEMENTS.md): none (no row), read, or propose.</summary>
+    public string AppLevel(Guid linkId) => Apps is not null && Apps.TryGetValue(linkId, out var level) ? level : McpClientKind.LevelNone;
+
     /// <summary>Darf der Zugang diesen Host lesen? Nur die Stufe "read" zaehlt (Stufe 1); spaetere Stufen sind gespeichert, wirken aber noch nicht.</summary>
     public bool CanRead(Guid host) => Hosts.TryGetValue(host, out var level) && level == McpRules.ReadLevel;
 }
 
+/// <summary>The words of a client's kind and of its level for one app. The kind is fixed when JulOS first sees the client, so the AI app cannot turn an outside agent into its assistant later.</summary>
+public static class McpClientKind
+{
+    public const string Agent = "agent", Assistant = "assistant";
+    public const string LevelNone = "none", LevelRead = "read", LevelPropose = "propose";
+    public static bool IsKind(string? s) => s is Agent or Assistant;
+    public static bool IsAppLevel(string? s) => s is LevelNone or LevelRead or LevelPropose;
+}
+
 public sealed class McpClientStore(NpgsqlDataSource db, TimeProvider time)
 {
-    private const string Columns = "id, user_id, name, active, created_at, last_used_at, via_app_id, via_client";
+    private const string Columns = "id, user_id, name, active, created_at, last_used_at, via_app_id, via_client, kind, trusted";
 
-    private sealed record Row(Guid Id, Guid UserId, string Name, bool Active, DateTimeOffset CreatedAt, DateTimeOffset? LastUsedAt, Guid ViaAppId, string ViaClient);
+    private sealed record Row(Guid Id, Guid UserId, string Name, bool Active, DateTimeOffset CreatedAt, DateTimeOffset? LastUsedAt, Guid ViaAppId, string ViaClient, string Kind, bool Trusted);
 
     private static Row ReadRow(NpgsqlDataReader r, int o = 0) => new(r.GetGuid(o), r.GetGuid(o + 1), r.GetString(o + 2), r.GetBoolean(o + 3), r.GetFieldValue<DateTimeOffset>(o + 4),
-        r.IsDBNull(o + 5) ? null : r.GetFieldValue<DateTimeOffset>(o + 5), r.GetGuid(o + 6), r.GetString(o + 7));
+        r.IsDBNull(o + 5) ? null : r.GetFieldValue<DateTimeOffset>(o + 5), r.GetGuid(o + 6), r.GetString(o + 7), r.GetString(o + 8), r.GetBoolean(o + 9));
 
     private async Task<Dictionary<Guid, Dictionary<Guid, string>>> HostsAsync(CancellationToken ct)
     {
@@ -35,8 +48,21 @@ public sealed class McpClientStore(NpgsqlDataSource db, TimeProvider time)
         return all;
     }
 
-    private static McpClient With(Row r, Dictionary<Guid, Dictionary<Guid, string>> hosts) =>
-        new(r.Id, r.UserId, r.Name, r.Active, r.CreatedAt, r.LastUsedAt, hosts.GetValueOrDefault(r.Id) ?? [], r.ViaAppId, r.ViaClient);
+    private async Task<Dictionary<Guid, Dictionary<Guid, string>>> AppsAsync(CancellationToken ct)
+    {
+        await using var cmd = db.Cmd("select client_id, link_id, level from mcp_client_apps");
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        var all = new Dictionary<Guid, Dictionary<Guid, string>>();
+        while (await r.ReadAsync(ct))
+        {
+            if (!all.TryGetValue(r.GetGuid(0), out var m)) all[r.GetGuid(0)] = m = [];
+            m[r.GetGuid(1)] = r.GetString(2);
+        }
+        return all;
+    }
+
+    private static McpClient With(Row r, Dictionary<Guid, Dictionary<Guid, string>> hosts, Dictionary<Guid, Dictionary<Guid, string>> apps) =>
+        new(r.Id, r.UserId, r.Name, r.Active, r.CreatedAt, r.LastUsedAt, hosts.GetValueOrDefault(r.Id) ?? [], r.ViaAppId, r.ViaClient, r.Kind, r.Trusted, apps.GetValueOrDefault(r.Id) ?? []);
 
     public async Task<IReadOnlyList<McpClient>> ListAsync(CancellationToken ct = default)
     {
@@ -45,7 +71,8 @@ public sealed class McpClientStore(NpgsqlDataSource db, TimeProvider time)
         await using (var r = await cmd.ExecuteReaderAsync(ct))
             while (await r.ReadAsync(ct)) rows.Add(ReadRow(r));
         var hosts = await HostsAsync(ct);
-        return [.. rows.Select(r => With(r, hosts))];
+        var apps = await AppsAsync(ct);
+        return [.. rows.Select(r => With(r, hosts, apps))];
     }
 
     public async Task<McpClient?> GetAsync(Guid id, CancellationToken ct = default) => (await ListAsync(ct)).FirstOrDefault(c => c.Id == id);
@@ -75,6 +102,30 @@ public sealed class McpClientStore(NpgsqlDataSource db, TimeProvider time)
         return await cmd.ExecuteNonQueryAsync(ct) == 1;
     }
 
+    /// <summary>
+    /// Sets the level of a client for one connected app (none removes the row). False: unknown client. Lowering the level is the caller's job to follow up (cancel the waiting and approved requests, <see cref="ToolProposalStore.CancelOpenAsync"/>).
+    /// </summary>
+    public async Task<bool> SetAppLevelAsync(Guid clientId, Guid linkId, string level, CancellationToken ct = default)
+    {
+        await using var conn = await db.OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        await using (var check = conn.Cmd(tx, "select 1 from mcp_clients where id = $1 for update", clientId))
+            if (await check.ExecuteScalarAsync(ct) is null) return false;
+        if (level == McpClientKind.LevelNone)
+            await using (var del = conn.Cmd(tx, "delete from mcp_client_apps where client_id = $1 and link_id = $2", clientId, linkId)) await del.ExecuteNonQueryAsync(ct);
+        else
+            await using (var up = conn.Cmd(tx, "insert into mcp_client_apps (client_id, link_id, level) values ($1, $2, $3) on conflict (client_id, link_id) do update set level = excluded.level", clientId, linkId, level)) await up.ExecuteNonQueryAsync(ct);
+        await tx.CommitAsync(ct);
+        return true;
+    }
+
+    /// <summary>The person's switch "trust this agent". Takes effect at once: the mode of the next statement is decided from the stored value.</summary>
+    public async Task<bool> SetTrustedAsync(Guid id, bool trusted, CancellationToken ct = default)
+    {
+        await using var cmd = db.Cmd("update mcp_clients set trusted = $2 where id = $1", id, trusted);
+        return await cmd.ExecuteNonQueryAsync(ct) == 1;
+    }
+
     /// <summary>Der Zugang eines KI-Clients ueber die KI-App (App-Schluessel und Kennung des Clients dort) oder null.</summary>
     public async Task<McpClient?> FindViaAsync(Guid appId, string viaClient, CancellationToken ct = default) =>
         (await ListAsync(ct)).FirstOrDefault(c => c.ViaAppId == appId && c.ViaClient == viaClient);
@@ -83,14 +134,14 @@ public sealed class McpClientStore(NpgsqlDataSource db, TimeProvider time)
     /// Legt den Zugang eines KI-Clients ueber die KI-App an (ohne Schluessel, ohne Host: Stufe "none" ueberall, bis der Besitzer sie hebt). Der Name ist je Benutzer eindeutig: ist "ueber die KI-App: Name"
     /// vergeben, kommen die ersten Zeichen der Kennung dazu. Gibt den vorhandenen, wenn zwei Aufrufe gleichzeitig kommen.
     /// </summary>
-    public async Task<McpClient> CreateViaAsync(Guid userId, Guid appId, string viaClient, string displayName, CancellationToken ct = default)
+    public async Task<McpClient> CreateViaAsync(Guid userId, Guid appId, string viaClient, string displayName, CancellationToken ct = default, string kind = McpClientKind.Agent)
     {
         var candidates = new[] { displayName, displayName.Length > 50 ? displayName[..50] + " " + viaClient[..Math.Min(8, viaClient.Length)] : displayName + " " + viaClient[..Math.Min(8, viaClient.Length)] };
         foreach (var name in candidates)
         {
             try
             {
-                await using var ins = db.Cmd("insert into mcp_clients (user_id, name, via_app_id, via_client) values ($1, $2, $3, $4) returning id", userId, name, appId, viaClient);
+                await using var ins = db.Cmd("insert into mcp_clients (user_id, name, via_app_id, via_client, kind) values ($1, $2, $3, $4, $5) returning id", userId, name, appId, viaClient, kind);
                 var id = (Guid)(await ins.ExecuteScalarAsync(ct))!;
                 return (await GetAsync(id, ct))!;
             }

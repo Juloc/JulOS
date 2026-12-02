@@ -12,7 +12,7 @@ namespace JulOS.Frontend.Mcp;
 /// Reihenfolge: Schalter, Sperre nach falschen Schluesseln (vor der Pruefung des Schluessels), Schluessel, Recht, Client, gesperrt, Ratenlimit, Anfrage. Jeder Aufruf schreibt einen Eintrag in den Verlauf
 /// (Zugang, Werkzeug, Host, Ergebniscode; nie ein Inhalt). Das eigene Tor mit eigenen Schluesseln (<c>/api/mcp/v1</c>) gibt es seit Teil A6 nicht mehr: die Agenten gehen zur KI-App.
 /// </summary>
-internal sealed partial class McpGateway(McpSettings settings, McpClientStore clients, AiAppStore apps, McpAuditStore audit, McpTools tools, McpTerminalTools terminals, HitCounter hits, TimeProvider time, ILogger<McpGateway> log)
+internal sealed partial class McpGateway(McpClientStore clients, AiAppStore apps, ToolKeyAuth keyAuth, McpAuditStore audit, McpTools tools, McpTerminalTools terminals, HitCounter hits, ILogger<McpGateway> log)
 {
     private static readonly TimeSpan Minute = TimeSpan.FromMinutes(1);
 
@@ -42,7 +42,7 @@ internal sealed partial class McpGateway(McpSettings settings, McpClientStore cl
     private static Task Error(HttpContext ctx, int status, JsonElement? id, int rpcCode, string code, string message, int? retryAfter = null)
     {
         // Werkzeug-Tor: nur Ablehnungen der Leitung tragen einen anderen Status (401, 403 scope_missing und app_blocked, 429, 503); alles andere ist eine JSON-RPC-Antwort mit Status 200
-        if (ctx.Items.ContainsKey(ToolDoorFlag) && status is not (401 or 429 or 503) && !(status == 403 && code is "scope_missing" or "app_blocked")) status = 200;
+        if (ctx.Items.ContainsKey(ToolDoorFlag) && status is not (401 or 429 or 503) && !(status == 403 && code is "scope_missing" or "app_blocked" or "not_ai_app")) status = 200;
         if (retryAfter is { } s) ctx.Response.Headers.RetryAfter = s.ToString();
         return Write(ctx, status, w =>
         {

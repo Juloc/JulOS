@@ -674,7 +674,7 @@ Raised by the chat that wrote this page; the JulOS chief's proposal stands after
 
 1. **The filter proxy refuses `exec`,** so a database dump cannot run inside the Postgres container. Proposal: the docker app starts a short-lived helper container from the same Postgres image on the database's network (allowed by the proxy: create, start, remove). The helper makes the dump or creates a database and its user, then is removed.
 2. **The way back when the core updates itself.** If the docker app, the proxy, JulOS or Postgres is what changed or is down, the docker app cannot undo it. Proposal: the host agent's root helper keeps the last good Compose file and image digests of each core stack. A timer on the machine checks health after a core update and puts the last good version back by itself. It needs no JulOS and no docker app.
-3. **Who signs "this call is for person X"** now that the MCP door lives in `ai`. Proposal: JulOS keeps signing with the sign-in centre's keys, so apps trust one signer. `ai` asks JulOS for each statement over a system door. Approvals on the phone stay with JulOS, which owns push.
+3. **Who signs "this call is for person X"** now that the MCP door lives in `ai`. **Settled (2026-12-02): JulOS signs** with the sign-in centre's keys, so apps trust one signer. `ai` asks JulOS for each statement over a key door; approvals stay with JulOS, which owns push. Built on the branch `claude/tool-statements` (JulOS side): [TOOL-STATEMENTS.md](TOOL-STATEMENTS.md).
 4. **Public images make the catalog public too.** Proposal: fine. The catalog names only public images and their digests; nothing private may be in it (C-06). A made-here app stays on the machine until the owner publishes it.
 
 ## 8. Played through: what each situation showed

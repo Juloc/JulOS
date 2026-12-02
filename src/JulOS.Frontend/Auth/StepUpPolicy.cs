@@ -41,7 +41,9 @@ internal static class StepUpPolicy
     ];
 
     // Die Vorschau der Zielhosts aendert nichts und braucht keine Freigabe; das Ende des Teilens eines Terminals mit einem KI-Agenten muss sofort gehen (docs/MCP-TERMINAL.md)
-    private static readonly (string Method, string Path)[] Exempt = [("POST", "api/security/hosts/preview"), ("DELETE", "api/mcp/terminals/*")];
+    // Approvals of agents (docs/TOOL-STATEMENTS.md): deny and "stop trusting" are the safe direction and go at once; Allow asks for the second factor itself and only for dangerous tools (the handler consumes it after every other check, so a wrong tap costs none)
+    private static readonly (string Method, string Path)[] Exempt = [("POST", "api/security/hosts/preview"), ("DELETE", "api/mcp/terminals/*"),
+        ("POST", "api/mcp/approvals/*/approve"), ("POST", "api/mcp/approvals/*/deny"), ("DELETE", "api/mcp/clients/*/trusted")];
 
     /// <summary>
     /// Wege, die die Freigabe auch dann verlangen, wenn der Schalter "zweiter Faktor fuer Aktionen" aus ist: die Verwaltung der Anmelde-Zentrale (Apps, Geheimnisse, Rueckkehr-Adressen, Rollen).

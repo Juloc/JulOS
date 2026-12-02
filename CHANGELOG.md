@@ -6,6 +6,12 @@ Wie eine Version veröffentlicht wird, steht in [docs/RELEASING.md](docs/RELEASI
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+- **Aussagen des Hubs für Werkzeuge anderer Apps und die Freigabe von Schreibaufrufen (JulOS-Seite, ohne Seiten)** ([docs/TOOL-STATEMENTS.md](docs/TOOL-STATEMENTS.md)): JulOS signiert für die KI-App je Aufruf eine Aussage (`tool+jwt`, 30 Sekunden) mit Person, Client, Werkzeug, dem von JulOS selbst berechneten Fingerabdruck der Argumente und dem Modus (`read`, `approved`, `freed`), den JulOS aus seinen eigenen Daten wählt. Neues Recht `statements` nur für den Schlüssel der KI-App, sechs Schlüssel-Tore unter `/api/tools/v1` (Aussage, Anfragen, Stand, `gone`, `values`, `end`), Anfragen der Agenten warten ohne Ablauf, bis die Person erlaubt oder ablehnt (zweiter Faktor nur bei gefährlichen Werkzeugen, dann mit `stp`), Stufe je App und Schalter „diesem Agenten vertrauen“ je Client, Ruhezeiten halten die Meldung zurück. Migration `041`. Die Seiten dafür (Blatt, Liste, Stufen, Meldungstext) fehlen noch.
+
+### Geändert
+- Das Werkzeug-Tor `POST /api/tools/v1` nimmt nur noch den Schlüssel der KI-App an (`403 not_ai_app` für jeden anderen App-Schlüssel mit dem Recht `tools`).
+
 ## [0.37.0] - 2026-12-02
 
 ### Entfernt

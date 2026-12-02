@@ -54,6 +54,8 @@ internal sealed class AiLinkFlows(TimeProvider clock)
 internal sealed class AiLinkService(InstanceSettings settings, SecretBox box, OidcHttp http, OidcIssuer issuer, AiLinkFlows flows, SecurityAuditStore audit, TimeProvider clock, ILogger<AiLinkService> log)
 {
     public const string SettingKey = "ai.link", ReturnPath = "/settings/ai/link-return";
+    /// <summary>The <c>azp</c> of every hub statement for a tool call: the client_id the AI app uses when it connects to apps (base compares it with the client_id of the connect).</summary>
+    public const string StatementAzp = "ai";
     private static readonly Guid Bind = new("a14a14a1-4a14-4a14-8a14-a14a14a14a14");        // "zugehoerige Daten" der Verschluesselung: der Schluessel gehoert zu dieser einen Verbindung
 
     public bool CanSeal => box.Enabled;

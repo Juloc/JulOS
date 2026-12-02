@@ -99,6 +99,34 @@ public sealed class ToolProposalStoreTests
     }
 
     [Fact]
+    public async Task Parallel_adds_cannot_pass_the_limits_together_per_client_and_per_person()
+    {
+        // under READ COMMITTED a count and an insert alone let calls at the same moment each see room: the person's advisory lock makes them take turns
+        await using var db = await TestDb.CreateAsync();
+        var r = await Rig.CreateAsync(db);
+        var results = await Task.WhenAll(Enumerable.Range(0, 20).Select(i => r.Add(fp: Rig.Fp2(i))));
+        Assert.Equal(ToolProposalStore.MaxWaitingPerClient, results.Count(x => x.Result == ProposalAdd.Created));
+        Assert.Equal(20 - ToolProposalStore.MaxWaitingPerClient, results.Count(x => x.Result == ProposalAdd.Limit));
+        Assert.Equal(ToolProposalStore.MaxWaitingPerClient, await db.ScalarAsync<long>("select count(*) from tool_proposals where client_id = $1 and state = 'waiting'", r.Client));
+
+        // the person's limit of 20 across clients, 7 clients at once with 5 tries each
+        await using var db2 = await TestDb.CreateAsync();
+        var p = await Rig.CreateAsync(db2);
+        var clients = new List<Guid>();
+        for (var c = 0; c < 7; c++) clients.Add((await p.Clients.CreateViaAsync(p.User, p.AiApp, "x" + c, "über die KI-App: X" + c, Ct)).Id);
+        var many = await Task.WhenAll(clients.SelectMany((client, c) => Enumerable.Range(0, 5).Select(i => p.Add(fp: Rig.Fp2(c * 10 + i), client: client))));
+        Assert.Equal(ToolProposalStore.MaxWaitingPerPerson, many.Count(x => x.Result == ProposalAdd.Created));
+        Assert.Equal(ToolProposalStore.MaxWaitingPerPerson, await db2.ScalarAsync<long>("select count(*) from tool_proposals where user_id = $1 and state = 'waiting'", p.User));
+
+        // the same values at the same moment make one row, not two
+        await using var db3 = await TestDb.CreateAsync();
+        var q = await Rig.CreateAsync(db3);
+        var same = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => q.Add()));
+        Assert.Equal(1, same.Count(x => x.Result == ProposalAdd.Created));
+        Assert.Equal(1, await db3.ScalarAsync<long>("select count(*) from tool_proposals"));
+    }
+
+    [Fact]
     public async Task The_values_are_sealed_bound_to_the_row_and_wiped_when_the_request_ends_by_any_way()
     {
         await using var db = await TestDb.CreateAsync();

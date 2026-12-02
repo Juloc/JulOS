@@ -62,7 +62,7 @@ public sealed partial class AgentLinkTests
         var ownerEndpoint = Device(owner);
         var secondEndpoint = Device(second);
         var apps = app.Services.GetRequiredService<AiAppStore>();
-        var (made, key) = await apps.CreateAsync("Calendar", ["codex"], null, null, 30, false, scopes, TestContext.Current.CancellationToken);
+        var (made, key) = await apps.CreateAsync("Calendar", scopes, TestContext.Current.CancellationToken);
         var oidc = await db.ScalarAsync<Guid>("insert into oidc_apps (name, client_id, secret_hash, redirect_uris, roles) values ('Calendar', 'cid-cal', 'x', array['https://app.example/cb'], array['member','viewer']) returning id");
         await app.Services.GetRequiredService<AppLinkStore>().SaveAsync("https://app.example", "Calendar", made!.Id, oidc, "https://app.example/cb", ct: TestContext.Current.CancellationToken);
         await db.ExecAsync("insert into oidc_roles (app_id, user_id, role) values ($1, $2, 'member'), ($1, $3, 'member')", oidc, owner, second);
@@ -90,7 +90,7 @@ public sealed partial class AgentLinkTests
         await using var db = await TestDb.CreateAsync();
         await using var r = await NotifyRigAsync(db, "notify");
         var noScope = await db.ScalarAsync<string>("select 1::text");        // Platzhalter, damit der Aufbau gleich bleibt
-        var (_, otherKey) = await r.App.Services.GetRequiredService<AiAppStore>().CreateAsync("Nur KI", ["codex"], null, null, 30, false, ["ai"], TestContext.Current.CancellationToken);
+        var (_, otherKey) = await r.App.Services.GetRequiredService<AiAppStore>().CreateAsync("Nur Trennen", ["signin"], TestContext.Current.CancellationToken);
         var denied = await Notify(r, Msg(), otherKey);
         Assert.Equal(HttpStatusCode.Forbidden, denied.Status);
         Assert.Equal("scope_missing", denied.Body.GetProperty("error").GetProperty("code").GetString());

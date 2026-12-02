@@ -20,7 +20,7 @@ public sealed partial class AgentLinkTests
     private static async Task<ToolApp> ToolAppAsync(TermRig r, params string[] scopes)
     {
         var store = r.App.Services.GetRequiredService<AiAppStore>();
-        var (app, key) = await store.CreateAsync("KI-App " + Guid.NewGuid().ToString("N")[..6], ["codex"], null, null, 30, false, scopes, TestContext.Current.CancellationToken);
+        var (app, key) = await store.CreateAsync("KI-App " + Guid.NewGuid().ToString("N")[..6], scopes, TestContext.Current.CancellationToken);
         await store.SetOwnerAsync(app!.Id, r.User, TestContext.Current.CancellationToken);
         return new ToolApp(app.Id, key!);
     }
@@ -48,24 +48,24 @@ public sealed partial class AgentLinkTests
         (await McpState(r)).GetProperty("clients").EnumerateArray().First(c => c.GetProperty("name").GetString() == display).GetProperty("id").GetGuid();
 
     private static async Task SetHostLevel(TermRig r, Guid client, string display, string level) =>
-        Assert.Equal(HttpStatusCode.NoContent, (await McpAdmin(r.Http, r.Cookie, HttpMethod.Put, $"/api/mcp/clients/{client}", new { name = display, hosts = new[] { new { host = r.Host, level } } })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await McpAdmin(r.Http, r.Cookie, HttpMethod.Put, $"/api/mcp/clients/{client}", new { hosts = new[] { new { host = r.Host, level } } })).StatusCode);
 
     [Fact]
     public async Task The_tool_door_needs_the_scope_tools_a_valid_active_key_and_the_mcp_switch()
     {
         await using var db = await TestDb.CreateAsync();
         await using var r = await TermRigAsync(db);                                   // der Schalter ist an
-        var noScope = await ToolAppAsync(r, "ai");
+        var noScope = await ToolAppAsync(r, "signin");
         var good = await ToolAppAsync(r, "tools");
         Assert.Equal("scope_missing", (await ToolList(r.Http, noScope, "c1")).ErrorCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await ToolList(r.Http, noScope, "c1")).Status);
         Assert.Equal("missing_key", (await ToolPost(r.Http, null, "c1", "Claude", new { jsonrpc = "2.0", id = 1, method = "tools/list" })).ErrorCode);
         Assert.Equal("invalid_key", (await ToolPost(r.Http, "jos_ai_falsch", "c1", "Claude", new { jsonrpc = "2.0", id = 1, method = "tools/list" })).ErrorCode);
         Assert.Equal(HttpStatusCode.OK, (await ToolList(r.Http, good, "c1")).Status);
-        // der App-Schluessel oeffnet das Tor fuer Agenten nicht und der Schluessel eines Agenten nicht das Werkzeug-Tor
-        Assert.Equal("invalid_key", (await McpPost(r.Http, good.Key, new { jsonrpc = "2.0", id = 1, method = "tools/list" })).ErrorCode);
-        var (_, agentKey) = await McpClientFor(r.Http, r.Cookie, "Claude Code", (r.Host, "read"));
-        Assert.Equal("invalid_key", (await ToolPost(r.Http, agentKey, "c1", "Claude", new { jsonrpc = "2.0", id = 1, method = "tools/list" })).ErrorCode);
+        // das eigene Tor mit eigenen Schluesseln gibt es nicht mehr (Teil A6): ein Aufruf dorthin findet nichts, auch nicht mit dem Schluessel einer App
+        var gone = new HttpRequestMessage(HttpMethod.Post, "/api/mcp/v1") { Content = JsonContent.Create(new { jsonrpc = "2.0", id = 1, method = "tools/list" }) };
+        gone.Headers.Authorization = new AuthenticationHeaderValue("Bearer", good.Key);
+        Assert.NotEqual(HttpStatusCode.OK, (await r.Http.SendAsync(gone, TestContext.Current.CancellationToken)).StatusCode);
         // nur diese zwei Methoden
         Assert.Equal("method_not_found", (await ToolPost(r.Http, good.Key, "c1", "Claude", new { jsonrpc = "2.0", id = 1, method = "initialize" })).ErrorCode);
         // der Schalter: aus ist aus
@@ -114,7 +114,6 @@ public sealed partial class AgentLinkTests
         var state = await McpState(r);
         var made = Assert.Single(state.GetProperty("clients").EnumerateArray());
         Assert.Equal(display, made.GetProperty("name").GetString());
-        Assert.True(made.GetProperty("via").GetBoolean());
         Assert.Equal(0, made.GetProperty("hosts").GetArrayLength());                                    // none auf jedem Host
         Assert.True(made.GetProperty("active").GetBoolean());
 
@@ -132,11 +131,10 @@ public sealed partial class AgentLinkTests
         await SetHostLevel(r, id, display, "read");
         Assert.Equal(1, (await ToolCall(r.Http, app, "client-1", "hosts_list")).ToolJson.GetProperty("hosts").GetArrayLength());
         Assert.Equal(0, (await ToolCall(r.Http, app, "client-2", "hosts_list")).ToolJson.GetProperty("hosts").GetArrayLength());        // der andere bleibt bei none
-        // Name und Enddatum eines Zugangs ueber die KI-App lassen sich hier nicht aendern
-        Assert.Equal(HttpStatusCode.NoContent, (await McpAdmin(r.Http, r.Cookie, HttpMethod.Put, $"/api/mcp/clients/{id}", new { name = "Umbenannt", expiresAt = DateTimeOffset.UtcNow.AddDays(1), hosts = new[] { new { host = r.Host, level = "read" } } })).StatusCode);
+        // der Name eines Zugangs ueber die KI-App laesst sich hier nicht aendern (die Anfrage kennt nur Hosts)
+        Assert.Equal(HttpStatusCode.NoContent, (await McpAdmin(r.Http, r.Cookie, HttpMethod.Put, $"/api/mcp/clients/{id}", new { name = "Umbenannt", hosts = new[] { new { host = r.Host, level = "read" } } })).StatusCode);
         var after = (await McpState(r)).GetProperty("clients").EnumerateArray().First(c => c.GetProperty("id").GetGuid() == id);
         Assert.Equal(display, after.GetProperty("name").GetString());
-        Assert.False(after.TryGetProperty("expiresAt", out var end) && end.ValueKind != JsonValueKind.Null);
         // einen eigenen Schluessel hat er nicht
         Assert.Equal(HttpStatusCode.NotFound, (await McpAdmin(r.Http, r.Cookie, HttpMethod.Post, $"/api/mcp/clients/{id}/key")).StatusCode);
 
@@ -225,6 +223,6 @@ public sealed partial class AgentLinkTests
     {
         Assert.Contains("tools", AiRules.Scopes);
         Assert.Contains("tools", AppLinkRules.KnownScopes);
-        Assert.Null(AiRules.ValidateScopes(["ai", "tools"]).Error);
+        Assert.Null(AiRules.ValidateScopes(["signin", "tools"]).Error);
     }
 }

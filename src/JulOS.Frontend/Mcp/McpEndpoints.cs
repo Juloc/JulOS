@@ -2,7 +2,7 @@ using System.Text;
 using System.Text.Json;
 using JulOS.Backend.Data;
 using JulOS.Backend.Logic;
-using JulOS.Frontend.Ai;
+using JulOS.Frontend.Link;
 using JulOS.Frontend.Auth;
 using JulOS.Integrations;
 using JulOS.Integrations.Ssh;
@@ -10,12 +10,14 @@ using JulOS.Integrations.Ssh;
 namespace JulOS.Frontend.Mcp;
 
 /// <summary>
-/// Zugang fuer KI-Agenten (docs/MCP.md). Zwei getrennte Teile:
-/// 1. <c>POST /api/mcp/v1</c> fuer die Agenten: Zugang NUR mit dem Schluessel des Zugangs, ohne Cookie (das Tor <see cref="McpGateway"/> prueft; <see cref="ApiGuard"/> laesst genau diesen Pfad durch).
+/// Zugang fuer KI-Agenten ueber die KI-App (docs/MCP.md). Zwei getrennte Teile:
+/// 1. <c>POST /api/tools/v1</c>, das Werkzeug-Tor: Zugang NUR mit dem Schluessel einer App mit dem Recht tools, ohne Cookie (<see cref="McpGateway"/> prueft; <see cref="ApiGuard"/> laesst genau diesen Pfad durch).
+///    Das eigene Tor <c>/api/mcp/v1</c> mit eigenen Schluesseln gibt es seit Teil A6 nicht mehr: die Agenten gehen zur KI-App.
 /// 2. <c>/api/mcp/*</c> fuer die Einstellungen: wie alles andere hinter ApiGuard (Sitzung, Origin); jede Aenderung verlangt die frische Freigabe mit dem zweiten Faktor (StepUpPolicy) und steht im Sicherheitsverlauf.
 /// </summary>
 internal static class McpEndpoints
 {
+    /// <summary>So viele Zugaenge (KI-Clients ueber die KI-App) hat ein Benutzer hoechstens; ein neuer X-Tool-Client darueber wird abgelehnt.</summary>
     public const int MaxClients = 50;
     private static readonly TimeSpan Minute = TimeSpan.FromMinutes(1);
 
@@ -33,14 +35,12 @@ internal static class McpEndpoints
         services.AddSingleton<TerminalShares>();
         services.AddSingleton<McpTerminalTools>();
         services.AddHostedService<TerminalShareSweeper>();
-        services.AddSingleton(_ => AppInfo.From(typeof(Program).Assembly, Environment.GetEnvironmentVariable("JULOS_BUILD_DATE")));
         services.AddSingleton<McpGateway>();
         return services;
     }
 
     public static void MapMcp(this IEndpointRouteBuilder app)
     {
-        app.MapPost(McpGateway.Path, (HttpContext ctx, McpGateway gw) => gw.HandleAsync(ctx));
         app.MapPost(McpGateway.ToolsPath, (HttpContext ctx, McpGateway gw) => gw.HandleToolsAsync(ctx));
         MapAdmin(app);
     }
@@ -64,7 +64,7 @@ internal static class McpEndpoints
             var c = await connections.GetAsync(me.UserId, connectionId, ctx.RequestAborted);
             if (c is null || c.Kind != "terminal") return Error(404, "Dieses Terminal gibt es nicht.", "not_found");
             if (await mine(ctx, clients, clientId) is not { } client) return Error(404, "Zugang nicht gefunden.", "not_found");
-            if (!client.Active || client.IsExpired(time.GetUtcNow())) return Error(409, "Dieser Zugang ist gesperrt oder abgelaufen.", "client_inactive");
+            if (!client.Active) return Error(409, "Dieser Zugang ist gesperrt.", "client_inactive");
             var host = (await hosts.ListAsync(me.UserId, ctx.RequestAborted)).FirstOrDefault(h => h.Id == c.HostId);
             if (host is null || !client.CanRead(host.Id)) return Error(403, "Dieser Zugang darf den Host des Terminals nicht lesen.", "no_access");
             var terminal = live.Find(me.UserId, SessionRegistry.SlotOf(me.UserId, connectionId, body.Sid));
@@ -99,31 +99,29 @@ internal static class McpEndpoints
         bool Limited(HttpContext ctx, HitCounter hits) => !hits.Allow("mcp-write:" + Who(ctx).UserId, 30, Minute);
         IResult TooMany() => Error(429, "Zu viele Anfragen, bitte kurz warten.", "rate_limited");
 
-        McpClientDto ToDto(McpClient c, Dictionary<Guid, string> names, TimeProvider time) =>
-            new(c.Id, c.Name, c.KeyHint, c.Active, c.ExpiresAt, c.IsExpired(time.GetUtcNow()), c.CreatedAt, c.LastUsedAt,
-                [.. c.Hosts.Where(h => names.ContainsKey(h.Key)).OrderBy(h => names[h.Key], StringComparer.OrdinalIgnoreCase).Select(h => new McpClientHostDto(h.Key, names[h.Key], h.Value))], c.IsVia);
+        McpClientDto ToDto(McpClient c, Dictionary<Guid, string> names) =>
+            new(c.Id, c.Name, c.Active, c.CreatedAt, c.LastUsedAt,
+                [.. c.Hosts.Where(h => names.ContainsKey(h.Key)).OrderBy(h => names[h.Key], StringComparer.OrdinalIgnoreCase).Select(h => new McpClientHostDto(h.Key, names[h.Key], h.Value))]);
 
         // Zugaenge eines anderen Benutzers sind hier nicht zu sehen und nicht zu aendern
         async Task<McpClient?> Mine(HttpContext ctx, McpClientStore clients, Guid id) => await clients.GetAsync(id, ctx.RequestAborted) is { } c && c.UserId == Who(ctx).UserId ? c : null;
 
-        // Prueft Name, Enddatum und Hosts einer Eingabe; die Hosts muessen dem Benutzer gehoeren
-        async Task<(string? Name, Dictionary<Guid, string>? Hosts, IResult? Fail)> Check(McpClientRequest body, HttpContext ctx, HostStore hosts, TimeProvider time)
+        // Prueft die Hosts einer Eingabe (Stufe none oder read); sie muessen dem Benutzer gehoeren
+        async Task<(Dictionary<Guid, string>? Hosts, IResult? Fail)> Check(McpClientRequest body, HttpContext ctx, HostStore hosts)
         {
-            if (AiRules.ValidateName(body.Name) is { } nameProblem) return (null, null, Error(400, nameProblem));
-            if (McpRules.ValidateExpiry(body.ExpiresAt, time.GetUtcNow()) is { } expiryProblem) return (null, null, Error(400, expiryProblem));
             var (map, problem) = McpRules.ValidateHosts(body.Hosts?.Select(h => (h.Host, h.Level)));
-            if (map is null) return (null, null, Error(400, problem!));
+            if (map is null) return (null, Error(400, problem!));
             var own = (await hosts.ListAsync(Who(ctx).UserId, ctx.RequestAborted)).Select(h => h.Id).ToHashSet();
-            if (map.Keys.Any(h => !own.Contains(h))) return (null, null, Error(400, "Unbekannter Host.", "unknown_host"));
-            return (body.Name!.Trim(), map, null);
+            if (map.Keys.Any(h => !own.Contains(h))) return (null, Error(400, "Unbekannter Host.", "unknown_host"));
+            return (map, null);
         }
 
-        app.MapGet("/api/mcp", async (HttpContext ctx, McpSettings settings, McpClientStore clients, HostStore hosts, TimeProvider time) =>
+        app.MapGet("/api/mcp", async (HttpContext ctx, McpSettings settings, McpClientStore clients, HostStore hosts) =>
         {
             var me = Who(ctx).UserId;
             var list = await hosts.ListAsync(me, ctx.RequestAborted);
             var names = list.ToDictionary(h => h.Id, h => h.Name);
-            var mine = (await clients.ListAsync(ctx.RequestAborted)).Where(c => c.UserId == me).Select(c => ToDto(c, names, time)).ToArray();
+            var mine = (await clients.ListAsync(ctx.RequestAborted)).Where(c => c.UserId == me).Select(c => ToDto(c, names)).ToArray();
             return Results.Json(new McpStateDto(settings.Enabled, McpRules.RatePerMinute, mine, [.. list.Select(h => new McpHostOption(h.Id, h.Name))]), McpJson.Default.McpStateDto);
         });
 
@@ -143,31 +141,15 @@ internal static class McpEndpoints
             return Results.NoContent();
         });
 
-        app.MapPost("/api/mcp/clients", async (McpClientRequest body, HttpContext ctx, McpClientStore clients, HostStore hosts, TimeProvider time, SecurityAuditStore audit, HitCounter hits) =>
-        {
-            if (Limited(ctx, hits)) return TooMany();
-            var (name, map, fail) = await Check(body, ctx, hosts, time);
-            if (fail is not null) return fail;
-            if ((await clients.ListAsync(ctx.RequestAborted)).Count(c => c.UserId == Who(ctx).UserId) >= MaxClients) return Error(409, "Zu viele Zugänge.", "too_many");
-            var (created, key) = await clients.CreateAsync(Who(ctx).UserId, name!, body.ExpiresAt, map!, ctx.RequestAborted);
-            if (created is null) return Error(409, "Einen Zugang mit diesem Namen gibt es schon.", "name_taken");
-            var names = (await hosts.ListAsync(Who(ctx).UserId, ctx.RequestAborted)).ToDictionary(h => h.Id, h => h.Name);
-            await Audit(audit, ctx, "mcp.client.create", $"{created.Name}, {map!.Count} Host(s)");     // nie der Schluessel
-            return Results.Json(new McpCreatedDto(ToDto(created, names, time), key!), McpJson.Default.McpCreatedDto, statusCode: 201);
-        });
-
-        app.MapPut("/api/mcp/clients/{id:guid}", async (Guid id, McpClientRequest body, HttpContext ctx, McpClientStore clients, HostStore hosts, TimeProvider time, SecurityAuditStore audit, HitCounter hits, TerminalShares shares) =>
+        // Ein Zugang ueber die KI-App behaelt seinen Namen (er kommt von der KI-App): hier aendern sich nur die Hosts und ihre Stufen
+        app.MapPut("/api/mcp/clients/{id:guid}", async (Guid id, McpClientRequest body, HttpContext ctx, McpClientStore clients, HostStore hosts, SecurityAuditStore audit, HitCounter hits, TerminalShares shares) =>
         {
             if (Limited(ctx, hits)) return TooMany();
             if (await Mine(ctx, clients, id) is not { } existing) return Error(404, "Zugang nicht gefunden.", "not_found");
-            // Ein Zugang ueber die KI-App behaelt seinen Namen (er kommt von der KI-App) und hat kein eigenes Enddatum: hier aendern sich nur die Hosts und ihre Stufen
-            if (existing.IsVia) body = body with { Name = existing.Name, ExpiresAt = null };
-            var (name, map, fail) = await Check(body, ctx, hosts, time);
+            var (map, fail) = await Check(body, ctx, hosts);
             if (fail is not null) return fail;
-            var (found, conflict) = await clients.UpdateAsync(id, name!, body.ExpiresAt, map!, ctx.RequestAborted);
-            if (conflict) return Error(409, "Einen Zugang mit diesem Namen gibt es schon.", "name_taken");
-            if (!found) return Error(404, "Zugang nicht gefunden.", "not_found");
-            await Audit(audit, ctx, "mcp.client.edit", $"{name}, {map!.Count} Host(s)");
+            if (!await clients.SetHostsAsync(id, map!, ctx.RequestAborted)) return Error(404, "Zugang nicht gefunden.", "not_found");
+            await Audit(audit, ctx, "mcp.client.edit", $"{existing.Name}, {map!.Count} Host(s)");
             await shares.EndWhereAsync(s => s.ClientId == id && !map.ContainsKey(s.HostId), "no_access");     // der Host ist dem Zugang entzogen
             return Results.NoContent();
         });
@@ -180,14 +162,6 @@ internal static class McpEndpoints
             await Audit(audit, ctx, active ? "mcp.client.unblock" : "mcp.client.block", c.Name);
             if (!active) await shares.EndWhereAsync(s => s.ClientId == id, "blocked");
             return Results.NoContent();
-        });
-
-        app.MapPost("/api/mcp/clients/{id:guid}/key", async (Guid id, HttpContext ctx, McpClientStore clients, SecurityAuditStore audit, HitCounter hits) =>
-        {
-            if (Limited(ctx, hits)) return TooMany();
-            if (await Mine(ctx, clients, id) is not { } c || await clients.RotateKeyAsync(id, ctx.RequestAborted) is not { } key) return Error(404, "Zugang nicht gefunden.", "not_found");
-            await Audit(audit, ctx, "mcp.client.key", c.Name);
-            return Results.Json(new McpKeyDto(key), McpJson.Default.McpKeyDto);
         });
 
         app.MapDelete("/api/mcp/clients/{id:guid}", async (Guid id, HttpContext ctx, McpClientStore clients, SecurityAuditStore audit, HitCounter hits, TerminalShares shares) =>

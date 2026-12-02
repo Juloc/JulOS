@@ -3,17 +3,17 @@ using System.Text.Json;
 using JulOS.Backend.Data;
 using JulOS.Backend.Logic;
 using JulOS.Backend.Services;
-using JulOS.Frontend.Ai;
+using JulOS.Frontend.Link;
 
 namespace JulOS.Frontend.Notify;
 
 /// <summary>
-/// Meldungen von Apps (docs/SCOPE-HUB.md Teil d): <c>POST /api/apps/notify</c>. Zugang NUR mit dem Schluessel einer App mit dem Recht notify (Authorization: Bearer), ohne Cookie: die dritte Ausnahme von
-/// "jede API hinter Sitzung" neben /api/ai/v1 und /api/mcp/v1; <see cref="Auth.ApiGuard"/> laesst genau diesen Pfad durch, das Tor prueft. Der Schluessel wird wie bei der KI-API geprueft (gleiche Sperre
+/// Meldungen von Apps (docs/SCOPE-HUB.md Teil d): <c>POST /api/apps/notify</c>. Zugang NUR mit dem Schluessel einer App mit dem Recht notify (Authorization: Bearer), ohne Cookie: eine Ausnahme von
+/// "jede API hinter Sitzung" neben dem Werkzeug-Tor /api/tools/v1; <see cref="Auth.ApiGuard"/> laesst genau diesen Pfad durch, das Tor prueft. Der Schluessel wird wie am Werkzeug-Tor geprueft (gleiche Sperre
 /// nach falschen Schluesseln je Adresse, vor dem Vergleich). Die Zielgruppe sind nur Personen mit einer Rolle in DIESER App. Jede Person hat je App gewaehlt, ob die Meldungen ueber JulOS kommen oder
 /// von der App selbst: bei "app" sendet JulOS nichts und sagt der App <c>delivered: "app"</c>. Jede Meldung steht im Sicherheitsverlauf (gesendet oder verworfen), nie ihr Text.
 /// </summary>
-internal sealed class NotifyGateway(AiGateway auth, AppLinkStore links, AppNotifyStore store, NotifyDedupe dedupe, PushService push, PushStore pushStore, SecurityAuditStore audit,
+internal sealed class NotifyGateway(AppKeyGate auth, AppLinkStore links, AppNotifyStore store, NotifyDedupe dedupe, PushService push, PushStore pushStore, SecurityAuditStore audit,
     HitCounter hits, TimeProvider time, ILogger<NotifyGateway> log)
 {
     public const string Path = "/api/apps/notify";
@@ -44,8 +44,8 @@ internal sealed class NotifyGateway(AiGateway auth, AppLinkStore links, AppNotif
 
     public async Task HandleAsync(HttpContext ctx)
     {
-        var (app, failure) = await auth.AuthenticateAsync(ctx, scope: "notify");
-        if (failure is not null) { await AiGateway.WriteFail(ctx, failure); return; }
+        var (app, failure) = await auth.AuthenticateAsync(ctx, "notify");
+        if (failure is not null) { await AppKeyGate.WriteFail(ctx, failure); return; }
         var ct = ctx.RequestAborted;
         if (ctx.Request.ContentLength is { } len && len > 8 * 1024) { await Fail(ctx, 413, "request_too_large", "Die Anfrage ist zu groß."); return; }
         if (ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = 8 * 1024;

@@ -89,6 +89,12 @@ public sealed partial class AgentLinkTests
         Assert.Null(JulOS.Frontend.Mcp.McpGateway.CleanClientName("line\nbreak"));         // Steuerzeichen kann ein HTTP-Client nicht senden: die Regel einzeln
         Assert.Null(JulOS.Frontend.Mcp.McpGateway.CleanClientName("tab\there"));
         Assert.Equal("Claude Code", JulOS.Frontend.Mcp.McpGateway.CleanClientName("  Claude Code "));
+        Assert.Equal("Künstliche Intelligenz", JulOS.Frontend.Mcp.McpGateway.CleanClientName("K%C3%BCnstliche%20Intelligenz"));      // der Kopf ist URL-kodiert
+        Assert.Null(JulOS.Frontend.Mcp.McpGateway.CleanClientName("a%0Ab"));                                                       // auch dekodiert zaehlt: kein Steuerzeichen
+        Assert.Equal(60, JulOS.Frontend.Mcp.McpGateway.CleanClientName(string.Concat(Enumerable.Repeat("%C3%BC", 60)))!.Length);   // 60 Zeichen, nicht 180 Bytes
+        var refused = await ToolPost(r.Http, app.Key, "bad id", "Claude", rpc);
+        Assert.Equal(HttpStatusCode.OK, refused.Status);                       // eine JSON-RPC-Antwort mit Fehler, kein Fehler der Leitung
+        Assert.Equal("bad_client", refused.ErrorCode);
         Assert.Equal(HttpStatusCode.OK, (await ToolPost(r.Http, app.Key, new string('a', 64), new string('n', 60), rpc)).Status);        // die Grenzen selbst gelten
         Assert.Equal(0, (await McpState(r)).GetProperty("clients").EnumerateArray().Count(c => c.GetProperty("name").GetString()!.Contains("ok-id_1")));   // abgelehnte Aufrufe legen nichts an
     }

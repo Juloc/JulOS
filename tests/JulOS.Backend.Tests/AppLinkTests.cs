@@ -242,6 +242,91 @@ public sealed class AppLinkTests
     // ---------------------------------------------------------------- Der Ablauf
 
     [Fact]
+    public async Task The_scope_tools_is_asked_for_with_want_shown_as_a_pre_ticked_tick_and_given_only_when_ticked()
+    {
+        await using var rig = await Start();
+        var ask = NewAsk(signIn: false, tweak: q => q["want"] = "ai,tools");
+        var page = System.Net.WebUtility.HtmlDecode(await Html(await rig.Http.SendAsync(Page(ask.Url, rig.Cookie), TestContext.Current.CancellationToken)));
+        Assert.Contains("Werkzeuge für KI-Agenten (über die KI-App)", page);
+        Assert.Contains("name=\"tools\"", page);
+        Assert.Contains("name=\"tools\" checked", page);                                                        // vorab angehakt, die Person kann abwaehlen
+        Assert.DoesNotContain("Werkzeuge für KI-Agenten", System.Net.WebUtility.HtmlDecode(await Html(await rig.Http.SendAsync(Page(NewAsk(signIn: false, name: "Other").Url, rig.Cookie), TestContext.Current.CancellationToken))));   // ohne want=tools keine Zeile
+
+        // abgewaehlt: das Recht fehlt
+        var (res, _) = await ConfirmAsync(rig, ask, new { tools = false });
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        Assert.DoesNotContain("tools", await rig.Db.ScalarAsync<string>("select array_to_string(scopes, ',') from ai_apps order by created_at desc limit 1"));
+
+        // angehakt: das Recht ist da und der Besitzer der Zugaenge gesetzt; das erneute Verbinden ohne Haken nimmt es wieder
+        var (res2, _) = await ConfirmAsync(rig, ask, new { tools = true });
+        Assert.Equal(HttpStatusCode.OK, res2.StatusCode);
+        Assert.Contains("tools", await rig.Db.ScalarAsync<string>("select array_to_string(scopes, ',') from ai_apps order by created_at desc limit 1"));
+        Assert.True(await rig.Db.ScalarAsync<bool>("select owner_id is not null from ai_apps order by created_at desc limit 1"));
+        var (res3, _) = await ConfirmAsync(rig, ask, new { tools = false });
+        Assert.Equal(HttpStatusCode.OK, res3.StatusCode);
+        Assert.DoesNotContain("tools", await rig.Db.ScalarAsync<string>("select array_to_string(scopes, ',') from ai_apps order by created_at desc limit 1"));
+    }
+
+    private static async Task<(HttpResponseMessage Res, JsonElement Body)> SubmitAsync(OidcRig rig, Ask ask, string token, object choice, string? language = null)
+    {
+        var q = System.Web.HttpUtility.ParseQueryString(ask.Url[(ask.Url.IndexOf('?') + 1)..]);
+        var body = new Dictionary<string, object?>
+        {
+            ["action"] = "link", ["form_token"] = token, ["app"] = q["app"], ["want"] = q["want"], ["code_challenge_method"] = "S256", ["return"] = q["return"], ["state"] = q["state"], ["code_challenge"] = q["code_challenge"],
+            ["daily"] = 1000, ["monthly"] = 5000,
+        };
+        foreach (var p in choice.GetType().GetProperties()) body[p.Name] = p.GetValue(choice);
+        var req = Req(HttpMethod.Post, "/connect", rig.Cookie, body);
+        if (language is not null) req.Headers.Add("Accept-Language", language);
+        var res = await rig.Http.SendAsync(req, TestContext.Current.CancellationToken);
+        return (res, await Json(res));
+    }
+
+    [Fact]
+    public async Task A_connect_with_only_the_tools_tick_is_allowed_and_gives_a_key_with_only_that_scope()
+    {
+        await using var rig = await Start();
+        var ask = NewAsk(signIn: false, tweak: q => q["want"] = "tools");
+        var (res, _) = await ConfirmAsync(rig, ask, new { ai = false, signIn = false, tools = true });
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        Assert.Equal("tools", await rig.Db.ScalarAsync<string>("select array_to_string(scopes, ',') from ai_apps order by created_at desc limit 1"));
+        Assert.True(await rig.Db.ScalarAsync<bool>("select owner_id is not null from ai_apps order by created_at desc limit 1"));
+        // ohne das Recht in want zaehlt der Haken nicht: dann ist nichts gewaehlt
+        var ask2 = NewAsk(signIn: false, name: "Other", tweak: q => q["want"] = "ai");
+        var (res2, _) = await ConfirmAsync(rig, ask2, new { ai = false, signIn = false, tools = true });
+        Assert.Equal(HttpStatusCode.BadRequest, res2.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_refused_submit_gives_a_fresh_form_token_so_the_second_try_is_not_expired_and_the_message_follows_the_language_of_the_page()
+    {
+        await using var rig = await Start();
+        var ask = NewAsk(signIn: false, tweak: q => q["want"] = "ai,tools");
+        await Fresh(rig, true);
+        var html = await Html(await rig.Http.SendAsync(Page(ask.Url, rig.Cookie), TestContext.Current.CancellationToken));
+        var token = FormToken(html);
+
+        // nichts gewaehlt: abgelehnt, englisch auf Wunsch der Seite, mit frischem Zeichen
+        var (refused, body) = await SubmitAsync(rig, ask, token, new { ai = false, signIn = false, tools = false }, "en");
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.StartsWith("Pick at least one", body.GetProperty("error").GetString());
+        var fresh = body.GetProperty("form_token").GetString()!;
+        Assert.NotEqual(token, fresh);
+
+        // das alte Zeichen ist verbraucht, das frische gilt: der zweite Versuch geht durch
+        var (old, oldBody) = await SubmitAsync(rig, ask, token, new { ai = true, signIn = false, tools = false }, "en");
+        Assert.Equal(HttpStatusCode.BadRequest, old.StatusCode);
+        Assert.StartsWith("The page has expired", oldBody.GetProperty("error").GetString());
+        await Fresh(rig, true);
+        var again = await Html(await rig.Http.SendAsync(Page(ask.Url, rig.Cookie), TestContext.Current.CancellationToken));
+        var (_, again2) = await SubmitAsync(rig, ask, FormToken(again), new { ai = false, signIn = false, tools = false });       // deutsch ohne Accept-Language
+        Assert.StartsWith("Mindestens eines wählen", again2.GetProperty("error").GetString());
+        await Fresh(rig, true);
+        var (ok, _) = await SubmitAsync(rig, ask, again2.GetProperty("form_token").GetString()!, new { ai = true, signIn = false, tools = true });
+        Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
+    }
+
+    [Fact]
     public async Task Linking_creates_the_entries_hands_the_keys_over_once_and_keeps_no_key_in_clear_text_anywhere()
     {
         await using var rig = await Start();

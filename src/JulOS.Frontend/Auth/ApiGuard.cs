@@ -34,7 +34,7 @@ internal sealed class ApiGuard(RequestDelegate next, AuthService auth)
         if (Ai.AiEndpoints.IsAppPath(ctx.Request.Path)) { await next(ctx); return; }
 
         // Der Zugang fuer KI-Agenten (MCP, docs/MCP.md) ist die zweite Ausnahme: Schluessel des Zugangs statt Cookie, den das Tor pruefen muss (Mcp/McpGateway.cs). Genau dieser eine Pfad; /api/mcp/* (Einstellungen) bleibt hinter der Sitzung.
-        if (Mcp.McpGateway.IsPath(ctx.Request.Path)) { await next(ctx); return; }
+        if (Mcp.McpGateway.IsPath(ctx.Request.Path) || Mcp.McpGateway.IsToolsPath(ctx.Request.Path)) { await next(ctx); return; }
 
         // Eine App verbinden (docs/SCOPE-HUB.md Teil e): der Austausch des Codes (Code und Verifier statt Sitzung) und das Entkoppeln mit dem Schluessel der App. Genau diese zwei Pfade; alles Weitere unter /api/connect bleibt hinter der Sitzung.
         if (Link.AppLinkEndpoints.IsPath(ctx.Request.Path, ctx.Request.Method)) { await next(ctx); return; }

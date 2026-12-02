@@ -70,11 +70,11 @@ function clientCard(c, state, ui, esc) {
   if (ui.editing === c.id) return `<div class="ai-app">${clientForm(c, state, ui, esc)}</div>`;
   const chip = clientChip(c);
   const hosts = c.hosts.length ? c.hosts.map((h) => `${esc(h.name)} (${esc(levelText(h.level))})`).join(', ') : esc(t('mcp.noHostsLine'));
-  return `<div class="ai-app${c.active ? '' : ' off'}" data-client="${c.id}"><div class="ai-app-head"><b>${esc(c.name)}</b>${chip ? `<span class="ai-chip ai-${chip.tone}">${esc(t(chip.key))}</span>` : ''}<span class="hint mono">…${esc(c.keyHint)}</span></div>
+  return `<div class="ai-app${c.active ? '' : ' off'}" data-client="${c.id}"><div class="ai-app-head"><b>${esc(c.name)}</b>${chip ? `<span class="ai-chip ai-${chip.tone}">${esc(t(chip.key))}</span>` : ''}${c.via ? '' : `<span class="hint mono">…${esc(c.keyHint)}</span>`}</div>
     <p class="hint">${esc(t('mcp.hostsLine'))} ${hosts}</p>
-    <p class="hint">${esc(c.expiresAt ? t('mcp.expiresOn', { at: fmtDate(c.expiresAt, { dateStyle: 'medium' }) }) : t('mcp.never'))}${c.lastUsedAt ? ' · ' + esc(t('mcp.lastUsed', { at: fmtDate(c.lastUsedAt) })) : ' · ' + esc(t('mcp.neverUsed'))}</p>
+    <p class="hint">${esc(c.via ? t('mcp.viaNoKey') : c.expiresAt ? t('mcp.expiresOn', { at: fmtDate(c.expiresAt, { dateStyle: 'medium' }) }) : t('mcp.never'))}${c.lastUsedAt ? ' · ' + esc(t('mcp.lastUsed', { at: fmtDate(c.lastUsedAt) })) : ' · ' + esc(t('mcp.neverUsed'))}</p>
     ${ui.shown && ui.shown.id === c.id ? keyBlock(ui, esc) : ''}
-    <div class="dlg-btns ai-actions"><button type="button" class="ghost" data-mcp="client-edit" data-id="${c.id}">${esc(t('mcp.edit'))}</button><button type="button" class="ghost" data-mcp="client-active" data-id="${c.id}" data-on="${c.active ? '0' : '1'}">${esc(c.active ? t('mcp.block') : t('mcp.unblock'))}</button><button type="button" class="ghost" data-mcp="client-rotate" data-id="${c.id}">${esc(t('mcp.rotate'))}</button><button type="button" class="ghost ai-danger" data-mcp="client-delete" data-id="${c.id}">${esc(t('mcp.delete'))}</button></div>${msgLine('c-' + c.id, ui, esc)}</div>`;
+    <div class="dlg-btns ai-actions"><button type="button" class="ghost" data-mcp="client-edit" data-id="${c.id}">${esc(t('mcp.edit'))}</button><button type="button" class="ghost" data-mcp="client-active" data-id="${c.id}" data-on="${c.active ? '0' : '1'}">${esc(c.active ? t('mcp.block') : t('mcp.unblock'))}</button>${c.via ? '' : `<button type="button" class="ghost" data-mcp="client-rotate" data-id="${c.id}">${esc(t('mcp.rotate'))}</button>`}<button type="button" class="ghost ai-danger" data-mcp="client-delete" data-id="${c.id}">${esc(t('mcp.delete'))}</button></div>${msgLine('c-' + c.id, ui, esc)}</div>`;
 }
 
 /** Der ganze Dialog als Markup aus dem Stand des Servers (state) und der Oberflaeche (ui). */

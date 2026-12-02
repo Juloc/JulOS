@@ -59,6 +59,19 @@ public sealed class AiAppStore(NpgsqlDataSource db, TimeProvider time)
         catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation) { return (false, true); }
     }
 
+    /// <summary>Der Besitzer der App fuer die Zugaenge ueber die KI-App (null: keiner gesetzt).</summary>
+    public async Task<Guid?> OwnerOfAsync(Guid id, CancellationToken ct = default)
+    {
+        await using var cmd = db.Cmd("select owner_id from ai_apps where id = $1", id);
+        return await cmd.ExecuteScalarAsync(ct) is Guid g ? g : null;
+    }
+
+    public async Task SetOwnerAsync(Guid id, Guid userId, CancellationToken ct = default)
+    {
+        await using var cmd = db.Cmd("update ai_apps set owner_id = $2 where id = $1", id, userId);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
     public async Task<bool> SetActiveAsync(Guid id, bool active, CancellationToken ct = default)
     {
         await using var cmd = db.Cmd("update ai_apps set active = $2 where id = $1", id, active);

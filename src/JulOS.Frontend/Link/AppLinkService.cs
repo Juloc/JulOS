@@ -7,14 +7,14 @@ using JulOS.Frontend.Ai;
 namespace JulOS.Frontend.Link;
 
 /// <summary>Was der Besitzer auf der Seite angehakt hat.</summary>
-internal sealed record LinkChoice(bool Ai, bool SignIn, bool PrivateNetwork, long? Daily, long? Monthly);
+internal sealed record LinkChoice(bool Ai, bool SignIn, bool PrivateNetwork, long? Daily, long? Monthly, bool Tools = false, Guid UserId = default);
 
 /// <summary>
 /// Verbinden und Widerrufen einer App (docs/SCOPE-HUB.md Teil e). Legt die Eintraege mit den vorhandenen Speichern an (KI: AiAppStore, Anmelde-Zentrale: OidcAppStore), haelt die Zuordnung je Ursprung
 /// in app_links und gibt den Einmal-Code aus. Ein erneutes Verbinden desselben Ursprungs erzeugt neue Schluessel an denselben Eintraegen; die alten gelten nicht mehr. Nie steht ein Schluessel oder
 /// ein Code im Verlauf oder im Log.
 /// </summary>
-internal sealed class AppLinkService(AiAppStore ai, AiRegistry registry, AiLinkService aiLink, OidcAppStore oidc, OidcFlowStore flow, AppLinkStore links, SecurityAuditStore audit, TimeProvider clock, ILogger<AppLinkService> log)
+internal sealed class AppLinkService(AiAppStore ai, AiRegistry registry, AiLinkService aiLink, OidcAppStore oidc, OidcFlowStore flow, AppLinkStore links, McpClientStore mcp, JulOS.Frontend.Mcp.TerminalShares shares, SecurityAuditStore audit, TimeProvider clock, ILogger<AppLinkService> log)
 {
     public const long DefaultDaily = 200_000, DefaultMonthly = 2_000_000;
 
@@ -67,12 +67,12 @@ internal sealed class AppLinkService(AiAppStore ai, AiRegistry registry, AiLinkS
 
             // ---- KI-Eintrag: der Schluessel der App, immer (auch bei nur "Anmelden": ohne ihn koennte sich die App nicht selbst trennen) ----
             var oldAi = existing?.AiAppId is { } oa ? await ai.GetAsync(oa, ct) : null;
-            string[] ticked = [.. (choice.Ai && !remote ? new[] { "ai" } : []), .. (wantsSignIn ? new[] { "signin" } : [])];
+            string[] ticked = [.. (choice.Ai && !remote ? new[] { "ai" } : []), .. (wantsSignIn ? new[] { "signin" } : []), .. (choice.Tools && req.Want.Contains("tools") ? new[] { "tools" } : [])];
             string[] keyScopes;
             if (oldAi is not null)
             {
                 // die anderen Rechte des Schluessels (notify, bindings) bleiben, ai und signin gelten so, wie es jetzt angehakt ist
-                keyScopes = [.. AiRules.Scopes.Where(sc => ticked.Contains(sc) || (sc is not ("ai" or "signin") && oldAi.Scopes.Contains(sc)))];
+                keyScopes = [.. AiRules.Scopes.Where(sc => ticked.Contains(sc) || (sc is not ("ai" or "signin" or "tools") && oldAi.Scopes.Contains(sc)))];
                 var oldKey = await ai.KeyOfAsync(oldAi.Id, ct);
                 undo.Add(async () =>
                 {
@@ -98,6 +98,13 @@ internal sealed class AppLinkService(AiAppStore ai, AiRegistry registry, AiLinkS
                     break;
                 }
                 if (aiId is null) throw new InvalidOperationException("name_taken");
+            }
+
+            // ---- Werkzeuge fuer KI-Agenten (A5): der Besitzer der Zugaenge ueber die KI-App; ohne das Recht gehen sie mit dem Haken weg ----
+            if (aiId is { } toolsApp)
+            {
+                if (keyScopes.Contains("tools")) await ai.SetOwnerAsync(toolsApp, choice.UserId, ct);
+                else await RemoveViaClientsAsync(toolsApp, ct);
             }
 
             // ---- Anmelde-Zentrale: die App als Client mit ihren Rollen ----
@@ -171,8 +178,16 @@ internal sealed class AppLinkService(AiAppStore ai, AiRegistry registry, AiLinkS
 
     private const int OidcRulesMax = 60;
 
+    /// <summary>Entfernt die Zugaenge ueber die KI-App, die zu diesem App-Schluessel gehoeren (Entkoppeln, Recht tools entzogen), samt ihren geteilten Terminals.</summary>
+    private async Task RemoveViaClientsAsync(Guid appId, CancellationToken ct)
+    {
+        var ids = (await mcp.DeleteViaAsync(appId, ct)).ToHashSet();
+        if (ids.Count > 0) await shares.EndWhereAsync(s => ids.Contains(s.ClientId), "deleted");
+    }
+
     private async Task RevokeAiAsync(Guid id, CancellationToken ct)
     {
+        await RemoveViaClientsAsync(id, ct);
         await ai.SetActiveAsync(id, false, ct);
         await ai.RotateKeyAsync(id, ct);                    // der neue Schluessel wird nirgends gezeigt: der alte gilt nicht mehr, einen neuen gibt es nur beim erneuten Verbinden
     }

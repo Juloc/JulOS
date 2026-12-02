@@ -41,6 +41,7 @@ internal static class McpEndpoints
     public static void MapMcp(this IEndpointRouteBuilder app)
     {
         app.MapPost(McpGateway.Path, (HttpContext ctx, McpGateway gw) => gw.HandleAsync(ctx));
+        app.MapPost(McpGateway.ToolsPath, (HttpContext ctx, McpGateway gw) => gw.HandleToolsAsync(ctx));
         MapAdmin(app);
     }
 
@@ -100,7 +101,7 @@ internal static class McpEndpoints
 
         McpClientDto ToDto(McpClient c, Dictionary<Guid, string> names, TimeProvider time) =>
             new(c.Id, c.Name, c.KeyHint, c.Active, c.ExpiresAt, c.IsExpired(time.GetUtcNow()), c.CreatedAt, c.LastUsedAt,
-                [.. c.Hosts.Where(h => names.ContainsKey(h.Key)).OrderBy(h => names[h.Key], StringComparer.OrdinalIgnoreCase).Select(h => new McpClientHostDto(h.Key, names[h.Key], h.Value))]);
+                [.. c.Hosts.Where(h => names.ContainsKey(h.Key)).OrderBy(h => names[h.Key], StringComparer.OrdinalIgnoreCase).Select(h => new McpClientHostDto(h.Key, names[h.Key], h.Value))], c.IsVia);
 
         // Zugaenge eines anderen Benutzers sind hier nicht zu sehen und nicht zu aendern
         async Task<McpClient?> Mine(HttpContext ctx, McpClientStore clients, Guid id) => await clients.GetAsync(id, ctx.RequestAborted) is { } c && c.UserId == Who(ctx).UserId ? c : null;
@@ -158,7 +159,9 @@ internal static class McpEndpoints
         app.MapPut("/api/mcp/clients/{id:guid}", async (Guid id, McpClientRequest body, HttpContext ctx, McpClientStore clients, HostStore hosts, TimeProvider time, SecurityAuditStore audit, HitCounter hits, TerminalShares shares) =>
         {
             if (Limited(ctx, hits)) return TooMany();
-            if (await Mine(ctx, clients, id) is null) return Error(404, "Zugang nicht gefunden.", "not_found");
+            if (await Mine(ctx, clients, id) is not { } existing) return Error(404, "Zugang nicht gefunden.", "not_found");
+            // Ein Zugang ueber die KI-App behaelt seinen Namen (er kommt von der KI-App) und hat kein eigenes Enddatum: hier aendern sich nur die Hosts und ihre Stufen
+            if (existing.IsVia) body = body with { Name = existing.Name, ExpiresAt = null };
             var (name, map, fail) = await Check(body, ctx, hosts, time);
             if (fail is not null) return fail;
             var (found, conflict) = await clients.UpdateAsync(id, name!, body.ExpiresAt, map!, ctx.RequestAborted);

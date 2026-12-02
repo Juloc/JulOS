@@ -34,7 +34,7 @@ public sealed class MigratorTests
         foreach (var bad in new[] { "array['ai']", "array['root']", "array['tools', 'ai']" })
             Assert.Equal("23514", (await Assert.ThrowsAsync<Npgsql.PostgresException>(() => db.ExecAsync("update ai_apps set scopes = " + bad))).SqlState);
         foreach (var gone in new[] { "ai_providers", "ai_usage", "ai_usage_person" })
-            Assert.Null(await db.ScalarAsync<string>("select to_regclass('" + gone + "')::text"));
+            Assert.Equal(0L, await db.ScalarAsync<long>("select count(*) from pg_class where relname = '" + gone + "' and relnamespace = current_schema()::regnamespace"));
         foreach (var column in new[] { "allowed", "daily_tokens", "monthly_tokens", "rate_per_minute", "allow_files" })
             Assert.Equal(0L, await db.ScalarAsync<long>("select count(*) from information_schema.columns where table_name = 'ai_apps' and column_name = '" + column + "' and table_schema = current_schema()"));
     }

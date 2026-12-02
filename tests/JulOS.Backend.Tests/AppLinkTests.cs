@@ -248,7 +248,7 @@ public sealed class AppLinkTests
         var res = await rig.Http.SendAsync(Req(HttpMethod.Post, "/connect", rig.Cookie, new Dictionary<string, object?>
         {
             ["action"] = "link", ["form_token"] = token, ["app"] = q["app"], ["want"] = q["want"], ["code_challenge_method"] = "S256", ["return"] = q["return"], ["state"] = q["state"], ["code_challenge"] = q["code_challenge"],
-            ["signin_redirect"] = q["signin_redirect"], ["signin_roles"] = q["signin_roles"], ["ai"] = true, ["signIn"] = true,
+            ["signin_redirect"] = q["signin_redirect"], ["signin_roles"] = q["signin_roles"], ["ai"] = false, ["tools"] = true, ["signIn"] = true,
         }), TestContext.Current.CancellationToken);
         return (res, await Json(res));
     }
@@ -259,12 +259,12 @@ public sealed class AppLinkTests
     public async Task The_scope_tools_is_asked_for_with_want_shown_as_a_pre_ticked_tick_and_given_only_when_ticked()
     {
         await using var rig = await Start();
-        var ask = NewAsk(signIn: false, tweak: q => q["want"] = "ai,tools");
+        var ask = NewAsk(signIn: true, tweak: q => q["want"] = "signin,tools");
         var page = System.Net.WebUtility.HtmlDecode(await Html(await rig.Http.SendAsync(Page(ask.Url, rig.Cookie), TestContext.Current.CancellationToken)));
         Assert.Contains("Werkzeuge für KI-Agenten (über die KI-App)", page);
         Assert.Contains("name=\"tools\"", page);
         Assert.Contains("name=\"tools\" checked", page);                                                        // vorab angehakt, die Person kann abwaehlen
-        Assert.DoesNotContain("Werkzeuge für KI-Agenten", System.Net.WebUtility.HtmlDecode(await Html(await rig.Http.SendAsync(Page(NewAsk(signIn: false, name: "Other").Url, rig.Cookie), TestContext.Current.CancellationToken))));   // ohne want=tools keine Zeile
+        Assert.DoesNotContain("Werkzeuge für KI-Agenten", System.Net.WebUtility.HtmlDecode(await Html(await rig.Http.SendAsync(Page(NewAsk(signIn: false, name: "Other", tweak: q => q["want"] = "ai").Url, rig.Cookie), TestContext.Current.CancellationToken))));   // ohne want=tools keine Zeile
 
         // abgewaehlt: das Recht fehlt
         var (res, _) = await ConfirmAsync(rig, ask, new { tools = false });
@@ -362,7 +362,7 @@ public sealed class AppLinkTests
         var (_, again2) = await SubmitAsync(rig, ask, FormToken(again), new { ai = false, signIn = false, tools = false });       // deutsch ohne Accept-Language
         Assert.StartsWith("Mindestens eines wählen", again2.GetProperty("error").GetString());
         await Fresh(rig, true);
-        var (ok, _) = await SubmitAsync(rig, ask, again2.GetProperty("form_token").GetString()!, new { ai = true, signIn = false, tools = true });
+        var (ok, _) = await SubmitAsync(rig, ask, again2.GetProperty("form_token").GetString()!, new { ai = false, signIn = false, tools = true });
         Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
     }
 
@@ -395,13 +395,13 @@ public sealed class AppLinkTests
         var key = t.GetProperty("key").GetString()!;
         var secret = t.GetProperty("signin").GetProperty("clientSecret").GetString()!;
         Assert.StartsWith("jos_ai_", key);
-        Assert.Equal(["ai", "signin"], t.GetProperty("scopes").EnumerateArray().Select(e => e.GetString()).ToArray());       // jedes gewaehrte Recht, signin eingeschlossen
+        Assert.Equal(["signin", "tools"], t.GetProperty("scopes").EnumerateArray().Select(e => e.GetString()).ToArray());       // jedes gewaehrte Recht, signin eingeschlossen
         Assert.Equal("http://localhost", t.GetProperty("base").GetString());           // die oeffentliche Adresse, keine innere
         Assert.Equal("http://localhost", t.GetProperty("signin").GetProperty("issuer").GetString());
         var clientId = t.GetProperty("signin").GetProperty("clientId").GetString()!;
 
         // die Eintraege: KI mit dem Recht ai, die App der Anmelde-Zentrale mit den vorgeschlagenen Rollen und den Adressen
-        Assert.Equal("ai,signin", await rig.Db.ScalarAsync<string>("select array_to_string(scopes, ',') from ai_apps where name = 'Calendar'"));
+        Assert.Equal("signin,tools", await rig.Db.ScalarAsync<string>("select array_to_string(scopes, ',') from ai_apps where name = 'Calendar'"));
         Assert.Equal("member,viewer", await rig.Db.ScalarAsync<string>("select array_to_string(roles, ',') from oidc_apps where client_id = $1", clientId));
         Assert.Equal("https://app.example/cb", await rig.Db.ScalarAsync<string>("select redirect_uris[1] from oidc_apps where client_id = $1", clientId));
         Assert.Equal(t.GetProperty("appId").GetGuid(), await rig.Db.ScalarAsync<Guid>("select id from app_links where origin = $1", Origin));
@@ -623,11 +623,10 @@ public sealed class AppLinkTests
 
         // ein Schluessel ohne das Recht ai kann sich trotzdem entkoppeln (die KI-API sagt zu ihm scope_missing)
         await Fresh(rig, true);  // Verbinden hat die Freigabe verbraucht
-        var created = await rig.Http.SendAsync(Req(HttpMethod.Post, "/api/ai/apps", rig.Cookie, new { name = "Nur-Mitteilungen", allowed = new[] { "openai" }, scopes = new[] { "notify" } }), TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        var noAi = (await Json(created)).GetProperty("key").GetString()!;
-        Assert.Equal(HttpStatusCode.Forbidden, await Probe(rig, noAi));
-        Assert.Equal(HttpStatusCode.NoContent, await Delete(noAi));
+        var (madeApp, noAi) = await rig.Server.Services.GetRequiredService<JulOS.Backend.Data.AiAppStore>().CreateAsync("Nur-Mitteilungen", ["notify"], TestContext.Current.CancellationToken);
+        Assert.NotNull(madeApp);
+        Assert.Equal(HttpStatusCode.Forbidden, await Probe(rig, noAi!));
+        Assert.Equal(HttpStatusCode.NoContent, await Delete(noAi!));
     }
 
     [Fact]
@@ -636,12 +635,12 @@ public sealed class AppLinkTests
         await using var rig = await Start();
         var (_, aiOnly) = await LinkAsync(rig, NewAsk(signIn: false, name: "Nur KI"));
         Assert.Equal(JsonValueKind.Null, aiOnly.GetProperty("signin").ValueKind);
-        Assert.Equal(["ai"], aiOnly.GetProperty("scopes").EnumerateArray().Select(e => e.GetString()).ToArray());
+        Assert.Equal(["tools"], aiOnly.GetProperty("scopes").EnumerateArray().Select(e => e.GetString()).ToArray());
         Assert.Equal("http://localhost", aiOnly.GetProperty("base").GetString());                         // nur der Ursprung, die Wege haengt der Client an
         Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from oidc_apps"));
 
         var ask = NewAsk(name: "Nur Anmeldung", tweak: q => { q["return"] = "https://other-app.example/linked"; q["signin_redirect"] = "https://other-app.example/cb"; q["signin_post_logout"] = null; q["signin_backchannel_logout"] = null; });
-        var (_, signInOnly) = await LinkAsync(rig, ask, new { ai = false });
+        var (_, signInOnly) = await LinkAsync(rig, ask, new { ai = false, tools = false });
         // auch bei nur "Anmelden" gibt es einen Schluessel (mit dem Recht signin): damit trennt sich die App; die KI-API verlangt ai
         var onlyKey = signInOnly.GetProperty("key").GetString()!;
         Assert.NotEqual(JsonValueKind.Null, signInOnly.GetProperty("signin").ValueKind);
@@ -763,14 +762,14 @@ public sealed class AppLinkTests
         var (_, first) = await LinkAsync(rig, NewAsk(signIn: false));
         var id = await rig.Db.ScalarAsync<Guid>("select id from ai_apps");
         await Fresh(rig, true);  // Verbinden hat die Freigabe verbraucht
-        var put = await rig.Http.SendAsync(Req(HttpMethod.Put, $"/api/ai/apps/{id}", rig.Cookie, new { name = "Calendar", allowed = new[] { "openai" }, scopes = new[] { "ai", "bindings" } }), TestContext.Current.CancellationToken);
+        var put = await rig.Http.SendAsync(Req(HttpMethod.Put, $"/api/ai/apps/{id}", rig.Cookie, new { name = "Calendar", allowed = new[] { "openai" }, scopes = new[] { "tools", "bindings" } }), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, put.StatusCode);
         var ask = NewAsk(signIn: true, tweak: q => q["state"] = "ab+cd/ef=gh+ij/kl=mn+op/qr==");
         var (res, body) = await ConfirmAsync(rig, ask);
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         Assert.Equal("ab+cd/ef=gh+ij/kl=mn+op/qr==", Location(body)["state"]);
         var ex = await Exchange(rig, Location(body)["code"], ask.Verifier);
-        Assert.Equal(["ai", "signin", "bindings"], (await Json(ex)).GetProperty("scopes").EnumerateArray().Select(e => e.GetString()).ToArray());
+        Assert.Equal(["signin", "bindings", "tools"], (await Json(ex)).GetProperty("scopes").EnumerateArray().Select(e => e.GetString()).ToArray());
     }
 
     [Fact]

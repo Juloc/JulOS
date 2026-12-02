@@ -53,6 +53,8 @@ internal sealed partial class McpGateway(McpSettings settings, McpClientStore cl
     /// <summary>Fehler als JSON-RPC-Objekt; <c>data.code</c> ist der Code fuer Programme (missing_key, invalid_key, ...), message der Text fuer Menschen.</summary>
     private static Task Error(HttpContext ctx, int status, JsonElement? id, int rpcCode, string code, string message, int? retryAfter = null)
     {
+        // Werkzeug-Tor: nur Ablehnungen der Leitung tragen einen anderen Status (401, 403 scope_missing und app_blocked, 429, 503); alles andere ist eine JSON-RPC-Antwort mit Status 200
+        if (ctx.Items.ContainsKey(ToolDoorFlag) && status is not (401 or 429 or 503) && !(status == 403 && code is "scope_missing" or "app_blocked")) status = 200;
         if (retryAfter is { } s) ctx.Response.Headers.RetryAfter = s.ToString();
         return Write(ctx, status, w =>
         {

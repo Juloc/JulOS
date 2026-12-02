@@ -18,18 +18,23 @@ internal sealed partial class McpGateway
     private static readonly Regex ClientIdShape = new("^[A-Za-z0-9_-]{1,64}$", RegexOptions.Compiled);
     private readonly AiAuthLimiter _toolsLimiter = new(time);
 
+    private const string ToolDoorFlag = "mcp.tool-door";
+
     public static bool IsToolsPath(PathString path) => path.Equals(ToolsPath);
 
-    /// <summary>Name des Clients aus dem Kopf: 1 bis 60 druckbare Zeichen (keine Steuerzeichen); sonst null.</summary>
+    /// <summary>Name des Clients aus dem Kopf (URL-kodiert, damit er auch Umlaute tragen kann): dekodiert 1 bis 60 druckbare Zeichen (keine Steuerzeichen); sonst null.</summary>
     internal static string? CleanClientName(string? raw)
     {
-        var n = raw?.Trim();
+        string? decoded;
+        try { decoded = raw is null ? null : Uri.UnescapeDataString(raw); } catch (UriFormatException) { return null; }
+        var n = decoded?.Trim();
         return n is { Length: >= 1 and <= 60 } && !n.Any(char.IsControl) ? n : null;
     }
 
     public async Task HandleToolsAsync(HttpContext ctx)
     {
         var ct = ctx.RequestAborted;
+        ctx.Items[ToolDoorFlag] = true;
         if (!settings.Enabled) { await Error(ctx, 503, null, -32000, "mcp_disabled", "Der Zugang für KI-Agenten ist in JulOS ausgeschaltet."); return; }
         var address = ctx.Connection.RemoteIpAddress?.ToString() ?? "?";
         if (_toolsLimiter.Blocked(address)) { await Error(ctx, 429, null, -32000, "rate_limited", "Zu viele ungültige Anfragen, bitte später wieder versuchen.", 60); return; }

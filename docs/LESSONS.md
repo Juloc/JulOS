@@ -13,3 +13,9 @@ Mishaps that happened once and must not happen again (rule C-19). Three lines ea
 - **What:** three commits of 2026-11-29 (b3eea37b, f1e66cd5, 4321c0c5) carry the owner's private mail address as author; the first two reached `main` with 0.34.1, the third reached `dev`. Found by the release check of 0.35.0. History is not rewritten (C-09); the address stays visible in this public repository.
 - **Why:** those commits were made before the noreply identity was set in this repository and globally (it was set on 2026-11-29); the release check of 0.34.1 did not look at authors.
 - **Now:** the noreply address is set globally and in the repository; every release checks `git log --format=%ae origin/main..main` before the push (the release skill does).
+
+## 2026-12-02: the disk of the development machine ran full
+
+- **What:** builders left about 90 headless-browser profiles (about 110 MB each, some 10 GB) and probe stacks in the scratchpad and in Docker; the disk ran full, the Claude app and its timers, loops and build agents stopped, and the owner's services on that machine were down.
+- **Why:** every screenshot or browser check started Chromium with a fresh `--user-data-dir` in the scratchpad and nobody deleted it; C-08 looked at load and memory before heavy work, not at the disk.
+- **Now:** every brief says: delete browser profiles and temp folders right after use, check `df -h /` before builds, browsers and tests, stop above 85 %; the chief runs an hourly disk guard and removes probe stacks (containers, images, volumes) when a task ends (C-21).

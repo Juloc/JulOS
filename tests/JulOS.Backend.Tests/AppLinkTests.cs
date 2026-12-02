@@ -242,6 +242,32 @@ public sealed class AppLinkTests
     // ---------------------------------------------------------------- Der Ablauf
 
     [Fact]
+    public async Task The_scope_tools_is_asked_for_with_want_shown_as_a_tick_that_is_off_by_default_and_given_only_when_ticked()
+    {
+        await using var rig = await Start();
+        var ask = NewAsk(signIn: false, tweak: q => q["want"] = "ai,tools");
+        var page = System.Net.WebUtility.HtmlDecode(await Html(await rig.Http.SendAsync(Page(ask.Url, rig.Cookie), TestContext.Current.CancellationToken)));
+        Assert.Contains("Werkzeuge für KI-Agenten (über die KI-App)", page);
+        Assert.Contains("name=\"tools\"", page);
+        Assert.DoesNotContain("name=\"tools\" checked", page);                                               // nie vorab angehakt
+        Assert.DoesNotContain("Werkzeuge für KI-Agenten", System.Net.WebUtility.HtmlDecode(await Html(await rig.Http.SendAsync(Page(NewAsk(signIn: false, name: "Other").Url, rig.Cookie), TestContext.Current.CancellationToken))));   // ohne want=tools keine Zeile
+
+        // nicht angehakt: das Recht fehlt
+        var (res, _) = await ConfirmAsync(rig, ask);
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        Assert.DoesNotContain("tools", await rig.Db.ScalarAsync<string>("select array_to_string(scopes, ',') from ai_apps order by created_at desc limit 1"));
+
+        // angehakt: das Recht ist da und der Besitzer der Zugaenge gesetzt; das erneute Verbinden ohne Haken nimmt es wieder
+        var (res2, _) = await ConfirmAsync(rig, ask, new { tools = true });
+        Assert.Equal(HttpStatusCode.OK, res2.StatusCode);
+        Assert.Contains("tools", await rig.Db.ScalarAsync<string>("select array_to_string(scopes, ',') from ai_apps order by created_at desc limit 1"));
+        Assert.True(await rig.Db.ScalarAsync<bool>("select owner_id is not null from ai_apps order by created_at desc limit 1"));
+        var (res3, _) = await ConfirmAsync(rig, ask);
+        Assert.Equal(HttpStatusCode.OK, res3.StatusCode);
+        Assert.DoesNotContain("tools", await rig.Db.ScalarAsync<string>("select array_to_string(scopes, ',') from ai_apps order by created_at desc limit 1"));
+    }
+
+    [Fact]
     public async Task Linking_creates_the_entries_hands_the_keys_over_once_and_keeps_no_key_in_clear_text_anywhere()
     {
         await using var rig = await Start();

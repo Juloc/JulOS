@@ -70,7 +70,7 @@ public static class AppLinkRules
     }
 
     /// <summary>Die Rechte, die eine Anfrage nennen darf (ihre Namen gehoeren dem Gewaehrer; das sind die von JulOS).</summary>
-    public static readonly string[] KnownScopes = ["ai", "signin", "notify", "bindings"];
+    public static readonly string[] KnownScopes = ["ai", "signin", "notify", "bindings", "tools"];
 
     /// <summary>
     /// Prueft die Angaben der App. Gibt die Anfrage oder einen Fehlertext (deutsch, fuer die Seite). Nichts davon wird abgerufen. want: mindestens ein bekanntes Recht, Unbekanntes wird uebergangen.
@@ -89,7 +89,7 @@ public static class AppLinkRules
         if (!OidcRules.ChallengeOk(challenge)) return (null, "code_challenge: fehlt oder keine S256-Herausforderung (43 Zeichen, base64url).");
         if (challengeMethod != "S256") return (null, "code_challenge_method: nur S256.");
         var wanted = (want ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Where(KnownScopes.Contains).Distinct().ToArray();
-        if (wanted.Length == 0) return (null, "want: mindestens eines von ai, signin, notify, bindings.");
+        if (wanted.Length == 0) return (null, "want: mindestens eines von ai, signin, notify, bindings, tools.");
 
         string? redirect = Blank(signinRedirect), post = Blank(signinPostLogout), back = Blank(signinBackchannel), rolesText = Blank(signinRoles);
         string[]? roles = null;

@@ -134,7 +134,7 @@ internal static class AppLinkEndpoints
 
             var hubBase = iss;
             string code;
-            try { (code, _) = await service.LinkAsync(r, new LinkChoice(body.Ai == true, wantsSignIn, privateNet, daily, monthly), hubBase, issuer.Value, who.UserName, ctx.RequestAborted); }
+            try { (code, _) = await service.LinkAsync(r, new LinkChoice(body.Ai == true, wantsSignIn, privateNet, daily, monthly, body.Tools == true, who.UserId), hubBase, issuer.Value, who.UserName, ctx.RequestAborted); }
             catch (InvalidOperationException e) when (e.Message == "name_taken") { return Msg(409, "Der Name der App ist bei JulOS schon vergeben."); }
             // die KI-App hat den Eintrag nicht angelegt: das ganze Verbinden ist zurueckgenommen (nichts bleibt), die Seite sagt warum
             catch (AiRemoteException e) { return Msg(502, "Verbinden nicht möglich: " + e.Message + " Es wurde nichts verbunden."); }

@@ -299,6 +299,7 @@ internal static class AiEndpoints
             if (fail is not null) return fail;
             var (created, key) = await apps.CreateAsync(b!.Name!, allowed!, b.DailyTokens, b.MonthlyTokens, b.RatePerMinute ?? 30, b.AllowFiles == true, b.Scopes is null ? ["ai"] : AiRules.ValidateScopes(b.Scopes).Scopes!, ctx.RequestAborted);
             if (created is null) return Error(409, "Eine App mit diesem Namen gibt es schon.", "name_taken");
+            if (created.Scopes.Contains("tools")) await apps.SetOwnerAsync(created.Id, Who(ctx).UserId, ctx.RequestAborted);      // ihm gehoeren die Zugaenge ueber die KI-App
             await Audit(audit, ctx, "ai.app.create", created.Name + " scopes=" + string.Join(",", created.Scopes));
             return Results.Json(new AppCreatedDto(await ToAppDto(created, usage, ctx.RequestAborted), key!), AiJson.Default.AppCreatedDto, statusCode: 201);
         });
@@ -311,16 +312,23 @@ internal static class AiEndpoints
             var (found, conflict) = await apps.UpdateAsync(id, b!.Name!, allowed!, b.DailyTokens, b.MonthlyTokens, b.RatePerMinute ?? 30, b.AllowFiles == true, b.Scopes is null ? null : AiRules.ValidateScopes(b.Scopes).Scopes, ctx.RequestAborted);
             if (conflict) return Error(409, "Eine App mit diesem Namen gibt es schon.", "name_taken");
             if (!found) return Error(404, "App nicht gefunden.", "not_found");
+            if (b.Scopes is not null && AiRules.ValidateScopes(b.Scopes).Scopes!.Contains("tools") && await apps.OwnerOfAsync(id, ctx.RequestAborted) is null) await apps.SetOwnerAsync(id, Who(ctx).UserId, ctx.RequestAborted);
             await Audit(audit, ctx, "ai.app.edit", b.Name!.Trim() + (b.Scopes is null ? "" : " scopes=" + string.Join(",", AiRules.ValidateScopes(b.Scopes).Scopes!)));
             return Results.NoContent();
         });
 
-        app.MapPut("/api/ai/apps/{id:guid}/active", async (Guid id, ActiveRequest body, HttpContext ctx, AiAppStore apps, SecurityAuditStore audit, HitCounter hits) =>
+        app.MapPut("/api/ai/apps/{id:guid}/active", async (Guid id, ActiveRequest body, HttpContext ctx, AiAppStore apps, SecurityAuditStore audit, HitCounter hits, McpClientStore mcpClients, JulOS.Frontend.Mcp.TerminalShares shares) =>
         {
             if (Limited(ctx, hits)) return TooMany();
             if (body.Active is not { } active) return Error(400, "active fehlt.");
             if (!await apps.SetActiveAsync(id, active, ctx.RequestAborted)) return Error(404, "App nicht gefunden.", "not_found");
             await Audit(audit, ctx, active ? "ai.app.unblock" : "ai.app.block", (await apps.GetAsync(id, ctx.RequestAborted))?.Name);
+            if (!active)
+            {
+                // Ein gesperrter App-Schluessel sperrt alle Zugaenge ueber die KI-App (das Werkzeug-Tor lehnt sie ab): auch ihre geteilten Terminals enden
+                var via = (await mcpClients.ListAsync(ctx.RequestAborted)).Where(c => c.ViaAppId == id).Select(c => c.Id).ToHashSet();
+                if (via.Count > 0) await shares.EndWhereAsync(s => via.Contains(s.ClientId), "blocked");
+            }
             return Results.NoContent();
         });
 

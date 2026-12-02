@@ -417,6 +417,10 @@ New: the owner can share one open terminal tile with one MCP client; the client 
 - **Fix:** `KeyedLock` (`JulOS.Backend/Logic`): replays of the same code wait **in memory**, one at a time, before any connection is taken (`OidcService.ExchangeAsync`). The database stays the guarantee (the row is consumed atomically, also across several servers) and the reuse revoke is unchanged. Unit tests for the lock (one at a time, cancel, double release) and the existing hardening test pass with the pool shrunk to 14.
 - Behaviour of the answers is unchanged: exactly one token, every other presentation `invalid_grant` (400) and the revoke.
 
+## Tool door for the AI app (A5, written by the author)
+
+`POST /api/tools/v1` is a third cookie-less door (after `/api/ai/v1` and `/api/mcp/v1`): key of an app with the scope `tools` instead of a session, no browser. What holds: the scope is off by default and needs the owner's tick with a fresh second factor at connect; every client behind the app is a separate access with level none until the owner raises it (also with the second factor); levels, shares, limits (per client), answer caps, redaction and history are those of the own door (same code path); a blocked key blocks all its clients and ends their shares; unlinking removes them; the app key opens no other route and the keys of the other doors do not open this one; wrong keys are limited per address. **Residual risk:** an app key with `tools` can name any client id (the AI app is trusted to map its own clients faithfully); it can create at most 50 accesses per owner, each starting with no access to any host.
+
 ## Not verified here
 
 - The live setup: Caddy configuration and version, firewall, the values of `JULOS_ALLOWED_HOSTS` / `JULOS_TRUSTED_PROXIES`, tag and branch protection on GitHub, the patch level of the running image, the host `core_pattern`. No scan, no login attempt, no load against the live address.

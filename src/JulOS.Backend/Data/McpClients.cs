@@ -4,8 +4,11 @@ using Npgsql;
 namespace JulOS.Backend.Data;
 
 /// <summary>Ein Zugang fuer KI-Agenten (Tabelle mcp_clients). Hosts: die Hosts, die er sehen darf, mit ihrer Stufe (Stufe 1: nur "read"); ein Host ohne Eintrag ist fuer ihn nicht da.</summary>
-public sealed record McpClient(Guid Id, Guid UserId, string Name, string KeyHint, bool Active, DateTimeOffset? ExpiresAt, DateTimeOffset CreatedAt, DateTimeOffset? LastUsedAt, IReadOnlyDictionary<Guid, string> Hosts)
+public sealed record McpClient(Guid Id, Guid UserId, string Name, string KeyHint, bool Active, DateTimeOffset? ExpiresAt, DateTimeOffset CreatedAt, DateTimeOffset? LastUsedAt, IReadOnlyDictionary<Guid, string> Hosts, Guid? ViaAppId = null, string? ViaClient = null)
 {
+    /// <summary>Ein Zugang "ueber die KI-App" (docs/MCP.md): kein eigener Schluessel, er gehoert zum Schluessel einer App mit dem Recht tools.</summary>
+    public bool IsVia => ViaAppId is not null;
+
     public bool IsExpired(DateTimeOffset now) => ExpiresAt is { } e && e <= now;
 
     /// <summary>Darf der Zugang diesen Host lesen? Nur die Stufe "read" zaehlt (Stufe 1); spaetere Stufen sind gespeichert, wirken aber noch nicht.</summary>
@@ -17,12 +20,13 @@ public sealed record McpClient(Guid Id, Guid UserId, string Name, string KeyHint
 /// </summary>
 public sealed class McpClientStore(NpgsqlDataSource db, TimeProvider time)
 {
-    private const string Columns = "id, user_id, name, key_hint, active, expires_at, created_at, last_used_at";
+    private const string Columns = "id, user_id, name, key_hint, active, expires_at, created_at, last_used_at, via_app_id, via_client";
 
-    private sealed record Row(Guid Id, Guid UserId, string Name, string KeyHint, bool Active, DateTimeOffset? ExpiresAt, DateTimeOffset CreatedAt, DateTimeOffset? LastUsedAt);
+    private sealed record Row(Guid Id, Guid UserId, string Name, string KeyHint, bool Active, DateTimeOffset? ExpiresAt, DateTimeOffset CreatedAt, DateTimeOffset? LastUsedAt, Guid? ViaAppId, string? ViaClient);
 
     private static Row ReadRow(NpgsqlDataReader r, int o = 0) => new(r.GetGuid(o), r.GetGuid(o + 1), r.GetString(o + 2), r.GetString(o + 3), r.GetBoolean(o + 4),
-        r.IsDBNull(o + 5) ? null : r.GetFieldValue<DateTimeOffset>(o + 5), r.GetFieldValue<DateTimeOffset>(o + 6), r.IsDBNull(o + 7) ? null : r.GetFieldValue<DateTimeOffset>(o + 7));
+        r.IsDBNull(o + 5) ? null : r.GetFieldValue<DateTimeOffset>(o + 5), r.GetFieldValue<DateTimeOffset>(o + 6), r.IsDBNull(o + 7) ? null : r.GetFieldValue<DateTimeOffset>(o + 7),
+        r.IsDBNull(o + 8) ? null : r.GetGuid(o + 8), r.IsDBNull(o + 9) ? null : r.GetString(o + 9));
 
     private async Task<Dictionary<Guid, Dictionary<Guid, string>>> HostsAsync(CancellationToken ct)
     {
@@ -38,7 +42,7 @@ public sealed class McpClientStore(NpgsqlDataSource db, TimeProvider time)
     }
 
     private static McpClient With(Row r, Dictionary<Guid, Dictionary<Guid, string>> hosts) =>
-        new(r.Id, r.UserId, r.Name, r.KeyHint, r.Active, r.ExpiresAt, r.CreatedAt, r.LastUsedAt, hosts.GetValueOrDefault(r.Id) ?? []);
+        new(r.Id, r.UserId, r.Name, r.KeyHint, r.Active, r.ExpiresAt, r.CreatedAt, r.LastUsedAt, hosts.GetValueOrDefault(r.Id) ?? [], r.ViaAppId, r.ViaClient);
 
     public async Task<IReadOnlyList<McpClient>> ListAsync(CancellationToken ct = default)
     {
@@ -100,11 +104,48 @@ public sealed class McpClientStore(NpgsqlDataSource db, TimeProvider time)
         return await cmd.ExecuteNonQueryAsync(ct) == 1;
     }
 
+    /// <summary>Der Zugang eines KI-Clients ueber die KI-App (App-Schluessel und Kennung des Clients dort) oder null.</summary>
+    public async Task<McpClient?> FindViaAsync(Guid appId, string viaClient, CancellationToken ct = default) =>
+        (await ListAsync(ct)).FirstOrDefault(c => c.ViaAppId == appId && c.ViaClient == viaClient);
+
+    /// <summary>
+    /// Legt den Zugang eines KI-Clients ueber die KI-App an (ohne Schluessel, ohne Host: Stufe "none" ueberall, bis der Besitzer sie hebt). Der Name ist je Benutzer eindeutig: ist "ueber die KI-App: Name"
+    /// vergeben, kommen die ersten Zeichen der Kennung dazu. Gibt den vorhandenen, wenn zwei Aufrufe gleichzeitig kommen.
+    /// </summary>
+    public async Task<McpClient> CreateViaAsync(Guid userId, Guid appId, string viaClient, string displayName, CancellationToken ct = default)
+    {
+        var candidates = new[] { displayName, displayName.Length > 50 ? displayName[..50] + " " + viaClient[..Math.Min(8, viaClient.Length)] : displayName + " " + viaClient[..Math.Min(8, viaClient.Length)] };
+        foreach (var name in candidates)
+        {
+            try
+            {
+                await using var ins = db.Cmd("insert into mcp_clients (user_id, name, key_hash, key_hint, via_app_id, via_client) values ($1, $2, null, '', $3, $4) returning id", userId, name, appId, viaClient);
+                var id = (Guid)(await ins.ExecuteScalarAsync(ct))!;
+                return (await GetAsync(id, ct))!;
+            }
+            catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation)
+            {
+                if (await FindViaAsync(appId, viaClient, ct) is { } have) return have;      // der Aufruf eines anderen war schneller
+            }
+        }
+        throw new InvalidOperationException("name_taken");
+    }
+
+    /// <summary>Entfernt alle Zugaenge ueber diesen App-Schluessel (Entkoppeln); gibt ihre Kennungen zurueck (fuer das Beenden geteilter Terminals).</summary>
+    public async Task<IReadOnlyList<Guid>> DeleteViaAsync(Guid appId, CancellationToken ct = default)
+    {
+        await using var cmd = db.Cmd("delete from mcp_clients where via_app_id = $1 returning id", appId);
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        var ids = new List<Guid>();
+        while (await r.ReadAsync(ct)) ids.Add(r.GetGuid(0));
+        return ids;
+    }
+
     /// <summary>Ein neuer Schluessel; der alte gilt sofort nicht mehr.</summary>
     public async Task<string?> RotateKeyAsync(Guid id, CancellationToken ct = default)
     {
         var key = McpRules.NewKey();
-        await using var cmd = db.Cmd("update mcp_clients set key_hash = $2, key_hint = $3 where id = $1", id, AiRules.HashKey(key), AiRules.KeyHint(key));
+        await using var cmd = db.Cmd("update mcp_clients set key_hash = $2, key_hint = $3 where id = $1 and via_app_id is null", id, AiRules.HashKey(key), AiRules.KeyHint(key));
         return await cmd.ExecuteNonQueryAsync(ct) == 1 ? key : null;
     }
 
@@ -119,7 +160,7 @@ public sealed class McpClientStore(NpgsqlDataSource db, TimeProvider time)
     {
         var hash = AiRules.HashKey(key);
         var candidates = new List<(byte[], Row)>();
-        await using (var cmd = db.Cmd($"select key_hash, {Columns} from mcp_clients"))
+        await using (var cmd = db.Cmd($"select key_hash, {Columns} from mcp_clients where key_hash is not null"))
         await using (var r = await cmd.ExecuteReaderAsync(ct))
             while (await r.ReadAsync(ct)) candidates.Add((r.GetFieldValue<byte[]>(0), ReadRow(r, 1)));
         if (AiRules.Match(hash, candidates) is not { } row) return null;

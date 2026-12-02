@@ -24,7 +24,7 @@ public static class AiRules
     public static readonly string[] Efforts = ["minimal", "low", "medium", "high", "xhigh"];
 
     /// <summary>Die Rechte eines Schluessels: ai (die KI-API), signin (die App meldet sich ueber JulOS an; der Schluessel dient dann nur dem Trennen), notify und bindings (beide noch ohne Weg: sie lassen sich speichern, tun aber nichts).</summary>
-    public static readonly string[] Scopes = ["ai", "signin", "notify", "bindings"];
+    public static readonly string[] Scopes = ["ai", "signin", "notify", "bindings", "tools"];
     public const string PersonHeader = "X-AI-Person";
 
     public const int MaxNameLength = 60;
@@ -114,8 +114,8 @@ public static class AiRules
     /// <summary>Prueft die Rechte einer App: nur bekannte, mindestens eines, ohne Doppelte, in fester Reihenfolge.</summary>
     public static (string[]? Scopes, string? Error) ValidateScopes(string[]? input)
     {
-        if (input is null || input.Length == 0) return (null, "Mindestens ein Recht (ai, signin, notify, bindings) wählen.");
-        if (input.Any(s => s is null || !Scopes.Contains(s))) return (null, "Unbekanntes Recht; erlaubt sind ai, signin, notify und bindings.");
+        if (input is null || input.Length == 0) return (null, "Mindestens ein Recht (ai, signin, notify, bindings, tools) wählen.");
+        if (input.Any(s => s is null || !Scopes.Contains(s))) return (null, "Unbekanntes Recht; erlaubt sind ai, signin, notify, bindings und tools.");
         return ([.. Scopes.Where(input.Contains)], null);
     }
 

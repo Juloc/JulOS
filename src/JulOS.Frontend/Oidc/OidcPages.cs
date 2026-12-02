@@ -10,7 +10,7 @@ namespace JulOS.Frontend.Oidc;
 /// </summary>
 internal static class OidcPages
 {
-    private static bool English(HttpRequest r) => r.Headers.AcceptLanguage.ToString().TrimStart().StartsWith("en", StringComparison.OrdinalIgnoreCase);
+    internal static bool English(HttpRequest r) => r.Headers.AcceptLanguage.ToString().TrimStart().StartsWith("en", StringComparison.OrdinalIgnoreCase);
 
     internal static string E(string? s) => WebUtility.HtmlEncode(s ?? "");
 

@@ -12,7 +12,7 @@ namespace JulOS.Frontend.Mcp;
 /// laesst genau diesen Pfad durch, das Tor prueft. Reihenfolge: Schalter, Sperre nach falschen Schluesseln (vor der Pruefung des Schluessels), Schluessel, gesperrt, abgelaufen, Ratenlimit, Anfrage.
 /// Jeder Aufruf schreibt einen Eintrag in den Verlauf (Zugang, Werkzeug, Host, Ergebniscode; nie ein Inhalt).
 /// </summary>
-internal sealed class McpGateway(McpSettings settings, McpClientStore clients, McpAuditStore audit, McpTools tools, McpTerminalTools terminals, HitCounter hits, TimeProvider time, AppInfo info, ILogger<McpGateway> log)
+internal sealed partial class McpGateway(McpSettings settings, McpClientStore clients, AiAppStore apps, McpAuditStore audit, McpTools tools, McpTerminalTools terminals, HitCounter hits, TimeProvider time, AppInfo info, ILogger<McpGateway> log)
 {
     public const string Path = "/api/mcp/v1";
     private static readonly TimeSpan Minute = TimeSpan.FromMinutes(1);
@@ -53,6 +53,8 @@ internal sealed class McpGateway(McpSettings settings, McpClientStore clients, M
     /// <summary>Fehler als JSON-RPC-Objekt; <c>data.code</c> ist der Code fuer Programme (missing_key, invalid_key, ...), message der Text fuer Menschen.</summary>
     private static Task Error(HttpContext ctx, int status, JsonElement? id, int rpcCode, string code, string message, int? retryAfter = null)
     {
+        // Werkzeug-Tor: nur Ablehnungen der Leitung tragen einen anderen Status (401, 403 scope_missing und app_blocked, 429, 503); alles andere ist eine JSON-RPC-Antwort mit Status 200
+        if (ctx.Items.ContainsKey(ToolDoorFlag) && status is not (401 or 429 or 503) && !(status == 403 && code is "scope_missing" or "app_blocked")) status = 200;
         if (retryAfter is { } s) ctx.Response.Headers.RetryAfter = s.ToString();
         return Write(ctx, status, w =>
         {
@@ -86,6 +88,15 @@ internal sealed class McpGateway(McpSettings settings, McpClientStore clients, M
         var client = await clients.FindByKeyAsync(key, ct);
         if (client is null) { _limiter.Fail(address); await Error(ctx, 401, null, -32001, "invalid_key", "Der Schlüssel ist ungültig."); return; }
 
+        await ServeAsync(ctx, client, toolsOnly: false);
+    }
+
+    /// <summary>
+    /// Alles ab dem bekannten Zugang: Bremsen, gesperrt, abgelaufen, Anfrage lesen, Methode. Gemeinsam fuer das Tor mit eigenem Schluessel und das Werkzeug-Tor (nur tools/list und tools/call).
+    /// </summary>
+    private async Task ServeAsync(HttpContext ctx, McpClient client, bool toolsOnly)
+    {
+        var ct = ctx.RequestAborted;
         // Grobe Bremse vor allem anderen (beide Grenzen zusammen); die feine je Art folgt, sobald klar ist, was gefragt wird
         if (!hits.Allow("mcp-rate-all:" + client.Id, McpRules.RatePerMinute + McpRules.TerminalRatePerMinute, Minute)) { await Error(ctx, 429, null, -32000, "rate_limited", "Zu viele Anfragen pro Minute.", 15); return; }
         if (!client.Active) { await Audit(client, "-", null, "client_blocked"); await Error(ctx, 403, null, -32001, "client_blocked", "Dieser Zugang ist gesperrt."); return; }
@@ -118,11 +129,11 @@ internal sealed class McpGateway(McpSettings settings, McpClientStore clients, M
 
             switch (method)
             {
-                case "initialize":
+                case "initialize" when !toolsOnly:
                     await Audit(client, "initialize", null, "ok");
                     await Initialize(ctx, id, root);
                     return;
-                case "ping":
+                case "ping" when !toolsOnly:
                     await Write(ctx, 200, w => { WriteId(w, id); w.WriteStartObject("result"); w.WriteEndObject(); });
                     return;
                 case "tools/list":
@@ -146,7 +157,7 @@ internal sealed class McpGateway(McpSettings settings, McpClientStore clients, M
                     await CallTool(ctx, client, id, root, ct);
                     return;
                 default:
-                    await Error(ctx, 200, id, -32601, "method_not_found", "Diese Methode gibt es nicht (initialize, tools/list, tools/call).");
+                    await Error(ctx, 200, id, -32601, "method_not_found", toolsOnly ? "Diese Methode gibt es nicht (tools/list, tools/call)." : "Diese Methode gibt es nicht (initialize, tools/list, tools/call).");
                     return;
             }
         }

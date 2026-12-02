@@ -5,7 +5,7 @@ name: julos
 
 services:
   postgres:
-    image: postgres:18
+    image: postgres:19
     restart: unless-stopped
     environment:
       POSTGRES_DB: julos
@@ -116,7 +116,7 @@ services:
 
   # Einmalig vor dem Server: gibt das Datenvolume dem Benutzer des Servers (ein neues Volume gehoert sonst dem Benutzer des Images und waere fuer ihn nicht beschreibbar).
   julos-data-init:
-    image: postgres:18   # nur seiner Werkzeuge wegen (chown), ohnehin vorhanden
+    image: postgres:19   # nur seiner Werkzeuge wegen (chown), ohnehin vorhanden
     user: "0:0"
     entrypoint: ["chown", "${JULOS_UID:-1000}:${JULOS_GID:-1000}", "/data"]
     volumes:

@@ -83,10 +83,13 @@ internal sealed class FakeVncServer : IDisposable
         }
     }
 
-    public async Task<byte[]> WaitForAsync(Func<byte[], bool> match, int seconds = 10)
+    // Waits for a message that matches. The deadline is checked AFTER a look at the messages: on a loaded machine (the thread pool starved by other tests) this loop itself can
+    // be resumed late, past the deadline, and the message has long arrived; a loop that looked at the clock first threw "did not send" in that case (CI flaked twice on one commit,
+    // after 14 and 28 seconds, in tests whose message was there).
+    public async Task<byte[]> WaitForAsync(Func<byte[], bool> match, int seconds = 20)
     {
         var until = DateTime.UtcNow.AddSeconds(seconds);
-        while (DateTime.UtcNow < until)
+        while (true)
         {
             var found = Messages.FirstOrDefault(match);
             if (found is not null)
@@ -94,10 +97,13 @@ internal sealed class FakeVncServer : IDisposable
                 return found;
             }
 
+            if (DateTime.UtcNow >= until)
+            {
+                throw new TimeoutException("The client did not send the message.");
+            }
+
             await Task.Delay(10);
         }
-
-        throw new TimeoutException("The client did not send the message.");
     }
 
     // The messages a client sends: their lengths, so the server can cut the stream up.

@@ -8,7 +8,7 @@ namespace JulOS.Frontend.Mcp;
 internal sealed record McpHostRef(Guid Host, string? Level);
 internal sealed record McpClientRequest(string? Name, DateTimeOffset? ExpiresAt, McpHostRef[]? Hosts);
 internal sealed record McpClientHostDto(Guid Host, string Name, string Level);
-internal sealed record McpClientDto(Guid Id, string Name, string KeyHint, bool Active, DateTimeOffset? ExpiresAt, bool Expired, DateTimeOffset CreatedAt, DateTimeOffset? LastUsedAt, McpClientHostDto[] Hosts);
+internal sealed record McpClientDto(Guid Id, string Name, string KeyHint, bool Active, DateTimeOffset? ExpiresAt, bool Expired, DateTimeOffset CreatedAt, DateTimeOffset? LastUsedAt, McpClientHostDto[] Hosts, bool Via = false);
 internal sealed record McpHostOption(Guid Id, string Name);
 internal sealed record McpStateDto(bool Enabled, int RatePerMinute, McpClientDto[] Clients, McpHostOption[] Hosts);
 internal sealed record McpCreatedDto(McpClientDto Client, string Key);

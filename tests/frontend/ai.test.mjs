@@ -71,7 +71,7 @@ test('Rechte: feste Reihenfolge, Unbekanntes faellt weg; notify und bindings zei
   const state = { enabled: true, defaultModel: null, canStoreKeys: true, providers: [], apps: [app], personLimits: { dayTokens: 50000, monthTokens: null } };
   const ui = { keys: {}, msg: {}, models: [], usage: [], persons: [{ label: 'AbCdEfGh', requests: 2, tokensToday: 10, tokensMonth: 20, tokensTotal: 30 }], editing: 'x', form: { name: 'Notizen', allowed: ['openai'], daily: '', monthly: '', rate: '30', files: false, scopes: ['ai', 'notify'] }, shown: null, error: '' };
   const html = aiMarkup(state, ui, esc);
-  assert.equal((html.match(/data-scope="/g) || []).length, 4);
+  assert.equal((html.match(/data-scope="/g) || []).length, 5);      // ai, signin, notify, bindings, tools
   assert.ok(/data-scope="ai" checked/.test(html) && /data-scope="notify" checked/.test(html) && !/data-scope="bindings" checked/.test(html));
   assert.equal((html.match(/kommt später/g) || []).length, 2);     // nur notify und bindings tragen den Hinweis
   assert.ok(html.includes('AbCdEfGh…') && html.includes('value="50k"'));

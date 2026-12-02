@@ -35,6 +35,7 @@ public sealed class RouteSecurityTests
         ["GET /api/ai/v1/usage"] = "KI-API der Apps: Schluessel der App statt Sitzung",
         ["POST /api/ai/v1/chat"] = "KI-API der Apps: Schluessel der App statt Sitzung",
         ["POST /api/mcp/v1"] = "Zugang fuer KI-Agenten (MCP, docs/MCP.md): Schluessel des Zugangs statt Sitzung, nur Lesen; aus per Vorgabe (503), falsche Schluessel je Adresse begrenzt, Ratenlimit je Zugang",
+        ["POST /api/tools/v1"] = "Werkzeug-Tor fuer die KI-App (A5, docs/MCP.md): Schluessel einer App mit dem Recht tools statt Sitzung, Client in X-Tool-Client; aus per Vorgabe (503), falsche Schluessel je Adresse begrenzt (McpToolDoorTests)",
         // Eine App verbinden (docs/SCOPE-HUB.md Teil e, AppLinkTests prueft jeden Fehlerfall)
         ["GET /connect"] = "App verbinden: die Seite fuer den Besitzer; ohne Sitzung kommt nur die Anmeldung, mit Sitzung ohne frische Freigabe nur die Frage nach dem Code, nie ein Formular oder Zeichen",
         ["POST /api/connect/token"] = "App verbinden: der Server der App tauscht Code und Verifier gegen die Schluessel (Code einmal, 60 Sekunden, PKCE, Rueckkehr-Adresse; falsche Vorlagen je Adresse begrenzt vor dem Vergleich)",
@@ -136,7 +137,7 @@ public sealed class RouteSecurityTests
             if (pattern.StartsWith("/api/agent-link")) continue;                 // der Agent ist kein Browser: Token statt Cookie und Origin
             if (pattern.StartsWith("/api/ai/v1/")) continue;                     // Apps der Familie: Schluessel statt Cookie, kein Browser, kein Origin
             if (pattern is "/api/connect/token" or "/api/connect/me") continue;      // Apps beim Verbinden und Entkoppeln: Code und Verifier oder Schluessel statt Cookie, kein Browser (AppLinkTests)
-            if (pattern == "/api/mcp/v1") continue;                              // KI-Agenten: Schluessel statt Cookie, kein Browser, kein Origin (McpTests prueft jeden Fehlerfall)
+            if (pattern is "/api/mcp/v1" or "/api/tools/v1") continue;                              // KI-Agenten: Schluessel statt Cookie, kein Browser, kein Origin (McpTests prueft jeden Fehlerfall)
             // Anmelde-Zentrale: nur diese drei, namentlich: token/userinfo haben kein Cookie (kein CSRF), end-session prueft den Origin selbst (OidcLogoutTests). Ein kuenftiger POST unter /oidc/ faellt hier auf.
             if (pattern is "/oidc/token" or "/oidc/userinfo" or "/oidc/end-session") continue;
             foreach (var (name, tweak) in new (string, Action<HttpRequestMessage>)[]

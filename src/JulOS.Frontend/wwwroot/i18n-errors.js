@@ -198,8 +198,8 @@ export const SERVER_TEXTS = {
   "Zu viele Einträge.": "err.ai.tooManyEntries",
   "Ein Budget muss größer als 0 sein (leer lassen für keine Grenze).": "err.ai.budgetPositive",
   "Das Tagesbudget darf nicht größer sein als das Monatsbudget.": "err.ai.budgetOrder",
-  "Mindestens ein Recht (ai, signin, notify, bindings) wählen.": "err.ai.scopeNone",
-  "Unbekanntes Recht; erlaubt sind ai, signin, notify und bindings.": "err.ai.scopeUnknown",
+  "Mindestens ein Recht (ai, signin, notify, bindings, tools) wählen.": "err.ai.scopeNone",
+  "Unbekanntes Recht; erlaubt sind ai, signin, notify, bindings und tools.": "err.ai.scopeUnknown",
   "Die Grenze je Person ist 0 (keine) oder eine Zahl von Tokens.": "err.ai.personLimit",
   "Die Grenze je Person und Tag darf nicht größer sein als die je Monat.": "err.ai.personOrder",
   // Zugang fuer KI-Agenten (mcp.js)

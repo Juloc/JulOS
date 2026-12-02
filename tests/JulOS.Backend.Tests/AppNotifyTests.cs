@@ -176,6 +176,53 @@ public sealed partial class AgentLinkTests
     }
 
     [Fact]
+    public async Task A_dropped_call_does_not_burn_the_dedupe_key_only_a_delivery_does_and_the_memory_is_capped_and_purged()
+    {
+        await using var db = await TestDb.CreateAsync();
+        await using var r = await NotifyRigAsync(db, "notify");
+        // niemand erreicht (Rolle gibt es hier nicht): verworfen, die Kennung bleibt frei
+        Assert.Equal("no_recipient", (await Notify(r, Msg(audience: new { role = "admin" }, dedupe: "k1"))).Body.GetProperty("dropped").GetString());
+        Assert.Equal("no_recipient", (await Notify(r, Msg(audience: new { role = "admin" }, dedupe: "k1"))).Body.GetProperty("dropped").GetString());      // nicht "duplicate"
+        // zugestellt: jetzt ist sie belegt
+        Assert.Equal("hub", DeliveredTo((await Notify(r, Msg(dedupe: "k2", audience: new { person = r.Owner }))).Body, r.Owner));
+        Assert.Equal("duplicate", (await Notify(r, Msg(dedupe: "k2", audience: new { person = r.Owner }))).Body.GetProperty("dropped").GetString());
+        // die Grenze der App (429) verbraucht sie nicht: nach der Stunde kommt dieselbe Kennung durch
+        for (var i = 0; i < NotifyRules.PerAppPerHour + 2; i++) await Notify(r, Msg(title: "f" + i, audience: new { person = r.Second }));
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await Notify(r, Msg(dedupe: "k3", audience: new { person = r.Second }))).Status);
+        r.Time.Offset += TimeSpan.FromMinutes(61);
+        Assert.Equal("hub", DeliveredTo((await Notify(r, Msg(dedupe: "k3", audience: new { person = r.Second }))).Body, r.Second));
+
+        // der Speicher: hoechstens 2000 je App (der aelteste geht zuerst), Abgelaufenes geht bei jedem Aufruf
+        var time = new ManualTime(DateTimeOffset.UtcNow);
+        var d = new NotifyDedupe(time);
+        var app = Guid.NewGuid();
+        for (var i = 0; i < NotifyDedupe.MaxPerApp + 50; i++) { d.Record(app, "role=x", "k" + i); time.Advance(TimeSpan.FromMilliseconds(1)); }
+        Assert.Equal(NotifyDedupe.MaxPerApp, d.Count(app));
+        Assert.False(d.Seen(app, "role=x", "k0"));                                                     // der aelteste ist raus
+        Assert.True(d.Seen(app, "role=x", "k" + (NotifyDedupe.MaxPerApp + 49)));
+        time.Advance(TimeSpan.FromMinutes(31));
+        Assert.False(d.Seen(app, "role=x", "k" + (NotifyDedupe.MaxPerApp + 49)));                     // abgelaufen
+        Assert.Equal(0, d.Count(app));
+        Assert.Equal(1, new NotifyDedupe(time).Count(Guid.NewGuid()) + 1);
+    }
+
+    [Fact]
+    public async Task A_message_dropped_for_quiet_hours_does_not_count_against_the_limit_of_the_person()
+    {
+        await using var db = await TestDb.CreateAsync();
+        await using var r = await NotifyRigAsync(db, "notify");
+        var store = r.App.Services.GetRequiredService<PushStore>();
+        var hour = r.Time.GetUtcNow().Hour;
+        await store.SaveSettingsAsync(r.Second, new AlertSettings(Quiet: true, QuietFrom: hour, QuietTo: (hour + 2) % 24, ZoneOffset: 0).Clamped(), TestContext.Current.CancellationToken);
+        for (var i = 0; i < NotifyRules.PerPersonPerHour + 3; i++)
+            Assert.Equal("quiet", DeliveredTo((await Notify(r, Msg(title: "q" + i, audience: new { person = r.Second }))).Body, r.Second));       // nie "limit"
+        await store.SaveSettingsAsync(r.Second, new AlertSettings().Clamped(), TestContext.Current.CancellationToken);                           // die Ruhezeit ist vorbei
+        for (var i = 0; i < NotifyRules.PerPersonPerHour; i++)
+            Assert.Equal("hub", DeliveredTo((await Notify(r, Msg(title: "h" + i, audience: new { person = r.Second }))).Body, r.Second));       // alle fuenf kommen an
+        Assert.Equal("limit", DeliveredTo((await Notify(r, Msg(title: "zu viel", audience: new { person = r.Second }))).Body, r.Second));
+    }
+
+    [Fact]
     public async Task Quiet_hours_of_the_person_are_respected()
     {
         await using var db = await TestDb.CreateAsync();

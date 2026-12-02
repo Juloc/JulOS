@@ -61,8 +61,8 @@ internal sealed class NotifyGateway(AiGateway auth, AppLinkStore links, AppNotif
         var link = await links.FindByAiAppAsync(app!.Id, ct);
         if (link is null || link.RevokedAt is not null) { await Fail(ctx, 403, "app_disabled", "Diese App ist nicht (mehr) mit JulOS verbunden."); return; }
 
-        // Dieselbe Kennung kam schon: verworfen, und sie zaehlt nicht gegen die Grenze
-        if (message.Dedupe is { } d && !dedupe.Fresh(app.Id, audience, d))
+        // Dieselbe Kennung wurde schon zugestellt: verworfen, und sie zaehlt nicht gegen die Grenze (gemerkt wird erst nach der Zustellung, unten)
+        if (message.Dedupe is { } d && dedupe.Seen(app.Id, audience, d))
         {
             await Audit(app, "dropped:duplicate", audience);
             await Json(ctx, 200, new NotifyResponse([], "duplicate"), NotifyJson.Default.NotifyResponse);
@@ -92,8 +92,8 @@ internal sealed class NotifyGateway(AiGateway auth, AppLinkStore links, AppNotif
         {
             string delivered;
             if (ownChoice.Contains(person)) delivered = "app";                                                  // die Person will die Meldungen von der App selbst: JulOS sendet nichts
+            else if (AlertRules.InQuietHours(await pushStore.SettingsAsync(person, ct), time.GetUtcNow())) delivered = "quiet";      // zuerst die Ruhezeit: ein Verwerfen dort zaehlt nicht gegen die Grenze der Person
             else if (!hits.Allow($"notify-person:{app.Id:N}:{person:N}", NotifyRules.PerPersonPerHour, Hour)) delivered = "limit";
-            else if (AlertRules.InQuietHours(await pushStore.SettingsAsync(person, ct), time.GetUtcNow())) delivered = "quiet";
             else
             {
                 var outcome = await push.SendAsync(person, payload, ct);
@@ -104,6 +104,8 @@ internal sealed class NotifyGateway(AiGateway auth, AppLinkStore links, AppNotif
             await Audit(app, delivered is "hub" ? "sent" : delivered is "app" ? "app" : "dropped:" + delivered, audience);
         }
 
+        // Die Kennung gilt als zugestellt, wenn mindestens eine Person die Meldung bekam oder bewusst nicht (ihre Wahl "von der App selbst", Ruhezeit); bei Grenze, keinem Geraet oder Fehler bleibt sie frei
+        if (message.Dedupe is { } key && results.Any(x => x.Delivered is "hub" or "app" or "quiet")) dedupe.Record(app.Id, audience, key);
         await Json(ctx, 200, new NotifyResponse([.. results], null), NotifyJson.Default.NotifyResponse);
     }
 }

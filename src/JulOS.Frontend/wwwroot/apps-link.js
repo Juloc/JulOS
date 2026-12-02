@@ -58,3 +58,12 @@ if (form) {
     ai.addEventListener('change', sync); sync();
   }
 }
+
+// Der Haken Meldungen braucht die Anmeldung ueber JulOS: sie wird mit angehakt (der Server erzwingt es auch)
+if (form) {
+  const notify = form.elements.notify, signin = form.elements.signin;
+  if (notify && signin) {
+    const sync = () => { if (notify.checked) signin.checked = true; };
+    notify.addEventListener('change', sync); sync();
+  }
+}

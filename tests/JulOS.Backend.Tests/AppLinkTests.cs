@@ -283,20 +283,29 @@ public sealed class AppLinkTests
     }
 
     [Fact]
-    public async Task The_notify_tick_is_active_when_the_app_asks_and_a_connect_with_only_that_tick_gives_the_scope_notify()
+    public async Task The_notify_tick_is_active_pre_ticked_and_brings_the_sign_in_with_it_and_without_a_sign_in_request_there_is_no_tick()
     {
         await using var rig = await Start();
-        var ask = NewAsk(signIn: false, tweak: q => q["want"] = "notify");
+        var ask = NewAsk(signIn: true, tweak: q => q["want"] = "ai,signin,notify");
         var page = System.Net.WebUtility.HtmlDecode(await Html(await rig.Http.SendAsync(Page(ask.Url, rig.Cookie), TestContext.Current.CancellationToken)));
         Assert.Contains("name=\"notify\" checked", page);                                       // aktiv und vorab angehakt, nicht mehr grau
-        Assert.Contains("Messages from the app", page.Replace("Meldungen der App", "Messages from the app"));
-        Assert.DoesNotContain("Mitteilungen", page);
+        Assert.Contains("Meldungen der App", page.Replace("Messages from the app", "Meldungen der App"));
+        // nur der Haken Meldungen: die Anmeldung wird mit eingerichtet (ohne sie erreichte die App nie jemanden)
         var (res, _) = await ConfirmAsync(rig, ask, new { ai = false, signIn = false, notify = true });
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
-        Assert.Equal("notify", await rig.Db.ScalarAsync<string>("select array_to_string(scopes, ',') from ai_apps order by created_at desc limit 1"));
-        // abgewaehlt (und nichts anderes): nichts gewaehlt
-        var (res2, _) = await ConfirmAsync(rig, NewAsk(signIn: false, name: "Zwei", tweak: q => q["want"] = "notify"), new { ai = false, signIn = false, notify = false });
+        Assert.Equal("signin,notify", await rig.Db.ScalarAsync<string>("select array_to_string(scopes, ',') from ai_apps order by created_at desc limit 1"));
+        Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from oidc_apps"));
+        // abgewaehlt und nichts anderes: nichts gewaehlt
+        var (res2, _) = await ConfirmAsync(rig, NewAsk(signIn: true, name: "Zwei", tweak: q => q["want"] = "signin,notify"), new { ai = false, signIn = false, notify = false });
         Assert.Equal(HttpStatusCode.BadRequest, res2.StatusCode);
+        // die App verlangt keine Anmeldung: der Haken ist grau, und ein Versuch wird abgelehnt
+        var askNoSignIn = NewAsk(signIn: false, name: "Drei", tweak: q => q["want"] = "ai,notify");
+        var page2 = System.Net.WebUtility.HtmlDecode(await Html(await rig.Http.SendAsync(Page(askNoSignIn.Url, rig.Cookie), TestContext.Current.CancellationToken)));
+        Assert.DoesNotContain("name=\"notify\"", page2);
+        Assert.Contains("nicht möglich", page2.Replace("not possible", "nicht möglich"));
+        var (res3, body3) = await ConfirmAsync(rig, askNoSignIn, new { notify = true });
+        Assert.Equal(HttpStatusCode.BadRequest, res3.StatusCode);
+        Assert.Contains("Anmeldung", body3.GetProperty("error").GetString());
     }
 
     [Fact]

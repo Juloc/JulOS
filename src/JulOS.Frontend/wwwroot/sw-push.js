@@ -17,6 +17,12 @@ const PUSH_TEXT = {
 /** Titel, Text, Tag und Ziel einer Benachrichtigung aus dem Inhalt der Push-Nachricht (rein, ohne Service-Worker-Umgebung). */
 function describePush(payload, lang) {
   const tx = PUSH_TEXT[String(lang || '').toLowerCase().startsWith('de') ? 'de' : 'en'];
+  // Meldung einer App (docs/SCOPE-HUB.md Teil d): Titel (mit dem Namen der App davor) und Text als reiner Text, die Adresse nur als https
+  if (payload && payload.app && typeof payload.app.t === 'string') {
+    const a = payload.app, strip = (x, n) => String(x == null ? '' : x).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, n);
+    const url = typeof a.u === 'string' && /^https:\/\/[^\s]+$/.test(a.u) ? a.u : '/';
+    return { title: strip(a.t, 110) || 'JulOS', body: strip(a.b, 200), tag: 'julos-app:' + strip(a.t, 40), url, ids: [], buttons: { open: tx.open, done: tx.done } };
+  }
   const items = payload && Array.isArray(payload.items) ? payload.items.filter((i) => i && typeof i.r === 'string') : [];
   const clean = (s) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 40);
   const line = (i) => (i.k === 'ok' && tx.ok[i.r]) || tx.rule[i.r] || tx.plain;

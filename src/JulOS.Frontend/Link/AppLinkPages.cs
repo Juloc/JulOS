@@ -46,6 +46,12 @@ internal static class AppLinkPages
         var again = existing is not null;
         var note = again ? $"<p class=\"link-note\">{E(T(r, $"Diese Adresse ist schon verbunden („{existing!.Name}“). Neu verbinden erzeugt neue Schlüssel; die alten gelten dann nicht mehr.", $"This address is already linked (“{existing!.Name}”). Linking again creates new keys; the old ones stop working."))}</p>" : "";
 
+        // Meldungen der App (Teil d): nur wenn die App das Recht will; dann vorab angehakt. Die Person waehlt spaeter je App, ob sie ueber JulOS oder von der App selbst kommen.
+        // Meldungen gehen an Personen mit einer Rolle in der App, also braucht der Haken die Anmeldung ueber JulOS (sie wird mit angehakt); verlangt die App keine, gibt es den Haken nicht
+        var notifyBox = !req.Want.Contains("notify") ? ""
+            : req.WantsSignIn
+                ? $@"<label class=""link-check""><input type=""checkbox"" name=""notify"" checked> <span>{E(T(r, "Meldungen der App", "Messages from the app"))}<small>{E(T(r, "Die App darf Personen mit einer Rolle in ihr eine Meldung schicken (höchstens 5 pro Person und Stunde). Das braucht die Anmeldung über JulOS (Rollen): sie wird mit angehakt. Jede Person wählt in den Einstellungen, ob die Meldungen über JulOS oder von der App selbst kommen.", "The app may send a message to people who hold a role in it (at most 5 per person and hour). This needs signing in through JulOS (roles): it is ticked with it. Each person chooses in the settings whether the messages come through JulOS or from the app itself."))}</small></span></label>"
+                : $@"<label class=""link-check off""><input type=""checkbox"" disabled> <span>{E(T(r, "Meldungen der App", "Messages from the app"))}<small>{E(T(r, "nicht möglich: die App verlangt keine Anmeldung über JulOS, und ohne sie gibt es keine Rollen, an die eine Meldung gehen könnte", "not possible: the app does not ask for signing in through JulOS, and without it there are no roles to send a message to"))}</small></span></label>";
         // Werkzeuge fuer KI-Agenten (A5): nur wenn die App das Recht will; dann vorab angehakt (die Person kann es abwaehlen)
         var toolsBox = req.Want.Contains("tools")
             ? $@"<label class=""link-check""><input type=""checkbox"" name=""tools"" checked> <span>{E(T(r, "Werkzeuge für KI-Agenten (über die KI-App)", "Tools for AI agents (through the AI app)"))}<small>{E(T(r, "Die KI-App darf die Werkzeuge von JulOS für ihre KI-Clients aufrufen. Jeder Client beginnt ohne Zugriff auf einen Host; du erhöhst die Stufe unter Einstellungen, Zugänge für KI-Agenten.", "The AI app may call JulOS's tools for its AI clients. Every client starts with no access to any host; you raise the level under Settings, Access for AI agents."))}</small></span></label>"
@@ -69,7 +75,7 @@ internal static class AppLinkPages
 <label class=""link-check""><input type=""checkbox"" name=""ai""{(req.Want.Contains("ai") ? " checked" : "")}> <span>{E(T(r, "KI über JulOS", "AI through JulOS"))}<small>{E(T(r, "Die App ruft die KI mit ihrem eigenen Schlüssel. Du kannst das später ändern.", "The app calls the AI with a key of its own. You can change this later."))}</small></span></label>
 {signIn}
 {toolsBox}
-<label class=""link-check off""><input type=""checkbox"" disabled> <span>{E(T(r, "Mitteilungen", "Notifications"))}<small>{E(T(r, "kommt später", "coming later"))}</small></span></label>
+{notifyBox}
 <label class=""link-check off""><input type=""checkbox"" disabled> <span>{E(T(r, "Verbindungen", "Bindings"))}<small>{E(T(r, "kommt später", "coming later"))}</small></span></label>
 {local}
 {replace}

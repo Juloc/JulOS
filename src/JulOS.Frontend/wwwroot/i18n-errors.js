@@ -182,6 +182,7 @@ export const SERVER_TEXTS = {
   "confirmed fehlt.": "err.ai.fieldMissing",
   "Das Modell ist anbieter/modell.": "err.ai.modelFormat",
   "Anbieter nicht gefunden.": "err.ai.notFound",
+  "choice: hub oder app.": "err.notify.choice",
   "App nicht gefunden.": "err.ai.notFound",
   "Die Codex-Brücke hat keinen Schlüssel; sie wird mit dem ChatGPT-Konto angemeldet.": "err.ai.codexNoKey",
   "Mit dem eigenen Container gibt der Selbsttest die Brücke frei, nicht eine Bestätigung.": "err.ai.codexSidecarConfirm",

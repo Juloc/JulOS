@@ -35,6 +35,10 @@ Status: **built** (first stage). Decisions from the owner's interview on 2026-11
 - **Reported on change, not on every reading:** an event fires when a host moves *into* a state. Per host and rule at most **one message every 30 minutes**; what appears during that pause is not lost, it is reported with the first reading after it. Switched-off rules still follow the state silently, so switching one on does not flood you with old problems. The first reading of a host is the baseline for security updates and restart (so nothing old is announced); a full disk or a failed service that is already there is reported once. A disk counts as normal again only 2 points below the threshold (no flapping).
 - **Not delivered:** a message that cannot be delivered (all devices fail) is tried again at the next round and dropped after 24 hours (longer than any quiet time); with no device it only stays in the list ("only here").
 
+## Messages from apps (hub part d)
+
+Apps with the scope `notify` can send a message to people who hold a role in them: [SCOPE-HUB.md](SCOPE-HUB.md) part (d). It uses the same devices and the same quiet hours; the payload is `{v, app: {t, b, u}}` (title with the app name in front, text, https address), shown by the service worker as plain text. Each person chooses per app (Settings, Push-Meldungen) whether it comes through JulOS or from the app itself.
+
 ## Limits and decisions
 
 - **Per user:** at most 10 devices. The settings are per user, the VAPID pair per server.

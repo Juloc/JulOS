@@ -63,7 +63,7 @@ test('die Anzeige maskiert Namen und zeigt keinen Schluessel der Anbieter, ein S
   assert.equal(providerChip({ enabled: true, status: 'ready' }).tone, 'ok');
 });
 
-test('Rechte: feste Reihenfolge, Unbekanntes faellt weg; notify und bindings zeigen den Hinweis "kommt spaeter"; je Person nur die ersten 8 Zeichen', () => {
+test('Rechte: feste Reihenfolge, Unbekanntes faellt weg; nur bindings zeigt den Hinweis "kommt spaeter"; je Person nur die ersten 8 Zeichen', () => {
   assert.deepEqual(pickScopes(['bindings', 'ai', 'x']), ['ai', 'bindings']);
   assert.deepEqual(pickScopes([]), []);
   globalThis.location = { origin: 'https://julos.example' };
@@ -73,6 +73,6 @@ test('Rechte: feste Reihenfolge, Unbekanntes faellt weg; notify und bindings zei
   const html = aiMarkup(state, ui, esc);
   assert.equal((html.match(/data-scope="/g) || []).length, 5);      // ai, signin, notify, bindings, tools
   assert.ok(/data-scope="ai" checked/.test(html) && /data-scope="notify" checked/.test(html) && !/data-scope="bindings" checked/.test(html));
-  assert.equal((html.match(/kommt später/g) || []).length, 2);     // nur notify und bindings tragen den Hinweis
+  assert.equal((html.match(/kommt später/g) || []).length, 1);     // nur bindings trägt den Hinweis (notify hat seit Teil d eine Wirkung)
   assert.ok(html.includes('AbCdEfGh…') && html.includes('value="50k"'));
 });

@@ -2,6 +2,8 @@
  * /api/auth/step-up schicken, und Verbinden oder Abbrechen an POST /connect schicken. Die Antwort nennt die Adresse der App, zu der der Browser dann geht (ein Formular koennte das
  * wegen form-action 'self' der CSP nicht). Nur eigene Adresse, kein Fremdcode. */
 const msgEl = () => document.getElementById('msg');
+// Meldungen der Seite selbst (ohne Antwort des Servers) in der Sprache der Seite
+const wording = (f) => ((f && f.dataset.lang) === 'en' ? { error: 'Error ', down: 'Server not reachable.' } : { error: 'Fehler ', down: 'Server nicht erreichbar.' });
 
 const step = document.getElementById('linkStepUp');
 if (step) {
@@ -13,9 +15,9 @@ if (step) {
       const r = await fetch('/api/auth/step-up', { method: 'POST', headers: { 'X-JulOS': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ code: step.code.value.replace(/\s+/g, '') }) });
       if (r.ok) { location.reload(); return; }
       let data = null; try { data = await r.json(); } catch { /* kein JSON */ }
-      msg.textContent = (data && data.error) || 'Fehler ' + r.status;
+      msg.textContent = (data && data.error) || wording(step).error + r.status;
       step.code.value = ''; button.disabled = false;
-    } catch { msg.textContent = 'Server nicht erreichbar.'; button.disabled = false; }
+    } catch { msg.textContent = wording(step).down; button.disabled = false; }
   });
 }
 
@@ -38,10 +40,21 @@ if (form) {
       const r = await fetch('/connect', { method: 'POST', headers: { 'X-JulOS': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       let data = null; try { data = await r.json(); } catch { /* kein JSON */ }
       if (r.ok && data && data.location) { location.assign(data.location); return; }
-      msg.textContent = (data && data.error) || 'Fehler ' + r.status;
-    } catch { msg.textContent = 'Server nicht erreichbar.'; }
+      msg.textContent = (data && data.error) || wording(form).error + r.status;
+      // nach einer Ablehnung kommt ein frisches Zeichen der Seite mit: der naechste Versuch ist nicht "abgelaufen"
+      if (data && data.form_token && form.elements.form_token) form.elements.form_token.value = data.form_token;
+    } catch { msg.textContent = wording(form).down; }
     form.querySelectorAll('button').forEach((b) => { b.disabled = false; });
   };
   form.addEventListener('submit', (e) => { e.preventDefault(); send('link'); });
   form.querySelector('[data-action=deny]').addEventListener('click', () => send('deny'));
+}
+
+// Die Grenzen der KI gelten nur mit dem Haken KI: ohne ihn sind die Felder weg
+if (form) {
+  const ai = form.elements.ai, limits = document.getElementById('linkLimits');
+  if (ai && limits) {
+    const sync = () => { limits.hidden = !ai.checked; };
+    ai.addEventListener('change', sync); sync();
+  }
 }

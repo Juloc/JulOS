@@ -19,7 +19,7 @@ internal sealed record LinkConfirmRequest(
     [property: JsonPropertyName("signin_backchannel_logout")] string? SigninBackchannelLogout, [property: JsonPropertyName("signin_roles")] string? SigninRoles,
     bool? Ai, bool? SignIn, bool? Private, bool? ReplaceReturn, long? Daily, long? Monthly, bool? Tools = null);
 internal sealed record LinkConfirmResponse(string Location);
-internal sealed record LinkMessage(string Error);
+internal sealed record LinkMessage(string Error, [property: JsonPropertyName("form_token")] string? FormToken = null);
 
 /// <summary>Das, was zwischen Verbinden und Austausch verschluesselt in der Datenbank liegt (nur bis zum Einloesen des Codes).</summary>
 internal sealed record LinkPayload(Guid AppId, string[] Scopes, string? AiKey, string? Issuer, string? ClientId, string? ClientSecret, string? RemoteAiBase = null, string? RemoteAiKey = null);

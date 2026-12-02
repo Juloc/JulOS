@@ -3337,7 +3337,7 @@ export default {
   "mcp.on": "Ein. Zugänge mit gültigem Schlüssel dürfen die Hosts lesen, die du ihnen gegeben hast.",
   "mcp.off": "Aus: niemand kommt herein, auch nicht mit einem Schlüssel.",
   "mcp.clients": "Zugänge",
-  "mcp.clientsHelp": "Jeder Zugang hat einen eigenen Schlüssel und sieht nur die Hosts, die du ihm gibst. Höchstens {n} Aufrufe pro Minute und Zugang.",
+  "mcp.clientsHelp": "Jeder Zugang sieht nur die Hosts, die du ihm gibst (Stufe Lesen je Host). Höchstens {n} Aufrufe pro Minute und Zugang. Ein Zugang, den du anlegst, hat einen eigenen Schlüssel; ein Zugang „über die KI-App“ hat keinen: er kommt mit dem Schlüssel der verbundenen App und beginnt ohne Host.",
   "mcp.none": "Noch kein Zugang.",
   "mcp.add": "Neuer Zugang",
   "mcp.name": "Name",

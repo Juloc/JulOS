@@ -3337,7 +3337,7 @@ export default {
   "mcp.on": "On. Accesses with a valid key may read the hosts you gave them.",
   "mcp.off": "Off: nobody gets in, not even with a key.",
   "mcp.clients": "Accesses",
-  "mcp.clientsHelp": "Each access has a key of its own and sees only the hosts you give it. At most {n} calls a minute per access.",
+  "mcp.clientsHelp": "Each access sees only the hosts you give it (level Read per host). At most {n} calls a minute per access. An access you create has a key of its own; an access “through the AI app” has none: it comes with the key of the linked app and starts with no host.",
   "mcp.none": "No access yet.",
   "mcp.add": "New access",
   "mcp.name": "Name",

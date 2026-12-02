@@ -16,7 +16,7 @@ public static class AiRules
     /// Was der Schluessel einer App darf: signin (sie meldet sich ueber JulOS an; der Schluessel dient dem Trennen), notify (Meldungen), bindings (noch ohne Weg) und tools (die KI-App ruft das Werkzeug-Tor).
     /// Das Recht "ai" gibt es nicht mehr: die KI einer App laeuft ueber die KI-App; der Haken "KI" beim Verbinden legt dort ihren Eintrag an (app_links.ai_remote_id).
     /// </summary>
-    public static readonly string[] Scopes = ["signin", "notify", "bindings", "tools"];
+    public static readonly string[] Scopes = ["signin", "notify", "bindings", "tools", "statements"];
 
     public const int MaxNameLength = 60;
 

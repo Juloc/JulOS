@@ -45,7 +45,8 @@ public sealed class ToolProposalStore(NpgsqlDataSource db, SecretBox box, TimePr
 
     /// <summary>
     /// Stores a waiting request. The same values already waiting or approved for this client and app give <see cref="ProposalAdd.Existing"/> (the same row, no new push): the agent asked again, so it is waiting again and "gone" is cleared.
-    /// The limits (5 waiting per client, 20 per person, 10 new per client per hour) are checked inside the insert, so two calls at once cannot both pass.
+    /// The limits (5 waiting per client, 20 per person, 10 new per client per hour) are counted and the row inserted in one transaction that holds an advisory lock on the person (<c>pg_advisory_xact_lock</c>), so two calls at once cannot both pass:
+    /// under READ COMMITTED a count and an insert alone would let parallel calls each see room. The lock is per person, so other people are never made to wait.
     /// </summary>
     public async Task<(ProposalAdd Result, ToolProposal? Row)> AddAsync(Guid userId, Guid clientId, string clientName, Guid linkId, string appName, string tool, string? title, string danger, string fingerprint,
         string argumentsJson, string? preview, string? reason, CancellationToken ct = default)
@@ -54,35 +55,35 @@ public sealed class ToolProposalStore(NpgsqlDataSource db, SecretBox box, TimePr
         var id = Guid.NewGuid();
         var sealedArgs = box.Encrypt(argumentsJson, id);
         await using var conn = await db.OpenConnectionAsync(ct);
-        for (var attempt = 0; attempt < 2; attempt++)
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        await using (var lockCmd = conn.Cmd(tx, "select pg_advisory_xact_lock(hashtextextended($1::text, 0))", userId)) await lockCmd.ExecuteNonQueryAsync(ct);
+        if (await ExistingAsync(conn, tx, clientId, linkId, tool, fingerprint, ct) is { } have) { await tx.CommitAsync(ct); return (ProposalAdd.Existing, have); }
+        ToolProposal created;
+        await using (var ins = conn.Cmd(tx, $"""
+            insert into tool_proposals (id, user_id, client_id, client_name, link_id, app_name, tool, title, danger, fingerprint, args_sealed, preview, reason, state, created_at)
+            select $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'waiting', $14
+            where (select count(*) from tool_proposals where client_id = $3 and state = 'waiting') < $15
+              and (select count(*) from tool_proposals where user_id = $2 and state = 'waiting') < $16
+              and (select count(*) from tool_proposals where client_id = $3 and created_at > $17) < $18
+            returning {Columns}
+            """, id, userId, clientId, Cut(clientName, 60)!, linkId, Cut(appName, 80)!, tool, Cut(title, MaxTitle), danger, fingerprint, sealedArgs, Cut(preview, MaxPreview), Cut(reason, MaxReason), now,
+            MaxWaitingPerClient, MaxWaitingPerPerson, now - TimeSpan.FromHours(1), MaxNewPerClientPerHour))
+        await using (var made = await ins.ExecuteReaderAsync(ct))
         {
-            if (await ExistingAsync(conn, clientId, linkId, tool, fingerprint, ct) is { } have) return (ProposalAdd.Existing, have);
-            try
-            {
-                await using var ins = conn.Cmd(null, """
-                    insert into tool_proposals (id, user_id, client_id, client_name, link_id, app_name, tool, title, danger, fingerprint, args_sealed, preview, reason, state, created_at)
-                    select $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'waiting', $14
-                    where (select count(*) from tool_proposals where client_id = $3 and state = 'waiting') < $15
-                      and (select count(*) from tool_proposals where user_id = $2 and state = 'waiting') < $16
-                      and (select count(*) from tool_proposals where client_id = $3 and created_at > $17) < $18
-                    returning id
-                    """, id, userId, clientId, Cut(clientName, 60)!, linkId, Cut(appName, 80)!, tool, Cut(title, MaxTitle), danger, fingerprint, sealedArgs, Cut(preview, MaxPreview), Cut(reason, MaxReason), now,
-                    MaxWaitingPerClient, MaxWaitingPerPerson, now - TimeSpan.FromHours(1), MaxNewPerClientPerHour);
-                if (await ins.ExecuteScalarAsync(ct) is not Guid) return (ProposalAdd.Limit, null);
-            }
-            catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation) { continue; }       // the same values were stored a moment ago by another call: take that row
-            await using (var prune = conn.Cmd(null, """
-                delete from tool_proposals where user_id = $1 and state not in ('waiting', 'approved', 'used')
-                  and id not in (select id from tool_proposals where user_id = $1 and state not in ('waiting', 'approved', 'used') order by created_at desc limit $2)
-                """, userId, Keep)) await prune.ExecuteNonQueryAsync(ct);
-            return (ProposalAdd.Created, await GetAsync(userId, id, ct));
+            if (!await made.ReadAsync(ct)) { await made.DisposeAsync(); await tx.CommitAsync(ct); return (ProposalAdd.Limit, null); }
+            created = Read(made);                     // read on this connection: asking the pool for a second one while this one is held could starve it under load
         }
-        return (ProposalAdd.Existing, await ExistingAsync(conn, clientId, linkId, tool, fingerprint, ct));
+        await using (var prune = conn.Cmd(tx, """
+            delete from tool_proposals where user_id = $1 and state not in ('waiting', 'approved', 'used')
+              and id not in (select id from tool_proposals where user_id = $1 and state not in ('waiting', 'approved', 'used') order by created_at desc limit $2)
+            """, userId, Keep)) await prune.ExecuteNonQueryAsync(ct);
+        await tx.CommitAsync(ct);
+        return (ProposalAdd.Created, created);
     }
 
-    private static async Task<ToolProposal?> ExistingAsync(NpgsqlConnection conn, Guid clientId, Guid linkId, string tool, string fingerprint, CancellationToken ct)
+    private static async Task<ToolProposal?> ExistingAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid clientId, Guid linkId, string tool, string fingerprint, CancellationToken ct)
     {
-        await using var cmd = conn.Cmd(null, $"update tool_proposals set gone = false where client_id = $1 and link_id = $2 and tool = $3 and fingerprint = $4 and state in ('waiting', 'approved') returning {Columns}", clientId, linkId, tool, fingerprint);
+        await using var cmd = conn.Cmd(tx, $"update tool_proposals set gone = false where client_id = $1 and link_id = $2 and tool = $3 and fingerprint = $4 and state in ('waiting', 'approved') returning {Columns}", clientId, linkId, tool, fingerprint);
         await using var r = await cmd.ExecuteReaderAsync(ct);
         return await r.ReadAsync(ct) ? Read(r) : null;
     }

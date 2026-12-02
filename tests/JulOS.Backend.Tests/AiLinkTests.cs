@@ -183,7 +183,7 @@ public sealed class AiLinkTests
         var (rig, ai) = await StartAsync(); await using var _r = rig;
         Assert.Equal(HttpStatusCode.OK, (await LinkAiAsync(rig, ai)).StatusCode);
         var ask = NewAsk(signIn: false);
-        var (res, body) = await ConfirmAsync(rig, ask);
+        var (res, body) = await ConfirmAsync(rig, ask, new { ai = true });
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         var q = Location(body);
         var ex = await Exchange(rig, q["code"], ask.Verifier, Return);
@@ -209,7 +209,7 @@ public sealed class AiLinkTests
         var (rig, ai) = await StartAsync(); await using var _r = rig;
         Assert.Equal(HttpStatusCode.OK, (await LinkAiAsync(rig, ai)).StatusCode);
         ai.Fail = true;
-        var (res, body) = await ConfirmAsync(rig, NewAsk(signIn: false));
+        var (res, body) = await ConfirmAsync(rig, NewAsk(signIn: false), new { ai = true });
         Assert.Equal(HttpStatusCode.BadGateway, res.StatusCode);
         Assert.Contains("Es wurde nichts verbunden", body.GetProperty("error").GetString());
         Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from app_links"));
@@ -219,7 +219,7 @@ public sealed class AiLinkTests
         // schlaegt ein spaeterer Schritt fehl (die KI-App war schon erreicht), wird der Eintrag dort wieder entfernt: Wir setzen den Name dort als vergeben (409 auf alle Namen)
         ai.Fail = false;
         foreach (var n in new[] { "Calendar", "Calendar (app.example)" }.Concat(Enumerable.Range(2, 18).Select(i => "Calendar " + i))) ai.Entries[Guid.NewGuid()] = (n, "k");
-        var (res2, body2) = await ConfirmAsync(rig, NewAsk(signIn: false));
+        var (res2, body2) = await ConfirmAsync(rig, NewAsk(signIn: false), new { ai = true });
         Assert.Equal(HttpStatusCode.BadGateway, res2.StatusCode);
         Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from app_links"));
     }
@@ -230,12 +230,12 @@ public sealed class AiLinkTests
         var (rig, ai) = await StartAsync(); await using var _r = rig;
         Assert.Equal(HttpStatusCode.OK, (await LinkAiAsync(rig, ai)).StatusCode);
         var first = NewAsk(signIn: false);
-        var (_, b1) = await ConfirmAsync(rig, first);
+        var (_, b1) = await ConfirmAsync(rig, first, new { ai = true });
         var j1 = await Json(await Exchange(rig, Location(b1)["code"], first.Verifier, Return));
         var old = ai.Entries.Keys.Single();
 
         var second = NewAsk(signIn: false);
-        var (r2, b2) = await ConfirmAsync(rig, second);
+        var (r2, b2) = await ConfirmAsync(rig, second, new { ai = true });
         Assert.Equal(HttpStatusCode.OK, r2.StatusCode);
         var j2 = await Json(await Exchange(rig, Location(b2)["code"], second.Verifier, Return));
         Assert.Single(ai.Entries);                                                       // der alte ist weg, ein neuer da
@@ -251,15 +251,21 @@ public sealed class AiLinkTests
     }
 
     [Fact]
-    public async Task Without_an_ai_link_everything_stays_as_before_and_unlinking_julos_from_the_ai_app_forgets_the_key()
+    public async Task Without_an_ai_link_the_ai_tick_is_refused_and_unlinking_julos_from_the_ai_app_forgets_the_key()
     {
         var (rig, ai) = await StartAsync(); await using var _r = rig;
         var ask = NewAsk(signIn: false);
-        var (res, body) = await ConfirmAsync(rig, ask);
+        // seit A6 gibt es KI nur ueber die KI-App: ohne Verbindung zu ihr ist der Haken "KI" abgelehnt (409), nichts wird angelegt
+        var (refused, _) = await ConfirmAsync(rig, ask, new { ai = true });
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from ai_apps"));
+        // ohne den Haken geht das Verbinden wie sonst, der Schluessel traegt kein ai
+        var ask2 = NewAsk(signIn: false, name: "Calendar 2");
+        var (res, body) = await ConfirmAsync(rig, ask2);
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
-        var j = await Json(await Exchange(rig, Location(body)["code"], ask.Verifier, Return));
-        Assert.Equal(JsonValueKind.Null, j.GetProperty("ai").ValueKind);                       // die KI laeuft ueber JulOS selbst
-        Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from ai_apps where 'ai' = any(scopes)"));
+        var j = await Json(await Exchange(rig, Location(body)["code"], ask2.Verifier, Return));
+        Assert.Equal(JsonValueKind.Null, j.GetProperty("ai").ValueKind);                       // die KI gibt es nur ueber die KI-App
+        Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from ai_apps where 'ai' = any(scopes)"));
         Assert.Empty(ai.Calls);
 
         // verbunden und wieder getrennt: DELETE /api/connect/me der KI-App, der Schluessel ist vergessen
@@ -288,7 +294,7 @@ public sealed class AiLinkTests
         var (rig, ai) = await StartAsync(); await using var _r = rig;
         var link = rig.Server.Services.GetRequiredService<AiLinkService>();
         Assert.Equal(HttpStatusCode.OK, (await LinkAiAsync(rig, ai)).StatusCode);
-        var a1 = NewAsk(signIn: false); var (_, b1) = await ConfirmAsync(rig, a1);
+        var a1 = NewAsk(signIn: false); var (_, b1) = await ConfirmAsync(rig, a1, new { ai = true });
         var j1 = await Json(await Exchange(rig, Location(b1)["code"], a1.Verifier, Return));
         var entry = ai.Entries.Keys.Single();
 
@@ -314,7 +320,7 @@ public sealed class AiLinkTests
         // der naechste Aufruf bei der KI-App versucht es von selbst: ein neuer Eintrag stoesst die alten an
         await link.AddPendingAsync(Guid.NewGuid());
         var ghost = Guid.NewGuid(); ai.Entries[ghost] = ("Ghost", "k"); await link.AddPendingAsync(ghost);
-        var a2 = NewAsk(signIn: false); await ConfirmAsync(rig, a2);
+        var a2 = NewAsk(signIn: false); await ConfirmAsync(rig, a2, new { ai = true });
         Assert.DoesNotContain(ghost, ai.Entries.Keys); Assert.Empty(link.Pending());                                   // ein Eintrag, den es dort nicht (mehr) gibt (404), zaehlt als entfernt
     }
 }

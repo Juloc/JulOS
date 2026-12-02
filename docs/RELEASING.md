@@ -12,9 +12,7 @@ and the Docker image tag.
 4. Tag it with the same number and push: `git tag vX.Y.Z && git push origin main vX.Y.Z`.
    Then make the **GitHub Release**: `gh release create vX.Y.Z --title "JulOS X.Y.Z" --notes-file <notes>`. The notes are written for the people who use JulOS, in English: what is new, what changed for them, what to do when updating (for example "connections drop for a moment"). They are taken from the version's section of `CHANGELOG.md`, shortened to what a person notices; no commit list, no internal names. The workflow `docker` **refuses a tag that does not
    match `<Version>`**, and builds `ghcr.io/juloc/julos:X.Y.Z` (amd64 and arm64) with the commit and the build time in "Über JulOS".
-   The same workflow builds the second image `ghcr.io/juloc/julos-codex:X.Y.Z` (Codex in its own container, `deploy/codex/Dockerfile`,
-   [CODEX-SIDECAR.md](CODEX-SIDECAR.md)) with the same tags and the same refusal; the build fails if the Codex archive does not match its pinned hash.
-5. Roll out: change the image tag in `JulOS/docker-compose.yml` of the stack repository (both images, `julos` and `julos-codex`, carry the same tag) and sync the stack in Dockhand. A deploy cuts open
+5. Roll out: change the image tag in `JulOS/docker-compose.yml` of the stack repository (the image `julos`; the Codex image `julos-codex` is gone since A6) and sync the stack in Dockhand. A deploy cuts open
    connections for a moment: tell the user first.
 
 Builds of `main` without a tag are published as `latest` and `main` and show the version of the file with the commit behind it.

@@ -1,22 +1,20 @@
 using System.Text.Json.Serialization;
-using JulOS.Frontend.Ai;
+using JulOS.Frontend.Link;
 using JulOS.Frontend.Auth;
 
 namespace JulOS.Frontend.Mcp;
 
 // ---- Verwaltung in den Einstellungen (/api/mcp, hinter Sitzung) ----
 internal sealed record McpHostRef(Guid Host, string? Level);
-internal sealed record McpClientRequest(string? Name, DateTimeOffset? ExpiresAt, McpHostRef[]? Hosts);
+internal sealed record McpClientRequest(McpHostRef[]? Hosts);
 internal sealed record McpClientHostDto(Guid Host, string Name, string Level);
-internal sealed record McpClientDto(Guid Id, string Name, string KeyHint, bool Active, DateTimeOffset? ExpiresAt, bool Expired, DateTimeOffset CreatedAt, DateTimeOffset? LastUsedAt, McpClientHostDto[] Hosts, bool Via = false);
+internal sealed record McpClientDto(Guid Id, string Name, bool Active, DateTimeOffset CreatedAt, DateTimeOffset? LastUsedAt, McpClientHostDto[] Hosts);
 internal sealed record McpHostOption(Guid Id, string Name);
 internal sealed record McpStateDto(bool Enabled, int RatePerMinute, McpClientDto[] Clients, McpHostOption[] Hosts);
-internal sealed record McpCreatedDto(McpClientDto Client, string Key);
-internal sealed record McpKeyDto(string Key);
 internal sealed record McpCallDto(DateTimeOffset At, string Client, string Tool, string? Host, string Result);
 internal sealed record McpCallsDto(McpCallDto[] Calls);
 
-// ---- Antworten der Werkzeuge (/api/mcp/v1) ----
+// ---- Antworten der Werkzeuge (Werkzeug-Tor /api/tools/v1) ----
 internal sealed record McpHostEntry(Guid Id, string Name, string State, bool Online, string? Hostname, string? Os, string? AgentVersion, string? Platform, string[] Caps);
 internal sealed record McpHostsAnswer(McpHostEntry[] Hosts);
 internal sealed record McpHistoryEntry(DateTimeOffset At, string User, string Action, string? Target, string Event, string? Detail);
@@ -35,12 +33,10 @@ internal sealed record McpSentAnswer(string Terminal, int Bytes);
 internal sealed record TerminalShareRequest(Guid? Connection, string? Sid, Guid? Client, int? Minutes);
 internal sealed record TerminalShareDto(string Id, string Client, DateTimeOffset Until);
 
-/// <summary>JSON ohne Reflection fuer den Zugang der KI-Agenten (eigener Kontext, damit AppJson und AiJson unberuehrt bleiben). Die Typen der Host-Seite kommen aus AppJson.</summary>
+/// <summary>JSON ohne Reflection fuer den Zugang der KI-Agenten (eigener Kontext, damit AppJson unberuehrt bleibt). Die Typen der Host-Seite kommen aus AppJson.</summary>
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(McpClientRequest))]
 [JsonSerializable(typeof(McpStateDto))]
-[JsonSerializable(typeof(McpCreatedDto))]
-[JsonSerializable(typeof(McpKeyDto))]
 [JsonSerializable(typeof(McpCallsDto))]
 [JsonSerializable(typeof(McpHostsAnswer))]
 [JsonSerializable(typeof(McpHistoryAnswer))]

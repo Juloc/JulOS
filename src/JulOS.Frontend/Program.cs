@@ -5,7 +5,6 @@ using JulOS.Backend.Logic;
 using JulOS.Backend.Services;
 using JulOS.Frontend;
 using JulOS.Frontend.About;
-using JulOS.Frontend.Ai;
 using JulOS.Frontend.Mcp;
 using JulOS.Frontend.Notify;
 using JulOS.Frontend.Agent;
@@ -165,9 +164,7 @@ builder.Services.AddSingleton(sp => new FileConfirmations(sp.GetRequiredService<
 builder.Services.AddHostedService<SftpPoolSweeper>();
 // Module Caddy und DDNS (nur lesen, standardmaessig aus): JULOS_CADDY, JULOS_DDNS, siehe docs/MODULES.md
 builder.Services.AddModules(builder.Configuration);
-// KI-Zugang (aus per Vorgabe): Anbieter einrichten, Apps mit Schluessel, siehe docs/AI-GATEWAY.md
-builder.Services.AddAi(builder.Configuration);
-// Zugang fuer KI-Agenten (MCP, aus per Vorgabe, nur Lesen): Zugaenge mit Schluessel und Stufe je Host, siehe docs/MCP.md
+// Werkzeug-Tor fuer KI-Agenten ueber die KI-App (aus per Vorgabe, nur Lesen): Zugaenge mit Stufe je Host, siehe docs/MCP.md
 builder.Services.AddMcp();
 builder.Services.AddNotify();
 // Anmelde-Zentrale (OpenID Connect, docs/SIGN-IN.md): Apps, Rollen, Token; JULOS_PUBLIC_URL ist der Rueckfall fuer die oeffentliche Adresse
@@ -283,7 +280,7 @@ app.MapFiles();
 app.MapRemoteFiles();
 app.MapModules();
 app.MapNetTools();
-app.MapAi();
+app.MapAppKeys();
 app.MapMcp();
 app.MapNotify();
 app.MapOidcAll();

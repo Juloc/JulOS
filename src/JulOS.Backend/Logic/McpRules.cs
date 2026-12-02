@@ -1,15 +1,12 @@
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace JulOS.Backend.Logic;
 
-/// <summary>Reine Regeln des Zugangs fuer KI-Agenten (docs/MCP.md): Schluessel, Stufen, Eingaben. Ohne Datenbank, einzeln pruefbar. Schluessel pruefen und hashen wie im KI-Gateway (<see cref="AiRules"/>).</summary>
+/// <summary>Reine Regeln des Werkzeug-Tors fuer KI-Agenten (docs/MCP.md): Stufen, Eingaben, Grenzen. Ohne Datenbank, einzeln pruefbar.</summary>
 public static class McpRules
 {
-    public const string KeyPrefix = "jos_mcp_";
-
     /// <summary>Die einzige Stufe, die Stufe 1 anbietet und beachtet. "none" ist kein Eintrag. Spaeter kommen "propose" und "command" dazu (in der Datenbank erlaubt, hier noch nicht waehlbar und ohne Wirkung).</summary>
     public const string ReadLevel = "read";
 
@@ -23,9 +20,6 @@ public static class McpRules
     /// <summary>Geteiltes Terminal (docs/MCP-TERMINAL.md): eigene Grenze von Aufrufen je Minute und Zugang (ein Agent liest und tippt oefter als er Hosts abfragt), Laenge des Textes,
     /// Anzahl der Tasten je Aufruf, laengstes Warten und wie viele Wartende ein Terminal zugleich hat.</summary>
     public const int TerminalRatePerMinute = 120, MaxTerminalText = 4096, MaxTerminalKeys = 64, MaxWaitMs = 60_000, MaxWaitsPerTerminal = 2;
-
-    /// <summary>Ein neuer Schluessel: Vorsatz und 256 Zufallsbit (URL-sicher kodiert). Er wird nur einmal angezeigt.</summary>
-    public static string NewKey() => KeyPrefix + Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
     /// <summary>
     /// Die Hosts eines Zugangs aus der Eingabe (Host und Stufe): "none" faellt weg, "read" bleibt; jede andere Stufe (auch die kuenftigen) ist in Stufe 1 ein Fehler, nie ein stilles Ergebnis.
@@ -42,9 +36,6 @@ public static class McpRules
         }
         return map.Count > MaxHosts ? (null, "Zu viele Hosts.") : (map, null);
     }
-
-    /// <summary>Das Enddatum: leer heisst ohne; ein Datum in der Vergangenheit macht keinen Sinn (der Zugang waere von Anfang an abgelaufen).</summary>
-    public static string? ValidateExpiry(DateTimeOffset? expiresAt, DateTimeOffset now) => expiresAt is { } e && e <= now ? "Das Enddatum liegt in der Vergangenheit." : null;
 
     /// <summary>Ein Host aus einem Werkzeug-Aufruf: eine Kennung (GUID) oder der Name; null, wenn nichts zugeordnet werden kann oder der Name mehrdeutig ist (dann Ambiguous).</summary>
     public static (Guid? Host, bool Ambiguous) ResolveHost(string? text, IEnumerable<(Guid Id, string Name)> allowed)

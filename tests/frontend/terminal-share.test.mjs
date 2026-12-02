@@ -6,8 +6,8 @@ import { setPref } from '../../src/JulOS.Frontend/wwwroot/i18n.js';
 const HOST = 'h-1';
 const client = (o) => ({ id: 'c', name: 'Claude Code', active: true, expired: false, hosts: [{ host: HOST, name: 'srv', level: 'read' }], ...o });
 
-test('zur Wahl stehen nur aktive, nicht abgelaufene Zugaenge, die genau diesen Host lesen duerfen', () => {
-  const state = { clients: [client({ id: 'a' }), client({ id: 'b', active: false }), client({ id: 'c', expired: true }), client({ id: 'd', hosts: [{ host: 'anderer', level: 'read' }] }),
+test('zur Wahl stehen nur aktive Zugaenge, die genau diesen Host lesen duerfen', () => {
+  const state = { clients: [client({ id: 'a' }), client({ id: 'b', active: false }), client({ id: 'd', hosts: [{ host: 'anderer', level: 'read' }] }),
     client({ id: 'e', hosts: [{ host: HOST, level: 'propose' }] }), client({ id: 'f', hosts: [] })] };
   assert.deepEqual(eligibleClients(state, HOST).map((c) => c.id), ['a']);
   assert.deepEqual(eligibleClients(state, null), []);              // ohne Host (Quick Connect) gibt es nichts zu teilen

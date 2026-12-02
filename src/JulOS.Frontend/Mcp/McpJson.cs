@@ -8,9 +8,12 @@ namespace JulOS.Frontend.Mcp;
 internal sealed record McpHostRef(Guid Host, string? Level);
 internal sealed record McpClientRequest(McpHostRef[]? Hosts);
 internal sealed record McpClientHostDto(Guid Host, string Name, string Level);
-internal sealed record McpClientDto(Guid Id, string Name, bool Active, DateTimeOffset CreatedAt, DateTimeOffset? LastUsedAt, McpClientHostDto[] Hosts);
+internal sealed record McpClientAppDto(Guid Link, string Name, string Level);
+internal sealed record McpAppOption(Guid Id, string Name);
+/// <summary>Kind (agent or assistant), the person's trust switch and the level per app (docs/TOOL-STATEMENTS.md) come after the hosts.</summary>
+internal sealed record McpClientDto(Guid Id, string Name, bool Active, DateTimeOffset CreatedAt, DateTimeOffset? LastUsedAt, McpClientHostDto[] Hosts, string Kind = "agent", bool Trusted = false, McpClientAppDto[]? Apps = null);
 internal sealed record McpHostOption(Guid Id, string Name);
-internal sealed record McpStateDto(bool Enabled, int RatePerMinute, McpClientDto[] Clients, McpHostOption[] Hosts);
+internal sealed record McpStateDto(bool Enabled, int RatePerMinute, McpClientDto[] Clients, McpHostOption[] Hosts, McpAppOption[]? AppOptions = null);
 internal sealed record McpCallDto(DateTimeOffset At, string Client, string Tool, string? Host, string Result);
 internal sealed record McpCallsDto(McpCallDto[] Calls);
 

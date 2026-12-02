@@ -39,6 +39,10 @@ Status: **built** (first stage). Decisions from the owner's interview on 2026-11
 
 Apps with the scope `notify` can send a message to people who hold a role in them: [SCOPE-HUB.md](SCOPE-HUB.md) part (d). It uses the same devices and the same quiet hours; the payload is `{v, app: {t, b, u}}` (title with the app name in front, text, https address), shown by the service worker as plain text. Each person chooses per app (Settings, Push-Meldungen) whether it comes through JulOS or from the app itself.
 
+## Approval requests of agents (branch `claude/tool-statements`)
+
+An agent that waits for the person's approval ([TOOL-STATEMENTS.md](TOOL-STATEMENTS.md)) is announced by a push `{v, ask: {a, c, t, id, n}}`: the app's name and the client's name from JulOS's own records, the raw tool name, the request's id and how many wait. Never a value, a preview or text of the agent. Only the bound person gets it, at most 10 an hour. **During the person's quiet hours nothing is sent**: the request is held and the minute worker sends one push for all that wait when the quiet hours end. The service worker has no text for `ask` yet (the page for approvals is not built): until then the push shows the plain "new message".
+
 ## Limits and decisions
 
 - **Per user:** at most 10 devices. The settings are per user, the VAPID pair per server.

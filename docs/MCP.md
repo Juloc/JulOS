@@ -87,6 +87,10 @@ A client can never raise its own level, change settings, manage keys, touch the 
 - **Not changed:** the app key opens no other route.
 - **Tests:** `McpToolDoorTests` (scope, key and switch, headers, a new client with none, levels, a terminal tool only for a shared via-client, blocking, removal, rate limit), `AppLinkTests` (the tick). Not verified: the AI app itself calling the door (it does not exist yet).
 
+## Hub statements and approvals (B, built on the branch `claude/tool-statements`)
+
+The tool door stays as it is for JulOS's own tools. For the tools of other apps (a to-do list) JulOS signs a short **statement** per call and holds the person's **approval** of writes: [TOOL-STATEMENTS.md](TOOL-STATEMENTS.md). What changed here: the door now accepts only **the AI app's key** (before, any app key with the scope `tools`; `403 not_ai_app`), and the new scope `statements` (not ticked at connect; the owner adds it to the AI app's key) opens six more key doors under `/api/tools/v1`. Clients got a **kind** (`agent` or `assistant`), a **level per app** (none, read, propose; `mcp_client_apps`) and a **trust switch**. The pages for the person are not built yet.
+
 ## What is built
 
 Settings, *KI*, *Zugang für KI-Agenten* (`mcp.js`); server in `src/JulOS.Frontend/Mcp/` (`McpToolDoor`, `McpGateway`, `McpTools`, `McpTerminalTools`, `TerminalShares`, `McpEndpoints` for the settings), rules in `McpRules`, stores in `Data/McpClients.cs`, migrations `029_mcp.sql`, `038_tools_scope.sql`, `040_ai_leaves_julos.sql` (A6: own keys and expiry gone). Tests: `McpTests.cs`, `McpToolDoorTests.cs`, `McpTerminalTests.cs`, `RouteSecurityTests`, `tests/frontend/mcp.test.mjs`.

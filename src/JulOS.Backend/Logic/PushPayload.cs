@@ -40,6 +40,24 @@ public static class PushPayload
         return ms.ToArray();
     }
 
+    /// <summary>Eine Meldung einer App (docs/SCOPE-HUB.md Teil d): {v, app: {t, b, u}}. t ist der Titel mit dem Namen der App davor, b der Text, u die volle Adresse (https) oder fehlt; der Service Worker zeigt es als reinen Text.</summary>
+    public static byte[] BuildApp(string title, string body, string? url)
+    {
+        using var ms = new MemoryStream();
+        using (var w = new Utf8JsonWriter(ms))
+        {
+            w.WriteStartObject();
+            w.WriteNumber("v", 1);
+            w.WriteStartObject("app");
+            w.WriteString("t", title);
+            w.WriteString("b", body);
+            if (url is not null) w.WriteString("u", url);
+            w.WriteEndObject();
+            w.WriteEndObject();
+        }
+        return ms.ToArray();
+    }
+
     private static string Clean(string name)
     {
         var s = new string([.. name.Where(c => !char.IsControl(c))]).Trim();

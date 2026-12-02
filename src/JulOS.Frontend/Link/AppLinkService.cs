@@ -7,7 +7,7 @@ using JulOS.Frontend.Ai;
 namespace JulOS.Frontend.Link;
 
 /// <summary>Was der Besitzer auf der Seite angehakt hat.</summary>
-internal sealed record LinkChoice(bool Ai, bool SignIn, bool PrivateNetwork, long? Daily, long? Monthly, bool Tools = false, Guid UserId = default);
+internal sealed record LinkChoice(bool Ai, bool SignIn, bool PrivateNetwork, long? Daily, long? Monthly, bool Tools = false, Guid UserId = default, bool Notify = false);
 
 /// <summary>
 /// Verbinden und Widerrufen einer App (docs/SCOPE-HUB.md Teil e). Legt die Eintraege mit den vorhandenen Speichern an (KI: AiAppStore, Anmelde-Zentrale: OidcAppStore), haelt die Zuordnung je Ursprung
@@ -67,12 +67,12 @@ internal sealed class AppLinkService(AiAppStore ai, AiRegistry registry, AiLinkS
 
             // ---- KI-Eintrag: der Schluessel der App, immer (auch bei nur "Anmelden": ohne ihn koennte sich die App nicht selbst trennen) ----
             var oldAi = existing?.AiAppId is { } oa ? await ai.GetAsync(oa, ct) : null;
-            string[] ticked = [.. (choice.Ai && !remote ? new[] { "ai" } : []), .. (wantsSignIn ? new[] { "signin" } : []), .. (choice.Tools && req.Want.Contains("tools") ? new[] { "tools" } : [])];
+            string[] ticked = [.. (choice.Ai && !remote ? new[] { "ai" } : []), .. (wantsSignIn ? new[] { "signin" } : []), .. (choice.Tools && req.Want.Contains("tools") ? new[] { "tools" } : []), .. (choice.Notify && req.Want.Contains("notify") ? new[] { "notify" } : [])];
             string[] keyScopes;
             if (oldAi is not null)
             {
                 // die anderen Rechte des Schluessels (notify, bindings) bleiben, ai und signin gelten so, wie es jetzt angehakt ist
-                keyScopes = [.. AiRules.Scopes.Where(sc => ticked.Contains(sc) || (sc is not ("ai" or "signin" or "tools") && oldAi.Scopes.Contains(sc)))];
+                keyScopes = [.. AiRules.Scopes.Where(sc => ticked.Contains(sc) || (sc is not ("ai" or "signin" or "tools" or "notify") && oldAi.Scopes.Contains(sc)))];
                 var oldKey = await ai.KeyOfAsync(oldAi.Id, ct);
                 undo.Add(async () =>
                 {

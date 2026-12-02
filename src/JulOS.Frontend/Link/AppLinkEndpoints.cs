@@ -128,10 +128,13 @@ internal static class AppLinkEndpoints
 
             // Zuerst alles, was nichts kostet: erst danach wird die Freigabe mit dem zweiten Faktor verbraucht
             if (!links.CanSeal) return Refuse(409, "Ohne Server-Schlüssel kann JulOS keine Schlüssel für die App bereithalten (JULOS_SECRET_KEY setzen).", "Without a server key JulOS cannot hold keys for the app (set JULOS_SECRET_KEY).");
-            var wantsSignIn = body.SignIn == true && r.WantsSignIn;
+            // Meldungen gehen an Personen mit einer Rolle in der App: ohne die Anmeldung ueber JulOS (Rollen) erreichte die App nie jemanden. Mit dem Haken Meldungen wird die Anmeldung also mit angehakt.
+            var wantsNotify = body.Notify == true && r.Want.Contains("notify");
+            if (wantsNotify && !r.WantsSignIn) return Refuse(400, "Meldungen brauchen die Anmeldung über JulOS (Rollen): die App muss auch signin mit Adresse verlangen.", "Messages need signing in through JulOS (roles): the app must also ask for signin with an address.");
+            var wantsSignIn = (body.SignIn == true || wantsNotify) && r.WantsSignIn;
             if (wantsSignIn && !oidc.Ready) return Refuse(409, "Die Anmeldung über JulOS ist nicht eingerichtet (Einstellungen, Sicherheit, öffentliche Adresse).", "Signing in through JulOS is not set up (Settings, Security, public address).");
             var wantsTools = body.Tools == true && r.Want.Contains("tools");
-            if (body.Ai != true && !wantsSignIn && !wantsTools) return Refuse(400, "Mindestens eines wählen: KI, Anmelden oder Werkzeuge.", "Pick at least one: AI, sign-in or tools.");
+            if (body.Ai != true && !wantsSignIn && !wantsTools && !wantsNotify) return Refuse(400, "Mindestens eines wählen: KI, Anmelden, Werkzeuge oder Meldungen.", "Pick at least one: AI, sign-in, tools or messages.");
             var privateNet = false;
             if (wantsSignIn && r.SigninBackchannel is { } back)
             {
@@ -149,7 +152,7 @@ internal static class AppLinkEndpoints
 
             var hubBase = iss;
             string code;
-            try { (code, _) = await service.LinkAsync(r, new LinkChoice(body.Ai == true, wantsSignIn, privateNet, body.Ai == true ? daily : null, body.Ai == true ? monthly : null, wantsTools, who.UserId), hubBase, issuer.Value, who.UserName, ctx.RequestAborted); }
+            try { (code, _) = await service.LinkAsync(r, new LinkChoice(body.Ai == true, wantsSignIn, privateNet, body.Ai == true ? daily : null, body.Ai == true ? monthly : null, wantsTools, who.UserId, wantsNotify), hubBase, issuer.Value, who.UserName, ctx.RequestAborted); }
             catch (InvalidOperationException e) when (e.Message == "name_taken") { return Refuse(409, "Der Name der App ist bei JulOS schon vergeben.", "The name of the app is already taken at JulOS."); }
             // die KI-App hat den Eintrag nicht angelegt: das ganze Verbinden ist zurueckgenommen (nichts bleibt), die Seite sagt warum
             catch (AiRemoteException e) { return Refuse(502, "Verbinden nicht möglich: " + e.Message + " Es wurde nichts verbunden.", "Cannot link: " + e.Message + " Nothing was linked."); }

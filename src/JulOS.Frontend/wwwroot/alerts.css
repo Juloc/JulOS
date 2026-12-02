@@ -13,3 +13,7 @@
 #alertsDlg .al-log:disabled { cursor: default; }
 #alertsDlg .al-log span { font-size: .92em; }
 #alertsDlg .al-log i { font-style: normal; font-size: .8em; opacity: .7; }
+#alertsDlg label.al-app { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 8px; }
+#alertsDlg .al-app > span { display: flex; flex-direction: column; min-width: 0; }
+#alertsDlg .al-app small { color: var(--muted, inherit); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#alertsDlg .al-app select { flex: none; max-width: 48%; }

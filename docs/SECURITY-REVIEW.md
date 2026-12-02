@@ -149,7 +149,7 @@ Every endpoint of the application (all `Map*` calls, 92 registrations, plus WebS
 | `GET /api/auth/me`, `POST /api/auth/login` | answers | session probe; login (rate limited, same answer for every failure) |
 | `GET /agent-files/{name}` | answers | agent sources and `SHA256SUMS` (fixed allow-list, no secret) |
 | `POST /api/agent-link/enroll`, `/api/agent-link` (WebSocket) | check their own code/token | the agent has no cookie (limits above) |
-| `POST /api/mcp/v1` | **503** while the switch is off, else 401 without a valid key | the access for AI agents ([MCP.md](MCP.md)): key of the client instead of a session, the second reasoned exception next to `/api/ai/v1`; `ApiGuard` lets exactly this path through |
+| `POST /api/mcp/v1` (removed in A6) | **503** while the switch is off, else 401 without a valid key | the access for AI agents ([MCP.md](MCP.md)): key of the client instead of a session, the second reasoned exception next to `/api/ai/v1`; `ApiGuard` lets exactly this path through |
 | everything else (incl. `/api/remote/screen`, `/api/remote/ssh`, `/api/remote/clip/{ticket}`, all `/api/hosts/...`, host actions, files, modules, tools, settings, `/api/upload*`, `/api/log`) | **401** | |
 
 The test fails when a new route answers anything but 401 without being added to the explicit allow list (with its reason), and when an allow-list entry no longer exists. Further tests in the same class:
@@ -452,3 +452,13 @@ Scope: the new root helper verbs and the changed `apt.upgrade`, the agent's summ
 | F-45 | Info | The task bar polls `GET .../actions/{job}` every 1.5 s per running task; the existing per-user limits apply to confirmations and runs (30 a minute), reading a job is not rate limited (as before) and returns only the user's own job. Closing the panel never cancels an action (there is no cancel: stopping apt in the middle is the danger). | Accepted |
 
 No finding above is open (F-39 to F-45 belong to the review of the updates work, F-46 to the host login; F-33 to F-38 belong to the root file access). **Not verified:** the helper on a real Proxmox 9 host (`dist-upgrade`, the repair after the half finished upgrade described in the CHANGELOG), `smartctl -j` output of real SATA, SAS and NVMe disks, `zpool status -x` of a real mismatch of ZFS userland and module, and the kernel comparison against a real `/boot`.
+
+## A6: the AI gateway and the own door for AI agents are removed (written by the author)
+
+JulOS no longer serves `/api/ai/v1` or `/api/mcp/v1` (part A6 of [AI-APP-PLAN.md](AI-APP-PLAN.md)); both live in the `ai` app. The attack surface of JulOS shrinks by two cookie-less doors, the provider keys and the Codex container. What changed and what holds:
+
+- **Cookie-less doors that remain:** `POST /api/tools/v1` (scope `tools`), `POST /api/apps/notify` (scope `notify`), `POST /api/connect/token` and `DELETE /api/connect/me`, each in the route list test (the entries of the removed doors are gone, so a leftover route would fail it). `ApiGuard` no longer has an exception for a path with a key of the AI gateway or the own door.
+- **The key check of the doors** moved from the gateway class to `AppKeyGate` (same rules: lock per address before the key is compared, one hash comparison over all keys, a blocked key refused, the scope checked after the key; only a refusal to unlink skips the scope). The error shape `{error:{code,message,scope?}}` is kept.
+- **Data:** migration `040` drops the tables of providers (with their sealed keys) and usage, the instance settings of the gateway, the accesses with an own key (`mcp_clients.via_app_id` empty, with their host rows) and the columns of the AI. Rows of apps stay; the scope `ai` is removed from them. Nothing live is lost (the gateway was never switched on); the migration is not reversible.
+- **Consent:** the tick *KI* at connect is refused (409) while the AI app is not linked, so a connect cannot hand out AI without an entry in the AI app.
+- **Not reviewed again:** the tool door itself and connect are unchanged and keep their earlier review.

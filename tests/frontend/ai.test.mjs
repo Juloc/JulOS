@@ -1,78 +1,44 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseTokens, fmtTokens, percent, budgetTone, splitAllowed, buildAllowed, usageByDay, aiMarkup, providerChip, pickScopes } from '../../src/JulOS.Frontend/wwwroot/ai.js';
+import { aiMarkup, pickScopes, SCOPES } from '../../src/JulOS.Frontend/wwwroot/ai.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const app = (over = {}) => ({ id: 'x', name: '<b>Notizen</b>', keyHint: 'abcd', active: true, scopes: ['signin', 'notify'], createdAt: '2026-11-23T10:00:00Z', lastUsedAt: null, origin: 'https://notizen.example', inAiApp: true, ...over });
+const baseUi = () => ({ msg: {}, editing: null, form: null, link: { linked: true, base: 'https://ki.example', inner: null, private: false, linkedAt: '2026-12-01T10:00:00Z', pending: 0 }, error: '' });
 
-test('Budgets werden mit k und M gelesen, leer heisst ohne Grenze, Unsinn wird abgelehnt', () => {
-  assert.equal(parseTokens('200k'), 200000);
-  assert.equal(parseTokens(' 1,5 M '), 1500000);
-  assert.equal(parseTokens('1500'), 1500);
-  assert.equal(parseTokens(''), null);
-  assert.equal(parseTokens('   '), null);
-  for (const bad of ['abc', '-5', '0', '12x', '1k2', '1e6']) assert.equal(parseTokens(bad), undefined, bad);
+test('die Anzeige maskiert Namen und zeigt nie einen Schluessel, nur die letzten vier Zeichen', () => {
+  const html = aiMarkup({ apps: [app()] }, baseUi(), esc);
+  assert.ok(!html.includes('<b>Notizen</b>') && html.includes('&lt;b&gt;Notizen&lt;/b&gt;'));
+  assert.ok(html.includes('…abcd') && !html.includes('jos_ai_'));
+  assert.ok(html.includes('https://notizen.example'));
 });
 
-test('Tokens werden kurz gezeigt und Budgets in Prozent gerechnet (80 % warnt, 100 % ist voll)', () => {
-  assert.equal(fmtTokens(950, 'en'), '950');
-  assert.equal(fmtTokens(1234, 'en'), '1.2k');
-  assert.equal(fmtTokens(200000, 'en'), '200k');
-  assert.equal(fmtTokens(2000000, 'en'), '2M');
-  assert.equal(percent(50, 100), 50);
-  assert.equal(percent(150, 100), 100);
-  assert.equal(percent(5, null), null);
-  assert.equal(budgetTone(79, 100), 'ok');
-  assert.equal(budgetTone(80, 100), 'warn');
-  assert.equal(budgetTone(100, 100), 'full');
-  assert.equal(budgetTone(1e9, null), 'ok');
+test('es gibt keine Anbieter, Budgets und keinen Verbrauch mehr: die KI lebt in der KI-App, hier steht ein Hinweis darauf', () => {
+  const html = aiMarkup({ apps: [] }, baseUi(), esc);
+  for (const gone of ['provider-toggle', 'codex', 'aiDaily', 'ai-usage', 'person-limits', 'app-new', 'app-rotate']) assert.ok(!html.includes(gone), gone);
+  assert.ok(html.includes('href="https://ki.example"') && html.includes('data-ai="link-cut"'));        // der Link zur KI-App und das Trennen
 });
 
-test('erlaubte Anbieter und Modelle: genannte Modelle gehen vor, sonst die angehakten Anbieter', () => {
-  assert.deepEqual(buildAllowed(['openai', 'codex', 'openai'], ''), ['openai', 'codex']);
-  assert.deepEqual(buildAllowed(['openai'], 'openai/gpt-4.1, codex/x ; openai/gpt-4.1'), ['openai/gpt-4.1', 'codex/x']);
-  assert.deepEqual(splitAllowed(['openai', 'codex/x']), { providers: ['openai'], models: ['codex/x'] });
+test('JulOS und die KI-App: verbunden zeigt Trennen, nicht verbunden zeigt Verbinden und den Hinweis', () => {
+  const none = aiMarkup({ apps: [] }, { ...baseUi(), link: { linked: false, base: null, inner: null, private: false, linkedAt: null, pending: 2 } }, esc);
+  assert.ok(none.includes('data-ai="link-start"') && !none.includes('data-ai="link-cut"') && none.includes('sec-warn'));
+  assert.ok(none.includes('aiLinkUrl') && none.includes('aiLinkInner') && none.includes('aiLinkPrivate'));
+  assert.ok(!aiMarkup({ apps: [] }, { ...baseUi(), link: null }, esc).includes('aiLinkUrl'));
 });
 
-test('der Verbrauch wird je Tag und App zusammengezaehlt', () => {
-  const rows = [
-    { day: '2026-11-23', appId: 'a', app: 'Notizen', requests: 2, failed: 1, aborted: 0, tokensIn: 10, tokensOut: 20 },
-    { day: '2026-11-23', appId: 'a', app: 'Notizen', requests: 1, failed: 0, aborted: 1, tokensIn: 5, tokensOut: 5 },
-    { day: '2026-11-22', appId: 'b', app: 'Kochen', requests: 4, failed: 0, aborted: 0, tokensIn: 1, tokensOut: 1 },
-  ];
-  assert.deepEqual(usageByDay(rows), [
-    { day: '2026-11-23', app: 'Notizen', requests: 3, failed: 2, tokensIn: 15, tokensOut: 25 },
-    { day: '2026-11-22', app: 'Kochen', requests: 4, failed: 0, tokensIn: 1, tokensOut: 1 },
-  ]);
-});
-
-test('die Anzeige maskiert Namen und zeigt keinen Schluessel der Anbieter, ein Schluessel einer App nur direkt nach dem Anlegen', () => {
-  globalThis.location = { origin: 'https://julos.example' };
-  const state = {
-    enabled: true, defaultModel: null, canStoreKeys: true,
-    providers: [{ id: 'openai', enabled: true, keySet: true, status: 'ready', detail: null }],
-    apps: [{ id: 'x', name: '<b>Notizen</b>', keyHint: 'abcd', active: true, allowed: ['openai'], dailyTokens: 100, monthlyTokens: null, ratePerMinute: 30, allowFiles: false, createdAt: '2026-11-23T10:00:00Z', lastUsedAt: null, budget: { day: { used: 85, limit: 100 }, month: { used: 85, limit: null } } }],
-  };
-  const ui = { keys: {}, msg: {}, models: [], usage: [], editing: null, form: null, shown: null, error: '' };
-  const plain = aiMarkup(state, ui, esc);
-  assert.ok(!plain.includes('<b>Notizen</b>') && plain.includes('&lt;b&gt;Notizen&lt;/b&gt;'));
-  assert.ok(plain.includes('ai-warn'));                       // 85 von 100: Hinweis
-  assert.ok(!plain.includes('jos_ai_'));
-  const once = aiMarkup(state, { ...ui, shown: { id: 'x', key: 'jos_ai_NEUER' } }, esc);
-  assert.ok(once.includes('jos_ai_NEUER') && once.includes('https://julos.example/api/ai/v1'));
-  assert.equal(providerChip({ enabled: false, status: 'ready' }).key, 'ai.status.off');
-  assert.equal(providerChip({ enabled: true, status: 'ready' }).tone, 'ok');
-});
-
-test('Rechte: feste Reihenfolge, Unbekanntes faellt weg; nur bindings zeigt den Hinweis "kommt spaeter"; je Person nur die ersten 8 Zeichen', () => {
-  assert.deepEqual(pickScopes(['bindings', 'ai', 'x']), ['ai', 'bindings']);
+test('Rechte: feste Reihenfolge, Unbekanntes faellt weg, ai gibt es nicht mehr; nur bindings zeigt den Hinweis "kommt spaeter"', () => {
+  assert.deepEqual(SCOPES, ['signin', 'notify', 'bindings', 'tools']);
+  assert.deepEqual(pickScopes(['bindings', 'ai', 'x', 'signin']), ['signin', 'bindings']);
   assert.deepEqual(pickScopes([]), []);
-  globalThis.location = { origin: 'https://julos.example' };
-  const app = { id: 'x', name: 'Notizen', keyHint: 'abcd', active: true, allowed: ['openai'], dailyTokens: null, monthlyTokens: null, ratePerMinute: 30, allowFiles: false, createdAt: '2026-11-23T10:00:00Z', lastUsedAt: null, budget: { day: { used: 0, limit: null }, month: { used: 0, limit: null } }, scopes: ['ai', 'notify'] };
-  const state = { enabled: true, defaultModel: null, canStoreKeys: true, providers: [], apps: [app], personLimits: { dayTokens: 50000, monthTokens: null } };
-  const ui = { keys: {}, msg: {}, models: [], usage: [], persons: [{ label: 'AbCdEfGh', requests: 2, tokensToday: 10, tokensMonth: 20, tokensTotal: 30 }], editing: 'x', form: { name: 'Notizen', allowed: ['openai'], daily: '', monthly: '', rate: '30', files: false, scopes: ['ai', 'notify'] }, shown: null, error: '' };
-  const html = aiMarkup(state, ui, esc);
-  assert.equal((html.match(/data-scope="/g) || []).length, 5);      // ai, signin, notify, bindings, tools
-  assert.ok(/data-scope="ai" checked/.test(html) && /data-scope="notify" checked/.test(html) && !/data-scope="bindings" checked/.test(html));
-  assert.equal((html.match(/kommt später/g) || []).length, 1);     // nur bindings trägt den Hinweis (notify hat seit Teil d eine Wirkung)
-  assert.ok(html.includes('AbCdEfGh…') && html.includes('value="50k"'));
+  const ui = { ...baseUi(), editing: 'x', form: { scopes: ['notify'] } };
+  const html = aiMarkup({ apps: [app()] }, ui, esc);
+  assert.equal((html.match(/data-scope="/g) || []).length, 4);
+  assert.ok(/data-scope="notify" checked/.test(html) && !/data-scope="signin" checked/.test(html) && !/data-scope="ai"/.test(html));
+  assert.equal((html.match(/kommt später/g) || []).length, 1);
+});
+
+test('gesperrt, ohne Rechte und ohne Eintrag in der KI-App werden sichtbar', () => {
+  const html = aiMarkup({ apps: [app({ active: false, scopes: [], inAiApp: false })] }, baseUi(), esc);
+  assert.ok(html.includes('ai-warn') && html.includes('data-on="1"'));       // gesperrt: Entsperren
+  assert.ok(!html.includes('ai-chip">KI in der KI-App'));
 });

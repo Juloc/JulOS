@@ -2,7 +2,6 @@ using System.Text.Json;
 using JulOS.Backend.Data;
 using JulOS.Backend.Logic;
 using JulOS.Backend.Services;
-using JulOS.Frontend.Ai;
 using JulOS.Frontend.Auth;
 using JulOS.Frontend.Oidc;
 using Microsoft.Extensions.Primitives;
@@ -43,10 +42,10 @@ internal static class AppLinkEndpoints
     private static IResult Json<T>(T value, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> info, int status = 200) =>
         Results.Text(JsonSerializer.Serialize(value, info), "application/json; charset=utf-8", System.Text.Encoding.UTF8, status);
 
-    /// <summary>Fehler in der Form der KI-API: {error:{code,message}}.</summary>
-    private static IResult Grant(string code, string text, int status) => Results.Text(JsonSerializer.Serialize(new AiErrorBody(new AiErrorDto(code, text)), AiJson.Default.AiErrorBody), "application/json; charset=utf-8", System.Text.Encoding.UTF8, status);
+    /// <summary>Fehler in der Form {error:{code,message}} (wie an den anderen Toren ohne Cookie).</summary>
+    private static IResult Grant(string code, string text, int status) => Results.Text(JsonSerializer.Serialize(new AiErrorBody(new AiErrorDto(code, text)), AppKeyJson.Default.AiErrorBody), "application/json; charset=utf-8", System.Text.Encoding.UTF8, status);
 
-    /// <summary>Die Meldungen der Grenzen der KI kommen aus den Regeln (deutsch); die Seite zeigt sie in ihrer Sprache.</summary>
+    /// <summary>Die Meldungen der Grenzen der KI (fuer den Eintrag in der KI-App) kommen aus den Regeln (deutsch); die Seite zeigt sie in ihrer Sprache.</summary>
     private static string LimitEnglish(string de) => de switch
     {
         "Ein Budget muss größer als 0 sein (leer lassen für keine Grenze)." => "A budget must be greater than 0 (leave empty for no limit).",
@@ -58,7 +57,7 @@ internal static class AppLinkEndpoints
     {
         app.MapAiLink();           // JulOS mit der KI-App verbinden (A4): Stand, Start, Trennen hinter der Sitzung und der Rueckweg
         // ------------------------------------------------------------------ die Seite
-        app.MapGet("/connect", async (HttpContext ctx, AuthService auth, OidcAppStore oidcApps, OidcService oidc, OidcIssuer issuer, AppLinkStore links, OidcFormTokens formTokens, HitCounter hits) =>
+        app.MapGet("/connect", async (HttpContext ctx, AuthService auth, OidcAppStore oidcApps, OidcService oidc, OidcIssuer issuer, AppLinkStore links, AiLinkService aiLink, OidcFormTokens formTokens, HitCounter hits) =>
         {
             ctx.Response.Headers.CacheControl = "no-store";
             var req = ctx.Request;
@@ -89,11 +88,11 @@ internal static class AppLinkEndpoints
             }
             if (backProblem is not null) return AppLinkPages.BadRequest(req, "signin_backchannel_logout: " + backProblem);
             var existing = await links.FindByOriginAsync(r.Origin, ctx.RequestAborted);
-            return AppLinkPages.Consent(req, r, existing, oidc.Ready && r.WantsSignIn, r.WantsSignIn && !oidc.Ready, offerPrivate, formTokens.Issue(who.Id));
+            return AppLinkPages.Consent(req, r, existing, oidc.Ready && r.WantsSignIn, r.WantsSignIn && !oidc.Ready, offerPrivate, aiLink.Linked, formTokens.Issue(who.Id));
         });
 
         // ------------------------------------------------------------------ Verbinden oder Abbrechen
-        app.MapPost("/connect", async (HttpContext ctx, AuthService auth, OidcAppStore oidcApps, OidcService oidc, OidcIssuer issuer, AppLinkService service, AppLinkStore links, OidcFormTokens formTokens, HitCounter hits) =>
+        app.MapPost("/connect", async (HttpContext ctx, AuthService auth, OidcAppStore oidcApps, OidcService oidc, OidcIssuer issuer, AppLinkService service, AppLinkStore links, AiLinkService aiLink, OidcFormTokens formTokens, HitCounter hits) =>
         {
             ctx.Response.Headers.CacheControl = "no-store";
             var req = ctx.Request;
@@ -133,6 +132,8 @@ internal static class AppLinkEndpoints
             if (wantsNotify && !r.WantsSignIn) return Refuse(400, "Meldungen brauchen die Anmeldung über JulOS (Rollen): die App muss auch signin mit Adresse verlangen.", "Messages need signing in through JulOS (roles): the app must also ask for signin with an address.");
             var wantsSignIn = (body.SignIn == true || wantsNotify) && r.WantsSignIn;
             if (wantsSignIn && !oidc.Ready) return Refuse(409, "Die Anmeldung über JulOS ist nicht eingerichtet (Einstellungen, Sicherheit, öffentliche Adresse).", "Signing in through JulOS is not set up (Settings, Security, public address).");
+            // KI gibt es nur ueber die KI-App (Teil A6): der Haken legt dort den Eintrag der App an, also muss sie verbunden sein
+            if (body.Ai == true && !aiLink.Linked) return Refuse(409, "Die KI-App ist nicht verbunden (Einstellungen, KI). Ohne sie gibt es keine KI für Apps.", "The AI app is not linked (Settings, AI). Without it apps get no AI.");
             var wantsTools = body.Tools == true && r.Want.Contains("tools");
             if (body.Ai != true && !wantsSignIn && !wantsTools && !wantsNotify) return Refuse(400, "Mindestens eines wählen: KI, Anmelden, Werkzeuge oder Meldungen.", "Pick at least one: AI, sign-in, tools or messages.");
             var privateNet = false;
@@ -142,7 +143,7 @@ internal static class AppLinkEndpoints
                 if (OidcRules.BackchannelProblem(back, issuer.Value, privateNet) is { } p) return Refuse(400, "signin_backchannel_logout: " + p, "signin_backchannel_logout: " + p);
             }
             long? daily = body.Daily is > 0 ? body.Daily : null, monthly = body.Monthly is > 0 ? body.Monthly : null;
-            if (body.Ai == true && AiRules.ValidateLimits(daily, monthly, 30) is { } limitProblem) return Refuse(400, limitProblem, LimitEnglish(limitProblem));
+            if (body.Ai == true && AiRules.ValidateBudgets(daily, monthly) is { } limitProblem) return Refuse(400, limitProblem, LimitEnglish(limitProblem));
             // Ein bekannter Ursprung mit anderer Rueckkehr-Adresse: nur mit dem ausdruecklichen Haken (sonst koennte eine Seite derselben Herkunft die Schluessel an einen anderen Pfad umleiten)
             if (await links.FindByOriginAsync(r.Origin, ctx.RequestAborted) is { ReturnUri.Length: > 0 } known && known.ReturnUri != r.Return && body.ReplaceReturn != true)
                 return Refuse(409, "Diese App war mit einer anderen Rückkehr-Adresse verbunden. Zum Ersetzen den Haken „Rückkehr-Adresse ersetzen“ setzen.", "This app was linked with a different return address. To replace it, tick “Replace the return address”.");
@@ -209,11 +210,11 @@ internal static class AppLinkEndpoints
         });
 
         // ------------------------------------------------------------------ Entkoppeln durch die App
-        app.MapDelete(MePath, async (HttpContext ctx, AiGateway gw, AppLinkService service) =>
+        app.MapDelete(MePath, async (HttpContext ctx, AppKeyGate gw, AppLinkService service) =>
         {
-            // der Schluessel der App, wie bei der KI-API (gleiche Sperre bei falschen Schluesseln), aber auch ohne das Recht ai: eine App muss sich immer entkoppeln koennen
-            var (caller, fail) = await gw.AuthenticateAsync(ctx, forUnlink: true);
-            if (fail is not null || caller is null) { await AiGateway.WriteFail(ctx, fail!); return; }
+            // der Schluessel der App (gleiche Sperre bei falschen Schluesseln), aber ohne Pruefung des Rechts und auch gesperrt: eine App muss sich immer entkoppeln koennen
+            var (caller, fail) = await gw.AuthenticateAsync(ctx, "signin", forUnlink: true);
+            if (fail is not null || caller is null) { await AppKeyGate.WriteFail(ctx, fail!); return; }
             await service.UnlinkAsync(caller, ctx.RequestAborted);
             ctx.Response.StatusCode = 204;
         });

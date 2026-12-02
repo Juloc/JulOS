@@ -52,7 +52,6 @@ internal sealed class TerminalShares(SecurityAuditStore audit, TimeProvider time
         if (BySlot(terminal) is not null || terminal.IsGone) return null;
         var now = time.GetUtcNow();
         var until = now.AddMinutes(Math.Clamp(minutes, 1, MaxMinutes));
-        if (client.ExpiresAt is { } end && end < until) until = end;                 // nie laenger als der Zugang selbst gilt
         var share = new TerminalShare(NewId(), userId, userName, appSession, client, hostId, hostName, terminal, terminal.StartScreen(), now, until);
         if (!_shares.TryAdd(share.Id, share)) { terminal.StopScreen(); return null; }
         // Endet die Verbindung (Kachel zu, Abmeldung, Shell beendet), endet das Teilen mit ihr

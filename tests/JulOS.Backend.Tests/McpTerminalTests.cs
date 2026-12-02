@@ -114,8 +114,8 @@ public sealed partial class AgentLinkTests
     {
         await using var db = await TestDb.CreateAsync();
         await using var r = await TermRigAsync(db);
-        var (a, keyA) = await McpClientFor(r.Http, r.Cookie, "Claude Code", (r.Host, "read"));
-        var (_, keyB) = await McpClientFor(r.Http, r.Cookie, "Anderer Agent", (r.Host, "read"));
+        var (a, keyA) = await McpClientFor(r.App, r.Http, r.Cookie, "Claude Code", (r.Host, "read"));
+        var (_, keyB) = await McpClientFor(r.App, r.Http, r.Cookie, "Anderer Agent", (r.Host, "read"));
         var t = await OpenTermAsync(r, "tile-one-123");
         t.Output("geheime-ausgabe-vor-dem-teilen\r\n$ ");
         await Eventually(() => t.FromServer.Any(m => m[0] == SshProtocol.FromShellData && Encoding.UTF8.GetString(m).Contains("geheime-ausgabe")));
@@ -142,7 +142,7 @@ public sealed partial class AgentLinkTests
         Assert.DoesNotContain("geheime-ausgabe-vor-dem-teilen", await ScreenText(r, keyA, id));
         await Eventually(() => { lock (t.Ssh.Resizes) return t.Ssh.Resizes.Count >= 2 && t.Ssh.Resizes[^1] == (80, 24) && t.Ssh.Resizes[^2] == (80, 23); });
         // die Kachel hat die Marke bekommen: Zugang und Ende, kein Schluessel
-        await Eventually(() => t.ShareMessages.Any(m => m.GetProperty("on").GetInt32() == 1 && m.GetProperty("client").GetString() == "Claude Code"));
+        await Eventually(() => t.ShareMessages.Any(m => m.GetProperty("on").GetInt32() == 1 && m.GetProperty("client").GetString() == "über die KI-App: Claude Code"));
         Assert.DoesNotContain(t.FromServer, m => Encoding.UTF8.GetString(m).Contains(keyA));
     }
 
@@ -151,7 +151,7 @@ public sealed partial class AgentLinkTests
     {
         await using var db = await TestDb.CreateAsync();
         await using var r = await TermRigAsync(db);
-        var (a, key) = await McpClientFor(r.Http, r.Cookie, "Claude Code", (r.Host, "read"));
+        var (a, key) = await McpClientFor(r.App, r.Http, r.Cookie, "Claude Code", (r.Host, "read"));
         var t = await OpenTermAsync(r, "tile-two-1234");
         var id = await SharedIdAsync(r, t, a);
 
@@ -206,7 +206,7 @@ public sealed partial class AgentLinkTests
     {
         await using var db = await TestDb.CreateAsync();
         await using var r = await TermRigAsync(db);
-        var (a, key) = await McpClientFor(r.Http, r.Cookie, "Claude Code", (r.Host, "read"));
+        var (a, key) = await McpClientFor(r.App, r.Http, r.Cookie, "Claude Code", (r.Host, "read"));
         var t = await OpenTermAsync(r, "tile-pass-123");
         var id = await SharedIdAsync(r, t, a);
 
@@ -234,7 +234,7 @@ public sealed partial class AgentLinkTests
     {
         await using var db = await TestDb.CreateAsync();
         await using var r = await TermRigAsync(db);
-        var (a, key) = await McpClientFor(r.Http, r.Cookie, "Claude Code", (r.Host, "read"));
+        var (a, key) = await McpClientFor(r.App, r.Http, r.Cookie, "Claude Code", (r.Host, "read"));
         async Task Gone(string id) => await Eventually(async () => (await McpTool(r.Http, key, "terminal_read", new { terminal = id })).ToolText.Contains("terminal_not_found"));
 
         // 1. der Knopf "Teilen beenden" (ohne zweiten Faktor: beenden muss sofort gehen)
@@ -295,7 +295,7 @@ public sealed partial class AgentLinkTests
         Assert.Equal(1, await AuditCount(db, "mcp.terminal.end", "deleted"));
 
         // 9. Abmelden (zuletzt: danach gilt das Cookie nicht mehr)
-        var (b, keyB) = await McpClientFor(r.Http, r.Cookie, "Zweiter", (r.Host, "read"));
+        var (b, keyB) = await McpClientFor(r.App, r.Http, r.Cookie, "Zweiter", (r.Host, "read"));
         id = await SharedIdAsync(r, t3, b);
         Assert.Equal(1, (await TerminalsOf(r, keyB)).GetArrayLength());
         Assert.Equal(HttpStatusCode.NoContent, (await r.Http.SendAsync(Post("/api/auth/logout", new { }, r.Cookie), TestContext.Current.CancellationToken)).StatusCode);
@@ -313,8 +313,8 @@ public sealed partial class AgentLinkTests
     {
         await using var db = await TestDb.CreateAsync();
         await using var r = await TermRigAsync(db);
-        var (a, _) = await McpClientFor(r.Http, r.Cookie, "Claude Code", (r.Host, "read"));
-        var (noRead, _) = await McpClientFor(r.Http, r.Cookie, "Ohne Host");
+        var (a, _) = await McpClientFor(r.App, r.Http, r.Cookie, "Claude Code", (r.Host, "read"));
+        var (noRead, _) = await McpClientFor(r.App, r.Http, r.Cookie, "Ohne Host");
         var t = await OpenTermAsync(r, "tile-rule-001");
 
         Assert.Equal("no_access", (await ShareAsync(r, t, noRead)).Body.GetProperty("code").GetString());
@@ -342,7 +342,7 @@ public sealed partial class AgentLinkTests
     {
         await using var db = await TestDb.CreateAsync();
         await using var r = await TermRigAsync(db);
-        var (a, key) = await McpClientFor(r.Http, r.Cookie, "Claude Code", (r.Host, "read"));
+        var (a, key) = await McpClientFor(r.App, r.Http, r.Cookie, "Claude Code", (r.Host, "read"));
         var t = await OpenTermAsync(r, "tile-tools-01");
         var id = await SharedIdAsync(r, t, a);
         var until = (await TerminalsOf(r, key))[0].GetProperty("until").GetDateTimeOffset();
@@ -378,7 +378,7 @@ public sealed partial class AgentLinkTests
     {
         await using var db = await TestDb.CreateAsync();
         await using var r = await TermRigAsync(db);
-        var (a, key) = await McpClientFor(r.Http, r.Cookie, "Claude Code", (r.Host, "read"));
+        var (a, key) = await McpClientFor(r.App, r.Http, r.Cookie, "Claude Code", (r.Host, "read"));
         var t = await OpenTermAsync(r, "tile-audit-01");
         var id = await SharedIdAsync(r, t, a);
 
@@ -390,12 +390,12 @@ public sealed partial class AgentLinkTests
 
         var hostName = (await HostJson(r.Http, r.Cookie, r.Host)).GetProperty("name").GetString()!;
         var rows = await db.ScalarAsync<string>("select string_agg(client_name || '|' || tool || '|' || coalesce(host, '-') || '|' || result, E'\\n' order by id) from mcp_audit");
-        Assert.Contains($"Claude Code|terminal_send|{hostName}|ok", rows);
-        Assert.Contains($"Claude Code|terminal_wait|{hostName}|timeout", rows);
-        Assert.Contains($"Claude Code|terminal_read|{hostName}|ok", rows);
+        Assert.Contains($"über die KI-App: Claude Code|terminal_send|{hostName}|ok", rows);
+        Assert.Contains($"über die KI-App: Claude Code|terminal_wait|{hostName}|timeout", rows);
+        Assert.Contains($"über die KI-App: Claude Code|terminal_read|{hostName}|ok", rows);
         var everything = rows + "\n" + await db.ScalarAsync<string>("select string_agg(event || ' ' || coalesce(detail, ''), E'\\n') from security_audit");
         foreach (var text in new[] { "geheimes-kommando-xyz", "echo", "Ctrl+D", "ausgabe-zeile-abc", "warte-auf-text-qrs", id, key })
             Assert.DoesNotContain(text, everything);
-        Assert.Contains("mcp.terminal.share Claude Code, Server", everything);
+        Assert.Contains("mcp.terminal.share über die KI-App: Claude Code, Server", everything);
     }
 }

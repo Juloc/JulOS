@@ -6,7 +6,7 @@ namespace JulOS.Frontend.Mcp;
 
 /// <summary>
 /// Das Werkzeug-Tor (docs/MCP.md, Teil A5 von docs/AI-APP-PLAN.md): <c>POST /api/tools/v1</c>, nur <c>tools/list</c> und <c>tools/call</c>. Hier ruft die KI-App (ai) die Werkzeuge von JulOS fuer
-/// die KI-Clients, die dort ihre eigenen Schluessel haben. Der Aufruf traegt den Schluessel der App (das Recht tools) und nennt den Client in <c>X-Tool-Client</c> (Kennung) und <c>X-Tool-Client-Name</c>.
+/// die KI-Clients, die dort ihre eigenen Schluessel haben (das eigene Tor von JulOS mit eigenen Schluesseln gibt es seit Teil A6 nicht mehr). Der Aufruf traegt den Schluessel der App (das Recht tools) und nennt den Client in <c>X-Tool-Client</c> (Kennung) und <c>X-Tool-Client-Name</c>.
 /// Jeder dieser Clients ist bei JulOS ein Zugang "ueber die KI-App" ohne eigenen Schluessel und mit Stufe none auf jedem Host, bis der Besitzer sie hebt: Stufen, Teilen, Grenzen, Kappen und Verlauf
 /// sind genau die des eigenen Tors (dieselbe Anfrage-Behandlung, <see cref="ServeAsync"/>). Ein gesperrter App-Schluessel sperrt alle seine Clients.
 /// </summary>
@@ -16,6 +16,7 @@ internal sealed partial class McpGateway
     public const string ClientHeader = "X-Tool-Client", ClientNameHeader = "X-Tool-Client-Name";
     public const string ViaPrefix = "über die KI-App: ";
     private static readonly Regex ClientIdShape = new("^[A-Za-z0-9_-]{1,64}$", RegexOptions.Compiled);
+    // Eigene Bremse fuer falsche Schluessel (20 je Minute und Adresse)
     private readonly AiAuthLimiter _toolsLimiter = new(time);
 
     private const string ToolDoorFlag = "mcp.tool-door";
@@ -59,6 +60,6 @@ internal sealed partial class McpGateway
             client = await clients.CreateViaAsync(owner, app.Id, clientId, ViaPrefix + clientName, ct);
             log.LogInformation("MCP: neuer Zugang über die KI-App ({Name})", client.Name);
         }
-        await ServeAsync(ctx, client, toolsOnly: true);
+        await ServeAsync(ctx, client);
     }
 }

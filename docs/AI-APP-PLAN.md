@@ -35,7 +35,7 @@ Each step ends with a review by the chief, then a merge into `dev` of the `ai` r
 | A3 | **Apps and the API.** App entries with one key and scopes, budgets per day and month, rate per minute, 2 at the same time, allowed models, files; `/api/ai/v1` as services under a door (streaming as `Op.Execute` with its reason); counting and limits per person; usage pages; audit. Port JulOS's gateway tests | the ported tests green; the base's AI client works against it with only its address changed |
 | A4 | **Linking through JulOS.** JulOS stays the one place where an app is connected ([SCOPE-HUB.md](SCOPE-HUB.md) part e). JulOS and `ai` are linked once by the same *connect* protocol with the roles reversed: in JulOS, *KI-App verbinden* sends the owner to `ai`'s `/connect` (want `apps.manage`); `ai` grants JulOS a key that may only create, change and remove app entries (`/api/system/apps`). `ai`'s granting half is ported from JulOS's connect code, marked as a stopgap until the base's granting half (base 1.1) replaces it. When `ai` is ticked at JulOS's connect, JulOS creates the app's entry in `ai` with that key, and its answer carries `ai: {base, key}` | an app connected at JulOS calls `ai` with no key pasted; JulOS and `ai` were linked without pasting a key |
 | A5 | **The MCP door moves.** `ai` serves `/api/mcp/v1` (the same three JSON-RPC methods) to the owner's AI clients: their keys, end dates and history live in `ai`. Tools come from sources; the first source is JulOS. `ai` connects to JulOS by *connect* with `want=tools` (a new JulOS key scope) and calls JulOS's **tool door** `POST /api/tools/v1` (`tools/list`, `tools/call`) with that key and the header `X-Tool-Client: <ai client id>` (plus its name). **JulOS keeps every rule it has today:** each client seen through `ai` appears in JulOS's settings as "über die KI-App: <name>" with level `none` per host until the owner raises it; terminal sharing picks among these clients as today; JulOS checks level, share and limits and writes its own history. `ai` only routes, joins tool lists (names prefixed by source, e.g. `julos.host_status`) and keeps its own history. JulOS's own `/api/mcp/v1` stays until A6 | Claude Code sees JulOS's machine tools through `ai`, with JulOS's levels, shares and history unchanged |
-| A6 | **JulOS lets go.** *Einstellungen › KI* points to `ai`. JulOS's gateway and MCP code are removed after `ai`'s first release and the owner's switch | JulOS has no AI code left; docs say where it went |
+| A6 | **JulOS lets go.** *Einstellungen › KI* points to `ai`. JulOS's gateway and MCP code are removed after `ai`'s first release and the owner's switch | JulOS has no AI code left; docs say where it went. **Built 2026-12-02**, see [A6 as built](#a6-as-built) |
 
 Later, in `ai`: the assistant ([ASSISTANT.md](ASSISTANT.md)), the making of apps, the update advisor (system plan, steps 1.4, 1.6, 2.3).
 
@@ -50,7 +50,7 @@ The Codex bridge is the one JulOS has: like Jularr's (`codex app-server`, models
 ## What stays in JulOS
 
 - The sign-in centre, connecting apps (part e), messages from apps (`notify`, part d), the desktop and the phone, machines and the terminal.
-- The key scopes and the person label already on JulOS's `dev` are ported into `ai` in A3. Until A6 they stay in JulOS, unused.
+- The key scopes (`signin`, `notify`, `bindings`, `tools`) stay as the rights of the key of a connected app; the person label and the scope `ai` went with the gateway in A6.
 
 ## Builders now
 
@@ -59,3 +59,15 @@ The Codex bridge is the one JulOS has: like Jularr's (`codex app-server`, models
 3. `ai`: steps A1 to A3, one after another.
 
 A4 and A5 start after A3 and part (e) are reviewed.
+
+## A6 as built
+
+JulOS has no AI code of its own any more (migration `040_ai_leaves_julos.sql`, branch `claude/a6`).
+
+**Removed:** the gateway `/api/ai/v1` and its settings API (providers, keys, budgets, usage, per-person limits), `JulOS.Integrations/Ai` (OpenAI, Anthropic, the Codex bridge, device sign-in, self-test, installer, runners), the Codex container (`deploy/codex`, `tools/codex-gate`, the `codex` service and its volumes in all Compose files, the second image in the workflow), the own door `/api/mcp/v1` with its clients, keys, expiry and re-key, the pages and texts for all of it, and their tests. Tables dropped: `ai_providers`, `ai_usage`, `ai_usage_person`; columns dropped: the AI columns of `ai_apps` (allowed, budgets, rate, files) and `key_hash`, `key_hint`, `expires_at` of `mcp_clients`; the instance settings `ai.enabled`, `ai.defaultModel`, `ai.codexConfirmed`, `ai.codexSelfTest`, `ai.personDayTokens`, `ai.personMonthTokens`. Checked: the gateway was never switched on live, so there was nothing to take along; migrated data is only rows of connected apps (`ai_apps` keeps entries that belong to a link or carry another scope, minus the scope `ai`) and the accesses "über die KI-App".
+
+**Kept:** the link to the AI app (A4: *KI-App verbinden*, entries made at connect time, the pending removals), the tool door `/api/tools/v1` with its via-clients, levels, terminal shares and history (A5), connect and notify, the keys of the connected apps (table `ai_apps`; the table name stays, it is no longer about AI) with the scopes `signin`, `notify`, `bindings`, `tools`. `AppKeyGate` replaces the key check of the old gateway for the doors without a cookie.
+
+**Changed for the owner:** *Einstellungen › KI* shows what the AI app does, the link to it and the connected apps (see, change scopes, block, remove); the consent page of connect offers the *KI* tick only while the AI app is linked (it makes the app's entry there; without the link the tick is refused); the accesses for AI agents are only the ones the AI app announces (no own keys, no end dates).
+
+**Not verified:** a real run of the AI app against this JulOS after A6 (the tests and the end-to-end run were made before the removal), a migration on a copy of the live database, and the phone and wide look of the changed settings dialog in a browser.

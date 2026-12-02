@@ -3,18 +3,18 @@ using Npgsql;
 
 namespace JulOS.Backend.Data;
 
-public sealed record AiApp(Guid Id, string Name, string KeyHint, bool Active, string[] Allowed, long? DailyTokens, long? MonthlyTokens, int RatePerMinute, bool AllowFiles, DateTimeOffset CreatedAt, DateTimeOffset? LastUsedAt, string[] Scopes);
+public sealed record AiApp(Guid Id, string Name, string KeyHint, bool Active, DateTimeOffset CreatedAt, DateTimeOffset? LastUsedAt, string[] Scopes);
 
 /// <summary>
-/// Die Apps der Familie, die KI ueber JulOS benutzen (Tabelle ai_apps). Der Schluessel einer App wird einmal angezeigt und nur als SHA-256 gespeichert. Ein Schluessel gibt Zugang zur
-/// KI-API und zu sonst nichts in JulOS.
+/// Die Schluessel der verbundenen Apps der Familie (Tabelle ai_apps, der Name stammt aus der Zeit der KI in JulOS; seit Teil A6 lebt die KI in der KI-App). Der Schluessel einer App wird einmal angezeigt
+/// und nur als SHA-256 gespeichert. Er traegt Rechte (signin: Trennen, notify, bindings, tools: das Werkzeug-Tor) und gibt sonst nichts in JulOS frei.
 /// </summary>
 public sealed class AiAppStore(NpgsqlDataSource db, TimeProvider time)
 {
-    private const string Columns = "id, name, key_hint, active, allowed, daily_tokens, monthly_tokens, rate_per_minute, allow_files, created_at, last_used_at, scopes";
+    private const string Columns = "id, name, key_hint, active, created_at, last_used_at, scopes";
 
-    private static AiApp Read(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetBoolean(3), r.GetFieldValue<string[]>(4),
-        r.IsDBNull(5) ? null : r.GetInt64(5), r.IsDBNull(6) ? null : r.GetInt64(6), r.GetInt32(7), r.GetBoolean(8), r.GetFieldValue<DateTimeOffset>(9), r.IsDBNull(10) ? null : r.GetFieldValue<DateTimeOffset>(10), r.GetFieldValue<string[]>(11));
+    private static AiApp Read(NpgsqlDataReader r, int o = 0) => new(r.GetGuid(o), r.GetString(o + 1), r.GetString(o + 2), r.GetBoolean(o + 3), r.GetFieldValue<DateTimeOffset>(o + 4),
+        r.IsDBNull(o + 5) ? null : r.GetFieldValue<DateTimeOffset>(o + 5), r.GetFieldValue<string[]>(o + 6));
 
     public async Task<IReadOnlyList<AiApp>> ListAsync(CancellationToken ct = default)
     {
@@ -32,14 +32,13 @@ public sealed class AiAppStore(NpgsqlDataSource db, TimeProvider time)
         return await r.ReadAsync(ct) ? Read(r) : null;
     }
 
-    /// <summary>Legt eine App an und gibt sie mit ihrem Schluessel zurueck (Key ist null, wenn der Name schon vergeben ist).</summary>
-    public async Task<(AiApp? App, string? Key)> CreateAsync(string name, string[] allowed, long? daily, long? monthly, int rate, bool allowFiles, string[] scopes, CancellationToken ct = default)
+    /// <summary>Legt den Schluessel einer App an und gibt ihn mit dem Klartext zurueck (Key ist null, wenn der Name schon vergeben ist).</summary>
+    public async Task<(AiApp? App, string? Key)> CreateAsync(string name, string[] scopes, CancellationToken ct = default)
     {
         var key = AiRules.NewKey();
         try
         {
-            await using var cmd = db.Cmd($"insert into ai_apps (name, key_hash, key_hint, allowed, daily_tokens, monthly_tokens, rate_per_minute, allow_files, scopes) values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning {Columns}",
-                name.Trim(), AiRules.HashKey(key), AiRules.KeyHint(key), allowed, daily, monthly, rate, allowFiles, scopes);
+            await using var cmd = db.Cmd($"insert into ai_apps (name, key_hash, key_hint, scopes) values ($1, $2, $3, $4) returning {Columns}", name.Trim(), AiRules.HashKey(key), AiRules.KeyHint(key), scopes);
             await using var r = await cmd.ExecuteReaderAsync(ct);
             await r.ReadAsync(ct);
             return (Read(r), key);
@@ -47,16 +46,11 @@ public sealed class AiAppStore(NpgsqlDataSource db, TimeProvider time)
         catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation) { return (null, null); }
     }
 
-    /// <summary>Aendert Name, erlaubte Modelle, Grenzen und Rechte des Schluessels (scopes; null: unveraendert), nicht den Schluessel selbst. False: unbekannte App oder der Name ist schon vergeben (conflict).</summary>
-    public async Task<(bool Found, bool Conflict)> UpdateAsync(Guid id, string name, string[] allowed, long? daily, long? monthly, int rate, bool allowFiles, string[]? scopes, CancellationToken ct = default)
+    /// <summary>Setzt die Rechte des Schluessels (die Haken beim Verbinden). False: unbekannte App.</summary>
+    public async Task<bool> SetScopesAsync(Guid id, string[] scopes, CancellationToken ct = default)
     {
-        try
-        {
-            await using var cmd = db.Cmd("update ai_apps set name = $2, allowed = $3, daily_tokens = $4, monthly_tokens = $5, rate_per_minute = $6, allow_files = $7, scopes = coalesce($8, scopes) where id = $1",
-                id, name.Trim(), allowed, daily, monthly, rate, allowFiles, scopes);
-            return (await cmd.ExecuteNonQueryAsync(ct) == 1, false);
-        }
-        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation) { return (false, true); }
+        await using var cmd = db.Cmd("update ai_apps set scopes = $2 where id = $1", id, scopes);
+        return await cmd.ExecuteNonQueryAsync(ct) == 1;
     }
 
     /// <summary>Der Besitzer der App fuer die Zugaenge ueber die KI-App (null: keiner gesetzt).</summary>
@@ -113,8 +107,7 @@ public sealed class AiAppStore(NpgsqlDataSource db, TimeProvider time)
         await using var cmd = db.Cmd($"select key_hash, {Columns} from ai_apps");
         await using var r = await cmd.ExecuteReaderAsync(ct);
         var candidates = new List<(byte[], AiApp)>();
-        while (await r.ReadAsync(ct)) candidates.Add((r.GetFieldValue<byte[]>(0), new AiApp(r.GetGuid(1), r.GetString(2), r.GetString(3), r.GetBoolean(4), r.GetFieldValue<string[]>(5),
-            r.IsDBNull(6) ? null : r.GetInt64(6), r.IsDBNull(7) ? null : r.GetInt64(7), r.GetInt32(8), r.GetBoolean(9), r.GetFieldValue<DateTimeOffset>(10), r.IsDBNull(11) ? null : r.GetFieldValue<DateTimeOffset>(11), r.GetFieldValue<string[]>(12))));
+        while (await r.ReadAsync(ct)) candidates.Add((r.GetFieldValue<byte[]>(0), Read(r, 1)));
         return AiRules.Match(hash, candidates);
     }
 

@@ -6,6 +6,8 @@ Wie eine Version veröffentlicht wird, steht in [docs/RELEASING.md](docs/RELEASI
 
 ## [Unveröffentlicht]
 
+## [0.37.0] - 2026-12-02
+
 ### Entfernt
 - **KI-Zugang und eigenes Tor für KI-Agenten sind aus JulOS weg (Teil A6 von [docs/AI-APP-PLAN.md](docs/AI-APP-PLAN.md))**: die KI (Anbieter, Schlüssel, Budgets, Verbrauch, Grenzen je Person, die API `/api/ai/v1`, die Codex-Brücke samt Container) und das eigene Tor `/api/mcp/v1` mit eigenen Schlüsseln, Enddaten und Neu-Schlüsseln gibt es nur noch in der KI-App (`ai`); [docs/AI-GATEWAY.md](docs/AI-GATEWAY.md) und [docs/CODEX-SIDECAR.md](docs/CODEX-SIDECAR.md) sagen, wohin sie zogen. Der Compose-Dienst `codex`, das zweite Image, `deploy/codex` und `JULOS_CODEX_SOCKET` entfallen. Migration `040` löscht die toten Tabellen und Spalten (es gab dort keine echten Daten: das Tor war nie scharf geschaltet). Bleibt: die Verbindung zur KI-App, das Werkzeug-Tor `/api/tools/v1` mit Zugängen „über die KI-App“, Stufen, geteilten Terminals und Verlauf, Verbinden und Meldungen von Apps; das Recht `ai` an App-Schlüsseln gibt es nicht mehr (die KI einer App läuft über die KI-App). *Einstellungen › KI* zeigt nur noch die Verbindung zur KI-App und die verbundenen Apps; der Haken „KI“ beim Verbinden einer App gilt nur bei verbundener KI-App.
 

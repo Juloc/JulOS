@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using JulOS.Backend.Logic;
+using Microsoft.Extensions.DependencyInjection;
 using static JulOS.Backend.Tests.ApiKit;
 
 namespace JulOS.Backend.Tests;
@@ -29,7 +30,7 @@ public sealed class AppLinkTests
     {
         var verifier = OidcRig.NewVerifier();
         var state = State;
-        var q = new Dictionary<string, string?> { ["app"] = name, ["return"] = Return, ["want"] = signIn ? "ai,signin" : "ai", ["state"] = state, ["code_challenge"] = OidcRules.S256(verifier), ["code_challenge_method"] = "S256" };
+        var q = new Dictionary<string, string?> { ["app"] = name, ["return"] = Return, ["want"] = signIn ? "tools,signin" : "tools", ["state"] = state, ["code_challenge"] = OidcRules.S256(verifier), ["code_challenge_method"] = "S256" };
         if (signIn)
         {
             q["signin_redirect"] = "https://app.example/cb"; q["signin_post_logout"] = "https://app.example/bye"; q["signin_backchannel_logout"] = "https://app.example/logout"; q["signin_roles"] = "member,viewer";
@@ -72,11 +73,24 @@ public sealed class AppLinkTests
         {
             ["action"] = action, ["form_token"] = token ?? FormToken(html), ["app"] = q["app"], ["want"] = q["want"], ["code_challenge_method"] = "S256", ["return"] = q["return"], ["state"] = q["state"], ["code_challenge"] = q["code_challenge"],
             ["signin_redirect"] = q["signin_redirect"], ["signin_post_logout"] = q["signin_post_logout"], ["signin_backchannel_logout"] = q["signin_backchannel_logout"], ["signin_roles"] = q["signin_roles"],
-            ["ai"] = true, ["signIn"] = q["signin_redirect"] is not null, ["daily"] = 1000, ["monthly"] = 5000,
+            ["ai"] = false, ["tools"] = true, ["signIn"] = q["signin_redirect"] is not null, ["daily"] = 1000, ["monthly"] = 5000,       // seit A6 gibt es KI nur ueber die KI-App (AiLinkTests); die Vorgabe dieser Tests ist ein Schluessel mit tools und signin
         };
         if (choice is not null) foreach (var p in choice.GetType().GetProperties()) body[p.Name] = p.GetValue(choice);
         var res = await rig.Http.SendAsync(Req(HttpMethod.Post, "/connect", cookie ?? rig.Cookie, body), TestContext.Current.CancellationToken);
         return (res, res.Content.Headers.ContentType?.MediaType == "application/json" ? await Json(res) : default);
+    }
+
+    /// <summary>
+    /// Ob ein Schluessel gilt, ohne etwas zu tun: ein tools/list am Werkzeug-Tor (200: gueltig, aktiv und mit dem Recht tools; 401: kein Schluessel; 403: gesperrt oder ohne das Recht). Das Tor ist dafuer eingeschaltet.
+    /// Seit A6 gibt es die KI-API von JulOS nicht mehr, an der diese Tests frueher den Schluessel pruefen konnten.
+    /// </summary>
+    internal static async Task<HttpStatusCode> Probe(OidcRig rig, string key)
+    {
+        await rig.Server.Services.GetRequiredService<JulOS.Backend.Data.McpSettings>().SetEnabledAsync(true, TestContext.Current.CancellationToken);
+        var req = Bearer(HttpMethod.Post, "/api/tools/v1", key);
+        req.Content = JsonContent.Create(new { jsonrpc = "2.0", id = 1, method = "tools/list" });
+        req.Headers.Add("X-Tool-Client", "probe"); req.Headers.Add("X-Tool-Client-Name", "Probe");
+        return (await rig.Http.SendAsync(req, TestContext.Current.CancellationToken)).StatusCode;
     }
 
     internal static Dictionary<string, string> Location(JsonElement body) => OidcRig.Query(new HttpResponseMessage { Headers = { Location = new Uri(body.GetProperty("location").GetString()!) } });
@@ -392,7 +406,7 @@ public sealed class AppLinkTests
         Assert.Equal("https://app.example/cb", await rig.Db.ScalarAsync<string>("select redirect_uris[1] from oidc_apps where client_id = $1", clientId));
         Assert.Equal(t.GetProperty("appId").GetGuid(), await rig.Db.ScalarAsync<Guid>("select id from app_links where origin = $1", Origin));
         // der Schluessel der App oeffnet die KI-API (ausgeschaltet: 503, nicht 401); das Geheimnis passt zum Hash
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await rig.Http.SendAsync(Bearer(HttpMethod.Get, "/api/ai/v1/models", key), TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, await Probe(rig, key));
         Assert.Equal(OidcRules.Hash(secret), await rig.Db.ScalarAsync<string>("select secret_hash from oidc_apps where client_id = $1", clientId));
 
         // nirgends im Klartext: nicht in der Datenbank, nicht im Verlauf
@@ -513,13 +527,13 @@ public sealed class AppLinkTests
         var (code, t) = await LinkAsync(rig, ask);
         var key = t.GetProperty("key").GetString()!;
         var clientId = t.GetProperty("signin").GetProperty("clientId").GetString()!;
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await rig.Http.SendAsync(Bearer(HttpMethod.Get, "/api/ai/v1/models", key), TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, await Probe(rig, key));
 
         var again = await Exchange(rig, code, ask.Verifier);
         Assert.Equal(HttpStatusCode.BadRequest, again.StatusCode);
         Assert.Equal("invalid_grant", (await Json(again)).GetProperty("error").GetProperty("code").GetString());
         // der Schluessel und das Geheimnis, die der Code geschaffen hat, gelten nicht mehr
-        Assert.Equal(HttpStatusCode.Unauthorized, (await rig.Http.SendAsync(Bearer(HttpMethod.Get, "/api/ai/v1/models", key), TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, await Probe(rig, key));
         Assert.False(await rig.Db.ScalarAsync<bool>("select enabled from oidc_apps where client_id = $1", clientId));
         Assert.False(await rig.Db.ScalarAsync<bool>("select active from ai_apps where name = 'Calendar'"));
         Assert.True(await rig.Db.ScalarAsync<long>("select count(*) from security_audit where event = 'app.connect.failed' and detail like 'Code wiederverwendet, widerrufen%'") == 1);
@@ -539,7 +553,7 @@ public sealed class AppLinkTests
         Assert.True(blocked.Headers.Contains("Retry-After"));
         Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from app_link_codes where used_at is null"));              // der Code wurde nicht einmal angefasst
         // die Sperre der KI-Schluessel ist eine andere: sie trifft die Schluessel der KI-API nicht
-        Assert.Equal(HttpStatusCode.Unauthorized, (await rig.Http.SendAsync(Bearer(HttpMethod.Get, "/api/ai/v1/models", "jos_ai_falsch"), TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, await Probe(rig, "jos_ai_falsch"));
     }
 
     // ---------------------------------------------------------------- Erneut verbinden, die lokale Adresse, Entkoppeln
@@ -562,7 +576,7 @@ public sealed class AppLinkTests
         Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from ai_apps"));
         Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from oidc_apps"));
         Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from app_links"));
-        Assert.Equal(HttpStatusCode.Unauthorized, (await rig.Http.SendAsync(Bearer(HttpMethod.Get, "/api/ai/v1/models", oldKey), TestContext.Current.CancellationToken)).StatusCode);      // der alte gilt nicht mehr
+        Assert.Equal(HttpStatusCode.Unauthorized, await Probe(rig, oldKey));      // der alte gilt nicht mehr
         Assert.Equal(OidcRules.Hash(second.GetProperty("signin").GetProperty("clientSecret").GetString()!), await rig.Db.ScalarAsync<string>("select secret_hash from oidc_apps"));
         Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from security_audit where event = 'app.reconnect'"));
     }
@@ -603,7 +617,7 @@ public sealed class AppLinkTests
         Assert.Equal(HttpStatusCode.NoContent, await Delete(key));
         Assert.False(await rig.Db.ScalarAsync<bool>("select enabled from oidc_apps"));                       // die App der Anmelde-Zentrale ist gesperrt
         Assert.False(await rig.Db.ScalarAsync<bool>("select active from ai_apps"));
-        Assert.Equal(HttpStatusCode.Unauthorized, (await rig.Http.SendAsync(Bearer(HttpMethod.Get, "/api/ai/v1/models", key), TestContext.Current.CancellationToken)).StatusCode);   // der Schluessel ist ungueltig
+        Assert.Equal(HttpStatusCode.Unauthorized, await Probe(rig, key));   // der Schluessel ist ungueltig
         Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from security_audit where event = 'app.unconnect'"));
         Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from app_links where revoked_at is not null"));
 
@@ -612,7 +626,7 @@ public sealed class AppLinkTests
         var created = await rig.Http.SendAsync(Req(HttpMethod.Post, "/api/ai/apps", rig.Cookie, new { name = "Nur-Mitteilungen", allowed = new[] { "openai" }, scopes = new[] { "notify" } }), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var noAi = (await Json(created)).GetProperty("key").GetString()!;
-        Assert.Equal(HttpStatusCode.Forbidden, (await rig.Http.SendAsync(Bearer(HttpMethod.Get, "/api/ai/v1/models", noAi), TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, await Probe(rig, noAi));
         Assert.Equal(HttpStatusCode.NoContent, await Delete(noAi));
     }
 
@@ -632,7 +646,7 @@ public sealed class AppLinkTests
         var onlyKey = signInOnly.GetProperty("key").GetString()!;
         Assert.NotEqual(JsonValueKind.Null, signInOnly.GetProperty("signin").ValueKind);
         Assert.Equal(["signin"], signInOnly.GetProperty("scopes").EnumerateArray().Select(e => e.GetString()).ToArray());
-        Assert.Equal(HttpStatusCode.Forbidden, (await rig.Http.SendAsync(Bearer(HttpMethod.Get, "/api/ai/v1/models", onlyKey), TestContext.Current.CancellationToken)).StatusCode);     // scope_missing
+        Assert.Equal(HttpStatusCode.Forbidden, await Probe(rig, onlyKey));     // scope_missing
         Assert.Equal(HttpStatusCode.NoContent, (await rig.Http.SendAsync(Bearer(HttpMethod.Delete, "/api/connect/me", onlyKey), TestContext.Current.CancellationToken)).StatusCode);
         Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from oidc_apps where not enabled"));                  // und sperrt die App der Anmelde-Zentrale
 
@@ -696,14 +710,14 @@ public sealed class AppLinkTests
         // wer nur den Code kennt (falscher Verifier oder falsche Adresse), widerruft nichts
         Assert.Equal(HttpStatusCode.BadRequest, (await Exchange(rig, code, OidcRig.NewVerifier())).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await Exchange(rig, code, ask.Verifier, "https://app.example/other")).StatusCode);
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await rig.Http.SendAsync(Bearer(HttpMethod.Get, "/api/ai/v1/models", key), TestContext.Current.CancellationToken)).StatusCode);   // der Schluessel gilt noch
+        Assert.Equal(HttpStatusCode.OK, await Probe(rig, key));   // der Schluessel gilt noch
 
         // erneut verbinden: alle alten Codes sind weg, auch der eingeloeste; mit Beweis vorgelegt, ruehrt er die neuen Schluessel nicht an
         var (_, second) = await LinkAsync(rig, NewAsk());
         var newKey = second.GetProperty("key").GetString()!;
         Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from app_link_codes where hash = $1", OidcRules.Hash(code)));
         Assert.Equal(HttpStatusCode.BadRequest, (await Exchange(rig, code, ask.Verifier)).StatusCode);
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await rig.Http.SendAsync(Bearer(HttpMethod.Get, "/api/ai/v1/models", newKey), TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, await Probe(rig, newKey));
     }
 
     [Fact]
@@ -771,7 +785,7 @@ public sealed class AppLinkTests
         await rig.Db.ExecAsync("create trigger link_fail before insert on app_link_codes for each row execute function link_fail()");
         try { await ConfirmAsync(rig, NewAsk()); } catch (Exception) { /* der Test-Server reicht den Fehler weiter */ }
         await rig.Db.ExecAsync("drop trigger link_fail on app_link_codes");
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await rig.Http.SendAsync(Bearer(HttpMethod.Get, "/api/ai/v1/models", key), TestContext.Current.CancellationToken)).StatusCode);      // der alte Schluessel gilt noch
+        Assert.Equal(HttpStatusCode.OK, await Probe(rig, key));      // der alte Schluessel gilt noch
         Assert.Equal(OidcRules.Hash(secret), await rig.Db.ScalarAsync<string>("select secret_hash from oidc_apps"));
         Assert.True(await rig.Db.ScalarAsync<bool>("select enabled from oidc_apps"));
         Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from ai_apps")); Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from oidc_apps"));
@@ -780,7 +794,7 @@ public sealed class AppLinkTests
         var id = await rig.Db.ScalarAsync<Guid>("select id from ai_apps");
         await Fresh(rig, true);  // Verbinden hat die Freigabe verbraucht
         Assert.Equal(HttpStatusCode.NoContent, (await rig.Http.SendAsync(Req(HttpMethod.Put, $"/api/ai/apps/{id}/active", rig.Cookie, new { active = false }), TestContext.Current.CancellationToken)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await rig.Http.SendAsync(Bearer(HttpMethod.Get, "/api/ai/v1/models", key), TestContext.Current.CancellationToken)).StatusCode);       // die KI-API sagt app_disabled
+        Assert.Equal(HttpStatusCode.Forbidden, await Probe(rig, key));       // die KI-API sagt app_disabled
         Assert.Equal(HttpStatusCode.NoContent, (await rig.Http.SendAsync(Bearer(HttpMethod.Delete, "/api/connect/me", key), TestContext.Current.CancellationToken)).StatusCode);
         Assert.False(await rig.Db.ScalarAsync<bool>("select enabled from oidc_apps"));
     }

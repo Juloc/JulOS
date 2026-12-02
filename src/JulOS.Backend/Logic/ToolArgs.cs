@@ -38,7 +38,9 @@ public static class ToolArgs
     public static string? Refusal(JsonElement arguments)
     {
         if (arguments.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null) return null;
-        if (HasTwin(arguments)) return "A name is used twice in one object (names that differ only in case count as the same name).";
+        // the reader throws InvalidOperationException when it reads a name that is not valid Unicode (a lone surrogate in a name, at any depth): that is a refusal of the arguments, not a fault
+        try { if (HasTwin(arguments)) return "A name is used twice in one object (names that differ only in case count as the same name)."; }
+        catch (InvalidOperationException) { return "A name or a text is not valid Unicode (a lone surrogate)."; }
         if (HasBadNumber(arguments)) return "A number in the arguments is one the approval cannot tell from another: an integer above 9007199254740992, or a decimal with more than 15 significant digits.";
         return null;
     }

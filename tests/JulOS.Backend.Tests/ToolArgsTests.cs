@@ -145,6 +145,17 @@ public sealed class ToolArgsTests
     }
 
     [Fact]
+    public void A_lone_surrogate_in_a_name_is_a_refusal_not_a_fault_at_the_top_and_nested()
+    {
+        static string? Refusal(string json) { using var d = JsonDocument.Parse(json); return ToolArgs.Refusal(d.RootElement); }
+        // the reader throws InvalidOperationException for such a name: Refusal answers with the Unicode refusal (a 400 at the door, never a 500)
+        foreach (var json in new[] { """{"\ud800":1}""", """{"o":{"\udc00":1}}""", """{"list":[{"ok":1},{"x\ud800y":2}]}""" })
+            Assert.Contains("Unicode", Refusal(json) ?? "", StringComparison.Ordinal);
+        // a pair that is valid is fine
+        Assert.Null(Refusal("""{"\ud83d\ude00":1}"""));
+    }
+
+    [Fact]
     public void Exact_numbers_the_plan_names_are_refused_beyond_2_to_the_53_and_when_the_literal_does_not_read_back_the_same()
     {
         static bool Fits(string n) { using var d = JsonDocument.Parse(n); return ToolArgs.NumberFits(d.RootElement); }

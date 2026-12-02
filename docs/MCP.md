@@ -89,7 +89,7 @@ A client can never raise its own level, change settings, manage keys, touch the 
 
 ## Hub statements and approvals (B, built on the branch `claude/tool-statements`)
 
-The tool door stays as it is for JulOS's own tools. For the tools of other apps (a to-do list) JulOS signs a short **statement** per call and holds the person's **approval** of writes: [TOOL-STATEMENTS.md](TOOL-STATEMENTS.md). What changed here: the door now accepts only **the AI app's key** (before, any app key with the scope `tools`; `403 not_ai_app`), and the new scope `statements` (not ticked at connect; the owner adds it to the AI app's key) opens six more key doors under `/api/tools/v1`. Clients got a **kind** (`agent` or `assistant`), a **level per app** (none, read, propose; `mcp_client_apps`) and a **trust switch**. The pages for the person are not built yet.
+The tool door stays as it is for JulOS's own tools. For the tools of other apps (a to-do list) JulOS signs a short **statement** per call and holds the person's **approval** of writes: [TOOL-STATEMENTS.md](TOOL-STATEMENTS.md). What changed here: the door now accepts only **the AI app's key** (before, any app key with the scope `tools`; `403 not_ai_app`), and the new scope `statements` (given by JulOS to the AI app's key only, when that app connects or JulOS is linked to it; never a tick, never edited by hand) opens six more key doors under `/api/tools/v1`. Clients got a **kind** (`agent` or `assistant`), a **level per app** (none, read, propose; `mcp_client_apps`) and a **trust switch**. The pages for the person are not built yet.
 
 ## What is built
 

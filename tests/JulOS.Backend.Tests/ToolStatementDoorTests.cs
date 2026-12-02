@@ -313,7 +313,7 @@ public sealed class ToolStatementDoorTests
         var none = Payload((await r.Statement(r.SubB, "ping")).Str("statement")!).GetProperty("args").GetString();
         Assert.Equal(ToolArgs.Fingerprint("{}"), none);
         // numbers beyond what a double holds, a name twice (also in another case), and a lone surrogate are refused: nothing is signed
-        foreach (var raw in new[] { """{"n":9007199254740993}""", """{"a":1,"A":2}""", """{"o":{"k":1,"k":2}}""", """{"s":"\ud800"}""" })
+        foreach (var raw in new[] { """{"n":9007199254740993}""", """{"a":1,"A":2}""", """{"o":{"k":1,"k":2}}""", """{"s":"\ud800"}""", """{"\ud800":1}""", """{"o":{"\udc00":1}}""" })
         {
             var req = new HttpRequestMessage(HttpMethod.Post, "/api/tools/v1/statement") { Content = new StringContent($$"""{"sub":"{{r.SubB}}","app":"{{NotesOrigin}}","kind":"agent","tool":"save_item","arguments":{{raw}}}""", System.Text.Encoding.UTF8, "application/json") };
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", r.Key); req.Headers.Add("X-Tool-Client", "c1"); req.Headers.Add("X-Tool-Client-Name", "Claude Code");

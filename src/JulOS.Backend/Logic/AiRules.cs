@@ -62,7 +62,7 @@ public static class AiRules
     public static (string[]? Scopes, string? Error) ValidateScopes(string[]? input)
     {
         if (input is null) return (null, "Die Rechte fehlen.");
-        if (input.Any(s => s is null || !Scopes.Contains(s))) return (null, "Unbekanntes Recht; erlaubt sind signin, notify, bindings und tools.");
+        if (input.Any(s => s is null || !Scopes.Contains(s))) return (null, "Unbekanntes Recht; erlaubt sind signin, notify, bindings, tools und statements (statements wird nur dem Schlüssel der KI-App beim Verbinden gegeben und hier nicht geändert).");
         return ([.. Scopes.Where(input.Contains)], null);
     }
 }

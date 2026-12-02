@@ -36,7 +36,7 @@ internal static class AppLinkPages
 
     private static string Hidden(string name, string? value) => value is null ? "" : $"<input type=\"hidden\" name=\"{E(name)}\" value=\"{E(value)}\">";
 
-    public static IResult Consent(HttpRequest r, AppLinkRequest req, AppLink? existing, bool offerSignIn, bool signInUnavailable, bool offerPrivate, string formToken)
+    public static IResult Consent(HttpRequest r, AppLinkRequest req, AppLink? existing, bool offerSignIn, bool signInUnavailable, bool offerPrivate, bool aiLinked, string formToken)
     {
         var title = T(r, "App verbinden", "Link an app");
         var hidden = Hidden("form_token", formToken) + Hidden("app", req.GivenName) + Hidden("return", req.Return) + Hidden("want", string.Join(",", req.Want)) + Hidden("state", req.State) + Hidden("code_challenge", req.Challenge)
@@ -56,6 +56,16 @@ internal static class AppLinkPages
         var toolsBox = req.Want.Contains("tools")
             ? $@"<label class=""link-check""><input type=""checkbox"" name=""tools"" checked> <span>{E(T(r, "Werkzeuge für KI-Agenten (über die KI-App)", "Tools for AI agents (through the AI app)"))}<small>{E(T(r, "Die KI-App darf die Werkzeuge von JulOS für ihre KI-Clients aufrufen. Jeder Client beginnt ohne Zugriff auf einen Host; du erhöhst die Stufe unter Einstellungen, Zugänge für KI-Agenten.", "The AI app may call JulOS's tools for its AI clients. Every client starts with no access to any host; you raise the level under Settings, Access for AI agents."))}</small></span></label>"
             : "";
+        // KI (A6): die KI laeuft nur ueber die KI-App; der Haken legt dort den Eintrag der App an (mit den Grenzen unten). Ohne verbundene KI-App gibt es ihn nicht, nur den Hinweis, wenn die App KI will.
+        var aiBox = aiLinked
+            ? $@"<label class=""link-check""><input type=""checkbox"" name=""ai""{(req.Want.Contains("ai") ? " checked" : "")}> <span>{E(T(r, "KI über die KI-App", "AI through the AI app"))}<small>{E(T(r, "Die App bekommt dort einen Eintrag mit eigenem Schlüssel und den Grenzen unten. Du kannst das später in der KI-App ändern.", "The app gets an entry there with a key of its own and the limits below. You can change this later in the AI app."))}</small></span></label>"
+            : req.Want.Contains("ai") ? $"<p class=\"hint\">{E(T(r, "Die App möchte KI. Verbinde zuerst die KI-App (Einstellungen, KI), dann noch einmal.", "The app wants AI. Link the AI app first (Settings, AI), then try again."))}</p>" : "";
+        var limits = aiLinked
+            ? $@"<fieldset id=""linkLimits""><legend>{E(T(r, "Grenzen der KI (Tokens, leer: keine)", "AI limits (tokens, empty: none)"))}</legend>
+<div class=""link-two""><label>{E(T(r, "pro Tag", "per day"))}<input name=""daily"" inputmode=""numeric"" value=""{AppLinkService.DefaultDaily}""></label>
+<label>{E(T(r, "pro Monat", "per month"))}<input name=""monthly"" inputmode=""numeric"" value=""{AppLinkService.DefaultMonthly}""></label></div>
+</fieldset>"
+            : "";
         var signIn = offerSignIn
             ? $@"<label class=""link-check""><input type=""checkbox"" name=""signin"" checked> <span>{E(T(r, "Anmelden mit JulOS", "Sign in with JulOS"))}<small>{E(T(r, "Rollen, die die App kennt: ", "Roles the app knows: "))}{E(string.Join(", ", req.SigninRoles ?? []))}. {E(T(r, "Wer welche Rolle bekommt, legst du danach in Einstellungen, Sicherheit fest.", "You decide who gets which role afterwards in Settings, Security."))}</small></span></label>"
             : signInUnavailable ? $"<p class=\"hint\">{E(T(r, "Die App möchte Anmeldung über JulOS. Sie ist nicht eingerichtet (Einstellungen, Sicherheit, öffentliche Adresse).", "The app wants sign-in through JulOS. It is not set up (Settings, Security, public address)."))}</p>" : "";
@@ -72,7 +82,7 @@ internal static class AppLinkPages
 {note}
 <form id=""linkForm"" data-return=""{E(req.Return)}"" data-lang=""{(OidcPages.English(r) ? "en" : "de")}"" autocomplete=""off"">{hidden}
 <fieldset><legend>{E(T(r, "Was die App darf", "What the app may do"))}</legend>
-<label class=""link-check""><input type=""checkbox"" name=""ai""{(req.Want.Contains("ai") ? " checked" : "")}> <span>{E(T(r, "KI über JulOS", "AI through JulOS"))}<small>{E(T(r, "Die App ruft die KI mit ihrem eigenen Schlüssel. Du kannst das später ändern.", "The app calls the AI with a key of its own. You can change this later."))}</small></span></label>
+{aiBox}
 {signIn}
 {toolsBox}
 {notifyBox}
@@ -80,10 +90,7 @@ internal static class AppLinkPages
 {local}
 {replace}
 </fieldset>
-<fieldset id=""linkLimits""><legend>{E(T(r, "Grenzen der KI (Tokens, leer: keine)", "AI limits (tokens, empty: none)"))}</legend>
-<div class=""link-two""><label>{E(T(r, "pro Tag", "per day"))}<input name=""daily"" inputmode=""numeric"" value=""{AppLinkService.DefaultDaily}""></label>
-<label>{E(T(r, "pro Monat", "per month"))}<input name=""monthly"" inputmode=""numeric"" value=""{AppLinkService.DefaultMonthly}""></label></div>
-</fieldset>
+{limits}
 <p id=""msg"" class=""msg"" role=""alert""></p>
 <div class=""link-buttons""><button type=""submit"" class=""primary"" data-action=""link"">{E(again ? T(r, "Neu verbinden", "Link again") : T(r, "Verbinden", "Link"))}</button> <button type=""button"" data-action=""deny"">{E(T(r, "Abbrechen", "Cancel"))}</button></div>
 </form>

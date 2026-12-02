@@ -24,7 +24,7 @@ The apps of the family and the AI agents of the owner use JulOS as their one hub
 
 ## Out of scope for this milestone
 
-- Tools and MCP **inside** the AI gateway (an app's request stays text in, text out), a chat window in JulOS, stored conversations, embeddings, image generation ([AI-GATEWAY.md](AI-GATEWAY.md), "What is deliberately missing").
+- Tools and MCP **inside** the AI gateway (an app's request stays text in, text out), a chat window in JulOS, stored conversations, embeddings, image generation ([AI-GATEWAY.md](AI-GATEWAY.md), "What is deliberately missing"). *(Since A6, 2026-12-02: this lives in the `ai` app, no longer in JulOS; see [AI-GATEWAY.md](AI-GATEWAY.md).)*
 - Passkey or Google sign-in **at the apps** and the invitation link for more people (own items; [SIGN-IN.md](SIGN-IN.md), "Adding more people").
 - The app registry, tiles and adoption of apps (stage 1 and 2 of the app contract in the base: `docs/CONTRACT.md`); the hub's actions on apps (stage 3 of that contract).
 - MCP pairing by code (1b), graphical sessions for agents (screen capture), files and Proxmox depth for agents.
@@ -33,7 +33,7 @@ The apps of the family and the AI agents of the owner use JulOS as their one hub
 ## Rules for this milestone
 
 1. **One part at a time**, in the order below; the base works at the same time on H2 and later H5, in its own repository.
-2. **Nothing opens to the internet without a session or a key**, and a key opens exactly one path (`/api/ai/v1`, `/api/mcp/v1`; a new one for `notify` only after review).
+2. **Nothing opens to the internet without a session or a key**, and a key opens exactly one path (today `/api/tools/v1`, `/api/apps/notify`, the connect paths; the gateway `/api/ai/v1` and `/api/mcp/v1` moved to the `ai` app in A6; a new one only after review).
 3. **Real before done:** each part is called done after a real try on the owner's installation, not after tests alone. Say what was not tried.
 4. **The owner types every key and password himself.** An agent never sees an app key or a ChatGPT sign-in.
 
@@ -43,7 +43,7 @@ The apps of the family and the AI agents of the owner use JulOS as their one hub
 
 | | |
 |---|---|
-| **Built** | The whole gateway, **released** in 0.25.0; the Codex bridge in its own container with the self-test, released in 0.33.0 ([AI-GATEWAY.md](AI-GATEWAY.md), [CODEX-SIDECAR.md](CODEX-SIDECAR.md)). Settings, *KI*: switch, providers, apps with key, budget, rate limit, allowed models, usage. The API `/api/ai/v1` (`models`, `chat`, `usage`) with the error shape `{error:{code,message,scope,resetsAt}}`. Counting per app, day, month and model. |
+| **Built** | The whole gateway, **released** in 0.25.0; the Codex bridge in its own container with the self-test, released in 0.33.0 ([AI-GATEWAY.md](AI-GATEWAY.md), [CODEX-SIDECAR.md](CODEX-SIDECAR.md)). Settings, *KI*: switch, providers, apps with key, budget, rate limit, allowed models, usage. The API `/api/ai/v1` (`models`, `chat`, `usage`) with the error shape `{error:{code,message,scope,resetsAt}}`. Counting per app, day, month and model. | *(Since A6, 2026-12-02: this lives in the `ai` app, no longer in JulOS; see [AI-GATEWAY.md](AI-GATEWAY.md).)*
 | **Missing** | A **real try**: a real ChatGPT sign-in, the real `codex app-server` and the real API providers were never run. Likely small fixes after the first real call. The base's shared AI client (H2) is being built on the AI-only key; a first test of it against this hub is part of this. The owner decided on 2026-11-30: one key per app with scopes, and counting and limits per person through an optional `X-AI-Person` label ([AI-GATEWAY.md](AI-GATEWAY.md), "Owner decisions"); being built, not released. |
 | **Owner does** | The steps in the German guide below; then gives the calendar its address and key. |
 | **Size** | S for JulOS (fixes after the real try), the work of the owner is about 20 minutes. |
@@ -102,7 +102,7 @@ Die Wörter in Anführungszeichen stehen genauso in JulOS. Jede Änderung verlan
 | | |
 |---|---|
 | **Built** | Not built. JulOS already sends push messages to the owner (alerts, the message list, *Erledigt*; [PUSH.md](PUSH.md)). The plan for apps is stage 3 of the app contract in the base repository (`docs/CONTRACT.md`, "Push"); the base builds the **outbox** on the app's side (H5, after H2). |
-| **Missing** | The JulOS side: a new key class (the app key with scope `notify`; today an app key opens only `/api/ai/v1`), the route, the rules, a place in the audit, the route-list test, a review. It also depends on (c): `audience` names people by their hub identity and roles per app. |
+| **Missing** | The JulOS side: a new key class (the app key with scope `notify`; then an app key opened only `/api/ai/v1`), the route, the rules, a place in the audit, the route-list test, a review. It also depends on (c): `audience` names people by their hub identity and roles per app. |
 | **Owner does** | Gives the go (or not), and decides the open questions below. |
 | **Size** | M for JulOS (S for the route itself, the rest is the key class, the review and the tests). |
 
@@ -132,7 +132,7 @@ Authorization: Bearer <app key with scope notify>
 - Plain text only: title up to 60, body up to 200 characters; `href` relative, joined by JulOS with the address registered for the app; no redirect followed.
 - Limits: 20 messages per app and hour, 5 per person and hour; the same `dedupe` is dropped for 30 minutes; the person's quiet hours apply (a proposal of MCP is different: there the owner is waiting).
 - JulOS puts the app's name in front of the title, so no app can pass as JulOS. Nothing private in a message (rule of [PUSH.md](PUSH.md)).
-- The call needs no session and no cookie, so it is a **new exception** to "every API needs a session" next to `/api/ai/v1` and `/api/mcp/v1`, with the same guards: a key that opens only this path, wrong keys limited per address before the key is compared, an entry in the audit for each message sent or dropped (never the text), an entry in the route-list test.
+- The call needs no session and no cookie, so it is a **new exception** to "every API needs a session" next to the other doors with a key (`/api/tools/v1`; the gateway doors moved to the `ai` app in A6), with the same guards: a key that opens only this path, wrong keys limited per address before the key is compared, an entry in the audit for each message sent or dropped (never the text), an entry in the route-list test.
 
 Questions for the owner: (1) is `notify` wanted now, or only after the first apps run on the hub? (2) decided 2026-11-30: one key per app with scopes. (3) may an app write to the owner only, or also to other people with a role?
 
@@ -163,9 +163,9 @@ The owner wants no key pasting. In an app he types only the JulOS address, signs
    - There is one app key; no separate "hub key".
 6. **Inner address.** The app's server may not reach the granter's public address (same Docker host, hairpin NAT). The app keeps an optional inner address on its own side for server calls. The browser and all checks above use public addresses only, and JulOS returns no inner address.
 7. **Unlink:** `DELETE {granter}/api/connect/me` with `Authorization: Bearer <key>` gives `204` and revokes the key and, at JulOS, the app's sign-in client (its sessions get a logout token), with an audit entry. A wrong key gets `401 invalid_key`. The app forgets its keys in any case.
-8. **Errors** have the AI gateway's shape `{error:{code,message}}`. Scope names belong to the granter; the hub's are `ai`, `notify`, `bindings`, `signin`, `tools`.
+8. **Errors** have the AI gateway's shape `{error:{code,message}}`. Scope names belong to the granter; the hub's are `signin`, `notify`, `bindings`, `tools` (`ai` was a scope until A6; it now only means "the app gets an entry in the ai app").
 
-Security: `/api/connect/token` and `DELETE /api/connect/me` are new paths without a session, next to `/api/ai/v1` and `/api/mcp/v1`, guarded by the code and verifier or by the key. They need entries in the route-list test, an audit entry for each connect, re-connect, unlink and failed exchange (never a key or a code), and a review. The same design can later serve the MCP pairing (phase 1b in [MCP.md](MCP.md)).
+Security: `/api/connect/token` and `DELETE /api/connect/me` are new paths without a session, next to the other doors with a key, guarded by the code and verifier or by the key. They need entries in the route-list test, an audit entry for each connect, re-connect, unlink and failed exchange (never a key or a code), and a review. The same design can later serve the MCP pairing (phase 1b in [MCP.md](MCP.md)).
 
 **As built (2026-12-01; on a branch, not released).** `GET /connect`, `POST /connect` (the page's own Verbinden or Abbrechen, sent by the page's script because a form could not follow a redirect to another origin under `form-action 'self'`; own origin, `X-JulOS`, a one-time form token of the session, the owner, the second factor used up, everything checked again), `POST /api/connect/token` and `DELETE /api/connect/me`, with the audit events `app.connect`, `app.reconnect`, `app.connect.done`, `app.connect.failed` and `app.unconnect`. Details that the text above leaves open:
 - `want` takes the scopes `ai`, `signin`, `notify`, `bindings`, `tools` (unknown ones are ignored, at least one known is required); `code_challenge_method=S256` is required; `app` (the display name) is optional, without it the host stands in. The `signin_*` fields count only when `want` has `signin`, and then `signin_redirect` and `signin_roles` are required.

@@ -30,11 +30,11 @@ internal static class StepUpPolicy
         ("PUT", "api/security/**"),
         ("POST", "api/security/**"),
         ("DELETE", "api/security/**"),
-        // KI-Zugang: Anbieter, Schluessel, Apps und Grenzen aendern (die API der Apps unter api/ai/v1 geht nie hierher, sie hat keine Sitzung)
+        // Verbundene Apps: die KI-App verbinden und trennen, die Schluessel der Apps sperren, entfernen und ihre Rechte aendern
         ("PUT", "api/ai/**"),
         ("POST", "api/ai/**"),
         ("DELETE", "api/ai/**"),
-        // Zugang fuer KI-Agenten: Schalter, Zugaenge, Schluessel, Hosts und Stufen aendern (der Weg der Agenten, api/mcp/v1, geht nie hierher: er hat keine Sitzung)
+        // Zugang fuer KI-Agenten: Schalter, Zugaenge, Hosts und Stufen aendern (das Werkzeug-Tor, api/tools/v1, geht nie hierher: es hat keine Sitzung)
         ("PUT", "api/mcp/**"),
         ("POST", "api/mcp/**"),
         ("DELETE", "api/mcp/**"),

@@ -16,7 +16,7 @@ export const DEFAULT_MINUTES = 60;
 /** Zugaenge, die dieses Terminal bekommen koennen: aktiv, nicht abgelaufen, mit "lesen" auf dem Host der Verbindung. */
 export function eligibleClients(state, hostId) {
   if (!state || !Array.isArray(state.clients) || !hostId) return [];
-  return state.clients.filter((c) => c && c.active && !c.expired && (c.hosts || []).some((h) => h.host === hostId && h.level === 'read'));
+  return state.clients.filter((c) => c && c.active && (c.hosts || []).some((h) => h.host === hostId && h.level === 'read'));
 }
 
 /** Nachricht 5 des Servers -> Zustand der Kachel ({ id, client, until }) oder null (nicht oder nicht mehr geteilt). */

@@ -30,11 +30,8 @@ internal sealed class ApiGuard(RequestDelegate next, AuthService auth)
         // Der Agent auf der Ziel-Maschine ist kein Browser: er hat weder Cookie noch Origin. Seine Wege pruefen Code und Token selbst (Agent/AgentLinkEndpoints.cs).
         if (Agent.AgentLinkEndpoints.IsAgentPath(ctx.Request.Path)) { await next(ctx); return; }
 
-        // Die KI-API der Apps der Familie hat ebenfalls kein Cookie: sie braucht den Schluessel der App (Authorization: Bearer), den das Tor pruefen muss (Ai/AiGateway.cs). Alles andere unter /api/ai bleibt hinter der Sitzung.
-        if (Ai.AiEndpoints.IsAppPath(ctx.Request.Path)) { await next(ctx); return; }
-
-        // Der Zugang fuer KI-Agenten (MCP, docs/MCP.md) ist die zweite Ausnahme: Schluessel des Zugangs statt Cookie, den das Tor pruefen muss (Mcp/McpGateway.cs). Genau dieser eine Pfad; /api/mcp/* (Einstellungen) bleibt hinter der Sitzung.
-        if (Mcp.McpGateway.IsPath(ctx.Request.Path) || Mcp.McpGateway.IsToolsPath(ctx.Request.Path)) { await next(ctx); return; }
+        // Das Werkzeug-Tor fuer KI-Agenten (docs/MCP.md) ist die erste Ausnahme: Schluessel einer App statt Cookie, den das Tor pruefen muss (Mcp/McpToolDoor.cs). Genau dieser eine Pfad; /api/mcp/* (Einstellungen) bleibt hinter der Sitzung.
+        if (Mcp.McpGateway.IsToolsPath(ctx.Request.Path)) { await next(ctx); return; }
         // Meldungen von Apps (docs/SCOPE-HUB.md Teil d): nur der POST ist die Ausnahme (Schluessel der App statt Cookie); GET und PUT unter demselben Pfad sind die Einstellungen der Person und brauchen die Sitzung
         if (Notify.NotifyGateway.IsPath(ctx.Request.Path) && HttpMethods.IsPost(ctx.Request.Method)) { await next(ctx); return; }
 

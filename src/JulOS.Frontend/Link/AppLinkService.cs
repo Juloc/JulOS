@@ -2,7 +2,6 @@ using System.Text.Json;
 using JulOS.Backend.Data;
 using JulOS.Backend.Logic;
 using JulOS.Backend.Services;
-using JulOS.Frontend.Ai;
 
 namespace JulOS.Frontend.Link;
 
@@ -10,11 +9,11 @@ namespace JulOS.Frontend.Link;
 internal sealed record LinkChoice(bool Ai, bool SignIn, bool PrivateNetwork, long? Daily, long? Monthly, bool Tools = false, Guid UserId = default, bool Notify = false);
 
 /// <summary>
-/// Verbinden und Widerrufen einer App (docs/SCOPE-HUB.md Teil e). Legt die Eintraege mit den vorhandenen Speichern an (KI: AiAppStore, Anmelde-Zentrale: OidcAppStore), haelt die Zuordnung je Ursprung
+/// Verbinden und Widerrufen einer App (docs/SCOPE-HUB.md Teil e). Legt die Eintraege mit den vorhandenen Speichern an (Schluessel der App: AiAppStore, KI: der Eintrag in der KI-App, Anmelde-Zentrale: OidcAppStore), haelt die Zuordnung je Ursprung
 /// in app_links und gibt den Einmal-Code aus. Ein erneutes Verbinden desselben Ursprungs erzeugt neue Schluessel an denselben Eintraegen; die alten gelten nicht mehr. Nie steht ein Schluessel oder
 /// ein Code im Verlauf oder im Log.
 /// </summary>
-internal sealed class AppLinkService(AiAppStore ai, AiRegistry registry, AiLinkService aiLink, OidcAppStore oidc, OidcFlowStore flow, AppLinkStore links, McpClientStore mcp, JulOS.Frontend.Mcp.TerminalShares shares, SecurityAuditStore audit, TimeProvider clock, ILogger<AppLinkService> log)
+internal sealed class AppLinkService(AiAppStore ai, AiLinkService aiLink, OidcAppStore oidc, OidcFlowStore flow, AppLinkStore links, McpClientStore mcp, JulOS.Frontend.Mcp.TerminalShares shares, SecurityAuditStore audit, TimeProvider clock, ILogger<AppLinkService> log)
 {
     public const long DefaultDaily = 200_000, DefaultMonthly = 2_000_000;
 
@@ -28,8 +27,6 @@ internal sealed class AppLinkService(AiAppStore ai, AiRegistry registry, AiLinkS
     /// <summary>Fuer Systemereignisse ohne Person (fehlgeschlagener Austausch, Entkoppeln durch die App): nur Name und Ereignis, nie ein Schluessel oder Code.</summary>
     public Task AuditSystem(string evt, string? detail) => Audit("app-link", evt, detail);
 
-    private string[] Allowed() => registry.Get(AiRules.FakeId) is not null ? [.. AiRules.ProviderIds, AiRules.FakeId] : AiRules.ProviderIds;
-
     /// <summary>
     /// Legt die Eintraege an (oder setzt die vorhandenen neu) und gibt den Code zurueck, der nur 60 Sekunden gilt. hubBase: die Adresse von JulOS, wie die App sie vom Browser her kennt.
     /// issuer: die Adresse der Anmelde-Zentrale (nur gebraucht, wenn angemeldet werden soll).
@@ -41,7 +38,8 @@ internal sealed class AppLinkService(AiAppStore ai, AiRegistry registry, AiLinkS
         Guid? aiId = null, oidcId = null;
         string? aiKey = null, clientId = null, clientSecret = null;
         var wantsSignIn = choice.SignIn && req.WantsSignIn;
-        // A4: ist die KI-App verbunden und die KI angehakt, bekommt die App ihren KI-Eintrag dort (der Schluessel kommt aus der Antwort der KI-App); der Schluessel bei JulOS traegt dann kein ai
+        // KI gibt es nur ueber die KI-App (A6): ist die KI angehakt, bekommt die App ihren KI-Eintrag dort (der Schluessel kommt aus der Antwort der KI-App); der Schluessel bei JulOS traegt kein ai.
+        // Ohne verbundene KI-App lehnt der Weg /connect den Haken schon ab; hier gilt er dann als nicht angehakt.
         var remote = choice.Ai && aiLink.Linked;
         Guid? remoteId = null; string? remoteKey = null, remoteBase = null;
         // Was nach dem Gelingen noch geschieht (Logout-Token); was bei einem Fehler zurueckgenommen wird, steht in undo (in umgekehrter Reihenfolge): kein Schluessel wird erneuert, den die App nie bekommt,
@@ -65,22 +63,22 @@ internal sealed class AppLinkService(AiAppStore ai, AiRegistry registry, AiLinkS
                 undo.Add(async () => { try { await aiLink.DeleteEntryAsync(createdRemote, CancellationToken.None); } catch (AiRemoteException) { } });
             }
 
-            // ---- KI-Eintrag: der Schluessel der App, immer (auch bei nur "Anmelden": ohne ihn koennte sich die App nicht selbst trennen) ----
+            // ---- Schluessel der App bei JulOS: immer (auch bei nur "Anmelden": ohne ihn koennte sich die App nicht selbst trennen) ----
             var oldAi = existing?.AiAppId is { } oa ? await ai.GetAsync(oa, ct) : null;
-            string[] ticked = [.. (choice.Ai && !remote ? new[] { "ai" } : []), .. (wantsSignIn ? new[] { "signin" } : []), .. (choice.Tools && req.Want.Contains("tools") ? new[] { "tools" } : []), .. (choice.Notify && req.Want.Contains("notify") ? new[] { "notify" } : [])];
+            string[] ticked = [.. (wantsSignIn ? new[] { "signin" } : []), .. (choice.Tools && req.Want.Contains("tools") ? new[] { "tools" } : []), .. (choice.Notify && req.Want.Contains("notify") ? new[] { "notify" } : [])];
             string[] keyScopes;
             if (oldAi is not null)
             {
-                // die anderen Rechte des Schluessels (notify, bindings) bleiben, ai und signin gelten so, wie es jetzt angehakt ist
-                keyScopes = [.. AiRules.Scopes.Where(sc => ticked.Contains(sc) || (sc is not ("ai" or "signin" or "tools" or "notify") && oldAi.Scopes.Contains(sc)))];
+                // die anderen Rechte des Schluessels (bindings) bleiben, signin, tools und notify gelten so, wie es jetzt angehakt ist
+                keyScopes = [.. AiRules.Scopes.Where(sc => ticked.Contains(sc) || (sc is not ("signin" or "tools" or "notify") && oldAi.Scopes.Contains(sc)))];
                 var oldKey = await ai.KeyOfAsync(oldAi.Id, ct);
                 undo.Add(async () =>
                 {
-                    await ai.UpdateAsync(oldAi.Id, oldAi.Name, oldAi.Allowed, oldAi.DailyTokens, oldAi.MonthlyTokens, oldAi.RatePerMinute, oldAi.AllowFiles, oldAi.Scopes, CancellationToken.None);
+                    await ai.SetScopesAsync(oldAi.Id, oldAi.Scopes, CancellationToken.None);
                     await ai.SetActiveAsync(oldAi.Id, oldAi.Active, CancellationToken.None);
                     if (oldKey is { } k) await ai.RestoreKeyAsync(oldAi.Id, k.Hash, k.Hint, CancellationToken.None);
                 });
-                await ai.UpdateAsync(oldAi.Id, oldAi.Name, oldAi.Allowed, choice.Ai ? choice.Daily : oldAi.DailyTokens, choice.Ai ? choice.Monthly : oldAi.MonthlyTokens, oldAi.RatePerMinute, oldAi.AllowFiles, keyScopes, ct);
+                await ai.SetScopesAsync(oldAi.Id, keyScopes, ct);
                 await ai.SetActiveAsync(oldAi.Id, true, ct);
                 aiKey = await ai.RotateKeyAsync(oldAi.Id, ct);
                 aiId = oldAi.Id; name = oldAi.Name;
@@ -90,7 +88,7 @@ internal sealed class AppLinkService(AiAppStore ai, AiRegistry registry, AiLinkS
                 keyScopes = ticked;
                 foreach (var candidate in Names(req))
                 {
-                    var (made, key) = await ai.CreateAsync(candidate, Allowed(), choice.Daily, choice.Monthly, 30, false, keyScopes, ct);
+                    var (made, key) = await ai.CreateAsync(candidate, keyScopes, ct);
                     if (made is null) continue;
                     aiId = made.Id; aiKey = key; name = candidate;
                     var created = made.Id;
@@ -155,7 +153,7 @@ internal sealed class AppLinkService(AiAppStore ai, AiRegistry registry, AiLinkS
             var payload = new LinkPayload(link.Id, keyScopes, aiKey, oidcId is null ? null : issuer, clientId, clientSecret, remoteBase, remoteKey);
             await links.IssueCodeAsync(link.Id, OidcRules.Hash(code), req.Challenge, req.Return, hubBase, JsonSerializer.Serialize(payload, LinkJson.Default.LinkPayload), ct);
             foreach (var step in after) { try { await step(); } catch (Exception e) { log.LogError(e, "App verbinden: Nachbereitung fehlgeschlagen"); } }
-            await Audit(user, existing is null ? "app.connect" : "app.reconnect", $"{name} ({req.Origin}) scopes={string.Join(",", keyScopes)} anmeldung={(oidcId is null ? "nein" : "ja")} ki={(remote ? "ki-app" : choice.Ai ? "julos" : "nein")}");
+            await Audit(user, existing is null ? "app.connect" : "app.reconnect", $"{name} ({req.Origin}) scopes={string.Join(",", keyScopes)} anmeldung={(oidcId is null ? "nein" : "ja")} ki={(remote ? "ki-app" : "nein")}");
             return (code, existing is not null);
         }
         catch

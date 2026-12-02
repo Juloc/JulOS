@@ -24,15 +24,35 @@ public sealed class MigratorTests
     }
 
     [Fact]
-    public async Task Apps_that_existed_before_scopes_get_ai_and_the_table_refuses_an_unknown_scope()
+    public async Task The_keys_of_apps_have_a_known_set_of_scopes_that_may_be_empty_and_the_ai_of_JulOS_is_gone()
     {
         await using var db = await TestDb.CreateAsync();
-        // so sieht eine App aus, die vor den Rechten angelegt wurde: die Spalte fehlt in der Anweisung, die Vorgabe gibt ai
-        await db.ExecAsync("insert into ai_apps (name, key_hash, key_hint, allowed) values ('Alt', '\\x01', 'abcd', array['openai'])");
-        Assert.Equal("ai", await db.ScalarAsync<string>("select array_to_string(scopes, ',') from ai_apps where name = 'Alt'"));
-        // seit Migration 037 darf die Liste leer sein (der Schluessel einer App, deren KI ueber die KI-App laeuft, dient nur dem Entkoppeln); Unbekanntes bleibt verboten
-        await db.ExecAsync("update ai_apps set scopes = '{}'");
-        var unknown = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => db.ExecAsync("update ai_apps set scopes = array['ai', 'root']"));
-        Assert.Equal("23514", unknown.SqlState);
+        // seit Migration 040 (Teil A6) gibt es das Recht ai nicht mehr und keine Spalten der KI; die Liste darf leer sein (der Schluessel dient dann nur dem Trennen), Unbekanntes bleibt verboten
+        await db.ExecAsync("insert into ai_apps (name, key_hash, key_hint) values ('Neu', '\\x01', 'abcd')");
+        Assert.Equal("", await db.ScalarAsync<string>("select array_to_string(scopes, ',') from ai_apps where name = 'Neu'"));
+        await db.ExecAsync("update ai_apps set scopes = array['signin', 'notify', 'bindings', 'tools']");
+        foreach (var bad in new[] { "array['ai']", "array['root']", "array['tools', 'ai']" })
+            Assert.Equal("23514", (await Assert.ThrowsAsync<Npgsql.PostgresException>(() => db.ExecAsync("update ai_apps set scopes = " + bad))).SqlState);
+        foreach (var gone in new[] { "ai_providers", "ai_usage", "ai_usage_person" })
+            Assert.Equal(0L, await db.ScalarAsync<long>("select count(*) from pg_class where relname = '" + gone + "' and relnamespace = current_schema()::regnamespace"));
+        foreach (var column in new[] { "allowed", "daily_tokens", "monthly_tokens", "rate_per_minute", "allow_files" })
+            Assert.Equal(0L, await db.ScalarAsync<long>("select count(*) from information_schema.columns where table_name = 'ai_apps' and column_name = '" + column + "' and table_schema = current_schema()"));
+    }
+
+    [Fact]
+    public async Task An_access_for_AI_agents_always_belongs_to_the_key_of_an_app_and_has_no_key_of_its_own()
+    {
+        await using var db = await TestDb.CreateAsync();
+        await db.ExecAsync("insert into users (name, password_hash, totp_secret) values ('Jul', 'x', 'y')");
+        // ohne App-Schluessel und Client-Kennung gibt es keinen Zugang (kein eigener Schluessel mehr: die Spalten key_hash, key_hint, expires_at sind weg)
+        var none = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => db.ExecAsync("insert into mcp_clients (user_id, name) select id, 'Eigener' from users"));
+        Assert.Equal("23502", none.SqlState);
+        foreach (var column in new[] { "key_hash", "key_hint", "expires_at" })
+            Assert.Equal(0L, await db.ScalarAsync<long>("select count(*) from information_schema.columns where table_name = 'mcp_clients' and column_name = '" + column + "' and table_schema = current_schema()"));
+        await db.ExecAsync("insert into ai_apps (name, key_hash, key_hint, scopes) values ('KI', '\\x02', 'wxyz', array['tools'])");
+        await db.ExecAsync("insert into mcp_clients (user_id, name, via_app_id, via_client) select u.id, 'über die KI-App: X', a.id, 'x' from users u, ai_apps a");
+        // mit dem App-Schluessel gehen seine Zugaenge
+        await db.ExecAsync("delete from ai_apps");
+        Assert.Equal(0L, await db.ScalarAsync<long>("select count(*) from mcp_clients"));
     }
 }

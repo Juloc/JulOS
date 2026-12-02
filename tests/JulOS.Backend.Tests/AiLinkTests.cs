@@ -196,8 +196,7 @@ public sealed class AiLinkTests
         // der Schluessel bei JulOS traegt kein ai (er dient dem Entkoppeln); der Schluessel der KI-App steht nirgends in der Datenbank
         Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from ai_apps where 'ai' = any(scopes)"));
         var julosKey = j.GetProperty("key").GetString()!;
-        var gw = await rig.Http.SendAsync(new HttpRequestMessage(HttpMethod.Get, "/api/ai/v1/models") { Headers = { { "Authorization", "Bearer " + julosKey } } }, TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.Forbidden, gw.StatusCode);
+        Assert.NotEmpty(julosKey);                                                              // den Schluessel gibt es, er traegt kein ai (die KI-API von JulOS gibt es nicht mehr)
         Assert.DoesNotContain(remoteKey, await DumpAsync(rig));
         Assert.DoesNotContain(ManageKey, await DumpAsync(rig).ContinueWith(t => t.Result.Replace("sealedKey", "")));
         Assert.Contains("ki=ki-app", await DumpAsync(rig));

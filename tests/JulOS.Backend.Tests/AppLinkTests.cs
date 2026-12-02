@@ -650,7 +650,7 @@ public sealed class AppLinkTests
         Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from oidc_apps where not enabled"));                  // und sperrt die App der Anmelde-Zentrale
 
         // nichts angehakt: nichts zu verbinden
-        var (none, _) = await ConfirmAsync(rig, NewAsk(name: "Leer", tweak: q => { q["return"] = "https://third.example/linked"; q["signin_redirect"] = "https://third.example/cb"; q["signin_post_logout"] = null; q["signin_backchannel_logout"] = null; }), new { ai = false, signIn = false });
+        var (none, _) = await ConfirmAsync(rig, NewAsk(name: "Leer", tweak: q => { q["return"] = "https://third.example/linked"; q["signin_redirect"] = "https://third.example/cb"; q["signin_post_logout"] = null; q["signin_backchannel_logout"] = null; }), new { ai = false, signIn = false, tools = false });
         Assert.Equal(HttpStatusCode.BadRequest, none.StatusCode);
     }
 

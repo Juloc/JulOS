@@ -181,7 +181,7 @@ This is the owner's point 3 and the foundation for most of what follows.
   - **read or write** from the operation, and the **danger** from the service (5.4).
 - **Never a tool**, whatever mark it carries (fixed in the base, with a test): public, door and system services; every service that needs a fresh proof of the person (AUTH-15: the key of a bank, the keys of a DNS provider); everything of the accounts (password, sessions, people); a setting that holds a secret.
 - **Two ways in:**
-  1. **Through the `ai` app (the normal way).** The door `/api/mcp/v1` with clients, keys, levels and a history ([MCP.md](MCP.md)) moves from JulOS into the `ai` app (12, point 8; [AI-APP-PLAN.md](AI-APP-PLAN.md), step A5). It adds the tools of every linked app next to JulOS's machine tools. For a call it proves itself to the app with a key the app knows (which key, now that each app has one app key and no separate hub key, is still to settle) **and sends a short statement signed by the hub**: which person asks, for which app, through which client, whether that person approved, valid for one minute. The app checks the signature, finds its own account of that person, and runs the service like any other call. Today the app trusts JulOS's sign-in keys; whether JulOS signs the statement for `ai`, or `ai` signs it with a key the app learns when it links, is still to settle.
+  1. **Through the `ai` app (the normal way).** The door `/api/mcp/v1` with clients, keys, levels and a history ([MCP.md](MCP.md)) moves from JulOS into the `ai` app (12, point 8; [AI-APP-PLAN.md](AI-APP-PLAN.md), step A5). It adds the tools of every linked app next to JulOS's machine tools. For a call it proves itself to the app with a key the app knows (which key, now that each app has one app key and no separate hub key, is still to settle) **and sends a short statement signed by the hub**: which person asks, for which app, through which client, whether that person approved, valid for one minute. The app checks the signature, finds its own account of that person, and runs the service like any other call. Today the app trusts JulOS's sign-in keys; whether JulOS signs the statement for `ai`, or `ai` signs it with a key the app learns when it links, is still to settle. *(Since A6, 2026-12-02: this lives in the `ai` app, no longer in JulOS; see [AI-GATEWAY.md](AI-GATEWAY.md).)*
   2. **Alone (an app without JulOS, CODE-01).** The administrator grants a person an **access token**: a name, an end date, read only or read and write. It is shown once and stored as a hash, like a session. The same door code answers.
 - **Reading and writing:** per client and app there is a level, as per machine: none, read, propose (today only none and read work; propose is on the unmerged stage-2 branch, JulOS chief). With "propose" a write becomes a **proposal**: the person in whose name the call would run gets a message on the phone with the exact tool and the exact values, taps *Allow*, and only then the call runs. The *Allow* holds for exactly those values: their fingerprint is part of the hub's statement, and the app refuses a call that differs. Nobody approves for somebody else, not even the administrator. This is MCP stage 2 ([MCP-PHASE2.md](MCP-PHASE2.md)).
 - **Two things that make approvals bearable:**
@@ -433,7 +433,7 @@ public sealed class SaveItem(Zones zones, TimeProvider time) : Service<ItemInput
 public sealed class SendTransfer : Service<TransferInput, None> { … }
 ```
 
-- `POST /api/mcp/v1` in every app, three methods by hand (`initialize`, `tools/list`, `tools/call`), as JulOS wrote them.
+- `POST /api/mcp/v1` in every app, three methods by hand (`initialize`, `tools/list`, `tools/call`), as JulOS wrote them. *(Since A6, 2026-12-02: this lives in the `ai` app, no longer in JulOS; see [AI-GATEWAY.md](AI-GATEWAY.md).)*
 - The input schema is read from the input record once, at start, the way the JSON door already reads it for its route values. A service whose input is a single value (an id) gets one named field.
 - Texts: the description is written for a model, so English only, in its own file `Texts/tools.en.txt` (the addition to I18N-01, accepted in base decision 330). The tool's name as a person sees it on the approval sheet is a visible text and exists in both languages.
 - A mark for the short list: `[Tool(Main = true)]` on about ten services per app (5.3). The check warns when an app marks more than fifteen.
@@ -607,7 +607,7 @@ What this shape gives:
 
 What it costs, and what follows:
 - [BASE.md](BASE.md) now says it: only JulOS has the sign-in provider and the registry and home of the apps on top; the AI gateway and everything else AI live in `ai` (owner, 2026-12-01).
-- The AI gateway and the MCP door are **built inside JulOS today.** They move into `ai` now (owner, 2026-12-01; [AI-APP-PLAN.md](AI-APP-PLAN.md), steps A2 to A5). JulOS's gateway and MCP code are removed after `ai`'s first release and the owner's switch (A6).
+- The AI gateway and the MCP door are **built inside JulOS today.** They move into `ai` now (owner, 2026-12-01; [AI-APP-PLAN.md](AI-APP-PLAN.md), steps A2 to A5). JulOS's gateway and MCP code are removed after `ai`'s first release and the owner's switch (A6). *(Since A6, 2026-12-02: this lives in the `ai` app, no longer in JulOS; see [AI-GATEWAY.md](AI-GATEWAY.md).)*
 - A system app needs one thing a normal app does not: a connection with special rights (to the Docker socket through the filter proxy, or to the providers' keys). It is installed first and cannot be removed. That is a new kind of app in the contract.
 - The first install must bring JulOS, `docker` and the filter proxy in front of the Docker socket together, because `docker` is what installs everything else.
 - **The name is taken.** The family's rule is that a repository is named after what the app is, and another repository of the owner already has that name. Decided (12, point 16): the old stack repository gives up the name when it retires; until then the new app works under a temporary name.
@@ -870,7 +870,7 @@ The owner said yes to the rows of 9.1 on 2026-12-01 (base decision 330 for the b
 | JulOS | [MCP.md](MCP.md), [ASSISTANT.md](ASSISTANT.md) | tools for machines only; levels per machine |
 | JulOS | [INTEGRATIONS.md](INTEGRATIONS.md), 3.5 | what never happens automatically |
 | JulOS | [SCOPE-HUB.md](SCOPE-HUB.md) | the registry, tiles and adoption of apps are out of scope for the current milestone |
-| JulOS | [BASE.md](BASE.md) | changed 2026-12-01: the AI gateway and everything AI live in the `ai` system app; until its first release the gateway still runs inside JulOS |
+| JulOS | [BASE.md](BASE.md) | changed 2026-12-01: the AI gateway and everything AI live in the `ai` system app; until its first release the gateway still runs inside JulOS | *(Since A6, 2026-12-02: this lives in the `ai` app, no longer in JulOS; see [AI-GATEWAY.md](AI-GATEWAY.md).)*
 
 ### 9.5 What the plan makes easier, as a side effect
 

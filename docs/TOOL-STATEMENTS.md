@@ -92,6 +92,7 @@ Behind the session and the origin check. Every route matches `user_id` to the se
 - **`ToolArgs`** is a marked copy of base's (agent rule C-14) with the exact-number refusal and a name-twice check; `ToolArgsTests` carries RFC 8785's and base's vectors, so a drift fails here and in base.
 - An app restart inside 30 s lets a captured statement be shown again (base's replay list is in memory; base's writes also record the use in their transaction). Told to base as a known limit.
 - A waiting request has no end of its own now (decision 4): the person can deny from the list. A request of an agent that is gone for good stays until denied; a cleanup rule for very old ones is open (see follow-ups).
+- **Connecting the AI app twice** (the base's "The centre" for signing in, "Another app" for `tools`): a connect changes only what it asks for (`AppLinkService.LinkAsync`: `keepSignIn`, `keepTools`, `keepNotify`), so the second does not revoke the first. Each connect still gives the app a **new key**, so the tools connect must be the last one (the AI app's docs say so).
 - A second person on the AI app: a client of the AI app belongs to the person named at first sight; another person naming it gets `person_mismatch`. The old tool door still gives its clients to the key's owner: aligning it comes before the AI app has a second person.
 
 ## 10 Follow-ups

@@ -6,7 +6,7 @@
  * ===================================================================== */
 import { t, tp, tk, fmtTime, fmtDay, applyDom } from './i18n.js';
 import { supported, confirmWithPasskey, errorKind } from './passkeys.js';
-import { askTitle, badgeOf, tileOf, ago, splitDays, parseHash, resultKeys, levelRows, LEVELS, agentsOf, valueRows, clip, canDecide, isOpen } from './approvals-logic.js';
+import { askTitle, badgeOf, tileOf, ago, splitDays, parseHash, resultKeys, levelRows, LEVELS, agentsOf, valueRows, clip, cut, MAX_TEXT, canDecide, isOpen } from './approvals-logic.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const $ = (s, r = document) => r.querySelector(s);
@@ -55,6 +55,9 @@ async function api(path, opts, why) {
 const state = { list: null, rights: null, error: '', signedOut: false };
 let view = parseHash(location.hash);
 let opened = null;                 // the request shown in the sheet: {id, detail}
+let expanded = false;              // "show all": the values and the preview in full, in a box that scrolls
+let otherId = null;                // another request that was asked for while this sheet is open: offered, never swapped in silently
+let sheetGen = 0;                  // changes whenever the sheet closes or shows another request; a decision that began before that stops (Esc during a passkey or code prompt cancels it)
 
 function navigate() {
   for (const a of document.querySelectorAll('[data-view]')) { if (a.dataset.view === view.view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
@@ -95,7 +98,7 @@ function row(a, sub) {
   const open = () => openSheet(a.id);
   return h('div', { class: 'row', tabindex: '0', role: 'button', onclick: open, onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } } },
     h('div', { class: 'dot' + (tileOf(a) === 'folder' ? ' f' : '') }, icon(tileOf(a), 'ic sm')),
-    h('div', { class: 'g' }, h('div', { class: 'rn', text: askTitle(a) }), h('div', { class: 'rm', text: sub })),
+    h('div', { class: 'g' }, h('div', { class: 'rn', text: askTitle(a) }), h('div', { class: 'rm', text: sub }), h('div', { class: 'rm mono', text: clip(a.tool, 64) })),
     h('span', { class: 'badge ' + b.cls }, b.icon ? icon(b.icon, 'ic sm') : null, t(b.key)));
 }
 const card = (title, rows) => h('section', { class: 'card' }, h('h2', { class: 'ct', text: title }), ...rows);
@@ -116,24 +119,50 @@ function renderList() {
 
 function closeSheet() { if (sheet.open) sheet.close(); }
 sheet.addEventListener('close', () => {
-  opened = null; result.hidden = true; passkeyCard.hidden = true; body.replaceChildren();
+  sheetGen++; opened = null; otherId = null; expanded = false; result.hidden = true; passkeyCard.hidden = true; body.replaceChildren();
   if (/^#[0-9a-f-]{36}$/i.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
   view = parseHash(location.hash); load();
 });
 $('#apResClose').addEventListener('click', closeSheet);
 
 async function openSheet(id) {
+  const mine = ++sheetGen; expanded = false; otherId = null;
   body.replaceChildren(h('p', { class: 'ap-hint', text: t('common.loading') }));
   result.hidden = true; passkeyCard.hidden = true;
   if (!sheet.open) sheet.showModal();
   let detail;
   try { detail = await raw(`/api/mcp/approvals/${encodeURIComponent(id)}`); } catch (e) {
+    if (mine !== sheetGen) return;
     if (e.status === 401) { state.signedOut = true; closeSheet(); return; }
     body.replaceChildren(h('p', { class: 'ap-msg', role: 'alert', text: errText(e) }), h('div', { class: 'acts' }, h('button', { type: 'button', class: 'btn', onclick: closeSheet, text: t('ap.close') })));
     return;
   }
+  if (mine !== sheetGen) return;          // closed or replaced while loading
   opened = { id, detail };
   renderSheet(detail);
+}
+
+/** The note that another request wants to be shown: the sheet the person is deciding on stays as it is until they choose. */
+function renderOther() {
+  const slot = $('#apOtherSlot'); if (!slot) return;
+  if (!otherId || (opened && opened.id === otherId)) { slot.replaceChildren(); return; }
+  slot.replaceChildren(h('div', { class: 'quiet ap-other', role: 'status' }, icon('info', 'ic sm'), h('span', { text: t('ap.other') }),
+    h('button', { type: 'button', class: 'btn sm', onclick: () => { const id = otherId; otherId = null; openSheet(id); }, text: t('ap.otherShow') })));
+}
+
+/** The values and the preview: collapsed they are cut at a limit, and every cut is shown with its size and "show all" (nothing may be hidden without a mark); expanded they stand in full in a box that scrolls. */
+function fillValues(box, detail) {
+  const a = detail.approval, dangerous = a.danger === 'dangerous', { rows, hiddenRows, expandable: rowsLong } = valueRows(detail.values, expanded);
+  const pv = detail.preview ? cut(detail.preview, expanded ? Infinity : MAX_TEXT) : null;
+  const longPreview = !!detail.preview && Array.from(cut(detail.preview, Infinity).full).length > MAX_TEXT;
+  const mark = (n) => (n ? h('span', { class: 'cutmark', text: ' ' + tp('ap.moreChars', n) }) : null);
+  const els = [];
+  if (rows.length) els.push(h('div', { class: 'block vals' + (dangerous ? ' d' : '') + (expanded ? ' scroll' : '') },
+    rows.map((r) => h('div', { class: 'kv' }, h('div', { class: 'k', text: r.k }), h('div', { class: 'v' }, r.v, mark(r.more)))),
+    hiddenRows ? h('div', { class: 'kv' }, h('div', { class: 'k', text: tp('ap.moreValues', hiddenRows) })) : null));
+  if (pv) els.push(h('p', { class: 'say' }, pv.text, mark(pv.more)));
+  if (rowsLong || longPreview) els.push(h('button', { type: 'button', class: 'linkbtn', 'aria-expanded': String(expanded), onclick: () => { expanded = !expanded; fillValues(box, detail); }, text: expanded ? t('ap.showLess') : t('ap.showAll') }));
+  box.replaceChildren(...els);
 }
 
 /** The quiet lines under the values: an agent may have read outside text; a request whose agent left still runs on Allow. */
@@ -145,19 +174,20 @@ function quietLines(a, detail) {
 }
 
 function renderSheet(detail) {
-  const a = detail.approval, b = badgeOf(a), dangerous = a.danger === 'dangerous', { rows, more } = valueRows(detail.values);
+  const a = detail.approval, b = badgeOf(a);
   const tile = h('div', { class: 'apptile' + (tileOf(a) === 'folder' ? ' f' : '') }, icon(tileOf(a)));
   const who = h('div', { class: 'who' }, tile,
     h('div', { class: 't' }, h('b', { text: clip(a.client, 60) }), ' ', (a.gone ? t('ap.wanted') : t('ap.wants')), ' ', h('b', { text: clip(a.app, 60) }), h('br'), agoText(a.createdAt)));
-  const els = [who, h('div', { class: 'ask', id: 'apAsk', text: askTitle(a) }),
-    h('div', { class: 'tool' }, h('span', { class: 'mono', text: clip(a.tool, 80) }), h('span', { class: 'badge ' + b.cls }, b.icon ? icon(b.icon, 'ic sm') : null, t(b.key)))];
-  if (rows.length) els.push(h('div', { class: 'block vals' + (dangerous ? ' d' : '') }, rows.map((r) => h('div', { class: 'kv' }, h('div', { class: 'k', text: r.k }), h('div', { class: 'v', text: r.v }))),
-    more ? h('div', { class: 'kv' }, h('div', { class: 'k', text: tp('ap.moreValues', more) })) : null));
-  if (detail.preview) els.push(h('p', { class: 'say', text: clip(detail.preview) }));
+  // the title comes from the app and is not checked: the raw name of the tool always stands beside it
+  const valuesBox = h('div', { class: 'ap-values' });
+  fillValues(valuesBox, detail);
+  const els = [h('div', { id: 'apOtherSlot' }), who, h('div', { class: 'ask', id: 'apAsk', text: askTitle(a) }),
+    h('div', { class: 'tool' }, h('span', { class: 'mono', text: clip(a.tool, 80) }), h('span', { class: 'badge ' + b.cls }, b.icon ? icon(b.icon, 'ic sm') : null, t(b.key))), valuesBox];
   if (canDecide(a)) els.push(...quietLines(a, detail), decisionBlock(a, detail));
   else els.push(h('p', { class: 'quiet' }, icon('info', 'ic sm'), (isOpen(a) ? t('ap.quiet.allowed') : t('ap.quiet.closed'))),
     h('div', { class: 'acts' }, h('button', { type: 'button', class: 'btn', onclick: closeSheet, text: t('ap.close') })));
   body.replaceChildren(...els);
+  renderOther();
 }
 
 /** Ablehnen and Erlauben (or "Mit Passkey" for a dangerous request, with the code of the authenticator app as the other way). */
@@ -193,20 +223,24 @@ async function secondFactor() {
 }
 
 async function decide(yes, a, detail) {
+  const mine = sheetGen, gone = () => mine !== sheetGen;       // Esc, or another request chosen: nothing more is sent
   busy(true); setMsg('');
   try {
     if (!yes) await raw(`/api/mcp/approvals/${a.id}/deny`, { method: 'POST', body: {} });
     else {
-      if ((detail.needsSecondFactor === true || a.danger === 'dangerous') && !await secondFactor()) { busy(false); return; }
+      if ((detail.needsSecondFactor === true || a.danger === 'dangerous') && !await secondFactor()) { if (!gone()) busy(false); return; }
+      if (gone()) return;
       try { await raw(`/api/mcp/approvals/${a.id}/approve`, { method: 'POST', body: { fingerprint: a.fingerprint } }); }
       catch (e) {
         // the server marks it dangerous even if the app said routine, or the factor ran out: ask for it and repeat once
-        if (e.status === 403 && e.code === 'step_up_required' && await stepUpDialog()) await raw(`/api/mcp/approvals/${a.id}/approve`, { method: 'POST', body: { fingerprint: a.fingerprint } });
+        if (e.status === 403 && e.code === 'step_up_required' && await stepUpDialog() && !gone()) await raw(`/api/mcp/approvals/${a.id}/approve`, { method: 'POST', body: { fingerprint: a.fingerprint } });
         else throw e;
       }
     }
+    if (gone()) return;
     showResult(resultKeys(yes, a));
   } catch (e) {
+    if (gone()) return;
     setMsg(errText(e)); busy(false);
     if (e.code === 'not_waiting' || e.code === 'not_open' || e.code === 'fingerprint_mismatch' || e.code === 'client_inactive' || e.code === 'level_changed') { try { renderSheet(await raw(`/api/mcp/approvals/${a.id}`)); setMsg(errText(e)); } catch { /* stays as it is */ } }
   }
@@ -308,7 +342,12 @@ async function reloadRights() { try { state.rights = await raw('/api/mcp'); } ca
 
 // ---------------------------------------------------------------- start
 
-window.addEventListener('hashchange', () => { const next = parseHash(location.hash); if (next.open) { view = { view: 'list' }; openSheet(next.open); } else { view = next; if (sheet.open) closeSheet(); load(); } });
+// While a sheet is open (or a second-factor prompt), a new address or a message from the worker never swaps it: the person is offered the other request in the sheet.
+window.addEventListener('hashchange', () => {
+  const next = parseHash(location.hash);
+  if (sheet.open || step.open) { if (next.open && !(opened && opened.id === next.open)) { otherId = next.open; renderOther(); } return; }
+  if (next.open) { view = { view: 'list' }; openSheet(next.open); } else { view = next; load(); }
+});
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !sheet.open && !step.open) load(); });
 setInterval(() => { if (!document.hidden && !sheet.open && !step.open) load(); }, 15000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => {

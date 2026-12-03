@@ -8,8 +8,20 @@ import { tk } from './i18n.js';
 export const MAX_ROWS = 40, MAX_VALUE = 600, MAX_TEXT = 300;
 const OPEN = ['waiting', 'approved', 'used'];
 
-/** Steuerzeichen raus, Laenge begrenzen (ein weitergereichter Text darf die Seite weder sprengen noch verstecken, was er sagt). */
-export const clip = (s, n = MAX_TEXT) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, n);
+/** Zero-width and bidi marks: they show nothing, so they could hide or reorder what a text says (soft hyphen, U+200B-200F, the bidi embeddings and isolates, word joiner, BOM, Arabic letter mark). Same list in sw-push.js. */
+const INVISIBLE = /[\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
+
+/** A text as the person sees it: invisible marks removed, control characters and the line and paragraph separators made spaces, every run of white space one space (padding cannot push text out of view). Never cuts. */
+export const tidy = (s) => String(s == null ? '' : s).replace(INVISIBLE, '').replace(/[\u0000-\u001f\u007f-\u009f]|\u202[89]/g, ' ').replace(/\s+/g, ' ').trim();
+
+/** Cuts a tidy text after n characters (code points) and says how many are left out: {text, more, full}. more is 0 when nothing is cut. A cut must always be shown ("... +N"), never hidden. */
+export function cut(s, n) {
+  const full = tidy(s), cp = Array.from(full);
+  return cp.length > n ? { text: cp.slice(0, n).join(''), more: cp.length - n, full } : { text: full, more: 0, full };
+}
+
+/** A name or title cut for a line of its own: the cut shows as an ellipsis. (Values and previews use cut() and a visible count with "show all".) */
+export const clip = (s, n = MAX_TEXT) => { const c = cut(s, n); return c.more ? c.text + '…' : c.text; };
 
 /** "save_item" -> "Save item": der Name des Werkzeugs, wenn die App keinen Titel mitgibt. Gleiche Regel in sw-push.js (der Test haelt beide gleich). */
 export function humanTool(name) {
@@ -17,22 +29,31 @@ export function humanTool(name) {
   return s ? s[0].toUpperCase() + s.slice(1) : '';
 }
 
-/** Der Titel einer Anfrage: der Titel der App (weitergereicht), sonst der Name des Werkzeugs in Worten. */
+/** Der Titel einer Anfrage: der Titel der App (weitergereicht, ungeprueft: die Seite zeigt daneben immer den rohen Namen des Werkzeugs), sonst der Name des Werkzeugs in Worten. */
 export const askTitle = (a) => clip(a && a.title, 120) || humanTool(a && a.tool);
 
 const show = (v) => (typeof v === 'string' ? v : v === null || v === undefined ? '–' : typeof v === 'object' ? JSON.stringify(v) : String(v));
 
 /**
- * Die Werte, wie sie gesendet werden (JSON-Text), als Zeilen {k, v} fuer das Feld der Werte. Ein Objekt wird zu seinen Namen und Werten (tiefer Verschachteltes als kurzer JSON-Text),
- * alles andere (kein JSON, ein Text, eine Liste) als eine Zeile ohne Namen. Hoechstens MAX_ROWS Zeilen und MAX_VALUE Zeichen je Wert; `more` sagt, wie viele Zeilen fehlen.
+ * Die Werte, wie sie gesendet werden (JSON-Text), als Zeilen {k, v, more} fuer das Feld der Werte. Ein Objekt wird zu seinen Namen und Werten (tiefer Verschachteltes als kurzer JSON-Text),
+ * alles andere (kein JSON, ein Text, eine Liste) als eine Zeile ohne Namen. Zugeklappt (expanded false): hoechstens MAX_ROWS Zeilen und MAX_VALUE Zeichen je Wert; was fehlt, ist gezaehlt
+ * (more je Wert in Zeichen, hiddenRows in Zeilen) und `expandable` sagt der Seite, dass sie "Alles zeigen" anbieten muss. Aufgeklappt: alles, nichts gekuerzt.
+ * Nichts davon aendert, was erlaubt wird (der Fingerabdruck gehoert zu den vollen Werten): die Seite darf nur nie etwas Verstecktes ohne Zeichen lassen.
  */
-export function valueRows(text) {
-  if (text == null || text === '') return { rows: [], more: 0 };
-  let v;
-  try { v = JSON.parse(text); } catch { return { rows: [{ k: '', v: clip(text, MAX_VALUE) }], more: 0 }; }
-  if (v === null || typeof v !== 'object' || Array.isArray(v)) return { rows: [{ k: '', v: clip(show(v), MAX_VALUE) }], more: 0 };
-  const all = Object.entries(v).map(([k, x]) => ({ k: clip(k, 60), v: clip(show(x), MAX_VALUE) }));
-  return { rows: all.slice(0, MAX_ROWS), more: Math.max(0, all.length - MAX_ROWS) };
+export function valueRows(text, expanded = false) {
+  if (text == null || text === '') return { rows: [], hiddenRows: 0, expandable: false };
+  let all;
+  try {
+    const v = JSON.parse(text);
+    all = v !== null && typeof v === 'object' && !Array.isArray(v) ? Object.entries(v).map(([k, x]) => ({ k, v: show(x) })) : [{ k: '', v: show(v) }];
+  } catch { all = [{ k: '', v: text }]; }
+  const hiddenRows = Math.max(0, all.length - MAX_ROWS);
+  const expandable = hiddenRows > 0 || all.some((r) => Array.from(tidy(r.v)).length > MAX_VALUE) || all.some((r) => Array.from(tidy(r.k)).length > 60);
+  const rows = (expanded ? all : all.slice(0, MAX_ROWS)).map((r) => {
+    const c = cut(r.v, expanded ? Infinity : MAX_VALUE);
+    return { k: expanded ? tidy(r.k) : clip(r.k, 60), v: c.text, more: c.more };
+  });
+  return { rows, hiddenRows: expanded ? 0 : hiddenRows, expandable };
 }
 
 /** Offen (wartet, erlaubt, laeuft) oder erledigt? */

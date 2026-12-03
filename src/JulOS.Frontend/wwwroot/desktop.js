@@ -693,12 +693,12 @@ function openControl(anchor) {
 /* ---------- Mitteilungen (notices.js, desktop-centre.js) ---------- */
 let nc = null;
 const NC_TEXT = { title: tk('notices.title'), none: tk('notices.none'), clear: tk('notices.clear'), clearGroup: tk('notices.clearGroup'), clearAll: tk('notices.clearAll'), mute: tk('notices.mute') };
-const NC_GROUP = { hosts: tk('notices.groupHosts'), tasks: tk('notices.groupTasks'), connections: tk('notices.groupConnections'), security: tk('notices.groupSecurity'), system: tk('notices.groupSystem') };
+const NC_GROUP = { agents: tk('notices.groupAgents'), hosts: tk('notices.groupHosts'), tasks: tk('notices.groupTasks'), connections: tk('notices.groupConnections'), security: tk('notices.groupSecurity'), system: tk('notices.groupSystem') };
 /* Die Meldungen des Servers in der Glocke (noticefeed.js, Punkt 17): ab der Anmeldung, bis zum Abmelden */
 let feed = null;
 function startFeed() {
   if (feed) return;
-  feed = createFeed({ api: (...a) => ctx.api(...a), notices, openLabel: t('notices.open'),
+  feed = createFeed({ api: (...a) => ctx.api(...a), notices, openLabel: t('notices.open'), openAsk: (id) => window.open('/approvals.html#' + id, '_blank', 'noopener'),
     open: (row) => { const h = ctx.state.hosts.find((x) => x.id === row.hostId); if (h) openHost(h); } });
   feed.start();
 }

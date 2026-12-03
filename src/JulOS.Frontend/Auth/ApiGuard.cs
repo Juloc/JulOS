@@ -32,6 +32,8 @@ internal sealed class ApiGuard(RequestDelegate next, AuthService auth)
 
         // Das Werkzeug-Tor fuer KI-Agenten (docs/MCP.md) ist die erste Ausnahme: Schluessel einer App statt Cookie, den das Tor pruefen muss (Mcp/McpToolDoor.cs). Genau dieser eine Pfad; /api/mcp/* (Einstellungen) bleibt hinter der Sitzung.
         if (Mcp.McpGateway.IsToolsPath(ctx.Request.Path)) { await next(ctx); return; }
+        // The statement and approval doors for the AI app's key (docs/TOOL-STATEMENTS.md): exact method and path pairs only, each handler caps its own body and checks key, scope and the AI app's link
+        if (Mcp.McpStatementDoor.IsKeyPath(ctx.Request.Method, ctx.Request.Path)) { await next(ctx); return; }
         // Meldungen von Apps (docs/SCOPE-HUB.md Teil d): nur der POST ist die Ausnahme (Schluessel der App statt Cookie); GET und PUT unter demselben Pfad sind die Einstellungen der Person und brauchen die Sitzung
         if (Notify.NotifyGateway.IsPath(ctx.Request.Path) && HttpMethods.IsPost(ctx.Request.Method)) { await next(ctx); return; }
 

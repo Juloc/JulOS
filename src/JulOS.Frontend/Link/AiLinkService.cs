@@ -51,9 +51,11 @@ internal sealed class AiLinkFlows(TimeProvider clock)
 /// mit dem Recht apps.manage, der nur Eintraege anlegen, aendern und entfernen darf (/api/system/apps). Der Schluessel liegt verschluesselt (SecretBox); er steht nie im Log, nie im Verlauf. Alle Aufrufe an die KI-App gehen
 /// ueber den geschuetzten Client der Anmelde-Zentrale (<see cref="OidcHttp"/>: kein Loopback, kein Link-Local, lokales Netz nur mit dem Haken) und nur an https (http nur in der Entwicklung).
 /// </summary>
-internal sealed class AiLinkService(InstanceSettings settings, SecretBox box, OidcHttp http, OidcIssuer issuer, AiLinkFlows flows, SecurityAuditStore audit, TimeProvider clock, ILogger<AiLinkService> log)
+internal sealed class AiLinkService(InstanceSettings settings, SecretBox box, OidcHttp http, OidcIssuer issuer, AiLinkFlows flows, SecurityAuditStore audit, AppLinkStore appLinks, AiAppStore appKeys, TimeProvider clock, ILogger<AiLinkService> log)
 {
     public const string SettingKey = "ai.link", ReturnPath = "/settings/ai/link-return";
+    /// <summary>The <c>azp</c> of every hub statement for a tool call: the client_id the AI app uses when it connects to apps (base compares it with the client_id of the connect).</summary>
+    public const string StatementAzp = "ai";
     private static readonly Guid Bind = new("a14a14a1-4a14-4a14-8a14-a14a14a14a14");        // "zugehoerige Daten" der Verschluesselung: der Schluessel gehoert zu dieser einen Verbindung
 
     public bool CanSeal => box.Enabled;
@@ -65,6 +67,20 @@ internal sealed class AiLinkService(InstanceSettings settings, SecretBox box, Oi
     }
 
     public bool Linked => Config() is not null;
+
+    /// <summary>Whether this origin is the AI app JulOS is linked to (the address in the setting ai.link, compared without case).</summary>
+    public bool IsAiApp(string origin) => Config() is { } c && string.Equals(c.Public, origin, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Gives the key of the AI app the scope <c>statements</c> (docs/TOOL-STATEMENTS.md), when that app is already connected to JulOS (its app link has the same origin): "KI-App verbinden" can come after the AI app connected. Only that app's key; nothing else changes.
+    /// The other order (the AI app connects after JulOS was linked to it) is <see cref="AppLinkService"/>'s.
+    /// </summary>
+    public async Task GrantStatementsAsync(string publicOrigin, CancellationToken ct)
+    {
+        if (await appLinks.FindByOriginAsync(publicOrigin, ct) is not { AiAppId: { } id, RevokedAt: null }) return;
+        if (await appKeys.GetAsync(id, ct) is not { } key || key.Scopes.Contains("statements")) return;
+        await appKeys.SetScopesAsync(id, [.. AiRules.Scopes.Where(sc => sc == "statements" || key.Scopes.Contains(sc))], ct);
+    }
 
     private string? Key(AiLinkConfig c) => box.Decrypt(Convert.FromBase64String(c.SealedKey), Bind);
 
@@ -132,6 +148,7 @@ internal sealed class AiLinkService(InstanceSettings settings, SecretBox box, Oi
             if (key is not { Length: > 0 and <= 400 } || !scopes.Contains("apps.manage")) { await Audit(user, "ai.link.failed", "Antwort ohne Schlüssel oder ohne apps.manage"); return "Die Antwort der KI-App ist nicht, was erwartet wurde."; }
             var config = new AiLinkConfig(flow.Public, flow.Inner, flow.Private, Convert.ToBase64String(box.Encrypt(key, Bind)), clock.GetUtcNow());
             await settings.SetAsync(SettingKey, JsonSerializer.Serialize(config, AiLinkJson.Default.AiLinkConfig), ct);
+            await GrantStatementsAsync(flow.Public, ct);
             await Audit(user, "ai.link", flow.Public);
             return null;
         }

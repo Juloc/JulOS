@@ -68,15 +68,18 @@ public sealed partial class AgentLinkTests
 
     private static async Task<(Guid Id, string Key)> McpClientForUser(Guid? owner, Server app, HttpClient c, string cookie, string name, params (Guid Host, string Level)[] hosts)
     {
-        var store = app.Services.GetRequiredService<AiAppStore>();
-        if (owner is null)
+        Guid firstUser;
+        await using (var q = app.Services.GetRequiredService<Npgsql.NpgsqlDataSource>().CreateCommand("select id from users order by created_at limit 1"))
+            firstUser = (Guid)(await q.ExecuteScalarAsync(TestContext.Current.CancellationToken))!;
+        // there is one AI app (the only key the tool door accepts); a second person's client is one of its clients that belongs to that person
+        var (madeId, appKey) = await AiLinkKit.SharedAiAppAsync(app.Services, firstUser, TestContext.Current.CancellationToken);
+        var viaId = new string(name.Where(char.IsLetterOrDigit).ToArray());
+        if (owner is { } person && person != firstUser)
         {
-            await using var q = app.Services.GetRequiredService<Npgsql.NpgsqlDataSource>().CreateCommand("select id from users order by created_at limit 1");
-            owner = (Guid)(await q.ExecuteScalarAsync(TestContext.Current.CancellationToken))!;
+            viaId += "-second";                                       // the AI app's client ids are unique per key: the second person's client has its own
+            await app.Services.GetRequiredService<McpClientStore>().CreateViaAsync(person, madeId, viaId, ViaPrefix + name, TestContext.Current.CancellationToken);
         }
-        var (made, appKey) = await store.CreateAsync("KI-App " + Guid.NewGuid().ToString("N")[..6], ["tools"], TestContext.Current.CancellationToken);
-        await store.SetOwnerAsync(made!.Id, owner.Value, TestContext.Current.CancellationToken);
-        var key = appKey + "~" + new string(name.Where(char.IsLetterOrDigit).ToArray()) + "~" + Uri.EscapeDataString(name);
+        var key = appKey + "~" + viaId + "~" + Uri.EscapeDataString(name);
         var first = await McpPost(c, key, new { jsonrpc = "2.0", id = 1, method = "tools/list" });
         Assert.Equal(HttpStatusCode.OK, first.Status);
         var state = await Json(await McpAdmin(c, cookie, HttpMethod.Get, "/api/mcp"));

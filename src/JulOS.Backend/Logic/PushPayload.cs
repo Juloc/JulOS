@@ -58,6 +58,29 @@ public static class PushPayload
         return ms.ToArray();
     }
 
+    /// <summary>
+    /// An approval request of an agent (docs/TOOL-STATEMENTS.md): {v, ask: {a, c, t, id, n}}. Only names and codes: the app's name and the client's name from JulOS's own records, the raw tool name, the request's id, and how many requests wait
+    /// (n, at least 1). Never a value, a preview or text of the agent. The Service Worker has no text for it yet: the page for approvals is not built (a push with an <c>ask</c> shows the plain "new message" until then).
+    /// </summary>
+    public static byte[] BuildAsk(string app, string client, string tool, Guid id, int count)
+    {
+        using var ms = new MemoryStream();
+        using (var w = new Utf8JsonWriter(ms))
+        {
+            w.WriteStartObject();
+            w.WriteNumber("v", 1);
+            w.WriteStartObject("ask");
+            w.WriteString("a", Clean(app));
+            w.WriteString("c", Clean(client));
+            w.WriteString("t", Clean(tool));
+            w.WriteString("id", id);
+            w.WriteNumber("n", Math.Max(1, count));
+            w.WriteEndObject();
+            w.WriteEndObject();
+        }
+        return ms.ToArray();
+    }
+
     private static string Clean(string name)
     {
         var s = new string([.. name.Where(c => !char.IsControl(c))]).Trim();

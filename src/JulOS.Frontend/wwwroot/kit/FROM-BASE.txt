@@ -1,0 +1,2 @@
+This folder is a copy of base look kit 1.3.0 (Base.Ui/Kit), made by scripts/sync-kit.sh. It is base's, not JulOS's: do not edit it here, change it in base and copy again.
+It is a stopgap until base ships the kit as a package (agent rule C-14). Font: Inter Tight, SIL Open Font License (fonts/InterTight-OFL.txt).

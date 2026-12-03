@@ -7,6 +7,7 @@
  * Nichts davon schreibt oder schickt eine KI.
  * ===================================================================== */
 import { t, tk, fmtTime, fmtDay } from './i18n.js';
+import { bellEntry, canDecide } from './approvals-logic.js';
 
 export const RULE_TEXT = { security: tk('alerts.r.security'), disk: tk('alerts.r.disk'), service: tk('alerts.r.service'), offline: tk('alerts.r.offline'), reboot: tk('alerts.r.reboot'),
   passkey_added: tk('alerts.r.passkey_added'), passkey_removed: tk('alerts.r.passkey_removed'), test: tk('alerts.r.test') };
@@ -44,16 +45,25 @@ export function noticeTime(at, now = new Date()) {
  * Die Verbindung zum Server. deps: { api(path, opts), notices (notices.js), open(row), openLabel }.
  * Gibt { start, stop, load, seen, done, doneAll } zurueck; Fehler beim Laden bleiben still (die Glocke zeigt dann, was sie hat).
  */
-export function createFeed({ api, notices, open, openLabel = '' }) {
+export function createFeed({ api, notices, open, openLabel = '', openAsk = null }) {
   let timer = 0, running = false;
+  let hostRows = [], asks = [];       // the last good answers: when one source fails the other keeps its rows
   const onVisible = () => { if (!document.hidden) load(); };
   const onWorker = (e) => { if (e.data && e.data.julos === 'notices') load(); };
   async function load() {
     if (!running) return;
+    let changed = false;
     try {
       const r = await api('/api/notices');
-      notices.setRemote(((r && r.items) || []).map((row) => toEntry(row, { open, openLabel })));
+      hostRows = ((r && r.items) || []).map((row) => toEntry(row, { open, openLabel })); changed = true;
     } catch { /* bleibt, wie es ist */ }
+    // Requests of AI agents that wait for a decision (docs/TOOL-STATEMENTS.md): a row each, "Review" opens the sheet; a decided one is gone at the next load
+    try {
+      const r = await api('/api/mcp/approvals');
+      const texts = { line: (title, app) => t('ap.bell.line', { title, app }), review: t('ap.bell.review') };
+      asks = ((r && r.open) || []).filter(canDecide).map((a) => bellEntry(a, texts, openAsk)); changed = true;
+    } catch { /* the page of the requests shows the reason; the bell keeps what it has */ }
+    if (changed) notices.setRemote([...asks, ...hostRows]);
   }
   return {
     start() {

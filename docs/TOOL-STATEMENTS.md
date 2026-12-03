@@ -1,6 +1,6 @@
 # Hub statements for app tools, and the approval of writes
 
-Status: **built on the branch `claude/tool-statements`, JulOS side only** (2026-12-02). The pages for the person (sheet, list, levels, trust switch, push text) are **not built**: their design is not approved yet. The ai app's side (connect to apps, ask for statements, wait for approvals) is a separate build. Plan and owner decisions of 2026-12-02 are merged below; where they differ from the first plan the decision wins.
+Status: **built on the branch `claude/tool-statements`, JulOS side only** (2026-12-02); the pages for the person (sheet, list, levels, trust switch, push text, bell rows) are built from the owner's approved design "KI-Anfragen (JulOS)" (2026-12-03, part 12). The ai app's side (connect to apps, ask for statements, wait for approvals) is a separate build. Plan and owner decisions of 2026-12-02 are merged below; where they differ from the first plan the decision wins.
 
 Names used here are placeholders: `hub.example.com` (JulOS), `ai.example.com` (the AI app), `notes.example.com` (an app with tools).
 
@@ -98,8 +98,17 @@ Behind the session and the origin check. Every route matches `user_id` to the se
 
 - **Base:** refuse an `approved` call to a Dangerous tool without `stp`; refuse non-exact numbers at the gate; note the replay window after a restart; share `ToolArgs`.
 - **AI app:** everything in part 6 for the AI app's side (statements, long wait with progress, `gone`, the worker, `values`, `end`, no retry), kinds and the person of a client, `outside`.
-- **JulOS, after the design is approved:** sheet and list, levels and trust switch with the warning, the push text, the bell rows, German and English texts.
+
+## 12 The pages for the person
+
+One standalone page, `wwwroot/approvals.html` (`approvals.js`, `approvals-logic.js`, `approvals.css`), built from **base's look kit** and nothing else of JulOS's look. The kit is a copy of base's `Base.Ui/Kit` in `wwwroot/kit/` (stopgap, agent rule C-14: never edit it there, change it in base and run `scripts/sync-kit.sh <base-repo>`); only this page links `kit/tokens.css` and `kit/kit.css`, the rest of JulOS is untouched (a test checks it). German and English (`ap.*` in `i18n/`, the language of the person's setting).
+
+- **List** (`#`, "Anfragen"): the open ones on top (waiting, allowed, running), the finished ones of today below, then earlier; tags wait, dangerous (soft red), Agent weg, allowed, done, failed, denied, expired, ended. Refreshes every 15 s, when the tab shows again and when a push arrives. A tap opens the sheet.
+- **Sheet** (`#<id>`, from the push and the list; `GET /api/mcp/approvals/{id}`): app and client, how long ago, the app's title (or the tool name in words), the raw tool name with its tag, the values exactly as they will be sent (text only), the app's preview line, the quiet lines ("May have read text from outside" unless the client is the AI app's own assistant; "The agent is not waiting any more. Allow still runs it." for a gone request), **Ablehnen** and **Erlauben**. Allow echoes the fingerprint the sheet showed. A request the server marks as needing the second factor shows **Mit Passkey** (a passkey through the existing step-up, `confirmWithPasskey`) with the code of the authenticator app as the other way (the only way where the browser has no passkeys). After Allow or Deny a result card ("Erlaubt", "Abgelehnt"); it never claims the action is done, because the AI app runs it afterwards (the list shows done or failed later). A request that is not waiting any more opens read-only.
+- **Agent rights** (`#rights`; `GET /api/mcp`, `PUT /api/mcp/clients/{id}/apps/{linkId}`, `PUT` and `DELETE .../trusted`): per agent and per app Aus / Lesen / Fragen, and the trust switch with the warning from part 4 in the second-factor sheet. Every change asks for the second factor (the generic rule), turning trust off does not. After a failed or cancelled change the page shows the server's state again.
+- **Bell** (`noticefeed.js`): one row for each waiting request, group "KI-Anfragen", title "<Client>", text "<title> in <app>", button "Prüfen" (opens the sheet in a new tab); a decided request is gone at the next load. It has no number at the server, so "Erledigt" on such a row only hides it until the next load.
+- **Not in this slice:** the "stop" variant of Deny (`stop` sets the client to Read for the app; the design has no control for it), the agent's `reason` text, and a link from the settings page (the bell, the push and `/approvals.html` are the ways in).
 
 ## 11 Tests
 
-`ToolArgsTests`, `ToolStatementTokenTests`, `ToolModeRulesTests`, `ToolProposalStoreTests`, `ToolStatementDoorTests` (security tests named for what they refuse), `RouteSecurityTests` (the six key paths are listed).
+`ToolArgsTests`, `ToolStatementTokenTests`, `ToolModeRulesTests`, `ToolProposalStoreTests`, `ToolStatementDoorTests` (security tests named for what they refuse), `RouteSecurityTests` (the six key paths are listed); on the page side `tests/frontend/approvals.test.mjs` (values, tags, times, the push text, the bell row, the kit stays on this page).

@@ -3360,6 +3360,12 @@ export default {
   "ap.bell.line": "{title} in {app}",
   "ap.bell.review": "Review",
   "notices.groupAgents": "AI requests",
+  "ap.moreChars.one": "… +{n} character",
+  "ap.moreChars.other": "… +{n} characters",
+  "ap.showAll": "Show all",
+  "ap.showLess": "Show less",
+  "ap.other": "Another request is waiting",
+  "ap.otherShow": "Show",
   // ---- server texts of the approval routes (McpApprovalEndpoints) ----
   "err.ask.notFound": "This request does not exist.",
   "err.ask.rate": "Too many requests, wait a moment.",

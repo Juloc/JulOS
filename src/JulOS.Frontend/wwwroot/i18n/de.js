@@ -3360,6 +3360,12 @@ export default {
   "ap.bell.line": "{title} in {app}",
   "ap.bell.review": "Prüfen",
   "notices.groupAgents": "KI-Anfragen",
+  "ap.moreChars.one": "… +{n} Zeichen",
+  "ap.moreChars.other": "… +{n} Zeichen",
+  "ap.showAll": "Alles zeigen",
+  "ap.showLess": "Weniger zeigen",
+  "ap.other": "Eine andere Anfrage wartet",
+  "ap.otherShow": "Anzeigen",
   // ---- server texts of the approval routes (McpApprovalEndpoints) ----
   "err.ask.notFound": "Diese Anfrage gibt es nicht.",
   "err.ask.rate": "Zu viele Anfragen, bitte kurz warten.",

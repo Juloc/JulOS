@@ -16,9 +16,13 @@ const PUSH_TEXT = {
   },
 };
 
+/** Text from outside shown in a notification: zero-width and bidi marks removed (they show nothing, so they could hide or reorder what a text says: soft hyphen, U+200B-200F, bidi embeddings and isolates, word joiner, BOM, Arabic letter mark), control characters and line separators made spaces, white space collapsed, cut at n. Same list as approvals-logic.js (the test holds them equal). */
+const INVISIBLE = /[\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
+function stripText(x, n) { return String(x == null ? '' : x).replace(INVISIBLE, '').replace(/[\u0000-\u001f\u007f-\u009f]|\u202[89]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n); }
+
 /** "save_item" -> "Save item": der Name des Werkzeugs in Worten (die Push-Nachricht traegt nur den Namen, nie einen Titel der KI-App; gleiche Regel wie humanTool in approvals-logic.js, der Test haelt beide gleich). */
 function humanTool(name) {
-  const s = String(name == null ? '' : name).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 80).replace(/[_\-.]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/\s+/g, ' ').trim().toLowerCase();
+  const s = stripText(name, 80).replace(/[_\-.]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/\s+/g, ' ').trim().toLowerCase();
   return s ? s[0].toUpperCase() + s.slice(1) : '';
 }
 
@@ -27,7 +31,7 @@ function describePush(payload, lang) {
   const tx = PUSH_TEXT[String(lang || '').toLowerCase().startsWith('de') ? 'de' : 'en'];
   // Anfrage eines KI-Agenten (docs/TOOL-STATEMENTS.md): {v, ask: {a: App, c: Client, t: Werkzeug, id, n: wie viele warten}}; "<Client> fragt", "<Werkzeug> in <App>", Knoepfe Pruefen und Ablehnen
   if (payload && payload.ask && typeof payload.ask === 'object') {
-    const k = payload.ask, strip = (x, n) => String(x == null ? '' : x).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, n);
+    const k = payload.ask, strip = stripText;
     const id = /^[0-9a-f-]{36}$/i.test(k.id || '') ? k.id.toLowerCase() : '', n = Number.isInteger(k.n) && k.n > 1 ? k.n : 1;
     const line = tx.ask.line(humanTool(k.t) || strip(k.t, 40), strip(k.a, 40));
     const one = n === 1 && id;
@@ -36,12 +40,12 @@ function describePush(payload, lang) {
   }
   // Meldung einer App (docs/SCOPE-HUB.md Teil d): Titel (mit dem Namen der App davor) und Text als reiner Text, die Adresse nur als https
   if (payload && payload.app && typeof payload.app.t === 'string') {
-    const a = payload.app, strip = (x, n) => String(x == null ? '' : x).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, n);
+    const a = payload.app, strip = stripText;
     const url = typeof a.u === 'string' && /^https:\/\/[^\s]+$/.test(a.u) ? a.u : '/';
     return { title: strip(a.t, 110) || 'JulOS', body: strip(a.b, 200), tag: 'julos-app:' + strip(a.t, 40), url, ids: [], buttons: { open: tx.open, done: tx.done } };
   }
   const items = payload && Array.isArray(payload.items) ? payload.items.filter((i) => i && typeof i.r === 'string') : [];
-  const clean = (s) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 40);
+  const clean = (s) => String(s == null ? '' : s).replace(INVISIBLE, '').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 40);
   const line = (i) => (i.k === 'ok' && tx.ok[i.r]) || tx.rule[i.r] || tx.plain;
   const link = (i) => (/^[0-9a-f-]{36}$/i.test(i.id || '') ? `/#host=${i.id.toLowerCase()}` : '/');
   // die Nummern der Meldungen (fuer "Erledigt" und "gesehen", docs/SHELL-UMBAU.md Punkt 17); die Testmeldung hat keine

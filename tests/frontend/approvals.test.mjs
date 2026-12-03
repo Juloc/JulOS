@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import vm from 'node:vm';
-import { clip, humanTool, askTitle, valueRows, badgeOf, ago, splitDays, parseHash, resultKeys, levelRows, bellEntry, canDecide, isOpen, MAX_ROWS, MAX_VALUE } from '../../src/JulOS.Frontend/wwwroot/approvals-logic.js';
+import { clip, tidy, cut, humanTool, askTitle, valueRows, badgeOf, ago, splitDays, parseHash, resultKeys, levelRows, bellEntry, canDecide, isOpen, MAX_ROWS, MAX_VALUE, MAX_TEXT } from '../../src/JulOS.Frontend/wwwroot/approvals-logic.js';
 import DE from '../../src/JulOS.Frontend/wwwroot/i18n/de.js';
 import EN from '../../src/JulOS.Frontend/wwwroot/i18n/en.js';
 
@@ -19,21 +19,48 @@ test('a tool without a title is named in words; a title from the app wins; contr
   assert.equal(humanTool(''), '');
   assert.equal(askTitle({ tool: 'delete_folder' }), 'Delete folder');
   assert.equal(askTitle({ tool: 'x', title: 'Aufgabe hinzufügen' }), 'Aufgabe hinzufügen');
-  assert.equal(clip('a\u0000b‮c\nd'), 'a b c d');
+  assert.equal(clip('a\u0000b\u202ec\nd'), 'a bc d');
   assert.equal(clip(null), '');
 });
 
-test('values: an object becomes rows, anything else one row; long and many are cut; markup stays text', () => {
-  assert.deepEqual(valueRows('{"title":"Steuer","n":3,"ok":true,"x":null,"o":{"a":1}}').rows, [
-    { k: 'title', v: 'Steuer' }, { k: 'n', v: '3' }, { k: 'ok', v: 'true' }, { k: 'x', v: '–' }, { k: 'o', v: '{"a":1}' }]);
-  assert.deepEqual(valueRows('"plain"').rows, [{ k: '', v: 'plain' }]);
-  assert.deepEqual(valueRows('[1,2]').rows, [{ k: '', v: '[1,2]' }]);
-  assert.deepEqual(valueRows('not json').rows, [{ k: '', v: 'not json' }]);
-  assert.deepEqual(valueRows(null), { rows: [], more: 0 });
-  assert.equal(valueRows(JSON.stringify({ a: 'x'.repeat(5000) })).rows[0].v.length, MAX_VALUE);
-  const many = valueRows(JSON.stringify(Object.fromEntries(Array.from({ length: MAX_ROWS + 5 }, (_, i) => ['k' + i, i]))));
-  assert.equal(many.rows.length, MAX_ROWS); assert.equal(many.more, 5);
+test('invisible marks are removed, white space runs collapse, and nothing is cut without a mark', () => {
+  const zw = ['\u00ad', '\u200b', '\u200c', '\u200d', '\u200e', '\u200f', '\ufeff', '\u202a', '\u202b', '\u202c', '\u202d', '\u202e', '\u2066', '\u2067', '\u2068', '\u2069', '\u2060', '\u061c'];
+  for (const c of zw) assert.equal(tidy(`rm${c}-rf`), 'rm-rf', 'U+' + c.codePointAt(0).toString(16));
+  assert.equal(tidy('a\u2028b\u2029c'), 'a b c');                                   // line and paragraph separators are white space
+  assert.equal(tidy('a' + ' '.repeat(5000) + '\n\t\u00a0' + 'b'), 'a b');            // padding cannot push the rest out of view
+  assert.deepEqual(cut('x'.repeat(10), 4), { text: 'xxxx', more: 6, full: 'x'.repeat(10) });
+  assert.deepEqual(cut('short', 40), { text: 'short', more: 0, full: 'short' });
+  assert.equal(cut('😀'.repeat(5), 3).text, '😀😀😀'); assert.equal(cut('😀'.repeat(5), 3).more, 2);   // by character, never in the middle of one
+  assert.equal(clip('x'.repeat(130), 120), 'x'.repeat(120) + '\u2026');              // a cut name always shows its ellipsis
+  assert.equal(clip('x'.repeat(120), 120), 'x'.repeat(120));
+});
+
+test('values: an object becomes rows, anything else one row; every cut is counted; show all gives everything; markup stays text', () => {
+  const r = valueRows('{"title":"Steuer","n":3,"ok":true,"x":null,"o":{"a":1}}');
+  assert.deepEqual(r.rows.map((x) => [x.k, x.v, x.more]), [['title', 'Steuer', 0], ['n', '3', 0], ['ok', 'true', 0], ['x', '–', 0], ['o', '{"a":1}', 0]]);
+  assert.equal(r.hiddenRows, 0); assert.equal(r.expandable, false);
+  assert.deepEqual(valueRows('"plain"').rows, [{ k: '', v: 'plain', more: 0 }]);
+  assert.deepEqual(valueRows('[1,2]').rows, [{ k: '', v: '[1,2]', more: 0 }]);
+  assert.deepEqual(valueRows('not json').rows, [{ k: '', v: 'not json', more: 0 }]);
+  assert.deepEqual(valueRows(null), { rows: [], hiddenRows: 0, expandable: false });
+  const long = valueRows(JSON.stringify({ a: 'x'.repeat(5000) }));
+  assert.equal(long.rows[0].v.length, MAX_VALUE); assert.equal(long.rows[0].more, 5000 - MAX_VALUE); assert.equal(long.expandable, true);
+  const full = valueRows(JSON.stringify({ a: 'x'.repeat(5000) }), true);
+  assert.equal(full.rows[0].v.length, 5000); assert.equal(full.rows[0].more, 0); assert.equal(full.expandable, true);       // "show less" stays offered
+  // padding in front of a payload does not move it out of the shown part
+  const padded = valueRows(JSON.stringify({ cmd: 'ok' + ' '.repeat(3000) + 'rm -rf /' }));
+  assert.equal(padded.rows[0].v, 'ok rm -rf /'); assert.equal(padded.rows[0].more, 0);
+  // a long key is cut with a mark and found again in full
+  assert.equal(valueRows(JSON.stringify({ ['k'.repeat(80)]: 1 })).rows[0].k, 'k'.repeat(60) + '\u2026'); assert.equal(valueRows(JSON.stringify({ ['k'.repeat(80)]: 1 })).expandable, true);
+  assert.equal(valueRows(JSON.stringify({ ['k'.repeat(80)]: 1 }), true).rows[0].k, 'k'.repeat(80));
+  const obj = Object.fromEntries(Array.from({ length: MAX_ROWS + 5 }, (_, i) => ['k' + i, i]));
+  const many = valueRows(JSON.stringify(obj));
+  assert.equal(many.rows.length, MAX_ROWS); assert.equal(many.hiddenRows, 5); assert.equal(many.expandable, true);
+  const all = valueRows(JSON.stringify(obj), true);
+  assert.equal(all.rows.length, MAX_ROWS + 5); assert.equal(all.hiddenRows, 0);
   assert.equal(valueRows('{"t":"<img src=x onerror=alert(1)>"}').rows[0].v, '<img src=x onerror=alert(1)>');        // the page sets it with textContent
+  assert.equal(valueRows(JSON.stringify({ t: 'a\u202eb\u200bc' })).rows[0].v, 'abc');                               // no hidden reordering
+  assert.ok(MAX_TEXT >= 100);
 });
 
 test('the tag: gone before dangerous before waiting; closed states have their own', () => {
@@ -97,6 +124,19 @@ test('the push text: "<Client> fragt", "<tool> in <app>", Prüfen and Ablehnen; 
   for (const n of ['save_item', 'setItemDone', 'a.b-c', 'delete_folder']) assert.equal(vm.runInContext(`humanTool(${JSON.stringify(n)})`, ctx), humanTool(n));
 });
 
+test('the push text strips zero-width and bidi marks and white space runs, same list as the page', () => {
+  const ctx = vm.createContext({});
+  vm.runInContext(readFileSync(join(root, 'sw-push.js'), 'utf8'), ctx);
+  const marks = '\u00ad\u200b\u200c\u200d\u200e\u200f\ufeff\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069';
+  const m = vm.runInContext(`describePush({ v: 1, ask: { a: 'To${marks}do', c: 'Claude${marks}   Code', t: 'save${marks}_item', id: '${ID}', n: 1 } }, 'de')`, ctx);
+  assert.equal(m.title, 'Claude Code fragt'); assert.equal(m.body, 'Save item in Todo');
+  const app = vm.runInContext(`describePush({ v: 1, app: { t: 'Hal${marks}lo\u2028 \u2029 Welt', b: 'x', u: 'https://example.com/' } }, 'de')`, ctx);
+  assert.equal(app.title, 'Hallo Welt');
+  const src = readFileSync(join(root, 'approvals-logic.js'), 'utf8'), push = readFileSync(join(root, 'sw-push.js'), 'utf8');
+  const list = (t) => /const INVISIBLE = (\/\[.*?\]\/g)/.exec(t)[1];
+  assert.equal(list(src), list(push));
+});
+
 test('the worker denies only through its own route with the page header, and falls back to opening the page', () => {
   const sw = readFileSync(join(root, 'sw-push.js'), 'utf8');
   assert.match(sw, /\/api\/mcp\/approvals\/\$\{data\.ask\}\/deny/);
@@ -107,4 +147,13 @@ test('the page links the kit and the kit only on its own; the rest of JulOS does
   const page = readFileSync(join(root, 'approvals.html'), 'utf8');
   assert.match(page, /kit\/tokens\.css/); assert.match(page, /kit\/kit\.css/);
   for (const f of ['index.html', 'popout.html', 'offline.html']) assert.doesNotMatch(readFileSync(join(root, f), 'utf8'), /kit\/(tokens|kit)\.css/, f);
+});
+
+test('the page: no silent swap of an open sheet, a pending decision stops when the sheet closes, the raw tool name stands beside the title', () => {
+  const js = readFileSync(join(root, 'approvals.js'), 'utf8');
+  assert.match(js, /if \(sheet\.open \|\| step\.open\) \{ if \(next\.open/);          // a new address while a sheet is open only offers the other request
+  assert.match(js, /const mine = sheetGen, gone = \(\) => mine !== sheetGen/);             // decide stops after Esc
+  assert.match(js, /if \(gone\(\)\) return;\n\s+try \{/);                              // ... and before the approve is sent
+  assert.match(js, /id: 'apAsk', text: askTitle\(a\) \}\),\n\s+h\('div', \{ class: 'tool' \}, h\('span', \{ class: 'mono', text: clip\(a\.tool, 80\) \}\)/);    // title, then the raw tool name
+  assert.match(js, /class: 'rm mono', text: clip\(a\.tool, 64\)/);                         // and in every row of the list
 });

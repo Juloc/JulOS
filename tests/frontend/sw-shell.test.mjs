@@ -28,3 +28,13 @@ test('der Service Worker laedt die Push-Handler', () => {
   assert.match(sw, /importScripts\('\/sw-push\.js'\)/);
   assert.ok(existsSync(join(root, 'sw-push.js')));
 });
+
+// The page of the requests: all of its files and the kit it links are in the list, or none (a half-cached page would show without its look)
+test('die Seite der Anfragen und ihr Kit stehen ganz in der Cache-Liste', () => {
+  const list = /const SHELL = \[(.*?)\];/s.exec(sw)[1];
+  const paths = new Set([...list.matchAll(/'([^']+)'/g)].map((m) => m[1]));
+  const page = readFileSync(join(root, 'approvals.html'), 'utf8');
+  const linked = [...page.matchAll(/(?:href|src)="([^"#]+)"/g)].map((m) => '/' + m[1]).filter((p) => /\.(css|js|svg)$/.test(p));
+  assert.ok(linked.includes('/kit/kit.css') && linked.includes('/approvals.js'));
+  for (const f of ['/approvals.html', '/approvals.js', '/approvals-logic.js', '/approvals.css', '/kit/fonts/InterTightVariable.woff2', ...linked]) assert.ok(paths.has(f), f);
+});

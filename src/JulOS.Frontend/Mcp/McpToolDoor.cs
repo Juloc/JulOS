@@ -15,10 +15,7 @@ internal sealed partial class McpGateway
     public const string ToolsPath = "/api/tools/v1";
     public const string ClientHeader = "X-Tool-Client", ClientNameHeader = "X-Tool-Client-Name";
     public const string ViaPrefix = "über die KI-App: ";
-    private static readonly Regex ClientIdShape = new("^[A-Za-z0-9_-]{1,64}$", RegexOptions.Compiled);
-    // Eigene Bremse fuer falsche Schluessel (20 je Minute und Adresse)
-    private readonly AiAuthLimiter _toolsLimiter = new(time);
-
+    internal static readonly Regex ClientIdShape = new("^[A-Za-z0-9_-]{1,64}$", RegexOptions.Compiled);
     private const string ToolDoorFlag = "mcp.tool-door";
 
     public static bool IsToolsPath(PathString path) => path.Equals(ToolsPath);
@@ -36,22 +33,19 @@ internal sealed partial class McpGateway
     {
         var ct = ctx.RequestAborted;
         ctx.Items[ToolDoorFlag] = true;
-        if (!settings.Enabled) { await Error(ctx, 503, null, -32000, "mcp_disabled", "Der Zugang für KI-Agenten ist in JulOS ausgeschaltet."); return; }
-        var address = ctx.Connection.RemoteIpAddress?.ToString() ?? "?";
-        if (_toolsLimiter.Blocked(address)) { await Error(ctx, 429, null, -32000, "rate_limited", "Zu viele ungültige Anfragen, bitte später wieder versuchen.", 60); return; }
-        var key = AiRules.BearerKey(ctx.Request.Headers.Authorization.ToString());
-        if (key is null) { _toolsLimiter.Fail(address); await Error(ctx, 401, null, -32001, "missing_key", "Authorization: Bearer <Schlüssel> fehlt."); return; }
-        var app = await apps.FindByKeyAsync(key, ct);
-        if (app is null) { _toolsLimiter.Fail(address); await Error(ctx, 401, null, -32001, "invalid_key", "Der Schlüssel ist ungültig."); return; }
-        if (!app.Active) { await Error(ctx, 403, null, -32001, "app_blocked", "Der Schlüssel dieser App ist gesperrt."); return; }
-        if (!app.Scopes.Contains("tools")) { await Error(ctx, 403, null, -32001, "scope_missing", "Dem Schlüssel fehlt das Recht tools."); return; }
-
-        var clientId = ctx.Request.Headers[ClientHeader].ToString();
-        var clientName = CleanClientName(ctx.Request.Headers[ClientNameHeader].ToString());
-        if (!ClientIdShape.IsMatch(clientId)) { await Error(ctx, 400, null, -32600, "bad_client", "X-Tool-Client fehlt oder ist ungültig (1 bis 64 Zeichen: A-Z a-z 0-9 _ -)."); return; }
-        if (clientName is null) { await Error(ctx, 400, null, -32600, "bad_client", "X-Tool-Client-Name fehlt oder ist ungültig (1 bis 60 druckbare Zeichen)."); return; }
+        // the checks of the key and the client are the ones every door for the AI app's key shares (ToolKeyAuth)
+        var (caller, fail) = await keyAuth.AuthenticateAsync(ctx, "tools");
+        if (fail is not null)
+        {
+            var rpc = fail.Code is "mcp_disabled" or "rate_limited" ? -32000 : fail.Code == "bad_client" ? -32600 : -32001;
+            await Error(ctx, fail.Status, null, rpc, fail.Code, fail.Message, fail.RetryAfter);
+            return;
+        }
+        var app = caller!.App;
         if (await apps.OwnerOfAsync(app.Id, ct) is not { } owner) { await Error(ctx, 403, null, -32001, "no_owner", "Dem Schlüssel ist kein Besitzer zugeordnet."); return; }
 
+        var clientId = caller.ClientId;
+        var clientName = caller.ClientName;
         var client = await clients.FindViaAsync(app.Id, clientId, ct);
         if (client is null)
         {

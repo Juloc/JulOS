@@ -10,8 +10,8 @@
  * Eintrag: { id, group, title?, text, at (ms), action: { label, run } | null, error, read, remote?: Nummer beim Server, rule?, kind?, mute?: () => void }
  * ===================================================================== */
 
-/** Reihenfolge der Gruppen im Panel: nach Quelle */
-export const NOTICE_GROUPS = ['hosts', 'tasks', 'connections', 'security', 'system'];
+/** Reihenfolge der Gruppen im Panel: nach Quelle (agents: Anfragen von KI-Agenten, vom Server, aber ohne "Erledigt": sie gehen mit der Entscheidung) */
+export const NOTICE_GROUPS = ['agents', 'hosts', 'tasks', 'connections', 'security', 'system'];
 /** Gruppen, deren Eintraege vom Server kommen (Erledigt geht an den Server) */
 export const REMOTE_GROUPS = ['hosts', 'security'];
 export const NOTICE_LIMIT = 100;

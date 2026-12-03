@@ -21,7 +21,7 @@ internal static class McpEndpoints
     public const int MaxClients = 50;
     private static readonly TimeSpan Minute = TimeSpan.FromMinutes(1);
 
-    private static IResult Error(int status, string message, string code = "invalid") =>
+    internal static IResult Error(int status, string message, string code = "invalid") =>
         Results.Text(JsonSerializer.Serialize(new ErrorBody(message, Code: code), McpJson.Default.ErrorBody), "application/json", Encoding.UTF8, status);
 
     public static IServiceCollection AddMcp(this IServiceCollection services)
@@ -36,13 +36,22 @@ internal static class McpEndpoints
         services.AddSingleton<McpTerminalTools>();
         services.AddHostedService<TerminalShareSweeper>();
         services.AddSingleton<McpGateway>();
+        // Hub statements and approvals (docs/TOOL-STATEMENTS.md)
+        services.ConfigureHttpJsonOptions(o => o.SerializerOptions.TypeInfoResolverChain.Add(StatementJson.Default));
+        services.AddSingleton<ToolProposalStore>();
+        services.AddSingleton<ToolKeyAuth>();
+        services.AddSingleton<ToolAskNotifier>();
+        services.AddSingleton<McpStatementDoor>();
+        services.AddHostedService<ToolProposalWorker>();
         return services;
     }
 
     public static void MapMcp(this IEndpointRouteBuilder app)
     {
         app.MapPost(McpGateway.ToolsPath, (HttpContext ctx, McpGateway gw) => gw.HandleToolsAsync(ctx));
+        McpStatementDoor.Map(app);
         MapAdmin(app);
+        app.MapMcpApprovals();
     }
 
     /// <summary>
@@ -99,9 +108,11 @@ internal static class McpEndpoints
         bool Limited(HttpContext ctx, HitCounter hits) => !hits.Allow("mcp-write:" + Who(ctx).UserId, 30, Minute);
         IResult TooMany() => Error(429, "Zu viele Anfragen, bitte kurz warten.", "rate_limited");
 
-        McpClientDto ToDto(McpClient c, Dictionary<Guid, string> names) =>
+        McpClientDto ToDto(McpClient c, Dictionary<Guid, string> names, Dictionary<Guid, string> appNames) =>
             new(c.Id, c.Name, c.Active, c.CreatedAt, c.LastUsedAt,
-                [.. c.Hosts.Where(h => names.ContainsKey(h.Key)).OrderBy(h => names[h.Key], StringComparer.OrdinalIgnoreCase).Select(h => new McpClientHostDto(h.Key, names[h.Key], h.Value))]);
+                [.. c.Hosts.Where(h => names.ContainsKey(h.Key)).OrderBy(h => names[h.Key], StringComparer.OrdinalIgnoreCase).Select(h => new McpClientHostDto(h.Key, names[h.Key], h.Value))],
+                c.Kind, c.Trusted,
+                [.. (c.Apps ?? new Dictionary<Guid, string>()).Where(a => appNames.ContainsKey(a.Key)).OrderBy(a => appNames[a.Key], StringComparer.OrdinalIgnoreCase).Select(a => new McpClientAppDto(a.Key, appNames[a.Key], a.Value))]);
 
         // Zugaenge eines anderen Benutzers sind hier nicht zu sehen und nicht zu aendern
         async Task<McpClient?> Mine(HttpContext ctx, McpClientStore clients, Guid id) => await clients.GetAsync(id, ctx.RequestAborted) is { } c && c.UserId == Who(ctx).UserId ? c : null;
@@ -116,13 +127,15 @@ internal static class McpEndpoints
             return (map, null);
         }
 
-        app.MapGet("/api/mcp", async (HttpContext ctx, McpSettings settings, McpClientStore clients, HostStore hosts) =>
+        app.MapGet("/api/mcp", async (HttpContext ctx, McpSettings settings, McpClientStore clients, HostStore hosts, AppLinkStore links, OidcAppStore oidc) =>
         {
             var me = Who(ctx).UserId;
             var list = await hosts.ListAsync(me, ctx.RequestAborted);
             var names = list.ToDictionary(h => h.Id, h => h.Name);
-            var mine = (await clients.ListAsync(ctx.RequestAborted)).Where(c => c.UserId == me).Select(c => ToDto(c, names)).ToArray();
-            return Results.Json(new McpStateDto(settings.Enabled, McpRules.RatePerMinute, mine, [.. list.Select(h => new McpHostOption(h.Id, h.Name))]), McpJson.Default.McpStateDto);
+            var options = await McpApprovalEndpoints.AppsOfAsync(me, links, oidc, ctx.RequestAborted);          // the apps this person holds a role in: the only ones a level can be set for
+            var appNames = options.ToDictionary(a => a.Id, a => a.Name);
+            var mine = (await clients.ListAsync(ctx.RequestAborted)).Where(c => c.UserId == me).Select(c => ToDto(c, names, appNames)).ToArray();
+            return Results.Json(new McpStateDto(settings.Enabled, McpRules.RatePerMinute, mine, [.. list.Select(h => new McpHostOption(h.Id, h.Name))], [.. options]), McpJson.Default.McpStateDto);
         });
 
         app.MapGet("/api/mcp/calls", async (HttpContext ctx, McpAuditStore audit) =>
@@ -154,20 +167,22 @@ internal static class McpEndpoints
             return Results.NoContent();
         });
 
-        app.MapPut("/api/mcp/clients/{id:guid}/active", async (Guid id, ActiveRequest body, HttpContext ctx, McpClientStore clients, SecurityAuditStore audit, HitCounter hits, TerminalShares shares) =>
+        app.MapPut("/api/mcp/clients/{id:guid}/active", async (Guid id, ActiveRequest body, HttpContext ctx, McpClientStore clients, SecurityAuditStore audit, HitCounter hits, TerminalShares shares, ToolProposalStore proposals) =>
         {
             if (Limited(ctx, hits)) return TooMany();
             if (body.Active is not { } active) return Error(400, "active fehlt.");
             if (await Mine(ctx, clients, id) is not { } c || !await clients.SetActiveAsync(id, active, ctx.RequestAborted)) return Error(404, "Zugang nicht gefunden.", "not_found");
             await Audit(audit, ctx, active ? "mcp.client.unblock" : "mcp.client.block", c.Name);
-            if (!active) await shares.EndWhereAsync(s => s.ClientId == id, "blocked");
+            if (!active) { await shares.EndWhereAsync(s => s.ClientId == id, "blocked"); await proposals.CancelOpenAsync(id, null, "blocked", ctx.RequestAborted); }
             return Results.NoContent();
         });
 
-        app.MapDelete("/api/mcp/clients/{id:guid}", async (Guid id, HttpContext ctx, McpClientStore clients, SecurityAuditStore audit, HitCounter hits, TerminalShares shares) =>
+        app.MapDelete("/api/mcp/clients/{id:guid}", async (Guid id, HttpContext ctx, McpClientStore clients, SecurityAuditStore audit, HitCounter hits, TerminalShares shares, ToolProposalStore proposals) =>
         {
             if (Limited(ctx, hits)) return TooMany();
-            if (await Mine(ctx, clients, id) is not { } c || !await clients.DeleteAsync(id, ctx.RequestAborted)) return Error(404, "Zugang nicht gefunden.", "not_found");
+            if (await Mine(ctx, clients, id) is not { } c) return Error(404, "Zugang nicht gefunden.", "not_found");
+            await proposals.CancelOpenAsync(id, null, "deleted", ctx.RequestAborted);          // the requests of a deleted access end with it (the row would lose its client)
+            if (!await clients.DeleteAsync(id, ctx.RequestAborted)) return Error(404, "Zugang nicht gefunden.", "not_found");
             await Audit(audit, ctx, "mcp.client.delete", c.Name);
             await shares.EndWhereAsync(s => s.ClientId == id, "deleted");
             return Results.NoContent();

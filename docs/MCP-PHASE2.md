@@ -2,6 +2,10 @@
 
 Status: **plan for the build** (2026-11-26); **built on the branch `claude/mcp-stufe-2-d721bf`, not merged** (2026-11-29). Builds on phase 1 (released in 0.34.0, see [MCP.md](MCP.md)). Written by the JulOS chief chat for a build session; every decision below is made. If something here does not fit the code, ask the chief before choosing.
 
+## What the statement build ported from this plan (2026-12-02)
+
+The branch `claude/tool-statements` ports the **patterns** of the stage-2 branch (not the branch: it is 225 commits behind) for the approvals of tools of other apps ([TOOL-STATEMENTS.md](TOOL-STATEMENTS.md)): the limits inside the insert (5 waiting per client, 20 per person), the conditional state moves, the own-only lookups, the minute worker and the 500-row prune. Left out: migration 030, the host-action run, `action_propose`, `action_state`, `logs_read`, the agent's reason in the push, the 24-hour life (a waiting request now never expires, owner's decision), and the pages. The table is `tool_proposals`, so it never clashes with `mcp_proposals`. Host proposals can move into it later with a kind column.
+
 ## Goal in one sentence
 
 An agent may ask for one of the existing host actions; the owner gets a push message, opens a sheet in his own session, taps *Erlauben* (with the usual second factor and confirmation level) or *Ablehnen*; only then the server runs the action exactly as if the owner had started it; the agent reads the result.

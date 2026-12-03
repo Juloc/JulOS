@@ -33,6 +33,12 @@ public sealed class RouteSecurityTests
         ["ANY /api/agent-link"] = "WebSocket des Agenten (prueft sein Token selbst)",
         ["POST /api/apps/notify"] = "Meldungen von Apps (Teil d, docs/SCOPE-HUB.md): Schluessel einer App mit dem Recht notify statt Sitzung, nur dieser POST; GET und PUT unter /api/apps/notify/* sind die Einstellungen der Person und brauchen die Sitzung; falsche Schluessel je Adresse begrenzt, Grenzen je App und Person (AppNotifyTests)",
         ["POST /api/tools/v1"] = "Werkzeug-Tor fuer die KI-App (A5, docs/MCP.md): Schluessel einer App mit dem Recht tools statt Sitzung, Client in X-Tool-Client; aus per Vorgabe (503), falsche Schluessel je Adresse begrenzt (McpToolDoorTests)",
+        ["POST /api/tools/v1/statement"] = "Key door for the AI app (docs/TOOL-STATEMENTS.md): the key of the AI app with the scope statements instead of a session, an exact method and path pair in ApiGuard, its own body cap, own client only (ToolStatementDoorTests)",
+        ["POST /api/tools/v1/proposals"] = "Key door for the AI app (docs/TOOL-STATEMENTS.md): the key of the AI app with the scope statements instead of a session, an exact method and path pair in ApiGuard, its own body cap, own client only (ToolStatementDoorTests)",
+        ["GET /api/tools/v1/proposals/{id:guid}"] = "Key door for the AI app (docs/TOOL-STATEMENTS.md): the key of the AI app with the scope statements instead of a session, an exact method and path pair in ApiGuard, its own body cap, own client only (ToolStatementDoorTests)",
+        ["POST /api/tools/v1/proposals/{id:guid}/end"] = "Key door for the AI app (docs/TOOL-STATEMENTS.md): the key of the AI app with the scope statements instead of a session, an exact method and path pair in ApiGuard, its own body cap, own client only (ToolStatementDoorTests)",
+        ["POST /api/tools/v1/proposals/{id:guid}/gone"] = "Key door for the AI app (docs/TOOL-STATEMENTS.md): the key of the AI app with the scope statements instead of a session, an exact method and path pair in ApiGuard, its own body cap, own client only (ToolStatementDoorTests)",
+        ["POST /api/tools/v1/proposals/{id:guid}/values"] = "Key door for the AI app (docs/TOOL-STATEMENTS.md): the key of the AI app with the scope statements instead of a session, an exact method and path pair in ApiGuard, its own body cap, own client only (ToolStatementDoorTests)",
         // Eine App verbinden (docs/SCOPE-HUB.md Teil e, AppLinkTests prueft jeden Fehlerfall)
         ["GET /connect"] = "App verbinden: die Seite fuer den Besitzer; ohne Sitzung kommt nur die Anmeldung, mit Sitzung ohne frische Freigabe nur die Frage nach dem Code, nie ein Formular oder Zeichen",
         ["POST /api/connect/token"] = "App verbinden: der Server der App tauscht Code und Verifier gegen die Schluessel (Code einmal, 60 Sekunden, PKCE, Rueckkehr-Adresse; falsche Vorlagen je Adresse begrenzt vor dem Vergleich)",
@@ -133,6 +139,7 @@ public sealed class RouteSecurityTests
             if (method is "GET" or "HEAD") continue;
             if (pattern.StartsWith("/api/agent-link")) continue;                 // der Agent ist kein Browser: Token statt Cookie und Origin
             if (pattern is "/api/connect/token" or "/api/connect/me") continue;      // Apps beim Verbinden und Entkoppeln: Code und Verifier oder Schluessel statt Cookie, kein Browser (AppLinkTests)
+            if (pattern.StartsWith("/api/tools/v1/proposals") || pattern is "/api/tools/v1/statement") continue;       // the key doors for statements: key instead of cookie, no browser (ToolStatementDoorTests)
             if (pattern is "/api/tools/v1" or "/api/apps/notify") continue;                              // KI-App und Apps: Schluessel statt Cookie, kein Browser, kein Origin (McpToolDoorTests und AppNotifyTests pruefen jeden Fehlerfall)
             // Anmelde-Zentrale: nur diese drei, namentlich: token/userinfo haben kein Cookie (kein CSRF), end-session prueft den Origin selbst (OidcLogoutTests). Ein kuenftiger POST unter /oidc/ faellt hier auf.
             if (pattern is "/oidc/token" or "/oidc/userinfo" or "/oidc/end-session") continue;

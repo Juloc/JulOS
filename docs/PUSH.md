@@ -39,6 +39,10 @@ Status: **built** (first stage). Decisions from the owner's interview on 2026-11
 
 Apps with the scope `notify` can send a message to people who hold a role in them: [SCOPE-HUB.md](SCOPE-HUB.md) part (d). It uses the same devices and the same quiet hours; the payload is `{v, app: {t, b, u}}` (title with the app name in front, text, https address), shown by the service worker as plain text. Each person chooses per app (Settings, Push-Meldungen) whether it comes through JulOS or from the app itself.
 
+## Approval requests of agents (branch `claude/tool-statements`)
+
+An agent that waits for the person's approval ([TOOL-STATEMENTS.md](TOOL-STATEMENTS.md)) is announced by a push `{v, ask: {a, c, t, id, n}}`: the app's name and the client's name from JulOS's own records, the raw tool name, the request's id and how many wait. Never a value, a preview or text of the agent. Only the bound person gets it, at most 10 an hour. **During the person's quiet hours nothing is sent**: the request is held and the minute worker sends one push for all that wait when the quiet hours end. The service worker (`sw-push.js`) writes the text in the device's language: title "<Client> fragt" / "<Client> asks", body "<tool name in words> in <app>" (zero-width and bidi marks are removed from every name; the push has only the raw tool name, so `save_item` reads "Save item", never a title from the AI app), buttons **Prüfen** (opens `/approvals.html#<id>`) and **Ablehnen** (the worker denies through `POST /api/mcp/approvals/{id}/deny` with the session cookie, no second factor; if that fails the page opens instead). Allow is never on the notification. With several waiting (`n` above 1) the title is "<n> Anfragen warten" and the one button opens the list.
+
 ## Limits and decisions
 
 - **Per user:** at most 10 devices. The settings are per user, the VAPID pair per server.

@@ -19,6 +19,12 @@ public sealed partial class AgentLinkTests
     /// <summary>Eine App mit dem gegebenen Rechten, dem Benutzer als Besitzer.</summary>
     private static async Task<ToolApp> ToolAppAsync(TermRig r, params string[] scopes)
     {
+        if (scopes.Contains("tools"))
+        {
+            // only the AI app's own key may use the door: there is one, linked as the AI app (AiLinkKit)
+            var (aiId, aiKey) = await AiLinkKit.SharedAiAppAsync(r.App.Services, r.User, TestContext.Current.CancellationToken);
+            return new ToolApp(aiId, aiKey);
+        }
         var store = r.App.Services.GetRequiredService<AiAppStore>();
         var (app, key) = await store.CreateAsync("KI-App " + Guid.NewGuid().ToString("N")[..6], scopes, TestContext.Current.CancellationToken);
         await store.SetOwnerAsync(app!.Id, r.User, TestContext.Current.CancellationToken);

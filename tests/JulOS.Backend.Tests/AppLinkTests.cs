@@ -87,6 +87,7 @@ public sealed class AppLinkTests
     internal static async Task<HttpStatusCode> Probe(OidcRig rig, string key)
     {
         await rig.Server.Services.GetRequiredService<JulOS.Backend.Data.McpSettings>().SetEnabledAsync(true, TestContext.Current.CancellationToken);
+        await AiLinkKit.PointAiLinkAtKeyAsync(rig.Server.Services, key, TestContext.Current.CancellationToken);          // the door lets in only the AI app's key: this app plays it for the probe
         var req = Bearer(HttpMethod.Post, "/api/tools/v1", key);
         req.Content = JsonContent.Create(new { jsonrpc = "2.0", id = 1, method = "tools/list" });
         req.Headers.Add("X-Tool-Client", "probe"); req.Headers.Add("X-Tool-Client-Name", "Probe");

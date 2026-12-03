@@ -18,7 +18,7 @@ const PUSH_TEXT = {
 
 /** "save_item" -> "Save item": der Name des Werkzeugs in Worten (die Push-Nachricht traegt nur den Namen, nie einen Titel der KI-App; gleiche Regel wie humanTool in approvals-logic.js, der Test haelt beide gleich). */
 function humanTool(name) {
-  const s = String(name == null ? '' : name).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 80).replace(/[_\-.]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/\s+/g, ' ').trim();
+  const s = String(name == null ? '' : name).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 80).replace(/[_\-.]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/\s+/g, ' ').trim().toLowerCase();
   return s ? s[0].toUpperCase() + s.slice(1) : '';
 }
 

@@ -13,7 +13,7 @@ export const clip = (s, n = MAX_TEXT) => String(s == null ? '' : s).replace(/[\u
 
 /** "save_item" -> "Save item": der Name des Werkzeugs, wenn die App keinen Titel mitgibt. Gleiche Regel in sw-push.js (der Test haelt beide gleich). */
 export function humanTool(name) {
-  const s = clip(name, 80).replace(/[_\-.]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/\s+/g, ' ').trim();
+  const s = clip(name, 80).replace(/[_\-.]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/\s+/g, ' ').trim().toLowerCase();
   return s ? s[0].toUpperCase() + s.slice(1) : '';
 }
 

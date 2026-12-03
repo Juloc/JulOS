@@ -1175,3 +1175,4 @@ These are the places in this plan where a mistake would be worst. Each is a ques
 **Updates and the guard**
 18. Can text in release notes move the advisor beyond its three words, or make the rules skip a backup?
 19. Can a finding be closed, or the baseline changed, by anything but the owner's own tap with a fresh proof?
+| 2026-12-03 evening | Owner: finish the AI app (end-to-end Claude Code → AI → Todo, then release); Todo syncs with Google Tasks both ways; Kalender finished so it works with Todo and the AI; every app is usable by the AI through MCP (also the chief's own Claude Code on Todo, through the AI app's agent door). Caddy has UI errors (for example the direct link from the route list) and Todo has errors and missing features: the owner writes them down later and we go through page by page another time. |

@@ -757,6 +757,32 @@ public sealed class AppLinkTests
     }
 
     [Fact]
+    public async Task A_reconnect_keeps_what_it_does_not_ask_about_so_signing_in_and_tools_can_come_in_two_connects()
+    {
+        // statements is the AI app's key only (docs/TOOL-STATEMENTS.md); it does not matter here
+        static string[] ScopesOf(JsonElement t) => [.. t.GetProperty("scopes").EnumerateArray().Select(e => e.GetString()!).Where(x => x != "statements")];
+        // the base's two forms ("the centre" asks for signin, "another app" asks for tools) are two connects of the same app (end-to-end run, 2026-12-03)
+        await using var rig = await Start();
+        var (_, first) = await LinkAsync(rig, NewAsk(signIn: true, tweak: q => q["want"] = "signin"), new { tools = false });
+        Assert.NotNull(first.GetProperty("signin").GetProperty("clientSecret").GetString());
+        await Fresh(rig, true);
+        var (_, second) = await LinkAsync(rig, NewAsk(signIn: false, tweak: q => q["want"] = "tools"), new { signIn = false });
+        Assert.Equal(["signin", "tools"], ScopesOf(second));
+        Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from oidc_apps where enabled"));       // the sign-in entry was not taken away by the tools connect
+        Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from app_links where oidc_app_id is not null"));
+        Assert.Equal(HttpStatusCode.OK, await Probe(rig, second.GetProperty("key").GetString()!));
+        // and the other way round: a connect that asks for signin only keeps the tools
+        await Fresh(rig, true);
+        var (_, third) = await LinkAsync(rig, NewAsk(signIn: true, tweak: q => q["want"] = "signin"), new { tools = false });
+        Assert.Equal(["signin", "tools"], ScopesOf(third));
+        // what the request asks for and the person unticks does go: asked for signin and tools, signin left unticked
+        await Fresh(rig, true);
+        var (_, fourth) = await LinkAsync(rig, NewAsk(signIn: true), new { signIn = false });
+        Assert.Equal(["tools"], ScopesOf(fourth));
+        Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from oidc_apps where enabled"));
+    }
+
+    [Fact]
     public async Task A_reconnect_keeps_the_other_scopes_of_the_key_and_the_state_survives_the_callback_encoded()
     {
         await using var rig = await Start();

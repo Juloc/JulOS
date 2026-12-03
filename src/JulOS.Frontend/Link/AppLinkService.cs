@@ -67,7 +67,13 @@ internal sealed class AppLinkService(AiAppStore ai, AiLinkService aiLink, OidcAp
             var oldAi = existing?.AiAppId is { } oa ? await ai.GetAsync(oa, ct) : null;
             // statements (docs/TOOL-STATEMENTS.md) is not a tick: the key of the app that JulOS is linked to as the AI app gets it, and no other key ever does (an old one is taken away when the app is not the AI app)
             var isAiApp = aiLink.IsAiApp(req.Origin);
-            string[] ticked = [.. (wantsSignIn ? new[] { "signin" } : []), .. (choice.Tools && req.Want.Contains("tools") ? new[] { "tools" } : []), .. (choice.Notify && req.Want.Contains("notify") ? new[] { "notify" } : []), .. (isAiApp ? new[] { "statements" } : [])];
+            // What the request does not ask about stays as it was: an app that connects once for signing in and once more for tools (the base's two forms, "the centre" and "another app") must keep the first when the second comes.
+            // Only a thing the request asks for and the person unticks goes away; unlinking removes the rest.
+            var oldOidc = existing?.OidcAppId is { } oo ? await oidc.FindAsync(oo, ct) : null;
+            var keepSignIn = !req.WantsSignIn && oldAi is not null && oldAi.Scopes.Contains("signin") && oldOidc is { Enabled: true };
+            var keepTools = !req.Want.Contains("tools") && oldAi is not null && oldAi.Scopes.Contains("tools");
+            var keepNotify = !req.Want.Contains("notify") && oldAi is not null && oldAi.Scopes.Contains("notify");
+            string[] ticked = [.. (wantsSignIn || keepSignIn ? new[] { "signin" } : []), .. (keepTools || (choice.Tools && req.Want.Contains("tools")) ? new[] { "tools" } : []), .. (keepNotify || (choice.Notify && req.Want.Contains("notify")) ? new[] { "notify" } : []), .. (isAiApp ? new[] { "statements" } : [])];
             string[] keyScopes;
             if (oldAi is not null)
             {
@@ -108,7 +114,6 @@ internal sealed class AppLinkService(AiAppStore ai, AiLinkService aiLink, OidcAp
             }
 
             // ---- Anmelde-Zentrale: die App als Client mit ihren Rollen ----
-            var oldOidc = existing?.OidcAppId is { } oo ? await oidc.FindAsync(oo, ct) : null;
             if (wantsSignIn)
             {
                 string[] redirects = [req.SigninRedirect!], post = req.SigninPostLogout is null ? [] : [req.SigninPostLogout];
@@ -135,7 +140,7 @@ internal sealed class AppLinkService(AiAppStore ai, AiLinkService aiLink, OidcAp
                     if (oidcId is null) throw new InvalidOperationException("name_taken");
                 }
             }
-            else if (oldOidc is not null)
+            else if (oldOidc is not null && !keepSignIn)
             {
                 undo.Add(() => oidc.RestoreAsync(oldOidc, CancellationToken.None));
                 await RevokeOidcAsync(oldOidc.Id, null, ct);

@@ -24,20 +24,32 @@ public sealed class AppInstallStore(NpgsqlDataSource db, TimeProvider clock)
     /// Uses the code up with one update (two parallel tries cannot both get it). The origin must match; a wrong origin burns the code anyway. Reused: the code was exchanged before and the caller
     /// proves it by the right origin; linkId then names what to revoke.
     /// </summary>
-    public async Task<(InstallRedeem Result, string? RequestJson, Guid? LinkId)> RedeemAsync(string codeHash, string origin, CancellationToken ct = default)
+    public async Task<(InstallRedeem Result, string? RequestJson, Guid? LinkId, Guid? IssuedBy)> RedeemAsync(string codeHash, string origin, CancellationToken ct = default)
     {
         var now = clock.GetUtcNow();
-        await using (var cmd = db.Cmd("update app_install_codes set used_at = $2 where hash = $1 and used_at is null and expires_at > $2 returning origin, request", codeHash, now))
+        await using (var cmd = db.Cmd("""
+            update app_install_codes c set used_at = $2
+            from ai_apps a
+            where c.hash = $1 and c.used_at is null and c.expires_at > $2 and a.id = c.issued_by and a.active and 'apps.install' = any (a.scopes)
+            returning c.origin, c.request, c.issued_by
+            """, codeHash, now))
         await using (var r = await cmd.ExecuteReaderAsync(ct))
             if (await r.ReadAsync(ct))
             {
                 var ok = string.Equals(r.GetString(0), origin, StringComparison.OrdinalIgnoreCase);
-                return ok ? (InstallRedeem.Ok, r.GetString(1), null) : (InstallRedeem.Invalid, null, null);
+                return ok ? (InstallRedeem.Ok, r.GetString(1), null, r.GetGuid(2)) : (InstallRedeem.Invalid, null, null, null);
             }
         await using var find = db.Cmd("select origin, link_id from app_install_codes where hash = $1 and used_at is not null and link_id is not null", codeHash);
         await using var fr = await find.ExecuteReaderAsync(ct);
-        if (await fr.ReadAsync(ct) && string.Equals(fr.GetString(0), origin, StringComparison.OrdinalIgnoreCase)) return (InstallRedeem.Reused, null, fr.GetGuid(1));
-        return (InstallRedeem.Invalid, null, null);
+        if (await fr.ReadAsync(ct) && string.Equals(fr.GetString(0), origin, StringComparison.OrdinalIgnoreCase)) return (InstallRedeem.Reused, null, fr.GetGuid(1), null);
+        return (InstallRedeem.Invalid, null, null, null);
+    }
+
+    /// <summary>Removes the unused codes of an issuing app (it was blocked, lost the scope or was unlinked).</summary>
+    public async Task DeleteUnusedAsync(Guid issuedBy, CancellationToken ct = default)
+    {
+        await using var cmd = db.Cmd("delete from app_install_codes where issued_by = $1 and used_at is null", issuedBy);
+        await cmd.ExecuteNonQueryAsync(ct);
     }
 
     public async Task SetLinkAsync(string codeHash, Guid linkId, CancellationToken ct = default)

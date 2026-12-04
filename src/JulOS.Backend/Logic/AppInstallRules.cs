@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 namespace JulOS.Backend.Logic;
 
 /// <summary>What the Docker app asks for when it installs an app (stored with the install code, docs/SCOPE-HUB.md "5.2 install link"). Want is already cut to the cap.</summary>
-public sealed record InstallGrant(string Name, string Origin, string Return, string[] Want, string? SigninRedirect, string? SigninPostLogout, string? SigninBackchannel, string[]? SigninRoles, bool PrivateNetwork);
+public sealed record InstallGrant(string Name, string Origin, string Return, string[] Want, string? SigninRedirect, string? SigninPostLogout, string? SigninBackchannel, string[]? SigninRoles, bool PrivateNetwork, bool Replace = false);
 
 /// <summary>Pure rules of the install link: the code, its life, the scope cap.</summary>
 public static class AppInstallRules

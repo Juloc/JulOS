@@ -13,7 +13,7 @@ internal sealed record LinkChoice(bool Ai, bool SignIn, bool PrivateNetwork, lon
 /// in app_links und gibt den Einmal-Code aus. Ein erneutes Verbinden desselben Ursprungs behaelt den gueltigen Schluessel (und seine Rechte, nur mehr dazu); einen neuen gibt es nur mit newKey=1 oder nach dem Entkoppeln. Nie steht ein Schluessel oder
 /// ein Code im Verlauf oder im Log.
 /// </summary>
-internal sealed class AppLinkService(AiAppStore ai, AiLinkService aiLink, OidcAppStore oidc, OidcFlowStore flow, AppLinkStore links, McpClientStore mcp, JulOS.Frontend.Mcp.TerminalShares shares, SecurityAuditStore audit, TimeProvider clock, ILogger<AppLinkService> log)
+internal sealed class AppLinkService(AiAppStore ai, AiLinkService aiLink, OidcAppStore oidc, OidcFlowStore flow, AppLinkStore links, AppInstallStore installs, McpClientStore mcp, JulOS.Frontend.Mcp.TerminalShares shares, SecurityAuditStore audit, TimeProvider clock, ILogger<AppLinkService> log)
 {
     public const long DefaultDaily = 200_000, DefaultMonthly = 2_000_000;
 
@@ -239,6 +239,7 @@ internal sealed class AppLinkService(AiAppStore ai, AiLinkService aiLink, OidcAp
     private async Task RevokeAiAsync(Guid id, CancellationToken ct)
     {
         await RemoveViaClientsAsync(id, ct);
+        await installs.DeleteUnusedAsync(id, ct);
         await ai.SetActiveAsync(id, false, ct);
         await ai.RotateKeyAsync(id, ct);                    // der neue Schluessel wird nirgends gezeigt: der alte gilt nicht mehr, einen neuen gibt es nur beim erneuten Verbinden
     }

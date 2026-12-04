@@ -52,7 +52,7 @@ public sealed class AiRulesTests
     [Fact]
     public void Scopes_are_a_known_set_in_a_fixed_order_and_may_be_empty_but_not_missing_and_ai_is_gone()
     {
-        Assert.Equal(["signin", "notify", "bindings", "tools", "statements"], AiRules.Scopes);
+        Assert.Equal(["signin", "notify", "bindings", "tools", "statements", "apps.install"], AiRules.Scopes);
         Assert.Equal(["notify", "tools"], AiRules.ValidateScopes(["tools", "notify", "notify"]).Scopes!);
         Assert.Equal([], AiRules.ValidateScopes([]).Scopes!);                    // nur zum Trennen
         Assert.NotNull(AiRules.ValidateScopes(null).Error);

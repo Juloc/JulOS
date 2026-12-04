@@ -55,7 +55,8 @@ internal static class StepUpPolicy
     public static bool Always(string method, PathString path) =>
         !HttpMethods.IsGet(method) && !HttpMethods.IsHead(method) && Requires(method, path)
         && (path.Value ?? "").Trim('/') is var p && (p.StartsWith("api/security/oidc", StringComparison.OrdinalIgnoreCase) || p.StartsWith("api/auth/passkeys/", StringComparison.OrdinalIgnoreCase)
-            || p.StartsWith("api/security/modules/", StringComparison.OrdinalIgnoreCase) || (HttpMethods.IsPost(method) && p.Equals("api/mcp/terminals", StringComparison.OrdinalIgnoreCase)));
+            || p.StartsWith("api/security/modules/", StringComparison.OrdinalIgnoreCase)
+            || (HttpMethods.IsPut(method) && p.StartsWith("api/ai/apps/", StringComparison.OrdinalIgnoreCase) && p.Split('/').Length == 4) || /* the scopes of a key, apps.install among them (SCOPE-HUB 5.2 install link) */ (HttpMethods.IsPost(method) && p.Equals("api/mcp/terminals", StringComparison.OrdinalIgnoreCase)));
 
     public static bool Requires(string method, PathString path)
     {

@@ -17,6 +17,8 @@ internal static class AppLinkSetup
         services.AddSingleton<AppKeyGate>();
         services.AddSingleton<AppLinkStore>();
         services.AddSingleton<AppLinkService>();
+        services.AddSingleton<AppInstallStore>();
+        services.AddSingleton<AppInstallService>();
         services.AddSingleton<AiLinkService>();
         services.AddSingleton<AiLinkFlows>();
         services.AddHostedService<AiLinkPendingWorker>();

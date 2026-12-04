@@ -31,7 +31,7 @@ internal static class AppLinkEndpoints
 
     /// <summary>Die zwei Wege ohne Sitzung unter /api (nur diese Methode und dieser Pfad).</summary>
     public static bool IsPath(PathString path, string method) =>
-        (path.Equals(TokenPath) && HttpMethods.IsPost(method)) || (path.Equals(MePath) && HttpMethods.IsDelete(method));
+        (path.Equals(TokenPath) && HttpMethods.IsPost(method)) || (path.Equals(MePath) && HttpMethods.IsDelete(method)) || AppInstallEndpoints.IsPath(path, method);
 
     private static string? One(IEnumerable<KeyValuePair<string, StringValues>> source, string name)
     {
@@ -41,6 +41,12 @@ internal static class AppLinkEndpoints
 
     private static IResult Json<T>(T value, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> info, int status = 200) =>
         Results.Text(JsonSerializer.Serialize(value, info), "application/json; charset=utf-8", System.Text.Encoding.UTF8, status);
+
+    /// <summary>The answer of an exchange (shared with the install grant, docs/SCOPE-HUB.md "5.2 install link").</summary>
+    internal static LinkTokenResponse Response(LinkPayload payload, string hubBase) => new(payload.AppId, payload.Scopes, payload.AiKey, hubBase,
+        payload.ClientSecret is { } secret && payload.Issuer is { } issuerUrl && payload.ClientId is { } cid ? new LinkSignin(issuerUrl, cid, secret) : null,
+        payload.RemoteAiBase is { } rb ? (payload.RemoteKept ? new LinkAi(rb, null, true) : payload.RemoteAiKey is { } rk ? new LinkAi(rb, rk) : null) : null,
+        payload.KeyKept ? true : null);
 
     /// <summary>Fehler in der Form {error:{code,message}} (wie an den anderen Toren ohne Cookie).</summary>
     private static IResult Grant(string code, string text, int status) => Results.Text(JsonSerializer.Serialize(new AiErrorBody(new AiErrorDto(code, text)), AppKeyJson.Default.AiErrorBody), "application/json; charset=utf-8", System.Text.Encoding.UTF8, status);
@@ -55,6 +61,7 @@ internal static class AppLinkEndpoints
 
     public static void MapAppLink(this IEndpointRouteBuilder app)
     {
+        app.MapAppInstall();       // the Docker app asks for install codes (5.2 install link)
         app.MapAiLink();           // JulOS mit der KI-App verbinden (A4): Stand, Start, Trennen hinter der Sitzung und der Rueckweg
         // ------------------------------------------------------------------ die Seite
         app.MapGet("/connect", async (HttpContext ctx, AuthService auth, OidcAppStore oidcApps, OidcService oidc, OidcIssuer issuer, AppLinkStore links, AiAppStore aiApps, AiLinkService aiLink, OidcFormTokens formTokens, HitCounter hits) =>
@@ -162,7 +169,7 @@ internal static class AppLinkEndpoints
         });
 
         // ------------------------------------------------------------------ der Austausch (ohne Sitzung)
-        app.MapPost(TokenPath, async (HttpContext ctx, AppLinkStore links, AppLinkService service, OidcAppStore oidcApps, LinkAuthLimiter limiter, HitCounter hits) =>
+        app.MapPost(TokenPath, async (HttpContext ctx, AppLinkStore links, AppLinkService service, AppInstallService install, OidcIssuer issuerUrl, OidcAppStore oidcApps, LinkAuthLimiter limiter, HitCounter hits) =>
         {
             ctx.Response.Headers.CacheControl = "no-store";
             ctx.Response.Headers.Pragma = "no-cache";
@@ -181,7 +188,7 @@ internal static class AppLinkEndpoints
                 if (ctx.Request.HasFormContentType)      // das Feld keyKeep darf auch als Formularfeld kommen
                 {
                     var f = await ctx.Request.ReadFormAsync(ctx.RequestAborted);
-                    body = new LinkTokenRequest(f["code"], f["code_verifier"], f["return"], f.TryGetValue("keyKeep", out var kv) ? JsonSerializer.SerializeToElement(kv.ToString()) : null);
+                    body = new LinkTokenRequest(f["code"], f["code_verifier"], f["return"], f.TryGetValue("keyKeep", out var kv) ? JsonSerializer.SerializeToElement(kv.ToString()) : null, f["grant"], f["origin"]);
                 }
                 else body = await JsonSerializer.DeserializeAsync(ctx.Request.Body, LinkJson.Default.LinkTokenRequest, ctx.RequestAborted);
             }
@@ -192,6 +199,13 @@ internal static class AppLinkEndpoints
                 limiter.Inner.Fail(ip);
                 await service.AuditSystem("app.connect.failed", why);       // nie der Code, der Verifier oder ein Schluessel
                 return Grant("invalid_grant", "Der Code gilt nicht (mehr).", 400);
+            }
+            // the install grant (docs/SCOPE-HUB.md "5.2 install link"): {grant:"install", code, origin}, no verifier; the same limiter and the same answer
+            if (body is { Grant: not null })
+            {
+                if (body.Grant != "install" || body is not { Code: { Length: > 0 and <= 200 } icode, Origin: { Length: > 0 and <= 300 } iorigin }) return Grant("invalid_request", "Erwartet {grant: \"install\", code, origin}.", 400);
+                var (ok, errCode, status, message) = await install.ExchangeAsync(icode, iorigin, ip, issuerUrl.Value ?? $"{ctx.Request.Scheme}://{ctx.Request.Host}", ctx.RequestAborted);
+                return ok is not null ? Json(ok, LinkJson.Default.LinkTokenResponse) : Grant(errCode!, message!, status);
             }
             // eine kaputte oder unvollstaendige Anfrage ist ein Fehler der App, kein Angriff auf den Code: invalid_request, ohne Zaehler der Sperre
             if (body is not { Code: { Length: > 0 and <= 200 } code, CodeVerifier: { Length: > 0 and <= 200 }, Return: { Length: > 0 and <= 300 } }) return Grant("invalid_request", "Erwartet {code, code_verifier, return}.", 400);
@@ -227,10 +241,7 @@ internal static class AppLinkEndpoints
                 return Grant("temporarily_unavailable", "Die KI-App ist nicht erreichbar, bitte noch einmal verbinden.", 502);
             }
             if (!madeKey) await links.NoteNoKeyMadeAsync(OidcRules.Hash(code), ctx.RequestAborted);
-            var response = new LinkTokenResponse(payload.AppId, payload.Scopes, payload.AiKey, redeemed.HubBase,
-                payload.ClientSecret is { } secret && payload.Issuer is { } issuerUrl && payload.ClientId is { } cid ? new LinkSignin(issuerUrl, cid, secret) : null,
-                payload.RemoteAiBase is { } rb ? (payload.RemoteKept ? new LinkAi(rb, null, true) : payload.RemoteAiKey is { } rk ? new LinkAi(rb, rk) : null) : null,
-                payload.KeyKept ? true : null);
+            var response = Response(payload, redeemed.HubBase);
             var linked = await links.FindAsync(redeemed.LinkId, ctx.RequestAborted);
             await service.AuditSystem("app.connect.done", linked is null ? null : $"{linked.Name} ({linked.Origin}) schluessel={(madeKey ? "neu" : "behalten")}");
             return Json(response, LinkJson.Default.LinkTokenResponse);

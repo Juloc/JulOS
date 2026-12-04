@@ -233,7 +233,7 @@ public sealed class AiLinkTests
         var j1 = await Json(await Exchange(rig, Location(b1)["code"], first.Verifier, Return));
         var old = ai.Entries.Keys.Single();
 
-        var second = NewAsk(signIn: false);
+        var second = NewAsk(signIn: false, tweak: q => q["newKey"] = "1");      // ohne newKey bliebe der Eintrag (siehe unten)
         var (r2, b2) = await ConfirmAsync(rig, second, new { ai = true });
         Assert.Equal(HttpStatusCode.OK, r2.StatusCode);
         var j2 = await Json(await Exchange(rig, Location(b2)["code"], second.Verifier, Return));
@@ -247,6 +247,28 @@ public sealed class AiLinkTests
         var unlink = await rig.Http.SendAsync(new HttpRequestMessage(HttpMethod.Delete, "/api/connect/me") { Headers = { { "Authorization", "Bearer " + j2.GetProperty("key").GetString() } } }, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, unlink.StatusCode);
         Assert.Empty(ai.Entries);
+    }
+
+    [Fact]
+    public async Task Reconnecting_without_newKey_keeps_the_entry_in_the_ai_app_and_the_answer_says_keyKept_without_a_key()
+    {
+        var (rig, ai) = await StartAsync(); await using var _r = rig;
+        Assert.Equal(HttpStatusCode.OK, (await LinkAiAsync(rig, ai)).StatusCode);
+        var first = NewAsk(signIn: false);
+        var (_, b1) = await ConfirmAsync(rig, first, new { ai = true });
+        var j1 = await Json(await Exchange(rig, Location(b1)["code"], first.Verifier, Return));
+        var entry = ai.Entries.Single();
+
+        var second = NewAsk(signIn: false);
+        var (_, b2) = await ConfirmAsync(rig, second, new { ai = true });
+        var j2 = await Json(await Exchange(rig, Location(b2)["code"], second.Verifier, Return));
+        Assert.Equal(entry, ai.Entries.Single());                                          // derselbe Eintrag mit demselben Schluessel
+        Assert.Equal(entry.Value.Key, j1.GetProperty("ai").GetProperty("key").GetString());
+        Assert.False(j2.TryGetProperty("key", out _));
+        Assert.True(j2.GetProperty("keyKept").GetBoolean());
+        Assert.Equal(AiAddress, j2.GetProperty("ai").GetProperty("base").GetString());
+        Assert.False(j2.GetProperty("ai").TryGetProperty("key", out _));
+        Assert.True(j2.GetProperty("ai").GetProperty("keyKept").GetBoolean());
     }
 
     [Fact]

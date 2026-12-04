@@ -30,7 +30,7 @@ if (form) {
     const num = (n) => { const v = (field(n) || '').trim(); return v === '' ? null : Number(v); };
     const body = {
       action, form_token: field('form_token'), app: field('app') || null, return: field('return'), want: field('want'), state: field('state'),
-      code_challenge: field('code_challenge'), code_challenge_method: field('code_challenge_method'),
+      code_challenge: field('code_challenge'), code_challenge_method: field('code_challenge_method'), newKey: field('newKey') === '1',
       signin_redirect: field('signin_redirect') || null, signin_post_logout: field('signin_post_logout') || null, signin_backchannel_logout: field('signin_backchannel_logout') || null, signin_roles: field('signin_roles') || null,
       ai: box('ai'), tools: box('tools'), notify: box('notify'), signIn: box('signin'), private: box('private'), replaceReturn: box('replace_return'), daily: num('daily'), monthly: num('monthly'),
     };

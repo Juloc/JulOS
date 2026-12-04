@@ -10,7 +10,7 @@ internal sealed record LinkChoice(bool Ai, bool SignIn, bool PrivateNetwork, lon
 
 /// <summary>
 /// Verbinden und Widerrufen einer App (docs/SCOPE-HUB.md Teil e). Legt die Eintraege mit den vorhandenen Speichern an (Schluessel der App: AiAppStore, KI: der Eintrag in der KI-App, Anmelde-Zentrale: OidcAppStore), haelt die Zuordnung je Ursprung
-/// in app_links und gibt den Einmal-Code aus. Ein erneutes Verbinden desselben Ursprungs erzeugt neue Schluessel an denselben Eintraegen; die alten gelten nicht mehr. Nie steht ein Schluessel oder
+/// in app_links und gibt den Einmal-Code aus. Ein erneutes Verbinden desselben Ursprungs behaelt den gueltigen Schluessel (und seine Rechte, nur mehr dazu); einen neuen gibt es nur mit newKey=1 oder nach dem Entkoppeln. Nie steht ein Schluessel oder
 /// ein Code im Verlauf oder im Log.
 /// </summary>
 internal sealed class AppLinkService(AiAppStore ai, AiLinkService aiLink, OidcAppStore oidc, OidcFlowStore flow, AppLinkStore links, McpClientStore mcp, JulOS.Frontend.Mcp.TerminalShares shares, SecurityAuditStore audit, TimeProvider clock, ILogger<AppLinkService> log)
@@ -40,7 +40,13 @@ internal sealed class AppLinkService(AiAppStore ai, AiLinkService aiLink, OidcAp
         var wantsSignIn = choice.SignIn && req.WantsSignIn;
         // KI gibt es nur ueber die KI-App (A6): ist die KI angehakt, bekommt die App ihren KI-Eintrag dort (der Schluessel kommt aus der Antwort der KI-App); der Schluessel bei JulOS traegt kein ai.
         // Ohne verbundene KI-App lehnt der Weg /connect den Haken schon ab; hier gilt er dann als nicht angehakt.
-        var remote = choice.Ai && aiLink.Linked;
+        // Schluessel behalten (CONTRACT-03): hat der Ursprung schon einen gueltigen Schluessel (Verbindung nicht widerrufen, App aktiv), bleibt er, ausser die App verlangt newKey=1. Nach Entkoppeln gibt es einen frischen.
+        var oldAi = existing?.AiAppId is { } oa ? await ai.GetAsync(oa, ct) : null;
+        var live = existing is { RevokedAt: null } && oldAi is { Active: true };
+        var keepKey = live && !req.NewKey;
+        // der Eintrag in der KI-App bleibt ebenso (sein Schluessel wird nicht noch einmal gezeigt, auch er liegt nur als Hash vor); neu nur bei newKey=1 oder wenn es keinen gueltigen gibt
+        var keepRemote = keepKey && existing!.AiRemoteId is not null && aiLink.Linked;
+        var remote = (choice.Ai || (live && existing!.AiRemoteId is not null)) && aiLink.Linked && !keepRemote;      // ein vorhandener Eintrag schrumpft nie still: auch bei newKey=1 wird er erneuert, nicht entfernt
         Guid? remoteId = null; string? remoteKey = null, remoteBase = null;
         // Was nach dem Gelingen noch geschieht (Logout-Token); was bei einem Fehler zurueckgenommen wird, steht in undo (in umgekehrter Reihenfolge): kein Schluessel wird erneuert, den die App nie bekommt,
         // und kein Eintrag bleibt als Waise. (Zuweisungen von Rollen, die die App nicht mehr kennt, kommen dabei nicht zurueck.)
@@ -51,6 +57,8 @@ internal sealed class AppLinkService(AiAppStore ai, AiLinkService aiLink, OidcAp
             // ---- KI-App: der Eintrag der App dort, zuerst (schlaegt es fehl, ist hier noch nichts veraendert); wird er nach einem spaeteren Fehler zurueckgenommen, entfernt undo ihn wieder ----
             var oldRemote = existing?.AiRemoteId;
             string[] remoteAllowed = ["codex", "openai", "anthropic"];
+            // der behaltene Eintrag bekommt nur die Grenzen, die jetzt gesetzt sind (nichts geht dabei weg: ohne den Haken bleibt er, wie er ist); schlaegt es fehl, ist hier noch nichts veraendert
+            if (keepRemote && choice.Ai) await aiLink.RenameEntryAsync(oldRemote!.Value, existing!.Name, remoteAllowed, choice.Daily, choice.Monthly, ct);
             if (remote)
             {
                 var wanted = existing?.Name ?? req.Name;
@@ -64,13 +72,12 @@ internal sealed class AppLinkService(AiAppStore ai, AiLinkService aiLink, OidcAp
             }
 
             // ---- Schluessel der App bei JulOS: immer (auch bei nur "Anmelden": ohne ihn koennte sich die App nicht selbst trennen) ----
-            var oldAi = existing?.AiAppId is { } oa ? await ai.GetAsync(oa, ct) : null;
             string[] ticked = [.. (wantsSignIn ? new[] { "signin" } : []), .. (choice.Tools && req.Want.Contains("tools") ? new[] { "tools" } : []), .. (choice.Notify && req.Want.Contains("notify") ? new[] { "notify" } : [])];
             string[] keyScopes;
             if (oldAi is not null)
             {
-                // die anderen Rechte des Schluessels (bindings) bleiben, signin, tools und notify gelten so, wie es jetzt angehakt ist
-                keyScopes = [.. AiRules.Scopes.Where(sc => ticked.Contains(sc) || (sc is not ("signin" or "tools" or "notify") && oldAi.Scopes.Contains(sc)))];
+                // die Rechte werden nie weniger: bisherige und angehakte zusammen (kleiner nur ueber Entkoppeln und neu Verbinden; dann gilt der Schluessel nicht mehr als gueltig und nur das Angehakte bleibt)
+                keyScopes = [.. AiRules.Scopes.Where(sc => ticked.Contains(sc) || (live && oldAi.Scopes.Contains(sc)))];
                 var oldKey = await ai.KeyOfAsync(oldAi.Id, ct);
                 undo.Add(async () =>
                 {
@@ -80,7 +87,7 @@ internal sealed class AppLinkService(AiAppStore ai, AiLinkService aiLink, OidcAp
                 });
                 await ai.SetScopesAsync(oldAi.Id, keyScopes, ct);
                 await ai.SetActiveAsync(oldAi.Id, true, ct);
-                aiKey = await ai.RotateKeyAsync(oldAi.Id, ct);
+                if (!keepKey) aiKey = await ai.RotateKeyAsync(oldAi.Id, ct);
                 aiId = oldAi.Id; name = oldAi.Name;
             }
             else
@@ -133,7 +140,7 @@ internal sealed class AppLinkService(AiAppStore ai, AiLinkService aiLink, OidcAp
                     if (oidcId is null) throw new InvalidOperationException("name_taken");
                 }
             }
-            else if (oldOidc is not null)
+            else if (oldOidc is not null && !keyScopes.Contains("signin"))      // ein behaltenes Recht signin laesst den Client unberuehrt
             {
                 undo.Add(() => oidc.RestoreAsync(oldOidc, CancellationToken.None));
                 await RevokeOidcAsync(oldOidc.Id, null, ct);
@@ -142,18 +149,18 @@ internal sealed class AppLinkService(AiAppStore ai, AiLinkService aiLink, OidcAp
 
             // der alte Eintrag in der KI-App geht (neu verbunden, oder die KI ist nicht mehr angehakt); danach bekommt der neue seinen richtigen Namen. Der alte laesst sich nicht zurueckholen: schlaegt ein
             // Schritt ab hier fehl, bleibt die App bis zum naechsten Verbinden ohne KI-Eintrag dort (selten: der Aufruf an die KI-App gelang eben noch).
-            if (oldRemote is { } gone && aiLink.Linked)
+            if (oldRemote is { } gone && aiLink.Linked && !keepRemote)
             {
                 await aiLink.DeleteEntryAsync(gone, ct);
                 if (remote && remoteId is { } fresh) await aiLink.RenameEntryAsync(fresh, name, remoteAllowed, choice.Daily, choice.Monthly, ct);
             }
-            var link = await links.SaveAsync(req.Origin, name, aiId, oidcId ?? oldOidc?.Id, req.Return, remoteId, ct);
+            var link = await links.SaveAsync(req.Origin, name, aiId, oidcId ?? oldOidc?.Id, req.Return, keepRemote ? oldRemote : remoteId, ct);
             undo.Add(() => links.RestoreAsync(link.Id, existing, CancellationToken.None));
             var code = AppLinkRules.NewCode();
-            var payload = new LinkPayload(link.Id, keyScopes, aiKey, oidcId is null ? null : issuer, clientId, clientSecret, remoteBase, remoteKey);
+            var payload = new LinkPayload(link.Id, keyScopes, aiKey, oidcId is null ? null : issuer, clientId, clientSecret, keepRemote ? aiLink.Config()?.Public : remoteBase, remoteKey, KeyKept: aiKey is null, RemoteKept: keepRemote);
             await links.IssueCodeAsync(link.Id, OidcRules.Hash(code), req.Challenge, req.Return, hubBase, JsonSerializer.Serialize(payload, LinkJson.Default.LinkPayload), ct);
             foreach (var step in after) { try { await step(); } catch (Exception e) { log.LogError(e, "App verbinden: Nachbereitung fehlgeschlagen"); } }
-            await Audit(user, existing is null ? "app.connect" : "app.reconnect", $"{name} ({req.Origin}) scopes={string.Join(",", keyScopes)} anmeldung={(oidcId is null ? "nein" : "ja")} ki={(remote ? "ki-app" : "nein")}");
+            await Audit(user, existing is null ? "app.connect" : "app.reconnect", $"{name} ({req.Origin}) scopes={string.Join(",", keyScopes)} anmeldung={(oidcId is null ? "nein" : "ja")} ki={(remote || keepRemote ? "ki-app" : "nein")} schluessel={(keepKey ? "behalten" : "neu")}");
             return (code, existing is not null);
         }
         catch

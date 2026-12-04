@@ -73,7 +73,7 @@ public sealed class AppLinkTests
         {
             ["action"] = action, ["form_token"] = token ?? FormToken(html), ["app"] = q["app"], ["want"] = q["want"], ["code_challenge_method"] = "S256", ["return"] = q["return"], ["state"] = q["state"], ["code_challenge"] = q["code_challenge"],
             ["signin_redirect"] = q["signin_redirect"], ["signin_post_logout"] = q["signin_post_logout"], ["signin_backchannel_logout"] = q["signin_backchannel_logout"], ["signin_roles"] = q["signin_roles"],
-            ["ai"] = false, ["tools"] = true, ["signIn"] = q["signin_redirect"] is not null, ["daily"] = 1000, ["monthly"] = 5000,       // seit A6 gibt es KI nur ueber die KI-App (AiLinkTests); die Vorgabe dieser Tests ist ein Schluessel mit tools und signin
+            ["newKey"] = q["newKey"] == "1", ["ai"] = false, ["tools"] = true, ["signIn"] = q["signin_redirect"] is not null, ["daily"] = 1000, ["monthly"] = 5000,       // seit A6 gibt es KI nur ueber die KI-App (AiLinkTests); die Vorgabe dieser Tests ist ein Schluessel mit tools und signin
         };
         if (choice is not null) foreach (var p in choice.GetType().GetProperties()) body[p.Name] = p.GetValue(choice);
         var res = await rig.Http.SendAsync(Req(HttpMethod.Post, "/connect", cookie ?? rig.Cookie, body), TestContext.Current.CancellationToken);
@@ -271,14 +271,14 @@ public sealed class AppLinkTests
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         Assert.DoesNotContain("tools", await rig.Db.ScalarAsync<string>("select array_to_string(scopes, ',') from ai_apps order by created_at desc limit 1"));
 
-        // angehakt: das Recht ist da und der Besitzer der Zugaenge gesetzt; das erneute Verbinden ohne Haken nimmt es wieder
+        // angehakt: das Recht ist da und der Besitzer der Zugaenge gesetzt; das erneute Verbinden ohne Haken nimmt es nicht mehr weg
         var (res2, _) = await ConfirmAsync(rig, ask, new { tools = true });
         Assert.Equal(HttpStatusCode.OK, res2.StatusCode);
         Assert.Contains("tools", await rig.Db.ScalarAsync<string>("select array_to_string(scopes, ',') from ai_apps order by created_at desc limit 1"));
         Assert.True(await rig.Db.ScalarAsync<bool>("select owner_id is not null from ai_apps order by created_at desc limit 1"));
         var (res3, _) = await ConfirmAsync(rig, ask, new { tools = false });
         Assert.Equal(HttpStatusCode.OK, res3.StatusCode);
-        Assert.DoesNotContain("tools", await rig.Db.ScalarAsync<string>("select array_to_string(scopes, ',') from ai_apps order by created_at desc limit 1"));
+        Assert.Contains("tools", await rig.Db.ScalarAsync<string>("select array_to_string(scopes, ',') from ai_apps order by created_at desc limit 1"));      // seit CONTRACT-03 nie weniger: abwaehlen entzieht nichts mehr
     }
 
     private static async Task<(HttpResponseMessage Res, JsonElement Body)> SubmitAsync(OidcRig rig, Ask ask, string token, object choice, string? language = null)
@@ -559,26 +559,82 @@ public sealed class AppLinkTests
     // ---------------------------------------------------------------- Erneut verbinden, die lokale Adresse, Entkoppeln
 
     [Fact]
-    public async Task Linking_the_same_origin_again_replaces_the_keys_in_the_same_entries()
+    public async Task Linking_the_same_origin_again_keeps_the_key_and_the_entries_and_the_answer_has_no_key()
     {
         await using var rig = await Start();
         var (_, first) = await LinkAsync(rig, NewAsk());
         var oldKey = first.GetProperty("key").GetString()!;
-        var oldSecret = first.GetProperty("signin").GetProperty("clientSecret").GetString()!;
+        Assert.False(first.TryGetProperty("keyKept", out _));                      // der erste Austausch bringt den Schluessel
         await Fresh(rig, true);  // Verbinden hat die Freigabe verbraucht
         var ask = NewAsk();
-        Assert.Contains("schon verbunden", await Html(await rig.Http.SendAsync(Page(ask.Url, rig.Cookie), TestContext.Current.CancellationToken)));
+        var html = await Html(await rig.Http.SendAsync(Page(ask.Url, rig.Cookie), TestContext.Current.CancellationToken));
+        Assert.Contains("schon verbunden", html); Assert.Contains("Rechte danach", html); Assert.Contains("App bleibt", html);
 
         var (_, second) = await LinkAsync(rig, ask);
         Assert.Equal(first.GetProperty("appId").GetGuid(), second.GetProperty("appId").GetGuid());
-        Assert.NotEqual(oldKey, second.GetProperty("key").GetString());
-        Assert.NotEqual(oldSecret, second.GetProperty("signin").GetProperty("clientSecret").GetString());
+        Assert.False(second.TryGetProperty("key", out _));                          // nie ein alter Schluessel noch einmal (es liegen nur Hashes vor)
+        Assert.True(second.GetProperty("keyKept").GetBoolean());
+        Assert.Equal(HttpStatusCode.OK, await Probe(rig, oldKey));                  // die alte Kopie der App gilt weiter
+        Assert.NotEqual(first.GetProperty("signin").GetProperty("clientSecret").GetString(), second.GetProperty("signin").GetProperty("clientSecret").GetString());   // das Geheimnis der Anmeldung bekommt die App neu mit
         Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from ai_apps"));
         Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from oidc_apps"));
         Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from app_links"));
-        Assert.Equal(HttpStatusCode.Unauthorized, await Probe(rig, oldKey));      // der alte gilt nicht mehr
-        Assert.Equal(OidcRules.Hash(second.GetProperty("signin").GetProperty("clientSecret").GetString()!), await rig.Db.ScalarAsync<string>("select secret_hash from oidc_apps"));
         Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from security_audit where event = 'app.reconnect'"));
+    }
+
+    [Fact]
+    public async Task An_added_scope_keeps_the_old_key_working_and_scopes_never_shrink_on_a_reconnect()
+    {
+        await using var rig = await Start();
+        var (_, first) = await LinkAsync(rig, NewAsk(signIn: false));
+        var key = first.GetProperty("key").GetString()!;
+        // das Anmelden kommt dazu: der alte Schluessel gilt weiter und traegt jetzt beides
+        var (_, second) = await LinkAsync(rig, NewAsk(signIn: true), new { tools = true });
+        Assert.False(second.TryGetProperty("key", out _));
+        Assert.Contains("signin", second.GetProperty("scopes").EnumerateArray().Select(e => e.GetString()));
+        Assert.Contains("tools", second.GetProperty("scopes").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(HttpStatusCode.OK, await Probe(rig, key));
+        // eine Anfrage mit weniger Rechten und ohne Haken verkleinert nichts, auch das Anmelden bleibt
+        var (_, third) = await LinkAsync(rig, NewAsk(signIn: false));
+        Assert.Equal(["signin", "tools"], third.GetProperty("scopes").EnumerateArray().Select(e => e.GetString()).ToArray());
+        Assert.Equal(JsonValueKind.Null, third.GetProperty("signin").ValueKind);
+        Assert.True(await rig.Db.ScalarAsync<bool>("select enabled from oidc_apps"));
+        Assert.Equal(HttpStatusCode.OK, await Probe(rig, key));
+        Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from app_links"));
+    }
+
+    [Fact]
+    public async Task The_start_with_newKey_rotates_the_key_and_the_old_one_is_refused_and_the_page_says_so()
+    {
+        await using var rig = await Start();
+        var (_, first) = await LinkAsync(rig, NewAsk());
+        var oldKey = first.GetProperty("key").GetString()!;
+        await Fresh(rig, true);
+        var ask = NewAsk(tweak: q => q["newKey"] = "1");
+        Assert.Contains("App bekommt einen neuen", await Html(await rig.Http.SendAsync(Page(ask.Url, rig.Cookie), TestContext.Current.CancellationToken)));
+        var (_, second) = await LinkAsync(rig, ask);
+        var newKey = second.GetProperty("key").GetString()!;
+        Assert.NotEqual(oldKey, newKey);
+        Assert.False(second.TryGetProperty("keyKept", out _));
+        Assert.Equal(HttpStatusCode.Unauthorized, await Probe(rig, oldKey));
+        Assert.Equal(HttpStatusCode.OK, await Probe(rig, newKey));
+        Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from ai_apps"));
+    }
+
+    [Fact]
+    public async Task Unlinking_and_then_connecting_gives_a_fresh_key_and_only_the_ticked_scopes()
+    {
+        await using var rig = await Start();
+        var (_, first) = await LinkAsync(rig, NewAsk());
+        var oldKey = first.GetProperty("key").GetString()!;
+        Assert.Equal(HttpStatusCode.NoContent, (await rig.Http.SendAsync(Bearer(HttpMethod.Delete, "/api/connect/me", oldKey), TestContext.Current.CancellationToken)).StatusCode);
+        var (_, second) = await LinkAsync(rig, NewAsk(signIn: false), new { tools = true });
+        var key = second.GetProperty("key").GetString()!;
+        Assert.NotEqual(oldKey, key);
+        Assert.False(second.TryGetProperty("keyKept", out _));
+        Assert.Equal(["tools"], second.GetProperty("scopes").EnumerateArray().Select(e => e.GetString()).ToArray());      // kleiner wird es nur ueber Entkoppeln und neu Verbinden
+        Assert.Equal(HttpStatusCode.Unauthorized, await Probe(rig, oldKey));
+        Assert.Equal(HttpStatusCode.OK, await Probe(rig, key));
     }
 
     [Fact]
@@ -712,7 +768,7 @@ public sealed class AppLinkTests
         Assert.Equal(HttpStatusCode.OK, await Probe(rig, key));   // der Schluessel gilt noch
 
         // erneut verbinden: alle alten Codes sind weg, auch der eingeloeste; mit Beweis vorgelegt, ruehrt er die neuen Schluessel nicht an
-        var (_, second) = await LinkAsync(rig, NewAsk());
+        var (_, second) = await LinkAsync(rig, NewAsk(tweak: q => q["newKey"] = "1"));
         var newKey = second.GetProperty("key").GetString()!;
         Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from app_link_codes where hash = $1", OidcRules.Hash(code)));
         Assert.Equal(HttpStatusCode.BadRequest, (await Exchange(rig, code, ask.Verifier)).StatusCode);

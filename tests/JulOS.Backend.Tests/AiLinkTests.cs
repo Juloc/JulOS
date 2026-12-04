@@ -59,6 +59,7 @@ public sealed class AiLinkTests
             var target = Guid.Parse(path[(path.LastIndexOf('/') + 1)..]);
             if (!Entries.ContainsKey(target)) return new(HttpStatusCode.NotFound);
             if (method == "DELETE") { Entries.Remove(target); return new(HttpStatusCode.NoContent); }
+            Bodies.Add(body);
             Entries[target] = (doc!.RootElement.GetProperty("name").GetString()!, Entries[target].Key);
             return new(HttpStatusCode.NoContent);
         }
@@ -269,6 +270,55 @@ public sealed class AiLinkTests
         Assert.Equal(AiAddress, j2.GetProperty("ai").GetProperty("base").GetString());
         Assert.False(j2.GetProperty("ai").TryGetProperty("key", out _));
         Assert.True(j2.GetProperty("ai").GetProperty("keyKept").GetBoolean());
+    }
+
+    [Fact]
+    public async Task A_failed_renewal_leaves_the_code_invalid_not_reused_so_a_retry_revokes_nothing_and_the_old_key_still_works()
+    {
+        var (rig, ai) = await StartAsync(); await using var _r = rig;
+        Assert.Equal(HttpStatusCode.OK, (await LinkAiAsync(rig, ai)).StatusCode);
+        var first = NewAsk(signIn: false);
+        var (_, b1) = await ConfirmAsync(rig, first, new { ai = true });
+        var j1 = await Json(await Exchange(rig, Location(b1)["code"], first.Verifier, Return));
+        var hubKey = j1.GetProperty("key").GetString()!;
+
+        var second = NewAsk(signIn: false);
+        var (_, b2) = await ConfirmAsync(rig, second, new { ai = true });
+        var code = Location(b2)["code"];
+        ai.Fail = true;                                                                    // no marker: the exchange renews the entry, the AI app is down
+        Assert.Equal(HttpStatusCode.BadGateway, (await Exchange(rig, code, second.Verifier, Return)).StatusCode);
+        ai.Fail = false;
+        var retry = await Exchange(rig, code, second.Verifier, Return);                    // the same code again: invalid, never "reused" (that would revoke the link)
+        Assert.Equal(HttpStatusCode.BadRequest, retry.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, await Probe(rig, hubKey));
+        Assert.Single(ai.Entries);
+        Assert.NotNull(await rig.Db.ScalarAsync<Guid?>("select ai_remote_id from app_links"));
+    }
+
+    [Fact]
+    public async Task A_renewed_entry_keeps_the_old_caps_when_the_consent_did_not_tick_ai_and_the_done_audit_names_the_outcome()
+    {
+        var (rig, ai) = await StartAsync(); await using var _r = rig;
+        Assert.Equal(HttpStatusCode.OK, (await LinkAiAsync(rig, ai)).StatusCode);
+        var first = NewAsk(signIn: false);
+        var (_, b1) = await ConfirmAsync(rig, first, new { ai = true, daily = 1000, monthly = 5000 });
+        await Exchange(rig, Location(b1)["code"], first.Verifier, Return);
+        ai.Bodies.Clear();
+
+        var second = NewAsk(signIn: false);
+        var (_, b2) = await ConfirmAsync(rig, second, new { ai = false });                 // no AI tick: the caps are not in the consent
+        Assert.Equal(HttpStatusCode.OK, (await Exchange(rig, Location(b2)["code"], second.Verifier, Return)).StatusCode);   // no marker: renewed
+        Assert.Equal(2, ai.Bodies.Count);                                                  // the new entry (POST) and its rename (PUT)
+        foreach (var b in ai.Bodies)
+        {
+            using var d = JsonDocument.Parse(b);
+            Assert.Equal(1000, d.RootElement.GetProperty("dailyTokens").GetInt64());
+            Assert.Equal(5000, d.RootElement.GetProperty("monthlyTokens").GetInt64());
+        }
+        Assert.Equal(1000L, await rig.Db.ScalarAsync<long>("select remote_daily from app_links"));
+        // the consent says nothing about the key; the done audit names the real outcome
+        Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from security_audit where detail like '%schluessel=behalten%' and event = 'app.reconnect'"));
+        Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from security_audit where event = 'app.connect.done' and detail like '%schluessel=neu%' and id = (select max(id) from security_audit where event = 'app.connect.done')"));
     }
 
     [Fact]

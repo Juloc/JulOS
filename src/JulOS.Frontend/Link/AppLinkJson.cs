@@ -8,8 +8,9 @@ internal sealed record LinkTokenRequest(string? Code, [property: JsonPropertyNam
 internal sealed record LinkSignin(string Issuer, string ClientId, string ClientSecret);
 /// <summary>Key: der Schluessel der App (immer). Base: die oeffentliche Adresse von JulOS (nur der Ursprung; die Wege haengt der Client selbst an).</summary>
 /// <summary>Ai: die KI laeuft ueber die KI-App; Base ist deren oeffentliche Adresse, Key der Schluessel der App dort (sonst null: die KI laeuft ueber JulOS selbst).</summary>
-internal sealed record LinkAi(string Base, string Key);
-internal sealed record LinkTokenResponse(Guid AppId, string[] Scopes, string Key, string Base, LinkSignin? Signin, LinkAi? Ai = null);
+/// Key fehlt, wenn der Schluessel dort behalten wurde (dann keyKept: true); nur Hashes liegen vor, ein alter Schluessel wird nie noch einmal geschickt (CONTRACT-03).
+internal sealed record LinkAi(string Base, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Key = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? KeyKept = null);
+internal sealed record LinkTokenResponse(Guid AppId, string[] Scopes, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Key, string Base, LinkSignin? Signin, LinkAi? Ai = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? KeyKept = null);
 
 /// <summary>Die Anfrage der Seite auf Verbinden oder Abbrechen (die versteckten Felder der Seite und was angehakt ist).</summary>
 internal sealed record LinkConfirmRequest(
@@ -17,12 +18,12 @@ internal sealed record LinkConfirmRequest(
     [property: JsonPropertyName("code_challenge")] string? CodeChallenge, [property: JsonPropertyName("code_challenge_method")] string? CodeChallengeMethod,
     [property: JsonPropertyName("signin_redirect")] string? SigninRedirect, [property: JsonPropertyName("signin_post_logout")] string? SigninPostLogout,
     [property: JsonPropertyName("signin_backchannel_logout")] string? SigninBackchannelLogout, [property: JsonPropertyName("signin_roles")] string? SigninRoles,
-    bool? Ai, bool? SignIn, bool? Private, bool? ReplaceReturn, long? Daily, long? Monthly, bool? Tools = null, bool? Notify = null);
+    bool? Ai, bool? SignIn, bool? Private, bool? ReplaceReturn, long? Daily, long? Monthly, bool? Tools = null, bool? Notify = null, bool? NewKey = null);
 internal sealed record LinkConfirmResponse(string Location);
 internal sealed record LinkMessage(string Error, [property: JsonPropertyName("form_token")] string? FormToken = null);
 
 /// <summary>Das, was zwischen Verbinden und Austausch verschluesselt in der Datenbank liegt (nur bis zum Einloesen des Codes).</summary>
-internal sealed record LinkPayload(Guid AppId, string[] Scopes, string? AiKey, string? Issuer, string? ClientId, string? ClientSecret, string? RemoteAiBase = null, string? RemoteAiKey = null);
+internal sealed record LinkPayload(Guid AppId, string[] Scopes, string? AiKey, string? Issuer, string? ClientId, string? ClientSecret, string? RemoteAiBase = null, string? RemoteAiKey = null, bool KeyKept = false, bool RemoteKept = false);
 
 // Einstellungen: JulOS mit der KI-App verbinden (A4)
 internal sealed record AiLinkStateDto(bool Linked, string? Base, string? Inner, bool Private, DateTimeOffset? LinkedAt, int Pending = 0);

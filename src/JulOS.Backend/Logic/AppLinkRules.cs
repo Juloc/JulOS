@@ -5,10 +5,10 @@ namespace JulOS.Backend.Logic;
 
 /// <summary>
 /// Was eine App beim Verbinden vorschlaegt (GET /connect, docs/SCOPE-HUB.md Teil e). Origin: Schema, Host und Port der Rueckkehr-Adresse, alle anderen Adressen haben denselben. Name: die Angabe der App
-/// (kann fehlen; dann steht der Ursprung als Name). Want: die gewuenschten Rechte (ai, signin, notify, bindings).
+/// (kann fehlen; dann steht der Ursprung als Name). Want: die gewuenschten Rechte (ai, signin, notify, bindings). NewKey (newKey=1): ein neuer Schluessel auch dann, wenn der Ursprung schon einen gueltigen hat (CONTRACT-03).
 /// </summary>
 public sealed record AppLinkRequest(string? GivenName, string Return, string Origin, string State, string Challenge, string[] Want,
-    string? SigninRedirect, string? SigninPostLogout, string? SigninBackchannel, string[]? SigninRoles)
+    string? SigninRedirect, string? SigninPostLogout, string? SigninBackchannel, string[]? SigninRoles, bool NewKey = false)
 {
     public bool WantsSignIn => Want.Contains("signin") && SigninRedirect is not null;
 
@@ -78,7 +78,7 @@ public static class AppLinkRules
     /// mit ihrer Richtlinie (<see cref="OidcRules.BackchannelProblem"/>).
     /// </summary>
     public static (AppLinkRequest? Request, string? Error) Check(string? app, string? ret, string? want, string? state, string? challenge, string? challengeMethod,
-        string? signinRedirect, string? signinPostLogout, string? signinBackchannel, string? signinRoles)
+        string? signinRedirect, string? signinPostLogout, string? signinBackchannel, string? signinRoles, string? newKey = null)
     {
         var name = Blank(app);
         if (name is not null && OidcRules.NameProblem(name) is { } np) return (null, "app: " + np);
@@ -106,7 +106,7 @@ public static class AppLinkRules
             if (OidcRules.RolesProblem(roles) is { } rp2) return (null, "signin_roles: " + rp2);
         }
         else redirect = post = back = null;
-        return (new AppLinkRequest(name, ret, origin, state!, challenge!, wanted, redirect, post, back, roles), null);
+        return (new AppLinkRequest(name, ret, origin, state!, challenge!, wanted, redirect, post, back, roles, newKey == "1"), null);
     }
 
     private static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();

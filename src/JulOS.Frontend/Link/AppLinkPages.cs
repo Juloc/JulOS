@@ -36,15 +36,18 @@ internal static class AppLinkPages
 
     private static string Hidden(string name, string? value) => value is null ? "" : $"<input type=\"hidden\" name=\"{E(name)}\" value=\"{E(value)}\">";
 
-    public static IResult Consent(HttpRequest r, AppLinkRequest req, AppLink? existing, bool offerSignIn, bool signInUnavailable, bool offerPrivate, bool aiLinked, string formToken)
+    public static IResult Consent(HttpRequest r, AppLinkRequest req, AppLink? existing, string[]? keptScopes, bool offerSignIn, bool signInUnavailable, bool offerPrivate, bool aiLinked, string formToken)
     {
         var title = T(r, "App verbinden", "Link an app");
         var hidden = Hidden("form_token", formToken) + Hidden("app", req.GivenName) + Hidden("return", req.Return) + Hidden("want", string.Join(",", req.Want)) + Hidden("state", req.State) + Hidden("code_challenge", req.Challenge)
-            + Hidden("code_challenge_method", "S256")
+            + Hidden("code_challenge_method", "S256") + Hidden("newKey", req.NewKey ? "1" : null)
             + Hidden("signin_redirect", req.SigninRedirect) + Hidden("signin_post_logout", req.SigninPostLogout) + Hidden("signin_backchannel_logout", req.SigninBackchannel)
             + Hidden("signin_roles", req.SigninRoles is null ? null : string.Join(",", req.SigninRoles));
         var again = existing is not null;
-        var note = again ? $"<p class=\"link-note\">{E(T(r, $"Diese Adresse ist schon verbunden („{existing!.Name}“). Neu verbinden erzeugt neue Schlüssel; die alten gelten dann nicht mehr.", $"This address is already linked (“{existing!.Name}”). Linking again creates new keys; the old ones stop working."))}</p>" : "";
+        // Beim erneuten Verbinden: die Rechte danach (die bisherigen plus die gewuenschten, nie weniger) und ob der Schluessel bleibt (nur Text, CONTRACT-03)
+        var union = keptScopes is null || req.NewKey ? req.Want : [.. keptScopes.Concat(req.Want).Distinct()];      // newKey=1 begrenzt die Rechte auf diese Anfrage
+        var keyText = keptScopes is not null && !req.NewKey ? T(r, "Der Schlüssel der App bleibt, wenn sie ihn mit dem alten Schlüssel zurückfordert; sonst bekommt sie einen neuen.", "The app's key stays if the app proves it with the old key; otherwise it gets a new one.") : T(r, "Die App bekommt einen neuen Schlüssel; der alte gilt dann nicht mehr.", "The app gets a new key; the old one stops working.");
+        var note = again ? $"<p class=\"link-note\">{E(T(r, $"Diese Adresse ist schon verbunden („{existing!.Name}“). Rechte danach: {string.Join(", ", union)} (es wird nichts weniger). ", $"This address is already linked (“{existing!.Name}”). Scopes afterwards: {string.Join(", ", union)} (nothing is reduced). ") + keyText)}</p>" : "";
 
         // Meldungen der App (Teil d): nur wenn die App das Recht will; dann vorab angehakt. Die Person waehlt spaeter je App, ob sie ueber JulOS oder von der App selbst kommen.
         // Meldungen gehen an Personen mit einer Rolle in der App, also braucht der Haken die Anmeldung ueber JulOS (sie wird mit angehakt); verlangt die App keine, gibt es den Haken nicht

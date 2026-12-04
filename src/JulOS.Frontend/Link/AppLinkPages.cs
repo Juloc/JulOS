@@ -45,8 +45,8 @@ internal static class AppLinkPages
             + Hidden("signin_roles", req.SigninRoles is null ? null : string.Join(",", req.SigninRoles));
         var again = existing is not null;
         // Beim erneuten Verbinden: die Rechte danach (die bisherigen plus die gewuenschten, nie weniger) und ob der Schluessel bleibt (nur Text, CONTRACT-03)
-        var union = keptScopes is null ? req.Want : [.. keptScopes.Concat(req.Want).Distinct()];
-        var keyText = keptScopes is not null && !req.NewKey ? T(r, "Der Schlüssel der App bleibt, die App behält ihren Zugang.", "The app's key stays; the app keeps its access.") : T(r, "Die App bekommt einen neuen Schlüssel; der alte gilt dann nicht mehr.", "The app gets a new key; the old one stops working.");
+        var union = keptScopes is null || req.NewKey ? req.Want : [.. keptScopes.Concat(req.Want).Distinct()];      // newKey=1 begrenzt die Rechte auf diese Anfrage
+        var keyText = keptScopes is not null && !req.NewKey ? T(r, "Der Schlüssel der App bleibt, wenn sie ihn mit dem alten Schlüssel zurückfordert; sonst bekommt sie einen neuen.", "The app's key stays if the app proves it with the old key; otherwise it gets a new one.") : T(r, "Die App bekommt einen neuen Schlüssel; der alte gilt dann nicht mehr.", "The app gets a new key; the old one stops working.");
         var note = again ? $"<p class=\"link-note\">{E(T(r, $"Diese Adresse ist schon verbunden („{existing!.Name}“). Rechte danach: {string.Join(", ", union)} (es wird nichts weniger). ", $"This address is already linked (“{existing!.Name}”). Scopes afterwards: {string.Join(", ", union)} (nothing is reduced). ") + keyText)}</p>" : "";
 
         // Meldungen der App (Teil d): nur wenn die App das Recht will; dann vorab angehakt. Die Person waehlt spaeter je App, ob sie ueber JulOS oder von der App selbst kommen.

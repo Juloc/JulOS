@@ -80,6 +80,7 @@ public static class AppLinkRules
     public static (AppLinkRequest? Request, string? Error) Check(string? app, string? ret, string? want, string? state, string? challenge, string? challengeMethod,
         string? signinRedirect, string? signinPostLogout, string? signinBackchannel, string? signinRoles, string? newKey = null)
     {
+        if (newKey is not null && newKey != "1") return (null, "newKey: nur der Wert 1 ist erlaubt");
         var name = Blank(app);
         if (name is not null && OidcRules.NameProblem(name) is { } np) return (null, "app: " + np);
         if (ret is null) return (null, "return fehlt.");

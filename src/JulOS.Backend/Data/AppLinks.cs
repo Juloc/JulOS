@@ -109,6 +109,13 @@ public sealed class AppLinkStore(NpgsqlDataSource db, SecretBox box, TimeProvide
     /// Loest einen Code ein, in einer Transaktion: die Zeile wird mit einem Update verbraucht (zwei gleichzeitige Vorlagen bekommen sie nicht beide). Stimmen Verifier oder Rueckkehr-Adresse nicht, bleibt der
     /// Code trotzdem verbraucht (wie bei der Anmelde-Zentrale). Reused: der Code war schon einmal erfolgreich eingeloest; linkId nennt dann, was zu widerrufen ist.
     /// </summary>
+    /// <summary>Der Austausch hat keinen Schluessel geschaffen (beide behalten): eine zweite Vorlage dieses Codes widerruft nichts (CONTRACT-03).</summary>
+    public async Task NoteNoKeyMadeAsync(string codeHash, CancellationToken ct = default)
+    {
+        await using var cmd = db.Cmd("update app_link_codes set made_key = false where hash = $1", codeHash);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
     public async Task<(AppLinkRedeem Result, AppLinkRedeemed? Redeemed, Guid? LinkId)> RedeemAsync(string codeHash, string? verifier, string? returnUri, CancellationToken ct = default)
     {
         var now = clock.GetUtcNow();
@@ -121,10 +128,10 @@ public sealed class AppLinkStore(NpgsqlDataSource db, SecretBox box, TimeProvide
             if (!await r.ReadAsync(ct))
             {
                 await r.DisposeAsync();
-                await using var find = conn.Cmd(tx, "select link_id, delivered, challenge, return_uri from app_link_codes where hash = $1 and used_at is not null", codeHash);
+                await using var find = conn.Cmd(tx, "select link_id, delivered, challenge, return_uri, made_key from app_link_codes where hash = $1 and used_at is not null", codeHash);
                 await using var fr = await find.ExecuteReaderAsync(ct);
                 // Widerrufen wird nur mit Beweis: der Halter des Codes legt ihn mit Verifier und Rueckkehr-Adresse noch einmal vor. Wer nur den Code kennt, kann damit nichts widerrufen.
-                if (await fr.ReadAsync(ct) && fr.GetBoolean(1) && string.Equals(returnUri, fr.GetString(3), StringComparison.Ordinal) && AppLinkRules.VerifierMatches(verifier, fr.GetString(2)))
+                if (await fr.ReadAsync(ct) && fr.GetBoolean(1) && fr.GetBoolean(4) && string.Equals(returnUri, fr.GetString(3), StringComparison.Ordinal) && AppLinkRules.VerifierMatches(verifier, fr.GetString(2)))
                     return (AppLinkRedeem.Reused, null, fr.GetGuid(0));
                 return (AppLinkRedeem.Invalid, null, null);
             }

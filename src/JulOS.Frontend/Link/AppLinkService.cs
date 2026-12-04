@@ -43,7 +43,7 @@ internal sealed class AppLinkService(AiAppStore ai, AiLinkService aiLink, OidcAp
         // Schluessel behalten (CONTRACT-03): hat der Ursprung schon einen gueltigen Schluessel (Verbindung nicht widerrufen, App aktiv), bleibt er, ausser die App verlangt newKey=1. Nach Entkoppeln gibt es einen frischen.
         var oldAi = existing?.AiAppId is { } oa ? await ai.GetAsync(oa, ct) : null;
         var live = existing is { RevokedAt: null } && oldAi is { Active: true };
-        var keepKey = live && !req.NewKey;
+        var keepKey = live && !req.NewKey;      // nur ein Kandidat: ob er bleibt, entscheidet der Austausch (Marker keyKeep=1 und der alte Schluessel als Beweis, SettleAsync)
         // der Eintrag in der KI-App bleibt ebenso (sein Schluessel wird nicht noch einmal gezeigt, auch er liegt nur als Hash vor); neu nur bei newKey=1 oder wenn es keinen gueltigen gibt
         var keepRemote = keepKey && existing!.AiRemoteId is not null && aiLink.Linked;
         var remote = (choice.Ai || (live && existing!.AiRemoteId is not null)) && aiLink.Linked && !keepRemote;      // ein vorhandener Eintrag schrumpft nie still: auch bei newKey=1 wird er erneuert, nicht entfernt
@@ -76,8 +76,8 @@ internal sealed class AppLinkService(AiAppStore ai, AiLinkService aiLink, OidcAp
             string[] keyScopes;
             if (oldAi is not null)
             {
-                // die Rechte werden nie weniger: bisherige und angehakte zusammen (kleiner nur ueber Entkoppeln und neu Verbinden; dann gilt der Schluessel nicht mehr als gueltig und nur das Angehakte bleibt)
-                keyScopes = [.. AiRules.Scopes.Where(sc => ticked.Contains(sc) || (live && oldAi.Scopes.Contains(sc)))];
+                // die Rechte werden nie weniger: bisherige (soweit JulOS sie noch anbietet) und angehakte zusammen; kleiner nur mit newKey=1 (nur das Angehakte) oder ueber Entkoppeln und neu Verbinden
+                keyScopes = [.. AiRules.Scopes.Where(sc => ticked.Contains(sc) || (live && !req.NewKey && oldAi.Scopes.Contains(sc)))];
                 var oldKey = await ai.KeyOfAsync(oldAi.Id, ct);
                 undo.Add(async () =>
                 {
@@ -157,7 +157,7 @@ internal sealed class AppLinkService(AiAppStore ai, AiLinkService aiLink, OidcAp
             var link = await links.SaveAsync(req.Origin, name, aiId, oidcId ?? oldOidc?.Id, req.Return, keepRemote ? oldRemote : remoteId, ct);
             undo.Add(() => links.RestoreAsync(link.Id, existing, CancellationToken.None));
             var code = AppLinkRules.NewCode();
-            var payload = new LinkPayload(link.Id, keyScopes, aiKey, oidcId is null ? null : issuer, clientId, clientSecret, keepRemote ? aiLink.Config()?.Public : remoteBase, remoteKey, KeyKept: aiKey is null, RemoteKept: keepRemote);
+            var payload = new LinkPayload(link.Id, keyScopes, aiKey, oidcId is null ? null : issuer, clientId, clientSecret, keepRemote ? aiLink.Config()?.Public : remoteBase, remoteKey, KeyKept: aiKey is null, RemoteKept: keepRemote, Daily: choice.Daily, Monthly: choice.Monthly);
             await links.IssueCodeAsync(link.Id, OidcRules.Hash(code), req.Challenge, req.Return, hubBase, JsonSerializer.Serialize(payload, LinkJson.Default.LinkPayload), ct);
             foreach (var step in after) { try { await step(); } catch (Exception e) { log.LogError(e, "App verbinden: Nachbereitung fehlgeschlagen"); } }
             await Audit(user, existing is null ? "app.connect" : "app.reconnect", $"{name} ({req.Origin}) scopes={string.Join(",", keyScopes)} anmeldung={(oidcId is null ? "nein" : "ja")} ki={(remote || keepRemote ? "ki-app" : "nein")} schluessel={(keepKey ? "behalten" : "neu")}");
@@ -168,6 +168,36 @@ internal sealed class AppLinkService(AiAppStore ai, AiLinkService aiLink, OidcAp
             for (var i = undo.Count - 1; i >= 0; i--) { try { await undo[i](); } catch (Exception e) { log.LogError(e, "App verbinden: Rueckgaengig fehlgeschlagen"); } }
             throw;
         }
+    }
+
+    private static readonly string[] RemoteAllowed = ["codex", "openai", "anthropic"];
+
+    /// <summary>
+    /// Beim Austausch (CONTRACT-03): bleibt der Schluessel nur, wenn die App keyKeep=1 sendet UND den noch gueltigen Schluessel dieser Verbindung vorlegt (sonst koennte eine App, die die Antwort
+    /// mit dem neuen Schluessel verlor, einen toten Schluessel als Erfolg melden). Sonst gibt es wie ohne Marker einen frischen, auch in der KI-App. Der Schluessel wird nie geloggt.
+    /// Fehlt der KI-App der Aufruf, wirft es AiRemoteException (der alte Schluessel gilt dann weiter).
+    /// </summary>
+    public async Task<(LinkPayload Payload, bool Made)> SettleAsync(AppLink link, LinkPayload p, bool keyKeep, string? bearer, CancellationToken ct)
+    {
+        if (!p.KeyKept && !p.RemoteKept) return (p, true);
+        var kept = keyKeep && p.KeyKept && !string.IsNullOrEmpty(bearer) && link.RevokedAt is null && link.AiAppId is { } id
+            && await ai.FindByKeyAsync(bearer, ct) is { Active: true } proof && proof.Id == id;
+        if (kept) return (p, p.RemoteAiKey is not null);
+        string? newKey = null, remoteKey = null, remoteBase = p.RemoteAiBase;
+        if (p.RemoteKept && link.AiRemoteId is { } oldRemote && aiLink.Linked)
+        {
+            var made = await aiLink.CreateEntryAsync([$"{link.Name} ·neu{Guid.NewGuid().ToString("N")[..6]}"], RemoteAllowed, p.Daily, p.Monthly, ct);
+            try
+            {
+                await aiLink.DeleteEntryAsync(oldRemote, ct);
+                await aiLink.RenameEntryAsync(made.Id, link.Name, RemoteAllowed, p.Daily, p.Monthly, ct);
+            }
+            catch (AiRemoteException) { try { await aiLink.DeleteEntryAsync(made.Id, CancellationToken.None); } catch (AiRemoteException) { } throw; }
+            await links.SaveAsync(link.Origin, link.Name, link.AiAppId, link.OidcAppId, link.ReturnUri, made.Id, ct);
+            remoteKey = made.Key; remoteBase = made.Base;
+        }
+        if (p.KeyKept && link.AiAppId is { } a) newKey = await ai.RotateKeyAsync(a, ct);
+        return (p with { AiKey = newKey, KeyKept = false, RemoteKept = false, RemoteAiKey = remoteKey ?? p.RemoteAiKey, RemoteAiBase = remoteBase }, true);
     }
 
     /// <summary>Der Name der App, dann mit Adresse, dann nummeriert: die Namen sind in beiden Listen eindeutig.</summary>

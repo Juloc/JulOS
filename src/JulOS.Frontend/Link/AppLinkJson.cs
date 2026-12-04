@@ -1,10 +1,11 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using JulOS.Frontend.Link;
 
 namespace JulOS.Frontend.Link;
 
 // Eine App verbinden (docs/SCOPE-HUB.md Teil e, ein gemeinsames "connect" fuer die Familie). Die Namen der Anfrage folgen dem Austausch nach OAuth (snake_case); die Antwort ist camelCase wie die uebrige API.
-internal sealed record LinkTokenRequest(string? Code, [property: JsonPropertyName("code_verifier")] string? CodeVerifier, string? Return);
+internal sealed record LinkTokenRequest(string? Code, [property: JsonPropertyName("code_verifier")] string? CodeVerifier, string? Return, JsonElement? KeyKeep = null);
 internal sealed record LinkSignin(string Issuer, string ClientId, string ClientSecret);
 /// <summary>Key: der Schluessel der App (immer). Base: die oeffentliche Adresse von JulOS (nur der Ursprung; die Wege haengt der Client selbst an).</summary>
 /// <summary>Ai: die KI laeuft ueber die KI-App; Base ist deren oeffentliche Adresse, Key der Schluessel der App dort (sonst null: die KI laeuft ueber JulOS selbst).</summary>
@@ -23,7 +24,7 @@ internal sealed record LinkConfirmResponse(string Location);
 internal sealed record LinkMessage(string Error, [property: JsonPropertyName("form_token")] string? FormToken = null);
 
 /// <summary>Das, was zwischen Verbinden und Austausch verschluesselt in der Datenbank liegt (nur bis zum Einloesen des Codes).</summary>
-internal sealed record LinkPayload(Guid AppId, string[] Scopes, string? AiKey, string? Issuer, string? ClientId, string? ClientSecret, string? RemoteAiBase = null, string? RemoteAiKey = null, bool KeyKept = false, bool RemoteKept = false);
+internal sealed record LinkPayload(Guid AppId, string[] Scopes, string? AiKey, string? Issuer, string? ClientId, string? ClientSecret, string? RemoteAiBase = null, string? RemoteAiKey = null, bool KeyKept = false, bool RemoteKept = false, long? Daily = null, long? Monthly = null);
 
 // Einstellungen: JulOS mit der KI-App verbinden (A4)
 internal sealed record AiLinkStateDto(bool Linked, string? Base, string? Inner, bool Private, DateTimeOffset? LinkedAt, int Pending = 0);

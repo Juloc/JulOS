@@ -50,6 +50,8 @@ internal sealed class AppLinkService(AiAppStore ai, AiLinkService aiLink, OidcAp
         Guid? remoteId = null; string? remoteKey = null, remoteBase = null;
         // Was nach dem Gelingen noch geschieht (Logout-Token); was bei einem Fehler zurueckgenommen wird, steht in undo (in umgekehrter Reihenfolge): kein Schluessel wird erneuert, den die App nie bekommt,
         // und kein Eintrag bleibt als Waise. (Zuweisungen von Rollen, die die App nicht mehr kennt, kommen dabei nicht zurueck.)
+        // the limits of the AI-app entry: what the consent sets when AI is ticked, else the old ones (the entry never loses a cap silently)
+        var (daily, monthly) = choice.Ai ? (choice.Daily, choice.Monthly) : (existing?.RemoteDaily, existing?.RemoteMonthly);
         var after = new List<Func<Task>>(); var undo = new List<Func<Task>>();
 
         try
@@ -58,14 +60,14 @@ internal sealed class AppLinkService(AiAppStore ai, AiLinkService aiLink, OidcAp
             var oldRemote = existing?.AiRemoteId;
             string[] remoteAllowed = ["codex", "openai", "anthropic"];
             // der behaltene Eintrag bekommt nur die Grenzen, die jetzt gesetzt sind (nichts geht dabei weg: ohne den Haken bleibt er, wie er ist); schlaegt es fehl, ist hier noch nichts veraendert
-            if (keepRemote && choice.Ai) await aiLink.RenameEntryAsync(oldRemote!.Value, existing!.Name, remoteAllowed, choice.Daily, choice.Monthly, ct);
+            if (keepRemote && choice.Ai) await aiLink.RenameEntryAsync(oldRemote!.Value, existing!.Name, remoteAllowed, daily, monthly, ct);
             if (remote)
             {
                 var wanted = existing?.Name ?? req.Name;
                 // beim erneuten Verbinden traegt der neue Eintrag kurz einen Hilfsnamen: der alte ist noch da (die System-API aendert keine Schluessel; sie legt an, aendert und entfernt)
                 var temp = oldRemote is null ? null : $"{wanted} ·neu{Guid.NewGuid().ToString("N")[..6]}";
                 var names = temp is not null ? [temp] : Names(req).Prepend(wanted).Distinct().ToArray();
-                var made = await aiLink.CreateEntryAsync(names, remoteAllowed, choice.Daily, choice.Monthly, ct);
+                var made = await aiLink.CreateEntryAsync(names, remoteAllowed, daily, monthly, ct);
                 remoteId = made.Id; remoteKey = made.Key; remoteBase = made.Base;
                 var createdRemote = made.Id;
                 undo.Add(async () => { try { await aiLink.DeleteEntryAsync(createdRemote, CancellationToken.None); } catch (AiRemoteException) { } });
@@ -159,15 +161,15 @@ internal sealed class AppLinkService(AiAppStore ai, AiLinkService aiLink, OidcAp
             if (oldRemote is { } gone && aiLink.Linked && !keepRemote)
             {
                 await aiLink.DeleteEntryAsync(gone, ct);
-                if (remote && remoteId is { } fresh) await aiLink.RenameEntryAsync(fresh, name, remoteAllowed, choice.Daily, choice.Monthly, ct);
+                if (remote && remoteId is { } fresh) await aiLink.RenameEntryAsync(fresh, name, remoteAllowed, daily, monthly, ct);
             }
-            var link = await links.SaveAsync(req.Origin, name, aiId, oidcId ?? oldOidc?.Id, req.Return, keepRemote ? oldRemote : remoteId, ct);
+            var link = await links.SaveAsync(req.Origin, name, aiId, oidcId ?? oldOidc?.Id, req.Return, keepRemote ? oldRemote : remoteId, ct, remote || keepRemote ? daily : null, remote || keepRemote ? monthly : null);
             undo.Add(() => links.RestoreAsync(link.Id, existing, CancellationToken.None));
             var code = AppLinkRules.NewCode();
-            var payload = new LinkPayload(link.Id, keyScopes, aiKey, oidcId is null ? null : issuer, clientId, clientSecret, keepRemote ? aiLink.Config()?.Public : remoteBase, remoteKey, KeyKept: aiKey is null, RemoteKept: keepRemote, Daily: choice.Daily, Monthly: choice.Monthly);
+            var payload = new LinkPayload(link.Id, keyScopes, aiKey, oidcId is null ? null : issuer, clientId, clientSecret, keepRemote ? aiLink.Config()?.Public : remoteBase, remoteKey, KeyKept: aiKey is null, RemoteKept: keepRemote, Daily: daily, Monthly: monthly);
             await links.IssueCodeAsync(link.Id, OidcRules.Hash(code), req.Challenge, req.Return, hubBase, JsonSerializer.Serialize(payload, LinkJson.Default.LinkPayload), ct);
             foreach (var step in after) { try { await step(); } catch (Exception e) { log.LogError(e, "App verbinden: Nachbereitung fehlgeschlagen"); } }
-            await Audit(user, existing is null ? "app.connect" : "app.reconnect", $"{name} ({req.Origin}) scopes={string.Join(",", keyScopes)} anmeldung={(oidcId is null ? "nein" : "ja")} ki={(remote || keepRemote ? "ki-app" : "nein")} schluessel={(keepKey ? "behalten" : "neu")}");
+            await Audit(user, existing is null ? "app.connect" : "app.reconnect", $"{name} ({req.Origin}) scopes={string.Join(",", keyScopes)} anmeldung={(oidcId is null ? "nein" : "ja")} ki={(remote || keepRemote ? "ki-app" : "nein")}");
             return (code, existing is not null);
         }
         catch
@@ -194,13 +196,20 @@ internal sealed class AppLinkService(AiAppStore ai, AiLinkService aiLink, OidcAp
         if (p.RemoteKept && link.AiRemoteId is { } oldRemote && aiLink.Linked)
         {
             var made = await aiLink.CreateEntryAsync([$"{link.Name} ·neu{Guid.NewGuid().ToString("N")[..6]}"], RemoteAllowed, p.Daily, p.Monthly, ct);
+            var oldGone = false;
             try
             {
                 await aiLink.DeleteEntryAsync(oldRemote, ct);
+                oldGone = true;
                 await aiLink.RenameEntryAsync(made.Id, link.Name, RemoteAllowed, p.Daily, p.Monthly, ct);
             }
-            catch (AiRemoteException) { try { await aiLink.DeleteEntryAsync(made.Id, CancellationToken.None); } catch (AiRemoteException) { } throw; }
-            await links.SaveAsync(link.Origin, link.Name, link.AiAppId, link.OidcAppId, link.ReturnUri, made.Id, ct);
+            catch (AiRemoteException)
+            {
+                try { await aiLink.DeleteEntryAsync(made.Id, CancellationToken.None); } catch (AiRemoteException) { }
+                if (oldGone) await links.ClearRemoteAsync(link.Id, CancellationToken.None);      // the old entry is gone: the link must not point at it any more
+                throw;
+            }
+            await links.SaveAsync(link.Origin, link.Name, link.AiAppId, link.OidcAppId, link.ReturnUri, made.Id, ct, p.Daily, p.Monthly);
             remoteKey = made.Key; remoteBase = made.Base;
         }
         if (p.KeyKept && link.AiAppId is { } a) newKey = await ai.RotateKeyAsync(a, ct);

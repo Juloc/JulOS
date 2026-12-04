@@ -221,14 +221,18 @@ internal static class AppLinkEndpoints
             var current = await links.FindAsync(redeemed.LinkId, ctx.RequestAborted);
             bool madeKey;
             try { (payload, madeKey) = current is null ? (payload, true) : await service.SettleAsync(current, payload, keyKeep, bearer, ctx.RequestAborted); }
-            catch (AiRemoteException) { return Grant("temporarily_unavailable", "Die KI-App ist nicht erreichbar, bitte noch einmal verbinden.", 502); }
+            catch (AiRemoteException)
+            {
+                await links.NoteNoKeyMadeAsync(OidcRules.Hash(code), ctx.RequestAborted);      // nothing was made: a second presentation of this code is invalid, not "reused" (which would revoke a link whose old key was fine)
+                return Grant("temporarily_unavailable", "Die KI-App ist nicht erreichbar, bitte noch einmal verbinden.", 502);
+            }
             if (!madeKey) await links.NoteNoKeyMadeAsync(OidcRules.Hash(code), ctx.RequestAborted);
             var response = new LinkTokenResponse(payload.AppId, payload.Scopes, payload.AiKey, redeemed.HubBase,
                 payload.ClientSecret is { } secret && payload.Issuer is { } issuerUrl && payload.ClientId is { } cid ? new LinkSignin(issuerUrl, cid, secret) : null,
                 payload.RemoteAiBase is { } rb ? (payload.RemoteKept ? new LinkAi(rb, null, true) : payload.RemoteAiKey is { } rk ? new LinkAi(rb, rk) : null) : null,
                 payload.KeyKept ? true : null);
             var linked = await links.FindAsync(redeemed.LinkId, ctx.RequestAborted);
-            await service.AuditSystem("app.connect.done", linked is null ? null : $"{linked.Name} ({linked.Origin})");
+            await service.AuditSystem("app.connect.done", linked is null ? null : $"{linked.Name} ({linked.Origin}) schluessel={(madeKey ? "neu" : "behalten")}");
             return Json(response, LinkJson.Default.LinkTokenResponse);
         });
 

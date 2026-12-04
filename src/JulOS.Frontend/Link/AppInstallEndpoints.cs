@@ -31,15 +31,23 @@ internal sealed class AppInstallService(AppInstallStore installs, AppLinkService
 {
     public enum Fail { None, BadRequest, Conflict, Unavailable }
 
+    /// <summary>The address of JulOS itself or of the AI app: an install can never take these over (the AI app's link carries the scope statements).</summary>
+    private bool OwnOrigin(string origin) => aiLink.IsAiApp(origin) || (AppLinkRules.OriginOf(issuer.Value) is { } own && string.Equals(own, origin, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>An existing live link is replaced only when replace is said AND the last install of it came from the same issuing app; any other link needs the owner's page.</summary>
+    private async Task<bool> MayReplaceAsync(AppLink existing, bool replace, Guid issuedBy, CancellationToken ct) => replace && await links.InstalledByAsync(existing.Id, ct) == issuedBy;
+
     /// <summary>Checks the wishes, cuts them to what JulOS offers and stores a code. Error: a text for the caller, never a partial code.</summary>
     public async Task<(InstallCodeResponse? Ok, Fail Fail, string? Message)> IssueAsync(AiApp caller, InstallCodeRequest body, CancellationToken ct)
     {
         if (!links.CanSeal) return (null, Fail.Conflict, "Without a server key JulOS cannot hold keys for the app (set JULOS_SECRET_KEY).");
+        if (body.PrivateNetwork is not null || !string.IsNullOrEmpty(body.SigninBackchannelLogout)) return (null, Fail.BadRequest, "private_network and signin_backchannel_logout cannot be set at install; the owner sets them afterwards.");
         if (body.Origin is null || AppLinkRules.OriginOf(body.Origin) is not { } origin || !string.Equals(body.Origin.TrimEnd('/'), origin, StringComparison.OrdinalIgnoreCase)) return (null, Fail.BadRequest, "origin: an origin only (https://host[:port]).");
         // the checks of the connect page, with a made-up return address, state and challenge (nothing of them is used later)
         var verifier = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
         var (r, error) = AppLinkRules.Check(body.Name, origin + "/connect/back", body.Want, verifier, OidcRules.S256(verifier), "S256", body.SigninRedirect, body.SigninPostLogout, body.SigninBackchannelLogout, body.SigninRoles);
         if (r is null) return (null, Fail.BadRequest, error);
+        if (OwnOrigin(origin)) return (null, Fail.BadRequest, "origin: this address belongs to JulOS or the AI app and cannot be installed.");
         var want = AppInstallRules.Cap(r.Want);
         if (want.Length == 0) return (null, Fail.BadRequest, "want: at least one of ai, signin, tools, notify.");
         var signIn = want.Contains("signin") && r.WantsSignIn;
@@ -47,17 +55,11 @@ internal sealed class AppInstallService(AppInstallStore installs, AppLinkService
         if (signIn && !oidc.Ready) return (null, Fail.Conflict, "Signing in through JulOS is not set up.");
         if (want.Contains("notify") && !signIn) return (null, Fail.BadRequest, "notify needs signin.");
         if (want.Contains("ai") && !aiLink.Linked) return (null, Fail.Conflict, "The AI app is not linked.");
-        var privateNet = false;
-        if (signIn && r.SigninBackchannel is { } back)
-        {
-            privateNet = body.PrivateNetwork == true;
-            if (OidcRules.BackchannelProblem(back, issuer.Value, privateNet) is { } p) return (null, Fail.BadRequest, "signin_backchannel_logout: " + p);
-        }
         if (await oidcApps.OwnerIdAsync(ct) is null) return (null, Fail.Conflict, "JulOS has no owner yet.");
         // an app that is linked already is not taken over by accident: replace has to be said
-        if (body.Replace != true && await links.FindByOriginAsync(origin, ct) is { RevokedAt: null }) return (null, Fail.Conflict, "already_linked");
+        if (await links.FindByOriginAsync(origin, ct) is { RevokedAt: null } existing && !await MayReplaceAsync(existing, body.Replace == true, caller.Id, ct)) return (null, Fail.Conflict, "already_linked");
 
-        var grant = new InstallGrant(r.Name, origin, r.Return, want, signIn ? r.SigninRedirect : null, signIn ? r.SigninPostLogout : null, signIn ? r.SigninBackchannel : null, signIn ? r.SigninRoles : null, privateNet);
+        var grant = new InstallGrant(r.Name, origin, r.Return, want, signIn ? r.SigninRedirect : null, signIn ? r.SigninPostLogout : null, null, signIn ? r.SigninRoles : null, false, body.Replace == true);
         var code = AppInstallRules.NewCode();
         await installs.IssueAsync(OidcRules.Hash(code), origin, JsonSerializer.Serialize(grant, InstallJson.Default.InstallGrant), caller.Id, ct);
         await Audit("app.install.issue", $"{r.Name} ({origin}) scopes={string.Join(",", want)} von {caller.Name}");
@@ -79,15 +81,18 @@ internal sealed class AppInstallService(AppInstallStore installs, AppLinkService
         var hash = OidcRules.Hash(code);
         var normalized = AppLinkRules.OriginOf(origin);
         if (normalized is null) return (null, "invalid_request", 400, "origin fehlt oder ist keine Adresse.");
-        var (result, json, linkId) = await installs.RedeemAsync(hash, normalized, ct);
+        var (result, json, linkId, issuedBy) = await installs.RedeemAsync(hash, normalized, ct);
         if (result == InstallRedeem.Reused)
         {
             if (linkId is { } id && await links.FindAsync(id, ct) is { } used) { await link.RevokeAsync(used, "code_reused", ct); return await Invalid($"Install-Code wiederverwendet, widerrufen: {used.Name}"); }
             return await Invalid("Install-Code wiederverwendet");
         }
-        if (result != InstallRedeem.Ok || json is null) return await Invalid("Install-Code, Adresse stimmt nicht oder abgelaufen");
+        if (result != InstallRedeem.Ok || json is null || issuedBy is not { } issuer0) return await Invalid("Install-Code, Adresse stimmt nicht oder abgelaufen");
 
         var grant = JsonSerializer.Deserialize(json, InstallJson.Default.InstallGrant)!;
+        // the checks of the issue are made again: the world may have changed in the 30 minutes
+        if (OwnOrigin(grant.Origin)) return await Invalid("Install-Code fuer eine eigene Adresse");
+        if (await links.FindByOriginAsync(grant.Origin, ct) is { RevokedAt: null } existing && !await MayReplaceAsync(existing, grant.Replace, issuer0, ct)) return (null, "already_linked", 409, "Die App ist inzwischen verbunden.");
         var owner = await oidcApps.OwnerIdAsync(ct);
         if (owner is not { } ownerId) return (null, "temporarily_unavailable", 409, "JulOS hat keinen Eigentümer.");
         // the connect machinery with a verifier of its own: nothing leaves JulOS, the code made here is redeemed on the spot
@@ -100,9 +105,18 @@ internal sealed class AppInstallService(AppInstallStore installs, AppLinkService
         catch (InvalidOperationException e) when (e.Message == "name_taken") { return (null, "name_taken", 409, "Der Name der App ist bei JulOS schon vergeben."); }
         catch (AiRemoteException) { return (null, "temporarily_unavailable", 502, "Die KI-App ist nicht erreichbar, bitte einen neuen Code holen."); }
         var (rr, redeemed, _) = await links.RedeemAsync(OidcRules.Hash(connectCode), verifier, grant.Return, ct);
-        if (rr != AppLinkRedeem.Ok || redeemed is null) return (null, "server_error", 500, "Verbinden fehlgeschlagen.");
+        // what LinkAsync made must not stay when the app never gets its key
+        async Task<(LinkTokenResponse?, string?, int, string?)> Undo()
+        {
+            if (await links.FindByOriginAsync(grant.Origin, CancellationToken.None) is { } made) await link.RevokeAsync(made, "install_failed", CancellationToken.None);
+            return (null, "server_error", 500, "Verbinden fehlgeschlagen, bitte einen neuen Code holen.");
+        }
+        if (rr != AppLinkRedeem.Ok || redeemed is null) return await Undo();
+        var payload = JsonSerializer.Deserialize(redeemed.PayloadJson, LinkJson.Default.LinkPayload)!;
+        if (payload.Scopes.Contains("statements") || payload.Scopes.Contains(AppInstallRules.IssueScope)) return await Undo();      // an install never holds these
         await installs.SetLinkAsync(hash, redeemed.LinkId, ct);
-        var response = AppLinkEndpoints.Response(JsonSerializer.Deserialize(redeemed.PayloadJson, LinkJson.Default.LinkPayload)!, redeemed.HubBase);
+        await links.SetInstalledByAsync(redeemed.LinkId, issuer0, ct);
+        var response = AppLinkEndpoints.Response(payload, redeemed.HubBase);
         await link.AuditSystem("app.connect.done", $"{grant.Name} ({grant.Origin}) schluessel=neu (Installation)");
         return (response, null, 200, null);
     }

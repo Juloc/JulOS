@@ -34,7 +34,7 @@ public sealed class AppInstallTests
     private static Dictionary<string, object?> Wish(string want = "signin,tools", string origin = Origin, string name = "Todo") => new()
     {
         ["name"] = name, ["origin"] = origin, ["want"] = want,
-        ["signin_redirect"] = origin + "/cb", ["signin_post_logout"] = origin + "/bye", ["signin_backchannel_logout"] = origin + "/logout", ["signin_roles"] = "member,viewer",
+        ["signin_redirect"] = origin + "/cb", ["signin_post_logout"] = origin + "/bye", ["signin_roles"] = "member,viewer",
     };
 
     private static Task<HttpResponseMessage> Exchange(OidcRig rig, string? code, string? origin = Origin)
@@ -231,5 +231,114 @@ public sealed class AppInstallTests
         Assert.Equal(JsonValueKind.String, t.GetProperty("key").ValueKind);
         Assert.NotEqual(old, t.GetProperty("key").GetString());
         Assert.Equal(HttpStatusCode.Unauthorized, await AppLinkTests.Probe(rig, old));
+    }
+
+    private static async Task<Guid> IdOf(OidcRig rig, string key) => (await rig.Server.Services.GetRequiredService<AiAppStore>().FindByKeyAsync(key, TestContext.Current.CancellationToken))!.Id;
+
+    private static async Task LinkByOwnerAsync(OidcRig rig)
+    {
+        var ask = AppLinkTests.NewAsk(name: "Todo", tweak: q => { q["return"] = Origin + "/connect/back"; q["signin_redirect"] = Origin + "/cb"; q["signin_post_logout"] = Origin + "/bye"; q.Remove("signin_backchannel_logout"); });
+        await AppLinkTests.LinkAsync(rig, ask);
+    }
+
+    [Fact]
+    public async Task The_AI_app_and_JulOS_itself_can_never_be_installed_over_not_even_with_replace_and_nothing_gets_statements()
+    {
+        await using var rig = await AppLinkTests.Start();
+        var docker = await DockerKeyAsync(rig);
+        var (aiId, _) = await AiLinkKit.SharedAiAppAsync(rig.Server.Services, await rig.Db.ScalarAsync<Guid>("select id from users limit 1"), TestContext.Current.CancellationToken);
+        var w = Wish("signin,tools", AiLinkKit.AiOrigin, "KI"); w["replace"] = true;
+        Assert.Equal(HttpStatusCode.BadRequest, (await Issue(rig, docker, w)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Issue(rig, docker, Wish("signin,tools", "http://localhost", "Self"))).StatusCode);
+        Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from app_install_codes"));
+        // a code stored for such an origin anyway (an older code, a changed setup) is refused at the exchange and nothing changes
+        var grant = new InstallGrant("KI", AiLinkKit.AiOrigin, AiLinkKit.AiOrigin + "/connect/back", ["tools"], null, null, null, null, false, true);
+        var code = AppInstallRules.NewCode();
+        await rig.Db.ExecAsync("insert into app_install_codes (hash, origin, request, issued_by, created_at, expires_at) values ($1, $2, $3, $4, now(), now() + interval '10 minutes')",
+            OidcRules.Hash(code), AiLinkKit.AiOrigin, JsonSerializer.Serialize(grant, new JsonSerializerOptions(JsonSerializerDefaults.Web)), await IdOf(rig, docker));
+        Assert.Equal(HttpStatusCode.BadRequest, (await Exchange(rig, code, AiLinkKit.AiOrigin)).StatusCode);
+        Assert.Equal("tools,statements", await rig.Db.ScalarAsync<string>("select array_to_string(scopes, ',') from ai_apps where id = $1", aiId));
+    }
+
+    [Fact]
+    public async Task Replace_works_only_for_a_link_the_same_issuing_app_installed()
+    {
+        await using var rig = await AppLinkTests.Start();
+        var docker = await DockerKeyAsync(rig);
+        var apps = rig.Server.Services.GetRequiredService<AiAppStore>();
+        var (other, otherKey) = await apps.CreateAsync("Other installer", [], TestContext.Current.CancellationToken);
+        await apps.SetScopesAsync(other!.Id, ["apps.install"], TestContext.Current.CancellationToken);
+        var w = Wish(); w["replace"] = true;
+
+        // a link made through the owner's page is nobody's to replace
+        await LinkByOwnerAsync(rig);
+        var manual = await Issue(rig, docker, w);
+        Assert.Equal(HttpStatusCode.Conflict, manual.StatusCode);
+        Assert.Equal("already_linked", await ErrCode(manual));
+        await rig.Db.ExecAsync("update app_links set revoked_at = now()");                      // unlinked: free again
+        Assert.Equal(HttpStatusCode.OK, (await Exchange(rig, await CodeAsync(rig, docker))).StatusCode);
+
+        // installed by one app: another installer may not replace it, the same one may
+        var foreign = await Issue(rig, otherKey!, w);
+        Assert.Equal(HttpStatusCode.Conflict, foreign.StatusCode);
+        Assert.Equal("already_linked", await ErrCode(foreign));
+        Assert.Equal(HttpStatusCode.OK, (await Exchange(rig, await CodeAsync(rig, docker, w))).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_link_that_appears_after_the_code_was_issued_is_refused_at_the_exchange_without_replace()
+    {
+        await using var rig = await AppLinkTests.Start();
+        var docker = await DockerKeyAsync(rig);
+        var code = await CodeAsync(rig, docker);
+        await LinkByOwnerAsync(rig);
+        var res = await Exchange(rig, code);
+        Assert.Equal(HttpStatusCode.Conflict, res.StatusCode);
+        Assert.Equal("already_linked", await ErrCode(res));
+        // the owner's link is untouched: still one link, its key still there
+        Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from app_links where revoked_at is null"));
+    }
+
+    [Fact]
+    public async Task A_code_dies_with_its_issuer_when_blocked_or_without_the_scope_and_unused_codes_are_deleted()
+    {
+        await using var rig = await AppLinkTests.Start();
+        var docker = await DockerKeyAsync(rig);
+        var id = await IdOf(rig, docker);
+        var apps = rig.Server.Services.GetRequiredService<AiAppStore>();
+
+        var c1 = await CodeAsync(rig, docker);
+        await apps.SetActiveAsync(id, false, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Exchange(rig, c1)).StatusCode);           // blocked: refused at the exchange
+        await apps.SetActiveAsync(id, true, TestContext.Current.CancellationToken);
+
+        var c2 = await CodeAsync(rig, docker, Wish("tools", "https://i.example", "I"));
+        await apps.SetScopesAsync(id, [], TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Exchange(rig, c2, "https://i.example")).StatusCode);           // scope removed: refused
+        Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from app_links"));
+
+        // through the owner's calls the unused codes are deleted as well
+        await apps.SetScopesAsync(id, ["apps.install"], TestContext.Current.CancellationToken);
+        await CodeAsync(rig, docker, Wish("tools", "https://h.example", "H"));
+        await AppLinkTests.Fresh(rig, true);
+        var off = await rig.Http.SendAsync(Req(HttpMethod.Put, "/api/ai/apps/" + id, rig.Cookie, new { scopes = Array.Empty<string>(), install = false }), TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NoContent, off.StatusCode);
+        Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from app_install_codes where used_at is null and issued_by = $1", id));
+    }
+
+    [Fact]
+    public async Task The_key_holder_cannot_set_the_private_network_or_a_back_channel_address_and_a_change_of_a_key_needs_the_second_factor_always()
+    {
+        await using var rig = await AppLinkTests.Start();
+        var docker = await DockerKeyAsync(rig);
+        var b = Wish(); b["signin_backchannel_logout"] = Origin + "/logout";
+        Assert.Equal(HttpStatusCode.BadRequest, (await Issue(rig, docker, b)).StatusCode);
+        var p = Wish(); p["private_network"] = true;
+        Assert.Equal(HttpStatusCode.BadRequest, (await Issue(rig, docker, p)).StatusCode);
+        Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from app_install_codes"));
+        // no fresh second factor: the change of the scopes (the install field included) is refused
+        await AppLinkTests.Fresh(rig, false);
+        var res = await rig.Http.SendAsync(Req(HttpMethod.Put, "/api/ai/apps/" + await IdOf(rig, docker), rig.Cookie, new { scopes = Array.Empty<string>(), install = true }), TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
     }
 }

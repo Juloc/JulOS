@@ -45,7 +45,7 @@ internal static class AppKeyEndpoints
         });
 
         // Die Rechte des Schluessels aendern (die Haken beim Verbinden); der Name bleibt (er gehoert zur Verbindung)
-        app.MapPut("/api/ai/apps/{id:guid}", async (Guid id, AppScopesRequest body, HttpContext ctx, AiAppStore apps, SecurityAuditStore audit, HitCounter hits) =>
+        app.MapPut("/api/ai/apps/{id:guid}", async (Guid id, AppScopesRequest body, HttpContext ctx, AiAppStore apps, SecurityAuditStore audit, HitCounter hits, AppInstallStore installs) =>
         {
             if (Limited(ctx, hits)) return TooMany();
             var (scopes, problem) = AiRules.ValidateScopes(body.Scopes);
@@ -56,12 +56,13 @@ internal static class AppKeyEndpoints
             // apps.install (the Docker app may ask for install codes, docs/SCOPE-HUB.md "5.2 install link") is set only by the field install (true or false); left out, it stays as stored. No page lists it yet.
             scopes = [.. AiRules.Scopes.Where(sc => sc == "statements" ? existing.Scopes.Contains(sc) : sc == AppInstallRules.IssueScope ? (body.Install ?? existing.Scopes.Contains(sc)) : scopes.Contains(sc))];
             if (!await apps.SetScopesAsync(id, scopes, ctx.RequestAborted)) return Error(404, "App nicht gefunden.", "not_found");
+            if (!scopes.Contains(AppInstallRules.IssueScope)) await installs.DeleteUnusedAsync(id, ctx.RequestAborted);      // codes of a key that may not issue any more
             if (scopes.Contains("tools") && await apps.OwnerOfAsync(id, ctx.RequestAborted) is null) await apps.SetOwnerAsync(id, Who(ctx).UserId, ctx.RequestAborted);      // ihm gehoeren die Zugaenge ueber die KI-App
             await Audit(audit, ctx, "ai.app.edit", existing.Name + " scopes=" + string.Join(",", scopes));
             return Results.NoContent();
         });
 
-        app.MapPut("/api/ai/apps/{id:guid}/active", async (Guid id, ActiveRequest body, HttpContext ctx, AiAppStore apps, SecurityAuditStore audit, HitCounter hits, McpClientStore mcpClients, TerminalShares shares) =>
+        app.MapPut("/api/ai/apps/{id:guid}/active", async (Guid id, ActiveRequest body, HttpContext ctx, AiAppStore apps, SecurityAuditStore audit, HitCounter hits, McpClientStore mcpClients, TerminalShares shares, AppInstallStore installs) =>
         {
             if (Limited(ctx, hits)) return TooMany();
             if (body.Active is not { } active) return Error(400, "active fehlt.");
@@ -69,6 +70,7 @@ internal static class AppKeyEndpoints
             await Audit(audit, ctx, active ? "ai.app.unblock" : "ai.app.block", (await apps.GetAsync(id, ctx.RequestAborted))?.Name);
             if (!active)
             {
+                await installs.DeleteUnusedAsync(id, ctx.RequestAborted);
                 // Ein gesperrter App-Schluessel sperrt alle Zugaenge ueber die KI-App (das Werkzeug-Tor lehnt sie ab): auch ihre geteilten Terminals enden
                 var via = (await mcpClients.ListAsync(ctx.RequestAborted)).Where(c => c.ViaAppId == id).Select(c => c.Id).ToHashSet();
                 if (via.Count > 0) await shares.EndWhereAsync(s => via.Contains(s.ClientId), "blocked");

@@ -48,6 +48,19 @@ public sealed class AppLinkStore(NpgsqlDataSource db, SecretBox box, TimeProvide
         return await r.ReadAsync(ct) ? Read(r) : null;
     }
 
+    /// <summary>The app whose key made the last install of this link, or null (made through the owner's page or never installed).</summary>
+    public async Task<Guid?> InstalledByAsync(Guid linkId, CancellationToken ct = default)
+    {
+        await using var cmd = db.Cmd("select installed_by from app_links where id = $1", linkId);
+        return await cmd.ExecuteScalarAsync(ct) is Guid g ? g : null;
+    }
+
+    public async Task SetInstalledByAsync(Guid linkId, Guid issuer, CancellationToken ct = default)
+    {
+        await using var cmd = db.Cmd("update app_links set installed_by = $2 where id = $1", linkId, issuer);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
     public async Task<AppLink?> FindByAiAppAsync(Guid aiAppId, CancellationToken ct = default)
     {
         await using var cmd = db.Cmd($"select {Columns} from app_links where ai_app_id = $1", aiAppId);
@@ -60,7 +73,7 @@ public sealed class AppLinkStore(NpgsqlDataSource db, SecretBox box, TimeProvide
     {
         // remoteDaily/remoteMonthly: the limits of the entry in the AI app (it has no read call), kept here so a renewed entry gets the old limits back
         await using var cmd = db.Cmd($@"insert into app_links (origin, name, ai_app_id, oidc_app_id, linked_at, return_uri, ai_remote_id, remote_daily, remote_monthly) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-            on conflict (lower(origin)) do update set name = excluded.name, ai_app_id = excluded.ai_app_id, oidc_app_id = excluded.oidc_app_id, linked_at = excluded.linked_at, return_uri = excluded.return_uri, ai_remote_id = excluded.ai_remote_id, remote_daily = excluded.remote_daily, remote_monthly = excluded.remote_monthly, revoked_at = null
+            on conflict (lower(origin)) do update set name = excluded.name, ai_app_id = excluded.ai_app_id, oidc_app_id = excluded.oidc_app_id, linked_at = excluded.linked_at, return_uri = excluded.return_uri, ai_remote_id = excluded.ai_remote_id, remote_daily = excluded.remote_daily, remote_monthly = excluded.remote_monthly, revoked_at = null, installed_by = null
             returning {Columns}", origin, name, aiAppId, oidcAppId, clock.GetUtcNow(), returnUri, aiRemoteId, remoteDaily, remoteMonthly);
         await using var r = await cmd.ExecuteReaderAsync(ct);
         await r.ReadAsync(ct);

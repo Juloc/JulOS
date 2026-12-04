@@ -53,7 +53,8 @@ internal static class AppKeyEndpoints
             if (await apps.GetAsync(id, ctx.RequestAborted) is not { } existing) return Error(404, "App nicht gefunden.", "not_found");
             // statements (docs/TOOL-STATEMENTS.md) is not an editable tick: the page does not list it, so a save must not drop it, and a save must not grant it either. It is given only to the key of the AI app, when that app is
             // linked (AppLinkService and AiLinkService); here it stays as it is stored.
-            scopes = [.. AiRules.Scopes.Where(sc => sc == "statements" ? existing.Scopes.Contains(sc) : scopes.Contains(sc))];
+            // apps.install (the Docker app may ask for install codes, docs/SCOPE-HUB.md "5.2 install link") is set only by the field install (true or false); left out, it stays as stored. No page lists it yet.
+            scopes = [.. AiRules.Scopes.Where(sc => sc == "statements" ? existing.Scopes.Contains(sc) : sc == AppInstallRules.IssueScope ? (body.Install ?? existing.Scopes.Contains(sc)) : scopes.Contains(sc))];
             if (!await apps.SetScopesAsync(id, scopes, ctx.RequestAborted)) return Error(404, "App nicht gefunden.", "not_found");
             if (scopes.Contains("tools") && await apps.OwnerOfAsync(id, ctx.RequestAborted) is null) await apps.SetOwnerAsync(id, Who(ctx).UserId, ctx.RequestAborted);      // ihm gehoeren die Zugaenge ueber die KI-App
             await Audit(audit, ctx, "ai.app.edit", existing.Name + " scopes=" + string.Join(",", scopes));

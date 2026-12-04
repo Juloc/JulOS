@@ -95,16 +95,23 @@ public sealed class AppLinkTests
 
     internal static Dictionary<string, string> Location(JsonElement body) => OidcRig.Query(new HttpResponseMessage { Headers = { Location = new Uri(body.GetProperty("location").GetString()!) } });
 
-    internal static Task<HttpResponseMessage> Exchange(OidcRig rig, string? code, string? verifier, string? ret = Return) =>
-        rig.Http.SendAsync(new HttpRequestMessage(HttpMethod.Post, "/api/connect/token") { Content = JsonContent.Create(new Dictionary<string, string?> { ["code"] = code, ["code_verifier"] = verifier, ["return"] = ret }) }, TestContext.Current.CancellationToken);
+    /// <summary>keyKeep: der Marker des Austauschs (nur "1" ist erlaubt); bearer: der alte Schluessel der App als Beweis, dass sie ihn noch hat.</summary>
+    internal static Task<HttpResponseMessage> Exchange(OidcRig rig, string? code, string? verifier, string? ret = Return, string? keyKeep = null, string? bearer = null)
+    {
+        var body = new Dictionary<string, string?> { ["code"] = code, ["code_verifier"] = verifier, ["return"] = ret };
+        if (keyKeep is not null) body["keyKeep"] = keyKeep;
+        var req = new HttpRequestMessage(HttpMethod.Post, "/api/connect/token") { Content = JsonContent.Create(body) };
+        if (bearer is not null) req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", bearer);
+        return rig.Http.SendAsync(req, TestContext.Current.CancellationToken);
+    }
 
-    internal static async Task<(string Code, JsonElement Tokens)> LinkAsync(OidcRig rig, Ask ask, object? choice = null)
+    internal static async Task<(string Code, JsonElement Tokens)> LinkAsync(OidcRig rig, Ask ask, object? choice = null, string? keyKeep = null, string? bearer = null)
     {
         var (res, body) = await ConfirmAsync(rig, ask, choice);
         Assert.True(res.StatusCode == HttpStatusCode.OK, res.StatusCode + " " + body);
         var q = Location(body);
         Assert.Equal(ask.State, q["state"]); Assert.Equal("http://localhost", q["iss"]);          // der Gewaehrer nennt sich im Rueckweg (RFC 9207)
-        var ex = await Exchange(rig, q["code"], ask.Verifier, System.Web.HttpUtility.ParseQueryString(ask.Url[(ask.Url.IndexOf('?') + 1)..])["return"]);
+        var ex = await Exchange(rig, q["code"], ask.Verifier, System.Web.HttpUtility.ParseQueryString(ask.Url[(ask.Url.IndexOf('?') + 1)..])["return"], keyKeep, bearer);
         Assert.True(ex.StatusCode == HttpStatusCode.OK, ex.StatusCode + " " + await ex.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         return (q["code"], await Json(ex));
     }
@@ -119,6 +126,8 @@ public sealed class AppLinkTests
             AppLinkRules.Check("Calendar", ret, want ?? (redirect is null ? "ai" : "ai,signin"), state, challenge ?? v, method ?? "S256", redirect, post, back, roles);
 
         Assert.NotNull(Check().R);
+        Assert.True(AppLinkRules.Check("Calendar", Return, "ai", "state-0123456789012345678", v, "S256", null, null, null, null, "1").Request!.NewKey);
+        foreach (var bad in new[] { "0", "true", "", "2" }) Assert.NotNull(AppLinkRules.Check("Calendar", Return, "ai", "state-0123456789012345678", v, "S256", null, null, null, null, bad).Error);
         Assert.Equal(Origin, Check().R!.Origin);
         Assert.Equal("https://app.example", AppLinkRules.OriginOf("https://APP.example:443/x"));            // klein geschrieben, Standardport weg
         Assert.NotNull(Check(ret: "http://127.0.0.1:5000/linked", want: "ai,signin", redirect: "http://127.0.0.1:5000/cb", roles: "member").R);       // http nur fuer 127.0.0.1 und localhost
@@ -570,7 +579,7 @@ public sealed class AppLinkTests
         var html = await Html(await rig.Http.SendAsync(Page(ask.Url, rig.Cookie), TestContext.Current.CancellationToken));
         Assert.Contains("schon verbunden", html); Assert.Contains("Rechte danach", html); Assert.Contains("App bleibt", html);
 
-        var (_, second) = await LinkAsync(rig, ask);
+        var (_, second) = await LinkAsync(rig, ask, keyKeep: "1", bearer: oldKey);
         Assert.Equal(first.GetProperty("appId").GetGuid(), second.GetProperty("appId").GetGuid());
         Assert.False(second.TryGetProperty("key", out _));                          // nie ein alter Schluessel noch einmal (es liegen nur Hashes vor)
         Assert.True(second.GetProperty("keyKept").GetBoolean());
@@ -589,18 +598,133 @@ public sealed class AppLinkTests
         var (_, first) = await LinkAsync(rig, NewAsk(signIn: false));
         var key = first.GetProperty("key").GetString()!;
         // das Anmelden kommt dazu: der alte Schluessel gilt weiter und traegt jetzt beides
-        var (_, second) = await LinkAsync(rig, NewAsk(signIn: true), new { tools = true });
+        var (_, second) = await LinkAsync(rig, NewAsk(signIn: true), new { tools = true }, "1", key);
         Assert.False(second.TryGetProperty("key", out _));
         Assert.Contains("signin", second.GetProperty("scopes").EnumerateArray().Select(e => e.GetString()));
         Assert.Contains("tools", second.GetProperty("scopes").EnumerateArray().Select(e => e.GetString()));
         Assert.Equal(HttpStatusCode.OK, await Probe(rig, key));
         // eine Anfrage mit weniger Rechten und ohne Haken verkleinert nichts, auch das Anmelden bleibt
-        var (_, third) = await LinkAsync(rig, NewAsk(signIn: false));
+        var (_, third) = await LinkAsync(rig, NewAsk(signIn: false), null, "1", key);
         Assert.Equal(["signin", "tools"], third.GetProperty("scopes").EnumerateArray().Select(e => e.GetString()).ToArray());
         Assert.Equal(JsonValueKind.Null, third.GetProperty("signin").ValueKind);
         Assert.True(await rig.Db.ScalarAsync<bool>("select enabled from oidc_apps"));
         Assert.Equal(HttpStatusCode.OK, await Probe(rig, key));
         Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from app_links"));
+    }
+
+    private static string[] Scopes(JsonElement j) => j.GetProperty("scopes").EnumerateArray().Select(e => e.GetString()!).ToArray();
+
+    [Fact]
+    public async Task Without_the_marker_a_reconnect_gives_a_fresh_key_and_the_scopes_still_grow_and_bad_markers_are_refused()
+    {
+        await using var rig = await Start();
+        var (_, first) = await LinkAsync(rig, NewAsk(signIn: false));
+        var key = first.GetProperty("key").GetString()!;
+        await Fresh(rig, true);
+        var (_, second) = await LinkAsync(rig, NewAsk(signIn: true), new { tools = true });            // kein Marker: wie vor CONTRACT-03
+        var fresh = second.GetProperty("key").GetString()!;
+        Assert.NotEqual(key, fresh);
+        Assert.False(second.TryGetProperty("keyKept", out _));
+        Assert.Equal(["signin", "tools"], Scopes(second));                                      // die Rechte bleiben die Summe
+        Assert.Equal(HttpStatusCode.Unauthorized, await Probe(rig, key));
+        Assert.Equal(HttpStatusCode.OK, await Probe(rig, fresh));
+
+        // ein Marker ausser 1 ist ein Fehler der App (400), der Code bleibt unberuehrt
+        await Fresh(rig, true);
+        var ask = NewAsk(signIn: false);
+        var (_, body) = await ConfirmAsync(rig, ask, null);
+        var code = Location(body)["code"];
+        foreach (var bad in new[] { "0", "true", "", "2", "11" })
+            Assert.Equal(HttpStatusCode.BadRequest, (await Exchange(rig, code, ask.Verifier, Return, bad, fresh)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Exchange(rig, code, ask.Verifier)).StatusCode);       // der Code gilt noch
+    }
+
+    [Fact]
+    public async Task The_marker_alone_keeps_nothing_a_wrong_missing_other_or_revoked_bearer_gets_a_fresh_key()
+    {
+        await using var rig = await Start();
+        var (_, first) = await LinkAsync(rig, NewAsk(signIn: false));
+        var key = first.GetProperty("key").GetString()!;
+        await Fresh(rig, true);
+        var (_, other) = await LinkAsync(rig, NewAsk(signIn: false, name: "Other", tweak: q => q["return"] = "https://other.example/linked"));
+        var otherKey = other.GetProperty("key").GetString()!;
+
+        foreach (var proof in new string?[] { null, "jos_ai_falsch", otherKey })                      // fehlt, falsch, der Schluessel einer anderen App
+        {
+            await Fresh(rig, true);
+            var (_, again) = await LinkAsync(rig, NewAsk(signIn: false), null, "1", proof);
+            Assert.False(again.TryGetProperty("keyKept", out _));
+            key = again.GetProperty("key").GetString()!;                                              // ein neuer Schluessel, der jetzt gilt
+            Assert.Equal(HttpStatusCode.OK, await Probe(rig, key));
+        }
+        Assert.Equal(HttpStatusCode.OK, await Probe(rig, otherKey));                                  // die andere App blieb unberuehrt
+
+        // ein widerrufener Schluessel (Entkoppeln) ist kein Beweis; die erneuerte Verbindung hat nur die Rechte dieser Anfrage
+        var (_, third) = await LinkAsync(rig, NewAsk(signIn: true), new { tools = true }, null, null);
+        var thirdKey = third.GetProperty("key").GetString()!;
+        Assert.Equal(HttpStatusCode.NoContent, (await rig.Http.SendAsync(Bearer(HttpMethod.Delete, "/api/connect/me", thirdKey), TestContext.Current.CancellationToken)).StatusCode);
+        await Fresh(rig, true);
+        var (_, renewed) = await LinkAsync(rig, NewAsk(signIn: false), new { tools = true }, "1", thirdKey);
+        Assert.False(renewed.TryGetProperty("keyKept", out _));
+        Assert.NotEqual(thirdKey, renewed.GetProperty("key").GetString());
+        Assert.Equal(["tools"], Scopes(renewed));                                                    // was zurueckgenommen war, kommt nicht wieder
+    }
+
+    [Fact]
+    public async Task The_union_is_cut_to_the_scopes_the_hub_still_offers_and_newKey_narrows_to_this_grant()
+    {
+        await using var rig = await Start();
+        var (_, first) = await LinkAsync(rig, NewAsk(signIn: true), new { tools = true });
+        var key = first.GetProperty("key").GetString()!;
+        await rig.Db.ExecAsync("alter table ai_apps drop constraint ai_apps_scopes_check");            // nur fuer diesen Test: so liegt ein Recht vor, das JulOS nicht mehr anbietet
+        await rig.Db.ExecAsync("update ai_apps set scopes = array['tools','signin','ai']");           // 'ai' bietet JulOS nicht mehr an
+        await Fresh(rig, true);
+        var (_, kept) = await LinkAsync(rig, NewAsk(signIn: false), null, "1", key);
+        Assert.Equal(["signin", "tools"], Scopes(kept));
+        Assert.DoesNotContain("ai", await rig.Db.ScalarAsync<string>("select array_to_string(scopes, ',') from ai_apps"));
+
+        await Fresh(rig, true);
+        var (_, narrowed) = await LinkAsync(rig, NewAsk(signIn: false, tweak: q => q["newKey"] = "1"), new { tools = true }, "1", key);   // newKey: nur diese Anfrage, der Marker hilft nicht
+        Assert.NotNull(narrowed.GetProperty("key").GetString());
+        Assert.False(narrowed.TryGetProperty("keyKept", out _));
+        Assert.Equal(["tools"], Scopes(narrowed));                                                   // signin ist weg: nur das, was diese Anfrage angehakt hat
+    }
+
+    [Fact]
+    public async Task A_replayed_code_that_kept_the_key_takes_nothing_back_but_one_that_made_a_key_does()
+    {
+        await using var rig = await Start();
+        var (_, first) = await LinkAsync(rig, NewAsk());
+        var key = first.GetProperty("key").GetString()!;
+        await Fresh(rig, true);
+        var ask = NewAsk();
+        var (_, body) = await ConfirmAsync(rig, ask, null);
+        var code = Location(body)["code"];
+        var kept = await Exchange(rig, code, ask.Verifier, Return, "1", key);
+        Assert.True((await Json(kept)).GetProperty("keyKept").GetBoolean());
+        Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from app_link_codes where hash = $1 and made_key", OidcRules.Hash(code)));
+        // mit Beweis noch einmal vorgelegt: ungueltig, aber nichts wird widerrufen
+        Assert.Equal(HttpStatusCode.BadRequest, (await Exchange(rig, code, ask.Verifier, Return, "1", key)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, await Probe(rig, key));
+
+        // ein Code, der einen Schluessel schuf, widerruft bei einer Wiederholung mit Beweis wie bisher
+        await Fresh(rig, true);
+        var ask2 = NewAsk();
+        var (_, b2) = await ConfirmAsync(rig, ask2, null);
+        var code2 = Location(b2)["code"];
+        var made = await Json(await Exchange(rig, code2, ask2.Verifier));
+        var madeKey = made.GetProperty("key").GetString()!;
+        Assert.Equal(HttpStatusCode.OK, await Probe(rig, madeKey));
+        Assert.Equal(HttpStatusCode.BadRequest, (await Exchange(rig, code2, ask2.Verifier)).StatusCode);
+        Assert.NotEqual(HttpStatusCode.OK, await Probe(rig, madeKey));
+    }
+
+    [Fact]
+    public async Task A_start_with_a_newKey_other_than_1_is_a_400_page()
+    {
+        await using var rig = await Start();
+        var res = await rig.Http.SendAsync(Page(NewAsk(tweak: q => q["newKey"] = "true").Url, rig.Cookie), TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
     }
 
     [Fact]

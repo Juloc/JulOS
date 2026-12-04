@@ -7,7 +7,7 @@ Wie eine Version veröffentlicht wird, steht in [docs/RELEASING.md](docs/RELEASI
 ## [Unveröffentlicht]
 
 ### Geändert
-- **Erneutes Verbinden einer App behält ihren Schlüssel** ([docs/SCOPE-HUB.md](docs/SCOPE-HUB.md), CONTRACT-03): hat der Ursprung schon einen gültigen Schlüssel, bleibt er (samt Hash und Eintrag in der KI-App), die Rechte sind die Summe aus bisherigen und angehakten und werden nie weniger; ein neuer Schlüssel nur mit `newKey=1` im Start oder nach Entkoppeln. Die Antwort des Austauschs hat `key` (und `ai.key`) nur, wenn einer erzeugt wurde, sonst `keyKept: true`. Die Seite sagt in einem Satz, welche Rechte danach gelten und ob der Schlüssel bleibt. Behebt: ein erneutes Verbinden machte die gespeicherte Kopie des Schlüssels der App ungültig.
+- **Erneutes Verbinden einer App behält ihren Schlüssel** ([docs/SCOPE-HUB.md](docs/SCOPE-HUB.md), CONTRACT-03): hat der Ursprung schon einen gültigen Schlüssel, bleibt er (samt Hash und Eintrag in der KI-App), die Rechte sind die Summe aus bisherigen und angehakten und werden nie weniger; der Schlüssel bleibt nur, wenn der Austausch `keyKeep=1` und den alten Schlüssel als Bearer mitschickt (sonst ein frischer wie bisher); `newKey=1` im Start erneuert und begrenzt die Rechte auf die Anfrage. Die Antwort des Austauschs hat `key` (und `ai.key`) nur, wenn einer erzeugt wurde, sonst `keyKept: true`. Die Seite sagt in einem Satz, welche Rechte danach gelten und ob der Schlüssel bleibt. Behebt: ein erneutes Verbinden machte die gespeicherte Kopie des Schlüssels der App ungültig.
 
 ## [0.37.0] - 2026-12-02
 

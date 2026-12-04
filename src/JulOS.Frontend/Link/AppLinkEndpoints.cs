@@ -176,8 +176,16 @@ internal static class AppLinkEndpoints
             if (ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = 4 * 1024;
             await links.SweepAsync(ctx.RequestAborted);
             LinkTokenRequest? body;
-            try { body = await JsonSerializer.DeserializeAsync(ctx.Request.Body, LinkJson.Default.LinkTokenRequest, ctx.RequestAborted); }
-            catch (Exception e) when (e is JsonException or BadHttpRequestException) { body = null; }
+            try
+            {
+                if (ctx.Request.HasFormContentType)      // das Feld keyKeep darf auch als Formularfeld kommen
+                {
+                    var f = await ctx.Request.ReadFormAsync(ctx.RequestAborted);
+                    body = new LinkTokenRequest(f["code"], f["code_verifier"], f["return"], f.TryGetValue("keyKeep", out var kv) ? JsonSerializer.SerializeToElement(kv.ToString()) : null);
+                }
+                else body = await JsonSerializer.DeserializeAsync(ctx.Request.Body, LinkJson.Default.LinkTokenRequest, ctx.RequestAborted);
+            }
+            catch (Exception e) when (e is JsonException or BadHttpRequestException or InvalidDataException) { body = null; }
 
             async Task<IResult> Fail(string why)
             {
@@ -188,6 +196,13 @@ internal static class AppLinkEndpoints
             // eine kaputte oder unvollstaendige Anfrage ist ein Fehler der App, kein Angriff auf den Code: invalid_request, ohne Zaehler der Sperre
             if (body is not { Code: { Length: > 0 and <= 200 } code, CodeVerifier: { Length: > 0 and <= 200 }, Return: { Length: > 0 and <= 300 } }) return Grant("invalid_request", "Erwartet {code, code_verifier, return}.", 400);
 
+            // keyKeep: nur der Wert 1 (Text oder Zahl); alles andere ist ein Fehler der App, der Code bleibt unberuehrt
+            var keyKeep = false;
+            if (body.KeyKeep is { } kk)
+            {
+                keyKeep = (kk.ValueKind == JsonValueKind.String && kk.GetString() == "1") || (kk.ValueKind == JsonValueKind.Number && kk.GetRawText() == "1");
+                if (!keyKeep) return Grant("invalid_request", "keyKeep: nur der Wert 1 ist erlaubt.", 400);
+            }
             var (result, redeemed, linkId) = await links.RedeemAsync(OidcRules.Hash(code), body.CodeVerifier, body.Return, ctx.RequestAborted);
             if (result == AppLinkRedeem.Reused)
             {
@@ -202,6 +217,12 @@ internal static class AppLinkEndpoints
             if (result != AppLinkRedeem.Ok || redeemed is null) return await Fail("Code, Verifier oder Adresse stimmen nicht");
 
             var payload = JsonSerializer.Deserialize(redeemed.PayloadJson, LinkJson.Default.LinkPayload)!;
+            var bearer = ctx.Request.Headers.Authorization.ToString() is { } h && h.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? h[7..].Trim() : null;
+            var current = await links.FindAsync(redeemed.LinkId, ctx.RequestAborted);
+            bool madeKey;
+            try { (payload, madeKey) = current is null ? (payload, true) : await service.SettleAsync(current, payload, keyKeep, bearer, ctx.RequestAborted); }
+            catch (AiRemoteException) { return Grant("temporarily_unavailable", "Die KI-App ist nicht erreichbar, bitte noch einmal verbinden.", 502); }
+            if (!madeKey) await links.NoteNoKeyMadeAsync(OidcRules.Hash(code), ctx.RequestAborted);
             var response = new LinkTokenResponse(payload.AppId, payload.Scopes, payload.AiKey, redeemed.HubBase,
                 payload.ClientSecret is { } secret && payload.Issuer is { } issuerUrl && payload.ClientId is { } cid ? new LinkSignin(issuerUrl, cid, secret) : null,
                 payload.RemoteAiBase is { } rb ? (payload.RemoteKept ? new LinkAi(rb, null, true) : payload.RemoteAiKey is { } rk ? new LinkAi(rb, rk) : null) : null,

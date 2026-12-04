@@ -261,7 +261,7 @@ public sealed class AiLinkTests
 
         var second = NewAsk(signIn: false);
         var (_, b2) = await ConfirmAsync(rig, second, new { ai = true });
-        var j2 = await Json(await Exchange(rig, Location(b2)["code"], second.Verifier, Return));
+        var j2 = await Json(await Exchange(rig, Location(b2)["code"], second.Verifier, Return, "1", j1.GetProperty("key").GetString()));
         Assert.Equal(entry, ai.Entries.Single());                                          // derselbe Eintrag mit demselben Schluessel
         Assert.Equal(entry.Value.Key, j1.GetProperty("ai").GetProperty("key").GetString());
         Assert.False(j2.TryGetProperty("key", out _));
@@ -269,6 +269,47 @@ public sealed class AiLinkTests
         Assert.Equal(AiAddress, j2.GetProperty("ai").GetProperty("base").GetString());
         Assert.False(j2.GetProperty("ai").TryGetProperty("key", out _));
         Assert.True(j2.GetProperty("ai").GetProperty("keyKept").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Without_proof_or_marker_the_ai_entry_is_renewed_and_ai_key_is_sent_and_a_first_ai_tick_on_a_kept_key_sends_ai_key()
+    {
+        var (rig, ai) = await StartAsync(); await using var _r = rig;
+        Assert.Equal(HttpStatusCode.OK, (await LinkAiAsync(rig, ai)).StatusCode);
+        var first = NewAsk(signIn: false);
+        var (_, b1) = await ConfirmAsync(rig, first, new { ai = true });
+        var j1 = await Json(await Exchange(rig, Location(b1)["code"], first.Verifier, Return));
+        var hubKey = j1.GetProperty("key").GetString()!;
+        var entry = ai.Entries.Single();
+
+        // Marker, aber ohne Beweis: beide Schluessel neu (auch ai.key), nie ai.keyKept bei einem frischen Hauptschluessel
+        var second = NewAsk(signIn: false);
+        var (_, b2) = await ConfirmAsync(rig, second, new { ai = true });
+        var j2 = await Json(await Exchange(rig, Location(b2)["code"], second.Verifier, Return, "1", null));
+        Assert.NotEqual(hubKey, j2.GetProperty("key").GetString());
+        Assert.False(j2.TryGetProperty("keyKept", out _));
+        Assert.False(j2.GetProperty("ai").TryGetProperty("keyKept", out _));
+        Assert.Equal(ai.Entries.Values.Single().Key, j2.GetProperty("ai").GetProperty("key").GetString());
+        Assert.NotEqual(entry.Value.Key, j2.GetProperty("ai").GetProperty("key").GetString());
+        Assert.Equal("Calendar", ai.Entries.Values.Single().Name);
+    }
+
+    [Fact]
+    public async Task A_kept_hub_key_without_an_ai_key_from_the_hub_gets_ai_key_when_ai_is_ticked_later()
+    {
+        var (rig, ai) = await StartAsync(); await using var _r = rig;
+        Assert.Equal(HttpStatusCode.OK, (await LinkAiAsync(rig, ai)).StatusCode);
+        var first = NewAsk(signIn: false);
+        var (_, b1) = await ConfirmAsync(rig, first, new { ai = false });
+        var j1 = await Json(await Exchange(rig, Location(b1)["code"], first.Verifier, Return));
+        Assert.Empty(ai.Entries);
+        var second = NewAsk(signIn: false);
+        var (_, b2) = await ConfirmAsync(rig, second, new { ai = true });
+        var j2 = await Json(await Exchange(rig, Location(b2)["code"], second.Verifier, Return, "1", j1.GetProperty("key").GetString()));
+        Assert.True(j2.GetProperty("keyKept").GetBoolean());
+        Assert.False(j2.TryGetProperty("key", out _));
+        Assert.Equal(ai.Entries.Values.Single().Key, j2.GetProperty("ai").GetProperty("key").GetString());       // der Schluessel dort ist neu, also wird er gesendet
+        Assert.False(j2.GetProperty("ai").TryGetProperty("keyKept", out _));
     }
 
     [Fact]

@@ -3,7 +3,7 @@ using Npgsql;
 
 namespace JulOS.Backend.Data;
 
-public sealed record AppLink(Guid Id, string Origin, string Name, Guid? AiAppId, Guid? OidcAppId, DateTimeOffset LinkedAt, DateTimeOffset? RevokedAt, string ReturnUri = "", Guid? AiRemoteId = null);
+public sealed record AppLink(Guid Id, string Origin, string Name, Guid? AiAppId, Guid? OidcAppId, DateTimeOffset LinkedAt, DateTimeOffset? RevokedAt, string ReturnUri = "", Guid? AiRemoteId = null, long? RemoteDaily = null, long? RemoteMonthly = null);
 
 /// <summary>Was ein eingeloester Code liefert: die Verbindung, die Adresse von JulOS wie die App sie sah, und die Schluessel (JSON, nur jetzt im Klartext).</summary>
 public sealed record AppLinkRedeemed(Guid LinkId, string HubBase, string PayloadJson);
@@ -16,10 +16,11 @@ public enum AppLinkRedeem { Ok, Invalid, Reused }
 /// </summary>
 public sealed class AppLinkStore(NpgsqlDataSource db, SecretBox box, TimeProvider clock)
 {
-    private const string Columns = "id, origin, name, ai_app_id, oidc_app_id, linked_at, revoked_at, return_uri, ai_remote_id";
+    private const string Columns = "id, origin, name, ai_app_id, oidc_app_id, linked_at, revoked_at, return_uri, ai_remote_id, remote_daily, remote_monthly";
 
     private static AppLink Read(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetGuid(3), r.IsDBNull(4) ? null : r.GetGuid(4),
-        r.GetFieldValue<DateTimeOffset>(5), r.IsDBNull(6) ? null : r.GetFieldValue<DateTimeOffset>(6), r.GetString(7), r.IsDBNull(8) ? null : r.GetGuid(8));
+        r.GetFieldValue<DateTimeOffset>(5), r.IsDBNull(6) ? null : r.GetFieldValue<DateTimeOffset>(6), r.GetString(7), r.IsDBNull(8) ? null : r.GetGuid(8),
+        r.IsDBNull(9) ? null : r.GetInt64(9), r.IsDBNull(10) ? null : r.GetInt64(10));
 
     public bool CanSeal => box.Enabled;
 
@@ -55,11 +56,12 @@ public sealed class AppLinkStore(NpgsqlDataSource db, SecretBox box, TimeProvide
     }
 
     /// <summary>Legt die Verbindung an oder setzt die Eintraege einer vorhandenen neu (Verbinden und erneut Verbinden); revoked_at wird dabei geleert.</summary>
-    public async Task<AppLink> SaveAsync(string origin, string name, Guid? aiAppId, Guid? oidcAppId, string returnUri, Guid? aiRemoteId = null, CancellationToken ct = default)
+    public async Task<AppLink> SaveAsync(string origin, string name, Guid? aiAppId, Guid? oidcAppId, string returnUri, Guid? aiRemoteId = null, CancellationToken ct = default, long? remoteDaily = null, long? remoteMonthly = null)
     {
-        await using var cmd = db.Cmd($@"insert into app_links (origin, name, ai_app_id, oidc_app_id, linked_at, return_uri, ai_remote_id) values ($1, $2, $3, $4, $5, $6, $7)
-            on conflict (lower(origin)) do update set name = excluded.name, ai_app_id = excluded.ai_app_id, oidc_app_id = excluded.oidc_app_id, linked_at = excluded.linked_at, return_uri = excluded.return_uri, ai_remote_id = excluded.ai_remote_id, revoked_at = null
-            returning {Columns}", origin, name, aiAppId, oidcAppId, clock.GetUtcNow(), returnUri, aiRemoteId);
+        // remoteDaily/remoteMonthly: the limits of the entry in the AI app (it has no read call), kept here so a renewed entry gets the old limits back
+        await using var cmd = db.Cmd($@"insert into app_links (origin, name, ai_app_id, oidc_app_id, linked_at, return_uri, ai_remote_id, remote_daily, remote_monthly) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            on conflict (lower(origin)) do update set name = excluded.name, ai_app_id = excluded.ai_app_id, oidc_app_id = excluded.oidc_app_id, linked_at = excluded.linked_at, return_uri = excluded.return_uri, ai_remote_id = excluded.ai_remote_id, remote_daily = excluded.remote_daily, remote_monthly = excluded.remote_monthly, revoked_at = null
+            returning {Columns}", origin, name, aiAppId, oidcAppId, clock.GetUtcNow(), returnUri, aiRemoteId, remoteDaily, remoteMonthly);
         await using var r = await cmd.ExecuteReaderAsync(ct);
         await r.ReadAsync(ct);
         return Read(r);
@@ -69,8 +71,8 @@ public sealed class AppLinkStore(NpgsqlDataSource db, SecretBox box, TimeProvide
     public async Task RestoreAsync(Guid id, AppLink? before, CancellationToken ct = default)
     {
         if (before is null) { await using var del = db.Cmd("delete from app_links where id = $1", id); await del.ExecuteNonQueryAsync(ct); return; }
-        await using var cmd = db.Cmd("update app_links set name = $2, ai_app_id = $3, oidc_app_id = $4, linked_at = $5, revoked_at = $6, return_uri = $7, ai_remote_id = $8 where id = $1",
-            id, before.Name, before.AiAppId, before.OidcAppId, before.LinkedAt, before.RevokedAt, before.ReturnUri, before.AiRemoteId);
+        await using var cmd = db.Cmd("update app_links set name = $2, ai_app_id = $3, oidc_app_id = $4, linked_at = $5, revoked_at = $6, return_uri = $7, ai_remote_id = $8, remote_daily = $9, remote_monthly = $10 where id = $1",
+            id, before.Name, before.AiAppId, before.OidcAppId, before.LinkedAt, before.RevokedAt, before.ReturnUri, before.AiRemoteId, before.RemoteDaily, before.RemoteMonthly);
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
@@ -119,6 +121,13 @@ public sealed class AppLinkStore(NpgsqlDataSource db, SecretBox box, TimeProvide
     /// Loest einen Code ein, in einer Transaktion: die Zeile wird mit einem Update verbraucht (zwei gleichzeitige Vorlagen bekommen sie nicht beide). Stimmen Verifier oder Rueckkehr-Adresse nicht, bleibt der
     /// Code trotzdem verbraucht (wie bei der Anmelde-Zentrale). Reused: der Code war schon einmal erfolgreich eingeloest; linkId nennt dann, was zu widerrufen ist.
     /// </summary>
+    /// <summary>Der Austausch hat keinen Schluessel geschaffen (beide behalten): eine zweite Vorlage dieses Codes widerruft nichts (CONTRACT-03).</summary>
+    public async Task NoteNoKeyMadeAsync(string codeHash, CancellationToken ct = default)
+    {
+        await using var cmd = db.Cmd("update app_link_codes set made_key = false where hash = $1", codeHash);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
     public async Task<(AppLinkRedeem Result, AppLinkRedeemed? Redeemed, Guid? LinkId)> RedeemAsync(string codeHash, string? verifier, string? returnUri, CancellationToken ct = default)
     {
         var now = clock.GetUtcNow();
@@ -131,10 +140,10 @@ public sealed class AppLinkStore(NpgsqlDataSource db, SecretBox box, TimeProvide
             if (!await r.ReadAsync(ct))
             {
                 await r.DisposeAsync();
-                await using var find = conn.Cmd(tx, "select link_id, delivered, challenge, return_uri from app_link_codes where hash = $1 and used_at is not null", codeHash);
+                await using var find = conn.Cmd(tx, "select link_id, delivered, challenge, return_uri, made_key from app_link_codes where hash = $1 and used_at is not null", codeHash);
                 await using var fr = await find.ExecuteReaderAsync(ct);
                 // Widerrufen wird nur mit Beweis: der Halter des Codes legt ihn mit Verifier und Rueckkehr-Adresse noch einmal vor. Wer nur den Code kennt, kann damit nichts widerrufen.
-                if (await fr.ReadAsync(ct) && fr.GetBoolean(1) && string.Equals(returnUri, fr.GetString(3), StringComparison.Ordinal) && AppLinkRules.VerifierMatches(verifier, fr.GetString(2)))
+                if (await fr.ReadAsync(ct) && fr.GetBoolean(1) && fr.GetBoolean(4) && string.Equals(returnUri, fr.GetString(3), StringComparison.Ordinal) && AppLinkRules.VerifierMatches(verifier, fr.GetString(2)))
                     return (AppLinkRedeem.Reused, null, fr.GetGuid(0));
                 return (AppLinkRedeem.Invalid, null, null);
             }

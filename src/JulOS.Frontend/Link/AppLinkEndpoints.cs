@@ -57,7 +57,7 @@ internal static class AppLinkEndpoints
     {
         app.MapAiLink();           // JulOS mit der KI-App verbinden (A4): Stand, Start, Trennen hinter der Sitzung und der Rueckweg
         // ------------------------------------------------------------------ die Seite
-        app.MapGet("/connect", async (HttpContext ctx, AuthService auth, OidcAppStore oidcApps, OidcService oidc, OidcIssuer issuer, AppLinkStore links, AiLinkService aiLink, OidcFormTokens formTokens, HitCounter hits) =>
+        app.MapGet("/connect", async (HttpContext ctx, AuthService auth, OidcAppStore oidcApps, OidcService oidc, OidcIssuer issuer, AppLinkStore links, AiAppStore aiApps, AiLinkService aiLink, OidcFormTokens formTokens, HitCounter hits) =>
         {
             ctx.Response.Headers.CacheControl = "no-store";
             var req = ctx.Request;
@@ -65,7 +65,7 @@ internal static class AppLinkEndpoints
             await links.SweepAsync(ctx.RequestAborted);
             var q = req.Query;
             var (r, error) = AppLinkRules.Check(One(q, "app"), One(q, "return"), One(q, "want"), One(q, "state"), One(q, "code_challenge"), One(q, "code_challenge_method"),
-                One(q, "signin_redirect"), One(q, "signin_post_logout"), One(q, "signin_backchannel_logout"), One(q, "signin_roles"));
+                One(q, "signin_redirect"), One(q, "signin_post_logout"), One(q, "signin_backchannel_logout"), One(q, "signin_roles"), One(q, "newKey"));
             if (r is null) return AppLinkPages.BadRequest(req, error!);
 
             var who = await ApiGuard.ResolveAsync(ctx, auth, rotate: true);
@@ -88,7 +88,8 @@ internal static class AppLinkEndpoints
             }
             if (backProblem is not null) return AppLinkPages.BadRequest(req, "signin_backchannel_logout: " + backProblem);
             var existing = await links.FindByOriginAsync(r.Origin, ctx.RequestAborted);
-            return AppLinkPages.Consent(req, r, existing, oidc.Ready && r.WantsSignIn, r.WantsSignIn && !oidc.Ready, offerPrivate, aiLink.Linked, formTokens.Issue(who.Id));
+            var keptScopes = existing is { RevokedAt: null, AiAppId: { } kid } && await aiApps.GetAsync(kid, ctx.RequestAborted) is { Active: true } kept ? kept.Scopes : null;       // null: kein gueltiger Schluessel, es gibt einen neuen
+            return AppLinkPages.Consent(req, r, existing, keptScopes, oidc.Ready && r.WantsSignIn, r.WantsSignIn && !oidc.Ready, offerPrivate, aiLink.Linked, formTokens.Issue(who.Id));
         });
 
         // ------------------------------------------------------------------ Verbinden oder Abbrechen
@@ -117,7 +118,7 @@ internal static class AppLinkEndpoints
             session = who.Id;
 
             // Alles wird noch einmal geprueft: die Felder kommen aus dem Browser, nicht aus der ersten Anfrage der App
-            var (r, error) = AppLinkRules.Check(body.App, body.Return, body.Want, body.State, body.CodeChallenge, body.CodeChallengeMethod, body.SigninRedirect, body.SigninPostLogout, body.SigninBackchannelLogout, body.SigninRoles);
+            var (r, error) = AppLinkRules.Check(body.App, body.Return, body.Want, body.State, body.CodeChallenge, body.CodeChallengeMethod, body.SigninRedirect, body.SigninPostLogout, body.SigninBackchannelLogout, body.SigninRoles, body.NewKey == true ? "1" : null);
             if (r is null) return Refuse(400, error!, error!);
 
             var iss = issuer.Value ?? $"{req.Scheme}://{req.Host}";           // die oeffentliche Adresse von JulOS: die App prueft sie gegen den Gewaehrer, zu dem sie die Person geschickt hat (RFC 9207)
@@ -175,8 +176,16 @@ internal static class AppLinkEndpoints
             if (ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = 4 * 1024;
             await links.SweepAsync(ctx.RequestAborted);
             LinkTokenRequest? body;
-            try { body = await JsonSerializer.DeserializeAsync(ctx.Request.Body, LinkJson.Default.LinkTokenRequest, ctx.RequestAborted); }
-            catch (Exception e) when (e is JsonException or BadHttpRequestException) { body = null; }
+            try
+            {
+                if (ctx.Request.HasFormContentType)      // das Feld keyKeep darf auch als Formularfeld kommen
+                {
+                    var f = await ctx.Request.ReadFormAsync(ctx.RequestAborted);
+                    body = new LinkTokenRequest(f["code"], f["code_verifier"], f["return"], f.TryGetValue("keyKeep", out var kv) ? JsonSerializer.SerializeToElement(kv.ToString()) : null);
+                }
+                else body = await JsonSerializer.DeserializeAsync(ctx.Request.Body, LinkJson.Default.LinkTokenRequest, ctx.RequestAborted);
+            }
+            catch (Exception e) when (e is JsonException or BadHttpRequestException or InvalidDataException) { body = null; }
 
             async Task<IResult> Fail(string why)
             {
@@ -187,6 +196,13 @@ internal static class AppLinkEndpoints
             // eine kaputte oder unvollstaendige Anfrage ist ein Fehler der App, kein Angriff auf den Code: invalid_request, ohne Zaehler der Sperre
             if (body is not { Code: { Length: > 0 and <= 200 } code, CodeVerifier: { Length: > 0 and <= 200 }, Return: { Length: > 0 and <= 300 } }) return Grant("invalid_request", "Erwartet {code, code_verifier, return}.", 400);
 
+            // keyKeep: nur der Wert 1 (Text oder Zahl); alles andere ist ein Fehler der App, der Code bleibt unberuehrt
+            var keyKeep = false;
+            if (body.KeyKeep is { } kk)
+            {
+                keyKeep = (kk.ValueKind == JsonValueKind.String && kk.GetString() == "1") || (kk.ValueKind == JsonValueKind.Number && kk.GetRawText() == "1");
+                if (!keyKeep) return Grant("invalid_request", "keyKeep: nur der Wert 1 ist erlaubt.", 400);
+            }
             var (result, redeemed, linkId) = await links.RedeemAsync(OidcRules.Hash(code), body.CodeVerifier, body.Return, ctx.RequestAborted);
             if (result == AppLinkRedeem.Reused)
             {
@@ -201,11 +217,22 @@ internal static class AppLinkEndpoints
             if (result != AppLinkRedeem.Ok || redeemed is null) return await Fail("Code, Verifier oder Adresse stimmen nicht");
 
             var payload = JsonSerializer.Deserialize(redeemed.PayloadJson, LinkJson.Default.LinkPayload)!;
-            var response = new LinkTokenResponse(payload.AppId, payload.Scopes, payload.AiKey!, redeemed.HubBase,
+            var bearer = ctx.Request.Headers.Authorization.ToString() is { } h && h.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? h[7..].Trim() : null;
+            var current = await links.FindAsync(redeemed.LinkId, ctx.RequestAborted);
+            bool madeKey;
+            try { (payload, madeKey) = current is null ? (payload, true) : await service.SettleAsync(current, payload, keyKeep, bearer, ctx.RequestAborted); }
+            catch (AiRemoteException)
+            {
+                await links.NoteNoKeyMadeAsync(OidcRules.Hash(code), ctx.RequestAborted);      // nothing was made: a second presentation of this code is invalid, not "reused" (which would revoke a link whose old key was fine)
+                return Grant("temporarily_unavailable", "Die KI-App ist nicht erreichbar, bitte noch einmal verbinden.", 502);
+            }
+            if (!madeKey) await links.NoteNoKeyMadeAsync(OidcRules.Hash(code), ctx.RequestAborted);
+            var response = new LinkTokenResponse(payload.AppId, payload.Scopes, payload.AiKey, redeemed.HubBase,
                 payload.ClientSecret is { } secret && payload.Issuer is { } issuerUrl && payload.ClientId is { } cid ? new LinkSignin(issuerUrl, cid, secret) : null,
-                payload.RemoteAiBase is { } rb && payload.RemoteAiKey is { } rk ? new LinkAi(rb, rk) : null);
+                payload.RemoteAiBase is { } rb ? (payload.RemoteKept ? new LinkAi(rb, null, true) : payload.RemoteAiKey is { } rk ? new LinkAi(rb, rk) : null) : null,
+                payload.KeyKept ? true : null);
             var linked = await links.FindAsync(redeemed.LinkId, ctx.RequestAborted);
-            await service.AuditSystem("app.connect.done", linked is null ? null : $"{linked.Name} ({linked.Origin})");
+            await service.AuditSystem("app.connect.done", linked is null ? null : $"{linked.Name} ({linked.Origin}) schluessel={(madeKey ? "neu" : "behalten")}");
             return Json(response, LinkJson.Default.LinkTokenResponse);
         });
 

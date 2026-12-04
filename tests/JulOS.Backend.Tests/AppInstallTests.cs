@@ -70,6 +70,8 @@ public sealed class AppInstallTests
         Assert.StartsWith("jos_ai_", key);
         Assert.Equal(["signin", "tools"], t.GetProperty("scopes").EnumerateArray().Select(e => e.GetString()).ToArray());
         Assert.Equal("http://localhost", t.GetProperty("base").GetString());
+        Assert.Equal("http://localhost", t.GetProperty("signin").GetProperty("issuer").GetString());      // the issuer is the JulOS origin, as in the connect answer
+        Assert.False(string.IsNullOrEmpty(t.GetProperty("signin").GetProperty("clientId").GetString()));
         Assert.Equal(HttpStatusCode.OK, await AppLinkTests.Probe(rig, key));                       // the key works
         Assert.Equal("member,viewer", await rig.Db.ScalarAsync<string>("select array_to_string(roles, ',') from oidc_apps where client_id = $1", t.GetProperty("signin").GetProperty("clientId").GetString()!));
 

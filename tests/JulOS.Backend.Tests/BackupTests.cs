@@ -118,6 +118,55 @@ public sealed class BackupTests : IDisposable
     }
 
     [Fact]
+    public async Task After_a_restore_new_rows_get_fresh_ids_in_every_serial_and_identity_table()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var src = await TestDb.CreateAsync();
+        await src.ExecAsync("insert into users (name, password_hash, totp_secret) values ('a', 'h', 's')");
+        var u = await src.ScalarAsync<Guid>("select id from users");
+        await src.ExecAsync("insert into oidc_apps (name, client_id, secret_hash, redirect_uris, roles) values ('app', 'cid', 'x', '{}', '{}')");
+        var app = await src.ScalarAsync<Guid>("select id from oidc_apps");
+        // eine Zeile je Tabelle mit Zaehler-Id; die Liste muss alle Tabellen mit Zaehler nennen (sonst schlaegt der Vergleich unten an)
+        var inserts = new Dictionary<string, string>
+        {
+            ["ddns_history"] = "insert into ddns_history (host, record_type, new_ip, trigger, ok) values ('h', 'A', '192.0.2.1', 't', true)",
+            ["security_audit"] = "insert into security_audit (user_name, event) values ('a', 'e')",
+            ["mcp_audit"] = $"insert into mcp_audit (user_id, client_name, tool, result) values ('{u}', 'c', 't', 'ok')",
+            ["host_audit"] = $"insert into host_audit (at, user_id, host_id, host_name, action, event) values (now(), '{u}', gen_random_uuid(), 'h', 'a', 'e')",
+            ["files_audit"] = $"insert into files_audit (at, user_id, host_name, action, result) values (now(), '{u}', 'h', 'a', 'ok')",
+            ["alert_log"] = $"insert into alert_log (user_id, host_name, rule, kind) values ('{u}', 'h', 'r', 'k')",
+            ["oidc_logouts"] = $"insert into oidc_logouts (app_id, sub, user_name, sid, reason) values ('{app}', '{u}', 'a', 's', 'r')",
+        };
+        const string withSequence = "select c.relname from pg_class c where c.relnamespace = current_schema()::regnamespace and c.relkind = 'r' and exists " +
+            "(select 1 from pg_attribute a where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped and pg_get_serial_sequence(quote_ident(c.relname), a.attname) is not null)";
+        var found = new List<string>();
+        await using (var cmd = src.Data.CreateCommand(withSequence))
+        await using (var r = await cmd.ExecuteReaderAsync(ct)) while (await r.ReadAsync(ct)) found.Add(r.GetString(0));
+        Assert.Equal(inserts.Keys.Order(), found.Order());
+        foreach (var sql in inserts.Values) { await src.ExecAsync(sql); await src.ExecAsync(sql); }   // ids 1 und 2
+
+        var w = new StringWriter { NewLine = "\n" };
+        await DbDump.WriteAsync(src.Data, w, DateTimeOffset.UtcNow, ct);
+        await using var dst = await TestDb.CreateAsync();
+        await DbDump.RestoreAsync(dst.Data, new StringReader(w.ToString()), false, ct);
+
+        foreach (var (table, sql) in inserts)
+        {
+            await dst.ExecAsync(sql);   // ohne die Zaehler zu setzen: "duplicate key"
+            Assert.Equal(3L, await dst.ScalarAsync<long>($"select max(id) from {table}"));
+        }
+
+        // leere Tabellen: der Zaehler faengt wieder bei 1 an
+        await using var empty = await TestDb.CreateAsync();
+        var w2 = new StringWriter { NewLine = "\n" };
+        await DbDump.WriteAsync(empty.Data, w2, DateTimeOffset.UtcNow, ct);
+        await using var dst2 = await TestDb.CreateAsync();
+        await DbDump.RestoreAsync(dst2.Data, new StringReader(w2.ToString()), false, ct);
+        await dst2.ExecAsync(inserts["ddns_history"]);
+        Assert.Equal(1L, await dst2.ScalarAsync<long>("select id from ddns_history"));
+    }
+
+    [Fact]
     public async Task Restore_rejects_foreign_files_newer_dumps_and_unknown_tables()
     {
         await using var db = await TestDb.CreateAsync();

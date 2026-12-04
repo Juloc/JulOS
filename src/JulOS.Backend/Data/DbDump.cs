@@ -113,6 +113,22 @@ public static partial class DbDump
             rows[m.Groups[1].Value] = n;
         }
         if (!ended) throw new InvalidOperationException("Der Auszug ist abgeschnitten (Ende fehlt).");
+        // COPY schreibt die Ids mit, rührt aber die Zähler (bigserial, identity) nicht an: ohne dies scheitert die nächste neue Zeile mit "duplicate key".
+        // Je Zähler auf max(id) setzen, bei leerer Tabelle auf 1 mit is_called=false (nächste Id ist 1). Namen kommen aus dem Katalog und werden mit quote_ident gequotet.
+        await using (var seq = conn.Cmd(tx, """
+            do $$
+            declare r record; m bigint;
+            begin
+              for r in
+                select quote_ident(c.relname) as t, quote_ident(a.attname) as col, pg_get_serial_sequence(quote_ident(c.relname), a.attname) as s
+                from pg_class c join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+                where c.relnamespace = current_schema()::regnamespace and c.relkind = 'r' and pg_get_serial_sequence(quote_ident(c.relname), a.attname) is not null
+              loop
+                execute format('select max(%s) from %s', r.col, r.t) into m;
+                perform setval(r.s, coalesce(m, 1), m is not null);
+              end loop;
+            end $$;
+            """)) await seq.ExecuteNonQueryAsync(ct);
         await tx.CommitAsync(ct);
         return new DumpSummary(rows, dumpMigrations);
     }

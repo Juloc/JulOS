@@ -87,6 +87,7 @@ public sealed class AppLinkTests
     internal static async Task<HttpStatusCode> Probe(OidcRig rig, string key)
     {
         await rig.Server.Services.GetRequiredService<JulOS.Backend.Data.McpSettings>().SetEnabledAsync(true, TestContext.Current.CancellationToken);
+        await AiLinkKit.PointAiLinkAtKeyAsync(rig.Server.Services, key, TestContext.Current.CancellationToken);          // the door lets in only the AI app's key: this app plays it for the probe
         var req = Bearer(HttpMethod.Post, "/api/tools/v1", key);
         req.Content = JsonContent.Create(new { jsonrpc = "2.0", id = 1, method = "tools/list" });
         req.Headers.Add("X-Tool-Client", "probe"); req.Headers.Add("X-Tool-Client-Name", "Probe");
@@ -605,14 +606,14 @@ public sealed class AppLinkTests
         Assert.Equal(HttpStatusCode.OK, await Probe(rig, key));
         // eine Anfrage mit weniger Rechten und ohne Haken verkleinert nichts, auch das Anmelden bleibt
         var (_, third) = await LinkAsync(rig, NewAsk(signIn: false), null, "1", key);
-        Assert.Equal(["signin", "tools"], third.GetProperty("scopes").EnumerateArray().Select(e => e.GetString()).ToArray());
+        Assert.Equal(["signin", "tools"], Scopes(third));
         Assert.Equal(JsonValueKind.Null, third.GetProperty("signin").ValueKind);
         Assert.True(await rig.Db.ScalarAsync<bool>("select enabled from oidc_apps"));
         Assert.Equal(HttpStatusCode.OK, await Probe(rig, key));
         Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from app_links"));
     }
 
-    private static string[] Scopes(JsonElement j) => j.GetProperty("scopes").EnumerateArray().Select(e => e.GetString()!).ToArray();
+    private static string[] Scopes(JsonElement j) => [.. j.GetProperty("scopes").EnumerateArray().Select(e => e.GetString()!).Where(x => x != "statements")];      // statements is the AI app's key only
 
     [Fact]
     public async Task Without_the_marker_a_reconnect_gives_a_fresh_key_and_the_scopes_still_grow_and_bad_markers_are_refused()
@@ -933,6 +934,32 @@ public sealed class AppLinkTests
         time.Advance(TimeSpan.FromMinutes(11));
         await Exchange(rig, "x", "y" + new string('z', 30));                                                                     // ein Austausch raeumt auch auf
         Assert.Equal(0L, await rig.Db.ScalarAsync<long>("select count(*) from app_link_codes"));
+    }
+
+    [Fact]
+    public async Task A_reconnect_keeps_what_it_does_not_ask_about_so_signing_in_and_tools_can_come_in_two_connects()
+    {
+        // statements is the AI app's key only (docs/TOOL-STATEMENTS.md); it does not matter here
+        static string[] ScopesOf(JsonElement t) => [.. t.GetProperty("scopes").EnumerateArray().Select(e => e.GetString()!).Where(x => x != "statements")];
+        // the base's two forms ("the centre" asks for signin, "another app" asks for tools) are two connects of the same app (end-to-end run, 2026-12-03)
+        await using var rig = await Start();
+        var (_, first) = await LinkAsync(rig, NewAsk(signIn: true, tweak: q => q["want"] = "signin"), new { tools = false });
+        Assert.NotNull(first.GetProperty("signin").GetProperty("clientSecret").GetString());
+        await Fresh(rig, true);
+        var (_, second) = await LinkAsync(rig, NewAsk(signIn: false, tweak: q => q["want"] = "tools"), new { signIn = false });
+        Assert.Equal(["signin", "tools"], ScopesOf(second));
+        Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from oidc_apps where enabled"));       // the sign-in entry was not taken away by the tools connect
+        Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from app_links where oidc_app_id is not null"));
+        Assert.Equal(HttpStatusCode.OK, await Probe(rig, second.GetProperty("key").GetString()!));
+        // and the other way round: a connect that asks for signin only keeps the tools
+        await Fresh(rig, true);
+        var (_, third) = await LinkAsync(rig, NewAsk(signIn: true, tweak: q => q["want"] = "signin"), new { tools = false });
+        Assert.Equal(["signin", "tools"], ScopesOf(third));
+        // since CONTRACT-03 a reconnect never removes a scope: unticking signin on a reconnect keeps it (smaller only with newKey=1 or unlink and connect again)
+        await Fresh(rig, true);
+        var (_, fourth) = await LinkAsync(rig, NewAsk(signIn: true), new { signIn = false });
+        Assert.Equal(["signin", "tools"], ScopesOf(fourth));
+        Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from oidc_apps where enabled"));
     }
 
     [Fact]

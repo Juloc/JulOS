@@ -1,0 +1,69 @@
+/* The approval screens of JulOS (approvals.html): the few rules base's kit does not have. Everything else is the kit (kit/tokens.css, kit/kit.css), which only this page links.
+ * Colours and motion come from the kit's tokens, no literal colours here. */
+.ap-page { display: flex; flex-direction: column; gap: var(--s3); max-width: 760px; margin: 0 auto; }
+.ap-head { margin: var(--s2) var(--s1) 0; }
+.ap-head h1 { margin: 0; font: 400 var(--text-xl)/1.1 var(--font-head); letter-spacing: -0.035em; }
+.ap-head p { margin: 4px 0 0; color: var(--text-2); font-size: var(--text-xs); line-height: 1.35; }
+.ap-agent { display: flex; align-items: center; gap: 12px; margin: var(--s2) var(--s1) 0; }
+.ap-agent .apptile { width: 44px; height: 44px; }
+.ap-agent h1 { margin: 0; font: 400 26px/1.1 var(--font-head); letter-spacing: -0.035em; }
+.ap-agent p { margin: 2px 0 0; color: var(--text-2); font-size: var(--text-xs); }
+.ap-page .card .row[tabindex] { cursor: pointer; }
+.ap-hint { margin: 0 var(--s1); color: var(--text-2); font-size: 13px; line-height: 1.45; }
+.ap-empty { margin: var(--s4) var(--s1); color: var(--text-2); text-align: center; line-height: 1.5; }
+.ap-msg { margin: 0 var(--s1); color: var(--danger); font-size: 13px; line-height: 1.45; }
+.ap-msg:empty { display: none; }
+.ap-signin { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s3); }
+.ap-agents { display: flex; flex-direction: column; gap: var(--s4); }
+.ap-agents .lv { gap: 14px; }
+.ap-agents .lv .mini { flex: none; }
+
+/* the tile of a dangerous request: the folder colour, as in the approved design */
+.apptile.f { color: var(--cat-6); background: color-mix(in oklab, var(--cat-6) 14%, var(--surface)); }
+
+/* the sheet (a modal dialog; the kit's .sheet is the bottom sheet on a phone and a centred window from 600 px) */
+.ap-sheet { overflow: hidden; }
+.ap-sheet-body { padding: 22px 22px calc(26px + env(safe-area-inset-bottom)); overflow-y: auto; }
+.ap-sheet .ask { font-size: 24px; }
+.ap-sheet .block { margin-top: 20px; }
+.ap-sheet .block .v { overflow-wrap: anywhere; white-space: pre-wrap; text-align: right; }
+.ap-sheet .block .k { color: var(--text-2); }
+.ap-sheet .quiet { display: flex; align-items: center; gap: 8px; margin: 12px 2px 0; color: var(--text-3); font-size: 13px; line-height: 1.45; }
+.ap-sheet .say { overflow-wrap: anywhere; }
+.ap-sheet .tool { flex-wrap: wrap; }
+.ap-sheet .tool .mono { overflow-wrap: anywhere; }
+.ap-sheet .block.scroll { max-height: 38vh; overflow: auto; overscroll-behavior: contain; }
+.ap-sheet .cutmark { color: var(--text-2); font-size: 12px; white-space: nowrap; }
+.ap-sheet .ap-values .say { margin-top: 12px; }
+.ap-sheet .ap-other { margin: 0 0 14px; padding: 8px 8px 8px 12px; border-radius: 14px; background: var(--amber-soft); color: var(--text); }
+.ap-sheet .ap-other span { flex: 1 1 auto; min-width: 0; }
+.ap-page .rm.mono { font-size: 11.5px; opacity: 0.85; }
+.ap-sheet .code { margin-top: 18px; }
+.ap-sheet .code[hidden] { display: none; }
+.ap-sheet .linkbtn { display: inline-block; margin: 14px 2px 0; padding: 0; border: 0; background: none; color: var(--text-2); font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; }
+.ap-sheet .ap-sheet-msg { margin: 12px 2px 0; color: var(--danger); font-size: 13px; line-height: 1.45; }
+.ap-sheet .ap-sheet-msg:empty { display: none; }
+.ap-sheet .acts .btn[disabled] { opacity: 0.55; }
+
+/* the result card after Allow or Deny: it covers the sheet, a ring draws its tick */
+.ap-result { position: absolute; inset: 0; border-radius: inherit; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 30px; text-align: center; background: var(--surface); }
+.ap-result[hidden], .ap-passkey[hidden] { display: none; }
+.ap-result .ring { display: grid; place-items: center; width: 104px; height: 104px; border-radius: 50%; background: var(--ok-soft); color: var(--ok); box-shadow: 0 14px 34px -14px var(--ok); animation: pop 0.6s var(--spring) backwards; }
+.ap-result .ring.no { background: var(--accent-soft); color: var(--text-2); box-shadow: 0 14px 34px -16px var(--glow); }
+.ap-result .ring svg { width: 52px; height: 52px; stroke-width: 2.4; }
+.ap-result .ring path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: ap-draw 0.45s var(--ease-out) 0.25s forwards; }
+.ap-result h3 { margin: 18px 0 4px; font-size: 22px; font-weight: 500; letter-spacing: -0.02em; animation: up 0.5s var(--spring) 0.3s backwards; }
+.ap-result p { margin: 0; color: var(--text-2); font-size: 14px; animation: up 0.5s var(--spring) 0.38s backwards; }
+.ap-result .btn { margin-top: 22px; min-width: 140px; }
+@keyframes ap-draw { to { stroke-dashoffset: 0; } }
+
+/* the passkey card while the browser asks: calm, over the sheet */
+.ap-passkey { position: absolute; inset: 0; border-radius: inherit; z-index: 5; display: flex; align-items: center; justify-content: center; background: var(--scrim); backdrop-filter: blur(3px); }
+.ap-passkey .pk { width: 82%; padding: 20px; border-radius: 24px; background: var(--surface); box-shadow: var(--sh); text-align: center; animation: pop 0.4s var(--spring); }
+.ap-passkey .pk .ic { width: 40px; height: 40px; color: var(--accent-ink); }
+.ap-passkey .pk-t { margin-top: 8px; font-weight: 600; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ap-result .ring, .ap-result h3, .ap-result p, .ap-passkey .pk { animation: none; }
+  .ap-result .ring path { animation: none; stroke-dashoffset: 0; }
+}

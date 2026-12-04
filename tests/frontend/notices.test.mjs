@@ -15,7 +15,8 @@ test('add: Gruppe, Zeit, Aktion; unbekannte Gruppe wird System, leerer Text wird
   assert.equal(n.add({ text: null }), null);
   assert.equal(n.add({ group: 'system', text: 'ohne Lauf', action: { label: 'x' } }).action, null);      // eine Aktion ohne Funktion ist keine
   assert.equal(n.add({ text: 'y'.repeat(TEXT_MAX + 50) }).text.length, TEXT_MAX);
-  assert.deepEqual(NOTICE_GROUPS, ['hosts', 'tasks', 'connections', 'security', 'system']);
+  assert.deepEqual(NOTICE_GROUPS, ['agents', 'hosts', 'tasks', 'connections', 'security', 'system']);
+  assert.equal(n.add({ group: 'agents', text: 'only from the server feed' }).group, 'system');      // requests of agents come only through setRemote
   assert.equal(n.add({ group: 'hosts', text: 'nur vom Server' }).group, 'system');      // Hosts kommen nur vom Server
 });
 

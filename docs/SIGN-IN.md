@@ -139,6 +139,8 @@ the account work (see IDEAS.md).
 | `name`, `preferred_username` | the user name (with the `profile` scope) |
 | `role` | the person's role **in this app** |
 
+**A third token, the statement for a tool call (`typ: tool+jwt`).** Signed with the same ES256 key and published in the same JWKS, but it is neither an ID token nor a logout token: no `nonce`, no `sid`, no `events`; `aud` is the stored origin of an app, `azp` is `ai`, `cli`, `tool`, `args` (the fingerprint of the arguments), `mode` (`read`, `approved`, `freed`), `stp` when the approval used a fresh second factor, `jti`, and a life of 30 seconds. It is made only for the AI app's key, never for an app on its own behalf ([TOOL-STATEMENTS.md](TOOL-STATEMENTS.md)). `id_token_hint` refuses it (as it refuses a logout token), so a statement that sits in an app's log cannot sign anybody out.
+
 The access token is an opaque random value (kept only as a hash) for `/oidc/userinfo`, five minutes. A token (ID or access) is **never** a way into JulOS itself.
 
 ## What an app must enter, and what JulOS asks of it

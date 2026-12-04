@@ -67,6 +67,16 @@ public sealed class UserStore(NpgsqlDataSource db, SecretBox? box = null)
         return await r.ReadAsync(ct) ? Read(r) : null;
     }
 
+    /// <summary>
+    /// The account behind a <c>sub</c> (users.oidc_sub, the person as the apps know them), only when the account is confirmed (its authenticator is set up): an unconfirmed account is no person yet. The hub statements use this;
+    /// null covers every cause, so a caller cannot tell "no such person" from "not confirmed".
+    /// </summary>
+    public async Task<Guid?> IdBySubAsync(Guid sub, CancellationToken ct = default)
+    {
+        await using var cmd = db.Cmd("select id from users where oidc_sub = $1 and totp_confirmed", sub);
+        return await cmd.ExecuteScalarAsync(ct) is Guid id ? id : null;
+    }
+
     /// <summary>Legt ein Konto samt Wiederherstellungscodes an (in einer Transaktion). Bei der Ersteinrichtung werden vorher unbestaetigte Konten entfernt.</summary>
     public async Task<UserRow> CreateAsync(string name, string passwordHash, string totpSecret, bool confirmed, IEnumerable<string> recoveryHashes, bool replacePending, CancellationToken ct = default)
     {

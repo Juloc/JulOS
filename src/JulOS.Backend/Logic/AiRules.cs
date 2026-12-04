@@ -16,7 +16,7 @@ public static class AiRules
     /// Was der Schluessel einer App darf: signin (sie meldet sich ueber JulOS an; der Schluessel dient dem Trennen), notify (Meldungen), bindings (noch ohne Weg) und tools (die KI-App ruft das Werkzeug-Tor).
     /// Das Recht "ai" gibt es nicht mehr: die KI einer App laeuft ueber die KI-App; der Haken "KI" beim Verbinden legt dort ihren Eintrag an (app_links.ai_remote_id).
     /// </summary>
-    public static readonly string[] Scopes = ["signin", "notify", "bindings", "tools"];
+    public static readonly string[] Scopes = ["signin", "notify", "bindings", "tools", "statements"];
 
     public const int MaxNameLength = 60;
 
@@ -62,7 +62,7 @@ public static class AiRules
     public static (string[]? Scopes, string? Error) ValidateScopes(string[]? input)
     {
         if (input is null) return (null, "Die Rechte fehlen.");
-        if (input.Any(s => s is null || !Scopes.Contains(s))) return (null, "Unbekanntes Recht; erlaubt sind signin, notify, bindings und tools.");
+        if (input.Any(s => s is null || !Scopes.Contains(s))) return (null, "Unbekanntes Recht; erlaubt sind signin, notify, bindings, tools und statements (statements wird nur dem Schlüssel der KI-App beim Verbinden gegeben und hier nicht geändert).");
         return ([.. Scopes.Where(input.Contains)], null);
     }
 }

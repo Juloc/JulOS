@@ -72,12 +72,20 @@ internal sealed class AppLinkService(AiAppStore ai, AiLinkService aiLink, OidcAp
             }
 
             // ---- Schluessel der App bei JulOS: immer (auch bei nur "Anmelden": ohne ihn koennte sich die App nicht selbst trennen) ----
-            string[] ticked = [.. (wantsSignIn ? new[] { "signin" } : []), .. (choice.Tools && req.Want.Contains("tools") ? new[] { "tools" } : []), .. (choice.Notify && req.Want.Contains("notify") ? new[] { "notify" } : [])];
+            // statements (docs/TOOL-STATEMENTS.md) is not a tick: the key of the app that JulOS is linked to as the AI app gets it, and no other key ever does (an old one is taken away when the app is not the AI app)
+            var isAiApp = aiLink.IsAiApp(req.Origin);
+            // What the request does not ask about stays as it was: an app that connects once for signing in and once more for tools (the base's two forms, "the centre" and "another app") must keep the first when the second comes.
+            // Only a thing the request asks for and the person unticks goes away; unlinking removes the rest.
+            var oldOidc = existing?.OidcAppId is { } oo ? await oidc.FindAsync(oo, ct) : null;
+            var keepSignIn = live && !req.NewKey && !req.WantsSignIn && oldAi is not null && oldAi.Scopes.Contains("signin") && oldOidc is { Enabled: true };
+            var keepTools = live && !req.NewKey && !req.Want.Contains("tools") && oldAi is not null && oldAi.Scopes.Contains("tools");
+            var keepNotify = live && !req.NewKey && !req.Want.Contains("notify") && oldAi is not null && oldAi.Scopes.Contains("notify");
+            string[] ticked = [.. (wantsSignIn || keepSignIn ? new[] { "signin" } : []), .. (keepTools || (choice.Tools && req.Want.Contains("tools")) ? new[] { "tools" } : []), .. (keepNotify || (choice.Notify && req.Want.Contains("notify")) ? new[] { "notify" } : []), .. (isAiApp ? new[] { "statements" } : [])];
             string[] keyScopes;
             if (oldAi is not null)
             {
-                // die Rechte werden nie weniger: bisherige (soweit JulOS sie noch anbietet) und angehakte zusammen; kleiner nur mit newKey=1 (nur das Angehakte) oder ueber Entkoppeln und neu Verbinden
-                keyScopes = [.. AiRules.Scopes.Where(sc => ticked.Contains(sc) || (live && !req.NewKey && oldAi.Scopes.Contains(sc)))];
+                // die Rechte werden nie weniger: bisherige (soweit JulOS sie noch anbietet) und angehakte zusammen; kleiner nur mit newKey=1 (nur das Angehakte) oder ueber Entkoppeln und neu Verbinden. statements gibt es nur fuer die KI-App.
+                keyScopes = [.. AiRules.Scopes.Where(sc => ticked.Contains(sc) || (live && !req.NewKey && sc != "statements" && oldAi.Scopes.Contains(sc)))];
                 var oldKey = await ai.KeyOfAsync(oldAi.Id, ct);
                 undo.Add(async () =>
                 {
@@ -113,7 +121,6 @@ internal sealed class AppLinkService(AiAppStore ai, AiLinkService aiLink, OidcAp
             }
 
             // ---- Anmelde-Zentrale: die App als Client mit ihren Rollen ----
-            var oldOidc = existing?.OidcAppId is { } oo ? await oidc.FindAsync(oo, ct) : null;
             if (wantsSignIn)
             {
                 string[] redirects = [req.SigninRedirect!], post = req.SigninPostLogout is null ? [] : [req.SigninPostLogout];

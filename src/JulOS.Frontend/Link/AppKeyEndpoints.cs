@@ -50,7 +50,11 @@ internal static class AppKeyEndpoints
             if (Limited(ctx, hits)) return TooMany();
             var (scopes, problem) = AiRules.ValidateScopes(body.Scopes);
             if (scopes is null) return Error(400, problem!, "bad_scopes");
-            if (await apps.GetAsync(id, ctx.RequestAborted) is not { } existing || !await apps.SetScopesAsync(id, scopes, ctx.RequestAborted)) return Error(404, "App nicht gefunden.", "not_found");
+            if (await apps.GetAsync(id, ctx.RequestAborted) is not { } existing) return Error(404, "App nicht gefunden.", "not_found");
+            // statements (docs/TOOL-STATEMENTS.md) is not an editable tick: the page does not list it, so a save must not drop it, and a save must not grant it either. It is given only to the key of the AI app, when that app is
+            // linked (AppLinkService and AiLinkService); here it stays as it is stored.
+            scopes = [.. AiRules.Scopes.Where(sc => sc == "statements" ? existing.Scopes.Contains(sc) : scopes.Contains(sc))];
+            if (!await apps.SetScopesAsync(id, scopes, ctx.RequestAborted)) return Error(404, "App nicht gefunden.", "not_found");
             if (scopes.Contains("tools") && await apps.OwnerOfAsync(id, ctx.RequestAborted) is null) await apps.SetOwnerAsync(id, Who(ctx).UserId, ctx.RequestAborted);      // ihm gehoeren die Zugaenge ueber die KI-App
             await Audit(audit, ctx, "ai.app.edit", existing.Name + " scopes=" + string.Join(",", scopes));
             return Results.NoContent();

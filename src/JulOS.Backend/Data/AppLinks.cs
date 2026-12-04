@@ -30,6 +30,16 @@ public sealed class AppLinkStore(NpgsqlDataSource db, SecretBox box, TimeProvide
         return await r.ReadAsync(ct) ? Read(r) : null;
     }
 
+    /// <summary>All connected apps, by name (the levels of an agent per app list the ones a person holds a role in).</summary>
+    public async Task<IReadOnlyList<AppLink>> ListAsync(CancellationToken ct = default)
+    {
+        await using var cmd = db.Cmd($"select {Columns} from app_links order by lower(name)");
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        var list = new List<AppLink>();
+        while (await r.ReadAsync(ct)) list.Add(Read(r));
+        return list;
+    }
+
     public async Task<AppLink?> FindAsync(Guid id, CancellationToken ct = default)
     {
         await using var cmd = db.Cmd($"select {Columns} from app_links where id = $1", id);

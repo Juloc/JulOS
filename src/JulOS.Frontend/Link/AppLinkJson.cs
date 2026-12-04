@@ -5,7 +5,7 @@ using JulOS.Frontend.Link;
 namespace JulOS.Frontend.Link;
 
 // Eine App verbinden (docs/SCOPE-HUB.md Teil e, ein gemeinsames "connect" fuer die Familie). Die Namen der Anfrage folgen dem Austausch nach OAuth (snake_case); die Antwort ist camelCase wie die uebrige API.
-internal sealed record LinkTokenRequest(string? Code, [property: JsonPropertyName("code_verifier")] string? CodeVerifier, string? Return, JsonElement? KeyKeep = null);
+internal sealed record LinkTokenRequest(string? Code, [property: JsonPropertyName("code_verifier")] string? CodeVerifier, string? Return, JsonElement? KeyKeep = null, string? Grant = null, string? Origin = null);
 internal sealed record LinkSignin(string Issuer, string ClientId, string ClientSecret);
 /// <summary>Key: der Schluessel der App (immer). Base: die oeffentliche Adresse von JulOS (nur der Ursprung; die Wege haengt der Client selbst an).</summary>
 /// <summary>Ai: die KI laeuft ueber die KI-App; Base ist deren oeffentliche Adresse, Key der Schluessel der App dort (sonst null: die KI laeuft ueber JulOS selbst).</summary>

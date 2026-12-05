@@ -11,6 +11,40 @@ The part that concerns the shared base is summed up in the base repository (`doc
 
 ## 0. For an agent that starts here
 
+### Handover, 5 December 2026 (work moves between two machines)
+
+The owner works on two machines and will switch between them. **Everything is pushed; on arrival, `git fetch` every repository and read its `docs/STATE.md` before you do anything else.** Nothing here is live; every release still needs the owner's yes in the chat (C-04).
+
+- **How we work now (owner, 4 and 5 Dec):** no mini releases. Every app is built straight to 1.0 on `dev`, and the releases go live later as one batch: base 2.0.0 first, then the apps' 1.0s. UI comes from the base kit without a mockup round; the owner changes it once he sees it live. Plans and reviews run on Opus, builders on Sonnet (medium effort; high only for sign-in, keys and money), sweeps on Haiku. Builder reports are at most 10 lines.
+- **Load:** every build or test goes through the agent-rules `tools/heavy.sh` (at most two heavy jobs on a machine; on the Linux machine it falls back to nice). The emergency stop is `tools/stop-all.sh --yes`.
+- **The weekly limit:** every chat checks it before a new slice and stops at 95 %.
+- **Merged into dev on 5 Dec:**
+  - ai: the connect scope `ai`, a direct link without JulOS, now on base `OnChanged`;
+  - base 2.0.0-dev.1: AI changes, `OnChanged` and `ExtraForAsync`, the outside-client admin page at /settings/outside;
+  - todo: slices 1 to 3;
+  - calendar: Google on the base, cleanup, layers;
+  - caddy: stores, UI points, the address list, the guard's nolimit lines;
+  - finance: the base sync, M6a;
+  - school notes: phase H;
+  - pages: P0 to P2.
+- **Unfinished, on branches:** school notes `migrate-1.0` (draft PR, slices 1 to 5 of 6); todo's plannable door for calendar (slice 4). Each app's `docs/STATE.md` names the rest.
+- **Owner answers of the big question round (4 Dec):**
+  - Tasks all live in todo, and calendar plans them into blocks. The one-time move happens at the 1.0 switch.
+  - The AI may do everything in every app, with a history, undo, an archive that can be restored, and notices.
+  - Caddy goes public at 1.0 from a fresh history, after a scan and his look. Automatic blocks keep skipping his learned addresses.
+  - Base: no image package, no passkeys in base, no mail; backups come from JulOS and the docker app; Chromium plus an iPhone look; no QR pairing; a shared Postgres is allowed.
+  - Finance takes all 9 recommendations; AI and taxes are in, switched off by default.
+  - School Notes has no Codex of its own: AI goes through JulOS by default, or straight to the standalone `ai` app. It gets full write including grades. The intranet is in 1.0, and he types its sign-in. The timetable comes by iCal and by QR.
+- **Still open with the owner:**
+  - what the profile menu and settings should be on a phone (his desktop notes do not cover it);
+  - the order of the desktop profile menu;
+  - starting the docker app's own chief chat (he types "starte Docker-App").
+- **Windows notes:**
+  - git on Windows ignores case, so an ignore rule `data/` also hides a code folder `Data/`; use `/data/`;
+  - Chrome serves the walkthroughs;
+  - Go is installed per user for Caddy's guard;
+  - the router's DNS was replaced by 1.1.1.1.
+
 ### Where things stand
 
 | Step (section 11) | What exists today | What stands before it |

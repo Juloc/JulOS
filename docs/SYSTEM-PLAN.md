@@ -11,6 +11,29 @@ The part that concerns the shared base is summed up in the base repository (`doc
 
 ## 0. For an agent that starts here
 
+### Handover, 6 December 2026 (from a planning chat, for the JulOS chief)
+
+The owner decided a lot about the docker app and about making apps in a planning chat outside this one. **Read first:** docker-app
+`docs/CONCEPT-FULL-CONTROL.md` and its `docs/DECISIONS.md` 49 to 56 (on `dev` of docker-app; if they are not on GitHub yet, they are
+local commits on the Linux machine that wait for `base/tools/check.sh` before the push). In short:
+
+- **The docker app replaces Dockhand completely and does everything Dockhand and Portainer do**, each feature with the owner's priority
+  (concept A.3 and D).
+- **One container, "nothing unnecessary":** the app talks to Docker itself; the filter and the deployer as separate containers go; its
+  database is the shared PostgreSQL. This replaces docker-app decision 40 and the filter's place in DESIGN 4: **re-plan what of V1 is kept.**
+- **The app keeps stacks and versions itself**, only in the app (no GitHub stack repo, no copy there); editing a stack in the page saves
+  a new version and deploys it; the nightly backup holds all versions.
+- **Approvals: a click everywhere, no passkey, the core stacks too** (replaces the passkey of docker-app decision 47; the guarded update
+  stays). Before every action that loses something, the app makes its copy first, so an AI may run it: per action, "for this chat",
+  or auto (a setting per AI client). **"For this chat" is a base wish** (TOOL-03 knows only one approved call or a freed tool): tell the
+  base chief.
+- **Apps made inside JulOS with AI:** an app of its own (not a page of `ai`); only the owner makes apps at first; how their image is
+  built is a setting (GitHub, or the dev container plus a local registry). It comes after the docker app can build images (priority 2).
+- **The dev container** (its own local repo `dev-container`, no remote): `vm/dev-update.sh` builds and tests a new image at night and
+  switches only on the owner's command (Claude chats work at night). It is a stopgap; with priority 2 (build, exceptions per stack) the
+  dev container becomes a stack of the docker app. Its `docs/BRIEF-JULOS.md` predates the one-container decision; the concept wins.
+- **Agent rules 1.5:** chats answer the owner in German again (C-01).
+
 ### Handover, 5 December 2026 (work moves between two machines)
 
 The owner works on two machines and will switch between them. **Everything is pushed; on arrival, `git fetch` every repository and read its `docs/STATE.md` before you do anything else.** Nothing here is live; every release still needs the owner's yes in the chat (C-04).

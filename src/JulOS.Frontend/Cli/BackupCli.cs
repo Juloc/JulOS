@@ -82,6 +82,7 @@ internal static class BackupCli
         var dataDir = env("JULOS_DATA");
         var envKey = env("JULOS_SECRET_KEY");
 
+        string? newKey = null;                                                               // der Schluessel, der nach der Wiederherstellung gelten soll (noch nicht abgelegt)
         var wrappedPath = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(file))!, BackupService.WrappedName);
         var keyInPlace = envKey is not null || (dataDir is not null && File.Exists(Path.Combine(dataDir, BackupService.KeyName)));
         // Ohne Schluessel und ohne Angabe: gibt es die umhuellte Datei neben dem Auszug und ein Terminal, wird nach dem Wiederherstellungsschluessel gefragt
@@ -98,22 +99,52 @@ internal static class BackupCli
             var wrapped = RecoveryKey.FromFile(File.ReadAllBytes(wrappedPath));
             var secret = wrapped is null ? null : RecoveryKey.Unwrap(wrapped, rk);
             if (secret is null) { Console.Error.WriteLine("Der Wiederherstellungsschlüssel passt nicht zu dieser Datei (Tippfehler, oder er gehört zu einem anderen Backup). Es wurde nichts geändert."); return 1; }
-            InstallKeyValue(Convert.ToBase64String(secret), Path.Combine(dataDir, BackupService.KeyName), force);
-            keyInPlace = true;
+            newKey = Convert.ToBase64String(secret);
         }
 
-        // Schluessel zuerst (und vor jeder Aenderung der Datenbank geprueft), damit eine falsche Schluesseldatei nichts halb Fertiges hinterlaesst
+        // Der Schluessel wird vor jeder Aenderung der Datenbank geprueft, aber erst getauscht, wenn die Wiederherstellung samt Probe der Passwoerter gelungen ist:
+        // scheitert sie (falscher Schluessel, abgeschnittener Auszug), bleiben alte Datenbank und alter Schluessel zusammen, wie sie waren.
         if (keyFile is not null)
         {
             if (envKey is not null) { Console.Error.WriteLine("JULOS_SECRET_KEY ist gesetzt und gilt vor der Schlüsseldatei: --key hätte keine Wirkung. Die Variable auf den Schlüssel aus dem Backup stellen."); return 1; }
             if (dataDir is null) { Console.Error.WriteLine("JULOS_DATA fehlt: unklar, wohin der Schlüssel soll."); return 1; }
-            InstallKey(keyFile, Path.Combine(dataDir, BackupService.KeyName), force);
+            newKey = File.ReadAllText(keyFile).Trim();
+        }
+        var keyPath = dataDir is null ? null : Path.Combine(dataDir, BackupService.KeyName);
+        string? pending = null;
+        if (newKey is not null)
+        {
+            pending = PrepareKey(newKey, keyPath!, force);                                   // wirft bei ungueltigem oder (ohne --force) anderem Schluessel; null: ist schon da
+            keyInPlace = true;
         }
 
-        using (var reader = DbDump.OpenForReading(file))
+        var restored = false;
+        try
         {
-            var summary = await DbDump.RestoreAsync(db, reader, force);
+            using var reader = DbDump.OpenForReading(file);
+            var summary = await DbDump.RestoreAsync(db, reader, force, verify: newKey is null ? null : new SecretBox(newKey));
             Console.WriteLine($"Wiederhergestellt: {summary.TotalRows} Zeilen in {summary.Rows.Count} Tabellen.");
+            restored = true;
+        }
+        catch (DbDump.UnreadableSecretsException e)
+        {
+            Console.Error.WriteLine($"ABGEBROCHEN: {e.Unreadable} von {e.Total} gespeicherten Passwörtern im Backup lassen sich mit dem angegebenen Schlüssel NICHT entschlüsseln. " +
+                                    "Der Schlüssel gehört nicht zu diesem Backup. Datenbank und Schlüssel sind unverändert.");
+            return 3;
+        }
+        finally
+        {
+            if (!restored && pending is not null) DeleteQuietly(pending);                   // gescheitert: der vorbereitete Schluessel bleibt nicht liegen
+        }
+        if (pending is not null)
+        {
+            try { File.Move(pending, keyPath!, overwrite: true); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine($"ACHTUNG: Die Datenbank ist wiederhergestellt, aber der Schlüssel konnte nicht nach {keyPath} gelegt werden ({e.Message}). Mit --key und dem Schlüssel aus dem Backup erneut ausführen.");
+                return 3;
+            }
+            Console.WriteLine("Schlüssel wiederhergestellt: " + keyPath);
         }
 
         // Kann der Server die gespeicherten Passwoerter danach lesen? Nur mit vorhandenem Schluessel pruefen (ResolveKey wuerde sonst einen neuen anlegen).
@@ -131,23 +162,29 @@ internal static class BackupCli
         return 0;
     }
 
-    /// <summary>Kopiert die gesicherte Schluesseldatei in den Datenordner (Rechte 0600). Ein anderer vorhandener Schluessel wird nur mit --force ersetzt.</summary>
-    private static void InstallKey(string source, string dest, bool force) => InstallKeyValue(File.ReadAllText(source).Trim(), dest, force);
-
-    private static void InstallKeyValue(string key, string dest, bool force)
+    /// <summary>
+    /// Prueft den Schluessel und legt ihn neben das Ziel (<c>secret.key.tmp</c>, Rechte 0600); getauscht wird erst nach der Wiederherstellung.
+    /// Ein anderer vorhandener Schluessel wird nur mit --force ersetzt. null: derselbe Schluessel liegt schon dort.
+    /// </summary>
+    private static string? PrepareKey(string key, string dest, bool force)
     {
         _ = new SecretBox(key);                                                          // wirft, wenn es kein gueltiger Schluessel ist
         if (File.Exists(dest))
         {
-            if (File.ReadAllText(dest).Trim() == key) { Console.WriteLine("Schlüssel ist schon an Ort und Stelle."); return; }
+            if (File.ReadAllText(dest).Trim() == key) { Console.WriteLine("Schlüssel ist schon an Ort und Stelle."); return null; }
             if (!force) throw new InvalidOperationException($"{dest} enthält einen anderen Schlüssel. Wenn der alte nicht mehr gebraucht wird: mit --force ersetzen (die dazu passenden Passwörter sind dann nicht mehr lesbar).");
         }
         Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
         var tmp = dest + ".tmp";
+        DeleteQuietly(tmp);                                                              // ein Rest eines abgebrochenen Laufs
         using (var fs = PrivateFile.Create(tmp))
             fs.Write(System.Text.Encoding.ASCII.GetBytes(key + "\n"));
-        File.Move(tmp, dest, overwrite: true);
-        Console.WriteLine("Schlüssel wiederhergestellt: " + dest);
+        return tmp;
+    }
+
+    private static void DeleteQuietly(string path)
+    {
+        try { File.Delete(path); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     /// <summary>Liest den Wiederherstellungsschluessel von der Eingabe, ohne ihn anzuzeigen (in einem Terminal); sonst eine Zeile.</summary>

@@ -180,16 +180,17 @@ docker compose up -d julos
 
 - `--recovery-key` asks for the recovery key (input hidden; or `--recovery-key-file FILE` with the text in it), unwraps `secret.key.wrapped` from the folder of the dump and installs the key into `/data/secret.key` (mode 0600). Without any key in place and in a terminal the command asks by itself when the wrapped file is there. A wrong recovery key changes nothing (it is checked before the database is touched).
 - `--key FILE` copies a plain key file into `/data/secret.key` (mode 0600), for backups that have one. Without it the key already there is used. A different key already in place is only replaced with `--force`.
+  A key given with `--key` or `--recovery-key` is only put in place **after** the restore worked and every stored password opens with it. If one does not (the key belongs to another backup, exit code 3) or the restore fails, nothing is changed: the old database and the old key stay together, also with `--force`.
   If `JULOS_SECRET_KEY` is set it wins over the file: put the old key there instead.
 - The database must be empty (a fresh PostgreSQL volume). With `--force` an existing database is replaced completely. It is all or nothing: a damaged or cut-off dump changes nothing.
-- At the end the command tries to decrypt every stored password and every authenticator secret with the key and says how many work. If it says some do not (exit code 3), the key is the wrong one.
+- At the end the command tries to decrypt every stored password and every authenticator secret with the key and says how many work. If it says some do not (exit code 3), the key is the wrong one. (With a key from `--key` or `--recovery-key` this check runs before anything is kept, see above; without one it checks the key already in place and only warns.)
 - Without the command: `gunzip -c julos-db-....sql.gz | psql ...` also works once the server has created the schema (start it once against the empty database), but it does not check anything.
 
 Then sign in as before (same password and authenticator): accounts, sessions, connections and stored passwords are back. Agents keep their tokens and reconnect.
 
 ## Check that it works
 
-`deploy/dev/test.sh` runs `BackupTests`: dump, a fresh database, restore, login with password and authenticator code, and decrypting a stored password with the backed-up key. `BackupKeyTests` covers the recovery key: no key in the folder by default, the wrapped file, restore with the recovery key (and a wrong one changes nothing), an old key copy kept until switched off, and the sealed authenticator secret.
+`deploy/dev/test.sh` runs `BackupTests`: dump, a fresh database, restore, login with password and authenticator code, and decrypting a stored password with the backed-up key. `BackupKeyTests` covers the recovery key: no key in the folder by default, the wrapped file, restore with the recovery key (and a wrong one changes nothing), a forced restore that keeps the old key and database when the new key does not fit or the dump is cut off, an old key copy kept until switched off, and the sealed authenticator secret.
 `BackupCopyTests` covers the second target: folder copy (atomic, retention, failure and catch-up) and SFTP against the throw-away SSH target of the test stack (password and key login, host key remembered and checked).
 Do the same by hand once on a spare PostgreSQL before you need it. A backup nobody has restored is only a hope.
 

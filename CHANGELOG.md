@@ -7,6 +7,7 @@ Wie eine Version veröffentlicht wird, steht in [docs/RELEASING.md](docs/RELEASI
 ## [Unveröffentlicht]
 
 ### Behoben
+- **`backup restore --force` mit einem Schlüssel, der nicht zum Backup passt, kostete den alten Schlüssel**: der neue Schlüssel wurde vor der Wiederherstellung abgelegt; scheiterte sie oder passte er nicht, blieb die alte Datenbank mit dem falschen Schlüssel zurück. Jetzt wird der Schlüssel (aus `--key` oder `--recovery-key`) erst getauscht, wenn die Wiederherstellung gelungen ist und sich jedes gespeicherte Passwort damit öffnen lässt (Probe in derselben Transaktion); sonst bleiben alte Datenbank und alter Schlüssel (Ende 3). Test in `BackupKeyTests`.
 - **Erneutes Verbinden einer App behält, wonach es nicht fragt** (Anmelden und Werkzeuge in zwei Schritten): die beiden Formulare der Basis („Die Zentrale“ für die Anmeldung, „Eine andere App“ für `tools`) sind zwei Verbindungen derselben App; die zweite nahm der ersten den Anmelde-Eintrag (und umgekehrt die Werkzeuge). Jetzt ändert eine Verbindung nur, wonach sie fragt; wer abwählt, was sie verlangt, verliert es weiter; Trennen entfernt den Rest. Ein Test deckt beide Richtungen (`AppLinkTests`).
 - **Nach einer Wiederherstellung scheiterte der nächste neue Verlaufseintrag mit „duplicate key“**: die Zähler der Tabellen mit laufender Nummer (DDNS-Verlauf, Sicherheits-, Host-, Datei- und MCP-Verlauf, Meldungsprotokoll, Abmelde-Aufträge) standen nach `backup restore` auf 1. Die Wiederherstellung setzt sie jetzt auf die höchste Nummer.
 ### Hinzugefügt

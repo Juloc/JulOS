@@ -138,6 +138,62 @@ public sealed class BackupKeyTests : IDisposable
     }
 
     [Fact]
+    public async Task A_forced_restore_keeps_the_old_key_and_data_until_the_restore_and_the_key_check_succeed()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        // das Backup: ein Passwort, verschluesselt mit dem Schluessel der Quelle
+        await using var src = await TestDb.CreateAsync();
+        var srcKey = SecretBox.ResolveKey(null, Dir("src"))!;
+        var srcBox = new SecretBox(srcKey);
+        var u1 = await new UserStore(src.Data, srcBox).CreateAsync("quelle", "hash", Totp.NewSecret(), true, [], false, ct);
+        var c1 = await new ConnectionStore(src.Data).CreateAsync(u1.Id, "PC", "terminal", "pc.example", 22, "u");
+        await new ConnectionStore(src.Data).SetSecretAsync(u1.Id, c1.Id, srcBox.Encrypt("quelle-passwort", c1.Id));
+        var dir = Dir("dump");
+        var dump = Path.Combine(dir, "julos.sql");
+        await using (var w = new StreamWriter(dump) { NewLine = "\n" }) await DbDump.WriteAsync(src.Data, w, DateTimeOffset.UtcNow, ct);
+
+        // das Ziel: eigene Daten mit eigenem Schluessel
+        await using var dst = await TestDb.CreateAsync();
+        var data = Dir("data");
+        var oldKey = SecretBox.ResolveKey(null, data)!;
+        var oldBox = new SecretBox(oldKey);
+        var u2 = await new UserStore(dst.Data, oldBox).CreateAsync("ziel", "hash", Totp.NewSecret(), true, [], false, ct);
+        var c2 = await new ConnectionStore(dst.Data).CreateAsync(u2.Id, "NAS", "terminal", "nas.example", 22, "u");
+        await new ConnectionStore(dst.Data).SetSecretAsync(u2.Id, c2.Id, oldBox.Encrypt("ziel-passwort", c2.Id));
+        string? Env(string k) => k == "JULOS_DATA" ? data : null;
+        var keyPath = Path.Combine(data, "secret.key");
+
+        async Task OldStateIsIntact()
+        {
+            Assert.Equal(oldKey, File.ReadAllText(keyPath).Trim());
+            Assert.Equal("ziel", await dst.ScalarAsync<string>("select name from users"));
+            Assert.Equal((2, 0), await DbDump.CheckSecretsAsync(dst.Data, new SecretBox(File.ReadAllText(keyPath)), ct));
+        }
+
+        // 1. ein Schluessel, der nicht zum Backup passt: nichts wird ersetzt, weder der Schluessel noch die Datenbank
+        var wrong = Path.Combine(Dir("wrong"), "secret.key");
+        File.WriteAllText(wrong, SecretBox.ResolveKey(null, Path.GetDirectoryName(wrong))!);
+        Assert.Equal(3, await BackupCli.RestoreAsync(dst.Data, [dump, "--key", wrong, "--force"], Env));
+        await OldStateIsIntact();
+
+        // 2. der richtige Schluessel, aber ein abgeschnittener Auszug: die Wiederherstellung scheitert, der alte Schluessel bleibt
+        var right = Path.Combine(Dir("right"), "secret.key");
+        File.WriteAllText(right, srcKey + "\n");
+        var cut = Path.Combine(dir, "cut.sql");
+        var lines = File.ReadAllLines(dump);
+        File.WriteAllLines(cut, lines[..^2]);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => BackupCli.RestoreAsync(dst.Data, [cut, "--key", right, "--force"], Env));   // RunAsync meldet es und endet mit 1
+        await OldStateIsIntact();
+        Assert.False(File.Exists(keyPath + ".tmp"));
+
+        // 3. richtiger Schluessel und ganzer Auszug: jetzt erst wird der Schluessel getauscht
+        Assert.Equal(0, await BackupCli.RestoreAsync(dst.Data, [dump, "--key", right, "--force"], Env));
+        Assert.Equal(srcKey, File.ReadAllText(keyPath).Trim());
+        Assert.Equal("quelle", await dst.ScalarAsync<string>("select name from users"));
+        Assert.Equal((2, 0), await DbDump.CheckSecretsAsync(dst.Data, new SecretBox(File.ReadAllText(keyPath)), ct));
+    }
+
+    [Fact]
     public async Task The_totp_secret_is_stored_sealed_old_plain_rows_still_work_and_get_sealed_at_start_and_a_dump_shows_no_secret()
     {
         await using var db = await TestDb.CreateAsync();

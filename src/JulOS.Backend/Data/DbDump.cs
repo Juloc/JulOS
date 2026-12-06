@@ -55,8 +55,10 @@ public static partial class DbDump
     /// <summary>
     /// Liest einen Auszug in die Datenbank. Migriert zuerst (leere Datenbank bekommt das Schema). Ist schon etwas drin, bricht es ab, ausser <paramref name="replace"/>:
     /// dann wird alles ersetzt. Alles oder nichts: bei jedem Fehler (auch einem abgeschnittenen Auszug) bleibt die Datenbank, wie sie war.
+    /// <paramref name="verify"/>: der Schluessel, der danach gelten soll. Laesst sich damit auch nur ein gespeichertes Passwort nicht oeffnen, wird nichts uebernommen
+    /// (<see cref="UnreadableSecretsException"/>), damit ein Schluessel, der nicht zum Auszug passt, weder Datenbank noch alten Schluessel kostet.
     /// </summary>
-    public static async Task<DumpSummary> RestoreAsync(NpgsqlDataSource db, TextReader input, bool replace, CancellationToken ct = default)
+    public static async Task<DumpSummary> RestoreAsync(NpgsqlDataSource db, TextReader input, bool replace, CancellationToken ct = default, SecretBox? verify = null)
     {
         if (await input.ReadLineAsync(ct) != Magic) throw new InvalidOperationException("Das ist kein JulOS-Auszug (erste Zeile stimmt nicht).");
         string[]? dumpMigrations = null;
@@ -129,6 +131,11 @@ public static partial class DbDump
               end loop;
             end $$;
             """)) await seq.ExecuteNonQueryAsync(ct);
+        if (verify is not null)
+        {
+            var (total, bad) = await CheckSecretsAsync(conn, tx, verify, ct);
+            if (bad > 0) throw new UnreadableSecretsException(total, bad);                // Rollback: die Transaktion wird ohne Commit verworfen
+        }
         await tx.CommitAsync(ct);
         return new DumpSummary(rows, dumpMigrations);
     }
@@ -136,9 +143,16 @@ public static partial class DbDump
     /// <summary>Wie viele gespeicherte Passwoerter es gibt und wie viele davon sich mit dem Schluessel nicht oeffnen lassen (falscher oder fehlender Schluessel).</summary>
     public static async Task<(int Total, int Unreadable)> CheckSecretsAsync(NpgsqlDataSource db, SecretBox box, CancellationToken ct = default)
     {
+        await using var conn = await db.OpenConnectionAsync(ct);
+        return await CheckSecretsAsync(conn, null, box, ct);
+    }
+
+    /// <summary>Dasselbe auf einer offenen Verbindung, auch innerhalb der Transaktion einer Wiederherstellung (vor ihrem Commit).</summary>
+    private static async Task<(int Total, int Unreadable)> CheckSecretsAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, SecretBox box, CancellationToken ct)
+    {
         int total = 0, bad = 0;
         // Passwoerter der Verbindungen und der Host-Logins (beide mit ihrer Kennung als zugehoerigen Daten verschluesselt), danach die TOTP-Geheimnisse
-        await using var cmd = db.CreateCommand("select id, secret from connections where secret is not null union all select id, login_secret from hosts where login_secret is not null");
+        await using var cmd = conn.Cmd(tx, "select id, secret from connections where secret is not null union all select id, login_secret from hosts where login_secret is not null");
         await using var r = await cmd.ExecuteReaderAsync(ct);
         while (await r.ReadAsync(ct))
         {
@@ -147,7 +161,7 @@ public static partial class DbDump
         }
         await r.CloseAsync();
         // die TOTP-Geheimnisse der Konten (verschluesselt ab 0.18): ohne den Schluessel gibt es keine Anmeldung
-        await using var totp = db.CreateCommand("select id, totp_secret from users where totp_secret like 'enc1:%'");
+        await using var totp = conn.Cmd(tx, "select id, totp_secret from users where totp_secret like 'enc1:%'");
         await using var t = await totp.ExecuteReaderAsync(ct);
         while (await t.ReadAsync(ct))
         {
@@ -156,6 +170,14 @@ public static partial class DbDump
             catch (FormatException) { bad++; }
         }
         return (total, bad);
+    }
+
+    /// <summary>Die Wiederherstellung wurde verworfen: mit dem Schluessel, der gelten sollte, lassen sich <see cref="Unreadable"/> von <see cref="Total"/> Passwoertern nicht oeffnen.</summary>
+    public sealed class UnreadableSecretsException(int total, int unreadable)
+        : Exception($"{unreadable} von {total} gespeicherten Passwörtern lassen sich mit dem Schlüssel nicht entschlüsseln.")
+    {
+        public int Total { get; } = total;
+        public int Unreadable { get; } = unreadable;
     }
 
     private static string Shorten(string s) => s.Length <= 60 ? s : s[..60] + "…";

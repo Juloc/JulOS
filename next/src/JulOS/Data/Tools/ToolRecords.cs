@@ -65,10 +65,11 @@ public sealed record ChatGrant(Guid Id, string Client, string App, string Chat, 
 
 public sealed record ChatGrantList(IReadOnlyList<ChatGrant> Grants);
 
-/// <summary>A client of the person with the apps it could be given a level in (the apps the person has a role in) and the level it has now.</summary>
+/// <summary>A client of the person with the apps it has a level in (read or propose; no row is none). The apps it could be given a level in are the list's own <see cref="ClientList.Apps"/>.</summary>
 public sealed record ClientRow(Guid Id, string Name, ClientKind Kind, bool Trusted, bool Active, DateTimeOffset? LastUsedAt, IReadOnlyList<ClientAppLevel> Apps);
 public sealed record ClientAppLevel(Guid AppId, string AppName, ClientLevel Level);
-public sealed record ClientList(IReadOnlyList<ClientRow> Clients);
+public sealed record ClientAppChoice(Guid AppId, string Name);
+public sealed record ClientList(IReadOnlyList<ClientRow> Clients, IReadOnlyList<ClientAppChoice> Apps);
 
 /// <summary>The input of the level of a client in an app: <see cref="Level"/> is <c>none</c>, <c>read</c> or <c>propose</c>.</summary>
 public sealed record ClientLevelInput(Guid ClientId, Guid AppId, string? Level);

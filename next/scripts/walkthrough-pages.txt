@@ -56,3 +56,12 @@
 /centre/address
 /centre/owner
 /centre/keys/rotate
+# the AI approvals (step 4, owner of the centre = the person who signed in): the list, a waiting normal request (with "Für diesen Chat"), a dangerous one (no chat button), a finished one, the permissions for chats, the accesses, and the setup of the AI app in the centre
+/approvals
+/approvals/00000000-0000-7000-8000-000000000111
+/approvals/00000000-0000-7000-8000-000000000112
+/approvals/00000000-0000-7000-8000-000000000113
+/approvals/chats
+/approvals/clients
+/centre/tools
+/centre/tools/apps/00000000-0000-7000-8000-0000000000f1

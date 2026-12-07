@@ -47,7 +47,8 @@ public sealed class CentrePage(ReadCentre read) : Page
                 ("centre.owner", _view.OwnerName is { } owner ? new Text(owner) : new Muted(new T("centre.owner_none")))),
             new El(Tag.Div,
                 new LinkButton("/centre/address", "centre.change_address", ButtonKind.Outline) { IconName = Ic.Edit },
-                new LinkButton("/centre/owner", "centre.hand_over", ButtonKind.Outline) { IconName = Ic.User }).Class("cluster")));
+                new LinkButton("/centre/owner", "centre.hand_over", ButtonKind.Outline) { IconName = Ic.User },
+                new LinkButton("/centre/tools", "centre.tools", ButtonKind.Outline) { IconName = Ic.Bot }).Class("cluster")));
         page.Add(new Card("centre.keys",
             new El(Tag.P, new T("centre.keys_text")),
             new Table<KeyView>(_view.Keys, KeyColumns, "centre.keys_empty") { LabelKey = "centre.keys" },

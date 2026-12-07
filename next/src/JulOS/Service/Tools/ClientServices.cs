@@ -9,7 +9,7 @@ namespace JulOS.Tools;
 // What the person lets each client of the AI app do in each app (moved from the old McpApprovalEndpoints: levels and the trust switch). Rights that GROW (a level up, trust) ask for a fresh proof; rights that SHRINK do not (they only narrow). Lowering a level
 // from propose ends what waited or was approved for that client in that app, and its permissions for a chat there (decision 22).
 
-/// <summary>The person's clients with the apps they have a role in and the level of each client there, in ONE read.</summary>
+/// <summary>The person's clients with the apps each has a level in, and the apps the person has a role in (to give a level in), in ONE read.</summary>
 public sealed class ReadToolClients : Service<None, ClientList>
 {
     public override ServiceInfo Info => new(Op.Read, Permissions.Session);
@@ -27,12 +27,15 @@ public sealed class ReadToolClients : Service<None, ClientList>
             """, r => (Id: r.GetGuid(0), Name: r.GetString(1)), c.UserId);
         await batch.RunAsync(c.Ct);
         return new ClientList([.. clients.Items.Select(k => new ClientRow(k.Id, k.Name, k.Kind, k.Trusted, k.Active, k.Last,
-            [.. apps.Items.Select(a => new ClientAppLevel(a.Id, a.Name, levels.Items.Where(l => l.Client == k.Id && l.App == a.Id).Select(l => l.Level).FirstOrDefault()))]))]);
+            [.. apps.Items.Select(a => new ClientAppLevel(a.Id, a.Name, levels.Items.Where(l => l.Client == k.Id && l.App == a.Id).Select(l => l.Level).FirstOrDefault())).Where(a => a.Level != ClientLevel.None)]))],
+            [.. apps.Items.Select(a => new ClientAppChoice(a.Id, a.Name))]);
     }
 }
 
 internal static class Levels
 {
+    public static string Word(ClientLevel level) => level switch { ClientLevel.Propose => "propose", ClientLevel.Read => "read", _ => "none" };
+
     public static ClientLevel? Parse(string? level) => level switch { "none" => ClientLevel.None, "read" => ClientLevel.Read, "propose" => ClientLevel.Propose, _ => null };
 
     /// <summary>The checks and the change of a level; <paramref name="wider"/> says which direction this service is for.</summary>

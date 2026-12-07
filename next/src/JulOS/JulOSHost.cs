@@ -36,6 +36,7 @@ public static class JulOSHost
         Places =
         [
             new("/", "nav.start", "home", Permissions.Session),
+            new("/approvals", "nav.approvals", "bot", Permissions.Session),                  // step 4: what the AI asks to do, for everybody who is signed in
             new("/centre", "nav.centre", "shield", HubPermissions.Centre),          // step 3c: for the owner of the centre; another administrator who opens it gets a 403 (decision 18)
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
         ],

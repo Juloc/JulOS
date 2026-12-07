@@ -12,13 +12,34 @@ public sealed record OldPasskey(Guid Id, Guid UserId, byte[] CredentialId, byte[
 /// <summary>One line of the old security history (<c>security_audit</c>): who (by name), what, when.</summary>
 public sealed record OldHistoryLine(long Id, DateTimeOffset At, string UserName, string Event, string? Detail);
 
+/// <summary>A registered app of the old sign-in centre (<c>oidc_apps</c>), every column as stored: only the hash of the secret, never the secret.</summary>
+public sealed record OldIssuerApp(Guid Id, string Name, string ClientId, string SecretHash, string[] RedirectUris, string[] PostLogoutUris, string? BackchannelUri, string[] Roles, bool Enabled,
+    DateTimeOffset CreatedAt, DateTimeOffset SecretChangedAt, bool BackchannelPrivate);
+
+/// <summary>A role of a person in an app of the old sign-in centre (<c>oidc_roles</c>).</summary>
+public sealed record OldIssuerRole(Guid AppId, Guid UserId, string Role);
+
+/// <summary>A signing key of the old sign-in centre (<c>oidc_keys</c>): the public part, and for the active key the private part sealed with the OLD key (the id of the row is the associated data).</summary>
+public sealed record OldIssuerKey(Guid Id, string Kid, string Alg, byte[] PublicKey, byte[]? PrivateSealed, DateTimeOffset CreatedAt, DateTimeOffset? RetiredAt);
+
+/// <summary>
+/// What the sign-in centre of the old JulOS holds that the apps depend on (docs/ON-BASE.md step 3b): the apps (client id and the hash of the secret), the roles, the signing keys, and the address of the centre (the instance setting <c>oidc.issuer</c>, null when the old
+/// server had it from the environment or not at all). Codes, access tokens, grants and the logout queue are flow state and are not read.
+/// </summary>
+public sealed record OldIssuer(IReadOnlyList<OldIssuerApp> Apps, IReadOnlyList<OldIssuerRole> Roles, IReadOnlyList<OldIssuerKey> Keys, string? IssuerAddress)
+{
+    /// <summary>A sign-in centre that was never used: no app, no role, no key, no address.</summary>
+    public static OldIssuer Empty { get; } = new([], [], [], null);
+}
+
 /// <summary>Everything the accounts part of the import reads from the restored copy of an old JulOS, from one snapshot. <see cref="PinnedOwner"/> is the instance setting <c>oidc.owner</c> (null: never pinned).</summary>
 public sealed record OldAccounts(
     IReadOnlyList<OldPerson> People,
     IReadOnlyList<OldRecoveryCode> RecoveryCodes,
     IReadOnlyList<OldPasskey> Passkeys,
     IReadOnlyList<OldHistoryLine> History,
-    Guid? PinnedOwner);
+    Guid? PinnedOwner,
+    OldIssuer Issuer);
 
 /// <summary>The roles of the new JulOS the import gives (docs/ON-BASE.md, step 3): the pinned owner is the administrator, everybody else a member.</summary>
 public static class ImportRoles
@@ -33,6 +54,12 @@ public sealed record PlannedPerson(Guid Id, string Name, string PasswordHash, by
 /// <summary>One history line of the new base (<c>account_audit</c>): the person it belongs to is found by name and time as the base's own migration does (decision 382), null when nobody fits.</summary>
 public sealed record PlannedHistoryLine(DateTimeOffset At, string UserName, string Event, string? Detail, Guid? UserId);
 
+/// <summary>A signing key as the new JulOS will hold it: the same row id and kid, the private part opened with the old key and sealed again with the NEW one (the row's id is the associated data in both).</summary>
+public sealed record PlannedIssuerKey(Guid Id, string Kid, string Alg, byte[] PublicKey, byte[]? PrivateSealed, DateTimeOffset CreatedAt, DateTimeOffset? RetiredAt, string? PrivatePkcs8);
+
+/// <summary>The sign-in centre part of the plan: the apps as they are, the roles of the people who are carried, the keys, and the address of the centre when the old server had it as a setting.</summary>
+public sealed record IssuerPlan(IReadOnlyList<OldIssuerApp> Apps, IReadOnlyList<OldIssuerRole> Roles, int SkippedRoles, IReadOnlyList<PlannedIssuerKey> Keys, string? IssuerAddress);
+
 /// <summary>What the import will write, made from <see cref="OldAccounts"/> by the pure rules of <c>AccountPlan</c>; nothing is written before the whole plan exists.</summary>
 public sealed record AccountPlan(
     IReadOnlyList<PlannedPerson> People,
@@ -42,7 +69,8 @@ public sealed record AccountPlan(
     IReadOnlyList<OldPasskey> Passkeys,
     int SkippedPasskeys,
     IReadOnlyList<PlannedHistoryLine> History,
-    string OwnerHow);
+    string OwnerHow,
+    IssuerPlan Issuer);
 
 /// <summary>A line of the report: a table, what the old JulOS had, what was carried and what was left out on purpose.</summary>
 public sealed record ImportCount(string Table, long Old, long New, long Skipped)

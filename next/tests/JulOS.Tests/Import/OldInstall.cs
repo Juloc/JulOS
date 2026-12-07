@@ -25,6 +25,31 @@ internal sealed class OldInstall : IAsyncDisposable
     public const string MemberRecoveryCode = "ABCD-EFGH-JKLM-NPQR";
     public static readonly byte[] MemberCredential = [.. Enumerable.Range(1, 32).Select(i => (byte)i)];
 
+    // the sign-in centre of the old JulOS: two apps (one of them blocked), roles, a retired and an active signing key, and the address
+    public static readonly Guid AppId = Guid.Parse("55555555-0000-4000-8000-000000000001"), BlockedAppId = Guid.Parse("55555555-0000-4000-8000-000000000002");
+    public static readonly Guid ActiveKeyId = Guid.Parse("66666666-0000-4000-8000-000000000001"), RetiredKeyId = Guid.Parse("66666666-0000-4000-8000-000000000002");
+    public const string AppClientId = "0123456789abcdef0123456789abcdef", BlockedClientId = "fedcba9876543210fedcba9876543210";
+    public const string AppSecret = "app-secret-throwaway-1", AppReturn = "https://app.example.com/signin-callback", AppLogoutReturn = "https://app.example.com/signed-out", AppBackchannel = "https://app.example.com/backchannel-logout";
+    public const string IssuerAddress = "https://julos.example.com", ActiveKid = "old-active-kid", RetiredKid = "old-retired-kid";
+
+    /// <summary>The private key of the old active signing key (PKCS#8, Base64), made once per run: a made-up key, signs nothing real.</summary>
+    public static readonly string ActiveKeyPkcs8 = MakeKey(out ActivePublic);
+    public static readonly byte[] ActivePublic;
+    public static readonly byte[] RetiredPublic = MakePublic();
+
+    private static string MakeKey(out byte[] publicKey)
+    {
+        using var ec = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        publicKey = ec.ExportSubjectPublicKeyInfo();
+        return Convert.ToBase64String(ec.ExportPkcs8PrivateKey());
+    }
+
+    private static byte[] MakePublic()
+    {
+        using var ec = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        return ec.ExportSubjectPublicKeyInfo();
+    }
+
     private readonly string _admin;
     public string Database { get; } = "old_" + Guid.NewGuid().ToString("N");
 
@@ -66,9 +91,25 @@ internal sealed class OldInstall : IAsyncDisposable
             Guid.Parse("33333333-0000-4000-8000-000000000001"), MemberId, MemberCredential, new byte[] { 1, 2, 3, 4, 5 }, Guid.Parse("44444444-0000-4000-8000-000000000001"),
             Guid.Parse("33333333-0000-4000-8000-000000000002"), PendingId, new byte[16], new byte[] { 9, 9 });
         await Run(conn, "insert into instance_settings (key, value) values ('oidc.owner', to_jsonb($1::text))", OwnerId.ToString());
+        await SeedIssuerAsync(conn);
         await Run(conn,
             "insert into security_audit (at, user_name, event, detail) values ('2024-05-01T10:00:00Z', 'test-owner', 'oidc.owner.set', 'test-owner'), ('2024-05-02T10:00:00Z', 'test-member', 'backup_key.set', null), " +
             "('2024-05-03T10:00:00Z', 'test-owner', 'confirm_mode.set', 'always'), ('2024-01-15T10:00:00Z', 'test-member', 'hosts.set', 'before the member existed'), ('2024-05-04T10:00:00Z', 'Nobody', 'proxies.set', null)");
+    }
+
+    private static async Task SeedIssuerAsync(NpgsqlConnection conn)
+    {
+        await Run(conn, "insert into instance_settings (key, value) values ('oidc.issuer', to_jsonb($1::text))", IssuerAddress);
+        await Run(conn,
+            "insert into oidc_apps (id, name, client_id, secret_hash, redirect_uris, post_logout_uris, backchannel_uri, roles, enabled, created_at, secret_changed_at, backchannel_private) values " +
+            "($1, 'Test App', $2, $3, $4, $5, $6, $7, true, '2024-06-01T10:00:00Z', '2024-06-02T10:00:00Z', false), " +
+            "($8, 'Blocked App', $9, $10, $11, '{}', null, $12, false, '2024-06-03T10:00:00Z', '2024-06-03T10:00:00Z', true)",
+            AppId, AppClientId, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(AppSecret))), new[] { AppReturn }, new[] { AppLogoutReturn }, AppBackchannel, new[] { "user", "editor" },
+            BlockedAppId, BlockedClientId, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("other-secret-throwaway"))), new[] { "https://blocked.example.com/cb" }, new[] { "user" });
+        // a role for the member (carried), one for the guest in the blocked app, and one for the unconfirmed leftover (left out with the person)
+        await Run(conn, "insert into oidc_roles (app_id, user_id, role) values ($1, $2, 'editor'), ($3, $4, 'user'), ($1, $5, 'user')", AppId, MemberId, BlockedAppId, GuestId, PendingId);
+        await Run(conn, "insert into oidc_keys (id, kid, alg, public_key, private_sealed, created_at, retired_at) values ($1, $2, 'ES256', $3, null, '2024-01-05T10:00:00Z', '2024-06-05T10:00:00Z'), ($4, $5, 'ES256', $6, $7, '2024-06-05T10:00:00Z', null)",
+            RetiredKeyId, RetiredKid, RetiredPublic, ActiveKeyId, ActiveKid, ActivePublic, SealBytes(ActiveKeyId, ActiveKeyPkcs8));
     }
 
     private static async Task AddPerson(NpgsqlConnection conn, Guid id, string name, string password, string totp, bool confirmed, long step, string created, Guid sub) =>
@@ -76,14 +117,17 @@ internal sealed class OldInstall : IAsyncDisposable
             id, name, OldHash(password), totp, confirmed, step, created, sub);
 
     /// <summary>The old SecretBox of JulOS, written out again: nonce (12) + tag (16) + cipher text, AES-256-GCM, the id of the person as associated data, "enc1:" and Base64 in front of it in the table.</summary>
-    public static string Seal(Guid id, string secret)
+    public static string Seal(Guid id, string secret) => "enc1:" + Convert.ToBase64String(SealBytes(id, secret));
+
+    /// <summary>The same sealing without the text form: what the old sign-in centre kept in a <c>bytea</c> column (its signing key).</summary>
+    public static byte[] SealBytes(Guid id, string secret)
     {
         var data = Encoding.UTF8.GetBytes(secret);
         var result = new byte[12 + 16 + data.Length];
         RandomNumberGenerator.Fill(result.AsSpan(0, 12));
         using var aes = new AesGcm(OldKeyBytes, 16);
         aes.Encrypt(result.AsSpan(0, 12), data, result.AsSpan(28), result.AsSpan(12, 16), id.ToByteArray());
-        return "enc1:" + Convert.ToBase64String(result);
+        return result;
     }
 
     /// <summary>The old PasswordHasher, written out again: argon2id$m=65536,t=3,p=1$salt$hash, the password normalised with FormKC.</summary>

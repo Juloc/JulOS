@@ -16,6 +16,9 @@ public static class OldJulOS
     /// <summary>The instance setting of the old JulOS that names the owner (the person who is administrator in every app).</summary>
     public const string OwnerKey = "oidc.owner";
 
+    /// <summary>The instance setting of the old JulOS that holds the public address of the sign-in centre (the <c>iss</c> of every token); the new JulOS keeps the same key.</summary>
+    public const string IssuerAddressKey = "oidc.issuer";
+
     /// <summary>
     /// Reads the accounts of the restored copy. Refuses (<see cref="ImportException"/>) when another connection is open to that database (a running JulOS keeps some, so a live database is
     /// never read), when it is the same database as the target, when it lacks a table or the migration of passkeys, and the like. Nothing is written to it: the transaction is read-only.
@@ -54,7 +57,20 @@ public static class OldJulOS
         // the value is a JSON string holding the id of the person (the old code wrote to_jsonb(id::text)); anything else is "never pinned", as it would be for the old server
         var owner = await Scalar(conn, tx, "select value #>> '{}' from instance_settings where key = $1", ct, OwnerKey);
         Guid? pinned = owner is string text && Guid.TryParse(text, out var id) ? id : null;
-        return new OldAccounts(people, codes, passkeys, history, pinned);
+        return new OldAccounts(people, codes, passkeys, history, pinned, await ReadIssuerAsync(conn, tx, ct));
+    }
+
+    /// <summary>The sign-in centre: apps, roles, keys and the address, from the same snapshot. The tables are there from the old migration 024; the backchannel flag from 025 (a copy that lacks a column says so in <see cref="RequireAsync"/>).</summary>
+    private static async Task<OldIssuer> ReadIssuerAsync(NpgsqlConnection conn, NpgsqlTransaction tx, CancellationToken ct)
+    {
+        var apps = await Rows(conn, tx,
+            "select id, name, client_id, secret_hash, redirect_uris, post_logout_uris, backchannel_uri, roles, enabled, created_at, secret_changed_at, backchannel_private from oidc_apps order by created_at, id",
+            r => new OldIssuerApp(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetFieldValue<string[]>(4), r.GetFieldValue<string[]>(5), r.TextOrNull(6), r.GetFieldValue<string[]>(7), r.GetBoolean(8), r.Time(9), r.Time(10), r.GetBoolean(11)), ct);
+        var roles = await Rows(conn, tx, "select app_id, user_id, role from oidc_roles order by app_id, user_id", r => new OldIssuerRole(r.GetGuid(0), r.GetGuid(1), r.GetString(2)), ct);
+        var keys = await Rows(conn, tx, "select id, kid, alg, public_key, private_sealed, created_at, retired_at from oidc_keys order by created_at, id",
+            r => new OldIssuerKey(r.GetGuid(0), r.GetString(1), r.GetString(2), (byte[])r[3], r.IsDBNull(4) ? null : (byte[])r[4], r.Time(5), r.IsDBNull(6) ? null : r.Time(6)), ct);
+        var address = await Scalar(conn, tx, "select value #>> '{}' from instance_settings where key = $1", ct, IssuerAddressKey);
+        return new OldIssuer(apps, roles, keys, address as string);
     }
 
     private static bool SameDatabase(NpgsqlConnectionStringBuilder a, NpgsqlConnectionStringBuilder b) =>
@@ -63,7 +79,7 @@ public static class OldJulOS
     /// <summary>The tables and columns the read needs, and the migration of passkeys: one clear message instead of a failed statement later.</summary>
     private static async Task RequireAsync(NpgsqlConnection conn, NpgsqlTransaction tx, CancellationToken ct)
     {
-        string[] tables = ["users", "recovery_codes", "passkeys", "security_audit", "instance_settings", "schema_migrations"];
+        string[] tables = ["users", "recovery_codes", "passkeys", "security_audit", "instance_settings", "schema_migrations", "oidc_apps", "oidc_roles", "oidc_keys"];
         foreach (var table in tables)
             if (await Scalar(conn, tx, "select to_regclass($1) is not null", ct, "public." + table) is not true)
                 throw new ImportException($"The staging database has no table '{table}': it is not a restored backup of the old JulOS (or an old one that does not know it yet).");
@@ -71,6 +87,8 @@ public static class OldJulOS
             throw new ImportException($"The staging database does not know the migration {NeededMigration}. Start the old JulOS of a recent version once on it, or restore a newer backup.");
         if (await Scalar(conn, tx, "select exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'users' and column_name = 'oidc_sub')", ct) is not true)
             throw new ImportException("The staging database has no users.oidc_sub (migration 024): the apps could not find their people again.");
+        if (await Scalar(conn, tx, "select exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'oidc_apps' and column_name = 'backchannel_private')", ct) is not true)
+            throw new ImportException("The staging database has no oidc_apps.backchannel_private (migration 025): start the old JulOS of a recent version once on it, or restore a newer backup.");
     }
 
     private static async Task<object?> Scalar(NpgsqlConnection conn, NpgsqlTransaction? tx, string sql, CancellationToken ct, params object?[] args)

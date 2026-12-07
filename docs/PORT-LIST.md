@@ -4,4 +4,4 @@ From step 2 of the move onto the base ([ON-BASE.md](ON-BASE.md)) the old JulOS (
 
 | Date | Commit | What | Ported |
 |---|---|---|---|
-| 2026-12-07 | (to be filled in) | Thread "App-Verbindungen in JulOS absichern": its fixes to the app links (`Link/AppLinkEndpoints.cs`, `AppKeyEndpoints.cs`, `AppInstallEndpoints.cs`) must be ported in step 4 | no |
+| 2026-12-07 | (to be filled in) | Thread "App-Verbindungen in JulOS absichern": its fixes to the app links (`Link/AppLinkEndpoints.cs`, `AppKeyEndpoints.cs`, `AppInstallEndpoints.cs`) must be ported in step 4 | partly (step 4 S1 to S3: the rules of the old links and install codes are carried into `next/` (decisions 32 to 36); the thread's own commit is still "to be filled in", so compare its list with the decisions before closing this line) |

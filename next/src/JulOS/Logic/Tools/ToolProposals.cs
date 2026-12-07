@@ -125,8 +125,13 @@ public sealed class ToolProposals(SecretBox box)
     /// <summary>The approved values of an "agent gone" request for the AI app's worker: once, own client only, only while approved and inside its 5 minutes. They are wiped in the same step. Null: not this client's, not gone, not approved, expired or taken before.</summary>
     public async ValueTask<(string Tool, string Arguments)?> TakeValuesAsync(SqlTx tx, Guid clientId, Guid id, DateTimeOffset now, CancellationToken ct)
     {
-        var rows = await tx.QueryAsync("update tool_proposals set values_taken = true, args_sealed = null where id = $1 and client_id = $2 and gone and state = 'approved' and usable_until > $3 and not values_taken and args_sealed is not null returning args_sealed, tool",
-            r => (r.GetFieldValue<byte[]>(0), r.GetString(1)), ct, id, clientId, now);
+        // RETURNING gives the row as it is AFTER the update (the value wiped), so the old value is read from the same row in the same statement, locked
+        var rows = await tx.QueryAsync("""
+            update tool_proposals p set values_taken = true, args_sealed = null
+            from (select id, args_sealed from tool_proposals where id = $1 for update) o
+            where p.id = o.id and p.client_id = $2 and p.gone and p.state = 'approved' and p.usable_until > $3 and not p.values_taken and o.args_sealed is not null
+            returning o.args_sealed, p.tool
+            """, r => (r.GetFieldValue<byte[]>(0), r.GetString(1)), ct, id, clientId, now);
         return rows is [var (sealedValues, tool)] && box.Decrypt(sealedValues, id) is { } json ? (tool, json) : null;
     }
 

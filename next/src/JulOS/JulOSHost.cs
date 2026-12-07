@@ -4,6 +4,7 @@ using Base.Data;
 using Base.Service;
 using Base.Ui;
 using Base.Web;
+using JulOS.Import;
 
 namespace JulOS;
 
@@ -60,10 +61,13 @@ public static class JulOSHost
 
 public static class JulOSProgram
 {
-    public static async Task Main(string[] args)
+    public static async Task<int> Main(string[] args)
     {
+        // a command of the container (docs/DEVELOPMENT.md): it does its work and ends; no server starts
+        if (args is [ImportCommand.Name, .. var rest]) return await ImportCommand.RunAsync(rest, Environment.GetEnvironmentVariable, Console.Out, Console.Error);
         var app = JulOSHost.Build(args);
         await JulOSHost.StartAsync(app);
         await app.WaitForShutdownAsync();
+        return 0;
     }
 }

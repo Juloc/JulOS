@@ -4,30 +4,6 @@ using Npgsql;
 
 namespace JulOS.Hub;
 
-/// <summary>A redeemed code, still inside its transaction: the grant and the access token are made here, then <see cref="CommitAsync"/>.</summary>
-public sealed class IssuerRedeem(NpgsqlConnection conn, NpgsqlTransaction tx, AuthorizationCode code) : IAsyncDisposable
-{
-    public AuthorizationCode Code { get; } = code;
-
-    /// <summary>Notes that this session gave the app a token. Gives the "sid" (the same for a session and an app; not the value of the cookie).</summary>
-    public async Task<string> UpsertGrantAsync(Guid sessionId, Guid appId, Guid userId, Guid sub, string userName, DateTimeOffset now, CancellationToken ct = default)
-    {
-        await using var cmd = conn.Cmd(tx, "insert into oidc_grants (session_id, app_id, user_id, sub, user_name, sid, issued_at) values ($1, $2, $3, $4, $5, $6, $7) on conflict (session_id, app_id) do update set issued_at = excluded.issued_at returning sid",
-            sessionId, appId, userId, sub, userName, IssuerRules.NewSid(), now);
-        return (string)(await cmd.ExecuteScalarAsync(ct))!;
-    }
-
-    public async Task AddAccessTokenAsync(string tokenHash, Guid appId, Guid userId, Guid sessionId, string codeHash, string scope, DateTimeOffset expires, CancellationToken ct = default)
-    {
-        await using var cmd = conn.Cmd(tx, "insert into oidc_tokens (hash, app_id, user_id, session_id, code_hash, scope, expires_at) values ($1, $2, $3, $4, $5, $6, $7)", tokenHash, appId, userId, sessionId, codeHash, scope, expires);
-        await cmd.ExecuteNonQueryAsync(ct);
-    }
-
-    public Task CommitAsync(CancellationToken ct = default) => tx.CommitAsync(ct);
-
-    public async ValueTask DisposeAsync() { await tx.DisposeAsync(); await conn.DisposeAsync(); }
-}
-
 /// <summary>
 /// The flow of the sign-in centre in the database (moved from the old <c>OidcFlowStore</c>): codes (single use, only as a hash), access tokens, the link "this session of JulOS gave that app a token" (grants) and the queue of the logout tokens.
 /// Times come from the caller (a <see cref="TimeProvider"/>), not from the database, so tests can steer them. The store owns its connections, like the base's stores do.
@@ -50,32 +26,24 @@ public sealed class IssuerFlow(NpgsqlDataSource db)
             codeHash, appId, userId, sessionId, redirectUri, challenge, nonce, scope, authTime, expires);
 
     /// <summary>
-    /// Redeems a code: exactly once (atomic), only for the app it belongs to, and only before it expires. Afterwards it is used up even when the caller still refuses the address or PKCE (a guessed code cannot be tried again and again): call
-    /// <see cref="IssuerRedeem.CommitAsync"/> for that. Redeeming, the grant and the access token happen in ONE transaction: a second, simultaneous presentation of the same code waits until the first is done and then truly revokes everything that came of it.
+    /// Redeems a code inside the caller's transaction (SVC-01: the caller opens it, this never does): exactly once (atomic), only for the app it belongs to, and only before it expires. Afterwards it is used up even when the caller still refuses the address or PKCE (a guessed code cannot be tried again and again):
+    /// the caller commits <paramref name="tx"/> for that. Redeeming, the grant and the access token happen in ONE transaction: a second, simultaneous presentation of the same code waits until the first is done and then truly revokes everything that came of it.
     /// A transaction that is disposed without a commit (an error while signing, for example) leaves the code valid. Gives null when there is no fresh code of this app.
     /// </summary>
-    public async Task<IssuerRedeem?> BeginRedeemAsync(string codeHash, Guid appId, DateTimeOffset now, CancellationToken ct = default)
+    public static async ValueTask<AuthorizationCode?> BeginRedeemAsync(SqlTx tx, string codeHash, Guid appId, DateTimeOffset now, CancellationToken ct = default)
     {
-        var conn = await db.OpenConnectionAsync(ct);
-        NpgsqlTransaction? tx = null;
-        try
-        {
-            tx = await conn.BeginTransactionAsync(ct);
-            await using var cmd = conn.Cmd(tx, "update oidc_codes set used_at = $3 where hash = $1 and app_id = $2 and used_at is null and expires_at > $3 returning user_id, session_id, redirect_uri, code_challenge, nonce, scope, auth_time",
-                codeHash, appId, now);
-            await using var r = await cmd.ExecuteReaderAsync(ct);
-            if (!await r.ReadAsync(ct)) { await r.DisposeAsync(); await tx.DisposeAsync(); await conn.DisposeAsync(); return null; }
-            var code = new AuthorizationCode(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.TextOrNull(4), r.GetString(5), r.Time(6));
-            await r.DisposeAsync();
-            return new IssuerRedeem(conn, tx, code);
-        }
-        catch
-        {
-            if (tx is not null) await tx.DisposeAsync();
-            await conn.DisposeAsync();
-            throw;
-        }
+        var rows = await tx.QueryAsync("update oidc_codes set used_at = $3 where hash = $1 and app_id = $2 and used_at is null and expires_at > $3 returning user_id, session_id, redirect_uri, code_challenge, nonce, scope, auth_time",
+            r => new AuthorizationCode(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.TextOrNull(4), r.GetString(5), r.Time(6)), ct, codeHash, appId, now);
+        return rows.Count == 0 ? null : rows[0];
     }
+
+    /// <summary>Notes that this session gave the app a token, in the redeeming transaction. Gives the "sid" (the same for a session and an app; not the value of the cookie).</summary>
+    public static async ValueTask<string> UpsertGrantAsync(SqlTx tx, Guid sessionId, Guid appId, Guid userId, Guid sub, string userName, DateTimeOffset now, CancellationToken ct = default) =>
+        (await tx.QueryAsync("insert into oidc_grants (session_id, app_id, user_id, sub, user_name, sid, issued_at) values ($1, $2, $3, $4, $5, $6, $7) on conflict (session_id, app_id) do update set issued_at = excluded.issued_at returning sid",
+            r => r.GetString(0), ct, sessionId, appId, userId, sub, userName, IssuerRules.NewSid(), now))[0];
+
+    public static ValueTask<int> AddAccessTokenAsync(SqlTx tx, string tokenHash, Guid appId, Guid userId, Guid sessionId, string codeHash, string scope, DateTimeOffset expires, CancellationToken ct = default) =>
+        tx.ExecAsync("insert into oidc_tokens (hash, app_id, user_id, session_id, code_hash, scope, expires_at) values ($1, $2, $3, $4, $5, $6, $7)", ct, tokenHash, appId, userId, sessionId, codeHash, scope, expires);
 
     /// <summary>
     /// The code was used before (reuse, RFC 6749 4.1.2): what came of it is revoked (access tokens deleted, the session of the app ended through its logout token). Gives true when it was a used code of this app.

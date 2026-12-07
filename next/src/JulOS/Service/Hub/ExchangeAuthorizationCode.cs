@@ -1,7 +1,9 @@
 using Base.Accounts;
 using Base.Core;
 using Base.Service;
+using Base.Data;
 using Microsoft.IdentityModel.Tokens;
+using Npgsql;
 
 namespace JulOS.Hub;
 
@@ -12,7 +14,7 @@ namespace JulOS.Hub;
 /// (rolled back on an error) could not do; the stores of the centre own their connections (decision 11).
 /// </summary>
 [NoTool("the sign-in centre is not a tool (TOOL-04)")]
-public sealed class ExchangeAuthorizationCode(IssuerCentre centre, IssuerApps apps, IssuerFlow flow, IssuerKeys keys, AuditStore audit, TimeProvider clock, ILogger<ExchangeAuthorizationCode> log) : Service<TokenInput, TokenResult>
+public sealed class ExchangeAuthorizationCode(IssuerCentre centre, IssuerApps apps, IssuerFlow flow, NpgsqlDataSource db, IssuerKeys keys, AuditStore audit, TimeProvider clock, ILogger<ExchangeAuthorizationCode> log) : Service<TokenInput, TokenResult>
 {
     private static readonly KeyedLock CodeLocks = new();
 
@@ -39,9 +41,11 @@ public sealed class ExchangeAuthorizationCode(IssuerCentre centre, IssuerApps ap
 
         // simultaneous presentations of the same code wait here in memory, not with a database connection on the row lock (pool, see KeyedLock); the row stays the safeguard
         using var codeTurn = await CodeLocks.AcquireAsync(codeHash, c.Ct);
-        await using var redeem = await flow.BeginRedeemAsync(codeHash, app.Id, now, c.Ct);
-        if (redeem is null)
+        await using var tx = await SqlTx.BeginAsync(db, c.Ct);
+        var row = await IssuerFlow.BeginRedeemAsync(tx, codeHash, app.Id, now, c.Ct);
+        if (row is null)
         {
+            await tx.DisposeAsync();          // nothing was redeemed: give the connection back before the next statements
             // used before? then somebody presented it twice: what came of it is revoked (a simultaneous second presentation waited here until the first was done)
             if (await flow.RevokeReusedCodeAsync(codeHash, app.Id, now, c.Ct))
             {
@@ -50,9 +54,8 @@ public sealed class ExchangeAuthorizationCode(IssuerCentre centre, IssuerApps ap
             }
             return Err(400, "invalid_grant", "The code is not valid (any more).");
         }
-        var row = redeem.Code;
         // from here on the code is used up: when it is refused it stays so (commit); on a failure of the server (no commit) it is valid again
-        async Task<Result<TokenResult>> Burn(string text) { await redeem.CommitAsync(c.Ct); return Err(400, "invalid_grant", text); }
+        async Task<Result<TokenResult>> Burn(string text) { await tx.CommitAsync(c.Ct); return Err(400, "invalid_grant", text); }
         if (q.RedirectUri is null || !string.Equals(q.RedirectUri, row.RedirectUri, StringComparison.Ordinal) || !IssuerRules.VerifierMatches(q.Verifier, row.CodeChallenge))
             return await Burn("redirect_uri or code_verifier do not match.");
 
@@ -64,14 +67,14 @@ public sealed class ExchangeAuthorizationCode(IssuerCentre centre, IssuerApps ap
         SecurityKey signing;
         try { signing = await keys.ActiveAsync(c.Ct); }
         catch (IssuerKeysUnusableException) { return Err(503, "temporarily_unavailable", "Signing in through JulOS is not set up."); }
-        var sid = await redeem.UpsertGrantAsync(row.SessionId, app.Id, session.UserId, session.Sub, session.UserName, now, c.Ct);
+        var sid = await IssuerFlow.UpsertGrantAsync(tx, row.SessionId, app.Id, session.UserId, session.Sub, session.UserName, now, c.Ct);
         var withProfile = row.Scope.Split(' ').Contains(IssuerRules.Profile);
         var idToken = IssuerTokens.CreateIdToken(new IdTokenClaims(issuer, app.ClientId, session.Sub.ToString(), sid, now, row.AuthTime, row.Nonce, withProfile ? session.UserName : null, role, session.Strength),
             signing, IssuerRules.TokenLifetime);
 
         var access = IssuerRules.NewCode();
-        await redeem.AddAccessTokenAsync(IssuerRules.Hash(access), app.Id, session.UserId, row.SessionId, codeHash, row.Scope, now + IssuerRules.TokenLifetime, c.Ct);
-        await redeem.CommitAsync(c.Ct);
+        await IssuerFlow.AddAccessTokenAsync(tx, IssuerRules.Hash(access), app.Id, session.UserId, row.SessionId, codeHash, row.Scope, now + IssuerRules.TokenLifetime, c.Ct);
+        await tx.CommitAsync(c.Ct);
         return new TokenResult(200, Body: new TokenBody(access, idToken, (int)IssuerRules.TokenLifetime.TotalSeconds, row.Scope));
     }
 

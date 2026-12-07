@@ -203,7 +203,12 @@ internal static class OidcAdminEndpoints
             if (await Gate(ctx, apps, hits, write: true) is { } deny) return deny;
             if (body.UserId is not { } userId || (await apps.PeopleAsync(ctx.RequestAborted)).FirstOrDefault(p => p.Id == userId) is not { } person) return Refuse(404, "not_found", "Person nicht gefunden.");
             if (person.Owner) return Results.NoContent();
+            var oldOwner = await apps.OwnerIdAsync(ctx.RequestAborted);
             await apps.SetOwnerAsync(userId, ctx.RequestAborted);
+            // the owner has admin in every app, so both people's role there changes: their sessions in the apps end and the next sign-in carries the new role
+            foreach (var a in await apps.ListAsync(ctx.RequestAborted))
+                foreach (var changed in new[] { oldOwner, userId }.OfType<Guid>())
+                    await flow.EnqueueLogoutsAsync(a.Id, changed, "role_changed", clock.GetUtcNow(), ctx.RequestAborted);
             await Audit(oidc, ctx, "oidc.owner.set", person.Name);
             return Results.NoContent();
         });

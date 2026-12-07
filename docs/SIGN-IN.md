@@ -171,7 +171,7 @@ answers `200` or `204`.
 How it cannot be forgotten: every token issue writes a **grant** (JulOS session, app, `sid`). A background worker (every 3 seconds) moves every grant whose session no longer
 exists into a queue, so it does not matter which code ended the session. Delivery: only to the **registered address** of that app, no redirects followed, no proxy, 5 seconds, **the body of the answer is never read** (only the status line and headers count);
 apps are served **at the same time**, within one app in order and only up to the first failure (a dead app does not hold up the others; its other entries wait for the next round). On failure again after 10 s, 1 min, 5 min, 30 min (five tries), then the failure is final. If the signing key or the public address is only **missing for a while** (for example a restart without the server key), the entries **wait** (1 minute, no try used) instead of being dropped. The result (`oidc.logout.ok`, `oidc.logout.failed`) is in the security history as plain `ok` or `failed`; the reason (status, timeout) is only in the server log, so the target address cannot be used as a status oracle by whoever registers it. Also
-queued: an app that is **blocked**, a person whose **role** is changed or removed (their sessions in that app), and a **reused code** (below). Deleting an app does not
+queued: an app that is **blocked**, a person whose **role** is changed or removed (their sessions in that app; handing over the owner role does this in every app for the old and the new owner, because the owner has `admin` everywhere), and a **reused code** (below). Deleting an app does not
 send anything (block it first if its sessions must end).
 
 ## Threats and what answers them

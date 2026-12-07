@@ -30,6 +30,25 @@ public sealed class EndChatGrant(AuditStore audit, TimeProvider clock) : Service
     }
 }
 
+/// <summary>
+/// <c>POST /api/tools/v1/chats/end</c>: the AI app says a chat ended; every running grant of the asking client for that chat ends (<c>ended_by</c> chat_end) and the next call of the chat asks again. Narrowing, so no proof (decision 26). Another client's grant and another
+/// chat's are not touched; an unknown client or no grant is a quiet no-op (idempotent). The history keeps a line when something ended.
+/// </summary>
+[NoTool("a door of the sign-in centre for the AI app, never a tool (TOOL-04)")]
+public sealed class EndChatByAi(TimeProvider clock) : Service<ChatEndAsk, None>
+{
+    public override ServiceInfo Info => ServiceInfo.Door(Op.Write);
+
+    protected override async ValueTask<Result<None>> Run(Call<ChatEndAsk> c)
+    {
+        if (!ToolRules.IsChatId(c.In.Chat)) return ToolErrors.BadChat;
+        if (await ToolStore.FindClientAsync(c.Tx, c.In.Caller.ClientId, c.Ct) is not { } client) return new None();
+        var ended = await ChatGrants.EndForChatAsync(c.Tx, client.Id, c.In.Chat!, clock.GetUtcNow(), c.Ct);
+        if (ended > 0) await ToolStore.AuditAsync(c.Tx, client.UserId, client.Name, "-", null, "chat_end:" + ended, c.Ct);
+        return new None();
+    }
+}
+
 /// <summary>Ends every running grant of the person.</summary>
 [NoTool("the approval of a tool call is the person's own step, never a tool (TOOL-04)")]
 public sealed class EndAllChatGrants(AuditStore audit, TimeProvider clock) : Service<None, int>

@@ -58,6 +58,10 @@ public static class ChatGrants
     public static async ValueTask<int> EndAllAsync(SqlTx tx, Guid userId, DateTimeOffset now, CancellationToken ct) =>
         await tx.ExecAsync("update tool_chat_grants set ended_at = $2, ended_by = 'all' where user_id = $1 and ended_at is null and expires_at > $2", ct, userId, now);
 
+    /// <summary>The chat ended (the AI app says so): every running grant of THIS client for this chat ends, in every app (<c>ended_by</c> chat_end). Not the person's, not another client's, not another chat's. How many.</summary>
+    public static async ValueTask<int> EndForChatAsync(SqlTx tx, Guid clientId, string chat, DateTimeOffset now, CancellationToken ct) =>
+        await tx.ExecAsync("update tool_chat_grants set ended_at = $3, ended_by = 'chat_end' where client_id = $1 and chat = $2 and ended_at is null and expires_at > $3", ct, clientId, chat, now);
+
     /// <summary>The level of a client in an app went down, or the client was blocked: its grants end with it (<paramref name="why"/> is <c>level</c> or <c>client</c>). The app is null for all apps.</summary>
     public static async ValueTask<int> EndForClientAsync(SqlTx tx, Guid clientId, Guid? appId, string why, DateTimeOffset now, CancellationToken ct) =>
         await tx.ExecAsync("update tool_chat_grants set ended_at = $4, ended_by = $3 where client_id = $1 and ($2::uuid is null or app_id = $2) and ended_at is null and expires_at > $4", ct, clientId, appId, why, now);

@@ -114,7 +114,8 @@ internal sealed class AppInstallService(AppInstallStore installs, AppLinkService
         if (rr != AppLinkRedeem.Ok || redeemed is null) return await Undo();
         var payload = JsonSerializer.Deserialize(redeemed.PayloadJson, LinkJson.Default.LinkPayload)!;
         if (payload.Scopes.Contains("statements") || payload.Scopes.Contains(AppInstallRules.IssueScope)) return await Undo();      // an install never holds these
-        await installs.SetLinkAsync(hash, redeemed.LinkId, ct);
+        var made = await links.FindAsync(redeemed.LinkId, ct);
+        await installs.SetLinkAsync(hash, redeemed.LinkId, made?.Generation ?? 1, ct);
         await links.SetInstalledByAsync(redeemed.LinkId, issuer0, ct);
         var response = AppLinkEndpoints.Response(payload, redeemed.HubBase);
         await link.AuditSystem("app.connect.done", $"{grant.Name} ({grant.Origin}) schluessel=neu (Installation)");

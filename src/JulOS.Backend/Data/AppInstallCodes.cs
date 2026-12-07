@@ -21,8 +21,8 @@ public sealed class AppInstallStore(NpgsqlDataSource db, TimeProvider clock)
     }
 
     /// <summary>
-    /// Uses the code up with one update (two parallel tries cannot both get it). The origin must match; a wrong origin burns the code anyway. Reused: the code was exchanged before and the caller
-    /// proves it by the right origin; linkId then names what to revoke.
+    /// Uses the code up with one update (two parallel tries cannot both get it). The origin must match; a wrong origin burns the code anyway. Reused: the code was exchanged before, the caller
+    /// proves it by the right origin and the link is still the one the code made (same generation; older rows without one never count); linkId then names what to revoke.
     /// </summary>
     public async Task<(InstallRedeem Result, string? RequestJson, Guid? LinkId, Guid? IssuedBy)> RedeemAsync(string codeHash, string origin, CancellationToken ct = default)
     {
@@ -39,7 +39,10 @@ public sealed class AppInstallStore(NpgsqlDataSource db, TimeProvider clock)
                 var ok = string.Equals(r.GetString(0), origin, StringComparison.OrdinalIgnoreCase);
                 return ok ? (InstallRedeem.Ok, r.GetString(1), null, r.GetGuid(2)) : (InstallRedeem.Invalid, null, null, null);
             }
-        await using var find = db.Cmd("select origin, link_id from app_install_codes where hash = $1 and used_at is not null and link_id is not null", codeHash);
+        await using var find = db.Cmd("""
+            select c.origin, c.link_id from app_install_codes c join app_links l on l.id = c.link_id
+            where c.hash = $1 and c.used_at is not null and c.link_generation = l.generation
+            """, codeHash);
         await using var fr = await find.ExecuteReaderAsync(ct);
         if (await fr.ReadAsync(ct) && string.Equals(fr.GetString(0), origin, StringComparison.OrdinalIgnoreCase)) return (InstallRedeem.Reused, null, fr.GetGuid(1), null);
         return (InstallRedeem.Invalid, null, null, null);
@@ -52,9 +55,10 @@ public sealed class AppInstallStore(NpgsqlDataSource db, TimeProvider clock)
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
-    public async Task SetLinkAsync(string codeHash, Guid linkId, CancellationToken ct = default)
+    /// <summary>generation: the generation of the link this code made; a replay revokes only while the link is still at it.</summary>
+    public async Task SetLinkAsync(string codeHash, Guid linkId, long generation, CancellationToken ct = default)
     {
-        await using var cmd = db.Cmd("update app_install_codes set link_id = $2 where hash = $1", codeHash, linkId);
+        await using var cmd = db.Cmd("update app_install_codes set link_id = $2, link_generation = $3 where hash = $1", codeHash, linkId, generation);
         await cmd.ExecuteNonQueryAsync(ct);
     }
 }

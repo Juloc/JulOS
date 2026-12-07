@@ -8,6 +8,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- The agent door for apps (step 6c, decisions 57 to 59): `POST /api/agent/v1/hosts/{hostId}/request` behind the new right `agent` forwards an app's request to the agent of the person's machine without understanding it (docs/AGENT-DOOR.md).
+
 - App links and install codes (step 4, decisions 32 to 36). An app connects itself at `/connect` with the rights `tools`, `signin`, `notify` and `ai`; the answer of the exchange carries the sign-in client (`signin`: issuer, client id and secret) and, for `ai`, the key of its entry at the AI app; all of it is made inside the base's exchange, so a failure leaves nothing behind. Unlinking (or taking a right away) blocks the sign-in client and ends its sessions with a logout token, ends the yes for its chats and removes the entry at the AI app (a removal the AI app does not answer is retried every hour). `/centre/apps/<id>` shows where an app is linked from. Migration `006_app_links.sql`.
 - Install codes: the owner makes a code for an app's origin at `/centre/install` (with a proof): once, 30 minutes, one origin, shown once. A replay takes back only the link its own exchange made; a live link is replaced only by the store that installed it; JulOS's own address and the AI app's are refused.
 - **Change:** the tools of a linked app take their address and their `app` id from the link; `/centre/tools/apps/<id>` is read only for a linked app and stays only for an app nobody linked (decision 32 supersedes 24).

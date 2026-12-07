@@ -43,7 +43,8 @@ public static class JulOSHost
         Connect = links.Options(),
         Doors = [new ApiDoor(JulOS.Tools.ToolPaths.Prefix, ToolDoors.Check, ToolRules.BodyCap), new ApiDoor(JulOS.Vault.VaultPaths.Prefix, JulOS.Vault.VaultDoors.Check, JulOS.Vault.VaultRules.BodyCap),
             // the agents (the same paths as before: installed agents have them built in, decision 47) and the machines for connected apps with the right hosts (decision 56)
-            new ApiDoor(HostPaths.AgentPrefix, HostDoors.CheckAgent, 4096), new ApiDoor(HostPaths.AppPrefix, HostDoors.CheckApp, 4096)],
+            new ApiDoor(HostPaths.AgentPrefix, HostDoors.CheckAgent, 4096), new ApiDoor(HostPaths.AppPrefix, HostDoors.CheckApp, 4096),
+            new ApiDoor(HostPaths.ForwardPrefix, HostDoors.CheckForward, AgentForwardRules.BodyCap)],
         // the sign-in centre's endpoints that are no pages, in the base's ONE list (SEC-03, decision 400 of the base): a test compares it with what the host maps. The tool doors lie under an own door (Doors above, SEC-07), which is its own declaration
         RawDoors = [.. IssuerPaths.RawDoors, .. HostPaths.FileDoors],
         Description = new Localized("The home of all apps: desktop, machines, remote access, sign-in.", "Das Zuhause aller Apps: Desktop, Rechner, Fernzugriff, Anmeldung."),
@@ -137,6 +138,7 @@ public static class JulOSHost
     private static void AddHosts(IServiceCollection services)
     {
         services.AddSingleton<AgentLinks>();
+        services.AddSingleton<ForwardGates>();
         services.TryAddSingleton<AgentRelease>(_ => new AgentRelease());          // a test registers its own first, with a folder of made-up files
         services.AddSingleton<AgentUpdater>();
         services.AddSingleton<Hits>();

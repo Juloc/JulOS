@@ -37,3 +37,15 @@ public sealed record HostsAsk(string? Sub);
 /// <summary>One machine as an app sees it (docs/HOSTS-DOOR.md): the agent is null when none is enrolled.</summary>
 public sealed record DoorHost(Guid Id, string Name, string? Hostname, string? Os, AgentView? Agent);
 public sealed record DoorHosts(IReadOnlyList<DoorHost> Hosts);
+
+/// <summary>An app's request for the agent of one machine, as the door read it (docs/AGENT-DOOR.md): the checks of its shape are <see cref="AgentForwardRules"/>.</summary>
+public sealed record ForwardAsk(string? Sub, Guid HostId, Guid AppKey, string? Method, string? Path, string? Body, int? TimeoutSeconds);
+
+/// <summary>Whose machine it is, once the person and the host are known to belong together.</summary>
+public sealed record ForwardTarget(Guid UserId);
+
+/// <summary>The agent's answer as it came: its status and its JSON, unchanged.</summary>
+public sealed record ForwardAnswer(int Status, string Json);
+
+/// <summary>The request together with the person it was resolved to.</summary>
+public sealed record ForwardRun(ForwardAsk Ask, Guid UserId);

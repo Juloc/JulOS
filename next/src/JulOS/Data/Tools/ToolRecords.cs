@@ -37,6 +37,9 @@ public sealed record ProposalState(string State, bool Gone, DateTimeOffset? Deci
 public sealed record ProposalValues(string Tool, string Arguments);
 public sealed record ProposalEnded(bool Done);
 
+/// <summary>The chat the AI app says has ended (<c>POST /api/tools/v1/chats/end</c>), for the client that asks.</summary>
+public sealed record ChatEndAsk(ToolCaller Caller, string? Chat);
+
 /// <summary>A client the AI app reports (a row of <c>tool_clients</c>) with what it may do in each app. Never a key: a client has none.</summary>
 public sealed record ToolClient(Guid Id, Guid UserId, string Name, string ViaClient, ClientKind Kind, bool Trusted, bool Active, DateTimeOffset CreatedAt, DateTimeOffset? LastUsedAt, IReadOnlyDictionary<Guid, ClientLevel> Apps)
 {

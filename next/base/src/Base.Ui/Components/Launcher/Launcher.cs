@@ -9,6 +9,12 @@ public sealed class Launcher(DeskState state, IReadOnlyList<AppEntry> apps, stri
 {
     public const string DrawerId = "l-drawer", RecentsId = "l-recents";
 
+    /// <summary>Where the script of the drawer's grid posts the folders and the order (<c>POST /api/desk</c>); the desktop passes its own.</summary>
+    public string? SaveTo { get; init; }
+
+    /// <summary>The address of the search page (decision 398): the pill opens the search of every source, and a round button beside it the drawer of the apps. None: the pill opens the drawer.</summary>
+    public string? SearchAt { get; init; }
+
     /// <summary>The words of the search the page came back with (<c>?q=</c>): the drawer shows, filtered.</summary>
     public string? Query { get; init; }
 
@@ -60,10 +66,17 @@ public sealed class Launcher(DeskState state, IReadOnlyList<AppEntry> apps, stri
         h.Close(Tag.Div);
 
         h.Open(Tag.Div); h.Class("l-bar"u8);
-        h.Open(Tag.Button); h.Class("l-pill"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, DrawerId);
+        h.Open(Tag.Button); h.Class("l-pill"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, SearchAt is null ? DrawerId : SearchPanel.Id);
         Icon.Write(ref h, Ic.Search);
-        h.Open(Tag.Span); h.T("desk.launcher_search"); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.T(SearchAt is null ? "desk.launcher_search" : "search.pill"); h.Close(Tag.Span);
         h.Close(Tag.Button);
+        if (SearchAt is not null)
+        {
+            // the apps, all of them: the drawer that the pill opened before
+            h.Open(Tag.Button); h.Class("l-round"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, DrawerId); h.AttrT(Attr.AriaLabel, "desk.start"); h.AttrT(Attr.Title, "desk.start");
+            Icon.Write(ref h, Ic.Grid);
+            h.Close(Tag.Button);
+        }
         h.Open(Tag.Button); h.Class("l-round"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, RecentsId); h.AttrT(Attr.AriaLabel, "desk.recents"); h.AttrT(Attr.Title, "desk.recents");
         Icon.Write(ref h, Ic.Clock);
         h.Close(Tag.Button);
@@ -80,7 +93,7 @@ public sealed class Launcher(DeskState state, IReadOnlyList<AppEntry> apps, stri
         DeskFrame.OpenPanel(ref h, DrawerId, "l-drawer", "l-shown", open);
         h.Open(Tag.Div); h.Class("l-handle"u8); h.Close(Tag.Div);
         if (open) new LinkButton(action, "common.close", ButtonKind.Quiet) { IconName = Ic.X, IconOnly = true }.Write(ref h);
-        new AppGrid(apps, state, Query, action) { IdPrefix = "l-", ContextMenus = true }.Write(ref h);
+        new AppGrid(apps, state, Query, action) { IdPrefix = "l-", ContextMenus = true, Manage = true, SaveTo = SaveTo }.Write(ref h);
         h.Close(Tag.Div);
     }
 

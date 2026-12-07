@@ -211,14 +211,14 @@ public sealed class BackupTests : IDisposable
         File.WriteAllText(Path.Combine(dir, "notizen.txt"), "meins");
         for (var d = 0; d < 6; d++) { await svc.RunAsync(TestContext.Current.CancellationToken); time.Advance(TimeSpan.FromDays(1)); }
         // Letzter Lauf am 6.3. um 3 Uhr, Aufbewahrung 3 Tage: "aelter als 3.3. um 3 Uhr" geht, der 3.3. selbst bleibt
-        var names = Directory.GetFiles(dir, "julos-db-*").Select(Path.GetFileName).Order().ToList();
+        var names = Directory.GetFiles(dir, "julos-db-*.sql.gz").Select(Path.GetFileName).Order().ToList();
         Assert.Equal(["julos-db-20260303T030000Z.sql.gz", "julos-db-20260304T030000Z.sql.gz", "julos-db-20260305T030000Z.sql.gz", "julos-db-20260306T030000Z.sql.gz"], names);
         Assert.True(File.Exists(Path.Combine(dir, "notizen.txt")));
 
         // lange nichts gelaufen: der neueste bleibt trotzdem
         time.Advance(TimeSpan.FromDays(100));
         Assert.Equal(3, svc.Prune(time.GetUtcNow()));                                        // alle alten weg, der neueste bleibt
-        Assert.Single(Directory.GetFiles(dir, "julos-db-*"));
+        Assert.Single(Directory.GetFiles(dir, "julos-db-*.sql.gz"));
     }
 
     [Fact]
@@ -236,7 +236,7 @@ public sealed class BackupTests : IDisposable
         Assert.Equal("S2\n", File.ReadAllText(Path.Combine(dir, "secret.key")));
         await ServiceFor(db, other, data, time, copyKey: false).RunAsync(TestContext.Current.CancellationToken);
         Assert.False(File.Exists(Path.Combine(other, "secret.key")));
-        Assert.Single(Directory.GetFiles(other, "julos-db-*"));
+        Assert.Single(Directory.GetFiles(other, "julos-db-*.sql.gz"));
         Assert.Empty(Directory.GetFiles(other, "*.tmp"));
     }
 

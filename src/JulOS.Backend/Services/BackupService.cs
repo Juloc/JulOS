@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.IO.Compression;
 using System.Text;
 using JulOS.Backend.Data;
@@ -58,7 +59,7 @@ public sealed class BackupService(NpgsqlDataSource db, BackupOptions options, Ti
 {
     private BackupKeyPlan KeyPlan() => keyPlan is null ? BackupKeys.PlanFor(options, null, null) : keyPlan();
 
-    public const string Prefix = "julos-db-", Suffix = ".sql.gz", KeyName = "secret.key", WrappedName = "secret.key.wrapped";
+    public const string Prefix = "julos-db-", Suffix = ".sql.gz", HashSuffix = ".sha256", KeyName = "secret.key", WrappedName = "secret.key.wrapped";
     private const string Stamp = "yyyyMMdd'T'HHmmss'Z'";
 
     private volatile BackupStatus _status = new("pending");
@@ -116,6 +117,7 @@ public sealed class BackupService(NpgsqlDataSource db, BackupOptions options, Ti
                 File.Move(tmp, final, overwrite: true);
             }
             finally { if (File.Exists(tmp)) File.Delete(tmp); }
+            WriteHashFile(final);
 
             var keyNote = KeyFiles();
             var removed = Prune(now);
@@ -180,9 +182,16 @@ public sealed class BackupService(NpgsqlDataSource db, BackupOptions options, Ti
         foreach (var f in local.Where((f, i) => i == 0 || f.When >= limit))
         {
             var name = Path.GetFileName(f.Path);
-            if (remote.TryGetValue(name, out var size) && size == f.Bytes) continue;
+            var hashFile = HashFileFor(f.Path);                              // die Pruefsumme steht neben dem Auszug (fehlt sie bei einem alten Auszug, wird sie jetzt gerechnet)
+            var hashBytes = File.ReadAllBytes(hashFile);
+            // am Ziel vorhanden nur, wenn Groesse UND Pruefsumme stimmen (Groesse allein erkennt keinen gekippten Inhalt)
+            if (remote.TryGetValue(name, out var size) && size == f.Bytes && remote.ContainsKey(name + HashSuffix)
+                && await target.ReadAsync(name + HashSuffix, ct) is { } there && there.AsSpan().SequenceEqual(hashBytes)) continue;
             await using (var fs = File.OpenRead(f.Path)) await target.PutAsync(name, fs, ct);
+            await VerifyAtTargetAsync(target, name, ParseHashFile(hashBytes), ct);
+            await target.PutAsync(name + HashSuffix, new MemoryStream(hashBytes), ct);
             remote[name] = f.Bytes;
+            remote[name + HashSuffix] = hashBytes.Length;
             uploaded++;
         }
 
@@ -217,10 +226,40 @@ public sealed class BackupService(NpgsqlDataSource db, BackupOptions options, Ti
         foreach (var old in remoteDumps.Skip(1).Where(x => x.When < limit))
         {
             await target.DeleteAsync(old.Name, ct);
+            if (remote.ContainsKey(old.Name + HashSuffix)) await target.DeleteAsync(old.Name + HashSuffix, ct);
             removed++;
         }
         return $"{uploaded} Auszug/Auszüge kopiert{keyNote}{(removed > 0 ? $", {removed} alte(s) entfernt" : "")}";
     }
+
+    /// <summary>Liest die hochgeladene Datei vom Ziel zurueck und vergleicht die Pruefsumme; bei Abweichung wird sie dort geloescht und der Abgleich scheitert.</summary>
+    private static async Task VerifyAtTargetAsync(IBackupTarget target, string name, string expected, CancellationToken ct)
+    {
+        string? actual = null;
+        await using (var stream = await target.OpenReadAsync(name, ct))
+            if (stream is not null) actual = Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, ct));
+        if (actual == expected) return;
+        await target.DeleteAsync(name, ct);
+        throw new InvalidOperationException($"Der Auszug {name} ist am zweiten Ziel nicht so angekommen, wie er gesendet wurde (die Prüfsumme stimmt nicht). Er wurde dort wieder entfernt; der nächste Lauf versucht es erneut. Speicher oder Verbindung des Ziels prüfen.");
+    }
+
+    /// <summary>Die Pruefsummendatei neben dem Auszug (<c>HEX  NAME</c>, damit <c>sha256sum -c</c> sie versteht), 0600; rechnet sie nach, wenn es sie noch nicht gibt (Auszug aelterer Versionen).</summary>
+    private static string HashFileFor(string dumpPath)
+    {
+        var path = dumpPath + HashSuffix;
+        if (!File.Exists(path)) WriteHashFile(dumpPath);
+        return path;
+    }
+
+    private static void WriteHashFile(string dumpPath)
+    {
+        using var fs = File.OpenRead(dumpPath);
+        var hex = Convert.ToHexStringLower(SHA256.HashData(fs));
+        WritePrivate(dumpPath + HashSuffix, Encoding.UTF8.GetBytes($"{hex}  {Path.GetFileName(dumpPath)}\n"));
+    }
+
+    /// <summary>Die Pruefsumme (hex) aus dem Inhalt einer Pruefsummendatei, "" wenn sie nicht lesbar ist.</summary>
+    private static string ParseHashFile(byte[] content) => Encoding.UTF8.GetString(content).Split(' ', 2)[0].Trim().ToLowerInvariant();
 
     /// <summary>
     /// Der Schluessel im Backup-Ordner (F-01): eine Kopie von <c>secret.key</c> nur, wenn der Plan es verlangt (App-Einstellung, JULOS_BACKUP_KEY=copy oder eine Kopie aus frueheren Versionen);
@@ -276,6 +315,7 @@ public sealed class BackupService(NpgsqlDataSource db, BackupOptions options, Ti
         foreach (var f in files.Skip(1).Where(f => f.When < limit))
         {
             File.Delete(f.Path);
+            if (File.Exists(f.Path + HashSuffix)) File.Delete(f.Path + HashSuffix);
             removed++;
         }
         return removed;

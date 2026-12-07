@@ -68,7 +68,7 @@ public sealed class BackupKeyTests : IDisposable
         Assert.Equal(secret, Convert.ToBase64String(RecoveryKey.Unwrap(wrapped, RecoveryKey.Parse(text.ToLowerInvariant().Replace("-", " "))!)!));   // Schreibweise egal
         Assert.Null(RecoveryKey.Unwrap(wrapped, RecoveryKey.New()));                      // falscher Schluessel
         Assert.Null(RecoveryKey.Parse("ABCD-EFGH"));                                      // zu kurz
-        foreach (var f in Directory.GetFiles(backup, "julos-db-*")) { using var r = DbDump.OpenForReading(f); Assert.DoesNotContain(secret, r.ReadToEnd()); }
+        foreach (var f in Directory.GetFiles(backup, "julos-db-*.sql.gz")) { using var r = DbDump.OpenForReading(f); Assert.DoesNotContain(secret, r.ReadToEnd()); }
     }
 
     [Fact]

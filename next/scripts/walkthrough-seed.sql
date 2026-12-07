@@ -80,3 +80,10 @@ update oidc_apps set registration = 'open', default_role = 'reader' where id = '
 insert into app_requests (user_id, app_id, created_at) values ('00000000-0000-7000-8000-0000000000a4', '00000000-0000-7000-8000-0000000000f1', now() - interval '2 hours');
 insert into app_invites (user_id, app_id, role) values ('00000000-0000-7000-8000-0000000000a5', '00000000-0000-7000-8000-0000000000f1', 'user');
 insert into instance_settings (key, value) values ('people.registration', to_jsonb('open'::text)) on conflict (key) do update set value = excluded.value;
+
+-- the store (step 4, S4): one install that waits on a question and one that is done (docker-app is not connected in the walkthrough, so its pages show the way to connect it)
+insert into store_installs (id, kind, app, label, host, origin, reach, remote_id, state, outcome, question, answer_href, steps, started_at, polled_at) values
+  ('00000000-0000-7000-8000-0000000000e1', 'install', 'todo', 'Todo', 'todo.example.com', 'https://todo.example.com', 'home', 'job-1', 'running', null, 'Which database server?', '/installs/job-1/answer',
+   '[{"name":"image","state":2},{"name":"database","state":1},{"name":"proxy","state":0}]', now() - interval '3 minutes', now() - interval '3 seconds'),
+  ('00000000-0000-7000-8000-0000000000e2', 'install', 'calendar', 'Calendar', 'cal.example.com', 'https://cal.example.com', 'internet', 'job-2', 'done', 'ok', null, null,
+   '[{"name":"image","state":2},{"name":"proxy","state":2}]', now() - interval '2 days', now() - interval '2 days');

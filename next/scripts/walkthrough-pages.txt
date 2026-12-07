@@ -71,3 +71,8 @@
 /centre/apps/00000000-0000-7000-8000-0000000000f1/requests/00000000-0000-7000-8000-0000000000a4
 /centre/apps/00000000-0000-7000-8000-0000000000f1/requests/00000000-0000-7000-8000-0000000000a4/refuse
 /invite
+# the store (step 4, S4): the owner's list (docker-app is not connected here: the way to connect it), its settings, an install that waits on a question and a finished one
+/store
+/store/settings
+/store/installs/00000000-0000-7000-8000-0000000000e1
+/store/installs/00000000-0000-7000-8000-0000000000e2

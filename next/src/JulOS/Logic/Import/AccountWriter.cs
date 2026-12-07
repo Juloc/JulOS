@@ -44,9 +44,11 @@ public sealed class AccountWriter(SecretBox box, Action<string>? afterStep = nul
         await conn.ExecAsync(tx, "insert into instance_settings (key, value) values ($1, to_jsonb($2::text)) on conflict (key) do update set value = excluded.value, updated_at = now()", ct,
             IssuerOwner.Key, plan.People.Single(p => p.Role == ImportRoles.Owner).Id.ToString());
         afterStep?.Invoke("oidc");
+        var linkNotes = await LinkWriter.WriteAsync(conn, tx, plan.Links ?? new LinkPlan([], 0, 0, 0), ct);
+        afterStep?.Invoke("app_links");
 
         await VerifyAsync(conn, tx, plan, historyBefore, ct);
-        return Report(old, plan, issuerNotes);
+        return Report(old, plan, [.. issuerNotes, .. linkNotes]);
     }
 
     /// <summary>Reads back what was written and compares it with the plan: the counts per table, and for every person the id, the hash, the role, the sub and the secret that opens to the same value. Any difference throws.</summary>
@@ -101,6 +103,7 @@ public sealed class AccountWriter(SecretBox box, Action<string>? afterStep = nul
             new("oidc_roles", old.Issuer.Roles.Count, plan.Issuer.Roles.Count, plan.Issuer.SkippedRoles),
             new("oidc_keys", old.Issuer.Keys.Count, plan.Issuer.Keys.Count, 0),
         };
+        if (old.Links is { Links.Count: > 0 } && plan.Links is { } links) counts.Add(new("app_links -> connected_apps + app_links", old.Links.Links.Count, links.Links.Count, links.SkippedRevoked));
         var notes = new List<string>
         {
             $"owner: {plan.OwnerHow}; roles: 1 admin, {plan.People.Count - 1} member",

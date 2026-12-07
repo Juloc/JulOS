@@ -24,6 +24,10 @@ with apps as (
   insert into tool_chat_grants (user_id, client_id, app_id, chat, created_at, expires_at)
   select $1, (select id from clients where name = 'Client ' || (1 + g % 50)), f.id, 'chat' || g, now() - make_interval(mins => g % 600), now() - make_interval(mins => g % 600) + interval '24 hours'
   from generate_series(1, 10000) g cross join first_app f
+), installs as (
+  insert into store_installs (id, kind, app, label, host, origin, reach, remote_id, state, outcome, steps, started_at, polled_at, finished_at)
+  select gen_random_uuid(), 'install', 'app-' || g, 'App ' || g, 'app-' || g || '.example.com', 'https://app-' || g || '.example.com', 'home', 'job-' || g, 'done', 'ok', '[{"name":"image","state":2}]', now() - make_interval(hours => g), now(), now()
+  from generate_series(1, 30) g
 ), keys as (
   insert into oidc_keys (kid, alg, public_key, private_sealed, created_at, retired_at)
   select 'budget-kid-' || g, 'ES256', '\x00'::bytea, null, now() - make_interval(days => g), now() - make_interval(days => g - 1) from generate_series(1, 20) g

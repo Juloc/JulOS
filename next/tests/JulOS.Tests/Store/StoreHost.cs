@@ -1,0 +1,182 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using Base.Accounts;
+using Base.Data;
+using JulOS.Store;
+using JulOS.Tests.Import;
+using JulOS.Tests.Links;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+
+namespace JulOS.Tests.Store;
+
+/// <summary>
+/// The docker app as the store sees it: an in-memory stand-in for <c>/api/install/v1</c> that follows the contract of the docker app (docs/INSTALL-CONTRACT.md there): the Bearer key, <c>GET /apps</c>, <c>GET /proposal/{app}</c> (a refusal when Caddy is not
+/// connected), <c>POST /installs</c> (with the link to the hub), <c>GET /installs/{id}</c> (steps as the enum numbers the real one writes, the question and the answer address), <c>POST /uninstalls</c>. Errors are <c>{"error": code}</c>. It records every request, so a test sees
+/// what JulOS sent, and never leaves the process. Every address, key and code is made up (SEC-06).
+/// </summary>
+internal sealed class FakeDockerApp : HttpMessageHandler
+{
+    public const string Key = "cak_throwaway-docker-key-0001";
+
+    public sealed record Seen(HttpMethod Method, string Path, JsonElement Body, string? Bearer);
+    public sealed class Job(string id, string kind, string app, bool replace)
+    {
+        public string Id { get; } = id;
+        public string Kind { get; } = kind;
+        public string App { get; } = app;
+        public bool Replace { get; } = replace;
+        public string? Outcome { get; set; }
+        public string? Question { get; set; }
+        public string? Address { get; set; }
+    }
+
+    public List<Seen> Requests { get; } = [];
+    public Dictionary<string, Job> Jobs { get; } = [];
+    public bool CaddyConnected { get; set; } = true;
+    public bool Reachable { get; set; } = true;
+    public string? RefuseStart { get; set; }
+    public string? RefuseUninstall { get; set; }
+    public string AcceptedKey { get; set; } = Key;
+    public HashSet<string> Installed { get; } = [];
+
+    /// <summary>The catalog: id, label, version, whether it needs a database, whether Caddy's default is "internet", the number of exceptions it names and a fixed reason that blocks it.</summary>
+    public List<(string Id, string Label, string Version, bool Database, string Reach, int Exceptions, string? Blocked)> Catalog { get; } =
+    [
+        ("todo", "Todo", "1.3.1", false, "home", 0, null),
+        ("notes", "Notes", "0.4.0", true, "internet", 2, null),
+        ("old", "Old thing", "0.1.0", false, "home", 0, "vetoed"),
+    ];
+
+    private static HttpResponseMessage Json(HttpStatusCode status, object body) =>
+        new(status) { Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json") };
+
+    private static HttpResponseMessage Error(HttpStatusCode status, string code) => Json(status, new { error = code, message = "A text of the other server that never reaches a page." });
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        var text = request.Content is null ? "" : await request.Content.ReadAsStringAsync(ct);
+        var body = text.Length == 0 ? default : JsonDocument.Parse(text).RootElement.Clone();
+        var bearer = request.Headers.Authorization?.Parameter;
+        Requests.Add(new Seen(request.Method, request.RequestUri!.AbsolutePath, body, bearer));
+        if (!Reachable) throw new HttpRequestException("down");
+        if (bearer != AcceptedKey) return Error(HttpStatusCode.Unauthorized, "unauthorized");
+        var path = request.RequestUri.AbsolutePath;
+        if (!path.StartsWith("/api/install/v1/", StringComparison.Ordinal)) return Error(HttpStatusCode.NotFound, "not_found");
+        path = path["/api/install/v1".Length..];
+
+        if (request.Method == HttpMethod.Get && path == "/apps")
+            return Json(HttpStatusCode.OK, new
+            {
+                apps = Catalog.Select(a => new { id = a.Id, label = a.Label, version = a.Version, installed = Installed.Contains(a.Id), database = a.Database, reach = a.Reach, @protected = false, exceptionCount = a.Exceptions, blocked = a.Blocked }),
+                state = "ok", caddyConnected = CaddyConnected, databaseConfigured = true,
+            });
+        if (request.Method == HttpMethod.Get && path.StartsWith("/proposal/", StringComparison.Ordinal))
+        {
+            var app = Catalog.FirstOrDefault(a => a.Id == path["/proposal/".Length..]);
+            if (app.Id is null) return Error(HttpStatusCode.NotFound, "not_found");
+            if (!CaddyConnected) return Error(HttpStatusCode.Conflict, "caddy_not_connected");
+            return Json(HttpStatusCode.OK, new { host = app.Id + ".example.com", label = app.Label, domain = "example.com", reach = app.Reach, @protected = false });
+        }
+        if (request.Method == HttpMethod.Post && path == "/installs")
+        {
+            if (RefuseStart is { } code) return Error(HttpStatusCode.Conflict, code);
+            var id = body.GetProperty("app").GetString()!;
+            var replace = body.TryGetProperty("replace", out var r) && r.GetBoolean();
+            var job = new Job(Guid.NewGuid().ToString("N"), replace ? "reinstall" : "install", id, replace);
+            Jobs[job.Id] = job;
+            return Json(HttpStatusCode.OK, new { id = job.Id });
+        }
+        if (request.Method == HttpMethod.Post && path == "/uninstalls")
+        {
+            if (RefuseUninstall is { } code) return Error(HttpStatusCode.Conflict, code);
+            var job = new Job(Guid.NewGuid().ToString("N"), "uninstall", body.GetProperty("app").GetString()!, false);
+            Jobs[job.Id] = job;
+            return Json(HttpStatusCode.OK, new { id = job.Id });
+        }
+        if (request.Method == HttpMethod.Get && path.StartsWith("/installs/", StringComparison.Ordinal))
+        {
+            if (!Jobs.TryGetValue(path["/installs/".Length..], out var job)) return Error(HttpStatusCode.NotFound, "not_found");
+            var done = job.Outcome is not null;
+            return Json(HttpStatusCode.OK, new
+            {
+                id = job.Id, kind = job.Kind, app = job.App, replace = job.Replace,
+                steps = new[] { new { key = "catalog", state = 2, detail = "" }, new { key = "stack", state = done ? 2 : 1, detail = "" }, new { key = "link", state = done ? 2 : 0, detail = "" } },
+                outcome = job.Outcome, address = job.Address, addressState = job.Address is null ? null : "active", kept = Array.Empty<string>(), warnings = Array.Empty<string>(),
+                question = job.Question is null ? null : new { key = job.Question, host = "x.example.com", label = "X" },
+                answerHref = job.Question is null ? null : "/installs/" + job.Id + "/answer",
+            });
+        }
+        return Error(HttpStatusCode.NotFound, "not_found");
+    }
+}
+
+/// <summary>
+/// The new JulOS with the store (docs/ON-BASE.md step 4, S4) on the links' host: the docker app is <see cref="FakeDockerApp"/> behind the store's own HTTP seam, JulOS is connected to it with a key of the scope <c>install</c> (a row of <c>app_connections</c> as the base's connect
+/// writes it) and the setting names it. What the owner does is what a browser sends (the pages and their posts, with the proof a step asks for).
+/// </summary>
+internal sealed class StoreHost : IAsyncDisposable
+{
+    public const string DockerOrigin = "https://docker.example.com";
+
+    public FakeDockerApp Docker { get; } = new();
+    public LinksHost Links { get; private set; } = null!;
+
+    public static async Task<StoreHost> StartAsync(bool connected = true)
+    {
+        var host = new StoreHost();
+        host.Links = await LinksHost.StartAsync(more: s => s.AddSingleton(new StoreHttp { Create = _ => new HttpClient(host.Docker) }));
+        if (connected) await host.ConnectDockerAsync();
+        return host;
+    }
+
+    /// <summary>The setting and the connection as the owner makes them: the setting of the store, and the key the base's connect keeps sealed (scope install).</summary>
+    public async Task ConnectDockerAsync(string[]? scopes = null)
+    {
+        var data = Links.Centre.Data;
+        await data.ExecAsync("insert into instance_settings (key, value) values ('store.dockerapp_origin', to_jsonb($1::text)) on conflict (key) do update set value = excluded.value", CancellationToken.None, DockerOrigin);
+        var store = Links.Centre.Kit.App.Services.GetRequiredService<AppConnectionStore>();
+        await using var tx = await SqlTx.BeginAsync(data, CancellationToken.None);
+        await store.SaveAsync(tx, DockerOrigin, ConnectionKind.App, "Docker", DockerOrigin, FakeDockerApp.Key, scopes ?? ["install"], "docker", null, null, null, null, null, OldInstall.OwnerId, CancellationToken.None);
+        await tx.CommitAsync(CancellationToken.None);
+    }
+
+    public string Owner => Links.Owner;
+    public string Member => Links.Member;
+
+    public Task<LinksHost.R> GetAsync(string path, string? session = null) => Links.GetAsync(path, session ?? Owner);
+
+    /// <summary>The owner's post of a page's form with the proof (the confirmation of the person is written into their sessions first, as the confirm page would).</summary>
+    public Task<LinksHost.R> PostAsync(string path, params (string, string)[] fields) => Links.PostAsync(path, Owner, OldInstall.OwnerId, fields);
+
+    public static Guid JobIdOf(LinksHost.R r)
+    {
+        Assert.Equal(HttpStatusCode.SeeOther, r.Status);
+        return Guid.Parse(r.Location!["/store/installs/".Length..]);
+    }
+
+    /// <summary>The code JulOS sent the docker app in the link to the hub (the only place that holds it).</summary>
+    public string SentCode() =>
+        Docker.Requests.Last(r => r.Method == HttpMethod.Post && r.Path.EndsWith("/installs", StringComparison.Ordinal) && r.Body.TryGetProperty("hubLink", out _)).Body.GetProperty("hubLink").GetProperty("code").GetString()!;
+
+    /// <summary>One round of the worker of the store, by hand (what it does every 3 seconds).</summary>
+    public async Task<int> PollAsync()
+    {
+        var s = Links.Centre.Kit.App.Services;
+        return await InstallPoll.RunOnceAsync(s.GetRequiredService<NpgsqlDataSource>(), s.GetRequiredService<DockerAppClient>(), s.GetRequiredService<StoreSettings>(), s.GetRequiredService<TimeProvider>(), CancellationToken.None);
+    }
+
+    /// <summary>What <c>ReadAppOrigins</c> answers a person (the list step 5 gives the desktop).</summary>
+    public async Task<IReadOnlyList<string>> OriginsAsync(string session)
+    {
+        await using var scope = Links.Centre.Kit.App.Services.CreateAsyncScope();
+        var request = scope.ServiceProvider.GetRequiredService<Base.Service.RequestScope>();
+        await request.ResolveCallerAsync(session, CancellationToken.None);
+        var answer = await request.Run(scope.ServiceProvider.GetRequiredService<JulOS.Links.ReadAppOrigins>(), default(Base.Service.None), CancellationToken.None);
+        return answer.Value!;
+    }
+
+    public async ValueTask DisposeAsync() => await Links.DisposeAsync();
+
+}

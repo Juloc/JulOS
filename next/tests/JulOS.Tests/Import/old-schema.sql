@@ -219,5 +219,36 @@ create index passkey_challenges_expires_idx on passkey_challenges (expires_at);
 
 alter table sessions add column strength text not null default 'password' check (strength in ('password', 'passkey'));
 
+-- the app links (old migrations 026, 034 to 037, 043 and 046, cut to what the import reads) and the notify choice (039)
+create table ai_apps (
+  id            uuid primary key default gen_random_uuid(),
+  name          text not null,
+  key_hash      bytea not null unique,
+  key_hint      text not null,
+  active        boolean not null default true,
+  allowed       text[] not null default '{}',
+  scopes        text[] not null default array['ai']::text[],
+  created_at    timestamptz not null default now()
+);
+create table app_links (
+  id           uuid primary key default gen_random_uuid(),
+  origin       text not null,
+  name         text not null,
+  ai_app_id    uuid references ai_apps (id) on delete set null,
+  oidc_app_id  uuid references oidc_apps (id) on delete set null,
+  return_uri   text not null default '',
+  linked_at    timestamptz not null default now(),
+  revoked_at   timestamptz,
+  ai_remote_id uuid,
+  generation   bigint not null default 1
+);
+create unique index app_links_origin on app_links (lower(origin));
+create table app_notify_choice (
+  user_id    uuid not null references users (id) on delete cascade,
+  ai_app_id  uuid not null references ai_apps (id) on delete cascade,
+  choice     text not null check (choice in ('hub', 'app')),
+  primary key (user_id, ai_app_id)
+);
+
 create table schema_migrations (id text primary key, applied_at timestamptz not null default now());
 insert into schema_migrations (id) values ('001_accounts_and_connections'), ('021_security'), ('024_oidc'), ('025_oidc_hardening'), ('027_passkeys');

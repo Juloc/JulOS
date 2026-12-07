@@ -78,7 +78,7 @@ public sealed class LinkHooks
         }
         else if (remote is { } leftOver) { await RemoveEntryAsync(tx, leftOver, ct); remote = null; }
 
-        var generation = await LinkStore.SaveAsync(tx, app, oidc, code?.IssuedBy, remote, now, ct);
+        var generation = await LinkStore.SaveAsync(tx, app, oidc, code?.IssuedBy, remote, now, ct, code?.ByStore ?? false);
         if (code is not null) await InstallCodes.NoteLinkAsync(tx, code.Hash, app.Id, generation, ct);
         return answer.Count == 0 ? null : answer;
     }
@@ -139,7 +139,8 @@ public sealed class LinkHooks
         {
             var existingLink = await LinkStore.FindAsync(tx, existing.Id, ct);
             // a live link is replaced only when the store that made it says so; any other needs the owner's page
-            if (!(req.Replace && row.IssuedBy is { } by && existingLink?.InstalledBy == by)) return ConnectInstallResult.Refused(true, "linked");
+            var storeOwns = req.Replace && existingLink is not null && (row.IssuedBy is { } by ? existingLink.InstalledBy == by : row.ByStore && existingLink.ByStore);
+            if (!storeOwns) return ConnectInstallResult.Refused(true, "linked");
         }
         if (req.WantsSignIn && centre is null) return ConnectInstallResult.Refused(true, "centre");
         if (req.Scopes.Contains(LinkRules.Ai) && await Get<IAiEntries>().BaseAsync(ct) is null) return ConnectInstallResult.Refused(true, "ai");

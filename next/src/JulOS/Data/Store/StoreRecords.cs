@@ -1,0 +1,55 @@
+namespace JulOS.Store;
+
+// The records of the store (docs/ON-BASE.md step 4, S4, decisions 37 to 40). Nothing here holds a key; the install code lives only in <see cref="DockerHubLink"/>, for the one call that hands it to the docker app, and never prints.
+
+// ---- what the docker app says (docs/INSTALL-CONTRACT.md of the docker app, section 1) ----
+
+/// <summary>An app of the docker app's catalog that can be installed, as its list shows it.</summary>
+public sealed record DockerApp(string Id, string Label, string? Version, bool Installed, bool Database, string Reach, bool Protected, int ExceptionCount, string? Blocked);
+
+public sealed record DockerCatalog(IReadOnlyList<DockerApp> Apps, string State, bool CaddyConnected, bool DatabaseConfigured);
+
+/// <summary>Caddy's proposal for the address of an app, with the defaults of the catalog entry.</summary>
+public sealed record DockerProposal(string Host, string Label, string Domain, string Reach, bool Protected);
+
+public sealed record DockerStep(string Key, string State, string? Detail);
+
+/// <summary>What a job waits for a person to say (at the docker app): <c>exceptions</c> or <c>address</c>.</summary>
+public sealed record DockerQuestion(string Key, string? Host, string? Label);
+
+/// <summary>A job of the docker app as <c>GET /installs/{id}</c> shows it. <see cref="Outcome"/> is null while it runs.</summary>
+public sealed record DockerJob(string Id, string Kind, string App, bool Replace, IReadOnlyList<DockerStep> Steps, string? Outcome, string? Address, string? AddressState, IReadOnlyList<string> Warnings, DockerQuestion? Question, string? AnswerHref);
+
+/// <summary>The link to the hub that goes into a new app's <c>install.json</c>. The code is a secret: written once at the docker app and nowhere else, so this record never prints it.</summary>
+public sealed record DockerHubLink(string Hub, string Code, string? HubInner)
+{
+    private bool PrintMembers(System.Text.StringBuilder builder) { builder.Append("Hub = ").Append(Hub).Append(", Code = ***"); return true; }
+}
+
+/// <summary>The body of <c>POST /installs</c>.</summary>
+public sealed record DockerStart(string App, string? Host, string? Reach, bool? Protected, DockerHubLink? HubLink, bool Replace);
+
+// ---- what the store's pages show ----
+
+/// <summary>One install, reinstall or uninstall as the store keeps it (a row of <c>store_installs</c>).</summary>
+public sealed record InstallRow(Guid Id, string Kind, string App, string Label, string? Host, string? Origin, string? Reach, bool Protected, string State, string? Outcome, string? Address, string? AddressState,
+    string? Question, string? AnswerHref, IReadOnlyList<DockerStep> Steps, IReadOnlyList<string> Warnings, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt);
+
+/// <summary>An app of the list: the catalog's entry and what JulOS knows of it (its last install here, and whether the app is linked now).</summary>
+public sealed record StoreApp(string Id, string Label, string? Version, bool Installed, bool Linked, string Reach, bool Protected, int ExceptionCount, string? Blocked, bool Database, Guid? LastInstall, string? LastState);
+
+/// <summary>The store's page: what is set, whether the docker app answers, its catalog and the installs of the last days. <see cref="Problem"/> is a code of the connection (<c>docker_off</c>, <c>docker_not_connected</c>, <c>docker_unreachable</c>, ...).</summary>
+public sealed record StoreView(string? DockerOrigin, string? HubInner, string? Problem, string? State, bool CaddyConnected, bool DatabaseConfigured, IReadOnlyList<StoreApp> Apps, IReadOnlyList<InstallRow> Recent);
+
+public sealed record ProposeInput(string App);
+
+/// <summary>What the page of one app's install shows: the entry, the proposal of the address, and what the install will give the app. <see cref="Problem"/> is a code of Caddy (the address could not be proposed), the page still lets the owner type one; <see cref="Open"/> false: the docker app could not be asked at all (the code is the problem), the page shows only that.</summary>
+public sealed record ProposalView(string App, string Label, string Host, string Domain, string Reach, bool Protected, string? Problem, bool Installed, string? Blocked, int ExceptionCount, bool Database, bool DatabaseConfigured, bool AiOn, bool Open = true);
+
+/// <summary>The owner's confirmation of one install: the app, the address (edited or not) and how it is reached.</summary>
+public sealed record InstallInput(string App, string? Host, string? Reach, bool Protected);
+
+public sealed record AppInput(string App);
+
+/// <summary>What the settings page of the store sends: the address of the docker app and, when apps reach JulOS under another address from inside their network, that one.</summary>
+public sealed record StoreSettingsInput(string? DockerOrigin, string? HubInner);

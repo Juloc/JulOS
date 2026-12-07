@@ -1,0 +1,30 @@
+using Base.Core;
+using JulOS.Hub;
+
+namespace JulOS.Store;
+
+/// <summary>The refusals the store shares. Each code has a text in both languages (I18N-02): <c>err.store.&lt;code&gt;</c>, a field's <c>form.error.store.&lt;code&gt;</c>.</summary>
+internal static class StoreErrors
+{
+    public static readonly Error Busy = Error.Conflict("store.busy", "A job of this app is still running.");
+    public static readonly Error NotThere = Error.NotFound("store.not_there", "This install is not there (anymore).");
+    public static readonly Error NoLink = Error.Conflict("store.no_link", "The store does not know where this app is linked.");
+
+    /// <summary>A refusal or a failure of the docker app as one of its fixed codes (<see cref="StoreRules.Code"/>): another text of the outside server never gets here.</summary>
+    public static Error From(DockerAppException e) => e.Code == "not_found" ? Error.NotFound("store.not_found", "The docker app does not know this app.") : Error.Conflict("store." + e.Code, "The docker app refused: " + e.Code);
+
+    public static Error Field(string field, string code) => CentreErrors.Field(field, code);
+
+    /// <summary>The one statement of a read that says whether the caller is the owner of the centre (the store is the owner's alone, as the whole administration: decision 18).</summary>
+    /// <summary>Whether the caller is the owner and what the settings say, in ONE trip (a batch of the request's connection).</summary>
+    public static async ValueTask<(bool Owner, StoreConfig Config)> OwnerAndConfigAsync(Base.Data.SqlScope sql, Guid userId, CancellationToken ct)
+    {
+        var batch = sql.Batch();
+        var owner = batch.Add(IsOwnerSql, r => r.GetBoolean(0), userId);
+        var config = batch.Add(StoreSettings.ConfigSql, StoreSettings.ReadRow);
+        await batch.RunAsync(ct);
+        return (owner.Items.Single(), StoreSettings.Parse(config.Items));
+    }
+
+    public static readonly string IsOwnerSql = $"select coalesce(({IssuerOwner.IdSql}) = $1, false)";
+}

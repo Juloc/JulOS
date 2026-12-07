@@ -364,4 +364,19 @@ public sealed class OidcHardeningTests
         var audit = await new SecurityAuditStore(rig.Db.Data, TimeProvider.System).ListAsync(50, ct);
         Assert.Contains(audit, e => e.Event == "oidc.owner.set" && e.Detail == "anna");
     }
+
+    [Fact]
+    public async Task Handing_over_the_owner_role_ends_the_app_sessions_of_the_old_and_the_new_owner()
+    {
+        await using var rig = await OidcRig.CreateAsync();
+        var ct = TestContext.Current.CancellationToken;
+        var app = await rig.AddAppAsync();
+        var anna = await rig.SecondPersonAsync("anna");
+        Assert.Equal(HttpStatusCode.NoContent, (await rig.Http.SendAsync(Req(HttpMethod.Put, $"/api/security/oidc/apps/{app.Id}/roles/{anna.UserId}", rig.Cookie, new { role = "member" }), ct)).StatusCode);
+        await rig.SignInAsync(app, rig.Cookie);
+        await rig.SignInAsync(app, anna.Cookie);
+        Assert.Equal(HttpStatusCode.NoContent, (await rig.Http.SendAsync(Req(HttpMethod.Put, "/api/security/oidc/owner", rig.Cookie, new { userId = anna.UserId }), ct)).StatusCode);
+        // both roles in the apps changed (the owner has admin everywhere): both sessions end, so the next sign-in carries the new role
+        Assert.Equal(2L, await rig.Db.ScalarAsync<long>("select count(*) from oidc_logouts where app_id = $1 and reason = 'role_changed'", app.Id));
+    }
 }

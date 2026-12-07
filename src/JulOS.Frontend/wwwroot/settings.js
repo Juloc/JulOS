@@ -69,6 +69,7 @@ export const GROUPS = [
   { id: 'backup', title: tk('set.backup'), help: tk('set.backupHelp'), rows: [
     { id: 'backup', kw: 'sicherung backup', ctl: 'status', label: tk('set.lastBackup'), help: tk('set.lastBackupHelp') },
     { id: 'backupCopy', kw: 'sicherung kopie backup copy', ctl: 'status', label: tk('set.backupCopy'), help: tk('set.backupCopyHelp'), optional: true },
+    { id: 'restoreTest', kw: 'sicherung wiederherstellung test backup restore', ctl: 'status', label: tk('set.restoreTest'), help: tk('set.restoreTestHelp'), optional: true },
   ] },
   { id: 'about', title: tk('set.about'), help: tk('set.aboutHelp'), rows: [
     { id: 'version', kw: 'version', ctl: 'value', label: tk('set.version'), help: tk('set.versionHelp') },
@@ -111,6 +112,16 @@ export function copyInfo(b) {
   return { tone: 'info', chip: t('set.planned'), line: t('set.copyNone'), next: '', details: '' };
 }
 
+/** Der woechentliche Wiederherstellungstest des Backups (nur wenn der Server ihn meldet), sonst null. */
+export function restoreInfo(b) {
+  const r = b && b.restoreTest;
+  if (!r) return null;
+  const at = r.lastAt ? fmtDate(r.lastAt) : '';
+  if (r.state === 'ok') return { tone: 'ok', chip: t('set.ok'), line: t('set.restoreOk', { at }), next: '', details: '' };
+  if (r.state === 'failed') return { tone: 'error', chip: t('set.error'), line: t('set.restoreFailed', { at }), next: t('set.restoreFailedNext'), details: r.message || '' };
+  return { tone: 'info', chip: t('set.planned'), line: t('set.restoreNone'), next: '', details: '' };
+}
+
 /** Die technischen Werte aus /api/about als fertige Texte. */
 export function aboutValues(a) {
   const built = a && a.built ? fmtDate(a.built) : '';
@@ -120,6 +131,7 @@ export function aboutValues(a) {
     transfer: a && a.engines ? (a.engines.stream ? t('set.transferVideo', { encoder: a.engines.encoder || 'H.264' }) : t('set.transferNone')) : '',
     backup: backupInfo(a && a.backup),
     copy: copyInfo(a && a.backup),
+    restoreTest: restoreInfo(a && a.backup),
     repository: a ? a.repository : '',
   };
 }

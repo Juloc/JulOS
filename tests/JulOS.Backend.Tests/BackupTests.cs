@@ -21,7 +21,8 @@ public sealed class BackupTests : IDisposable
     private static string CodeFor(string secret, ManualTime time) => Totp.Hotp(Base32.Decode(secret), time.GetUtcNow().ToUnixTimeSeconds() / 30);
 
     private static BackupService ServiceFor(TestDb db, string dir, string? dataDir, TimeProvider time, int keepDays = 14, bool copyKey = true) =>
-        new(db.Data, new BackupOptions(false, true, dir, new TimeOnly(3, 0), keepDays, copyKey, dataDir), time, NullLogger<BackupService>.Instance);
+        new(db.Data, new BackupOptions(false, true, dir, new TimeOnly(3, 0), keepDays, copyKey, dataDir), time, NullLogger<BackupService>.Instance,
+            scratchSource: schema => Npgsql.NpgsqlDataSource.Create(new Npgsql.NpgsqlConnectionStringBuilder(db.ConnectionString) { SearchPath = schema, MaxPoolSize = 2 }.ConnectionString));
 
     [Fact]
     public async Task A_backup_restores_into_a_fresh_database_with_login_and_the_stored_password()
@@ -201,6 +202,62 @@ public sealed class BackupTests : IDisposable
         Assert.Equal("guac", await dst.ScalarAsync<string>("select engine from connections"));   // die Spalte engine ist ein Rest aus der Zeit mit zwei Engines und behaelt ihren Standardwert
     }
 
+    // ---- Wiederherstellungstest in ein Wegwerf-Schema ----
+
+    private static Task<long> RestoreSchemas(TestDb db) => db.ScalarAsync<long>("select count(*) from information_schema.schemata where schema_name like 'julos\\_restore\\_test\\_%'");
+
+    private static async Task<(BackupService Svc, string File, TestDb Db)> DumpWithRowsAsync(string dir, string tag)
+    {
+        var db = await TestDb.CreateAsync();
+        await db.ExecAsync("insert into users (name, password_hash, totp_secret) values ('restore-" + tag + "', 'x', 'y')");
+        var svc = ServiceFor(db, dir, null, new ManualTime(new DateTimeOffset(2026, 3, 1, 3, 0, 0, TimeSpan.Zero)), copyKey: false);
+        svc.Initialize();
+        Assert.Equal("never", svc.Status.RestoreTest!.State);
+        return (svc, await svc.RunAsync(TestContext.Current.CancellationToken), db);
+    }
+
+    [Fact]
+    public async Task The_restore_test_restores_the_newest_dump_into_a_throwaway_schema_and_drops_it()
+    {
+        var (svc, _, db) = await DumpWithRowsAsync(Dir("b"), "ok");
+        await using var _ = db;
+        await svc.RestoreTestAsync(TestContext.Current.CancellationToken);
+        var r = svc.Status.RestoreTest!;
+        Assert.True(r.State == "ok", r.Message);
+        Assert.True(r.Rows > 0);
+        Assert.NotNull(r.LastAt);
+        Assert.Equal(0, await RestoreSchemas(db));
+        Assert.Equal(1, await db.ScalarAsync<long>("select count(*) from users where name = 'restore-ok'"));                // das Leben-Schema blieb unberuehrt
+    }
+
+    [Fact]
+    public async Task The_restore_test_fails_on_a_dump_that_no_longer_matches_its_checksum()
+    {
+        var (svc, file, db) = await DumpWithRowsAsync(Dir("b"), "sum");
+        await using var _ = db;
+        File.AppendAllText(file, "x");
+        await svc.RestoreTestAsync(TestContext.Current.CancellationToken);
+        Assert.Equal("failed", svc.Status.RestoreTest!.State);
+        Assert.Contains("Prüfsumme", svc.Status.RestoreTest.Message);
+        Assert.Equal(0, await RestoreSchemas(db));
+    }
+
+    [Fact]
+    public async Task The_restore_test_fails_on_a_truncated_dump_even_with_a_matching_checksum_and_leaves_no_schema()
+    {
+        var (svc, file, db) = await DumpWithRowsAsync(Dir("b"), "cut");
+        await using var _ = db;
+        var bytes = File.ReadAllBytes(file);
+        File.WriteAllBytes(file, bytes[..(bytes.Length / 2)]);
+        File.WriteAllText(file + ".sha256", Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(file))) + "  " + Path.GetFileName(file) + "\n");
+        await svc.RestoreTestAsync(TestContext.Current.CancellationToken);
+        Assert.Equal("failed", svc.Status.RestoreTest!.State);
+        Assert.DoesNotContain("Prüfsumme", svc.Status.RestoreTest.Message);
+        Assert.Equal(0, await RestoreSchemas(db));
+        Assert.Equal("ok", svc.Status.State);                                                                                    // das Backup selbst bleibt unberuehrt
+        Assert.True(File.Exists(file));
+    }
+
     [Fact]
     public async Task Retention_removes_old_dumps_but_never_the_newest_and_leaves_foreign_files_alone()
     {
@@ -211,14 +268,14 @@ public sealed class BackupTests : IDisposable
         File.WriteAllText(Path.Combine(dir, "notizen.txt"), "meins");
         for (var d = 0; d < 6; d++) { await svc.RunAsync(TestContext.Current.CancellationToken); time.Advance(TimeSpan.FromDays(1)); }
         // Letzter Lauf am 6.3. um 3 Uhr, Aufbewahrung 3 Tage: "aelter als 3.3. um 3 Uhr" geht, der 3.3. selbst bleibt
-        var names = Directory.GetFiles(dir, "julos-db-*").Select(Path.GetFileName).Order().ToList();
+        var names = Directory.GetFiles(dir, "julos-db-*.sql.gz").Select(Path.GetFileName).Order().ToList();
         Assert.Equal(["julos-db-20260303T030000Z.sql.gz", "julos-db-20260304T030000Z.sql.gz", "julos-db-20260305T030000Z.sql.gz", "julos-db-20260306T030000Z.sql.gz"], names);
         Assert.True(File.Exists(Path.Combine(dir, "notizen.txt")));
 
         // lange nichts gelaufen: der neueste bleibt trotzdem
         time.Advance(TimeSpan.FromDays(100));
         Assert.Equal(3, svc.Prune(time.GetUtcNow()));                                        // alle alten weg, der neueste bleibt
-        Assert.Single(Directory.GetFiles(dir, "julos-db-*"));
+        Assert.Single(Directory.GetFiles(dir, "julos-db-*.sql.gz"));
     }
 
     [Fact]
@@ -236,7 +293,7 @@ public sealed class BackupTests : IDisposable
         Assert.Equal("S2\n", File.ReadAllText(Path.Combine(dir, "secret.key")));
         await ServiceFor(db, other, data, time, copyKey: false).RunAsync(TestContext.Current.CancellationToken);
         Assert.False(File.Exists(Path.Combine(other, "secret.key")));
-        Assert.Single(Directory.GetFiles(other, "julos-db-*"));
+        Assert.Single(Directory.GetFiles(other, "julos-db-*.sql.gz"));
         Assert.Empty(Directory.GetFiles(other, "*.tmp"));
     }
 

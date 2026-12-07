@@ -91,7 +91,8 @@ builder.Services.AddHostedService<SessionPurgeWorker>();
 // Taegliche Sicherung der Datenbank und des Schluessels in den Backup-Ordner, siehe docs/BACKUP.md
 builder.Services.AddSingleton(BackupOptions.FromSettings(k => builder.Configuration[k]));
 builder.Services.AddSingleton(sp => new BackupService(sp.GetRequiredService<NpgsqlDataSource>(), sp.GetRequiredService<BackupOptions>(), sp.GetRequiredService<TimeProvider>(),
-    sp.GetRequiredService<ILogger<BackupService>>(), BackupTargets.Factory(sp.GetRequiredService<BackupOptions>(), sp.GetRequiredService<ILoggerFactory>().CreateLogger("JulOS.BackupCopy")), sp.GetRequiredService<BackupKeys>().Plan));
+    sp.GetRequiredService<ILogger<BackupService>>(), BackupTargets.Factory(sp.GetRequiredService<BackupOptions>(), sp.GetRequiredService<ILoggerFactory>().CreateLogger("JulOS.BackupCopy")), sp.GetRequiredService<BackupKeys>().Plan,
+    schema => NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(connectionString) { SearchPath = schema, MaxPoolSize = 2, ApplicationName = schema, GssEncryptionMode = GssEncryptionMode.Disable }.ConnectionString)));   // Wiederherstellungstest: eigene kleine Datenquelle auf das Wegwerf-Schema
 builder.Services.AddHostedService<BackupWorker>();
 builder.Services.AddSingleton<ScreenTickets>();
 // Laufwerksumleitung: der eine Ordner, der je Verbindung als Laufwerk gereicht werden darf (leer oder "off": keine Freigabe), siehe docs/DRIVES.md

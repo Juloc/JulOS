@@ -32,6 +32,9 @@ public interface ISftpSession : IAsyncDisposable
     /// <summary>Kleine Datei lesen; null, wenn es sie nicht gibt.</summary>
     Task<byte[]?> ReadAllAsync(string path, CancellationToken ct);
 
+    /// <summary>Datei als Datenstrom lesen (zum Pruefen grosser Dateien ohne alles in den Speicher zu laden); null, wenn es sie nicht gibt.</summary>
+    Task<Stream?> OpenReadAsync(string path, CancellationToken ct);
+
     /// <summary>Schreibt erst nach <paramref name="tempPath"/> und benennt dann in <paramref name="finalPath"/> um (eine vorhandene Datei wird ersetzt).</summary>
     Task UploadAsync(Stream data, string tempPath, string finalPath, CancellationToken ct);
 

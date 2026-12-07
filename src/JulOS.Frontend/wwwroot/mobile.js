@@ -732,8 +732,8 @@ function settingRow(r, ab) {
     case 'tablet': stack = true; ctl = seg('mTablet', [['desktop', t('set.tabletDesktop')], ['phone', t('set.tabletPhone')]], ctx.tablet.get()); break;
     case 'lang': stack = true; ctl = seg('mLang', LANG_CHOICES.map(([v, l]) => [v, v === 'system' ? t('lang.system') : l]), getPref()); break;
     case 'color': stack = true; ctl = `<div class="swatches2" role="radiogroup" aria-label="${esc(label)}" id="mSwatches">${SWATCHES.map(([h, n]) => `<button type="button" class="mb sw" role="radio" aria-checked="${h === curSeed()}" aria-label="${esc(t(n))}" data-seed="${h}" style="--c:${h}">${icon('check')}</button>`).join('')}</div>${mReset('color', curSeed() === DEFAULT_SEED)}`; break;
-    case 'backup': case 'backupCopy': {
-      const info = r.id === 'backup' ? ab.backup : ab.copy;
+    case 'backup': case 'backupCopy': case 'restoreTest': {
+      const info = r.id === 'backup' ? ab.backup : r.id === 'backupCopy' ? ab.copy : ab.restoreTest;
       if (!info) return '';
       if (!info.next && !info.details) help = info.line;      // sonst steht der Satz in der Meldung unter der Gruppe
       ctl = `<span class="m3-chip status"><span class="m3-dot ${toneDot(info.tone)}"></span>${esc(info.chip)}</span>`; break;
@@ -752,7 +752,7 @@ function settingRow(r, ab) {
 }
 /** Unter einer Backup-Gruppe: was zu tun ist, der Rohtext des Servers nur hinter "Details" */
 function backupNotes(ab) {
-  return [ab.backup, ab.copy].filter((i) => i && (i.next || i.details)).map((i) => `<div class="m3-msg ${i.tone === 'info' ? '' : i.tone}" role="${i.tone === 'error' ? 'alert' : 'status'}" style="margin-top:var(--m3-sp-2)"><span class="msg-i">${icon('info')}</span><div class="msg-t"><b>${esc(i.line)}</b>${i.next ? `<span>${esc(i.next)}</span>` : ''}${i.details ? `<details><summary>${t('set.details')}</summary><pre>${esc(i.details)}</pre></details>` : ''}</div></div>`).join('');
+  return [ab.backup, ab.copy, ab.restoreTest].filter((i) => i && (i.next || i.details)).map((i) => `<div class="m3-msg ${i.tone === 'info' ? '' : i.tone}" role="${i.tone === 'error' ? 'alert' : 'status'}" style="margin-top:var(--m3-sp-2)"><span class="msg-i">${icon('info')}</span><div class="msg-t"><b>${esc(i.line)}</b>${i.next ? `<span>${esc(i.next)}</span>` : ''}${i.details ? `<details><summary>${t('set.details')}</summary><pre>${esc(i.details)}</pre></details>` : ''}</div></div>`).join('');
 }
 /** Die Wahl "Tablet" nur auf einem Geraet, das ein Tablet sein kann (shell.js, shell-pick.js) */
 const rowOpts = () => ({ tablet: !!(ctx && ctx.tablet && ctx.tablet.capable) });

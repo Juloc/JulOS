@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.IO.Compression;
 using System.Text;
 using JulOS.Backend.Data;
@@ -42,7 +43,10 @@ public sealed record BackupOptions(bool Off, bool Required, string Dir, TimeOnly
 public sealed record BackupFile(string Path, DateTimeOffset When, long Bytes);
 
 /// <summary>Zustand fuer die Anzeige: off, nodir (Ordner fehlt oder nicht beschreibbar), pending (noch keins), ok, failed.</summary>
-public sealed record BackupStatus(string State, DateTimeOffset? LastAt = null, long? Bytes = null, string? Message = null, string? Time = null, CopyStatus? Copy = null);
+public sealed record BackupStatus(string State, DateTimeOffset? LastAt = null, long? Bytes = null, string? Message = null, string? Time = null, CopyStatus? Copy = null, RestoreTestStatus? RestoreTest = null);
+
+/// <summary>Der woechentliche Wiederherstellungstest: never (seit dem Start keiner gelaufen), ok (<c>Rows</c> = Zeilen, die er wiederhergestellt hat), failed (<c>Message</c>). <c>LastAt</c> = Zeit des letzten Laufs.</summary>
+public sealed record RestoreTestStatus(string State, DateTimeOffset? LastAt = null, string? Message = null, long? Rows = null);
 
 /// <summary>Zustand des zweiten Ziels: off (nicht eingerichtet), pending (noch nicht kopiert), ok (<c>LastAt</c> = letzte erfolgreiche Kopie), failed (<c>Message</c>, <c>LastAt</c> = letzte erfolgreiche Kopie davor).</summary>
 public sealed record CopyStatus(string State, DateTimeOffset? LastAt = null, string? Message = null, string? Target = null);
@@ -54,18 +58,19 @@ public sealed record CopyStatus(string State, DateTimeOffset? LastAt = null, str
 /// Optional geht danach eine Kopie an ein zweites Ziel ausserhalb des Rechners (<see cref="IBackupTarget"/>, siehe docs/BACKUP.md): ein Fehler dort ist nur eine Warnung
 /// im Status, das lokale Backup bleibt gueltig, der naechste Lauf holt Fehlendes nach.
 /// </summary>
-public sealed class BackupService(NpgsqlDataSource db, BackupOptions options, TimeProvider clock, ILogger<BackupService> log, Func<IBackupTarget>? copyTarget = null, Func<BackupKeyPlan>? keyPlan = null)
+public sealed class BackupService(NpgsqlDataSource db, BackupOptions options, TimeProvider clock, ILogger<BackupService> log, Func<IBackupTarget>? copyTarget = null, Func<BackupKeyPlan>? keyPlan = null, Func<string, NpgsqlDataSource>? scratchSource = null)
 {
     private BackupKeyPlan KeyPlan() => keyPlan is null ? BackupKeys.PlanFor(options, null, null) : keyPlan();
 
-    public const string Prefix = "julos-db-", Suffix = ".sql.gz", KeyName = "secret.key", WrappedName = "secret.key.wrapped";
+    public const string Prefix = "julos-db-", Suffix = ".sql.gz", HashSuffix = ".sha256", KeyName = "secret.key", WrappedName = "secret.key.wrapped";
     private const string Stamp = "yyyyMMdd'T'HHmmss'Z'";
 
     private volatile BackupStatus _status = new("pending");
     private volatile CopyStatus _copy = new("off");
+    private volatile RestoreTestStatus _restore = new("never");
     private readonly SemaphoreSlim _copyLock = new(1, 1);
     public BackupOptions Options => options;
-    public BackupStatus Status => _status with { Copy = _copy };
+    public BackupStatus Status => _status with { Copy = _copy, RestoreTest = _restore };
     private bool CopyEnabled => copyTarget is not null && options.Copy is { Enabled: true };
 
     /// <summary>Warum der Ordner nicht taugt, oder null.</summary>
@@ -116,6 +121,7 @@ public sealed class BackupService(NpgsqlDataSource db, BackupOptions options, Ti
                 File.Move(tmp, final, overwrite: true);
             }
             finally { if (File.Exists(tmp)) File.Delete(tmp); }
+            WriteHashFile(final);
 
             var keyNote = KeyFiles();
             var removed = Prune(now);
@@ -160,6 +166,57 @@ public sealed class BackupService(NpgsqlDataSource db, BackupOptions options, Ti
         finally { _copyLock.Release(); }
     }
 
+    /// <summary>
+    /// Wiederherstellungstest: der neueste Auszug im Ordner wird gegen seine Pruefsumme geprueft und in ein Wegwerf-Schema derselben Datenbank zurueckgelesen
+    /// (nie in das echte: Migrator und <see cref="DbDump"/> arbeiten im <c>current_schema()</c> der Verbindung, und die hat nur das Wegwerf-Schema im Suchpfad).
+    /// Ein Schema statt einer Datenbank, weil der Datenbankbenutzer keine Datenbank anlegen darf. Danach stimmen die Zeilen je Tabelle mit dem Auszug ueberein, das Schema wird
+    /// in jedem Fall wieder geloescht. Ein Fehler steht im Status und im Log, nie als Ausnahme: das Backup selbst bleibt unberuehrt.
+    /// </summary>
+    public async Task RestoreTestAsync(CancellationToken ct = default)
+    {
+        var schema = "julos_restore_test_" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(6));
+        NpgsqlDataSource? scratch = null;
+        var created = false;
+        try
+        {
+            var dump = Latest() ?? throw new InvalidOperationException("Es liegt kein Auszug im Backup-Ordner.");
+            var expected = ParseHashFile(await File.ReadAllBytesAsync(HashFileFor(dump.Path), ct));
+            await using (var fs = File.OpenRead(dump.Path))
+                if (Convert.ToHexStringLower(await SHA256.HashDataAsync(fs, ct)) != expected)
+                    throw new InvalidOperationException($"Die Prüfsumme von {Path.GetFileName(dump.Path)} stimmt nicht mit der .sha256-Datei überein (Auszug beschädigt oder verändert).");
+
+            await using (var create = db.CreateCommand($"create schema {schema}")) await create.ExecuteNonQueryAsync(ct);
+            created = true;
+            // die zweite Datenquelle kommt vom Aufrufer (aus der Verbindungszeichenkette der Konfiguration): die laufende Datenquelle gibt ihr Passwort nicht heraus, und so soll es bleiben
+            scratch = (scratchSource ?? throw new InvalidOperationException("Der Wiederherstellungstest ist hier nicht eingerichtet."))(schema);
+            DumpSummary summary;
+            using (var reader = DbDump.OpenForReading(dump.Path)) summary = await DbDump.RestoreAsync(scratch, reader, replace: false, ct);
+            foreach (var (table, rows) in summary.Rows)
+            {
+                await using var count = scratch.CreateCommand($"select count(*) from {table}");           // der Name ist einer, den der Auszug-Leser gegen die Tabellen der Datenbank geprueft hat
+                var found = (long)(await count.ExecuteScalarAsync(ct))!;
+                if (found != rows) throw new InvalidOperationException($"Nach der Wiederherstellung hat {table} {found} statt {rows} Zeilen.");
+            }
+            _restore = new RestoreTestStatus("ok", clock.GetUtcNow(), Rows: summary.TotalRows);
+            log.LogInformation("Wiederherstellungstest bestanden: {File}, {Rows} Zeilen in {Tables} Tabellen.", Path.GetFileName(dump.Path), summary.TotalRows, summary.Rows.Count);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            _restore = new RestoreTestStatus("failed", clock.GetUtcNow(), e.Message);
+            log.LogError(e, "Wiederherstellungstest fehlgeschlagen: das Backup lässt sich so vielleicht nicht zurückspielen (docs/BACKUP.md).");
+        }
+        finally
+        {
+            if (scratch is not null) await scratch.DisposeAsync();
+            if (created)
+                try { await using var drop = db.CreateCommand($"drop schema {schema} cascade"); await drop.ExecuteNonQueryAsync(CancellationToken.None); }
+                catch (Exception e) { log.LogError(e, "Das Wegwerf-Schema {Schema} des Wiederherstellungstests liess sich nicht loeschen: von Hand entfernen.", schema); }
+        }
+    }
+
+    /// <summary>Ob der Wiederherstellungstest dran ist: seit dem Start keiner gelaufen oder der letzte ist aelter als sieben Tage.</summary>
+    public bool RestoreTestDue() => _restore.LastAt is not { } at || at < clock.GetUtcNow().AddDays(-7);
+
     private async Task<string> SyncTargetAsync(CancellationToken ct)
     {
         var now = clock.GetUtcNow();
@@ -180,9 +237,16 @@ public sealed class BackupService(NpgsqlDataSource db, BackupOptions options, Ti
         foreach (var f in local.Where((f, i) => i == 0 || f.When >= limit))
         {
             var name = Path.GetFileName(f.Path);
-            if (remote.TryGetValue(name, out var size) && size == f.Bytes) continue;
+            var hashFile = HashFileFor(f.Path);                              // die Pruefsumme steht neben dem Auszug (fehlt sie bei einem alten Auszug, wird sie jetzt gerechnet)
+            var hashBytes = File.ReadAllBytes(hashFile);
+            // am Ziel vorhanden nur, wenn Groesse UND Pruefsumme stimmen (Groesse allein erkennt keinen gekippten Inhalt)
+            if (remote.TryGetValue(name, out var size) && size == f.Bytes && remote.ContainsKey(name + HashSuffix)
+                && await target.ReadAsync(name + HashSuffix, ct) is { } there && there.AsSpan().SequenceEqual(hashBytes)) continue;
             await using (var fs = File.OpenRead(f.Path)) await target.PutAsync(name, fs, ct);
+            await VerifyAtTargetAsync(target, name, ParseHashFile(hashBytes), ct);
+            await target.PutAsync(name + HashSuffix, new MemoryStream(hashBytes), ct);
             remote[name] = f.Bytes;
+            remote[name + HashSuffix] = hashBytes.Length;
             uploaded++;
         }
 
@@ -217,10 +281,40 @@ public sealed class BackupService(NpgsqlDataSource db, BackupOptions options, Ti
         foreach (var old in remoteDumps.Skip(1).Where(x => x.When < limit))
         {
             await target.DeleteAsync(old.Name, ct);
+            if (remote.ContainsKey(old.Name + HashSuffix)) await target.DeleteAsync(old.Name + HashSuffix, ct);
             removed++;
         }
         return $"{uploaded} Auszug/Auszüge kopiert{keyNote}{(removed > 0 ? $", {removed} alte(s) entfernt" : "")}";
     }
+
+    /// <summary>Liest die hochgeladene Datei vom Ziel zurueck und vergleicht die Pruefsumme; bei Abweichung wird sie dort geloescht und der Abgleich scheitert.</summary>
+    private static async Task VerifyAtTargetAsync(IBackupTarget target, string name, string expected, CancellationToken ct)
+    {
+        string? actual = null;
+        await using (var stream = await target.OpenReadAsync(name, ct))
+            if (stream is not null) actual = Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, ct));
+        if (actual == expected) return;
+        await target.DeleteAsync(name, ct);
+        throw new InvalidOperationException($"Der Auszug {name} ist am zweiten Ziel nicht so angekommen, wie er gesendet wurde (die Prüfsumme stimmt nicht). Er wurde dort wieder entfernt; der nächste Lauf versucht es erneut. Speicher oder Verbindung des Ziels prüfen.");
+    }
+
+    /// <summary>Die Pruefsummendatei neben dem Auszug (<c>HEX  NAME</c>, damit <c>sha256sum -c</c> sie versteht), 0600; rechnet sie nach, wenn es sie noch nicht gibt (Auszug aelterer Versionen).</summary>
+    private static string HashFileFor(string dumpPath)
+    {
+        var path = dumpPath + HashSuffix;
+        if (!File.Exists(path)) WriteHashFile(dumpPath);
+        return path;
+    }
+
+    private static void WriteHashFile(string dumpPath)
+    {
+        using var fs = File.OpenRead(dumpPath);
+        var hex = Convert.ToHexStringLower(SHA256.HashData(fs));
+        WritePrivate(dumpPath + HashSuffix, Encoding.UTF8.GetBytes($"{hex}  {Path.GetFileName(dumpPath)}\n"));
+    }
+
+    /// <summary>Die Pruefsumme (hex) aus dem Inhalt einer Pruefsummendatei, "" wenn sie nicht lesbar ist.</summary>
+    private static string ParseHashFile(byte[] content) => Encoding.UTF8.GetString(content).Split(' ', 2)[0].Trim().ToLowerInvariant();
 
     /// <summary>
     /// Der Schluessel im Backup-Ordner (F-01): eine Kopie von <c>secret.key</c> nur, wenn der Plan es verlangt (App-Einstellung, JULOS_BACKUP_KEY=copy oder eine Kopie aus frueheren Versionen);
@@ -276,6 +370,7 @@ public sealed class BackupService(NpgsqlDataSource db, BackupOptions options, Ti
         foreach (var f in files.Skip(1).Where(f => f.When < limit))
         {
             File.Delete(f.Path);
+            if (File.Exists(f.Path + HashSuffix)) File.Delete(f.Path + HashSuffix);
             removed++;
         }
         return removed;

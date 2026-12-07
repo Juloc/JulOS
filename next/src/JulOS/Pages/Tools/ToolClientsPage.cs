@@ -34,10 +34,11 @@ public sealed class ToolClientsPage(ReadToolClients read, SetClientLevel widen, 
                 var u = await c.Run(untrust, new ClientTrustInput(client));
                 return u.Ok ? PageResult.Redirect("/approvals/clients", "approvals.untrusted") : PageResult.Again(u.Error!);
             case "level":
-                if (!Guid.TryParse(form.Get("app"), out var app) || Levels.Parse(form.Get("level")) is not { } level) return PageResult.Again(ToolErrors.Field("level", "tool.level"));
-                var now = _clients.FirstOrDefault(k => k.Id == client)?.Apps.FirstOrDefault(a => a.AppId == app)?.Level ?? ClientLevel.None;
+                if (!Guid.TryParse(form.Get("app"), out var app) || Levels.Parse(form.Get("level")) is null) return PageResult.Again(ToolErrors.Field("level", "tool.level"));
+                // a post is a page of its own, nothing was loaded: the narrowing service is tried first (no proof) and says "not narrower" when the level goes up, and then the widening one asks for the proof
                 var input = new ClientLevelInput(client, app, form.Get("level"));
-                var changed = level > now ? await c.Run(widen, input) : await c.Run(narrow, input);
+                var changed = await c.Run(narrow, input);
+                if (!changed.Ok && changed.Error!.Code == "tool.not_narrower") changed = await c.Run(widen, input);
                 return changed.Ok ? PageResult.Redirect("/approvals/clients", "approvals.level_saved") : PageResult.Again(changed.Error!);
             default:
                 return PageResult.Again(ToolErrors.Field("do", "tool.do"));

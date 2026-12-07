@@ -27,6 +27,7 @@ public static partial class VaultRules
         try
         {
             text = new UTF8Encoding(false, true).GetString(body);
+            if (text.StartsWith('\uFEFF')) return false;   // a byte order mark would be written back inside the answer's JSON
             using var doc = JsonDocument.Parse(body);
             return true;
         }

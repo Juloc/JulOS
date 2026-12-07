@@ -1,0 +1,71 @@
+using Base.Accounts;
+
+namespace JulOS.Import;
+
+/// <summary>
+/// The pure rules of the accounts import: which people are carried, who is the owner, the authenticator secret opened with the old key and sealed with the new one, which rows of
+/// other tables follow their person, and which history line belongs to whom. It touches no database and writes nothing; a wrong key or a missing owner stops here (<see cref="ImportException"/>),
+/// before the first row is written.
+/// </summary>
+public static class AccountPlanner
+{
+    /// <summary>The old JulOS stored an authenticator secret as <c>enc1:</c> and Base64 once it had a key (older values stayed plain text until its start migrated them).</summary>
+    public const string SealedPrefix = "enc1:";
+
+    public static AccountPlan Make(OldAccounts old, SecretBox oldKey, SecretBox newKey)
+    {
+        // an account whose authenticator was never confirmed is the leftover of an unfinished setup: no person yet (the old sign-in centre listed only confirmed accounts too)
+        var carried = old.People.Where(p => p.TotpConfirmed).ToList();
+        var skipped = old.People.Where(p => !p.TotpConfirmed).ToList();
+        if (carried.Count == 0) throw new ImportException("The old JulOS has no confirmed account: there is nobody to carry.");
+
+        // the sign-in of the base looks a person up by the cleaned name (1 to 32 characters of a-z, 0-9, dot, dash, underscore; the old JulOS had the same rule): a name it would not find can never sign in
+        if (carried.FirstOrDefault(p => PasswordPolicy.NormalizeUserName(p.Name) != p.Name) is { } odd)
+            throw new ImportException($"The name '{odd.Name}' is not a name the sign-in accepts (lower case a-z, 0-9, dot, dash, underscore, at most 32). Rename that person in the old JulOS and make a new backup.");
+        var (owner, how) = Owner(carried, old.PinnedOwner);
+        var people = carried.Select(p => new PlannedPerson(
+            p.Id, p.Name, p.PasswordHash, newKey.Encrypt(OpenTotp(p, oldKey), p.Id), p.TotpLastStep, p.CreatedAt, p.OidcSub, p.Id == owner ? ImportRoles.Owner : ImportRoles.Other)).ToList();
+
+        var ids = carried.Select(p => p.Id).ToHashSet();
+        var codes = old.RecoveryCodes.Where(c => ids.Contains(c.UserId)).ToList();
+        var passkeys = old.Passkeys.Where(k => ids.Contains(k.UserId)).ToList();
+        return new AccountPlan(people, skipped, codes, old.RecoveryCodes.Count - codes.Count, passkeys, old.Passkeys.Count - passkeys.Count, History(old.History, carried), how);
+    }
+
+    /// <summary>The owner as the old server would have named them: the pinned person; when it never pinned one, the oldest confirmed account (it pins that one at its first use). A pinned person who is gone gives no owner, and the new JulOS cannot start without an administrator: the import says so and stops.</summary>
+    private static (Guid Owner, string How) Owner(IReadOnlyList<OldPerson> carried, Guid? pinned)
+    {
+        if (pinned is { } id)
+            return carried.Any(p => p.Id == id)
+                ? (id, "the pinned owner (instance setting oidc.owner)")
+                : throw new ImportException("The instance setting oidc.owner names a person who is not a confirmed account of the backup. The new JulOS needs an administrator: pin an owner in the old JulOS and make a new backup.");
+        var oldest = carried.OrderBy(p => p.CreatedAt).ThenBy(p => p.Id).First();
+        return (oldest.Id, "the oldest confirmed account (the old JulOS had never pinned an owner)");
+    }
+
+    /// <summary>The secret in plain text. A value that cannot be opened (the wrong key, a damaged value) stops the whole import: a person would be carried who can never sign in.</summary>
+    private static string OpenTotp(OldPerson person, SecretBox oldKey)
+    {
+        string? secret;
+        if (!person.TotpStored.StartsWith(SealedPrefix, StringComparison.Ordinal)) secret = person.TotpStored;
+        else
+        {
+            try { secret = oldKey.Decrypt(Convert.FromBase64String(person.TotpStored[SealedPrefix.Length..]), person.Id); }
+            catch (FormatException) { secret = null; }
+        }
+        return string.IsNullOrEmpty(secret)
+            ? throw new ImportException($"The authenticator secret of '{person.Name}' cannot be opened with the old key. Is it the secret.key of the JulOS this backup came from?")
+            : secret;
+    }
+
+    /// <summary>
+    /// The history line belongs to the person who has the name and existed when the line was written (decision 382: a line from before a person is a deleted namesake's, so it belongs to nobody).
+    /// Lines of the old history are about security settings and approvals, not only sign-ins; they keep their event code and are carried as they are.
+    /// </summary>
+    private static List<PlannedHistoryLine> History(IReadOnlyList<OldHistoryLine> lines, IReadOnlyList<OldPerson> carried)
+    {
+        var byName = carried.ToDictionary(p => p.Name, StringComparer.OrdinalIgnoreCase);
+        return [.. lines.OrderBy(l => l.Id).Select(l => new PlannedHistoryLine(l.At, l.UserName, l.Event, l.Detail,
+            byName.TryGetValue(l.UserName, out var p) && l.At >= p.CreatedAt ? p.Id : null))];
+    }
+}

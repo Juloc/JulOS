@@ -17,5 +17,7 @@
     <Compile Include="..\TestDbGuard.cs" Link="TestDbGuard.cs" />
     <!-- the rows of the page budget test: made-up data, 10 000 of them -->
     <None Include="budget-seed.sql" CopyToOutputDirectory="PreserveNewest" />
+    <!-- the old JulOS's tables as the accounts import reads them (a frozen copy of five of its migrations) -->
+    <None Include="Import\old-schema.sql" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

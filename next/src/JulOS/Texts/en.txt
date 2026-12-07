@@ -639,3 +639,4 @@ err.host.update.current = The agent is up to date.
 err.host.update.unreachable = The agent did not answer.
 err.host.update.refused = The agent refused the update.
 connect.scope.hosts = See your machines and whether their agents are online (the list only; it cannot reach the machines)
+connect.scope.agent = Send requests to the agents on your machines (the agent decides for itself what it allows)

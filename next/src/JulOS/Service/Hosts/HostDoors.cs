@@ -24,12 +24,16 @@ internal static class HostDoors
     /// <summary>The check of the door for apps: the key of a connected app with the right <c>hosts</c>.</summary>
     public static ValueTask<bool> CheckApp(HttpContext ctx) => ctx.RequestServices.GetRequiredService<ConnectedApps>().PassAsync(ctx, LinkRules.Hosts);
 
+    /// <summary>The check of the agent door for apps: the key of a connected app with the right <c>agent</c>.</summary>
+    public static ValueTask<bool> CheckForward(HttpContext ctx) => ctx.RequestServices.GetRequiredService<ConnectedApps>().PassAsync(ctx, LinkRules.Agent);
+
     public static void MapHostDoors(this IEndpointRouteBuilder app)
     {
         app.MapPost(HostPaths.Enroll, ctx => Enroll(ctx)).ExcludeFromDescription();
         app.MapGet(HostPaths.Link, ctx => Link(ctx)).ExcludeFromDescription();
         app.MapGet(HostPaths.FilePattern, ctx => File(ctx)).ExcludeFromDescription();
         app.MapGet(HostPaths.AppPrefix, ctx => ListForApp(ctx)).ExcludeFromDescription();
+        app.MapPost(HostPaths.ForwardPattern, ctx => Forward(ctx)).ExcludeFromDescription();
     }
 
     private static string Ip(HttpContext ctx) => ctx.Connection.RemoteIpAddress?.ToString() ?? "?";
@@ -163,6 +167,52 @@ internal static class HostDoors
         await Text(ctx, 200, Encoding.UTF8.GetString(ms.ToArray()));
     }
 
-    private static Task Refusal(HttpContext ctx, DoorRefusal f) =>
-        Text(ctx, f.Status, JsonSerializer.Serialize(new Dictionary<string, object> { ["error"] = new Dictionary<string, string> { ["code"] = f.Code, ["message"] = f.Message } }));
+    // ------------------------------------------------------------------ the agent door for apps (decision 57)
+
+    private static readonly DoorRefusal BadRequest = new(400, "bad_request", "The body must be a JSON object: {\"method\", \"path\", \"body\"?, \"timeout\"?}.");
+
+    /// <summary>Reads the envelope, asks who owns the machine, forwards. Path and body are not looked at here: the rules of their shape are <see cref="AgentForwardRules"/>, applied by the service.</summary>
+    private static async Task Forward(HttpContext ctx)
+    {
+        ForwardAsk ask;
+        try
+        {
+            using var doc = await JsonDocument.ParseAsync(ctx.Request.Body, cancellationToken: ctx.RequestAborted);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) { await Refusal(ctx, BadRequest); return; }
+            string? Str(string n) => root.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+            string? body = root.TryGetProperty("body", out var b) && b.ValueKind != JsonValueKind.Null ? b.GetRawText() : null;
+            int? timeout = root.TryGetProperty("timeout", out var t) ? (t.ValueKind == JsonValueKind.Number && t.TryGetInt32(out var n) ? n : 0) : null;          // a timeout that is no whole number is out of range
+            var sub = ctx.Request.Headers[PersonSubs.Header].ToString();
+            var app = ConnectedApps.Current(ctx);
+            Guid.TryParse((string?)ctx.Request.RouteValues["hostId"], out var host);
+            ask = new ForwardAsk(sub.Length > 0 ? sub : null, host, app?.Id ?? Guid.Empty, Str("method"), Str("path"), body, timeout);
+        }
+        catch (JsonException) { await Refusal(ctx, BadRequest); return; }
+        var scope = Scope(ctx);
+        var target = await scope.Run(ctx.RequestServices.GetRequiredService<ResolveForwardTarget>(), ask, ctx.RequestAborted);
+        await scope.Sql.ReleaseAsync();          // the agent may take two minutes: no connection is held meanwhile
+        if (!target.Ok) { await Refusal(ctx, new DoorRefusal(500, "failed", "The request could not be handled.")); return; }
+        if (target.Value.Refusal is { } no) { await Refusal(ctx, no); return; }
+        var sent = await scope.Run(ctx.RequestServices.GetRequiredService<ForwardAgentRequest>(), new ForwardRun(ask, target.Value.Value!.UserId), ctx.RequestAborted);
+        if (!sent.Ok) { await Refusal(ctx, new DoorRefusal(500, "failed", "The request could not be handled.")); return; }
+        if (sent.Value.Refusal is { } refused) { await Refusal(ctx, refused); return; }
+        var reply = sent.Value.Value!;
+        using var ms = new MemoryStream();
+        using (var w = new Utf8JsonWriter(ms))
+        {
+            w.WriteStartObject();
+            w.WriteNumber("status", reply.Status);
+            w.WritePropertyName("body");
+            w.WriteRawValue(reply.Json);
+            w.WriteEndObject();
+        }
+        await Text(ctx, 200, Encoding.UTF8.GetString(ms.ToArray()));
+    }
+
+    private static Task Refusal(HttpContext ctx, DoorRefusal f)
+    {
+        if (f.RetryAfter is { } s) ctx.Response.Headers.RetryAfter = s.ToString();
+        return Text(ctx, f.Status, JsonSerializer.Serialize(new Dictionary<string, object> { ["error"] = new Dictionary<string, string> { ["code"] = f.Code, ["message"] = f.Message } }));
+    }
 }

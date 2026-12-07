@@ -87,7 +87,7 @@ Topics: `Hub` (sign-in centre, apps, links), `Desktop`, `Hosts`, `Agents`, `Remo
 |---|---|---|
 | `users`, `recovery_codes` | the base's accounts | same ids; the Argon2id hash format matches (64 MiB, 3 passes); TOTP secrets read with the old key and written with the new one |
 | `sessions` | the base's sessions | not carried: one new sign-in |
-| `passkeys`, `passkey_challenges` | the base's passkeys (step 1) | passkeys carried; challenges not |
+| `passkeys`, `passkey_challenges` | the base's passkeys (base 2.0.0-dev.6, AUTH-17, decision 388, `018_passkeys.sql`) | passkeys carried (credential id, public key, sign count, name, created, last used; the user handle is the bytes of the user id, as in JulOS, so ids must stay the same); challenges not. The base's setting `site.address` must be JulOS's address of today, or no passkey works |
 | `security_audit` | the base's history (by person id, decision 382) | carried |
 | `oidc_keys`, `oidc_apps`, `oidc_roles`, `oidc_grants` | `Hub` | carried as they are: the apps must not notice |
 | `oidc_codes`, `oidc_tokens`, `oidc_logouts` | `Hub` | short-lived: not carried |

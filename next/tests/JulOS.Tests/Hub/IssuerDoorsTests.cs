@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace JulOS.Tests.Hub;
 
-/// <summary>The doors of the sign-in centre are public (SEC-03) and the base cannot list them for the app, so the app lists them (<see cref="IssuerPaths.RawDoors"/>) and this test keeps the list equal to what the host maps; and the one condition of a valid session that the centre states again is kept equal to the base's.</summary>
+/// <summary>The doors of the sign-in centre are public (SEC-03) and are listed by the app, so the app puts them into the one list of the base (<c>BaseAppOptions.RawDoors</c>, <see cref="IssuerPaths.RawDoors"/>) and this test keeps the list equal to what the host maps; and the one condition of a valid session that the centre states again is kept equal to the base's.</summary>
 public class IssuerDoorsTests
 {
     [Fact]
@@ -19,7 +19,8 @@ public class IssuerDoorsTests
             .SelectMany(e => (e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? ["*"]).Select(m => (m, e.RoutePattern.RawText!)))
             .Where(d => !d.Item2.StartsWith("/oidc/problem") && !d.Item2.StartsWith("/oidc/no-access") && !d.Item2.StartsWith("/oidc/signed-out") && !d.Item2.StartsWith(IssuerPaths.EndSessionConfirm))          // the pages of the centre are pages (the pipeline guards them)
             .OrderBy(d => d.Item2).ThenBy(d => d.m).ToList();
-        var listed = IssuerPaths.RawDoors.Select(d => (d.Method, d.Path)).OrderBy(d => d.Path).ThenBy(d => d.Method).ToList();
+        var listed = Base.Web.RawDoors.Of(JulOSHost.Options).Where(d => d.Path.StartsWith("/oidc/") || d.Path.StartsWith("/.well-known/")).Select(d => (d.Method, d.Path)).OrderBy(d => d.Path).ThenBy(d => d.Method).ToList();
+        Assert.NotEmpty(listed);
         Assert.Equal(listed, mapped);
     }
 

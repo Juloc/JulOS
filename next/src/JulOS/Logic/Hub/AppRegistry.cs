@@ -15,7 +15,7 @@ public static class AppRegistry
     /// <summary>The apps without their secrets, with the number of sessions that hold a token for them.</summary>
     public const string AppsSql = """
         select a.id, a.name, a.client_id, a.redirect_uris, a.post_logout_uris, a.backchannel_uri, a.roles, a.enabled, a.created_at, a.secret_changed_at, a.backchannel_private,
-               (select count(*) from oidc_grants g where g.app_id = a.id)::int
+               (select count(*) from oidc_grants g where g.app_id = a.id)::int, a.registration, a.default_role
         from oidc_apps a
         """;
 
@@ -23,12 +23,17 @@ public static class AppRegistry
     public const string OneApp = " where a.id = $1";
 
     public static AppView ReadApp(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetFieldValue<string[]>(3), r.GetFieldValue<string[]>(4), r.TextOrNull(5), r.GetFieldValue<string[]>(6),
-        r.GetBoolean(7), r.Time(8), r.Time(9), r.GetBoolean(10), r.GetInt32(11));
+        r.GetBoolean(7), r.Time(8), r.Time(9), r.GetBoolean(10), r.GetInt32(11), r.GetString(12), r.TextOrNull(13));
 
     /// <summary>The active people (the owner is marked, and first), who may be given a role.</summary>
     public static readonly string PeopleSql = $"select u.id, u.name, coalesce(u.id = ({IssuerOwner.IdSql}), false), 'admin' = any(u.roles) from users u where u.state = 'active' order by 3 desc, lower(u.name), u.id";
 
     public static AppPerson ReadPerson(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetBoolean(2), r.GetBoolean(3));
+
+    /// <summary>The people who asked for access to the app and wait, oldest first (decision 28).</summary>
+    public const string RequestsSql = "select q.app_id, q.user_id, u.name, q.created_at from app_requests q join users u on u.id = q.user_id where q.app_id = $1 order by q.created_at, u.name";
+
+    public static JulOS.Access.AppRequest ReadRequest(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.Time(3));
 
     public const string AssignmentsSql = "select app_id, user_id, role from oidc_roles";
 

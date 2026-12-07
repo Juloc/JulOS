@@ -368,3 +368,17 @@ search.source.apps = Apps
 search.source.settings = Settings
 search.open = All results
 search.pill = Search
+
+# notifications: the bell, the page, the centre of the desk, the toast (decision 399)
+notif.title = Notifications
+notif.bell = Notifications
+notif.open = All notifications
+notif.none = No notifications
+notif.none_text = What your apps tell you shows here.
+notif.summary = {count} unread
+notif.unread = unread
+notif.read_all = Mark all read
+notif.clear = Clear all
+notif.mark_read = Mark as read
+notif.dismiss = Dismiss
+notif.toast_open = Open

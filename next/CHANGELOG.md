@@ -14,6 +14,11 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - Pages for every signed-in person: `/approvals` (waiting and finished requests), `/approvals/<id>` (the values as they will be sent and the buttons), `/approvals/chats` (the permissions for chats, end one or all), `/approvals/clients` (what each AI access may do in each app; more rights ask for a proof). For the owner of the centre: `/centre/tools` (the AI app and how each app is reached).
 - The statement of mode `chat` carries `chat`, `app` and `cex` (at most 24 hours after `iat`); the signer refuses anything the base's reader would.
 
+- How people come into an app (steps 3d and 3e, decisions 28 to 30): a mode per app (invite, members, approval, open; default invite) and a default role, set by the owner on the page of the app; the invitation of a person to one or more apps with a role in each (`/invite`: the owner with any role and a proof, a member with the default role of an app that lets members invite); registration at `/register?for=<client id>` with the roles written by the base's hook in the same transaction, a request that waits for the owner in mode approval (answered on the app page). A person sees on the start page only the apps they have a role in. Migration `004_access.sql`.
+- The menu shows "Sign-in centre" to its owner alone (`Place.Check`); the centre's raw doors are in the base's one list (`BaseAppOptions.RawDoors`); `Components/Facts.cs` is gone (the base's `Facts`).
+- The import waits a moment and looks again before it says the staging copy is in use.
+- Security review of steps 3a to 3e: `docs/SECURITY-REVIEW-3.md`.
+
 ## 0.1.0
 
 - Made from base 2.0.0-dev.8 with `new-app.sh`.

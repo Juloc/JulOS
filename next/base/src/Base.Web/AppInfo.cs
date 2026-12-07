@@ -46,6 +46,19 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// </summary>
     public IReadOnlyList<ApiDoor> Doors { get; init; } = [];
 
+    /// <summary>
+    /// The endpoints the app maps itself that are no page and no service (a sign-in centre's <c>/oidc/token</c>, a hook another server posts to), each with the proof it answers by instead of a session (SEC-03, SEC-07; decision 400). They join the base's list
+    /// (<see cref="RawDoors.Of"/>), so there is ONE list that a test of the host compares with the endpoints it really maps; the base maps nothing for them and checks only the declaration at the start (<see cref="RawDoors.Check"/>), and an own door
+    /// (<see cref="Doors"/>) may not cover one of them. Empty for most apps.
+    /// </summary>
+    public IReadOnlyList<RawDoor> RawDoors { get; init; } = [];
+
+    /// <summary>
+    /// The app takes people in by itself (decision 401, AUTH-11): the setting <c>people.registration</c> (an administrator invites, members may invite too, anybody may ask and an administrator approves, anybody may register; mode 1 until an administrator chooses), <c>/register</c>, <c>/people/invite</c> for a member and the approval on
+    /// the people pages exist only when this is set. <see cref="RegistrationOptions.Role"/> is the role of a person who comes in that way. For an app whose accounts are local; an ordinary app with a hub keeps the hub's flow. The app's hook (<see cref="IRegistrationHook"/>, registered in the services) writes its own rows in the same transaction.
+    /// </summary>
+    public RegistrationOptions? Registration { get; init; }
+
     /// <summary>The app's own settings (the base brings language, light or dark and the trusted proxies).</summary>
     public IReadOnlyList<SettingRule> Settings { get; init; } = [];
 

@@ -37,7 +37,10 @@ public static class OldJulOS
         catch (NpgsqlException e) { throw new ImportException("The staging database cannot be opened: " + e.Message); }
 
         // a live JulOS keeps connections open all the time; a restored copy that nobody uses has none besides this one
-        var others = (long)(await Scalar(conn, null, "select count(*) from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid()", ct))!;
+        const string OthersSql = "select count(*) from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid()";
+        var others = (long)(await Scalar(conn, null, OthersSql, ct))!;
+        // a connection that was closed a moment ago (the restore that made the copy) is gone from the list a moment later: look once more before the import says the copy is in use (a live JulOS never has none)
+        if (others > 0) { await Task.Delay(1500, ct); others = (long)(await Scalar(conn, null, OthersSql, ct))!; }
         if (others > 0)
             throw new ImportException($"The staging database is in use: {others} other connection(s) are open to it. The import reads a restored backup that nobody uses, never a live database. Restore the backup into a database of its own and try again.");
 

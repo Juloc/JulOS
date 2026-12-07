@@ -17,10 +17,11 @@ public sealed class ReadApp : Service<Guid, AppDetail>
         var app = batch.Add(AppRegistry.AppsSql + AppRegistry.OneApp, AppRegistry.ReadApp, c.In);
         var people = batch.Add(AppRegistry.PeopleSql, AppRegistry.ReadPerson);
         var roles = batch.Add(AppRegistry.AssignmentsSql + " where app_id = $1", AppRegistry.ReadAssignment, c.In);
+        var requests = batch.Add(AppRegistry.RequestsSql, AppRegistry.ReadRequest, c.In);
         await batch.RunAsync(c.Ct);
 
         if (!people.Items.Any(p => p.Owner && p.Id == c.UserId)) return CentreErrors.OwnerOnly;
         if (app.Items.Count == 0) return CentreErrors.AppMissing;
-        return new AppDetail(app.Items[0], people.Items, roles.Items);
+        return new AppDetail(app.Items[0], people.Items, roles.Items, requests.Items);
     }
 }

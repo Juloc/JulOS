@@ -10,7 +10,7 @@ namespace JulOS.Hub;
 /// the centre may read it (<see cref="CentreErrors.OwnerOnly"/>); no secret and no part of a key is read, but the sealed private part of the active key is opened once to see that this installation's key still fits it (a wrong key file is the one fault the page must show).
 /// </summary>
 [NoTool("the administration of the sign-in centre is not a tool (TOOL-04)")]
-public sealed class ReadCentre(SecretBox box) : Service<None, CentreView>
+public sealed class ReadCentre(SecretBox box, OwnerMemory memory) : Service<None, CentreView>
 {
     public override ServiceInfo Info => new(Op.Read, HubPermissions.Centre, Area.Admin);
 
@@ -24,6 +24,7 @@ public sealed class ReadCentre(SecretBox box) : Service<None, CentreView>
         var owner = batch.Add($"select id, name from users where id = ({IssuerOwner.IdSql})", r => (Id: r.GetGuid(0), Name: r.GetString(1)));
         await batch.RunAsync(c.Ct);
 
+        memory.Set(owner.Items.Count == 0 ? null : owner.Items[0].Id);          // what the menu knows of the owner is corrected by every read of the centre
         if (owner.Items.Count == 0 || owner.Items[0].Id != c.UserId) return CentreErrors.OwnerOnly;
         var address = issuer.Items.Count > 0 ? IssuerRules.CheckIssuer(issuer.Items[0]).Issuer : null;
         var problem = active.Items.Any(k => k.Sealed is not null && box.Decrypt(k.Sealed, k.Id) is null);

@@ -28,7 +28,7 @@ internal sealed class AppKit : IAsyncDisposable
     /// <c>AppKit.StartAsync(background: false)</c> starts the app without them, so a test of a page or a service is not disturbed by work that nobody asked for. The base's own hosted services are not
     /// background work in this sense and always run. A service registered by its class (<c>AddHostedService&lt;T&gt;()</c>) or by a factory (<c>AddHostedService(sp =&gt; new T(...))</c>, found by the type the factory returns) can be named; a factory that returns the interface (<c>Func&lt;IServiceProvider, IHostedService&gt;</c>) hides its class, so it cannot.
     /// </summary>
-    private static readonly Type[] BackgroundWork = [typeof(JulOS.Hub.IssuerLogoutWorker), typeof(JulOS.Tools.ToolSweepWorker)];
+    private static readonly Type[] BackgroundWork = [typeof(JulOS.Hub.IssuerLogoutWorker), typeof(JulOS.Tools.ToolSweepWorker), typeof(JulOS.Links.AiPendingWorker)];
 
     public static readonly string Key = Convert.ToBase64String(Enumerable.Repeat((byte)7, 32).ToArray());
     public const string Ip = "192.0.2.7";
@@ -45,8 +45,9 @@ internal sealed class AppKit : IAsyncDisposable
     /// <param name="clock">The app's time from one place (CODE-05); a test steers it.</param>
     /// <param name="services">More registrations of a test, made before the app's own (a stand-in for another server).</param>
     /// <param name="afterBase">Changes the registrations AFTER the app made all of them (replaces what the app registered with a plain AddSingleton, a stand-in for another server).</param>
+    /// <param name="configure">More changes to the host builder (a setting such as the data folder), made after the test's own.</param>
     /// <param name="baseAddress">The address the test server answers as (the host and scheme a request sees), for two apps that talk to each other.</param>
-    public static async Task<AppKit> StartAsync(bool background = true, Func<AppKit, Task>? prepare = null, TimeProvider? clock = null, Action<IServiceCollection>? services = null, Action<IServiceCollection>? afterBase = null, string? baseAddress = null)
+    public static async Task<AppKit> StartAsync(bool background = true, Func<AppKit, Task>? prepare = null, TimeProvider? clock = null, Action<IServiceCollection>? services = null, Action<IServiceCollection>? afterBase = null, string? baseAddress = null, Action<WebApplicationBuilder>? configure = null)
     {
         var admin = Database();
         var kit = new AppKit();
@@ -63,6 +64,7 @@ internal sealed class AppKit : IAsyncDisposable
             b.WebHost.UseTestServer(o => { if (baseAddress is not null) o.BaseAddress = new Uri(baseAddress); });
             if (clock is not null) b.Services.AddSingleton(clock);
             services?.Invoke(b.Services);
+            configure?.Invoke(b);
             // the test server knows no client address: every request comes from the same made-up one, as it would from one browser
             b.Services.AddTransient<IStartupFilter, ClientFilter>();
             if ((!background && BackgroundWork.Length > 0) || afterBase is not null) b.Host.UseServiceProviderFactory(new WithoutBackgroundWork(background ? [] : BackgroundWork, afterBase));

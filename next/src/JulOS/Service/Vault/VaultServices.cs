@@ -1,6 +1,7 @@
 using Base.Accounts;
 using Base.Core;
 using Base.Service;
+using JulOS.Hub;
 using JulOS.Tools;
 
 namespace JulOS.Vault;
@@ -24,7 +25,7 @@ public sealed class ReadVaultEntries : Service<VaultAsk, DoorAnswer<VaultList>>
 
     protected override async ValueTask<Result<DoorAnswer<VaultList>>> Run(Call<VaultAsk> c)
     {
-        if (await VaultStore.PersonAsync(c.Sql, c.In.Sub, c.Ct) is not { } user) return DoorAnswer<VaultList>.No(VaultRefusals.NoPerson);
+        if (await PersonSubs.FindAsync(c.Sql, c.In.Sub, c.Ct) is not { } user) return DoorAnswer<VaultList>.No(VaultRefusals.NoPerson);
         return DoorAnswer<VaultList>.Yes(new VaultList(await VaultStore.ListAsync(c.Sql, c.In.AppId, user, c.Ct)));
     }
 }
@@ -37,7 +38,7 @@ public sealed class ReadVaultEntry(SecretBox box) : Service<VaultAsk, DoorAnswer
     protected override async ValueTask<Result<DoorAnswer<VaultEntry>>> Run(Call<VaultAsk> c)
     {
         if (!VaultRules.IsKey(c.In.Key)) return DoorAnswer<VaultEntry>.No(VaultRefusals.BadKey);
-        if (await VaultStore.PersonAsync(c.Sql, c.In.Sub, c.Ct) is not { } user) return DoorAnswer<VaultEntry>.No(VaultRefusals.NoPerson);
+        if (await PersonSubs.FindAsync(c.Sql, c.In.Sub, c.Ct) is not { } user) return DoorAnswer<VaultEntry>.No(VaultRefusals.NoPerson);
         var (entry, broken) = await VaultStore.ReadAsync(c.Sql, box, c.In.AppId, user, c.In.Key!, c.Ct);
         return entry is not null ? DoorAnswer<VaultEntry>.Yes(entry) : DoorAnswer<VaultEntry>.No(broken ? VaultRefusals.Failed : VaultRefusals.NotFound);
     }
@@ -58,7 +59,7 @@ public sealed class PutVaultEntry(SecretBox box, TimeProvider clock) : Service<V
         var body = ask.Body ?? [];
         if (body.Length > VaultRules.MaxValueBytes) return No(VaultRefusals.TooLarge);
         if (!VaultRules.TryJson(body, out var json)) return No(VaultRefusals.BadJson);
-        if (await VaultStore.PersonAsync(c.Tx, ask.Sub, c.Ct) is not { } user) return No(VaultRefusals.NoPerson);
+        if (await PersonSubs.FindAsync(c.Tx, ask.Sub, c.Ct) is not { } user) return No(VaultRefusals.NoPerson);
         var (outcome, version) = await VaultStore.PutAsync(c.Tx, box, ask.AppId, user, ask.Key!, expected, json, clock.GetUtcNow(), c.Ct);
         return outcome switch
         {
@@ -81,7 +82,7 @@ public sealed class DeleteVaultEntry : Service<VaultAsk, DoorAnswer<VaultWritten
         if (!VaultRules.IsKey(ask.Key)) return No(VaultRefusals.BadKey);
         if (ask.IfMatch is null) return No(VaultRefusals.VersionNeeded);
         if (VaultRules.ParseVersion(ask.IfMatch) is not { } expected) return No(VaultRefusals.BadVersion);
-        if (await VaultStore.PersonAsync(c.Tx, ask.Sub, c.Ct) is not { } user) return No(VaultRefusals.NoPerson);
+        if (await PersonSubs.FindAsync(c.Tx, ask.Sub, c.Ct) is not { } user) return No(VaultRefusals.NoPerson);
         var (outcome, version) = await VaultStore.DeleteAsync(c.Tx, ask.AppId, user, ask.Key!, expected, c.Ct);
         return outcome switch
         {

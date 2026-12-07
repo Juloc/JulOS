@@ -1,0 +1,160 @@
+# JulOS on the base: the map (step 0 of the move)
+
+Status: **a plan, nothing built.** Written 2026-12-07 from `dev` (after 0.37.0 and the restore key fix). The owner decided on
+2026-12-07 that the JulOS core moves onto the shared base **all at once**: the new JulOS is built completely on base 2.0 beside the
+old one, then switched over in one step. The visual plan with the 13 steps, the risks and the mockups is the artifact
+"JulOS-Umzug auf Base" (linked in the project, not in this public repository).
+
+This page says, for every part of today's JulOS, where it goes. A builder of steps 2 to 9 reads the row of their part and does not
+invent a place. When a row is wrong, change it here first, then build.
+
+## The owner's answers (2026-12-07)
+
+1. The new JulOS lives **in this repository**, in a new project folder on `dev` with its own image. The old projects stay beside it
+   until the switch and are deleted afterwards.
+2. The base gets **one exception to PAGE-01**, the "workspace" (Arbeitsfläche), for exactly four things that are script by nature:
+   the desktop, the remote picture, the terminal and the file explorer. Everything else is an ordinary server page of the base.
+3. **Passkeys move into the base for every app** (this reverses "no passkeys in base" of 2026-12-04; Fido2 enters CODE-02 through
+   the base). SSH.NET stays a package of JulOS only, written down in `docs/DECISIONS.md` with its reason (the terminal and SFTP).
+4. The old **Caddy, DDNS and Services modules are not moved**: the `caddy` app takes routes and DNS, the apps' live widgets take the
+   service tiles.
+5. **Start now:** step 0 (this page) and step 1 (the base: the PAGE-01 exception, passkeys, the eight desktop parts) at once.
+6. **OPS-01/OPS-02:** a written exception for JulOS (session user, agent socket, host upload and backup folders) rather than moving all of it behind the agent now.
+
+Assumed without a question (say so if wrong): everyone signs in once after the switch (sessions are not carried); the host agent and
+its protocol stay as they are; `cleaner` comes later as a machine function, not in this move.
+
+## Size of what moves (counted 2026-12-07)
+
+| What | Count |
+|---|---|
+| C# in `src/` | 336 files, about 53 600 lines |
+| JavaScript in `wwwroot` | 138 files, about 33 800 lines |
+| HTTP endpoints (`Map*`) | about 200 in 34 files, plus 3 WebSockets |
+| Tables | 47 (3 of them already dropped by `040_ai_leaves_julos.sql`) |
+| Migrations | 45 |
+| Environment variables read | 65 |
+| Background workers | 7 |
+| Packages beyond the base's CODE-02 | SSH.NET, Fido2 (+ Models, Cbor); NSec/libsodium and the OpenIdConnect package are referenced but used by no source file (drop) |
+
+## The new project
+
+```
+src/JulOS/                 the app on base 2.0 (the four calls of BaseApp, layout of decision 330 D)
+  JulOSHost.cs             BaseAppOptions (id julos, name, icon, roles, accent) and the four calls
+  Data/<Topic>/            records that check themselves
+  Logic/<Topic>/           rules of more than one statement (take a transaction)
+  Service/<Topic>/         one class per operation, with area, operation, permission, danger, [Tool] or [NoTool]
+  Pages/<Topic>/           server pages; the four workspaces as pages whose body is a script workspace (PAGE-01 exception)
+  Components/              stopgaps only, each marked for the base (CODE-07)
+  Integrations/            everything that talks to another system: RDP, VNC, SSH, SFTP, agents, push service, other apps
+  Workers/                 everything without a request
+  Migrations/              the app's own set, starting at 001 (fresh database, filled by the import)
+  Texts/, Assets/          de/en texts; app.css with the accent only
+tools/import/              the one-way import from an old JulOS backup into the new database (step 3 onward)
+```
+
+Topics: `Hub` (sign-in centre, apps, links), `Desktop`, `Hosts`, `Agents`, `Remote`, `Files`, `Notices`, `Settings`, `Backup`, `Tools`.
+
+## Endpoints: old file to new place
+
+| Old (`src/JulOS.Frontend/…`) | Endpoints | New place | Note |
+|---|---|---|---|
+| `Auth/AuthEndpoints.cs` | 12 | the base's door pages (`/sign-in`, `/setup`, `/sign-out`, `/account`) | the base's own; JulOS keeps nothing of it |
+| `Auth/PasskeyEndpoints.cs` | 9 | the base (passkeys, step 1) | step-up already in the base (AUTH-15) |
+| `Security/SecurityEndpoints.cs` | 14 | the base's `/account`, `/people`, history; JulOS `Service/Settings` for the backup key and confirm mode | confirm mode maps to the base's step-up window |
+| `Oidc/OidcEndpoints.cs` | 8 | `Service/Hub` + raw doors (`/.well-known/…`, `/oidc/…`) | same issuer address, same keys, same `sub` values (step 3) |
+| `Oidc/OidcAdminEndpoints.cs` | 13 | `Pages/Hub` (apps, roles per app) | per-app access of the vision (base 2.0) |
+| `Link/AppLinkEndpoints.cs`, `AppKeyEndpoints.cs`, `AppInstallEndpoints.cs` | 9 | the base's connect (CONTRACT-03) + `Service/Hub` | carry the fixes of the thread "App-Verbindungen in JulOS absichern" (PORT-LIST) |
+| `Link/AiLinkEndpoints.cs` | 4 | `Service/Hub` (the link to the `ai` app) | |
+| `Mcp/McpEndpoints.cs`, `McpApprovalEndpoints.cs`, `McpStatementDoor.cs` | 22 | `Service/Hub` (signed statements, approvals on the phone) | the base's tool door covers JulOS's own tools; the statement signing stays JulOS's |
+| `Notify/NotifyEndpoints.cs` | 3 | `Service/Notices` (raw door for apps) | |
+| `Push/PushEndpoints.cs` | 10 | `Service/Notices`, `Integrations/Push` | VAPID keys carried, so devices keep receiving |
+| `Hosts/*` (4 files) | 21 | `Service/Hosts`, `Pages/Hosts` | host actions keep their confirmation (danger `dangerous`/`critical`) |
+| `Agent/AgentEndpoints.cs`, `AgentLinkEndpoints.cs` | 16 + 1 WebSocket | `Service/Agents`, `Integrations/Agents` (raw door) | protocol unchanged ([AGENT_API.md](AGENT_API.md)); agent tokens carried |
+| `Connections/ConnectionEndpoints.cs`, `Folders/FolderEndpoints.cs` | 15 | `Service/Remote`, `Pages/Remote` | |
+| `Remote/RemoteEndpoints.cs` | 5 + 2 WebSockets | `Service/Remote` (ticket), `Integrations/Remote` (streams) | the streams are raw doors with the session; measured old against new |
+| `Files/FileEndpoints.cs`, `RemoteFileEndpoints.cs` | 20 | `Service/Files`, workspace page `Pages/Files` | root through the agent keeps every-action confirmation |
+| `Workspaces/WorkspaceEndpoints.cs` | 4 | `Service/Desktop` | |
+| `Settings/SettingsEndpoints.cs`, `WallpaperEndpoints.cs` | 6 | the base's settings (OPS-03) + `Service/Settings` for the wallpaper | |
+| `SystemInfo/SystemEndpoints.cs`, `About/AboutEndpoints.cs`, health in `Program.cs` | 3 | the base's `/api/health` and `/api/about`; "About JulOS" becomes a page | |
+| `Tools/NetToolEndpoints.cs` | 4 | `Service/Tools` | ping, DNS, ports |
+| `Modules/ModuleEndpoints.cs`, `ServiceEndpoints.cs` | 18 | **dropped** (answer 4) | |
+
+## Tables: old to new (the import, step 3 onward)
+
+| Old tables | New | Import |
+|---|---|---|
+| `users`, `recovery_codes` | the base's accounts | same ids; the Argon2id hash format matches (64 MiB, 3 passes); TOTP secrets read with the old key and written with the new one |
+| `sessions` | the base's sessions | not carried: one new sign-in |
+| `passkeys`, `passkey_challenges` | the base's passkeys (base 2.0.0-dev.6, AUTH-17, decision 388, `018_passkeys.sql`) | passkeys carried (credential id, public key, sign count, name, created, last used; the user handle is the bytes of the user id, as in JulOS, so ids must stay the same); challenges not. The base's setting `site.address` must be JulOS's address of today, or no passkey works |
+| `security_audit` | the base's history (by person id, decision 382) | carried |
+| `oidc_keys`, `oidc_apps`, `oidc_roles`, `oidc_grants` | `Hub` | carried as they are: the apps must not notice |
+| `oidc_codes`, `oidc_tokens`, `oidc_logouts` | `Hub` | short-lived: not carried |
+| `app_links`, `app_link_codes`, `app_install_codes`, `app_notify_choice` | the base's connect + `Hub` | carried (open codes not) |
+| `mcp_clients`, `mcp_client_apps`, `mcp_client_hosts`, `mcp_audit`, `tool_proposals` | `Hub` | clients and history carried; open proposals not |
+| `connections`, `folders`, `workspaces` | `Remote`, `Desktop` | carried; connection secrets read with the old key, written with the new one |
+| `hosts`, `agents`, `agent_codes`, `host_audit` | `Hosts`, `Agents` | carried (agents keep their tokens); open codes not |
+| `files_audit` | `Files` | carried |
+| `push_subscriptions`, `push_vapid`, `alert_settings`, `alert_state`, `alert_log` | `Notices` | carried |
+| `user_settings`, `instance_settings`, `user_wallpaper` | the base's settings + `Settings` | carried key by key through a table of names; unknown keys are listed, not guessed |
+| `services`, `ddns_history` | — | dropped (answer 4) |
+| `ai_apps` | `Hub` (the keys of the connected apps, scopes `signin`, `notify`, `bindings`, `tools`; old name kept from before 040) | carried: without it no connected app can call JulOS |
+| `ai_providers`, `ai_usage`, `ai_usage_person` | — | already dropped by 040 |
+
+The import reads a **backup** of the old JulOS, never its live database, so it also proves the backup comes back. It writes the new
+database in one transaction and prints counts per table, old and new.
+
+## Environment variables (65) to settings
+
+OPS-02 allows no variables in the Compose file and OPS-03 reads only `BASE_DB`, `BASE_DB_PASSWORD_FILE` and `BASE_DATA` from outside.
+
+| Group | Variables | New |
+|---|---|---|
+| Database, data, setup, keys | `JULOS_DB`, `JULOS_DATA`, `JULOS_SETUP_CODE`, `JULOS_SECRET_KEY` | the base's `BASE_DB`, `BASE_DATA`, setup code and key file |
+| Proxy, public address | `JULOS_TRUSTED_PROXIES`, `JULOS_PUBLIC_URL` | the base's settings (trusted proxies) + `Settings` |
+| Remote picture and sessions | `JULOS_CODEC`, `JULOS_ENCODER`, `JULOS_VAAPI_DEVICE`, `JULOS_RDP_GFX`, `JULOS_RDP_TRACE`, `JULOS_STREAM_*`, `JULOS_MAX_SESSIONS_PER_USER`, `JULOS_ALLOWED_HOSTS` | settings of the installation with rules (OPS-03); the device path of VAAPI stays a fixed path in the image |
+| Clipboard, uploads, files | `JULOS_CLIP_*`, `JULOS_UPLOAD_DIR`, `JULOS_FILES_*`, `JULOS_DRIVE_ROOT` | settings; the folders become fixed paths under `BASE_DATA` |
+| Backup | `JULOS_BACKUP*` (14) | settings of `Backup`; key and SFTP key as files under `BASE_DATA` |
+| Agent, host actions, net tools | `JULOS_AGENT_SOCKET`, `JULOS_HOST_ACTIONS`, `JULOS_NETTOOLS` | settings; the socket a fixed path |
+| Modules | `JULOS_CADDY*`, `JULOS_DDNS*`, `JULOS_SERVICES*` (19) | dropped |
+| Build | `JULOS_BUILD_DATE` | the base's version and build id |
+
+## Workers
+
+| Old | New |
+|---|---|
+| `BackupWorker`, `SftpBackupTarget` | `Workers/Backup`, `Integrations/Backup` |
+| `HostSamplerWorker`, `AlertWorker` | `Workers/Hosts` |
+| `SessionPurgeWorker` | the base's own purge |
+| `TicketSweepWorker` | `Workers/Remote` |
+| `DdnsAutoWorker` | dropped |
+
+## The browser side (about 33 800 lines)
+
+| Old files | New |
+|---|---|
+| `desktop*.js`, `dock-side.js`, `app-icons.js`, `icon-picker.js`, `desktop.css`, `dialogwin.css` | the eight desktop parts of the base (step 1): app grid, dock, search, windows, context menu, notifications, app switcher, widget tile. JulOS keeps only its wiring |
+| `desktop-remote*.js`, `codecs.js`, `clip*.js`, `audiodiag.js`, `bar-status.js`, keyboard and touch files | the remote workspace, moved as it is |
+| terminal files | the terminal workspace, moved as it is |
+| `files-*.js`, `files.css`, `editor*` | the file workspace, moved as it is |
+| `host*.js`, `hosts.js`, `heimnetz.js`, `alerts.*`, `approvals.*`, `account.js`, `appearance.js`, `folders.js`, `folder-dialog.js`, `ai.*`, `apps-link.*`, `confirm.js` | ordinary server pages of the base: the script goes; a live part is a `Deferred` or a stream |
+| `i18n*.js` | `Texts/de.txt`, `Texts/en.txt` (keys of the workspaces stay in the script where the base allows) |
+
+## Rules of the base that do not fit yet
+
+| Rule | Why it does not fit | Way |
+|---|---|---|
+| PAGE-01 | desktop, remote picture, terminal, explorer are script by nature | exception "workspace" in the base (answer 2, step 1) |
+| CODE-02 | SSH.NET; Fido2 | Fido2 into the base (answer 3); SSH.NET a written JulOS exception |
+| SHELL-01 | JulOS is the shell of the family: its desktop has no left menu and no pill | the eight parts as a "desktop" shell of the base (step 1); the ordinary pages of JulOS use the normal shell inside a window |
+| OPS-01, OPS-02 | the server runs as the user of the graphic session (agent socket, photo folder), mounts an upload and a backup folder of the host, and has an init container for the data volume | **a written exception for JulOS** (the owner, 2026-12-07): it runs as the user of the graphic session and mounts the host's upload and backup folders, written down in `docs/DECISIONS.md` with its reason; the rest of the Compose file stays minimal. Going through the agent instead can be a later step of its own |
+| OPS-03 | 65 variables | settings, table above |
+
+## Keeping JulOS running during the move
+
+- From step 2 the old projects get **fixes only**. Every fix of the old code gets one line in [PORT-LIST.md](PORT-LIST.md) (made
+  with step 2), and the new code takes it over before the switch.
+- The new JulOS runs on the dev machine on a test port with its own database, filled by the import from a copy.
+- The switch needs the owner's yes: backup, stop the old one, last import, Caddy points the address at the new container, everyone
+  signs in once, every app is checked. The old container and database stay stopped for 14 days as the way back.

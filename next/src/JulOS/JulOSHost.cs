@@ -1,4 +1,5 @@
 using JulOS.Vault;
+using JulOS.Backup;
 using Base.Accounts;
 using Base.Core;
 using Base.Data;
@@ -11,6 +12,7 @@ using Base.Web.Desk;
 using JulOS.Hosts;
 using JulOS.Hub;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Base.Web.Settings;
 using JulOS.Import;
 using JulOS.Links;
 using JulOS.Notify;
@@ -30,6 +32,9 @@ public static class JulOSHost
 
     public static MigrationSet Migrations => MigrationSet.FromAssembly(typeof(JulOSHost).Assembly, "julos");
 
+    /// <summary>Every migration set of the database in the order the host applies them (the accounts of the base, the settings of the base, JulOS): what a restore of the backup migrates with, also into the throw-away schema of the restore test.</summary>
+    public static IReadOnlyList<MigrationSet> AllMigrations => [AccountsModule.Migrations, BaseApp.Migrations, Migrations];
+
     /// <summary>The app's definition. The roles and their permissions are the one table of SEC-03; the role "admin" holds every permission and names none.</summary>
     public static BaseAppOptions Options { get { var desk = new DeskMemory(); return OptionsFor(new OwnerMemory(), new LinkHooks(desk), desk); } }
 
@@ -38,7 +43,7 @@ public static class JulOSHost
     {
         Migrations = [Migrations],
         // the sign-in centre (docs/ON-BASE.md steps 3b and 3c): its address and its owner, instance settings (OPS-03)
-        Settings = [IssuerSettings.Rule, IssuerOwner.Rule, ToolSettings.Rule, StoreSettings.DockerRule, StoreSettings.InnerRule],
+        Settings = [IssuerSettings.Rule, IssuerOwner.Rule, ToolSettings.Rule, StoreSettings.DockerRule, StoreSettings.InnerRule, .. BackupSettings.Rules],
         // the door of the AI app's tool calls (decisions 22 to 27): the AI app connects to JulOS with the scope tools (the base's connect, CONTRACT-03) and its key opens the own door /api/tools/v1 (SEC-07)
         // how people come into an app (decisions 28 and 29, AUTH-11 of the base): a person who comes in by themselves is a member of JulOS with a role in ONE app; the hook writes it in the transaction. The roles of the apps are the centre's, the owner's alone
         Registration = new RegistrationOptions { Role = "member" },
@@ -96,6 +101,7 @@ public static class JulOSHost
         AddLinks(builder.Services);
         AddStore(builder.Services);
         AddHosts(builder.Services);
+        AddBackup(builder.Services);
         builder.Services.AddSingleton<NotifyDedupe>();
         builder.Services.AddSingleton<NoticeDelivery>();
         builder.Services.AddSingleton<ApprovalNotices>();
@@ -166,6 +172,22 @@ public static class JulOSHost
         services.AddHostedService<HitsSweepWorker>();
     }
 
+    /// <summary>
+    /// The backup (step 9a, decisions 70 and later): where it lives (the folder of the image and the data folder of the base), the secret key as the base resolved it, the connection again for the restore test, the runner and the worker.
+    /// A test registers its own paths first (<c>TryAddSingleton</c>): the folder is a fixed path of the image and no new setting from outside exists (OPS-03).
+    /// </summary>
+    private static void AddBackup(IServiceCollection services)
+    {
+        services.TryAddSingleton(sp => new BackupPaths(BackupPaths.DefaultDir, sp.GetRequiredService<IConfiguration>()["BASE_DATA"] ?? "data"));
+        services.TryAddSingleton(sp => { var cfg = sp.GetRequiredService<IConfiguration>(); return new BackupKey(SecretBox.ResolveKey(cfg["BASE_SECRET_KEY"], cfg["BASE_DATA"] ?? "data")); });
+        services.TryAddSingleton(sp => { var cfg = sp.GetRequiredService<IConfiguration>(); return new BackupDatabase(cfg["BASE_DB"] is { Length: > 0 } given ? given : BaseApp.DefaultConnection, cfg["BASE_DB_PASSWORD_FILE"]); });
+        services.AddSingleton<BackupSettings>();
+        services.AddSingleton<BackupStatusStore>();
+        services.AddSingleton<RecoveryStore>();
+        services.AddSingleton<BackupRunner>();
+        services.AddHostedService<BackupWorker>();
+    }
+
     /// <summary>The door for the AI app's tool calls (decisions 22 to 27): its setting, the sealing of the values of a request and the worker of the minute.</summary>
     private static void AddTools(IServiceCollection services)
     {
@@ -191,6 +213,7 @@ public static class JulOSProgram
     {
         // a command of the container (docs/DEVELOPMENT.md): it does its work and ends; no server starts
         if (args is [ImportCommand.Name, .. var rest]) return await ImportCommand.RunAsync(rest, Environment.GetEnvironmentVariable, Console.Out, Console.Error);
+        if (args is [BackupCommand.Name, .. var backupArgs]) return await BackupCommand.RunAsync(backupArgs, Environment.GetEnvironmentVariable, Console.Out, Console.Error);
         var app = JulOSHost.Build(args);
         await JulOSHost.StartAsync(app);
         await app.WaitForShutdownAsync();

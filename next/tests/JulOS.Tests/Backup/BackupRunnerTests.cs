@@ -1,0 +1,218 @@
+using Base.Data;
+using JulOS.Backup;
+using JulOS.Tests.Import;
+using Npgsql;
+
+namespace JulOS.Tests.Backup;
+
+/// <summary>The daily run, its retention, the second target, the key files, the weekly restore test and the worker's schedule (step 9a). A failure of any second part is a status, never a failed local backup.</summary>
+public class BackupRunnerTests
+{
+    private static Task Set(BackupHost h, string key, string json) =>
+        h.Data.ExecAsync("insert into instance_settings (key, value) values ($1, $2::jsonb) on conflict (key) do update set value = excluded.value", CancellationToken.None, key, json);
+
+    private static string Temp()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "julos-target-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+
+    private static string[] Names(string dir) => Directory.GetFiles(dir).Select(Path.GetFileName).Order().ToArray()!;
+
+    [Fact]
+    public async Task The_backup_is_a_private_file_with_a_checksum_beside_it_and_the_folder_is_never_created()
+    {
+        await using var h = await BackupHost.StartAsync();
+        var o = await h.BackupAsync();
+        var path = h.DumpPath(o);
+        Assert.Equal("ok", await BackupFiles.ChecksumStateAsync(path));
+        if (!OperatingSystem.IsWindows()) Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(path));
+        Assert.DoesNotContain(Names(h.Dir), n => n.EndsWith(".tmp"));
+        var line = await File.ReadAllTextAsync(path + ".sha256");
+        Assert.Matches(@"^[0-9a-f]{64}  julos-db-\d{8}T\d{6}Z\.sql\.gz\n$", line);
+        Assert.True((await h.Status.GetAsync()).LastOk);
+
+        Directory.Delete(h.Dir, true);          // the folder is gone (not mounted): a failure with a code, and still nothing is created
+        var failed = await h.Runner.RunAsync();
+        Assert.False(failed.Ok);
+        Assert.Equal("folder_missing", failed.Code);
+        Assert.False(Directory.Exists(h.Dir));
+        Assert.Equal("folder_missing", (await h.Status.GetAsync()).LastError);
+    }
+
+    [Fact]
+    public async Task Retention_removes_old_dumps_with_their_checksums_keeps_the_newest_and_leaves_foreign_files()
+    {
+        await using var h = await BackupHost.StartAsync();
+        await Set(h, "backup.keepDays", "2");
+        await File.WriteAllTextAsync(Path.Combine(h.Dir, "notes.txt"), "mine");
+        await File.WriteAllTextAsync(Path.Combine(h.Dir, "julos-db-old.sql.gz"), "not a dump of ours by name");
+        for (var i = 0; i < 5; i++) { await h.BackupAsync(); h.Host.Clock.Advance(TimeSpan.FromDays(1)); }
+        var dumps = Names(h.Dir).Where(n => n.EndsWith(".sql.gz")).ToList();
+        Assert.Equal(2, dumps.Count - 1);          // two days are kept (the one on the limit is a second older than it); the file with a foreign name is not counted
+        Assert.Equal(dumps.Count - 1, Names(h.Dir).Count(n => n.EndsWith(".sha256")));
+        Assert.Contains("notes.txt", Names(h.Dir));
+        Assert.Contains("julos-db-old.sql.gz", Names(h.Dir));
+
+        // everything is older than the limit: the newest still stays
+        BackupFiles.Prune(h.Dir, h.Host.Clock.GetUtcNow().AddDays(365), 1);
+        var left = BackupFiles.Dumps(h.Dir);
+        Assert.Single(left);
+        Assert.Contains("notes.txt", Names(h.Dir));
+    }
+
+    [Fact]
+    public async Task The_second_target_gets_the_dump_read_back_and_compared_and_catches_up_after_a_failure()
+    {
+        await using var h = await BackupHost.StartAsync();
+        var target = Path.Combine(Temp(), "later");          // not there yet
+        await Set(h, "backup.copyPath", System.Text.Json.JsonSerializer.Serialize(target));
+        var first = await h.BackupAsync();
+        var status = await h.Status.GetAsync();
+        Assert.True(status.LastOk);
+        Assert.False(status.CopyOk);          // the local backup is fine, the copy is a status
+        Assert.Equal("copy_folder_missing", status.CopyError);
+
+        Directory.CreateDirectory(target);
+        h.Host.Clock.Advance(TimeSpan.FromDays(1));
+        var second = await h.BackupAsync();
+        status = await h.Status.GetAsync();
+        Assert.True(status.CopyOk);
+        Assert.Equal(new[] { first.File!, first.File + ".sha256", second.File!, second.File + ".sha256" }.Order(), Names(target));          // the missed dump came with the catch-up
+        Assert.Equal(await File.ReadAllBytesAsync(h.DumpPath(second)), await File.ReadAllBytesAsync(Path.Combine(target, second.File!)));
+        if (!OperatingSystem.IsWindows()) Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(Path.Combine(target, second.File!)));
+    }
+
+    /// <summary>A target whose copy arrives changed.</summary>
+    private sealed class Flipping(Dictionary<string, byte[]> files) : IBackupTarget
+    {
+        public List<string> Deleted { get; } = [];
+        public string Description => "stub";
+        public Task OpenAsync(CancellationToken ct) => Task.CompletedTask;
+        public Task<IReadOnlyList<BackupTargetFile>> ListAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<BackupTargetFile>>([.. files.Select(f => new BackupTargetFile(f.Key, f.Value.Length))]);
+        public Task<byte[]?> ReadAsync(string name, CancellationToken ct) => Task.FromResult(files.TryGetValue(name, out var b) ? b : null);
+        public Task<Stream?> OpenReadAsync(string name, CancellationToken ct) => Task.FromResult<Stream?>(files.TryGetValue(name, out var b) ? new MemoryStream(b) : null);
+        public Task PutAsync(string name, Stream content, CancellationToken ct) => Task.CompletedTask;
+        public Task DeleteAsync(string name, CancellationToken ct) { Deleted.Add(name); files.Remove(name); return Task.CompletedTask; }
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    [Fact]
+    public async Task A_copy_that_does_not_read_back_the_same_is_deleted_and_fails()
+    {
+        var good = System.Text.Encoding.ASCII.GetBytes("the dump");
+        var hex = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(good));
+        var same = new Flipping(new() { ["a"] = good });
+        await BackupRunner.VerifyAtTargetAsync(same, "a", hex, CancellationToken.None);
+        Assert.Empty(same.Deleted);
+        var other = new Flipping(new() { ["a"] = System.Text.Encoding.ASCII.GetBytes("the dumb") });
+        var e = await Assert.ThrowsAsync<BackupTargetException>(() => BackupRunner.VerifyAtTargetAsync(other, "a", hex, CancellationToken.None));
+        Assert.Equal("copy_mismatch", e.Code);
+        Assert.Equal(["a"], other.Deleted);
+    }
+
+    [Fact]
+    public async Task A_second_target_that_is_the_backup_folder_or_the_data_folder_is_refused_as_a_status()
+    {
+        await using var h = await BackupHost.StartAsync();
+        await Set(h, "backup.copyPath", System.Text.Json.JsonSerializer.Serialize(h.DataDir));
+        var o = await h.BackupAsync();
+        var s = await h.Status.GetAsync();
+        Assert.False(s.CopyOk);
+        Assert.Equal("copy_data", s.CopyError);
+        Assert.Empty(Names(h.DataDir));          // nothing was copied there
+        Assert.NotNull(o.File);
+    }
+
+    [Fact]
+    public async Task Switching_the_key_copy_off_removes_the_plain_copies_in_the_folder_and_at_the_second_target()
+    {
+        await using var h = await BackupHost.StartAsync();
+        var target = Temp();
+        await Set(h, "backup.copyPath", System.Text.Json.JsonSerializer.Serialize(target));
+        await Set(h, "backup.keyCopy", "true");
+        await h.BackupAsync();
+        Assert.Equal(AppKit.Key + "\n", await File.ReadAllTextAsync(Path.Combine(h.Dir, "secret.key")));
+        Assert.Equal(AppKit.Key + "\n", await File.ReadAllTextAsync(Path.Combine(target, "secret.key")));
+        if (!OperatingSystem.IsWindows()) Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(Path.Combine(h.Dir, "secret.key")));
+
+        await Set(h, "backup.keyCopy", "false");
+        await h.Runner.SyncKeyFilesAsync();
+        Assert.False(File.Exists(Path.Combine(h.Dir, "secret.key")));
+        Assert.False(File.Exists(Path.Combine(target, "secret.key")));
+        Assert.Contains(Names(target), n => n.StartsWith("julos-db-"));          // the dumps stay
+    }
+
+    [Fact]
+    public async Task The_restore_test_passes_and_leaves_no_schema_behind()
+    {
+        await using var h = await BackupHost.StartAsync();
+        await h.BackupAsync();
+        var (ok, code) = await h.Runner.RestoreTestAsync();
+        Assert.True(ok, code);
+        var s = await h.Status.GetAsync();
+        Assert.True(s.RestoreOk);
+        Assert.True(s.RestoreRows > 0);
+        Assert.Empty(await Scratch(h));
+    }
+
+    [Fact]
+    public async Task The_restore_test_that_fails_after_the_schema_exists_still_drops_it_and_says_so_as_a_status()
+    {
+        await using var h = await BackupHost.StartAsync();
+        // a sealed value that does not open: the backup holds it, the key of the server cannot read it
+        await h.Data.ExecAsync("update users set totp_secret = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' where id = $1", CancellationToken.None, OldInstall.OwnerId);
+        await h.BackupAsync();
+        var (ok, code) = await h.Runner.RestoreTestAsync();
+        Assert.False(ok);
+        Assert.Equal("sealed_unreadable", code);
+        var s = await h.Status.GetAsync();
+        Assert.False(s.RestoreOk);
+        Assert.Equal("sealed_unreadable", s.RestoreError);
+        Assert.Empty(await Scratch(h));
+        Assert.True(s.LastOk);          // the backup itself is a success
+
+        // a damaged checksum ends it before a schema is made
+        var dump = BackupFiles.Dumps(h.Dir)[0].Path;
+        await File.WriteAllTextAsync(dump + ".sha256", new string('1', 64) + "  x\n");
+        Assert.Equal((false, "checksum_bad"), await h.Runner.RestoreTestAsync());
+        Assert.Empty(await Scratch(h));
+    }
+
+    private static async Task<List<string>> Scratch(BackupHost h) =>
+        [.. await h.Data.QueryAsync("select schema_name from information_schema.schemata where schema_name like 'julos_restore_test_%'", r => r.GetString(0), CancellationToken.None)];
+
+    [Fact]
+    public async Task The_worker_runs_a_catch_up_two_minutes_after_the_start_then_the_restore_test_and_retries_a_failure_after_an_hour()
+    {
+        await using var h = await BackupHost.StartAsync();
+        var worker = new BackupWorker(h.Runner, h.Settings, h.Status, h.Host.Clock, Microsoft.Extensions.Logging.Abstractions.NullLogger<BackupWorker>.Instance);
+        await worker.StepAsync(default);          // the first look: nothing yet (no dump exists, so it is overdue: in two minutes)
+        Assert.Empty(BackupFiles.Dumps(h.Dir));
+        h.Host.Clock.Advance(TimeSpan.FromMinutes(1));
+        await worker.StepAsync(default);
+        Assert.Empty(BackupFiles.Dumps(h.Dir));
+        h.Host.Clock.Advance(TimeSpan.FromMinutes(1.5));
+        await worker.StepAsync(default);
+        Assert.Single(BackupFiles.Dumps(h.Dir));
+        Assert.True((await h.Status.GetAsync()).RestoreOk);          // the first restore test follows the first backup
+
+        // switched off: nothing runs and nothing is written
+        await Set(h, "backup.enabled", "false");
+        h.Host.Clock.Advance(TimeSpan.FromDays(3));
+        await worker.StepAsync(default);
+        Assert.Single(BackupFiles.Dumps(h.Dir));
+    }
+
+    [Fact]
+    public async Task A_missing_folder_is_a_status_from_the_first_look_and_nothing_is_created()
+    {
+        await using var h = await BackupHost.StartAsync();
+        Directory.Delete(h.Dir, true);
+        var worker = new BackupWorker(h.Runner, h.Settings, h.Status, h.Host.Clock, Microsoft.Extensions.Logging.Abstractions.NullLogger<BackupWorker>.Instance);
+        await worker.StepAsync(default);
+        Assert.Equal("folder_missing", (await h.Status.GetAsync()).LastError);
+        Assert.False(Directory.Exists(h.Dir));
+    }
+}

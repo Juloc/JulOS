@@ -8,7 +8,9 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
+      # The backup folder (step 9a): a written owner exception to OPS-01/OPS-02, see docs/DECISIONS.md. In production it is mounted from outside the stack.
       - data:/data
+      - backup:/backup
     depends_on:
       - db
 
@@ -22,4 +24,5 @@ services:
 
 volumes:
   data:
+  backup:
   db:

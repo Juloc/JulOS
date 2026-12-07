@@ -1,0 +1,76 @@
+namespace JulOS.Backup;
+
+// The records of the backup (docs/BACKUP.md, step 9a). Nothing here holds the recovery key; the secret key of the server lives only in <see cref="BackupKey"/>, which never prints it.
+
+/// <summary>
+/// Where the backup lives: <see cref="Dir"/> the folder of the dumps (a fixed path of the image, the owner mounts a folder of the host there; the server NEVER creates it) and <see cref="DataDir"/> the data folder of the server (the base's <c>BASE_DATA</c>, where
+/// <c>secret.key</c> lives). A test registers its own before the host (<c>TryAddSingleton</c>), so no new setting from outside exists (OPS-03).
+/// </summary>
+public sealed record BackupPaths(string Dir, string DataDir)
+{
+    public const string DefaultDir = "/backup";
+}
+
+/// <summary>The connection of the server again (the base's <c>BASE_DB</c> and <c>BASE_DB_PASSWORD_FILE</c>): the weekly restore test opens a second data source with it whose search path is the throw-away schema.</summary>
+public sealed record BackupDatabase(string Connection, string? PasswordFile);
+
+/// <summary>
+/// The secret key of the server as the base resolved it (the file <c>secret.key</c> of the data folder, or the test value): needed to wrap it with the recovery key and to copy it. It never prints, never goes into a log or an answer.
+/// </summary>
+public sealed class BackupKey(string base64)
+{
+    public string Text { get; } = base64.Trim();
+
+    /// <summary>The 32 bytes of the key.</summary>
+    public byte[] Bytes() => Convert.FromBase64String(Text);
+
+    public override string ToString() => "BackupKey";
+}
+
+/// <summary>What the settings of the backup say (<see cref="BackupSettings"/>): a value that is not valid is its default.</summary>
+public sealed record BackupConfig(bool Enabled, TimeOnly Time, int KeepDays, string? CopyPath, bool KeyCopy)
+{
+    public const int DefaultKeepDays = 14;
+    public static readonly TimeOnly DefaultTime = new(3, 0);
+    public static readonly BackupConfig Default = new(true, DefaultTime, DefaultKeepDays, null, false);
+}
+
+/// <summary>A dump in the folder: its path, the time its name says, its size.</summary>
+public sealed record BackupFile(string Path, DateTimeOffset When, long Bytes)
+{
+    public string Name => System.IO.Path.GetFileName(Path);
+}
+
+/// <summary>What is in the status table. A state is <c>null</c> when it never ran.</summary>
+public sealed record BackupStatusRow(
+    DateTimeOffset? LastAt, string? LastFile, long? LastBytes, string? LastSha256, bool? LastOk, string? LastError, string? LastDetail,
+    DateTimeOffset? CopyAt, string? CopyTarget, bool? CopyOk, string? CopyError, string? CopyDetail,
+    DateTimeOffset? RestoreAt, bool? RestoreOk, long? RestoreRows, string? RestoreError, string? RestoreDetail)
+{
+    public static readonly BackupStatusRow Empty = new(null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+}
+
+/// <summary>The recovery key as the page needs it: none, pending (made, not yet confirmed; a confirmed one may still stand beside it) or confirmed.</summary>
+public sealed record RecoveryState(string State, DateTimeOffset? CreatedAt, DateTimeOffset? ConfirmedAt, bool Replacing);
+
+/// <summary>The result of a backup run: the failure is a code with a text (<c>backup.err.&lt;code&gt;</c>), never an exception.</summary>
+public sealed record BackupOutcome(bool Ok, string? File, long Bytes, string? Code, string? Detail)
+{
+    public static BackupOutcome Done(string file, long bytes) => new(true, file, bytes, null, null);
+    public static BackupOutcome Failed(string code, string? detail = null) => new(false, null, 0, code, detail);
+}
+
+/// <summary>A dump as the page lists it. <see cref="Checksum"/>: <c>ok</c>, <c>missing</c> (no .sha256 beside it) or <c>bad</c> (it does not match).</summary>
+public sealed record DumpView(string Name, DateTimeOffset When, long Bytes, string Checksum);
+
+/// <summary>Everything the page of the backup shows.</summary>
+public sealed record BackupView(BackupConfig Config, BackupStatusRow Status, RecoveryState Recovery, IReadOnlyList<DumpView> Dumps, string Dir, bool FolderExists, bool Mounted);
+
+/// <summary>The input of the settings form: the texts as the person typed them.</summary>
+public sealed record BackupSettingsInput(bool Enabled, string? Time, string? KeepDays, string? CopyPath);
+
+/// <summary>The switch of the plain copy of the key.</summary>
+public sealed record KeyCopyInput(bool On);
+
+/// <summary>A new recovery key as it is shown ONCE: the text in groups of four.</summary>
+public sealed record RecoveryKeyShown(string Text, DateTimeOffset CreatedAt);

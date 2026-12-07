@@ -60,7 +60,7 @@ public static class OldJulOS
         // the value is a JSON string holding the id of the person (the old code wrote to_jsonb(id::text)); anything else is "never pinned", as it would be for the old server
         var owner = await Scalar(conn, tx, "select value #>> '{}' from instance_settings where key = $1", ct, OwnerKey);
         Guid? pinned = owner is string text && Guid.TryParse(text, out var id) ? id : null;
-        return new OldAccounts(people, codes, passkeys, history, pinned, await ReadIssuerAsync(conn, tx, ct), await ReadLinksAsync(conn, tx, ct));
+        return new OldAccounts(people, codes, passkeys, history, pinned, await ReadIssuerAsync(conn, tx, ct), await ReadLinksAsync(conn, tx, ct), await ReadHostsAsync(conn, tx, ct));
     }
 
     /// <summary>The sign-in centre: apps, roles, keys and the address, from the same snapshot. The tables are there from the old migration 024; the backchannel flag from 025 (a copy that lacks a column says so in <see cref="RequireAsync"/>).</summary>
@@ -92,6 +92,23 @@ public static class OldJulOS
         var unlinked = (long)(await Scalar(conn, tx, "select count(*) from ai_apps where id not in (select ai_app_id from app_links where ai_app_id is not null)", ct))!;
         var choices = await Scalar(conn, tx, "select to_regclass('public.app_notify_choice') is not null", ct) is true ? (long)(await Scalar(conn, tx, "select count(*) from app_notify_choice", ct))! : 0;
         return new OldLinks(links, (int)unlinked, (int)choices);
+    }
+
+    /// <summary>
+    /// The machines (step 6a): <c>hosts</c> and <c>agents</c> as the old migrations 008 to 017 made them, from the same snapshot. The hash of the token is read as stored; the open codes and the saved connections are only counted. A copy from before migration 008 has no table and gives nothing.
+    /// </summary>
+    private static async Task<OldHosts> ReadHostsAsync(NpgsqlConnection conn, NpgsqlTransaction tx, CancellationToken ct)
+    {
+        if (await Scalar(conn, tx, "select to_regclass('public.hosts') is not null and to_regclass('public.agents') is not null and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'agents' and column_name = 'host_id')", ct) is not true) return OldHosts.Empty;
+        async Task<bool> Has(string column) => await Scalar(conn, tx, "select exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'agents' and column_name = $1)", ct, column) is true;
+        var autoUpdate = await Has("auto_update") ? "auto_update" : "false";
+        var control = await Has("control") ? "control" : "'read'";
+        var hosts = await Rows(conn, tx, "select id, user_id, name, created_at from hosts order by created_at, id", r => new OldHost(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.Time(3)), ct);
+        var agents = await Rows(conn, tx, $"select host_id, user_id, token_hash, created_at, last_seen, version, platform, hostname, os, {autoUpdate}, {control} from agents order by created_at, host_id",
+            r => new OldAgent(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.Time(3), r.IsDBNull(4) ? null : r.Time(4), r.TextOrNull(5), r.TextOrNull(6), r.TextOrNull(7), r.TextOrNull(8), r.GetBoolean(9), r.GetString(10)), ct);
+        var codes = (long)(await Scalar(conn, tx, "select count(*) from agent_codes", ct))!;
+        var connections = await Scalar(conn, tx, "select to_regclass('public.connections') is not null", ct) is true ? (long)(await Scalar(conn, tx, "select count(*) from connections", ct))! : 0;
+        return new OldHosts(hosts, agents, (int)codes, (int)connections);
     }
 
     private static bool SameDatabase(NpgsqlConnectionStringBuilder a, NpgsqlConnectionStringBuilder b) =>

@@ -209,7 +209,7 @@ internal sealed class AppLinkService(AiAppStore ai, AiLinkService aiLink, OidcAp
                 if (oldGone) await links.ClearRemoteAsync(link.Id, CancellationToken.None);      // the old entry is gone: the link must not point at it any more
                 throw;
             }
-            await links.SaveAsync(link.Origin, link.Name, link.AiAppId, link.OidcAppId, link.ReturnUri, made.Id, ct, p.Daily, p.Monthly);
+            await links.SetRemoteAsync(link.Id, made.Id, p.Daily, p.Monthly, ct);
             remoteKey = made.Key; remoteBase = made.Base;
         }
         if (p.KeyKept && link.AiAppId is { } a) newKey = await ai.RotateKeyAsync(a, ct);

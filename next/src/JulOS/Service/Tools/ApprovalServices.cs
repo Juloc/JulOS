@@ -10,6 +10,7 @@ namespace JulOS.Tools;
 // answers "not there" for another person's row, an administrator's included. The history of security shows names and ids (tool.approve, tool.deny, tool.chat.grant), never a value.
 
 /// <summary>Both lists of the person in ONE batch: the open requests (waiting, approved, used) and the finished ones, and how many permissions for a chat run. No values.</summary>
+[NoTool("the approvals of an AI are the person's own to see, never an AI's tool (TOOL-04)")]
 public sealed class ReadApprovals(TimeProvider clock) : Service<None, ApprovalList>
 {
     public override ServiceInfo Info => new(Op.Read, Permissions.Session);
@@ -26,6 +27,7 @@ public sealed class ReadApprovals(TimeProvider clock) : Service<None, ApprovalLi
 }
 
 /// <summary>The sheet of one request in ONE batch: the values exactly as they will be sent (only while it waits or is approved), what the app and the agent said, the fingerprint the buttons echo, and whether "for this chat" is offered (a routine request with a chat, whose client may still ask for writes).</summary>
+[NoTool("the approvals of an AI are the person's own to see, never an AI's tool (TOOL-04)")]
 public sealed class ReadApprovalSheet(ToolProposals proposals) : Service<Guid, ApprovalSheet>
 {
     public override ServiceInfo Info => new(Op.Read, Permissions.Session) { Secret = true };

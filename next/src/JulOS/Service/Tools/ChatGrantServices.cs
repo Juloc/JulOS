@@ -7,6 +7,7 @@ namespace JulOS.Tools;
 // The person's "yes for this chat" as a list they can end (decision 22): each grant on its own, or all of them. Ending is the safe direction and asks for no proof.
 
 /// <summary>The grants of the person (the running ones first, then what ended in the last two days), in ONE read. Never a value, never the session of the chat (only the derived id's first characters).</summary>
+[NoTool("the permissions for chats are the person's own to see, never an AI's tool (TOOL-04)")]
 public sealed class ReadChatGrants(TimeProvider clock) : Service<None, ChatGrantList>
 {
     public override ServiceInfo Info => new(Op.Read, Permissions.Session);

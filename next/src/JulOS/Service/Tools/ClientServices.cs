@@ -10,6 +10,7 @@ namespace JulOS.Tools;
 // from propose ends what waited or was approved for that client in that app, and its permissions for a chat there (decision 22).
 
 /// <summary>The person's clients with the apps each has a level in, and the apps the person has a role in (to give a level in), in ONE read.</summary>
+[NoTool("what an AI client may do is the person's own to see, never an AI's tool (TOOL-04)")]
 public sealed class ReadToolClients : Service<None, ClientList>
 {
     public override ServiceInfo Info => new(Op.Read, Permissions.Session);

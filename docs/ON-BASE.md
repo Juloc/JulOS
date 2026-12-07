@@ -107,6 +107,26 @@ Topics: `Hub` (sign-in centre, apps, links), `Desktop`, `Hosts`, `Agents`, `Remo
 The import reads a **backup** of the old JulOS, never its live database, so it also proves the backup comes back. It writes the new
 database in one transaction and prints counts per table, old and new.
 
+## Step 3: accounts and the sign-in centre (plan)
+
+The owner's answers of 2026-12-07: the sign-in centre (the OIDC issuer the apps sign in through) **stays JulOS's own** in `next/`,
+it does not go into the base (a server part goes there only when a second app needs it, CODE-07). At the import the pinned owner
+(instance setting `oidc.owner`) becomes `admin` and **every other person `member`**. Step 3 builds **both**: the move of today's
+sign-in, and the new access per app (invite per app, self-registration per app, off by default).
+
+Everything here touches sign-in and keys: Sonnet builds with high effort, Opus reviews every slice, and slice 3e ends with a
+security review before anything is merged.
+
+| Slice | What | Done when |
+|---|---|---|
+| 3a | **The import, accounts part** (`next/tools/import/`): reads a backup of the old JulOS, writes users with the same `id` **and the same `oidc_sub`** (the id the apps know), password hashes as they are, TOTP secrets and recovery codes read with the old key and written with the new one, passkeys into the base's table (AUTH-17), the security history by person; owner to `admin`, the rest to `member`. Counts per table old and new | a throwaway copy imports, every test person signs in with password and code and with a passkey |
+| 3b | **The issuer** in `Service/Hub` + raw doors (`/.well-known/openid-configuration`, `/oidc/authorize`, `/oidc/token`, `/oidc/jwks`, `/oidc/end-session`, back-channel logout): ported from `OidcIssuer`, `OidcService`, `OidcKeys`, `OidcLogoutService`, `OidcRules`, `OidcTokens` (about 1 600 lines). The signing keys are carried and re-sealed with the new key; the issuer address stays the old one | a base app on the test stack signs in through the new JulOS and finds its person by the same `sub` |
+| 3c | **Apps and roles per app** (pages of `Hub`): the registered apps (`oidc_apps`), the role of each person per app (`oidc_roles`), the owner who inherits `admin` everywhere, the statement keys for the `ai` app's tool calls | the old app list and roles show the same in the new JulOS |
+| 3d | **Invite per app:** an administrator invites a person to one or more apps; the base's invitation link (AUTH-11) makes the account at JulOS, and the person gets the chosen role in exactly those apps. A person sees and opens only apps they have a role in | an invited test person sees only their apps |
+| 3e | **Self-registration per app,** a switch per app, off by default: on, a stranger can make an account at JulOS for that app alone (with password and code, limited per address). **This needs AUTH-11 changed in the base** (today only an administrator adds a person): asked of the base thread before 3e is built. Then the security review of 3a to 3e | registration works only for an app whose switch is on; the review has no open finding |
+
+What step 3 does not do: app links and install codes (step 4), the desktop (step 5). Sessions are not carried (one new sign-in).
+
 ## Environment variables (65) to settings
 
 OPS-02 allows no variables in the Compose file and OPS-03 reads only `BASE_DB`, `BASE_DB_PASSWORD_FILE` and `BASE_DATA` from outside.

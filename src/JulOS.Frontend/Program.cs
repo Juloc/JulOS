@@ -54,8 +54,6 @@ var connectionString = builder.Configuration["JULOS_DB"]
 // Kerberos/GSSAPI wird nicht gebraucht (auf Alpine fehlt die Bibliothek und Npgsql meldet es sonst im Log)
 var dataSourceBuilder = new NpgsqlDataSourceBuilder(connectionString);
 dataSourceBuilder.ConnectionStringBuilder.GssEncryptionMode = GssEncryptionMode.Disable;
-// Das Passwort bleibt in der Datenquelle lesbar (nur im Speicher): der Wiederherstellungstest des Backups oeffnet damit eine zweite Datenquelle auf ein Wegwerf-Schema
-dataSourceBuilder.ConnectionStringBuilder.PersistSecurityInfo = true;
 // Mit einer Fabrik registriert: der Container besitzt die Datenquelle dann und gibt sie beim Beenden des Hosts frei (eine fertige Instanz gibt er nie frei; in den Tests blieb so je Server ein
 // Pool mit bis zu acht offenen Verbindungen stehen, bis sie nach Sekunden verfielen, und zu viele davon zugleich brachten "53300: too many clients already")
 builder.Services.AddSingleton(_ => dataSourceBuilder.Build());
@@ -93,7 +91,8 @@ builder.Services.AddHostedService<SessionPurgeWorker>();
 // Taegliche Sicherung der Datenbank und des Schluessels in den Backup-Ordner, siehe docs/BACKUP.md
 builder.Services.AddSingleton(BackupOptions.FromSettings(k => builder.Configuration[k]));
 builder.Services.AddSingleton(sp => new BackupService(sp.GetRequiredService<NpgsqlDataSource>(), sp.GetRequiredService<BackupOptions>(), sp.GetRequiredService<TimeProvider>(),
-    sp.GetRequiredService<ILogger<BackupService>>(), BackupTargets.Factory(sp.GetRequiredService<BackupOptions>(), sp.GetRequiredService<ILoggerFactory>().CreateLogger("JulOS.BackupCopy")), sp.GetRequiredService<BackupKeys>().Plan));
+    sp.GetRequiredService<ILogger<BackupService>>(), BackupTargets.Factory(sp.GetRequiredService<BackupOptions>(), sp.GetRequiredService<ILoggerFactory>().CreateLogger("JulOS.BackupCopy")), sp.GetRequiredService<BackupKeys>().Plan,
+    schema => NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(connectionString) { SearchPath = schema, MaxPoolSize = 2, ApplicationName = schema, GssEncryptionMode = GssEncryptionMode.Disable }.ConnectionString)));   // Wiederherstellungstest: eigene kleine Datenquelle auf das Wegwerf-Schema
 builder.Services.AddHostedService<BackupWorker>();
 builder.Services.AddSingleton<ScreenTickets>();
 // Laufwerksumleitung: der eine Ordner, der je Verbindung als Laufwerk gereicht werden darf (leer oder "off": keine Freigabe), siehe docs/DRIVES.md

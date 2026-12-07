@@ -21,7 +21,8 @@ public sealed class BackupTests : IDisposable
     private static string CodeFor(string secret, ManualTime time) => Totp.Hotp(Base32.Decode(secret), time.GetUtcNow().ToUnixTimeSeconds() / 30);
 
     private static BackupService ServiceFor(TestDb db, string dir, string? dataDir, TimeProvider time, int keepDays = 14, bool copyKey = true) =>
-        new(db.Data, new BackupOptions(false, true, dir, new TimeOnly(3, 0), keepDays, copyKey, dataDir), time, NullLogger<BackupService>.Instance);
+        new(db.Data, new BackupOptions(false, true, dir, new TimeOnly(3, 0), keepDays, copyKey, dataDir), time, NullLogger<BackupService>.Instance,
+            scratchSource: schema => Npgsql.NpgsqlDataSource.Create(new Npgsql.NpgsqlConnectionStringBuilder(db.ConnectionString) { SearchPath = schema, MaxPoolSize = 2 }.ConnectionString));
 
     [Fact]
     public async Task A_backup_restores_into_a_fresh_database_with_login_and_the_stored_password()

@@ -33,3 +33,12 @@
 /settings/access-tokens
 /settings/access-tokens/new
 /settings/access-tokens/00000000-0000-7000-8000-0000000000e1/revoke
+# the sign-in centre (step 3b): the pages a person sees when an app sends them here. The door (authorize, token, end-session, discovery) answers for apps, not for people, and is tested with a real code flow.
+400 /oidc/problem
+503 /oidc/problem?c=unavailable
+429 /oidc/problem?c=too_many
+403 /oidc/no-access?client_id=00000000000000000000000000000f01
+403 /oidc/no-access
+/oidc/signed-out
+/oidc/signed-out?client_id=00000000000000000000000000000f01
+/oidc/end-session/confirm?client_id=00000000000000000000000000000f01&state=made-up

@@ -28,32 +28,44 @@ internal sealed class AppKit : IAsyncDisposable
     /// <c>AppKit.StartAsync(background: false)</c> starts the app without them, so a test of a page or a service is not disturbed by work that nobody asked for. The base's own hosted services are not
     /// background work in this sense and always run. A service registered by its class (<c>AddHostedService&lt;T&gt;()</c>) or by a factory (<c>AddHostedService(sp =&gt; new T(...))</c>, found by the type the factory returns) can be named; a factory that returns the interface (<c>Func&lt;IServiceProvider, IHostedService&gt;</c>) hides its class, so it cannot.
     /// </summary>
-    private static readonly Type[] BackgroundWork = [];
+    private static readonly Type[] BackgroundWork = [typeof(JulOS.Hub.IssuerLogoutWorker)];
 
-    private static readonly string Key = Convert.ToBase64String(Enumerable.Repeat((byte)7, 32).ToArray());
-    private const string Ip = "192.0.2.7";
+    public static readonly string Key = Convert.ToBase64String(Enumerable.Repeat((byte)7, 32).ToArray());
+    public const string Ip = "192.0.2.7";
 
     private readonly string _schema = "t_" + Guid.NewGuid().ToString("N");
     private NpgsqlDataSource _data = null!;
+    /// <summary>The connection string of the test schema and its data source: a test that must put rows there BEFORE the app starts (an import) reads them in <c>prepare</c>.</summary>
+    public string Connection { get; private set; } = "";
+    public NpgsqlDataSource Data => _data;
     public WebApplication App { get; private set; } = null!;
     public HttpClient Client { get; private set; } = null!;
 
-    public static async Task<AppKit> StartAsync(bool background = true)
+    /// <param name="prepare">Runs after the schema exists and before the app starts (the import of an old JulOS into it).</param>
+    /// <param name="clock">The app's time from one place (CODE-05); a test steers it.</param>
+    /// <param name="services">More registrations of a test, made before the app's own (a stand-in for another server).</param>
+    /// <param name="afterBase">Changes the registrations AFTER the app made all of them (replaces what the app registered with a plain AddSingleton, a stand-in for another server).</param>
+    /// <param name="baseAddress">The address the test server answers as (the host and scheme a request sees), for two apps that talk to each other.</param>
+    public static async Task<AppKit> StartAsync(bool background = true, Func<AppKit, Task>? prepare = null, TimeProvider? clock = null, Action<IServiceCollection>? services = null, Action<IServiceCollection>? afterBase = null, string? baseAddress = null)
     {
         var admin = Database();
         var kit = new AppKit();
         await using (var source = NpgsqlDataSource.Create(admin)) await using (var cmd = source.CreateCommand($"create schema {kit._schema}")) await cmd.ExecuteNonQueryAsync();
         var connection = new NpgsqlConnectionStringBuilder(admin) { SearchPath = kit._schema, MaxPoolSize = 20, ConnectionIdleLifetime = 15 }.ConnectionString;
+        kit.Connection = connection;
         kit._data = NpgsqlDataSource.Create(connection);
+        if (prepare is not null) await prepare(kit);
         kit.App = JulOSHost.Build([], b =>
         {
             b.Configuration["BASE_DB"] = connection;
             b.Configuration["BASE_SECRET_KEY"] = Key;
             b.Configuration["BASE_SETUP_CODE"] = "TEST-CODE-0000";
-            b.WebHost.UseTestServer();
+            b.WebHost.UseTestServer(o => { if (baseAddress is not null) o.BaseAddress = new Uri(baseAddress); });
+            if (clock is not null) b.Services.AddSingleton(clock);
+            services?.Invoke(b.Services);
             // the test server knows no client address: every request comes from the same made-up one, as it would from one browser
             b.Services.AddTransient<IStartupFilter, ClientFilter>();
-            if (!background && BackgroundWork.Length > 0) b.Host.UseServiceProviderFactory(new WithoutBackgroundWork(BackgroundWork));
+            if ((!background && BackgroundWork.Length > 0) || afterBase is not null) b.Host.UseServiceProviderFactory(new WithoutBackgroundWork(background ? [] : BackgroundWork, afterBase));
         });
         await JulOSHost.StartAsync(kit.App);
         kit.Client = kit.App.GetTestClient();
@@ -61,13 +73,14 @@ internal sealed class AppKit : IAsyncDisposable
     }
 
     /// <summary>Takes the listed hosted services out of the registrations at the moment the container is made, after the app has registered everything (so the app's own Build need not know).</summary>
-    private sealed class WithoutBackgroundWork(Type[] types) : IServiceProviderFactory<IServiceCollection>
+    private sealed class WithoutBackgroundWork(Type[] types, Action<IServiceCollection>? afterBase) : IServiceProviderFactory<IServiceCollection>
     {
         public IServiceCollection CreateBuilder(IServiceCollection services) => services;
 
         public IServiceProvider CreateServiceProvider(IServiceCollection services)
         {
             foreach (var d in services.Where(d => d.ServiceType == typeof(IHostedService) && MadeType(d) is { } t && types.Any(x => x.IsAssignableFrom(t))).ToList()) services.Remove(d);
+            afterBase?.Invoke(services);
             return new DefaultServiceProviderFactory().CreateServiceProvider(services);
         }
 

@@ -38,9 +38,11 @@ public sealed class AccountWriter(SecretBox box, Action<string>? afterStep = nul
         foreach (var l in plan.History)
             await conn.ExecAsync(tx, "insert into account_audit (at, user_name, event, detail, user_id) values ($1, $2, $3, $4, $5)", ct, l.At, l.UserName, l.Event, l.Detail, l.UserId);
         afterStep?.Invoke("account_audit");
+        var issuerNotes = await new IssuerWriter(box).WriteAsync(conn, tx, plan.Issuer, ct);
+        afterStep?.Invoke("oidc");
 
         await VerifyAsync(conn, tx, plan, historyBefore, ct);
-        return Report(old, plan);
+        return Report(old, plan, issuerNotes);
     }
 
     /// <summary>Reads back what was written and compares it with the plan: the counts per table, and for every person the id, the hash, the role, the sub and the secret that opens to the same value. Any difference throws.</summary>
@@ -82,7 +84,7 @@ public sealed class AccountWriter(SecretBox box, Action<string>? afterStep = nul
     }
 
     /// <summary>The counts per table, old against new, and the notes about what was left out or does not fit. A line whose numbers do not add up (old is not new plus skipped) would have thrown before.</summary>
-    private static ImportReport Report(OldAccounts old, AccountPlan plan)
+    private static ImportReport Report(OldAccounts old, AccountPlan plan, List<string> issuerNotes)
     {
         var counts = new List<ImportCount>
         {
@@ -91,6 +93,9 @@ public sealed class AccountWriter(SecretBox box, Action<string>? afterStep = nul
             new("recovery_codes", old.RecoveryCodes.Count, plan.RecoveryCodes.Count, plan.SkippedRecoveryCodes),
             new("passkeys", old.Passkeys.Count, plan.Passkeys.Count, plan.SkippedPasskeys),
             new("security_audit -> account_audit", old.History.Count, plan.History.Count, 0),
+            new("oidc_apps", old.Issuer.Apps.Count, plan.Issuer.Apps.Count, 0),
+            new("oidc_roles", old.Issuer.Roles.Count, plan.Issuer.Roles.Count, plan.Issuer.SkippedRoles),
+            new("oidc_keys", old.Issuer.Keys.Count, plan.Issuer.Keys.Count, 0),
         };
         var notes = new List<string>
         {
@@ -102,6 +107,11 @@ public sealed class AccountWriter(SecretBox box, Action<string>? afterStep = nul
             notes.Add($"{plan.SkippedPeople.Count} account(s) with an unconfirmed authenticator were left out (leftovers of an unfinished setup), with their {plan.SkippedRecoveryCodes} recovery code(s) and {plan.SkippedPasskeys} passkey(s)");
         var unowned = plan.History.Count(l => l.UserId is null);
         if (unowned > 0) notes.Add($"{unowned} history line(s) belong to nobody (a name that no carried person has, or a line from before that person existed): carried, with no person, as the base keeps such lines");
+        notes.AddRange(issuerNotes);
+        notes.Add("sign-in centre: the apps keep their client id and secret, the people their sub, and the signing keys are the old ones (the private part sealed with the new key); codes, access tokens, grants and the logout queue are flow state and are not carried (an app's open session ends, the person signs in once)");
+        notes.Add(plan.Issuer.IssuerAddress is { } issuer
+            ? $"sign-in centre: the address {issuer} (setting oidc.issuer) is carried; the apps know the centre by it, so it must stay the address of the new JulOS too"
+            : "sign-in centre: the backup has no valid setting oidc.issuer (the old server may have had the address from its environment): set the setting oidc.issuer in the new JulOS to the address the apps know the centre by, or the centre stays off");
         notes.Add("passkeys work only while the setting site.address of the new JulOS is the address of the old one (AUTH-17)");
         var events = plan.History.GroupBy(l => l.Event).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Key} x{g.Count()}").ToList();
         return new ImportReport(counts, events, notes);

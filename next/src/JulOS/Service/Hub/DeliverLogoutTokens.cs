@@ -1,0 +1,74 @@
+using Base.Accounts;
+using Base.Core;
+using Base.Service;
+
+namespace JulOS.Hub;
+
+/// <summary>
+/// One round of the back-channel logout (OpenID Connect Back-Channel Logout 1.0; moved from the old <c>OidcLogoutService</c>). When a session of JulOS ends, every app that got a token for it receives a signed logout token at its registered address (and only there).
+/// The way: every grant whose session is not valid any more is put into the queue (it does not matter how the session ended), every entry that is due is delivered (<see cref="LogoutDelivery"/>), a failure is tried again after 10 s, 1 min, 5 min and 30 min (five tries in
+/// all), and the result stands in the security history. The apps are served at the same time, within one app one after another and only up to the first failure: a dead or slow app holds no other back, what is left is due again in the next round. Now and then it cleans up.
+/// System: the worker of the host calls it (<c>IssuerLogoutWorker</c>), no person and no address. Execute: it calls other servers and must not sit in a transaction or hold a connection (<see cref="Op.Execute"/>). Gives the number of deliveries tried.
+/// </summary>
+public sealed class DeliverLogoutTokens(IssuerFlow flow, IssuerKeys keys, IssuerCentre centre, LogoutDelivery delivery, AuditStore audit, TimeProvider clock, ILogger<DeliverLogoutTokens> log) : Service<None, int>
+{
+    /// <summary>The wait after the n-th failed try; after that it is over.</summary>
+    public static readonly TimeSpan[] Backoff = [TimeSpan.FromSeconds(10), TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(30)];
+
+    /// <summary>When issuer or key are missing only for a while (a wrong restart without the key file), it is tried again after this, without counting a try.</summary>
+    public static readonly TimeSpan NotReadyWait = TimeSpan.FromMinutes(1);
+
+    private DateTimeOffset _lastPurge = DateTimeOffset.MinValue;
+
+    public override ServiceInfo Info => ServiceInfo.System(Op.Execute);
+
+    protected override async ValueTask<Result<int>> Run(Call<None> c)
+    {
+        var now = clock.GetUtcNow();
+        await flow.EnqueueForEndedSessionsAsync(now, c.Ct);
+        var due = await flow.DueLogoutsAsync(now, 50, c.Ct);
+        var issuer = (await centre.StateAsync(c.Ct)) is { Ready: true } state ? state.Issuer : null;
+        await Task.WhenAll(due.GroupBy(j => j.AppId).Select(async group =>
+        {
+            foreach (var job in group) if (!await DeliverAsync(job, issuer, c.Ct)) break;
+        }));
+        if (now - _lastPurge > TimeSpan.FromHours(1)) { _lastPurge = now; await flow.PurgeAsync(now, c.Ct); await keys.PurgeAsync(c.Ct); }
+        return due.Count;
+    }
+
+    /// <summary>Delivers one entry. False when the app was not reached (the rest of its entries wait).</summary>
+    private async Task<bool> DeliverAsync(LogoutJob job, string? issuer, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var (outcome, result) = await delivery.DeliverAsync(job, issuer, now, ct);
+        switch (outcome)
+        {
+            case DeliveryOutcome.Delivered:
+                await flow.FinishLogoutAsync(job.Id, result, now, ct);
+                await AuditAsync(job, "oidc.logout.ok", $"{job.AppName}: {job.UserName} ({job.Reason})");
+                return true;
+            case DeliveryOutcome.Skipped:
+                await flow.FinishLogoutAsync(job.Id, result, now, ct);
+                if (result != "no_uri") await AuditAsync(job, "oidc.logout.failed", $"{job.AppName}: {job.UserName} (address not allowed)");
+                return true;
+            case DeliveryOutcome.NotReady:
+                log.LogWarning("OIDC: the logout token for {App} waits, the issuer or the signing key is missing.", job.AppName);
+                await flow.DeferLogoutAsync(job.Id, now + NotReadyWait, result, ct);
+                return false;
+            default:
+                if (job.Attempts < Backoff.Length) await flow.RetryLogoutAsync(job.Id, now + Backoff[job.Attempts], result, ct);
+                else
+                {
+                    await flow.FinishLogoutAsync(job.Id, result, now, ct);
+                    await AuditAsync(job, "oidc.logout.failed", $"{job.AppName}: {job.UserName}");
+                }
+                return false;
+        }
+    }
+
+    private async Task AuditAsync(LogoutJob job, string evt, string detail)
+    {
+        try { await audit.AddAsync("oidc", evt, null, detail, CancellationToken.None); }
+        catch (Exception e) { log.LogError(e, "The security history could not be written"); }
+    }
+}

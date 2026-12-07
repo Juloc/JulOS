@@ -1,4 +1,6 @@
+using System.Security.Cryptography;
 using Base.Accounts;
+using JulOS.Hub;
 
 namespace JulOS.Import;
 
@@ -29,7 +31,35 @@ public static class AccountPlanner
         var ids = carried.Select(p => p.Id).ToHashSet();
         var codes = old.RecoveryCodes.Where(c => ids.Contains(c.UserId)).ToList();
         var passkeys = old.Passkeys.Where(k => ids.Contains(k.UserId)).ToList();
-        return new AccountPlan(people, skipped, codes, old.RecoveryCodes.Count - codes.Count, passkeys, old.Passkeys.Count - passkeys.Count, History(old.History, carried), how);
+        return new AccountPlan(people, skipped, codes, old.RecoveryCodes.Count - codes.Count, passkeys, old.Passkeys.Count - passkeys.Count, History(old.History, carried), how, Issuer(old.Issuer, ids, oldKey, newKey));
+    }
+
+    /// <summary>
+    /// The sign-in centre (step 3b). The apps come as they are (the same client id and the same hash of the secret: an app keeps its settings), the roles of the people who are carried, the keys with the private part opened with the old key and sealed with the new one.
+    /// The private key must open and must belong to its public part: a key that does not would sign tokens no app accepts, so the import stops before it writes anything. The address of the centre is carried only when it is valid (<see cref="IssuerRules.CheckIssuer"/>).
+    /// </summary>
+    private static IssuerPlan Issuer(OldIssuer old, HashSet<Guid> carried, SecretBox oldKey, SecretBox newKey)
+    {
+        var roles = old.Roles.Where(r => carried.Contains(r.UserId)).ToList();
+        var keys = new List<PlannedIssuerKey>();
+        foreach (var k in old.Keys)
+        {
+            if (k.Alg != IssuerTokens.Alg) throw new ImportException($"The signing key {k.Kid} uses {k.Alg}; the new JulOS signs with {IssuerTokens.Alg} only.");
+            string? pkcs8 = null;
+            byte[]? resealed = null;
+            if (k.PrivateSealed is { } sealedKey)
+            {
+                pkcs8 = oldKey.Decrypt(sealedKey, k.Id) ?? throw new ImportException($"The signing key {k.Kid} of the sign-in centre cannot be opened with the old key. Is it the secret.key of the JulOS this backup came from?");
+                using var ec = ECDsa.Create();
+                try { ec.ImportPkcs8PrivateKey(Convert.FromBase64String(pkcs8), out _); }
+                catch (Exception e) when (e is FormatException or CryptographicException) { throw new ImportException($"The signing key {k.Kid} is not a valid key."); }
+                if (!ec.ExportSubjectPublicKeyInfo().AsSpan().SequenceEqual(k.PublicKey)) throw new ImportException($"The private part of the signing key {k.Kid} does not belong to its public part.");
+                resealed = newKey.Encrypt(pkcs8, k.Id);
+            }
+            keys.Add(new PlannedIssuerKey(k.Id, k.Kid, k.Alg, k.PublicKey, resealed, k.CreatedAt, k.RetiredAt, pkcs8));
+        }
+        if (keys.Count(k => k.RetiredAt is null) > 1) throw new ImportException("The sign-in centre of the backup has more than one active signing key.");
+        return new IssuerPlan(old.Apps, roles, old.Roles.Count - roles.Count, keys, IssuerRules.CheckIssuer(old.IssuerAddress).Issuer);
     }
 
     /// <summary>The owner as the old server would have named them: the pinned person; when it never pinned one, the oldest confirmed account (it pins that one at its first use). A pinned person who is gone gives no owner, and the new JulOS cannot start without an administrator: the import says so and stops.</summary>

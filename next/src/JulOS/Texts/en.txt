@@ -360,6 +360,7 @@ history.access.approved = Request for an app approved
 history.access.refused = Request for an app turned away
 connect.scope.signin = Let people sign in to this app with their JulOS account (it gets a sign-in client with the addresses and roles shown below)
 connect.scope.ai = Give this app its own entry at the AI app, with a key of its own, so it can use the AI
+connect.scope.vault = Store data encrypted in JulOS (for example connections); JulOS does not read it
 form.error.link.origin = This is not the address of an app: an origin only (https://host or https://host:port), https, or http only for this machine.
 form.error.link.name = The name is 1 to 60 characters without control characters.
 form.error.link.app_id = The id of an app is lower case letters, digits and dashes, at most 64 characters.

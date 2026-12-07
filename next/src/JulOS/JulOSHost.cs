@@ -1,3 +1,4 @@
+using JulOS.Vault;
 using Base.Accounts;
 using Base.Core;
 using Base.Data;
@@ -39,7 +40,7 @@ public static class JulOSHost
         Registration = new RegistrationOptions { Role = "member" },
         // the apps that connect to JulOS (decisions 32 to 36): tools, signin, notify and ai; the hooks make the sign-in client and the entry at the AI app inside the base's grant, and take them away again when a right ends; an install code of the owner (or of the store) links an app at its first start
         Connect = links.Options(),
-        Doors = [new ApiDoor(JulOS.Tools.ToolPaths.Prefix, ToolDoors.Check, ToolRules.BodyCap)],
+        Doors = [new ApiDoor(JulOS.Tools.ToolPaths.Prefix, ToolDoors.Check, ToolRules.BodyCap), new ApiDoor(JulOS.Vault.VaultPaths.Prefix, JulOS.Vault.VaultDoors.Check, JulOS.Vault.VaultRules.BodyCap)],
         // the sign-in centre's endpoints that are no pages, in the base's ONE list (SEC-03, decision 400 of the base): a test compares it with what the host maps. The tool doors lie under an own door (Doors above, SEC-07), which is its own declaration
         RawDoors = IssuerPaths.RawDoors,
         Description = new Localized("The home of all apps: desktop, machines, remote access, sign-in.", "Das Zuhause aller Apps: Desktop, Rechner, Fernzugriff, Anmeldung."),
@@ -82,6 +83,7 @@ public static class JulOSHost
         app.UseBase();
         app.MapBase();
         app.MapIssuerDoors();          // the sign-in centre's doors outside /api (IssuerPaths.RawDoors)
+        app.MapVaultDoors();           // the vault under /api/vault/v1 (VaultPaths.RawDoors)
         app.MapToolDoors();            // the AI app's statements and approvals under /api/tools/v1 (ToolPaths.RawDoors)
         return app;
     }

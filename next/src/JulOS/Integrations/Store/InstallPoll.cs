@@ -1,0 +1,43 @@
+using Base.Data;
+using JulOS.Links;
+using Npgsql;
+
+namespace JulOS.Store;
+
+/// <summary>
+/// One round of the poll of the store (decisions 37 to 40): every install that still runs asks the docker app what its job says and keeps the answer (<see cref="StoreStore.SaveJobAsync"/>); a job the docker app does not know any more ends as <c>lost</c>, one that never ended as
+/// <c>timeout</c>; the codes long past their end are removed. A docker app that does not answer changes nothing (the next round asks again). Gives how many rows were touched.
+/// </summary>
+public static class InstallPoll
+{
+    public static async Task<int> RunOnceAsync(NpgsqlDataSource db, DockerAppClient client, StoreSettings settings, TimeProvider clock, CancellationToken ct)
+    {
+        var running = await db.QueryAsync(StoreStore.RunningSql, r => (Id: r.GetGuid(0), Remote: r.GetString(1), Started: r.Time(2)), ct);
+        var touched = 0;
+        DockerSession? session = null;
+        string? closed = null;
+        if (running.Count > 0)
+        {
+            try { session = await client.OpenAsync(await settings.ReadAsync(ct), ct); }
+            catch (DockerAppException e) { closed = e.Code; }
+        }
+        foreach (var row in running)
+        {
+            var now = clock.GetUtcNow();
+            DockerJob? job = null;
+            string? gone = null;
+            try { job = session is null ? throw new DockerAppException(closed ?? "docker_off") : await session.JobAsync(row.Remote, ct); }
+            catch (DockerAppException e) when (e.Code == "not_found") { gone = "lost"; }
+            catch (DockerAppException) { /* not reachable now: the row stays as it is */ }
+            if (gone is null && job is null && now - row.Started > StoreStore.GiveUpAfter) gone = "timeout";
+            if (job is null && gone is null) continue;
+            await using var tx = await SqlTx.BeginAsync(db, ct);
+            if (job is not null) await StoreStore.SaveJobAsync(tx, row.Id, job, now, ct);
+            else await StoreStore.GiveUpAsync(tx, row.Id, gone!, now, ct);
+            await tx.CommitAsync(ct);
+            touched++;
+        }
+        await db.ExecAsync("delete from app_install_codes where expires_at < $1", ct, clock.GetUtcNow() - LinkRules.CodeRetention);
+        return touched;
+    }
+}

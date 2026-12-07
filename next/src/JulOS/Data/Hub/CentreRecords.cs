@@ -40,12 +40,6 @@ public sealed record AppEnabled(Guid AppId, bool Enabled);
 /// <summary>The role of one person in one app; <see cref="Role"/> null takes it away (no access).</summary>
 public sealed record AppRoleInput(Guid AppId, Guid UserId, string? Role);
 
-/// <summary>The one question the role page asks: the app and the person.</summary>
-public sealed record AppRoleKey(Guid AppId, Guid UserId);
-
-/// <summary>What the role page shows: the app, the person and the role they have now (null: none).</summary>
-public sealed record AppRoleView(AppView App, AppPerson Person, string? Role);
-
 /// <summary>A new address for the centre; null or empty puts back "not set".</summary>
 public sealed record AddressInput(string? Issuer);
 

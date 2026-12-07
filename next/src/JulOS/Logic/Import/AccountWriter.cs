@@ -1,6 +1,7 @@
 using Base.Accounts;
 using Base.Data;
 using Npgsql;
+using JulOS.Hub;
 
 namespace JulOS.Import;
 
@@ -39,6 +40,9 @@ public sealed class AccountWriter(SecretBox box, Action<string>? afterStep = nul
             await conn.ExecAsync(tx, "insert into account_audit (at, user_name, event, detail, user_id) values ($1, $2, $3, $4, $5)", ct, l.At, l.UserName, l.Event, l.Detail, l.UserId);
         afterStep?.Invoke("account_audit");
         var issuerNotes = await new IssuerWriter(box).WriteAsync(conn, tx, plan.Issuer, ct);
+        // the owner of the sign-in centre is the one administrator the import made: pinned, so a second administrator made later never takes the place by chance (decision 18)
+        await conn.ExecAsync(tx, "insert into instance_settings (key, value) values ($1, to_jsonb($2::text)) on conflict (key) do update set value = excluded.value, updated_at = now()", ct,
+            IssuerOwner.Key, plan.People.Single(p => p.Role == ImportRoles.Owner).Id.ToString());
         afterStep?.Invoke("oidc");
 
         await VerifyAsync(conn, tx, plan, historyBefore, ct);

@@ -26,6 +26,7 @@ public static partial class ToolRules
     public static bool IsCode(string? s) => s is not null && CodeShape().IsMatch(s);
     public static bool IsClientId(string? s) => s is not null && ClientIdShape().IsMatch(s);
     public static bool IsChat(string? s) => s is not null && ChatShape().IsMatch(s);
+    public static bool IsChatId(string? s) => s is { Length: 32 } && ChatShape().IsMatch(s);          // the derived id of the AI app: 32 characters of base64url
     public static bool IsDanger(string? s) => s is "routine" or "dangerous";
     public static bool IsKind(string? s) => s is "agent" or "assistant";
 

@@ -37,6 +37,7 @@ internal static class ToolDoors
         app.MapPost(ToolPaths.ProposalEnd, ctx => Own(ctx, ctx.RequestServices.GetRequiredService<EndProposal>(), ToolRules.SmallBodyCap, true)).ExcludeFromDescription();
         app.MapPost(ToolPaths.ProposalGone, ctx => Own(ctx, ctx.RequestServices.GetRequiredService<MarkProposalGone>(), ToolRules.SmallBodyCap, false)).ExcludeFromDescription();
         app.MapPost(ToolPaths.ProposalValues, ctx => Values(ctx)).ExcludeFromDescription();
+        app.MapPost(ToolPaths.ChatEnd, ctx => ChatEnd(ctx)).ExcludeFromDescription();
     }
 
     // ---- the pieces every door shares ----
@@ -158,6 +159,18 @@ internal static class ToolDoors
         if (!result.Ok) { await Fail(ctx, result.Error!); return; }
         if (result.Value.Refusal is { } no) { await Fail(ctx, no); return; }
         ctx.Response.StatusCode = 204;          // a second end is a no-op: the first counts
+    }
+
+    /// <summary>The chat ended: its grants of this client end. 204 also when nothing matched; a chat that is not a derived id is 400 <c>bad_chat</c>.</summary>
+    private static async Task ChatEnd(HttpContext ctx)
+    {
+        var (caller, refused) = await CallerAsync(ctx);
+        if (refused is not null) { await Fail(ctx, refused); return; }
+        var (body, bad) = await ReadBodyAsync(ctx, ToolRules.SmallBodyCap, true);
+        if (bad is not null) { await Fail(ctx, bad); return; }
+        var result = await Scope(ctx).Run(ctx.RequestServices.GetRequiredService<EndChatByAi>(), new ChatEndAsk(caller!, Text(body, "chat")), ctx.RequestAborted);
+        if (!result.Ok) { await (result.Error!.Kind == ErrorKind.Invalid ? Fail(ctx, new DoorRefusal(400, "bad_chat", result.Error.Message)) : Fail(ctx, result.Error!)); return; }
+        ctx.Response.StatusCode = 204;
     }
 
     private static async Task Values(HttpContext ctx)

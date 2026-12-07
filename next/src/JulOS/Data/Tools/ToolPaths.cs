@@ -10,7 +10,7 @@ public static class ToolPaths
 {
     public const string Prefix = "/api/tools/v1";
     public const string Statement = Prefix + "/statement", Proposals = Prefix + "/proposals";
-    public const string Proposal = Proposals + "/{id:guid}", ProposalEnd = Proposal + "/end", ProposalGone = Proposal + "/gone", ProposalValues = Proposal + "/values";
+    public const string Proposal = Proposals + "/{id:guid}", ProposalEnd = Proposal + "/end", ProposalGone = Proposal + "/gone", ProposalValues = Proposal + "/values", ChatEnd = Prefix + "/chats/end";
 
     /// <summary>The endpoints of the door, ALL of them (SEC-03), each answering by the bearer key of the AI app (<see cref="DoorProof.Bearer"/>: the connect key with the scope <c>tools</c> of the app whose address is the setting <see cref="ToolSettings.AiKey"/>).</summary>
     public static readonly IReadOnlyList<RawDoor> RawDoors =
@@ -21,5 +21,6 @@ public static class ToolPaths
         new("POST", ProposalEnd, DoorProof.Bearer),
         new("POST", ProposalGone, DoorProof.Bearer),
         new("POST", ProposalValues, DoorProof.Bearer),
+        new("POST", ChatEnd, DoorProof.Bearer),
     ];
 }

@@ -79,10 +79,8 @@ public sealed class ToolProposals(SecretBox box)
     public static async ValueTask<ProposalRow?> GetForClientAsync(SqlTx tx, Guid clientId, Guid id, CancellationToken ct) =>
         (await tx.QueryAsync($"select {Columns} from tool_proposals where id = $1 and client_id = $2", Read, ct, id, clientId)).FirstOrDefault();
 
-    /// <summary>The values as JSON text for the person's sheet, while the request waits or is approved. Null: wiped, or cannot be opened.</summary>
-    public async ValueTask<string?> ValuesAsync(SqlTx tx, Guid userId, Guid id, CancellationToken ct) =>
-        (await tx.QueryAsync("select args_sealed from tool_proposals where id = $1 and user_id = $2 and state in ('waiting', 'approved') and args_sealed is not null", r => r.GetFieldValue<byte[]>(0), ct, id, userId))
-            is [var sealedValues] ? box.Decrypt(sealedValues, id) : null;
+    /// <summary>The values as JSON text for the person's sheet, from the sealed bytes of a request that waits or is approved (the read of the sheet fetches them). Null: cannot be opened (another key, another row).</summary>
+    public string? Open(byte[] sealedValues, Guid id) => box.Decrypt(sealedValues, id);
 
     // ---- the person decides ----
 

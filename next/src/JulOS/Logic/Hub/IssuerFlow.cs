@@ -134,11 +134,14 @@ public sealed class IssuerFlow(NpgsqlDataSource db)
             insert into oidc_logouts (app_id, sub, user_name, sid, reason, created_at, next_at) select app_id, sub, user_name, sid, 'session_ended', $1, $1 from ended", ct, now);
 
     /// <summary>Ends the sessions of an app (it was blocked, or a person lost their role): the grants go into the queue. <paramref name="userId"/> null: all people; <paramref name="sessionId"/> null: all sessions.</summary>
-    public Task<int> EnqueueLogoutsAsync(Guid appId, Guid? sessionId, Guid? userId, string reason, DateTimeOffset now, CancellationToken ct = default) =>
-        db.ExecAsync(@"with moved as (
+    /// <summary>The statement behind <see cref="EnqueueLogoutsAsync(Guid, Guid?, Guid?, string, DateTimeOffset, CancellationToken)"/>; the administration runs it inside its own transaction (<see cref="AppRegistry"/>), with the same parameters.</summary>
+    public const string EnqueueSql = @"with moved as (
               delete from oidc_grants where app_id = $1 and ($2::uuid is null or session_id = $2) and ($3::uuid is null or user_id = $3)
               returning app_id, sub, user_name, sid)
-            insert into oidc_logouts (app_id, sub, user_name, sid, reason, created_at, next_at) select app_id, sub, user_name, sid, $4, $5, $5 from moved", ct, appId, sessionId, userId, reason, now);
+            insert into oidc_logouts (app_id, sub, user_name, sid, reason, created_at, next_at) select app_id, sub, user_name, sid, $4, $5, $5 from moved";
+
+    public Task<int> EnqueueLogoutsAsync(Guid appId, Guid? sessionId, Guid? userId, string reason, DateTimeOffset now, CancellationToken ct = default) =>
+        db.ExecAsync(EnqueueSql, ct, appId, sessionId, userId, reason, now);
 
     public Task<int> EnqueueLogoutsAsync(Guid appId, Guid? userId, string reason, DateTimeOffset now, CancellationToken ct = default) => EnqueueLogoutsAsync(appId, null, userId, reason, now, ct);
 

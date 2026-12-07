@@ -13,7 +13,8 @@ public sealed class AppInvites(PeopleService people, InviteStore invites, Access
 {
     public const int InviteStoreLimit = RegistrationService.MemberInvites;
 
-    private static Error Field(string field, string code) => new(ErrorKind.Invalid, "invalid", "Some fields are not valid.", new Dictionary<string, string> { [field] = code });
+    private static readonly Error PickApp = Error.Invalid("access.pick_app", "Choose a role in at least one app.");
+    private static readonly Error NotAllowed = Error.Invalid("access.role_not_allowed", "This role in this app is not yours to give.");
 
     /// <param name="actor">The person who invites, as the logic of the base knows them.</param>
     /// <param name="owner">What the service decided: the owner's way (any role) or a member's.</param>
@@ -21,8 +22,8 @@ public sealed class AppInvites(PeopleService people, InviteStore invites, Access
     {
         var choices = await store.ChoicesAsync(actor.UserId, ct);
         if (choices.Owner != owner) return Error.Forbidden("access.invite_not_yours", "This invitation is not yours to make.");
-        if (wanted.Count == 0) return Field("roles", "access.pick_app");
-        if (!AccessRules.Allowed(choices, wanted)) return Field("roles", "access.role_not_allowed");
+        if (wanted.Count == 0) return PickApp;
+        if (!AccessRules.Allowed(choices, wanted)) return NotAllowed;
         if (!owner && !actor.Has(Roles.Admin) && await invites.CountOpenByAsync(actor.UserName, ct) >= InviteStoreLimit) return Error.TooMany(600);
 
         var made = await people.CreateAsync(actor, name, "member", ip, ct);

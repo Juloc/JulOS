@@ -69,3 +69,14 @@ from (values
   ('00000000-0000-7000-8000-000000000121', 'chatseed00', interval '3 hours', null::timestamptz, null::text, 4),
   ('00000000-0000-7000-8000-000000000122', 'chatseed-old', interval '30 hours', now() - interval '7 hours', 'person', 2)
 ) as t(id, chat, began, ended, by, uses) cross join (select id from users order by created_at limit 1) as u;
+
+-- How people come into an app (steps 3d and 3e): a person with no role who asked for access to Calendar (its mode is approval, with the link to register on its page), Family notes lets anybody register with a default role, and an
+-- invitation that is for an app (the person has not finished it, so the row waits). Made-up names; no password and no key.
+insert into users (id, name, password_hash, totp_secret, totp_confirmed, roles, state) values
+  ('00000000-0000-7000-8000-0000000000a4', 'pia', '', '', true, array['member'], 'active'),
+  ('00000000-0000-7000-8000-0000000000a5', 'quinn', '', '', false, array['member'], 'invited');
+update oidc_apps set registration = 'approval' where id = '00000000-0000-7000-8000-0000000000f1';
+update oidc_apps set registration = 'open', default_role = 'reader' where id = '00000000-0000-7000-8000-0000000000f2';
+insert into app_requests (user_id, app_id, created_at) values ('00000000-0000-7000-8000-0000000000a4', '00000000-0000-7000-8000-0000000000f1', now() - interval '2 hours');
+insert into app_invites (user_id, app_id, role) values ('00000000-0000-7000-8000-0000000000a5', '00000000-0000-7000-8000-0000000000f1', 'user');
+insert into instance_settings (key, value) values ('people.registration', to_jsonb('open'::text)) on conflict (key) do update set value = excluded.value;

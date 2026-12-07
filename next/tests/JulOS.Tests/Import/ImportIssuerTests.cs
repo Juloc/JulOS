@@ -32,7 +32,7 @@ public class ImportIssuerTests
             Assert.Contains(new ImportCount("oidc_roles", 3, 2, 1), report.Counts);         // the leftover of an unconfirmed person is not carried
             Assert.Contains(new ImportCount("oidc_keys", 2, 2, 0), report.Counts);
 
-            var apps = new IssuerApps(target.Data, TimeProvider.System);
+            var apps = new IssuerApps(target.Data);
             var app = (await apps.FindByClientIdAsync(OldInstall.AppClientId, CancellationToken.None))!;
             Assert.Equal(OldInstall.AppId, app.Id);
             Assert.True(app.Enabled);

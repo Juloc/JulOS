@@ -42,3 +42,17 @@
 /oidc/signed-out
 /oidc/signed-out?client_id=00000000000000000000000000000f01
 /oidc/end-session/confirm?client_id=00000000000000000000000000000f01&state=made-up
+# the administration of the sign-in centre (step 3c): the owner is the account the walkthrough signed in with (the oldest administrator). Every question page is a visit that changes nothing.
+/centre
+/centre/apps/new
+/centre/apps/00000000-0000-7000-8000-0000000000f1
+/centre/apps/00000000-0000-7000-8000-0000000000f2
+/centre/apps/00000000-0000-7000-8000-0000000000f1/edit
+/centre/apps/00000000-0000-7000-8000-0000000000f1/secret
+/centre/apps/00000000-0000-7000-8000-0000000000f1/block
+/centre/apps/00000000-0000-7000-8000-0000000000f2/unblock
+/centre/apps/00000000-0000-7000-8000-0000000000f1/delete
+/centre/apps/00000000-0000-7000-8000-0000000000f1/roles/00000000-0000-7000-8000-0000000000a1
+/centre/address
+/centre/owner
+/centre/keys/rotate

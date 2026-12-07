@@ -24,14 +24,15 @@ public static class JulOSHost
     public static BaseAppOptions Options => new(AppIdValue, "JulOS", typeof(JulOSHost).Assembly)
     {
         Migrations = [Migrations],
-        // the address of the sign-in centre (docs/ON-BASE.md step 3b): the one setting of it, an instance setting (OPS-03)
-        Settings = [IssuerSettings.Rule],
+        // the sign-in centre (docs/ON-BASE.md steps 3b and 3c): its address and its owner, instance settings (OPS-03)
+        Settings = [IssuerSettings.Rule, IssuerOwner.Rule],
         Description = new Localized("The home of all apps: desktop, machines, remote access, sign-in.", "Das Zuhause aller Apps: Desktop, Rechner, Fernzugriff, Anmeldung."),
         Icon = "bookmark",
         // the menu: the start page, and the settings at the foot (and in the person menu)
         Places =
         [
             new("/", "nav.start", "home", Permissions.Session),
+            new("/centre", "nav.centre", "shield", HubPermissions.Centre),          // step 3c: for the owner of the centre; another administrator who opens it gets a 403 (decision 18)
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
         ],
         // the roles stay as the start app had them; they get their permissions with the features (steps 3 and later)

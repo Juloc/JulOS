@@ -52,7 +52,8 @@ public static class BaseApp
         var info = AppInfo.From(options);
         Describe.Check(options);        // the description and the colours the contract and the installed app publish: a wrong one stops the start
         Pwa.Check(options);
-        ApiDoor.Validate(options.Doors, RawDoors.Reserved);      // an own door (SEC-07) may not lie on what the base serves
+        Base.Web.RawDoors.Check(options);        // the app's own raw doors (decision 400): a wrong declaration stops the start
+        ApiDoor.Validate(options.Doors, Base.Web.RawDoors.ReservedFor(options));      // an own door (SEC-07) may not lie on what the base serves or on a raw door of the app
         options.Connect?.Check();           // a scope that cannot be used stops the start (CONTRACT-03)
         options.Tools.Check();              // the limits of the tool door (TOOL-05)
         options.Outside?.Check(Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions.IsDevelopment(builder.Environment));      // a provider that cannot be used stops the start (decision 367)
@@ -79,7 +80,8 @@ public static class BaseApp
         services.AddSingleton<NpgsqlDataSource>(sp => sp.GetRequiredService<DataSources>().Write);
         services.AddSingleton(sp => new Migrator(sp.GetRequiredService<DataSources>().Write, [AccountsModule.Migrations, BaseApp.Migrations, .. options.Migrations], options.MigrationTable));
         services.TryAddSingleton(TimeProvider.System);   // time from one place (CODE-05); a test registers its own clock before these calls
-        services.AddBaseAccounts(options.Name, SecretBox.ResolveKey(cfg["BASE_SECRET_KEY"], cfg["BASE_DATA"] ?? "data"), cfg["BASE_SETUP_CODE"], options.Roles);
+        services.AddBaseAccounts(options.Name, SecretBox.ResolveKey(cfg["BASE_SECRET_KEY"], cfg["BASE_DATA"] ?? "data"), cfg["BASE_SETUP_CODE"], options.Roles, options.Registration);
+        options.Registration?.Check(options.Roles);
         if (options.Desk is not null && options.Connect is not { Enabled: true }) throw new InvalidOperationException("Desk needs Connect: the desk shows the apps that are connected to this one (decision 389). Set BaseAppOptions.Connect too.");
         services.AddSingleton(new DeskFrames(options.Desk?.AppOrigins));
         // the search of the desk (decision 398): the two sources of the base exist only with a desk; the host adds its own with AddSingleton<ISearchSource, ...>
@@ -89,13 +91,14 @@ public static class BaseApp
             services.AddSingleton<Base.Web.Desk.ISearchSource, Base.Web.Desk.SettingsSource>();
         }
         services.AddSingleton(sp => new Base.Web.Desk.SearchSources(sp.GetServices<Base.Web.Desk.ISearchSource>()));
-        services.AddSingleton(new SettingRules([.. SettingRules.OfTheBase, .. (options.Desk is null ? [] : Base.Web.Desk.DeskRules.All), .. options.Settings]));
+        services.AddSingleton(new SettingRules([.. SettingRules.OfTheBase, .. (options.Desk is null ? [] : Base.Web.Desk.DeskRules.All), .. (options.Registration is null ? [] : SettingRules.OfRegistration), .. options.Settings]));
         services.AddSingleton<SettingsStore>();
         services.AddServices<SessionAccess>(options.Id, PermissionTable(options.Roles), typeof(AccountsModule).Assembly, typeof(BaseApp).Assembly, options.Assembly);
         services.AddSingleton<IClientReader, WebClientReader>();
         services.AddSingleton<ProxyTrust>();
         services.AddSingleton<LiveHub>();                // the live channel (step 7d): topics in this process
         services.AddSingleton<LiveStreams>();
+        services.AddSingleton<Base.Web.Notifications.Notifier>();      // what an app's code calls to tell a person something (decision 399)
         services.AddSingleton<HealthState>();
         services.AddSingleton(sp => ToolCatalog.Build(sp.GetServices<IService>()));      // the tools of the app, made once; a tool without a description stops the start (MapBase asks for it)
         services.AddSingleton<RateLimit>();
@@ -163,6 +166,8 @@ public static class BaseApp
         var shown = options.BaseApp;
         if (route == "/desk/search" || route.StartsWith("/desk/search/", StringComparison.Ordinal)) return options.Desk is not null;       // the search of the desk exists only for an app that has a desk (decision 398)
         if (route.StartsWith(AiToolsPage.Address, StringComparison.Ordinal) || route == AiActivityPage.Address) return true;         // the tool door is in every app, and so are the pages of the person about it (TOOL-03)
+        if (route == "/register") return options.Registration is not null;           // a stranger's registration, only for an app that takes people in by itself (decision 401)
+        if (options.Registration is null && (route == "/people/invite" || IsApprovalRoute(route))) return false;      // the member's invitation and the approval are part of it (decision 401)
         if (route == "/connect/back") return shown.HasFlag(BasePageSet.Settings);           // the way back of a connect this app asked for (the asking half) belongs to the settings pages
         if (route == "/connect" || route.StartsWith("/settings/connected-apps", StringComparison.Ordinal)) return options.Connect is { Enabled: true };       // the consent page and the list of connected apps exist only for an app that offers connect (CONTRACT-03)
         if (route == OutsideClientsPage.Address) return shown.HasFlag(BasePageSet.Settings) && options.Outside is { Enabled: true };       // the clients of the outside providers exist only for an app that names one (decision 367)
@@ -173,6 +178,9 @@ public static class BaseApp
         if (Under("/settings")) return shown.HasFlag(BasePageSet.Settings);
         return true;
     }
+
+    /// <summary>The pages of an administrator who approves or refuses a person who waits: <c>/people/{id}/approve</c> and <c>/refuse</c>.</summary>
+    private static bool IsApprovalRoute(string route) => route.StartsWith("/people/", StringComparison.Ordinal) && (route.EndsWith("/approve", StringComparison.Ordinal) || route.EndsWith("/refuse", StringComparison.Ordinal));
 
     /// <summary>The one table from role to permissions (SEC-03): what each role of the app names; <c>admin</c> holds every permission and names none.</summary>
     internal static IReadOnlyDictionary<string, string[]> PermissionTable(IReadOnlyList<AppRole> roles) =>
@@ -199,6 +207,7 @@ public static class BaseApp
         var instance = await app.Services.GetRequiredService<SettingsStore>().GetInstanceAsync();
         app.Services.GetRequiredService<Zones>().Apply(instance.GetValueOrDefault(Zones.Key));       // the installation's time zone, the one people on "as this device" see until their device has told
         app.Services.GetRequiredService<PasskeySite>().Apply(instance.GetValueOrDefault(PasskeySite.SettingKey));      // the address passkeys are bound to; none, no passkeys (AUTH-17)
+        app.Services.GetRequiredService<RegistrationPolicy>().Apply(instance.GetValueOrDefault(RegistrationPolicy.SettingKey));      // how people come in; mode 1 until an administrator chose (decision 401)
         await app.Services.GetRequiredService<HubSettingsStore>().RefreshAsync();      // the origin the security headers name while the hub is connected
         if (proxies.Unset)
             log.LogInformation("Trusted proxies are not set: X-Forwarded-* is believed from every private network. Behind a reverse proxy, restrict it in the app (Installation).");
@@ -282,6 +291,7 @@ public static class BaseApp
             app.MapOutsideDoors();
             if (app.Services.GetRequiredService<OutsideStandInGuard>().On) app.MapOutsideStandIn();       // /standin/outside/..., 404 under any host but this machine
         }
+        app.MapLiveStream(Base.Ui.NotifyHost.Stream, Permissions.Session, caller => Base.Web.Notifications.Notifier.Topic(caller.UserId));      // the bell and the toast (decision 399): the person's own topic
         app.MapServiceEndpoints();      // the JSON door of a service that something other than a page calls ([ServiceEndpoint]); every address is on the list a test compares (RawDoors, ServiceEndpoints.Declared)
         var assets = app.Services.GetRequiredService<Assets>();
         var glyph = app.Services.GetRequiredService<DoorBrand>().Markup;

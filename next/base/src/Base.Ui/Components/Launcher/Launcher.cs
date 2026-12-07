@@ -27,6 +27,9 @@ public sealed class Launcher(DeskState state, IReadOnlyList<AppEntry> apps, stri
     /// <summary>The name of the person: their initial opens the person menu (<c>person-menu</c>) from the launcher. None: no button (the catalogue).</summary>
     public string? PersonName { get; init; }
 
+    /// <summary>The number of unread notifications (decision 399): the bell beside the person's initial opens the panel <c>d-notices</c>, which stands outside the desk. Negative: no bell (the catalogue's inline launcher).</summary>
+    public int Unread { get; init; } = -1;
+
     /// <summary>Only for the catalogue: the launcher is a box in the page, not the whole screen.</summary>
     public bool Inline { get; init; }
 
@@ -38,6 +41,12 @@ public sealed class Launcher(DeskState state, IReadOnlyList<AppEntry> apps, stri
 
         h.Open(Tag.Div); h.Class("l-top"u8);
         h.Open(Tag.Div); h.Class("l-glance"u8); Glance?.Write(ref h); h.Close(Tag.Div);
+        if (Unread >= 0)
+        {
+            h.Open(Tag.Button); h.Class("d-mb"u8); h.Class("l-bell"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, DeskFrame.NoticesId); h.AttrT(Attr.AriaLabel, "notif.bell"); h.AttrT(Attr.Title, "notif.bell");
+            h.Open(Tag.Span); h.Class("d-rel"u8); Icon.Write(ref h, Ic.Bell); Bell.Count(ref h, Unread, "d-cnt"u8); h.Close(Tag.Span);
+            h.Close(Tag.Button);
+        }
         if (PersonName is { } name)
         {
             h.Open(Tag.Button); h.Class("d-mb"u8); h.Class("d-person"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, "person-menu"); h.Set(Attr.AriaHasPopup, "menu"); h.AttrT(Attr.AriaLabel, "shell.person_menu");

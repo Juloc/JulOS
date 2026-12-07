@@ -10,7 +10,7 @@ namespace JulOS.Hub;
 /// the history gets <c>oidc.owner.set</c> with the name of the new owner.
 /// </summary>
 [NoTool("the administration of the sign-in centre is not a tool (TOOL-04)")]
-public sealed class SetCentreOwner(AuditStore audit, TimeProvider clock) : Service<Guid, None>
+public sealed class SetCentreOwner(AuditStore audit, TimeProvider clock, OwnerMemory memory) : Service<Guid, None>
 {
     public const string Purpose = "oidc.owner.set";
 
@@ -26,6 +26,7 @@ public sealed class SetCentreOwner(AuditStore audit, TimeProvider clock) : Servi
         foreach (var appId in await c.Tx.QueryAsync("select id from oidc_apps", r => r.GetGuid(0), c.Ct))
             foreach (var person in new[] { c.UserId, c.In }) await AppRegistry.EndSessionsAsync(c.Tx, appId, person, "role_changed", now, c.Ct);
         await audit.AddAsync(c.Tx, c.Caller.Name, "oidc.owner.set", c.Client.Address, name, c.Ct);
+        memory.Set(c.In);
         return new None();
     }
 }

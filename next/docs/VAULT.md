@@ -13,7 +13,7 @@ Prefix `/api/vault/v1`. No cookie, no origin check; the proof is the key.
 | Header | |
 |---|---|
 | `Authorization: Bearer <connect key>` | required; a wrong key is 401 (and counted per address) |
-| `X-Vault-Person: <sub>` | required; the `sub` the sign-in centre gave the person. Unknown or blocked: 404 `unknown_person` |
+| `X-JulOS-Person: <sub>` | required; the `sub` the sign-in centre gave the person. Unknown or blocked: 404 `unknown_person` |
 | `If-Match: <version>` | required for PUT and DELETE; `0` creates, `N` replaces or deletes only at version N |
 
 | Call | Answer |
@@ -36,11 +36,11 @@ A value is at most 64 KiB; one app holds at most 500 entries and 4 MiB per perso
 ```sh
 KEY=jos_...   # the connect key of your app
 PERSON=00000000-0000-4000-8000-000000000001
-curl -X PUT https://julos.example.com/api/vault/v1/entries/server.one -H "Authorization: Bearer $KEY" -H "X-Vault-Person: $PERSON" -H "If-Match: 0" -d '{"host":"192.0.2.10","port":22}'
+curl -X PUT https://julos.example.com/api/vault/v1/entries/server.one -H "Authorization: Bearer $KEY" -H "X-JulOS-Person: $PERSON" -H "If-Match: 0" -d '{"host":"192.0.2.10","port":22}'
 # {"key":"server.one","version":1}
-curl https://julos.example.com/api/vault/v1/entries/server.one -H "Authorization: Bearer $KEY" -H "X-Vault-Person: $PERSON"
-curl -X PUT https://julos.example.com/api/vault/v1/entries/server.one -H "Authorization: Bearer $KEY" -H "X-Vault-Person: $PERSON" -H "If-Match: 1" -d '{"host":"192.0.2.11","port":22}'
-curl -X DELETE https://julos.example.com/api/vault/v1/entries/server.one -H "Authorization: Bearer $KEY" -H "X-Vault-Person: $PERSON" -H "If-Match: 2"
+curl https://julos.example.com/api/vault/v1/entries/server.one -H "Authorization: Bearer $KEY" -H "X-JulOS-Person: $PERSON"
+curl -X PUT https://julos.example.com/api/vault/v1/entries/server.one -H "Authorization: Bearer $KEY" -H "X-JulOS-Person: $PERSON" -H "If-Match: 1" -d '{"host":"192.0.2.11","port":22}'
+curl -X DELETE https://julos.example.com/api/vault/v1/entries/server.one -H "Authorization: Bearer $KEY" -H "X-JulOS-Person: $PERSON" -H "If-Match: 2"
 ```
 
 Read, change, write with the version you read: a 409 means someone else changed it; read again and merge. When the key of your app is revoked, the entries stay; connecting the same origin again finds them. Delete your entries yourself before unlinking if you want them gone.

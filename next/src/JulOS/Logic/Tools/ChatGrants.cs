@@ -18,7 +18,7 @@ public static class ChatGrants
     public const string ListSql = $"""
         select {Columns} from tool_chat_grants g join tool_clients c on c.id = g.client_id join oidc_apps a on a.id = g.app_id
         where g.user_id = $1 and (g.ended_at is null and g.expires_at > $2 or g.created_at > $2 - interval '2 days')
-        order by (g.ended_at is null and g.expires_at > $2) desc, g.created_at desc limit 100
+        order by (g.ended_at is null and g.expires_at > $2) desc, g.created_at desc limit 50
         """;
 
     /// <summary>How many running grants the person has (the badge of the list).</summary>

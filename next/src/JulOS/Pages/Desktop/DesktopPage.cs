@@ -8,11 +8,11 @@ namespace JulOS.Desktop;
 
 /// <summary>
 /// The desktop at <c>/</c> (docs/ON-BASE.md step 5, decision 62; the recipe is "The parts of a desktop" of base/GUIDE.md): the base's <see cref="DeskFrame"/> with the person's apps, the widgets, the live windows of this device and the search of every source. The person's layout is
-/// read by <see cref="ReadDesk"/> (the one service call); the apps and the origins a window may show come from memory (<see cref="DeskMemory"/>), so the page asks no further question. Without script the grid is a list of links and every change of the desk is a form
+/// read by <see cref="ReadDesk"/> (the one service call); the apps and the origins a window may show come from memory (<see cref="DeskMemory"/>), and so do the widgets of the linked apps (<see cref="AboutMemory"/>, decision 68), so the page asks no further question. Without script the grid is a list of links and every change of the desk is a form
 /// that comes to <see cref="Post"/> and is handed to <see cref="ChangeDesk"/> (PAGE-01). A window shows only an app the person has a tile for, at the address JulOS holds for it, never one the stored layout names (SEC-02).
 /// </summary>
 [Page("/", Permissions.Session, Workspace = Workspace.Desktop, MaxBody = 8192)]
-public sealed class DesktopPage(ReadDesk readDesk, ChangeDesk changeDesk, DeskMemory memory, DeskFrames frames, BaseAppOptions options) : Page
+public sealed class DesktopPage(ReadDesk readDesk, ChangeDesk changeDesk, DeskMemory memory, AboutMemory about, DeskFrames frames, BaseAppOptions options) : Page
 {
     private DeskState _desk = DeskState.Empty;
     private IReadOnlyList<AppEntry> _apps = [];
@@ -28,7 +28,8 @@ public sealed class DesktopPage(ReadDesk readDesk, ChangeDesk changeDesk, DeskMe
         _apps = memory.AppsFor(c.Caller!);
         _query = c.Query("q");
         _pick = c.Query("widgets") == "1";
-        _widgets = [.. WidgetCatalog.Own(options, c)];
+        // the widgets of this server, and those the apps with a tile tell in their /api/about, only for an app whose address a window may frame (the frame is their one way in, SHELL-04)
+        _widgets = [.. WidgetCatalog.Own(options, c), .. about.Entries(_apps, frames.Origins(), c.Caller!.Language == "de" ? "de" : "en")];
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)

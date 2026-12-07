@@ -1,4 +1,7 @@
 using System.Net;
+using System.Text.Json;
+using Base.Ui;
+using Base.Core;
 using JulOS.Desktop;
 using JulOS.Tests.Access;
 using JulOS.Tests.Import;
@@ -73,5 +76,82 @@ public class DesktopTests
         Assert.Equal(HttpStatusCode.OK, page.Status);
         Assert.Contains("Test App", page.Html);
         Assert.Contains("href=\"/apps\"", page.Html);
+    }
+
+    // ---- the widgets of the linked apps (5c) ----
+
+    private const string Widgets = """[{"id":"open","name":{"en":"Open tasks","de":"Offene Aufgaben"},"sizes":["1x1","2x1"],"path":"/widgets/open"},{"id":"evil","name":{"en":"Evil"},"sizes":["1x1"],"path":"/admin/secret"}]""";
+
+    private static JsonElement Json(string text) => JsonDocument.Parse(text).RootElement.Clone();
+
+    [Fact]
+    public void Widget_entries_come_only_for_the_apps_of_the_person_whose_origin_a_window_may_frame_and_only_with_a_checked_path()
+    {
+        var about = new AboutMemory(TimeProvider.System);
+        about.Set("https://todo.example.com", Json(Widgets));
+        about.Set("https://other.example.com", Json(Widgets));
+        var apps = new[] { new AppEntry("todo", "Todo", "/icon.svg", "https://todo.example.com/"), new AppEntry("other", "Other", "/icon.svg", "https://other.example.com/"), new AppEntry("julos.apps", "Apps", "/icon.svg", "/apps") };
+
+        var entries = about.Entries(apps, ["https://todo.example.com"], "en");
+        var one = Assert.Single(entries);                                      // other.example.com is not framed; the path "/admin/secret" is no widget path
+        Assert.Equal("todo/open", one.Key);
+        Assert.Equal("https://todo.example.com/widgets/open", one.Src);
+        Assert.Equal("Open tasks", one.Name);
+        Assert.Equal("Offene Aufgaben", Assert.Single(about.Entries(apps, ["https://todo.example.com"], "de")).Name);
+        Assert.Empty(about.Entries([apps[1]], ["https://todo.example.com"], "en"));
+    }
+
+    [Fact]
+    public void An_answer_that_is_an_hour_old_is_not_used()
+    {
+        var clock = new ManualTime(DateTimeOffset.UtcNow);
+        var about = new AboutMemory(clock);
+        about.Set("https://todo.example.com", Json(Widgets));
+        var apps = new[] { new AppEntry("todo", "Todo", "/icon.svg", "https://todo.example.com/") };
+        Assert.Single(about.Entries(apps, ["https://todo.example.com"], "en"));
+        clock.Advance(AboutMemory.Stale + TimeSpan.FromSeconds(1));
+        Assert.Empty(about.Entries(apps, ["https://todo.example.com"], "en"));
+    }
+
+    private sealed class Stub(Func<HttpRequestMessage, HttpResponseMessage> answer) : HttpMessageHandler
+    {
+        public List<Uri> Asked { get; } = [];
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) { Asked.Add(request.RequestUri!); return Task.FromResult(answer(request)); }
+    }
+
+    private static AboutClient ClientOf(Stub stub) => new(new AboutHttp { Create = _ => new HttpClient(stub) }, null);
+
+    [Fact]
+    public async Task The_about_of_an_app_is_read_with_a_cap_and_a_redirect_a_fault_and_a_body_without_end_give_nothing()
+    {
+        var ok = new Stub(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"id":"todo","widgets":[{"id":"open"}]}""") });
+        Assert.Equal(1, (await ClientOf(ok).WidgetsAsync("https://todo.example.com", CancellationToken.None))!.Value.GetArrayLength());
+        Assert.Equal(new Uri("https://todo.example.com/api/about"), Assert.Single(ok.Asked));
+
+        var none = new Stub(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"id":"files"}""") });
+        Assert.Equal(0, (await ClientOf(none).WidgetsAsync("https://files.example.com", CancellationToken.None))!.Value.GetArrayLength());          // an app without widgets: an empty list, not a failure
+
+        var redirect = new Stub(_ => new HttpResponseMessage(HttpStatusCode.Redirect) { Headers = { Location = new Uri("https://evil.example.com/") } });
+        Assert.Null(await ClientOf(redirect).WidgetsAsync("https://todo.example.com", CancellationToken.None));
+        Assert.Null(await ClientOf(new Stub(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError))).WidgetsAsync("https://todo.example.com", CancellationToken.None));
+        Assert.Null(await ClientOf(new Stub(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{" + new string(' ', AboutClient.MaxBytes + 10) + "}") })).WidgetsAsync("https://todo.example.com", CancellationToken.None));
+        Assert.Null(await ClientOf(new Stub(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("not json") })).WidgetsAsync("https://todo.example.com", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task The_widget_picker_of_the_desk_offers_the_widgets_of_the_apps_the_person_has_a_tile_for_and_of_no_other()
+    {
+        await using var a = await StartAsync();
+        var about = a.Host.Kit.App.Services.GetRequiredService<AboutMemory>();
+        about.Set("https://app.example.com", Json(Widgets));
+        about.Set("https://second.example.com", Json(Widgets));
+        var member = await a.GetAsync("/?widgets=1", a.Member);
+        Assert.Equal(HttpStatusCode.OK, member.Status);
+        Assert.Contains("Open tasks", member.Html);
+        Assert.Contains("name=\"value\" value=\"" + OldInstall.AppId + "\"", member.Html);                 // the picker's form names the app and the widget
+        Assert.DoesNotContain(AccessHost.SecondId.ToString(), member.Html);
+        Assert.DoesNotContain("/admin/secret", member.Html);
+        var owner = await a.GetAsync("/?widgets=1", a.Owner);
+        Assert.Contains("name=\"value\" value=\"" + AccessHost.SecondId + "\"", owner.Html);
     }
 }

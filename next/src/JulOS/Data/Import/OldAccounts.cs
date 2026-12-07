@@ -42,6 +42,27 @@ public sealed record OldLinks(IReadOnlyList<OldLink> Links, int UnlinkedKeys, in
     public static OldLinks Empty { get; } = new([], 0, 0);
 }
 
+/// <summary>A machine of the old JulOS (<c>hosts</c>): the person it belongs to, its name and when it was made. The old order (<c>sort</c>) is not carried: the list is ordered by the time it was made.</summary>
+public sealed record OldHost(Guid Id, Guid UserId, string Name, DateTimeOffset CreatedAt);
+
+/// <summary>An agent of the old JulOS (<c>agents</c>) with the HASH of its token as stored (the token itself was never kept): the same hash in the new JulOS lets an installed agent connect unchanged. Host name and system are what it reported.</summary>
+public sealed record OldAgent(Guid HostId, Guid UserId, string TokenHash, DateTimeOffset CreatedAt, DateTimeOffset? LastSeen, string? Version, string? Platform, string? Hostname, string? Os, bool AutoUpdate, string Control);
+
+/// <summary>
+/// The machines of the old JulOS (step 6a): the hosts and their agents, and what is only counted for the notes: open enrolment codes (ten minutes, not carried) and saved connections (they stay in the backup, the apps that take over import them into the vault).
+/// A copy from before the hosts (migration 008) has none.
+/// </summary>
+public sealed record OldHosts(IReadOnlyList<OldHost> Hosts, IReadOnlyList<OldAgent> Agents, int OpenCodes, int Connections)
+{
+    public static OldHosts Empty { get; } = new([], [], 0, 0);
+}
+
+/// <summary>A machine as the new JulOS will hold it: with the host name and system its agent reported.</summary>
+public sealed record PlannedHost(Guid Id, Guid UserId, string Name, string? Hostname, string? Os, DateTimeOffset CreatedAt);
+
+/// <summary>The machines part of the plan: the hosts and agents of the people who are carried (the agents with their hashes), and what was left out.</summary>
+public sealed record HostPlan(IReadOnlyList<PlannedHost> Hosts, IReadOnlyList<OldAgent> Agents, int SkippedHosts, int SkippedAgents, int OpenCodes, int Connections);
+
 /// <summary>An old link as the new JulOS will hold it: the connected app (with no key) and its link row, the rights cut to what the new JulOS offers and the ones that were dropped.</summary>
 public sealed record PlannedLink(Guid Id, string Origin, string Name, Guid? OidcAppId, string ReturnUri, string[] Scopes, string[] DroppedScopes, DateTimeOffset LinkedAt, long Generation, Guid? AiRemoteId);
 
@@ -56,7 +77,8 @@ public sealed record OldAccounts(
     IReadOnlyList<OldHistoryLine> History,
     Guid? PinnedOwner,
     OldIssuer Issuer,
-    OldLinks? Links = null);
+    OldLinks? Links = null,
+    OldHosts? Hosts = null);
 
 /// <summary>The roles of the new JulOS the import gives (docs/ON-BASE.md, step 3): the pinned owner is the administrator, everybody else a member.</summary>
 public static class ImportRoles
@@ -88,7 +110,8 @@ public sealed record AccountPlan(
     IReadOnlyList<PlannedHistoryLine> History,
     string OwnerHow,
     IssuerPlan Issuer,
-    LinkPlan? Links = null);
+    LinkPlan? Links = null,
+    HostPlan? Hosts = null);
 
 /// <summary>A line of the report: a table, what the old JulOS had, what was carried and what was left out on purpose.</summary>
 public sealed record ImportCount(string Table, long Old, long New, long Skipped)

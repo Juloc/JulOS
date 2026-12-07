@@ -1,5 +1,5 @@
 -- A frozen copy of the old JulOS's migrations that make the tables the accounts import reads (users, recovery_codes, instance_settings, security_audit, oidc_sub, passkeys):
--- database/001, 021, 024, 025 and 027 of the old project, byte for byte, in order. The new JulOS replaces the folder database/ at the switch, so the tests keep their own copy.
+-- database/001, 021, 024, 025 and 027 (and, for the machines, 006, 008, 011 and 017) of the old project, byte for byte, in order. The new JulOS replaces the folder database/ at the switch, so the tests keep their own copy.
 
 -- ==== 001_accounts_and_connections.sql ====
 -- Konten, Wiederherstellungscodes, Sitzungen und gespeicherte Verbindungen.
@@ -252,3 +252,111 @@ create table app_notify_choice (
 
 create table schema_migrations (id text primary key, applied_at timestamptz not null default now());
 insert into schema_migrations (id) values ('001_accounts_and_connections'), ('021_security'), ('024_oidc'), ('025_oidc_hardening'), ('027_passkeys');
+
+-- ==== 006_agents.sql ====
+-- Agent auf der Ziel-Maschine, der sich von dort aus beim Server meldet (siehe docs/AGENT_API.md).
+-- Je Verbindung hoechstens ein Agent. Das Token (256 Bit Zufall) steht nur als SHA-256-Wert in der Tabelle; der Einrichtungscode
+-- (einmalig, kurz gueltig) ebenfalls. last_seen, version und platform sind Anzeigewerte fuer die App.
+create table agents (
+  connection_id  uuid primary key references connections (id) on delete cascade,
+  user_id        uuid not null references users (id) on delete cascade,
+  token_hash     text not null unique,
+  created_at     timestamptz not null default now(),
+  last_seen      timestamptz,
+  version        text,
+  platform       text
+);
+create index agents_user_idx on agents (user_id);
+
+create table agent_codes (
+  code_hash      text primary key,
+  connection_id  uuid not null references connections (id) on delete cascade,
+  user_id        uuid not null references users (id) on delete cascade,
+  expires_at     timestamptz not null
+);
+create index agent_codes_connection_idx on agent_codes (connection_id);
+
+-- ==== 008_hosts.sql ====
+-- Hosts: ein Rechner oder Server mit eigenen Verbindungen und (hoechstens) einem eigenen Agenten (siehe docs/HOSTS.md).
+-- Eine Verbindung gehoert zu genau einem Host, der Agent hing bisher an einer Verbindung und haengt jetzt am Host.
+-- Bestehende Daten gehen nicht verloren: jeder Benutzer mit Verbindungen bekommt einen Standard-Host, dem alle seine Verbindungen
+-- gehoeren. Hatte er mehrere Agenten (je Verbindung einen), behaelt der zuletzt gesehene den Standard-Host; jeder weitere bekommt einen
+-- eigenen Host mit dem Namen seiner Verbindung, und diese Verbindung zieht dorthin um.
+
+create table hosts (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null references users (id) on delete cascade,
+  name        text not null,
+  sort        integer not null default 0,
+  created_at  timestamptz not null default now()
+);
+create index hosts_user_idx on hosts (user_id, sort, created_at);
+
+alter table connections add column host_id uuid references hosts (id);
+
+insert into hosts (user_id, name) select distinct user_id, 'Mein Rechner' from connections;
+update connections c set host_id = h.id from hosts h where h.user_id = c.user_id;
+alter table connections alter column host_id set not null;
+create index connections_host_idx on connections (host_id);
+
+-- Jede Verbindung hat einen Host: ohne Angabe bekommt sie den ersten des Benutzers (gibt es keinen, wird "Mein Rechner" angelegt).
+-- Das gilt auch fuer Zeilen, die ohne host_id kommen, zum Beispiel aus dem Auszug einer aelteren Version (docs/BACKUP.md).
+create function connections_default_host() returns trigger as $$
+begin
+  if new.host_id is null then
+    select id into new.host_id from hosts where user_id = new.user_id order by sort, created_at, id limit 1;
+    if new.host_id is null then
+      insert into hosts (user_id, name) values (new.user_id, 'Mein Rechner') returning id into new.host_id;
+    end if;
+  end if;
+  return new;
+end;
+$$ language plpgsql;
+create trigger connections_default_host before insert on connections for each row execute function connections_default_host();
+
+-- Agenten: Schluessel ist jetzt der Host. hostname und os meldet der Agent selbst (reine Anzeigewerte).
+alter table agents add column host_id uuid references hosts (id) on delete cascade;
+alter table agents add column hostname text;
+alter table agents add column os text;
+
+do $$
+declare
+  r record;
+  h uuid;
+begin
+  for r in
+    select a.connection_id, c.user_id, c.name, c.host_id as default_host,
+           row_number() over (partition by c.user_id order by a.last_seen desc nulls last, a.created_at) as rn
+    from agents a join connections c on c.id = a.connection_id
+  loop
+    if r.rn = 1 then
+      h := r.default_host;
+    else
+      insert into hosts (user_id, name, sort) values (r.user_id, r.name, r.rn::integer - 1) returning id into h;
+      update connections set host_id = h where id = r.connection_id;
+    end if;
+    update agents set host_id = h where connection_id = r.connection_id;
+  end loop;
+end $$;
+
+alter table agents drop column connection_id;
+alter table agents alter column host_id set not null;
+alter table agents add primary key (host_id);
+
+-- Offene Einrichtungscodes gelten nur zehn Minuten: sie werden nicht uebernommen, ein neuer Code ist schnell erzeugt.
+delete from agent_codes;
+alter table agent_codes drop column connection_id;
+alter table agent_codes add column host_id uuid not null references hosts (id) on delete cascade;
+create index agent_codes_host_idx on agent_codes (host_id);
+
+-- ==== 011_agent_auto_update.sql ====
+-- Agent-Aktualisierung: je Agent ein Schalter "automatisch aktualisieren" (Standard aus). Ist er an, bittet der Server den Agenten beim Verbinden,
+-- sich auf die Version zu bringen, die im Image mitgeliefert wird (siehe docs/AGENT_API.md).
+alter table agents add column auto_update boolean not null default false;
+
+-- ==== 017_agent_control.sql ====
+-- Stufe 'control' je Agent (Host-Agent, docs/HOST-AGENT.md): was der Server diesem Agenten ueberhaupt auftragen darf.
+-- 'read' (Standard): nur lesen (Systemwerte, Update-Liste, Dienste, Container). 'updates': zusaetzlich Updates installieren. 'full': zusaetzlich Neustart.
+-- In dieser Version gibt es nur lesende Anfragen; die Spalte und die Pruefung stehen schon, damit die Schreibaktionen (Stufe 3) daran anschliessen.
+-- Der Agent prueft lokal noch einmal (/etc/julos-agent/permissions): beide muessen erlauben.
+alter table agents add column control text not null default 'read' check (control in ('read', 'updates', 'full'));

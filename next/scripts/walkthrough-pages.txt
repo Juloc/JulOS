@@ -76,3 +76,12 @@
 /store/settings
 /store/installs/00000000-0000-7000-8000-0000000000e1
 /store/installs/00000000-0000-7000-8000-0000000000e2
+# the machines (step 6a): the list, add, a machine with its agent and one without, pairing, renaming, the two questions
+/hosts
+/hosts/new
+/hosts/00000000-0000-7000-8000-0000000000b1
+/hosts/00000000-0000-7000-8000-0000000000b3
+/hosts/00000000-0000-7000-8000-0000000000b3/pair
+/hosts/00000000-0000-7000-8000-0000000000b2/rename
+/hosts/00000000-0000-7000-8000-0000000000b2/delete
+/hosts/00000000-0000-7000-8000-0000000000b1/agent/remove

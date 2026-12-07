@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Base.Accounts;
+using JulOS.Hosts;
 using JulOS.Hub;
 using JulOS.Links;
 
@@ -32,7 +33,7 @@ public static class AccountPlanner
         var ids = carried.Select(p => p.Id).ToHashSet();
         var codes = old.RecoveryCodes.Where(c => ids.Contains(c.UserId)).ToList();
         var passkeys = old.Passkeys.Where(k => ids.Contains(k.UserId)).ToList();
-        return new AccountPlan(people, skipped, codes, old.RecoveryCodes.Count - codes.Count, passkeys, old.Passkeys.Count - passkeys.Count, History(old.History, carried), how, Issuer(old.Issuer, ids, oldKey, newKey), Links(old.Links ?? OldLinks.Empty, old.Issuer.Apps.Select(a => a.Id).ToHashSet()));
+        return new AccountPlan(people, skipped, codes, old.RecoveryCodes.Count - codes.Count, passkeys, old.Passkeys.Count - passkeys.Count, History(old.History, carried), how, Issuer(old.Issuer, ids, oldKey, newKey), Links(old.Links ?? OldLinks.Empty, old.Issuer.Apps.Select(a => a.Id).ToHashSet()), Hosts(old.Hosts ?? OldHosts.Empty, ids));
     }
 
     /// <summary>
@@ -76,6 +77,23 @@ public static class AccountPlanner
             return new PlannedLink(l.Id, l.Origin, l.Name, l.OidcAppId is { } o && issuerApps.Contains(o) ? o : null, l.ReturnUri, scopes, [.. l.Scopes.Except(scopes).Order(StringComparer.Ordinal)], l.LinkedAt, l.Generation, l.AiRemoteId);
         }).ToList();
         return new LinkPlan(live, old.Links.Count - live.Count, old.UnlinkedKeys, old.NotifyChoices);
+    }
+
+    /// <summary>
+    /// The machines (step 6a): the hosts of the people who are carried, each with the host name and system its agent reported, and the agents with the hash of their token as it is (an installed agent keeps its token, so it connects unchanged). A host or agent of a person who is not carried
+    /// is left out (the person's rows go with them); an agent whose host is not carried too. A name the new table would refuse (1 to 60 characters; the old JulOS held the same rule) or more than 20 machines of one person stop the import before anything is written.
+    /// </summary>
+    private static HostPlan Hosts(OldHosts old, HashSet<Guid> carried)
+    {
+        var hosts = old.Hosts.Where(h => carried.Contains(h.UserId)).ToList();
+        foreach (var h in hosts.Where(h => HostRules.CleanName(h.Name) != h.Name)) throw new ImportException($"The machine {h.Id} has a name the new JulOS does not accept (1 to 60 characters, no control characters). Rename it in the old JulOS and make a new backup.");
+        if (hosts.GroupBy(h => h.UserId).FirstOrDefault(g => g.Count() > HostRules.MaxPerPerson) is { } many) throw new ImportException($"The person {many.Key} has {many.Count()} machines; the new JulOS allows {HostRules.MaxPerPerson}.");
+        var ids = hosts.Select(h => h.Id).ToHashSet();
+        var agents = old.Agents.Where(a => ids.Contains(a.HostId) && carried.Contains(a.UserId)).ToList();
+        foreach (var a in agents.Where(a => !HostRules.Levels.Contains(a.Control))) throw new ImportException($"The agent of machine {a.HostId} has the level '{a.Control}', which the new JulOS does not know.");
+        var byHost = agents.ToDictionary(a => a.HostId);
+        var planned = hosts.Select(h => new PlannedHost(h.Id, h.UserId, h.Name, byHost.TryGetValue(h.Id, out var a) ? a.Hostname : null, byHost.TryGetValue(h.Id, out var b) ? b.Os : null, h.CreatedAt)).ToList();
+        return new HostPlan(planned, agents, old.Hosts.Count - hosts.Count, old.Agents.Count - agents.Count, old.OpenCodes, old.Connections);
     }
 
     /// <summary>The owner as the old server would have named them: the pinned person; when it never pinned one, the oldest confirmed account (it pins that one at its first use). A pinned person who is gone gives no owner, and the new JulOS cannot start without an administrator: the import says so and stops.</summary>

@@ -54,7 +54,7 @@ public sealed record ApprovalSheet(Approval Approval, string Fingerprint, string
 
 public sealed record ApprovalList(IReadOnlyList<Approval> Open, IReadOnlyList<Approval> Recent, int ChatGrants);
 
-/// <summary>What the person chooses on a request: <c>deny</c>, allow <c>once</c>, or allow for this <c>chat</c> (never for a dangerous one). The fingerprint is the one the sheet showed: a changed request is refused.</summary>
+/// <summary>What the person chooses on a request: the request, the fingerprint of the values the sheet showed (a changed request is refused) and, for a denial, whether to stop the client in this app too. WHICH choice (deny, once, for this chat) is the service the page calls, not a field.</summary>
 public sealed record ApprovalChoice(Guid Id, string Fingerprint, bool Stop = false);
 
 /// <summary>A "yes for this chat" as the list shows it: who, which app, which chat (the first characters of its derived id), when it began, when it ends, how often it was used, and how it ended.</summary>

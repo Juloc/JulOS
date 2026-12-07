@@ -33,6 +33,9 @@ internal sealed class IssuerHost : IAsyncDisposable
     public Func<HttpResponseMessage> AppAnswer { get; set; } = () => new HttpResponseMessage(HttpStatusCode.NoContent);
     public List<(Uri Url, string Token)> Posted { get; } = [];
 
+    /// <summary>When set, a logout token is really handed to this handler (another host of the tests) and its answer is the answer of the app.</summary>
+    public Func<HttpRequestMessage, Task<HttpResponseMessage>>? Forward { get; set; }
+
     public HttpClient Client => Kit.Client;
     public NpgsqlDataSource Data => Kit.Data;
 
@@ -59,8 +62,14 @@ internal sealed class IssuerHost : IAsyncDisposable
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
-            var form = QueryHelpers.ParseQuery(await request.Content!.ReadAsStringAsync(ct));
+            var body = await request.Content!.ReadAsStringAsync(ct);
+            var form = QueryHelpers.ParseQuery(body);
             host.Posted.Add((request.RequestUri!, form["logout_token"].ToString()));
+            if (host.Forward is { } forward)
+            {
+                var copy = new HttpRequestMessage(request.Method, request.RequestUri) { Content = new StringContent(body, Encoding.UTF8, "application/x-www-form-urlencoded") };
+                return await forward(copy);
+            }
             return host.AppAnswer();
         }
     }

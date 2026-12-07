@@ -97,7 +97,11 @@ public static class JulOSHost
         builder.Services.AddSingleton<NotifyDedupe>();
         builder.Services.AddSingleton<NoticeDelivery>();
         builder.Services.AddSingleton<ApprovalNotices>();
+        builder.Services.AddSingleton<AboutMemory>();
+        builder.Services.TryAddSingleton<AboutHttp>();          // a test registers its own first, to reach a stand-in for an app
+        builder.Services.AddSingleton<AboutClient>();
         builder.Services.AddHostedService<DeskMemoryWorker>();
+        builder.Services.AddHostedService<AboutWorker>();
         var app = builder.Build();
         links.Bind(app.Services);
         app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(30) });          // the agents' link (decision 47)

@@ -642,3 +642,6 @@ connect.scope.agent = Anfragen an die Agenten auf deinen Rechnern senden (der Ag
 nav.apps = Meine Apps
 apps.title = Meine Apps
 desktop.open_app = Öffnen
+
+notice.approval.title = Eine KI bittet um deine Freigabe
+notice.approval.body = {client} möchte {tool} in {app} ausführen.

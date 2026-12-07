@@ -8,6 +8,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Messages from apps (step 5b, decisions 65 to 67): `POST /api/apps/notify`, the door the outbox of every connected app calls, behind the connect right `notify`; it reaches only people with a role in that app and tells them through the base's notifications (the bell and the phone's push). A request for an AI approval is told to the person too (`/approvals/<id>`).
+
 - The desktop (step 5, decisions 60 to 64): `/` is the base's desktop with the person's apps, JulOS's own places, the windows of this device, the widget picker and the search of every source; without script the grid is links and every change is a form. What the start page showed is now `/apps` ("My apps"). `DeskMemory` keeps the origins a window may frame and the apps in memory, read again every 20 seconds and after a link changes.
 
 - The agent door for apps (step 6c, decisions 57 to 59): `POST /api/agent/v1/hosts/{hostId}/request` behind the new right `agent` forwards an app's request to the agent of the person's machine without understanding it (docs/AGENT-DOOR.md).

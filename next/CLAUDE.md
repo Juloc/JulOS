@@ -25,14 +25,14 @@ Built on the shared base of the app family. base version: **2.0.0-dev.8** (the c
 | Where | What |
 |---|---|
 | `src/JulOS/JulOSHost.cs` | The app's definition (`BaseAppOptions`) and the four calls: `AddBase`, `StartBaseAsync`, `UseBase`, `MapBase`. |
-| `src/JulOS/Data/`, `Service/`, `Logic/` | Empty for now (`.gitkeep`): records, one class per operation, rules. They fill with the steps of ON-BASE.md, one folder per topic (`Hub`, `Desktop`, `Hosts`, ...). |
+| `src/JulOS/Data/`, `Service/`, `Logic/` | Records, one class per operation, rules; one folder per topic (`Hub`, `Desktop`, `Hosts`, ... as the steps of ON-BASE.md fill them). So far `Import/` (step 3a): `Data/Import/OldAccounts.cs` (the records), `Logic/Import/AccountPlanner.cs` (pure rules) and `AccountWriter.cs` (the write in the caller's transaction), `Service/Import/ImportAccounts.cs` and `ImportCommand.cs` (the command `import-accounts`, decision 7). |
 | `src/JulOS/Pages/Start/` | `StartPage` (route `/`, a placeholder card) and `SettingsPage` (the base's appearance card). |
 | `src/JulOS/Components/` | The app's own parts: stopgaps until the base has them (CODE-07), each with its `.css` and `.js` beside it. |
-| `src/JulOS/Integrations/`, `Workers/` | Only when needed: code that talks to another system; background and timed jobs. |
+| `src/JulOS/Integrations/`, `Workers/` | Only when needed: code that talks to another system; background and timed jobs. So far `Integrations/Import/OldJulOS.cs` (reads the restored backup of the old JulOS). |
 | `src/JulOS/Texts/` | `de.txt` and `en.txt`: every text a person reads. |
-| `src/JulOS/Migrations/` | None yet (no tables before step 3); the app's numbered SQL scripts come here (`NNN_name.sql`). |
+| `src/JulOS/Migrations/` | The app's numbered SQL scripts (`NNN_name.sql`, set `julos`): `001_person_sub.sql` (the id the connected apps know a person by, decision 8). |
 | `src/JulOS/Assets/` | `app.css`: the accent and what is special to this app. |
-| `tests/JulOS.Tests/` | `PageBudgetTests` (calls, trips and size of every page) and the app's own tests. |
+| `tests/JulOS.Tests/` | `PageBudgetTests` (calls, trips and size of every page) and the app's own tests: `Import/` (the accounts import against a made-up old JulOS in a throwaway database; `old-schema.sql` is a frozen copy of five old migrations). |
 | `base/` | The copy of the base: the C# modules (`src/Base.*`), the tools (`tools/check.sh`, `tools/walkthrough.sh`), `RULES.md`, `GUIDE.md`, `LESSONS.md`, `VERSION`, `MANIFEST`. |
 | `scripts/` | `walkthrough-seed.sql` and `walkthrough-pages.txt`: made-up rows and deeper pages for the walkthrough (TEST-04). |
 | `Dockerfile`, `docker-compose.yml` | One container plus PostgreSQL, volumes `data` and `db` (OPS-01); the Compose file is minimal, the rest is in the image (OPS-02). |

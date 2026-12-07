@@ -33,7 +33,7 @@ public sealed class AppSecretPage(ReadApp read, NewAppSecret make) : Page
 
     public override void Define(PageBody page)
     {
-        if (_made is { } made) { page.Title("centre.secret_made").AddDialog(new SecretDialog("centre.secret_made", made.Name, _app.ClientId, made.Secret, $"/centre/apps/{_app.Id}")); return; }
+        if (_made is { } made) { page.Title("centre.secret_made").AddDialog(new SecretDialog("centre.secret_made", made.Name, made.ClientId, made.Secret, $"/centre/apps/{made.Id}")); return; }
         page.Title("centre.new_secret").AddDialog(new ConfirmDialog("centre.new_secret",
             [new Muted(new El(Tag.Strong, new Text(_app.Name))), new Muted("centre.new_secret_text")],
             "centre.new_secret_go", $"/centre/apps/{_app.Id}/secret", $"/centre/apps/{_app.Id}", danger: false, icon: Ic.Key, problem: Form.Problem));

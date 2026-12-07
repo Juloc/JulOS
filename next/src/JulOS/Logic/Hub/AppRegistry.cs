@@ -75,12 +75,12 @@ public static class AppRegistry
         return await tx.QueryAsync("delete from oidc_roles where app_id = $1 and not (role = any($2)) returning user_id", r => r.GetGuid(0), ct, id, app.Roles);
     }
 
-    /// <summary>A new secret: the old one stops at once. Gives the name of the app and the secret in the clear, only now; null when the app is missing.</summary>
-    public static async ValueTask<(string Name, string Secret)?> NewSecretAsync(SqlTx tx, Guid id, DateTimeOffset now, CancellationToken ct)
+    /// <summary>A new secret: the old one stops at once. Gives the app's id, name and client id and the secret in the clear, only now; null when the app is missing.</summary>
+    public static async ValueTask<AppSecret?> NewSecretAsync(SqlTx tx, Guid id, DateTimeOffset now, CancellationToken ct)
     {
         var secret = IssuerRules.NewSecret();
-        var name = (await tx.QueryAsync("update oidc_apps set secret_hash = $2, secret_changed_at = $3 where id = $1 returning name", r => r.GetString(0), ct, id, IssuerRules.Hash(secret), now)).FirstOrDefault();
-        return name is null ? null : (name, secret);
+        var row = (await tx.QueryAsync("update oidc_apps set secret_hash = $2, secret_changed_at = $3 where id = $1 returning name, client_id", r => (Name: r.GetString(0), ClientId: r.GetString(1)), ct, id, IssuerRules.Hash(secret), now)).FirstOrDefault();
+        return row.Name is null ? null : new AppSecret(id, row.Name, row.ClientId, secret);
     }
 
     /// <summary>Blocks or unblocks an app. Gives its name, or null when it is missing.</summary>

@@ -33,7 +33,7 @@ public sealed record AppChange(Guid AppId, AppInput Input);
 public sealed record AppRegistered(Guid Id, string Name, string ClientId, string Secret);
 
 /// <summary>A new secret for an app, in the clear, shown once.</summary>
-public sealed record AppSecret(string Name, string Secret);
+public sealed record AppSecret(Guid Id, string Name, string ClientId, string Secret);
 
 public sealed record AppEnabled(Guid AppId, bool Enabled);
 

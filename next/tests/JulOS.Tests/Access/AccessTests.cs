@@ -26,6 +26,7 @@ public class AccessTests
 
         var made = await a.OwnerPostAsync("/invite", ("name", "newbie"), (AccessHost.Field(OldInstall.AppId), "editor"), (AccessHost.Field(AccessHost.SecondId), "viewer"));
         var token = AccessHost.TokenOf(made);
+        Assert.Contains("no-store", made.Cache);                                      // the link is shown once and no cache keeps it
         Assert.Equal("invited", await a.StateOfAsync("newbie"));
         Assert.Equal(2, await a.Host.CountAsync("select count(*) from app_invites"));
         Assert.Empty(await a.RolesOfAsync("newbie"));                                  // nothing is given before the person has finished the invitation

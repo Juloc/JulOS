@@ -26,7 +26,7 @@ internal sealed partial class AccessHost : IAsyncDisposable
     public string Owner { get; private set; } = "";
     public string Member { get; private set; } = "";
 
-    public sealed record R(HttpStatusCode Status, string Html, string? Location, string? Session);
+    public sealed record R(HttpStatusCode Status, string Html, string? Location, string? Session, string? Cache = null);
 
     public static async Task<AccessHost> StartAsync()
     {
@@ -63,7 +63,7 @@ internal sealed partial class AccessHost : IAsyncDisposable
         using var response = await Host.Client.SendAsync(request);
         var prefix = Cookies.SessionName(new AppId(JulOSHost.AppIdValue), https: false) + "=";
         var session = response.Headers.TryGetValues("Set-Cookie", out var cookies) ? cookies.Select(c => c.Split(';')[0]).FirstOrDefault(c => c.StartsWith(prefix, StringComparison.Ordinal)) : null;
-        return new(response.StatusCode, await response.Content.ReadAsStringAsync(), response.Headers.Location?.OriginalString, session is null || session.Length == prefix.Length ? null : session[prefix.Length..]);
+        return new(response.StatusCode, await response.Content.ReadAsStringAsync(), response.Headers.Location?.OriginalString, session is null || session.Length == prefix.Length ? null : session[prefix.Length..], response.Headers.CacheControl?.ToString());
     }
 
     // ---- the owner's steps ----

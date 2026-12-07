@@ -26,3 +26,7 @@ from (values
   (4, '00000000-0000-7000-8000-0000000000e4', null::uuid, 'Test token', true, interval '30 days', null::timestamptz, now() - interval '1 day')
 ) as t(n, id, person_id, name, read_only, ends, used, revoked)
 cross join (select id from users order by created_at limit 1) as u;
+
+-- One registered app of the sign-in centre (step 3b), with exactly one address for after the sign-out so the page "signed out" shows its link back. Made-up name and addresses; the secret hash is filler no secret hashes to.
+insert into oidc_apps (id, name, client_id, secret_hash, redirect_uris, post_logout_uris, backchannel_uri, roles, enabled) values
+  ('00000000-0000-7000-8000-0000000000f1', 'Calendar', '00000000000000000000000000000f01', 'seed-filler-hash-not-a-secret', array['https://calendar.example/signin-callback'], array['https://calendar.example/signed-out'], 'https://calendar.example/backchannel-logout', array['user', 'admin'], true);

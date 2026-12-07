@@ -35,9 +35,15 @@ internal sealed class ToolsHost : IAsyncDisposable
         public async Task<T> ScalarAsync<T>(string sql, params object?[] args) => (await source.ScalarAsync<T>(sql, CancellationToken.None, args))!;
     }
 
-    public static async Task<ToolsHost> StartAsync(bool connectAi = true)
+    /// <summary>The registered app the tools are for (the made-up old install's app unless the host was made over another centre).</summary>
+    public Guid AppId { get; private set; } = OldInstall.AppId;
+
+    public static async Task<ToolsHost> StartAsync(bool connectAi = true) => await OverAsync(await IssuerHost.StartAsync(), OldInstall.AppId, AppOrigin, ToolApp, connectAi);
+
+    /// <summary>The door over a centre that already exists (a world with a second host that is the app): the app's address is where statements are for, <paramref name="toolApp"/> its own id.</summary>
+    public static async Task<ToolsHost> OverAsync(IssuerHost centre, Guid appId, string appOrigin, string toolApp, bool connectAi = true)
     {
-        var host = new ToolsHost { Centre = await IssuerHost.StartAsync() };
+        var host = new ToolsHost { Centre = centre, AppId = appId };
         host.Key = ConnectRules.NewKey();
         if (connectAi)
         {
@@ -45,7 +51,7 @@ internal sealed class ToolsHost : IAsyncDisposable
                 Guid.NewGuid(), AiOrigin, AiOrigin + "/connect/back", new[] { "tools" }, ConnectRules.Hash(host.Key), OldInstall.IssuerAddress);
             await host.Data.ExecAsync("insert into instance_settings (key, value) values ('tools.ai_origin', to_jsonb($1::text))", AiOrigin);
         }
-        await host.Data.ExecAsync("insert into tool_apps (app_id, origin, tool_app) values ($1, $2, $3)", OldInstall.AppId, AppOrigin, ToolApp);
+        await host.Data.ExecAsync("insert into tool_apps (app_id, origin, tool_app) values ($1, $2, $3)", appId, appOrigin, toolApp);
         return host;
     }
 
@@ -108,7 +114,7 @@ internal sealed class ToolsHost : IAsyncDisposable
     {
         var id = await Data.ScalarAsync<Guid>("select id from tool_clients where via_client = $1", via);
         await Data.ExecAsync("delete from tool_client_apps where client_id = $1", id);
-        if (level != "none") await Data.ExecAsync("insert into tool_client_apps (client_id, app_id, level) values ($1, $2, $3)", id, OldInstall.AppId, level);
+        if (level != "none") await Data.ExecAsync("insert into tool_client_apps (client_id, app_id, level) values ($1, $2, $3)", id, AppId, level);
     }
 
     /// <summary>Makes the client of the AI app's client by a first call (level none) and gives it the level.</summary>
@@ -118,6 +124,35 @@ internal sealed class ToolsHost : IAsyncDisposable
         await SetLevelAsync(level, via);
         return await Data.ScalarAsync<Guid>("select id from tool_clients where via_client = $1", via);
     }
+
+    // ---- the person's side: the pages, with a session and, for a dangerous step, the proof of the last minutes as the confirm page writes it ----
+
+    public sealed class Person(ToolsHost host, string session, Guid userId)
+    {
+        public Task<HttpResponseMessage> GetAsync(string path) => host.Centre.Kit.Client.SendAsync(host.Centre.Kit.Get(path, session));
+
+        public async Task<string> HtmlAsync(string path) { using var r = await GetAsync(path); return await r.Content.ReadAsStringAsync(); }
+
+        public async Task<(HttpStatusCode Status, string Html, string? Location)> PostAsync(string path, bool proof, params (string, string)[] fields)
+        {
+            if (proof) await host.Data.ExecAsync("update sessions set confirmed_at = $2 where user_id = $1", userId, host.Clock.GetUtcNow());
+            using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = new FormUrlEncodedContent(fields.Select(f => new KeyValuePair<string, string>(f.Item1, f.Item2))) };
+            request.Headers.Add("Cookie", Cookies.SessionName(new AppId(JulOSHost.AppIdValue), https: false) + "=" + session);
+            request.Headers.Add("Origin", "http://localhost");
+            request.Headers.Add("X-Base", "1");
+            request.Headers.Add("Accept-Language", "en");
+            using var response = await host.Client.SendAsync(request);
+            return (response.StatusCode, await response.Content.ReadAsStringAsync(), response.Headers.Location?.OriginalString);
+        }
+    }
+
+    public async Task<Person> PersonAsync(Guid userId) => new(this, await Centre.SessionOfAsync(userId), userId);
+
+    /// <summary>The id of the proposal a call made, from the answer of the door.</summary>
+    public static Guid ProposalOf(Answer a) => Guid.Parse(a.Text("proposal")!);
+
+    /// <summary>The fingerprint the sheet of a proposal echoes in its buttons (the person's side reads it from the page, as the browser would send it).</summary>
+    public Task<string> FingerprintOfAsync(Guid proposal) => Data.ScalarAsync<string>("select fingerprint from tool_proposals where id = $1", proposal);
 
     public async ValueTask DisposeAsync() => await Centre.DisposeAsync();
 }

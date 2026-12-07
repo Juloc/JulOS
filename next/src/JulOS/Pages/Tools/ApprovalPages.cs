@@ -78,9 +78,9 @@ public sealed class ApprovalPage(ReadApprovalSheet read, ApproveToolCall once, A
                 var chat = await c.Run(forChat, choice);
                 return chat.Ok ? PageResult.Redirect("/approvals", "approvals.allowed_chat") : PageResult.Again(chat.Error!);
             case "once":
-                // the sheet knows the mark; the services refuse the wrong door (tool.needs_proof, tool.no_proof_needed), so a mark that changed never slips through
-                var isDangerous = _sheet.Approval.Danger == "dangerous";
-                var allowed = isDangerous ? await c.Run(dangerous, choice) : await c.Run(once, choice);
+                // a post is a page of its own, nothing was loaded: the services know the mark and refuse the wrong door. The routine door says "needs proof" for a dangerous request, and then the other door asks for it (a mark that changed never slips through)
+                var allowed = await c.Run(once, choice);
+                if (!allowed.Ok && allowed.Error!.Code == "tool.needs_proof") allowed = await c.Run(dangerous, choice);
                 return allowed.Ok ? PageResult.Redirect("/approvals", "approvals.allowed") : PageResult.Again(allowed.Error!);
             default:
                 return PageResult.Again(ToolErrors.Field("do", "tool.do"));
@@ -90,7 +90,7 @@ public sealed class ApprovalPage(ReadApprovalSheet read, ApproveToolCall once, A
     public override void Define(PageBody page)
     {
         var a = _sheet.Approval;
-        page.Title("approvals.sheet_title").Sub(a.Title ?? a.Tool);
+        page.Title("approvals.sheet_title");
         var open = a.State == "waiting";
         var facts = new List<(string, IComponent)>
         {
@@ -102,7 +102,7 @@ public sealed class ApprovalPage(ReadApprovalSheet read, ApproveToolCall once, A
             ("approvals.col.when", new Moment(a.CreatedAt)),
         };
         if (a.UsableUntil is { } until && a.State == "approved") facts.Add(("approvals.usable_until", new Moment(until)));
-        var cards = new List<IComponent> { new Facts([.. facts]) };
+        var cards = new List<IComponent> { new El(Tag.P, new El(Tag.Strong, new Text(a.Title ?? a.Tool))), new Facts([.. facts]) };
         if (_sheet.Reason is { Length: > 0 } reason) cards.Add(new El(Tag.P, new Text(reason)));
         page.Add(new Card("approvals.what", [.. cards]));
         if (_sheet.Preview is { Length: > 0 } preview) page.Add(new Card("approvals.preview", new El(Tag.Pre, new Text(preview))));

@@ -1,9 +1,29 @@
 -- Rows for the page budget test (PageBudgetTests): run once, as ONE statement, before the pages are asked, with the id of the test person as $1.
 -- Made-up data only (SEC-06). Every list of the app should have 10 000 rows here, so a page that asks in a loop or draws everything is red.
+-- The lists of the AI approvals (step 4): the page of a list shows at most 50 open and 30 finished requests and 50 permissions for a chat, so these are asked with 10 000 rows each; the clients are at most 50 by rule.
 -- The lists of the sign-in centre are small by nature: the apps are registered by hand and the signing keys are removed 30 days after their retirement, so the page of the centre is asked with 100 apps and 20 keys.
 with apps as (
   insert into oidc_apps (name, client_id, secret_hash, redirect_uris, roles)
   select 'App number ' || g, md5('budget-app-' || g), 'seed-filler-hash-not-a-secret', array['https://app' || g || '.example.com/signin-callback'], array['admin', 'member'] from generate_series(1, 100) g
+  returning id, name, client_id
+), tool_rows as (
+  insert into tool_apps (app_id, origin, tool_app) select a.id, 'https://' || a.client_id || '.example.com', 'app-' || substr(a.client_id, 1, 8) from apps a
+), clients as (
+  insert into tool_clients (user_id, name, via_client, kind, trusted) select $1, 'Client ' || g, 'budget-client-' || g, case when g % 2 = 0 then 'assistant' else 'agent' end, g % 5 = 0 from generate_series(1, 50) g
+  returning id, name
+), first_app as (
+  select id from apps where name = 'App number 1'
+), levels as (
+  insert into tool_client_apps (client_id, app_id, level) select c.id, f.id, 'propose' from clients c cross join first_app f
+), proposals as (
+  insert into tool_proposals (user_id, client_id, client_name, app_id, app_name, tool, title, danger, fingerprint, chat, state, created_at)
+  select $1, (select id from clients where name = 'Client ' || (1 + g % 50)), 'Client ' || (1 + g % 50), f.id, 'App number 1', 'tool_' || g, 'Request number ' || g, case when g % 7 = 0 then 'dangerous' else 'routine' end,
+         substr(md5(g::text) || md5(g::text || 'x'), 1, 43), 'chat' || g, case when g % 3 = 0 then 'waiting' else 'done' end, now() - make_interval(secs => g)
+  from generate_series(1, 10000) g cross join first_app f
+), grants as (
+  insert into tool_chat_grants (user_id, client_id, app_id, chat, created_at, expires_at)
+  select $1, (select id from clients where name = 'Client ' || (1 + g % 50)), f.id, 'chat' || g, now() - make_interval(mins => g % 600), now() - make_interval(mins => g % 600) + interval '24 hours'
+  from generate_series(1, 10000) g cross join first_app f
 ), keys as (
   insert into oidc_keys (kid, alg, public_key, private_sealed, created_at, retired_at)
   select 'budget-kid-' || g, 'ES256', '\x00'::bytea, null, now() - make_interval(days => g), now() - make_interval(days => g - 1) from generate_series(1, 20) g

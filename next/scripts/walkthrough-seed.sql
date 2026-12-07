@@ -41,3 +41,31 @@ insert into oidc_roles (app_id, user_id, role) values ('00000000-0000-7000-8000-
 insert into oidc_keys (id, kid, alg, public_key, private_sealed, created_at, retired_at) values
   ('00000000-0000-7000-8000-0000000000f3', 'seed-kid-retired', 'ES256', '\x00', null, now() - interval '90 days', now() - interval '60 days'),
   ('00000000-0000-7000-8000-0000000000f4', 'seed-kid-active', 'ES256', '\x00', null, now() - interval '60 days', null);
+
+-- The AI approvals (step 4): the app Calendar is reachable for the AI app, two clients of the owner (an assistant at level "propose", an agent that may read), a waiting normal request that carries a chat, a waiting dangerous one, a finished one and a denied one, and permissions for a chat
+-- (one running, one that ended). The made-up fingerprints are filler (no value is sealed: the sheet then shows no values). Made-up names and addresses (SEC-06).
+insert into instance_settings (key, value) values ('tools.ai_origin', to_jsonb('https://ai.example.com'::text)) on conflict (key) do nothing;
+insert into tool_apps (app_id, origin, tool_app) values ('00000000-0000-7000-8000-0000000000f1', 'https://calendar.example', 'calendar');
+insert into tool_clients (id, user_id, name, via_client, kind, trusted, created_at, last_used_at)
+select t.id::uuid, u.id, t.name, t.via, t.kind, false, now() - interval '5 days', now() - interval '2 hours'
+from (values
+  ('00000000-0000-7000-8000-000000000101', 'Assistant in the browser, with a name long enough to wrap on a phone', 'seed-client-1', 'assistant'),
+  ('00000000-0000-7000-8000-000000000102', 'Reading agent', 'seed-client-2', 'agent')
+) as t(id, name, via, kind) cross join (select id from users order by created_at limit 1) as u;
+insert into tool_client_apps (client_id, app_id, level) values
+  ('00000000-0000-7000-8000-000000000101', '00000000-0000-7000-8000-0000000000f1', 'propose'),
+  ('00000000-0000-7000-8000-000000000102', '00000000-0000-7000-8000-0000000000f1', 'read');
+insert into tool_proposals (id, user_id, client_id, client_name, app_id, app_name, tool, title, danger, fingerprint, preview, reason, chat, state, stp, created_at, decided_at)
+select t.id::uuid, u.id, t.client::uuid, t.cname, '00000000-0000-7000-8000-0000000000f1', 'Calendar', t.tool, t.title, t.danger, t.fp, t.preview, t.reason, t.chat, t.state, false, now() - t.ago, case when t.state in ('done', 'denied') then now() - t.ago + interval '1 minute' end
+from (values
+  ('00000000-0000-7000-8000-000000000111', '00000000-0000-7000-8000-000000000101', 'Assistant in the browser, with a name long enough to wrap on a phone', 'add_event', 'Add a dentist visit on Friday at 10:00', 'routine', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', 'Adds one event to the calendar "Home".', 'You asked for a reminder of the dentist.', 'chatseed01', 'waiting', interval '5 minutes'),
+  ('00000000-0000-7000-8000-000000000112', '00000000-0000-7000-8000-000000000101', 'Assistant in the browser, with a name long enough to wrap on a phone', 'delete_calendar', 'Delete the calendar "Old"', 'dangerous', 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB', 'Deletes the calendar "Old" and its 14 events.', null, 'chatseed01', 'waiting', interval '9 minutes'),
+  ('00000000-0000-7000-8000-000000000113', '00000000-0000-7000-8000-000000000101', 'Assistant in the browser, with a name long enough to wrap on a phone', 'add_event', 'Add a lunch on Monday', 'routine', 'CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC', null, null, 'chatseed00', 'done', interval '3 hours'),
+  ('00000000-0000-7000-8000-000000000114', '00000000-0000-7000-8000-000000000102', 'Reading agent', 'add_event', 'Add a meeting', 'routine', 'DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD', null, null, null, 'denied', interval '1 day')
+) as t(id, client, cname, tool, title, danger, fp, preview, reason, chat, state, ago) cross join (select id from users order by created_at limit 1) as u;
+insert into tool_chat_grants (id, user_id, client_id, app_id, chat, created_at, expires_at, ended_at, ended_by, uses, last_used_at)
+select t.id::uuid, u.id, '00000000-0000-7000-8000-000000000101', '00000000-0000-7000-8000-0000000000f1', t.chat, now() - t.began, now() - t.began + interval '24 hours', t.ended, t.by, t.uses, now() - interval '20 minutes'
+from (values
+  ('00000000-0000-7000-8000-000000000121', 'chatseed00', interval '3 hours', null::timestamptz, null::text, 4),
+  ('00000000-0000-7000-8000-000000000122', 'chatseed-old', interval '30 hours', now() - interval '7 hours', 'person', 2)
+) as t(id, chat, began, ended, by, uses) cross join (select id from users order by created_at limit 1) as u;

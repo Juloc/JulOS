@@ -1,0 +1,152 @@
+using System.Text;
+using Base.Accounts;
+using Base.Core;
+using Base.Data;
+using Base.Service;
+using JulOS.Hub;
+using Npgsql;
+
+namespace JulOS.Tools;
+
+// The key doors of the approvals of the AI app's clients (docs/TOOL-STATEMENTS.md, moved from the old McpStatementDoor): an agent asks the person to approve a write (propose), asks how it stands (state, a long poll), says it stopped waiting (gone), takes the
+// approved values of a request whose agent left (values, once) and says it is done (end). They are services of the area Door: they run only behind the check of the door of the key (the AI app's key, SEC-07), they get no caller. Each is a write over its own transaction
+// (the history line and the change stand or fall together) except the long poll, which is an Execute service and holds no connection while it waits. A refusal is an ANSWER (<see cref="DoorRefusal"/>): the history line it wrote must stay.
+
+internal static class ProposalDoor
+{
+    public static readonly DoorRefusal NotFound = new(404, "not_found", "Not found.");
+
+    /// <summary>The client of the AI app's client id, and one of ITS proposals; another client's request is "not found", like an unknown one.</summary>
+    public static async ValueTask<(ToolClient? Client, ProposalRow? Row)> OwnAsync(SqlTx tx, ToolCaller caller, Guid id, CancellationToken ct)
+    {
+        var client = await ToolStore.FindClientAsync(tx, caller.ClientId, ct);
+        var row = client is null ? null : await ToolProposals.GetForClientAsync(tx, client.Id, id, ct);
+        return row is null ? (null, null) : (client, row);
+    }
+}
+
+/// <summary>
+/// <c>POST /api/tools/v1/proposals</c>: an agent asks the person to approve a write. The request waits until the person answers; it never expires while waiting. The values are hashed and sealed here (the AI app keeps none), the danger is the AI app's word (not trusted:
+/// the app's own door refuses an approved dangerous call without the second factor), a critical tool is never proposed. <c>chat</c> (the derived id of the chat of the call, none for the worker) is kept with the request so the person can say yes for the whole chat.
+/// </summary>
+[NoTool("a door of the sign-in centre for the AI app, never a tool (TOOL-04)")]
+public sealed class ProposeToolCall(ToolProposals proposals, TimeProvider clock) : Service<ProposeAsk, DoorAnswer<ProposalMade>>
+{
+    public override ServiceInfo Info => ServiceInfo.Door(Op.Write);
+
+    private static DoorAnswer<ProposalMade> No(DoorRefusal r) => DoorAnswer<ProposalMade>.No(r);
+
+    protected override async ValueTask<Result<DoorAnswer<ProposalMade>>> Run(Call<ProposeAsk> c)
+    {
+        var ask = c.In;
+        var ct = c.Ct;
+        if (!ToolRules.IsTool(ask.Tool) || ToolModeRules.IsMethod(ask.Tool!)) return No(new DoorRefusal(400, "bad_request", "tool is missing or not a tool name."));
+        if (ask.Danger == "critical") return No(new DoorRefusal(400, "critical_refused", "A critical tool is never run on an approval."));
+        if (!ToolRules.IsDanger(ask.Danger)) return No(new DoorRefusal(400, "bad_request", "danger must be routine or dangerous."));
+        if (ask.Chat is not null && !ToolRules.IsChat(ask.Chat)) return No(new DoorRefusal(400, "bad_request", "chat is not 1 to 64 characters of A-Z a-z 0-9 _ -."));
+        var (fingerprint, json, badArgs) = RequestToolStatement.Hash(ask.Arguments);
+        if (badArgs is not null) return No(badArgs);
+        if (Encoding.UTF8.GetByteCount(json!) > ToolProposals.MaxArgumentsBytes) return No(new DoorRefusal(400, "bad_args", "The arguments are larger than 8 KB."));
+
+        var (call, refused) = await ToolCallers.ResolveAsync(c.Tx, ask.Caller, ask.Sub, ask.App, ask.Kind, ct);
+        if (refused is not null) return No(refused);
+        var (target, client) = (call!.Target, call.Client);
+        var tool = ask.Tool!;
+        if (client.LevelIn(target.AppId) != ClientLevel.Propose)
+        {
+            await ToolStore.AuditAsync(c.Tx, client.UserId, client.Name, tool, target.AppName, "not_permitted", ct);
+            return No(new DoorRefusal(403, "not_permitted", "This client may not ask for writes in this app."));
+        }
+        var (result, row) = await proposals.AddAsync(c.Tx, target.UserId, client.Id, client.Name, target.AppId, target.AppName, tool, ask.Title, ask.Danger!, fingerprint!, json!, ask.Preview, ask.Reason, ask.Chat, clock.GetUtcNow(), ct);
+        if (result == ProposalAdd.Limit)
+        {
+            await ToolStore.AuditAsync(c.Tx, client.UserId, client.Name, tool, target.AppName, "propose:limit", ct);
+            return No(new DoorRefusal(429, "too_many_waiting", "Too many requests are waiting for the person.", 60));
+        }
+        if (result == ProposalAdd.Created) await ToolStore.AuditAsync(c.Tx, client.UserId, client.Name, tool, target.AppName, "propose:waiting", ct);
+        // no push yet: the person sees the request on /approvals (the notices of step 5 will tell them)
+        return DoorAnswer<ProposalMade>.Yes(new ProposalMade(row!.Id, row.State, row.Notified ?? "none", result == ProposalAdd.Created));
+    }
+}
+
+/// <summary><c>POST /api/tools/v1/proposals/{id}/gone</c>: the agent stopped waiting. An Allow still runs the request (the AI app's worker does it).</summary>
+[NoTool("a door of the sign-in centre for the AI app, never a tool (TOOL-04)")]
+public sealed class MarkProposalGone : Service<ProposalAsk, DoorAnswer<ProposalEnded>>
+{
+    public override ServiceInfo Info => ServiceInfo.Door(Op.Write);
+
+    protected override async ValueTask<Result<DoorAnswer<ProposalEnded>>> Run(Call<ProposalAsk> c)
+    {
+        var (client, row) = await ProposalDoor.OwnAsync(c.Tx, c.In.Caller, c.In.Id, c.Ct);
+        if (row is null) return DoorAnswer<ProposalEnded>.No(ProposalDoor.NotFound);
+        await ToolProposals.MarkGoneAsync(c.Tx, client!.Id, c.In.Id, c.Ct);
+        if (row.State is "waiting" or "approved") await ToolStore.AuditAsync(c.Tx, client.UserId, client.Name, row.Tool, row.AppName, "propose:gone", c.Ct);
+        return DoorAnswer<ProposalEnded>.Yes(new ProposalEnded(true));
+    }
+}
+
+/// <summary><c>POST /api/tools/v1/proposals/{id}/values</c>: the approved values of a "gone" request, once, then wiped (for the AI app's worker).</summary>
+[NoTool("a door of the sign-in centre for the AI app, never a tool (TOOL-04)")]
+public sealed class TakeProposalValues(ToolProposals proposals, TimeProvider clock) : Service<ProposalAsk, DoorAnswer<ProposalValues>>
+{
+    public override ServiceInfo Info => ServiceInfo.Door(Op.Write);
+
+    protected override async ValueTask<Result<DoorAnswer<ProposalValues>>> Run(Call<ProposalAsk> c)
+    {
+        var (client, row) = await ProposalDoor.OwnAsync(c.Tx, c.In.Caller, c.In.Id, c.Ct);
+        if (row is null) return DoorAnswer<ProposalValues>.No(ProposalDoor.NotFound);
+        if (await proposals.TakeValuesAsync(c.Tx, client!.Id, c.In.Id, clock.GetUtcNow(), c.Ct) is not { } taken)
+            return DoorAnswer<ProposalValues>.No(new DoorRefusal(409, "values_not_available", "The values are not available (not gone, not approved, used up, or taken before)."));
+        await ToolStore.AuditAsync(c.Tx, client.UserId, client.Name, row.Tool, row.AppName, "propose:values_taken", c.Ct);
+        return DoorAnswer<ProposalValues>.Yes(new ProposalValues(taken.Tool, taken.Arguments));
+    }
+}
+
+/// <summary><c>POST /api/tools/v1/proposals/{id}/end</c>: the AI app is done (a short code of the result, never an answer); the values are wiped. A second end is a no-op: the first counts.</summary>
+[NoTool("a door of the sign-in centre for the AI app, never a tool (TOOL-04)")]
+public sealed class EndProposal(TimeProvider clock) : Service<ProposalAsk, DoorAnswer<ProposalEnded>>
+{
+    public override ServiceInfo Info => ServiceInfo.Door(Op.Write);
+
+    protected override async ValueTask<Result<DoorAnswer<ProposalEnded>>> Run(Call<ProposalAsk> c)
+    {
+        if (!ToolRules.IsCode(c.In.Code)) return DoorAnswer<ProposalEnded>.No(new DoorRefusal(400, "bad_request", "code is missing or not [a-z0-9_]{1,64}."));
+        var (client, row) = await ProposalDoor.OwnAsync(c.Tx, c.In.Caller, c.In.Id, c.Ct);
+        if (row is null) return DoorAnswer<ProposalEnded>.No(ProposalDoor.NotFound);
+        if (await ToolProposals.EndAsync(c.Tx, client!.Id, c.In.Id, c.In.Code!, clock.GetUtcNow(), c.Ct) is { } ended)
+            await ToolStore.AuditAsync(c.Tx, client.UserId, client.Name, row.Tool, row.AppName, "propose:" + ended.State, c.Ct);
+        return DoorAnswer<ProposalEnded>.Yes(new ProposalEnded(true));
+    }
+}
+
+/// <summary>
+/// <c>GET /api/tools/v1/proposals/{id}?wait=</c>: the state of one request of the asking client (never values), as a long poll of up to 25 seconds: the answer comes when the state changes or the time is up. An Execute service of the area Door: it holds no connection
+/// while it waits (each look is its own short read), so twenty open waits never starve the pool (<see cref="ToolRules.MaxOpenWaitsPerKey"/>: the door counts them per key).
+/// </summary>
+[NoTool("a door of the sign-in centre for the AI app, never a tool (TOOL-04)")]
+public sealed class WaitProposalState(NpgsqlDataSource db, TimeProvider clock) : Service<ProposalAsk, DoorAnswer<ProposalState>>
+{
+    public override ServiceInfo Info => ServiceInfo.Door(Op.Execute);
+
+    private async Task<ProposalRow?> LookAsync(ProposalAsk ask, CancellationToken ct) =>
+        (await db.QueryAsync($"select {ToolProposals.Columns} from tool_proposals where id = $1 and client_id = (select id from tool_clients where via_client = $2)", ToolProposals.Read, ct, ask.Id, ask.Caller.ClientId)).FirstOrDefault();
+
+    private static DoorAnswer<ProposalState> Said(ProposalRow row) => DoorAnswer<ProposalState>.Yes(new ProposalState(row.State, row.Gone, row.DecidedAt, row.UsableUntil, row.ResultCode));
+
+    protected override async ValueTask<Result<DoorAnswer<ProposalState>>> Run(Call<ProposalAsk> c)
+    {
+        if (await LookAsync(c.In, c.Ct) is not { } row) return DoorAnswer<ProposalState>.No(ProposalDoor.NotFound);
+        var wait = Math.Clamp(c.In.Wait, 0, ToolRules.MaxWaitSeconds);
+        if (wait > 0 && row.State is "waiting" or "approved" or "used")
+        {
+            var until = clock.GetUtcNow().AddSeconds(wait);
+            var first = row.State;
+            while (row.State == first && clock.GetUtcNow() < until)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(2), clock, c.Ct);
+                row = await LookAsync(c.In, c.Ct) ?? row;
+            }
+        }
+        return Said(row);
+    }
+}

@@ -360,6 +360,7 @@ history.access.approved = Anfrage für eine App angenommen
 history.access.refused = Anfrage für eine App abgewiesen
 connect.scope.signin = Menschen mit ihrem JulOS-Konto in dieser App anmelden lassen (sie bekommt einen Anmelde-Client mit den unten gezeigten Adressen und Rollen)
 connect.scope.ai = Dieser App einen eigenen Eintrag bei der KI-App mit eigenem Schlüssel geben, damit sie die KI nutzen kann
+connect.scope.vault = Daten verschlüsselt in JulOS ablegen (z. B. Verbindungen); JulOS liest sie nicht
 form.error.link.origin = Das ist nicht die Adresse einer App: nur ein Ursprung (https://host oder https://host:port), https, oder http nur für diesen Rechner.
 form.error.link.name = Der Name hat 1 bis 60 Zeichen ohne Steuerzeichen.
 form.error.link.app_id = Die Kennung einer App besteht aus Kleinbuchstaben, Ziffern und Bindestrichen, höchstens 64 Zeichen.

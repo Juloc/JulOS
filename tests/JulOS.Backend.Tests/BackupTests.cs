@@ -201,6 +201,62 @@ public sealed class BackupTests : IDisposable
         Assert.Equal("guac", await dst.ScalarAsync<string>("select engine from connections"));   // die Spalte engine ist ein Rest aus der Zeit mit zwei Engines und behaelt ihren Standardwert
     }
 
+    // ---- Wiederherstellungstest in ein Wegwerf-Schema ----
+
+    private static Task<long> RestoreSchemas(TestDb db) => db.ScalarAsync<long>("select count(*) from information_schema.schemata where schema_name like 'julos\\_restore\\_test\\_%'");
+
+    private static async Task<(BackupService Svc, string File, TestDb Db)> DumpWithRowsAsync(string dir, string tag)
+    {
+        var db = await TestDb.CreateAsync();
+        await db.ExecAsync("insert into users (name, password_hash, totp_secret) values ('restore-" + tag + "', 'x', 'y')");
+        var svc = ServiceFor(db, dir, null, new ManualTime(new DateTimeOffset(2026, 3, 1, 3, 0, 0, TimeSpan.Zero)), copyKey: false);
+        svc.Initialize();
+        Assert.Equal("never", svc.Status.RestoreTest!.State);
+        return (svc, await svc.RunAsync(TestContext.Current.CancellationToken), db);
+    }
+
+    [Fact]
+    public async Task The_restore_test_restores_the_newest_dump_into_a_throwaway_schema_and_drops_it()
+    {
+        var (svc, _, db) = await DumpWithRowsAsync(Dir("b"), "ok");
+        await using var _ = db;
+        await svc.RestoreTestAsync(TestContext.Current.CancellationToken);
+        var r = svc.Status.RestoreTest!;
+        Assert.True(r.State == "ok", r.Message);
+        Assert.True(r.Rows > 0);
+        Assert.NotNull(r.LastAt);
+        Assert.Equal(0, await RestoreSchemas(db));
+        Assert.Equal(1, await db.ScalarAsync<long>("select count(*) from users where name = 'restore-ok'"));                // das Leben-Schema blieb unberuehrt
+    }
+
+    [Fact]
+    public async Task The_restore_test_fails_on_a_dump_that_no_longer_matches_its_checksum()
+    {
+        var (svc, file, db) = await DumpWithRowsAsync(Dir("b"), "sum");
+        await using var _ = db;
+        File.AppendAllText(file, "x");
+        await svc.RestoreTestAsync(TestContext.Current.CancellationToken);
+        Assert.Equal("failed", svc.Status.RestoreTest!.State);
+        Assert.Contains("Prüfsumme", svc.Status.RestoreTest.Message);
+        Assert.Equal(0, await RestoreSchemas(db));
+    }
+
+    [Fact]
+    public async Task The_restore_test_fails_on_a_truncated_dump_even_with_a_matching_checksum_and_leaves_no_schema()
+    {
+        var (svc, file, db) = await DumpWithRowsAsync(Dir("b"), "cut");
+        await using var _ = db;
+        var bytes = File.ReadAllBytes(file);
+        File.WriteAllBytes(file, bytes[..(bytes.Length / 2)]);
+        File.WriteAllText(file + ".sha256", Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(file))) + "  " + Path.GetFileName(file) + "\n");
+        await svc.RestoreTestAsync(TestContext.Current.CancellationToken);
+        Assert.Equal("failed", svc.Status.RestoreTest!.State);
+        Assert.DoesNotContain("Prüfsumme", svc.Status.RestoreTest.Message);
+        Assert.Equal(0, await RestoreSchemas(db));
+        Assert.Equal("ok", svc.Status.State);                                                                                    // das Backup selbst bleibt unberuehrt
+        Assert.True(File.Exists(file));
+    }
+
     [Fact]
     public async Task Retention_removes_old_dumps_but_never_the_newest_and_leaves_foreign_files_alone()
     {

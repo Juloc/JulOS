@@ -2091,8 +2091,8 @@ function dkSettingRow(r, ab) {
     case 'tablet': ctl = dkChoice('pick-tablet', [['desktop', t('set.tabletDesktop')], ['phone', t('set.tabletPhone')]], ctx.tablet.get(), label); break;
     case 'wsRemember': ctl = dkChoice('ws', [['remember:on', t('set.on')], ['remember:off', t('set.off')]], 'remember:' + ws.option('remember'), label); break;
     case 'wsReconnect': ctl = dkChoice('ws', [['reconnect:ask', t('set.wsAsk')], ['reconnect:auto', t('set.wsAuto')]], 'reconnect:' + ws.option('reconnect'), label); break;
-    case 'backup': case 'backupCopy': {
-      const info = r.id === 'backup' ? ab.backup : ab.copy; if (!info) return '';
+    case 'backup': case 'backupCopy': case 'restoreTest': {
+      const info = r.id === 'backup' ? ab.backup : r.id === 'backupCopy' ? ab.copy : ab.restoreTest; if (!info) return '';
       if (!info.next && !info.details) help = info.line;
       ctl = `<span class="dk-tag dk-t-${info.tone}">${ctx.esc(info.chip)}</span>`; break;
     }
@@ -2103,7 +2103,7 @@ function dkSettingRow(r, ab) {
   }
   return `<div class="dk-srow" data-row="${r.id}"><div class="dk-st"><b>${ctx.esc(label)}</b><i>${ctx.esc(help)}</i>${reset}</div>${ctl ? `<div class="dk-sc">${ctl}</div>` : ''}</div>`;
 }
-const dkBackupNotes = (ab) => [ab.backup, ab.copy].filter((i) => i && (i.next || i.details)).map((i) => `<div class="dk-msg dk-t-${i.tone}" role="${i.tone === 'error' ? 'alert' : 'status'}"><b>${ctx.esc(i.line)}</b>${i.next ? `<span>${ctx.esc(i.next)}</span>` : ''}${i.details ? `<details><summary>${t('set.details')}</summary><pre>${ctx.esc(i.details)}</pre></details>` : ''}</div>`).join('');
+const dkBackupNotes = (ab) => [ab.backup, ab.copy, ab.restoreTest].filter((i) => i && (i.next || i.details)).map((i) => `<div class="dk-msg dk-t-${i.tone}" role="${i.tone === 'error' ? 'alert' : 'status'}"><b>${ctx.esc(i.line)}</b>${i.next ? `<span>${ctx.esc(i.next)}</span>` : ''}${i.details ? `<details><summary>${t('set.details')}</summary><pre>${ctx.esc(i.details)}</pre></details>` : ''}</div>`).join('');
 function renderSettings(m) {
   const ab = aboutValues(aboutCache);
   m.innerHTML = `<h3 style="margin-top:14px">${t('desktop.settings')}</h3>${GROUPS.map((g) => {

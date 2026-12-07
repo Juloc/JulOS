@@ -3,7 +3,7 @@ using Npgsql;
 
 namespace JulOS.Backend.Data;
 
-public sealed record AppLink(Guid Id, string Origin, string Name, Guid? AiAppId, Guid? OidcAppId, DateTimeOffset LinkedAt, DateTimeOffset? RevokedAt, string ReturnUri = "", Guid? AiRemoteId = null, long? RemoteDaily = null, long? RemoteMonthly = null);
+public sealed record AppLink(Guid Id, string Origin, string Name, Guid? AiAppId, Guid? OidcAppId, DateTimeOffset LinkedAt, DateTimeOffset? RevokedAt, string ReturnUri = "", Guid? AiRemoteId = null, long? RemoteDaily = null, long? RemoteMonthly = null, long Generation = 1);
 
 /// <summary>Was ein eingeloester Code liefert: die Verbindung, die Adresse von JulOS wie die App sie sah, und die Schluessel (JSON, nur jetzt im Klartext).</summary>
 public sealed record AppLinkRedeemed(Guid LinkId, string HubBase, string PayloadJson);
@@ -16,11 +16,11 @@ public enum AppLinkRedeem { Ok, Invalid, Reused }
 /// </summary>
 public sealed class AppLinkStore(NpgsqlDataSource db, SecretBox box, TimeProvider clock)
 {
-    private const string Columns = "id, origin, name, ai_app_id, oidc_app_id, linked_at, revoked_at, return_uri, ai_remote_id, remote_daily, remote_monthly";
+    private const string Columns = "id, origin, name, ai_app_id, oidc_app_id, linked_at, revoked_at, return_uri, ai_remote_id, remote_daily, remote_monthly, generation";
 
     private static AppLink Read(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetGuid(3), r.IsDBNull(4) ? null : r.GetGuid(4),
         r.GetFieldValue<DateTimeOffset>(5), r.IsDBNull(6) ? null : r.GetFieldValue<DateTimeOffset>(6), r.GetString(7), r.IsDBNull(8) ? null : r.GetGuid(8),
-        r.IsDBNull(9) ? null : r.GetInt64(9), r.IsDBNull(10) ? null : r.GetInt64(10));
+        r.IsDBNull(9) ? null : r.GetInt64(9), r.IsDBNull(10) ? null : r.GetInt64(10), r.GetInt64(11));
 
     public bool CanSeal => box.Enabled;
 
@@ -72,8 +72,8 @@ public sealed class AppLinkStore(NpgsqlDataSource db, SecretBox box, TimeProvide
     public async Task<AppLink> SaveAsync(string origin, string name, Guid? aiAppId, Guid? oidcAppId, string returnUri, Guid? aiRemoteId = null, CancellationToken ct = default, long? remoteDaily = null, long? remoteMonthly = null)
     {
         // remoteDaily/remoteMonthly: the limits of the entry in the AI app (it has no read call), kept here so a renewed entry gets the old limits back
-        await using var cmd = db.Cmd($@"insert into app_links (origin, name, ai_app_id, oidc_app_id, linked_at, return_uri, ai_remote_id, remote_daily, remote_monthly) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-            on conflict (lower(origin)) do update set name = excluded.name, ai_app_id = excluded.ai_app_id, oidc_app_id = excluded.oidc_app_id, linked_at = excluded.linked_at, return_uri = excluded.return_uri, ai_remote_id = excluded.ai_remote_id, remote_daily = excluded.remote_daily, remote_monthly = excluded.remote_monthly, revoked_at = null, installed_by = null
+        await using var cmd = db.Cmd($@"insert into app_links (origin, name, ai_app_id, oidc_app_id, linked_at, return_uri, ai_remote_id, remote_daily, remote_monthly, generation) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, 1)
+            on conflict (lower(origin)) do update set name = excluded.name, ai_app_id = excluded.ai_app_id, oidc_app_id = excluded.oidc_app_id, linked_at = excluded.linked_at, return_uri = excluded.return_uri, ai_remote_id = excluded.ai_remote_id, remote_daily = excluded.remote_daily, remote_monthly = excluded.remote_monthly, revoked_at = null, installed_by = null, generation = app_links.generation + 1
             returning {Columns}", origin, name, aiAppId, oidcAppId, clock.GetUtcNow(), returnUri, aiRemoteId, remoteDaily, remoteMonthly);
         await using var r = await cmd.ExecuteReaderAsync(ct);
         await r.ReadAsync(ct);
@@ -84,8 +84,8 @@ public sealed class AppLinkStore(NpgsqlDataSource db, SecretBox box, TimeProvide
     public async Task RestoreAsync(Guid id, AppLink? before, CancellationToken ct = default)
     {
         if (before is null) { await using var del = db.Cmd("delete from app_links where id = $1", id); await del.ExecuteNonQueryAsync(ct); return; }
-        await using var cmd = db.Cmd("update app_links set name = $2, ai_app_id = $3, oidc_app_id = $4, linked_at = $5, revoked_at = $6, return_uri = $7, ai_remote_id = $8, remote_daily = $9, remote_monthly = $10 where id = $1",
-            id, before.Name, before.AiAppId, before.OidcAppId, before.LinkedAt, before.RevokedAt, before.ReturnUri, before.AiRemoteId, before.RemoteDaily, before.RemoteMonthly);
+        await using var cmd = db.Cmd("update app_links set name = $2, ai_app_id = $3, oidc_app_id = $4, linked_at = $5, revoked_at = $6, return_uri = $7, ai_remote_id = $8, remote_daily = $9, remote_monthly = $10, generation = $11 where id = $1",
+            id, before.Name, before.AiAppId, before.OidcAppId, before.LinkedAt, before.RevokedAt, before.ReturnUri, before.AiRemoteId, before.RemoteDaily, before.RemoteMonthly, before.Generation);
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
@@ -106,6 +106,13 @@ public sealed class AppLinkStore(NpgsqlDataSource db, SecretBox box, TimeProvide
     public async Task ClearRemoteAsync(Guid id, CancellationToken ct = default)
     {
         await using var cmd = db.Cmd("update app_links set ai_remote_id = null where id = $1", id);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    /// <summary>The entry of the app in the AI app was renewed during the same exchange: only the three columns change, not the generation, the installer or the dates.</summary>
+    public async Task SetRemoteAsync(Guid id, Guid remoteId, long? daily, long? monthly, CancellationToken ct = default)
+    {
+        await using var cmd = db.Cmd("update app_links set ai_remote_id = $2, remote_daily = $3, remote_monthly = $4 where id = $1", id, remoteId, daily, monthly);
         await cmd.ExecuteNonQueryAsync(ct);
     }
 

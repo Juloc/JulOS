@@ -84,6 +84,9 @@ public interface IBackupTarget : IAsyncDisposable
     /// <summary>Kleine Datei lesen; null, wenn es sie nicht gibt.</summary>
     Task<byte[]?> ReadAsync(string name, CancellationToken ct);
 
+    /// <summary>Datei als Datenstrom lesen (zum Zurueckpruefen eines Auszugs); null, wenn es sie nicht gibt. Der Aufrufer schliesst den Strom.</summary>
+    Task<Stream?> OpenReadAsync(string name, CancellationToken ct);
+
     /// <summary>Atomar: unter einem Zwischennamen (<c>name.tmp</c>) schreiben, dann umbenennen. Eine vorhandene Datei wird ersetzt.</summary>
     Task PutAsync(string name, Stream content, CancellationToken ct);
 
@@ -108,6 +111,8 @@ public sealed class PathBackupTarget(string dir) : IBackupTarget
         Task.FromResult<IReadOnlyList<BackupTargetFile>>(Directory.EnumerateFiles(dir).Select(p => new FileInfo(p)).Select(f => new BackupTargetFile(f.Name, f.Length)).ToList());
 
     public Task<byte[]?> ReadAsync(string name, CancellationToken ct) => Task.FromResult(File.Exists(Path.Combine(dir, name)) ? (byte[]?)File.ReadAllBytes(Path.Combine(dir, name)) : null);
+
+    public Task<Stream?> OpenReadAsync(string name, CancellationToken ct) => Task.FromResult(File.Exists(Path.Combine(dir, name)) ? (Stream?)File.OpenRead(Path.Combine(dir, name)) : null);
 
     public async Task PutAsync(string name, Stream content, CancellationToken ct)
     {

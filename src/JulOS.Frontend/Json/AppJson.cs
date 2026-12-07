@@ -34,6 +34,7 @@ namespace JulOS.Frontend;
 [JsonSerializable(typeof(AboutResponse))]
 [JsonSerializable(typeof(BackupStatus))]
 [JsonSerializable(typeof(CopyStatus))]
+[JsonSerializable(typeof(RestoreTestStatus))]
 [JsonSerializable(typeof(ErrorBody))]
 [JsonSerializable(typeof(SetupStatus))]
 [JsonSerializable(typeof(SetupBeginRequest))]

@@ -165,6 +165,39 @@ public sealed class AppInstallTests
     }
 
     [Fact]
+    public async Task An_old_code_shown_again_after_a_reinstall_revokes_nothing_of_the_newer_connection()
+    {
+        await using var rig = await AppLinkTests.Start();
+        var docker = await DockerKeyAsync(rig);
+        var codeA = await CodeAsync(rig, docker);
+        var key1 = (await Json(await Exchange(rig, codeA))).GetProperty("key").GetString()!;
+        var w = Wish(); w["replace"] = true;
+        var t2 = await Json(await Exchange(rig, await CodeAsync(rig, docker, w)));
+        var key2 = t2.GetProperty("key").GetString()!;
+        var clientId = t2.GetProperty("signin").GetProperty("clientId").GetString()!;
+        Assert.Equal(HttpStatusCode.Unauthorized, await AppLinkTests.Probe(rig, key1));
+
+        var again = await Exchange(rig, codeA);                                                   // the old code, right origin
+        Assert.Equal(HttpStatusCode.BadRequest, again.StatusCode);
+        Assert.Equal("invalid_grant", await ErrCode(again));
+        Assert.Equal(HttpStatusCode.OK, await AppLinkTests.Probe(rig, key2));                     // the new connection lives on
+        Assert.True(await rig.Db.ScalarAsync<bool>("select enabled from oidc_apps where client_id = $1", clientId));
+    }
+
+    [Fact]
+    public async Task An_old_install_code_shown_again_after_the_owner_reconnected_revokes_nothing()
+    {
+        await using var rig = await AppLinkTests.Start();
+        var docker = await DockerKeyAsync(rig);
+        var code = await CodeAsync(rig, docker);
+        await Exchange(rig, code);
+        await LinkByOwnerAsync(rig);                                                              // same origin, same row, a newer connection
+        var again = await Exchange(rig, code);
+        Assert.Equal("invalid_grant", await ErrCode(again));
+        Assert.Equal(1L, await rig.Db.ScalarAsync<long>("select count(*) from app_links where revoked_at is null"));
+    }
+
+    [Fact]
     public async Task A_code_expires_after_30_minutes()
     {
         var time = new ManualTime(DateTimeOffset.UtcNow);

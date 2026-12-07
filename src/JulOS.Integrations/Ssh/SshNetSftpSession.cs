@@ -62,6 +62,8 @@ public sealed class SshNetSftpSession : ISftpSession
 
     public Task<byte[]?> ReadAllAsync(string path, CancellationToken ct) => Run<byte[]?>(() => Client.Exists(path) ? Client.ReadAllBytes(path) : null, ct);
 
+    public Task<Stream?> OpenReadAsync(string path, CancellationToken ct) => Run<Stream?>(() => Client.Exists(path) ? Client.OpenRead(path) : null, ct);
+
     public Task UploadAsync(Stream data, string tempPath, string finalPath, CancellationToken ct) => Run(() =>
     {
         try

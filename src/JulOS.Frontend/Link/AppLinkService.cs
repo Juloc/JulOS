@@ -46,7 +46,7 @@ internal sealed class AppLinkService(AiAppStore ai, AiLinkService aiLink, OidcAp
         var keepKey = live && !req.NewKey;      // nur ein Kandidat: ob er bleibt, entscheidet der Austausch (Marker keyKeep=1 und der alte Schluessel als Beweis, SettleAsync)
         // der Eintrag in der KI-App bleibt ebenso (sein Schluessel wird nicht noch einmal gezeigt, auch er liegt nur als Hash vor); neu nur bei newKey=1 oder wenn es keinen gueltigen gibt
         var keepRemote = keepKey && existing!.AiRemoteId is not null && aiLink.Linked;
-        var remote = (choice.Ai || (live && existing!.AiRemoteId is not null)) && aiLink.Linked && !keepRemote;      // ein vorhandener Eintrag schrumpft nie still: auch bei newKey=1 wird er erneuert, nicht entfernt
+        var remote = (choice.Ai || (existing is { RevokedAt: null, AiRemoteId: not null })) && aiLink.Linked && !keepRemote;      // ein vorhandener Eintrag schrumpft nie still: auch bei newKey=1 wird er erneuert, nicht entfernt
         Guid? remoteId = null; string? remoteKey = null, remoteBase = null;
         // Was nach dem Gelingen noch geschieht (Logout-Token); was bei einem Fehler zurueckgenommen wird, steht in undo (in umgekehrter Reihenfolge): kein Schluessel wird erneuert, den die App nie bekommt,
         // und kein Eintrag bleibt als Waise. (Zuweisungen von Rollen, die die App nicht mehr kennt, kommen dabei nicht zurueck.)
@@ -209,7 +209,7 @@ internal sealed class AppLinkService(AiAppStore ai, AiLinkService aiLink, OidcAp
                 if (oldGone) await links.ClearRemoteAsync(link.Id, CancellationToken.None);      // the old entry is gone: the link must not point at it any more
                 throw;
             }
-            await links.SaveAsync(link.Origin, link.Name, link.AiAppId, link.OidcAppId, link.ReturnUri, made.Id, ct, p.Daily, p.Monthly);
+            await links.SetRemoteAsync(link.Id, made.Id, p.Daily, p.Monthly, ct);
             remoteKey = made.Key; remoteBase = made.Base;
         }
         if (p.KeyKept && link.AiAppId is { } a) newKey = await ai.RotateKeyAsync(a, ct);

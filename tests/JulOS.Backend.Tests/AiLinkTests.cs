@@ -362,6 +362,110 @@ public sealed class AiLinkTests
         Assert.False(j2.GetProperty("ai").TryGetProperty("keyKept", out _));
     }
 
+    // ---------------------------------------------------------------- reconnecting never loses the AI entry (audit finding 12)
+
+    private const string AppOrigin = "https://todo.example";
+
+    private static async Task<string> DockerKeyAsync(OidcRig rig)
+    {
+        var apps = rig.Server.Services.GetRequiredService<JulOS.Backend.Data.AiAppStore>();
+        var (made, key) = await apps.CreateAsync("Docker app", [], TestContext.Current.CancellationToken);
+        await apps.SetScopesAsync(made!.Id, ["apps.install"], TestContext.Current.CancellationToken);
+        return key!;
+    }
+
+    /// <summary>One install through the Docker app's key (issue a code, exchange it); returns the answer of the exchange.</summary>
+    private static async Task<JsonElement> InstallAsync(OidcRig rig, string dockerKey, string want, bool replace = false)
+    {
+        var body = new Dictionary<string, object?> { ["name"] = "Todo", ["origin"] = AppOrigin, ["want"] = want, ["signin_redirect"] = AppOrigin + "/cb", ["signin_post_logout"] = AppOrigin + "/bye", ["signin_roles"] = "member,viewer" };
+        if (replace) body["replace"] = true;
+        var issue = new HttpRequestMessage(HttpMethod.Post, "/api/apps/install-code") { Content = JsonContent.Create(body) };
+        issue.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", dockerKey);
+        var res = await rig.Http.SendAsync(issue, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var code = (await Json(res)).GetProperty("code").GetString()!;
+        var ex = await rig.Http.SendAsync(new HttpRequestMessage(HttpMethod.Post, "/api/connect/token") { Content = JsonContent.Create(new Dictionary<string, string?> { ["grant"] = "install", ["code"] = code, ["origin"] = AppOrigin }) }, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, ex.StatusCode);
+        return await Json(ex);
+    }
+
+    private static async Task AssertOneWorkingEntryAsync(OidcRig rig, FakeAi ai)
+    {
+        var entry = Assert.Single(ai.Entries);
+        Assert.Equal(entry.Key, await rig.Db.ScalarAsync<Guid?>("select ai_remote_id from app_links"));
+    }
+
+    [Fact]
+    public async Task A_reinstall_that_does_not_ask_for_ai_renews_the_entry_in_the_ai_app()
+    {
+        var (rig, ai) = await StartAsync(); await using var _r = rig;
+        Assert.Equal(HttpStatusCode.OK, (await LinkAiAsync(rig, ai)).StatusCode);
+        var docker = await DockerKeyAsync(rig);
+        var j1 = await InstallAsync(rig, docker, "ai,tools");
+        var first = ai.Entries.Single();
+        var j2 = await InstallAsync(rig, docker, "tools", replace: true);
+        await AssertOneWorkingEntryAsync(rig, ai);
+        Assert.NotEqual(first.Value.Key, ai.Entries.Values.Single().Key);                      // renewed, not kept: the key is new
+        Assert.Equal(ai.Entries.Values.Single().Key, j2.GetProperty("ai").GetProperty("key").GetString());
+    }
+
+    [Fact]
+    public async Task A_reconnect_without_the_ai_tick_and_with_the_proof_of_the_kept_key_keeps_the_entry()
+    {
+        var (rig, ai) = await StartAsync(); await using var _r = rig;
+        Assert.Equal(HttpStatusCode.OK, (await LinkAiAsync(rig, ai)).StatusCode);
+        var first = NewAsk(signIn: false);
+        var (_, b1) = await ConfirmAsync(rig, first, new { ai = true });
+        var j1 = await Json(await Exchange(rig, Location(b1)["code"], first.Verifier, Return));
+        var entry = ai.Entries.Single();
+        var second = NewAsk(signIn: false);
+        var (_, b2) = await ConfirmAsync(rig, second, new { ai = false });
+        var j2 = await Json(await Exchange(rig, Location(b2)["code"], second.Verifier, Return, "1", j1.GetProperty("key").GetString()));
+        Assert.Equal(entry, ai.Entries.Single());
+        await AssertOneWorkingEntryAsync(rig, ai);
+        Assert.True(j2.GetProperty("ai").GetProperty("keyKept").GetBoolean());
+    }
+
+    [Fact]
+    public async Task A_reconnect_without_the_ai_tick_after_the_key_was_set_inactive_renews_the_entry_instead_of_dropping_it()
+    {
+        var (rig, ai) = await StartAsync(); await using var _r = rig;
+        Assert.Equal(HttpStatusCode.OK, (await LinkAiAsync(rig, ai)).StatusCode);
+        var first = NewAsk(signIn: false);
+        var (_, b1) = await ConfirmAsync(rig, first, new { ai = true, daily = 1000, monthly = 5000 });
+        await Exchange(rig, Location(b1)["code"], first.Verifier, Return);
+        var apps = rig.Server.Services.GetRequiredService<JulOS.Backend.Data.AiAppStore>();
+        var julosApp = await rig.Db.ScalarAsync<Guid>("select ai_app_id from app_links");
+        await apps.SetActiveAsync(julosApp, false, TestContext.Current.CancellationToken);         // blocked, the link is not revoked
+
+        var second = NewAsk(signIn: false);
+        var (_, b2) = await ConfirmAsync(rig, second, new { ai = false });
+        var j2 = await Json(await Exchange(rig, Location(b2)["code"], second.Verifier, Return));
+        await AssertOneWorkingEntryAsync(rig, ai);
+        Assert.Equal(ai.Entries.Values.Single().Key, j2.GetProperty("ai").GetProperty("key").GetString());
+        Assert.Equal(1000L, await rig.Db.ScalarAsync<long>("select remote_daily from app_links"));      // the old caps stay
+    }
+
+    [Fact]
+    public async Task Renewing_the_entry_during_the_exchange_keeps_the_installer_the_generation_and_the_dates_of_the_link()
+    {
+        var (rig, _) = await StartAsync(); await using var _r = rig;
+        var links = rig.Server.Services.GetRequiredService<JulOS.Backend.Data.AppLinkStore>();
+        var ct = TestContext.Current.CancellationToken;
+        var docker = await DockerKeyAsync(rig);
+        var dockerId = (await rig.Server.Services.GetRequiredService<JulOS.Backend.Data.AiAppStore>().FindByKeyAsync(docker, ct))!.Id;
+        var link = await links.SaveAsync(AppOrigin, "Todo", null, null, AppOrigin + "/cb", null, ct);
+        await links.SetInstalledByAsync(link.Id, dockerId, ct);
+        var remote = Guid.NewGuid();
+        await links.SetRemoteAsync(link.Id, remote, 10, 20, ct);
+        var after = (await links.FindAsync(link.Id, ct))!;
+        Assert.Equal(dockerId, await links.InstalledByAsync(link.Id, ct));
+        Assert.Equal(link.Generation, after.Generation);
+        Assert.Equal(link.LinkedAt, after.LinkedAt);
+        Assert.Equal(link.ReturnUri, after.ReturnUri);
+        Assert.Equal((remote, 10L, 20L), (after.AiRemoteId!.Value, after.RemoteDaily!.Value, after.RemoteMonthly!.Value));
+    }
+
     [Fact]
     public async Task Without_an_ai_link_the_ai_tick_is_refused_and_unlinking_julos_from_the_ai_app_forgets_the_key()
     {

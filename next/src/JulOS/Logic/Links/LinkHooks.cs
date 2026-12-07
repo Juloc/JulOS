@@ -14,7 +14,7 @@ namespace JulOS.Links;
 /// the answer its <c>signin</c> and <c>ai</c> objects; <see cref="OnChanged"/> takes away what a right that ended stood for; <see cref="Install"/> checks and spends an install code (<see cref="InstallCodes"/>) and says what it stands for. Nothing here writes a key, a secret or a
 /// code to a log or a history line.
 /// </summary>
-public sealed class LinkHooks
+public sealed class LinkHooks(JulOS.Desktop.DeskMemory desk)
 {
     private IServiceProvider _services = null!;
 
@@ -38,6 +38,7 @@ public sealed class LinkHooks
 
     private async ValueTask<IReadOnlyDictionary<string, JsonNode?>?> GrantedAsync(SqlTx tx, ConnectGrant g, CancellationToken ct)
     {
+        desk.Poke();          // the desk's memory of the apps reads again a moment after this exchange has committed (a throw undoes it: the same list again)
         var now = Get<TimeProvider>().GetUtcNow();
         var app = g.App;
         var link = await LinkStore.FindAsync(tx, app.Id, ct);
@@ -87,6 +88,7 @@ public sealed class LinkHooks
 
     private async ValueTask ChangedAsync(SqlTx tx, ConnectedApp app, IReadOnlyList<string> before, IReadOnlyList<string> after, CancellationToken ct)
     {
+        desk.Poke();
         var now = Get<TimeProvider>().GetUtcNow();
         var lost = before.Except(after).ToArray();
         if (after.Count == 0) await InstallCodes.DeleteUnusedOfAsync(tx, app.Id, ct);          // the codes of an issuer die with its rights

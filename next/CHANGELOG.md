@@ -2,7 +2,21 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## Machines (step 6a+6b)
+
+- The list of machines, the agent at its old paths, the hosts door `GET /api/hosts/v1`; the vault header is now `X-JulOS-Person`.
+
 ## Unreleased
+
+- Two widgets of JulOS for the desk (step 5d, decision 69): AI approvals that wait for you, and the machines with an agent online.
+
+- Widgets of linked apps (step 5c, decision 68): a worker reads the `/api/about` of the apps a window may frame every 5 minutes (bounded, guarded, no redirect) and the desk offers their widgets, framed at the app's own address, to the people who have a tile for the app.
+
+- Messages from apps (step 5b, decisions 65 to 67): `POST /api/apps/notify`, the door the outbox of every connected app calls, behind the connect right `notify`; it reaches only people with a role in that app and tells them through the base's notifications (the bell and the phone's push). A request for an AI approval is told to the person too (`/approvals/<id>`).
+
+- The desktop (step 5, decisions 60 to 64): `/` is the base's desktop with the person's apps, JulOS's own places, the windows of this device, the widget picker and the search of every source; without script the grid is links and every change is a form. What the start page showed is now `/apps` ("My apps"). `DeskMemory` keeps the origins a window may frame and the apps in memory, read again every 20 seconds and after a link changes.
+
+- The agent door for apps (step 6c, decisions 57 to 59): `POST /api/agent/v1/hosts/{hostId}/request` behind the new right `agent` forwards an app's request to the agent of the person's machine without understanding it (docs/AGENT-DOOR.md).
 
 - App links and install codes (step 4, decisions 32 to 36). An app connects itself at `/connect` with the rights `tools`, `signin`, `notify` and `ai`; the answer of the exchange carries the sign-in client (`signin`: issuer, client id and secret) and, for `ai`, the key of its entry at the AI app; all of it is made inside the base's exchange, so a failure leaves nothing behind. Unlinking (or taking a right away) blocks the sign-in client and ends its sessions with a logout token, ends the yes for its chats and removes the entry at the AI app (a removal the AI app does not answer is retried every hour). `/centre/apps/<id>` shows where an app is linked from. Migration `006_app_links.sql`.
 - Install codes: the owner makes a code for an app's origin at `/centre/install` (with a proof): once, 30 minutes, one origin, shown once. A replay takes back only the link its own exchange made; a live link is replaced only by the store that installed it; JulOS's own address and the AI app's are refused.

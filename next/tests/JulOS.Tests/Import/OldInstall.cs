@@ -120,6 +120,40 @@ internal sealed class OldInstall : IAsyncDisposable
         await Run(conn, "insert into app_notify_choice (user_id, ai_app_id, choice) values ($1, $2, 'app')", MemberId, aiId);
     }
 
+    public static readonly Guid OwnerHostId = Guid.Parse("aaaaaaaa-0000-4000-8000-000000000001"), MemberHostId = Guid.Parse("aaaaaaaa-0000-4000-8000-000000000002"), BareHostId = Guid.Parse("aaaaaaaa-0000-4000-8000-000000000003"), PendingHostId = Guid.Parse("aaaaaaaa-0000-4000-8000-000000000004");
+    public const string OwnerAgentToken = "jat_throwaway_owner_agent_token_0001", MemberAgentToken = "jat_throwaway_member_agent_token_0002", PendingAgentToken = "jat_throwaway_pending_agent_token_0003";
+
+    /// <summary>The old hash of a token (SHA-256 of the ASCII text, lower-case hex), written out again.</summary>
+    public static string OldTokenHash(string token) => Convert.ToHexStringLower(SHA256.HashData(Encoding.ASCII.GetBytes(token)));
+
+    /// <summary>
+    /// The machines as the old code wrote them: the owner's desktop with an agent (auto update on, level "updates"), the member's server with a host agent and a machine without an agent, the unconfirmed leftover's machine with an agent (left out with the person),
+    /// an open enrolment code and two saved connections (counted, never carried).
+    /// </summary>
+    public async Task AddHostsAsync()
+    {
+        await using var conn = new NpgsqlConnection(Connection);
+        await conn.OpenAsync();
+        await Run(conn, "insert into hosts (id, user_id, name, sort, created_at) values ($1, $2, 'Test Desktop', 0, '2024-08-01T10:00:00Z'), ($3, $4, 'Test Server', 0, '2024-08-02T10:00:00Z'), ($5, $4, 'Test Bare', 1, '2024-08-03T10:00:00Z'), ($6, $7, 'Test Leftover', 0, '2024-08-04T10:00:00Z')",
+            OwnerHostId, OwnerId, MemberHostId, MemberId, BareHostId, PendingHostId, PendingId);
+        await Run(conn,
+            "insert into agents (host_id, user_id, token_hash, created_at, last_seen, version, platform, hostname, os, auto_update, control) values " +
+            "($1, $2, $3, '2024-08-01T11:00:00Z', '2024-08-09T10:00:00Z', '0.7.1', 'linux', 'test-desktop', 'Test OS 1', true, 'updates'), " +
+            "($4, $5, $6, '2024-08-02T11:00:00Z', '2024-08-09T11:00:00Z', '0.5.0', 'linux-host', 'test-server', 'Test OS 2', false, 'read'), " +
+            "($7, $8, $9, '2024-08-04T11:00:00Z', null, '0.5.0', 'linux-host', null, null, false, 'read')",
+            OwnerHostId, OwnerId, OldTokenHash(OwnerAgentToken), MemberHostId, MemberId, OldTokenHash(MemberAgentToken), PendingHostId, PendingId, OldTokenHash(PendingAgentToken));
+        await Run(conn, "insert into agent_codes (code_hash, host_id, user_id, expires_at) values ($1, $2, $3, now() + interval '5 minutes')", OldTokenHash("ABCDEFGHJK"), BareHostId, MemberId);
+        await Run(conn, "insert into connections (user_id, name, kind, host, port, username, host_id) values ($1, 'Test RDP', 'desktop', '192.0.2.10', 3389, 'test', $2), ($1, 'Test SSH', 'terminal', '192.0.2.11', 22, 'test', $2)", MemberId, MemberHostId);
+    }
+
+    /// <summary>A copy from before the machines (before the old migration 008): the tables are not there.</summary>
+    public async Task DropHostsAsync()
+    {
+        await using var conn = new NpgsqlConnection(Connection);
+        await conn.OpenAsync();
+        await Run(conn, "alter table connections drop column host_id cascade; drop table agent_codes; drop table agents; drop table hosts cascade");
+    }
+
     private static async Task SeedIssuerAsync(NpgsqlConnection conn)
     {
         await Run(conn, "insert into instance_settings (key, value) values ('oidc.issuer', to_jsonb($1::text))", IssuerAddress);

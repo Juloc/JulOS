@@ -1,0 +1,51 @@
+namespace JulOS.Hosts;
+
+/// <summary>An agent as the database holds it: only the token's hash is stored (and never read back here).</summary>
+public sealed record AgentRow(Guid HostId, Guid UserId, DateTimeOffset CreatedAt, DateTimeOffset? LastSeen, string? Version, string? Platform, IReadOnlyList<string> Caps, IReadOnlyList<string> Allow, bool AutoUpdate, string Control);
+
+/// <summary>A host of a person with its agent, if one is enrolled.</summary>
+public sealed record HostRow(Guid Id, string Name, string? Hostname, string? Os, DateTimeOffset CreatedAt, AgentRow? Agent);
+
+/// <summary>What the person sees of an enrolled agent: the stored values, and the live ones while its link is open (<see cref="Online"/>).</summary>
+public sealed record AgentView(bool Online, string? Version, string? Platform, string Kind, IReadOnlyList<string> Caps, IReadOnlyList<string> Allow, DateTimeOffset? LastSeen, bool AutoUpdate, bool Outdated, bool CanUpdate);
+
+public sealed record HostView(Guid Id, string Name, string? Hostname, string? Os, AgentView? Agent);
+
+public sealed record HostList(IReadOnlyList<HostView> Hosts, string? LatestAgent, int Max);
+
+public sealed record HostRename(Guid Id, string? Name);
+public sealed record AgentAutoUpdate(Guid Id, bool Enabled);
+
+/// <summary>An enrolment code, shown once: the code, when it ends and the one command that sets the agent up (as the old JulOS showed it).</summary>
+public sealed record AgentCodeMade(Guid HostId, string HostName, string Code, DateTimeOffset ExpiresAt, string Command);
+
+public sealed record AgentCodeAsk(Guid HostId, string Origin);
+
+/// <summary>What the enrolment door passes to its service: the code and what the agent says about itself (every value is cleaned by <see cref="AgentLabels"/>).</summary>
+public sealed record AgentEnrolAsk(string? Code, string? Version, string? Platform, string? Hostname, string? Os);
+public sealed record AgentEnrolled(string Token, Guid HostId);
+
+/// <summary>What the link door asks: the agent of a token (the token itself is never kept).</summary>
+public sealed record AgentTokenAsk(string Token);
+
+/// <summary>A touch: what the agent said in its hello (or nothing, when its link ended).</summary>
+public sealed record AgentTouchAsk(Guid UserId, Guid HostId, AgentInfo Info);
+
+/// <summary>One person's asks at the door for apps: the sub as sent.</summary>
+public sealed record HostsAsk(string? Sub);
+
+/// <summary>One machine as an app sees it (docs/HOSTS-DOOR.md): the agent is null when none is enrolled.</summary>
+public sealed record DoorHost(Guid Id, string Name, string? Hostname, string? Os, AgentView? Agent);
+public sealed record DoorHosts(IReadOnlyList<DoorHost> Hosts);
+
+/// <summary>An app's request for the agent of one machine, as the door read it (docs/AGENT-DOOR.md): the checks of its shape are <see cref="AgentForwardRules"/>.</summary>
+public sealed record ForwardAsk(string? Sub, Guid HostId, Guid AppKey, string? Method, string? Path, string? Body, int? TimeoutSeconds);
+
+/// <summary>Whose machine it is, once the person and the host are known to belong together.</summary>
+public sealed record ForwardTarget(Guid UserId);
+
+/// <summary>The agent's answer as it came: its status and its JSON, unchanged.</summary>
+public sealed record ForwardAnswer(int Status, string Json);
+
+/// <summary>The request together with the person it was resolved to.</summary>
+public sealed record ForwardRun(ForwardAsk Ask, Guid UserId);

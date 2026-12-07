@@ -12,6 +12,8 @@
     <EmbeddedResource Include="Assets\app.css" LogicalName="assets/app.css" />
     <!-- the files beside a page or a part of the app (Pages/Start/StartPage.css, StartPage.js): found by the name of the class and linked exactly when that page is shown (design 5.2) -->
     <EmbeddedResource Include="Pages\**\*.css;Pages\**\*.js" LogicalName="assets/p/%(Filename)%(Extension)" />
+    <!-- the files the installed agents download from /agent-files/ (docs/HOSTS.md): copied from the old JulOS, served by name from this folder next to the app -->
+    <Content Include="AgentFiles\*" Link="agent-files\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\base\src\Base.Ui\Base.Ui.csproj" />

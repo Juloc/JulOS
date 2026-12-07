@@ -1,0 +1,267 @@
+using Base.Data;
+using Microsoft.Extensions.DependencyInjection;
+using System.Net;
+using System.Net.WebSockets;
+using System.Text;
+using System.Text.Json;
+using Base.Accounts;
+using JulOS.Hosts;
+using JulOS.Links;
+
+namespace JulOS.Tests.Hosts;
+
+/// <summary>The agent door for apps (decision 57, docs/AGENT-DOOR.md) against a made-up agent: who may knock, whose machine it is, that a request arrives at the agent unchanged and as nothing but a <c>req</c> frame, the shape refusals, the timeout and the two limits.</summary>
+public class AgentForwardTests
+{
+    private sealed class World : IAsyncDisposable
+    {
+        public HostsHost H = null!;
+        public string Key = ConnectRules.NewKey(), KeyHosts = ConnectRules.NewKey();
+        public Guid AliceSub, BobSub, Host;
+        public string Token = "";
+
+        public static async Task<World> StartAsync(bool agent = true)
+        {
+            var w = new World { H = await HostsHost.StartAsync() };
+            await w.Link("https://a.example.com", w.Key, "agent");
+            await w.Link("https://b.example.com", w.KeyHosts, "hosts");
+            w.AliceSub = await w.SubOf(w.H.Alice.Id);
+            w.BobSub = await w.SubOf(w.H.Bob.Id);
+            w.Host = await w.H.AddHostAsync(w.H.Alice.Id, "Test Desktop");
+            if (agent) w.Token = await w.H.AddAgentAsync(w.H.Alice.Id, w.Host);
+            return w;
+        }
+
+        private Task Link(string origin, string key, string scope) => H.Kit.Data.ExecAsync(
+            "insert into connected_apps (id, origin, name, return_uri, scopes, key_hash, linked_at, client_id, base_url) values ($1, $2, 'An app', $3, $4, $5, now(), 'app', 'http://localhost')", CancellationToken.None, Guid.NewGuid(), origin, origin + "/connect/back", new[] { scope }, ConnectRules.Hash(key));
+
+        private async Task<Guid> SubOf(Guid user)
+        {
+            await H.Kit.Data.ExecAsync("insert into person_sub (user_id) values ($1) on conflict do nothing", CancellationToken.None, user);
+            return (await H.Kit.Data.ScalarAsync<Guid>("select sub from person_sub where user_id = $1", CancellationToken.None, user))!;
+        }
+
+        public async Task<(HttpStatusCode Status, JsonElement Body, string? RetryAfter)> PostAsync(object? body, Guid? host = null, string? key = null, Guid? sub = null, bool noSub = false)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/agent/v1/hosts/{host ?? Host}/request") { Content = new StringContent(body is string s ? s : JsonSerializer.Serialize(body), Encoding.UTF8, "application/json") };
+            request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + (key ?? Key));
+            if (!noSub) request.Headers.TryAddWithoutValidation(PersonSubsHeader, (sub ?? AliceSub).ToString());
+            using var response = await H.Kit.Client.SendAsync(request);
+            var raw = await response.Content.ReadAsStringAsync();
+            return (response.StatusCode, raw.Length > 0 ? JsonDocument.Parse(raw).RootElement.Clone() : default, response.Headers.TryGetValues("Retry-After", out var ra) ? ra.First() : null);
+        }
+
+        public ValueTask DisposeAsync() => H.DisposeAsync();
+    }
+
+    private static string SourceTexts()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "src", "JulOS", "Texts"))) dir = dir.Parent;
+        return Path.Combine(dir!.FullName, "src", "JulOS", "Texts");
+    }
+
+    private const string PersonSubsHeader = "X-JulOS-Person";
+
+    private static string Code((HttpStatusCode Status, JsonElement Body, string? RetryAfter) a) => a.Body.GetProperty("error").GetProperty("code").GetString()!;
+
+    /// <summary>A made-up agent on the link: it keeps every frame the server sends and answers each <c>req</c> with what <paramref name="answer"/> says (null: it stays silent).</summary>
+    private sealed class FakeAgent : IDisposable
+    {
+        public readonly WebSocket Ws;
+        public readonly List<JsonElement> Frames = [];
+        private readonly Func<JsonElement, (int Status, object? Body)?> _answer;
+        private readonly CancellationTokenSource _stop = new();
+        private readonly Task _loop;
+
+        private FakeAgent(WebSocket ws, Func<JsonElement, (int, object?)?> answer) { Ws = ws; _answer = answer; _loop = Task.Run(Loop); }
+
+        public static async Task<FakeAgent> ConnectAsync(World w, Func<JsonElement, (int, object?)?> answer)
+        {
+            var ws = await w.H.ConnectAsync(w.Token);
+            Assert.Equal("welcome", await HostsHost.HelloAsync(ws));
+            return new FakeAgent(ws, answer);
+        }
+
+        private async Task Loop()
+        {
+            var buffer = new byte[64 * 1024];
+            try
+            {
+                while (true)
+                {
+                    var r = await Ws.ReceiveAsync(buffer, _stop.Token);
+                    if (r.MessageType == WebSocketMessageType.Close) return;
+                    var frame = JsonDocument.Parse(buffer.AsMemory(0, r.Count)).RootElement.Clone();
+                    lock (Frames) Frames.Add(frame);
+                    if (frame.GetProperty("t").GetString() == "req" && _answer(frame) is { } a)
+                        await HostsHost.SendAsync(Ws, new { t = "res", id = frame.GetProperty("id").GetInt32(), status = a.Status, body = a.Body });
+                }
+            }
+            catch (Exception e) when (e is OperationCanceledException or WebSocketException or ObjectDisposedException) { }
+        }
+
+        public List<JsonElement> Seen() { lock (Frames) return [.. Frames]; }
+
+        public void Dispose() { _stop.Cancel(); try { _loop.Wait(1000); } catch (AggregateException) { } Ws.Dispose(); }
+    }
+
+    private static async Task WaitAsync(Func<bool> condition)
+    {
+        for (var i = 0; i < 100 && !condition(); i++) await Task.Delay(50);
+        Assert.True(condition());
+    }
+
+    private static object Ask(string method = "GET", string path = "/v1/host/sysinfo", object? body = null, int? timeout = null) =>
+        new Dictionary<string, object?> { ["method"] = method, ["path"] = path, ["body"] = body, ["timeout"] = timeout }.Where(p => p.Value is not null).ToDictionary(p => p.Key, p => p.Value);
+
+    [Fact]
+    public async Task The_scope_agent_is_offered_with_its_text_in_both_languages_and_only_a_key_that_holds_it_opens_the_door()
+    {
+        Assert.Contains(LinkRules.Scopes, s => s.Key == "agent" && s.TextKey == "connect.scope.agent");
+        Assert.Contains("agent", LinkRules.Offered);
+        foreach (var lang in new[] { "de", "en" })
+            Assert.Contains("connect.scope.agent = ", await File.ReadAllTextAsync(Path.Combine(SourceTexts(), lang + ".txt")));
+        await using var w = await World.StartAsync();
+        using var agent = await FakeAgent.ConnectAsync(w, _ => (200, new { ok = true }));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await w.PostAsync(Ask(), key: "wrong")).Status);
+        Assert.True((await w.PostAsync(Ask(), key: w.KeyHosts)).Status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden);          // the right hosts is not the right agent
+        Assert.Equal(HttpStatusCode.OK, (await w.PostAsync(Ask())).Status);
+        Assert.Single(agent.Seen(), f => f.GetProperty("t").GetString() == "req");
+    }
+
+    [Fact]
+    public async Task A_machine_of_another_person_an_unknown_machine_and_an_unknown_person_are_not_reachable_and_the_agent_hears_nothing()
+    {
+        await using var w = await World.StartAsync();
+        using var agent = await FakeAgent.ConnectAsync(w, _ => (200, new { }));
+        var other = await w.PostAsync(Ask(), sub: w.BobSub);
+        Assert.Equal(HttpStatusCode.NotFound, other.Status);
+        Assert.Equal("not_found", Code(other));
+        var unknown = await w.PostAsync(Ask(), host: Guid.NewGuid());
+        Assert.Equal(HttpStatusCode.NotFound, unknown.Status);
+        Assert.Equal(other.Body.ToString(), unknown.Body.ToString());          // the same answer, so a host id tells nothing
+        Assert.Equal("unknown_person", Code(await w.PostAsync(Ask(), sub: Guid.NewGuid())));
+        Assert.Equal("unknown_person", Code(await w.PostAsync(Ask(), noSub: true)));
+        await Task.Delay(100);
+        Assert.DoesNotContain(agent.Seen(), f => f.GetProperty("t").GetString() == "req");
+    }
+
+    [Fact]
+    public async Task A_machine_without_an_agent_is_no_agent_and_one_whose_agent_is_not_connected_is_offline()
+    {
+        await using var w = await World.StartAsync(agent: false);
+        var none = await w.PostAsync(Ask());
+        Assert.Equal((HttpStatusCode.Conflict, "no_agent"), (none.Status, Code(none)));
+        await w.H.AddAgentAsync(w.H.Alice.Id, w.Host);
+        var off = await w.PostAsync(Ask());
+        Assert.Equal((HttpStatusCode.Conflict, "agent_offline"), (off.Status, Code(off)));
+    }
+
+    [Fact]
+    public async Task A_request_arrives_at_the_agent_unchanged_as_one_req_frame_and_the_answer_comes_back_unchanged()
+    {
+        await using var w = await World.StartAsync();
+        using var agent = await FakeAgent.ConnectAsync(w, f => f.GetProperty("method").GetString() == "GET" ? (200, new { items = new[] { 1, 2 }, name = "Test" }) : (409, new { error = "busy", job = 7 }));
+        var get = await w.PostAsync(Ask("GET", "/v1/host/updates?limit=5"));
+        Assert.Equal(HttpStatusCode.OK, get.Status);
+        Assert.Equal(200, get.Body.GetProperty("status").GetInt32());
+        Assert.Equal("""{"items":[1,2],"name":"Test"}""", get.Body.GetProperty("body").GetRawText());
+        var post = await w.PostAsync(Ask("POST", "/v1/host/action", new { action = "restart", args = new[] { "a", "b" }, n = 1.5 }));
+        Assert.Equal(HttpStatusCode.OK, post.Status);          // an agent's 409 is its answer, the door's own status stays 200
+        Assert.Equal(409, post.Body.GetProperty("status").GetInt32());
+        Assert.Equal("""{"error":"busy","job":7}""", post.Body.GetProperty("body").GetRawText());
+        var frames = agent.Seen().Where(f => f.GetProperty("t").GetString() != "welcome").ToList();
+        Assert.All(frames, f => Assert.Equal("req", f.GetProperty("t").GetString()));          // nothing but req: no update, no put, no pull
+        Assert.Equal(2, frames.Count);
+        Assert.Equal(("GET", "/v1/host/updates?limit=5", false), (frames[0].GetProperty("method").GetString(), frames[0].GetProperty("path").GetString(), frames[0].TryGetProperty("body", out _)));
+        Assert.Equal(("POST", "/v1/host/action"), (frames[1].GetProperty("method").GetString(), frames[1].GetProperty("path").GetString()));
+        Assert.Equal("""{"action":"restart","args":["a","b"],"n":1.5}""", frames[1].GetProperty("body").GetRawText());
+        foreach (var m in new[] { "PUT", "DELETE" }) Assert.Equal(HttpStatusCode.OK, (await w.PostAsync(Ask(m, "/v1/x"))).Status);
+    }
+
+    [Fact]
+    public async Task A_request_of_a_wrong_shape_is_refused_before_it_reaches_the_agent()
+    {
+        await using var w = await World.StartAsync();
+        using var agent = await FakeAgent.ConnectAsync(w, _ => (200, new { }));
+        var cases = new (object Body, string Code)[]
+        {
+            (Ask("PATCH"), "bad_method"), (Ask("get"), "bad_method"), (Ask("HEAD"), "bad_method"), (new { path = "/v1/x" }, "bad_method"),
+            (Ask(path: "/api/x"), "bad_path"), (Ask(path: "v1/x"), "bad_path"), (Ask(path: "/v1"), "bad_path"), (Ask(path: "/v1/../x"), "bad_path"), (Ask(path: "/v1//x"), "bad_path"),
+            (Ask(path: "/v1/x#frag"), "bad_path"), (Ask(path: "/v1/a b"), "bad_path"), (Ask(path: "/v1/a\tb"), "bad_path"), (Ask(path: "/v1/ä"), "bad_path"), (Ask(path: "/v1/" + new string('a', 509)), "bad_path"),
+            (Ask(body: new string('x', 256 * 1024)), "bad_body"),
+            (Ask(timeout: 0), "bad_timeout"), (Ask(timeout: 121), "bad_timeout"), (new { method = "GET", path = "/v1/x", timeout = "5" }, "bad_timeout"),
+        };
+        foreach (var (body, code) in cases)
+        {
+            var a = await w.PostAsync(body);
+            Assert.Equal(HttpStatusCode.BadRequest, a.Status);
+            Assert.Equal(code, Code(a));
+        }
+        Assert.Equal("bad_request", Code(await w.PostAsync("not json")));
+        Assert.Equal("bad_request", Code(await w.PostAsync("[1]")));
+        Assert.Equal(HttpStatusCode.OK, (await w.PostAsync(Ask(path: "/v1/" + new string('a', 508)))).Status);          // exactly 512 is allowed
+        await Task.Delay(100);
+        Assert.Single(agent.Seen(), f => f.GetProperty("t").GetString() == "req");
+        // a body far over the cap is refused by the door before it is read
+        using var big = new HttpRequestMessage(HttpMethod.Post, $"/api/agent/v1/hosts/{w.Host}/request") { Content = new StringContent(JsonSerializer.Serialize(Ask(body: new string('x', 400_000))), Encoding.UTF8, "application/json") };
+        big.Headers.TryAddWithoutValidation("Authorization", "Bearer " + w.Key);
+        big.Headers.TryAddWithoutValidation(PersonSubsHeader, w.AliceSub.ToString());
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await w.H.Kit.Client.SendAsync(big)).StatusCode);
+    }
+
+    [Fact]
+    public async Task An_agent_that_does_not_answer_in_time_is_a_504()
+    {
+        await using var w = await World.StartAsync();
+        using var agent = await FakeAgent.ConnectAsync(w, _ => null);
+        var a = await w.PostAsync(Ask(timeout: 1));
+        Assert.Equal((HttpStatusCode.GatewayTimeout, "agent_timeout"), (a.Status, Code(a)));
+    }
+
+    [Fact]
+    public async Task At_most_eight_requests_to_one_machine_run_at_once_and_the_ninth_is_refused_not_queued()
+    {
+        await using var w = await World.StartAsync();
+        using var agent = await FakeAgent.ConnectAsync(w, _ => null);
+        var running = Enumerable.Range(0, 8).Select(_ => w.PostAsync(Ask(timeout: 20))).ToList();
+        await WaitAsync(() => agent.Seen().Count(f => f.GetProperty("t").GetString() == "req") == 8);
+        var ninth = await w.PostAsync(Ask(timeout: 20));
+        Assert.Equal((HttpStatusCode.TooManyRequests, "busy"), (ninth.Status, Code(ninth)));
+        Assert.Equal(8, agent.Seen().Count(f => f.GetProperty("t").GetString() == "req"));
+        // the agent answers one: a place is free again
+        var first = agent.Seen().First(f => f.GetProperty("t").GetString() == "req");
+        await HostsHost.SendAsync(agent.Ws, new { t = "res", id = first.GetProperty("id").GetInt32(), status = 200, body = new { } });
+        await WaitAsync(() => running.Any(t => t.IsCompleted));
+        await Task.Delay(100);
+        var again = w.PostAsync(Ask(timeout: 1));
+        await WaitAsync(() => agent.Seen().Count(f => f.GetProperty("t").GetString() == "req") == 9);
+        Assert.Equal(HttpStatusCode.GatewayTimeout, (await again).Status);
+        foreach (var f in agent.Seen().Where(f => f.GetProperty("t").GetString() == "req").Skip(1).Take(7)) await HostsHost.SendAsync(agent.Ws, new { t = "res", id = f.GetProperty("id").GetInt32(), status = 200, body = new { } });
+        await Task.WhenAll(running);
+    }
+
+    [Fact]
+    public async Task One_app_key_may_send_120_requests_a_minute()
+    {
+        await using var w = await World.StartAsync();          // an agent row but no link: the cheap 409 shows how far a request got
+        for (var i = 0; i < 120; i++) Assert.Equal("agent_offline", Code(await w.PostAsync(Ask())));
+        var limited = await w.PostAsync(Ask());
+        Assert.Equal((HttpStatusCode.TooManyRequests, "rate_limited"), (limited.Status, Code(limited)));
+        Assert.NotNull(limited.RetryAfter);
+    }
+
+    [Fact]
+    public async Task The_lists_of_the_door_are_what_the_host_maps_and_the_pure_rules_hold()
+    {
+        await using var w = await World.StartAsync();
+        var mapped = w.H.Kit.App.Services.GetRequiredService<Microsoft.AspNetCore.Routing.EndpointDataSource>().Endpoints.OfType<Microsoft.AspNetCore.Routing.RouteEndpoint>()
+            .Where(e => e.RoutePattern.RawText is { } t && t.StartsWith(HostPaths.ForwardPrefix))
+            .SelectMany(e => (e.Metadata.GetMetadata<Microsoft.AspNetCore.Routing.HttpMethodMetadata>()?.HttpMethods ?? ["*"]).Select(m => (m, e.RoutePattern.RawText!))).ToList();
+        Assert.Equal(HostPaths.ForwardDoors.Select(d => (d.Method, d.Path)).ToList(), mapped);
+        Assert.Contains(JulOSHost.Options.Doors, d => d.Prefix == HostPaths.ForwardPrefix);
+        Assert.Equal(TimeSpan.FromSeconds(30), AgentForwardRules.Timeout(null));
+        Assert.Null(AgentForwardRules.Timeout(0));
+    }
+}

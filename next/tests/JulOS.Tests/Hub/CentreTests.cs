@@ -90,6 +90,30 @@ public sealed partial class CentreTests
     }
 
     [Fact]
+    public async Task Every_step_of_the_administration_asks_for_a_proof_first_and_changes_nothing_without_it()
+    {
+        await using var host = await IssuerHost.StartAsync();
+        var session = await host.SessionOfAsync(OldInstall.OwnerId);
+        await host.Data.ExecAsync("update sessions set confirmed_at = null where user_id = $1", CancellationToken.None, OldInstall.OwnerId);
+        var app = OldInstall.AppId;
+        var before = await host.CountAsync("select (select count(*) from oidc_apps) + (select count(*) from oidc_roles) + (select count(*) from oidc_keys) + (select count(*) from instance_settings)");
+        foreach (var (path, fields) in new (string, (string, string)[])[]
+        {
+            ("/centre/apps/new", AppForm()), ($"/centre/apps/{app}/edit", AppForm(roles: "admin, user")), ($"/centre/apps/{app}/secret", []), ($"/centre/apps/{app}/block", []), ($"/centre/apps/{app}/delete", []),
+            ($"/centre/apps/{app}/roles/{OldInstall.MemberId}", [("role", "user")]), ("/centre/keys/rotate", []), ("/centre/address", [("issuer", "")]), ("/centre/owner", [("person", OldInstall.MemberId.ToString())]),
+        })
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = new FormUrlEncodedContent(fields.Select(f => new KeyValuePair<string, string>(f.Item1, f.Item2))) };
+            request.Headers.Add("Cookie", Base.Service.Cookies.SessionName(new Base.Service.AppId(JulOSHost.AppIdValue), https: false) + "=" + session);
+            request.Headers.Add("Origin", "http://localhost");
+            request.Headers.Add("X-Base", "1");
+            using var response = await host.Client.SendAsync(request);
+            Assert.True(response.StatusCode == HttpStatusCode.SeeOther && response.Headers.Location!.OriginalString.StartsWith("/confirm", StringComparison.Ordinal), $"{path}: {(int)response.StatusCode} {response.Headers.Location}");
+        }
+        Assert.Equal(before, await host.CountAsync("select (select count(*) from oidc_apps) + (select count(*) from oidc_roles) + (select count(*) from oidc_keys) + (select count(*) from instance_settings)"));
+    }
+
+    [Fact]
     public async Task A_wrong_form_names_every_wrong_field_at_once_and_writes_nothing()
     {
         await using var host = await IssuerHost.StartAsync();

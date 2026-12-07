@@ -21,7 +21,7 @@ public sealed record KeyView(string Kid, DateTimeOffset CreatedAt, DateTimeOffse
 public sealed record CentreView(bool Ready, bool KeyProblem, string? Issuer, string? OwnerName, IReadOnlyList<AppView> Apps, IReadOnlyList<KeyView> Keys);
 
 /// <summary>One app with the people who may be given a role in it and the roles they have (<see cref="People"/> are the active people, the owner first), and the people who asked for access and wait (<see cref="Requests"/>, decision 28).</summary>
-public sealed record AppDetail(AppView App, IReadOnlyList<AppPerson> People, IReadOnlyList<AppAssignment> Assignments, IReadOnlyList<JulOS.Access.AppRequest> Requests);
+public sealed record AppDetail(AppView App, IReadOnlyList<AppPerson> People, IReadOnlyList<AppAssignment> Assignments, IReadOnlyList<JulOS.Access.AppRequest> Requests, JulOS.Links.LinkView? Link = null);
 
 /// <summary>What the form of an app sends, as it was typed: the addresses one per line (or blank separated), the roles separated by a blank, a comma or a semicolon.</summary>
 public sealed record AppInput(string? Name, string? RedirectUris, string? PostLogoutUris, string? BackchannelUri, string? Roles, bool BackchannelPrivate);

@@ -57,6 +57,9 @@ public static class RawDoors
         new("POST", PasskeyPaths.RegisterFinish, DoorProof.Session),
         new("POST", PasskeyPaths.ConfirmBegin, DoorProof.Session),
         new("POST", PasskeyPaths.ConfirmFinish, DoorProof.Session),
+        new("POST", PushPaths.Key, DoorProof.Session),
+        new("POST", PushPaths.Subscribe, DoorProof.Session),
+        new("POST", PushPaths.Unsubscribe, DoorProof.Session),
     ];
 
     /// <summary>The two endpoints of the connect protocol, mapped only while the app offers connect (<c>BaseAppOptions.Connect</c>, CONTRACT-03); without it they are not there. Their paths are reserved either way (no own door may lie on them).</summary>

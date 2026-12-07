@@ -8,13 +8,30 @@ namespace JulOS.Tools;
 public sealed record ToolTarget(Guid AppId, string AppName, string Origin, string ToolAppId, Guid UserId);
 
 /// <summary>
-/// The clients the AI app reports, the apps they may reach, what each may do in them, and the history of the door (tables <c>tool_apps</c>, <c>tool_clients</c>, <c>tool_client_apps</c>, <c>tool_audit</c>; moved from the old <c>McpClientStore</c> and
+/// The clients the AI app reports, the apps they may reach, what each may do in them, and the history of the door (tables <c>tool_apps</c> and the links, <c>tool_clients</c>, <c>tool_client_apps</c>, <c>tool_audit</c>; moved from the old <c>McpClientStore</c> and
 /// <c>McpAuditStore</c>). Every method works inside the transaction of the service that calls it, so a change and its history line stand or fall together. Nothing here decides who may: the services check the person (DATA-03: a row is the person's own by
 /// <c>user_id</c>, and every statement that changes one names it).
 /// </summary>
 public static class ToolStore
 {
     public const int KeepAudit = 2000;
+
+    // ---- the apps the AI app may reach ----
+
+    /// <summary>
+    /// The apps whose tools the AI app may reach, with the address statements are for (<c>aud</c>) and the id the app has itself (the claim <c>app</c> of a chat statement): the app of the centre that is LINKED with the right <c>tools</c> and an id of its own says both itself (the connected
+    /// app's origin and its client id: decision 32, the app links of step 4 replace the stopgap of decision 24), and only an app with no such link falls back to the row of <c>tool_apps</c> the owner wrote by hand. An enabled app only. One statement to use as a table: <c>from ({TargetsSql}) g</c>.
+    /// </summary>
+    public const string TargetsSql = """
+        select a.id as app_id, a.name, coalesce(l.origin, t.origin) as origin, coalesce(l.client_id, t.tool_app) as tool_app, l.origin is not null as linked
+        from oidc_apps a
+        left join lateral (
+            select c.origin, c.client_id from app_links k join connected_apps c on c.id = k.connected_app_id
+            where k.oidc_app_id = a.id and c.key_hash is not null and c.revoked_at is null and 'tools' = any(c.scopes) and c.client_id is not null
+            order by c.linked_at desc limit 1) l on true
+        left join tool_apps t on t.app_id = a.id and l.origin is null
+        where a.enabled and (l.origin is not null or t.app_id is not null)
+        """;
 
     // ---- the app and the person of a call ----
 
@@ -26,13 +43,12 @@ public static class ToolStore
     {
         await tx.ExecAsync(IssuerOwner.PinSql, ct);
         var found = await tx.QueryAsync($"""
-            select a.id, a.name, t.origin, t.tool_app, u.id
-            from tool_apps t
-            join oidc_apps a on a.id = t.app_id and a.enabled
+            select g.app_id, g.name, g.origin, g.tool_app, u.id
+            from ({TargetsSql}) g
             join person_sub p on p.sub = $2
             join users u on u.id = p.user_id and u.state = 'active'
-            where lower(t.origin) = lower($1)
-              and (u.id = ({IssuerOwner.IdSql}) or exists (select 1 from oidc_roles r where r.app_id = a.id and r.user_id = u.id))
+            where lower(g.origin) = lower($1)
+              and (u.id = ({IssuerOwner.IdSql}) or exists (select 1 from oidc_roles r where r.app_id = g.app_id and r.user_id = u.id))
             """, r => new ToolTarget(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetGuid(4)), ct, origin, sub);
         return found.Count == 1 ? found[0] : null;
     }
@@ -104,9 +120,9 @@ public static class ToolStore
     {
         await tx.ExecAsync(IssuerOwner.PinSql, ct);
         return await tx.QueryAsync($"""
-            select a.id, a.name from tool_apps t join oidc_apps a on a.id = t.app_id and a.enabled
-            where $1 = ({IssuerOwner.IdSql}) or exists (select 1 from oidc_roles r where r.app_id = a.id and r.user_id = $1)
-            order by lower(a.name)
+            select g.app_id, g.name from ({TargetsSql}) g
+            where $1 = ({IssuerOwner.IdSql}) or exists (select 1 from oidc_roles r where r.app_id = g.app_id and r.user_id = $1)
+            order by lower(g.name)
             """, r => (r.GetGuid(0), r.GetString(1)), ct, userId);
     }
 

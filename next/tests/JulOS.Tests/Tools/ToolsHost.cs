@@ -44,7 +44,7 @@ internal sealed class ToolsHost : IAsyncDisposable
     public static async Task<ToolsHost> StartAsync(bool connectAi = true) => await OverAsync(await IssuerHost.StartAsync(), OldInstall.AppId, AppOrigin, ToolApp, connectAi);
 
     /// <summary>The door over a centre that already exists (a world with a second host that is the app): the app's address is where statements are for, <paramref name="toolApp"/> its own id.</summary>
-    public static async Task<ToolsHost> OverAsync(IssuerHost centre, Guid appId, string appOrigin, string toolApp, bool connectAi = true)
+    public static async Task<ToolsHost> OverAsync(IssuerHost centre, Guid appId, string appOrigin, string toolApp, bool connectAi = true, bool manual = true)
     {
         var host = new ToolsHost { Centre = centre, AppId = appId, AppAddress = appOrigin };
         host.Key = ConnectRules.NewKey();
@@ -54,7 +54,8 @@ internal sealed class ToolsHost : IAsyncDisposable
                 Guid.NewGuid(), AiOrigin, AiOrigin + "/connect/back", new[] { "tools" }, ConnectRules.Hash(host.Key), OldInstall.IssuerAddress);
             await host.Data.ExecAsync("insert into instance_settings (key, value) values ('tools.ai_origin', to_jsonb($1::text))", AiOrigin);
         }
-        await host.Data.ExecAsync("insert into tool_apps (app_id, origin, tool_app) values ($1, $2, $3)", appId, appOrigin, toolApp);
+        // manual: the owner wrote the address and the id by hand (the stopgap of decision 24); otherwise the app's link says them (decision 32)
+        if (manual) await host.Data.ExecAsync("insert into tool_apps (app_id, origin, tool_app) values ($1, $2, $3)", appId, appOrigin, toolApp);
         return host;
     }
 

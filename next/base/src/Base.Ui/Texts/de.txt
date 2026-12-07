@@ -368,3 +368,17 @@ search.source.apps = Apps
 search.source.settings = Einstellungen
 search.open = Alle Ergebnisse
 search.pill = Suchen
+
+# Mitteilungen: die Glocke, die Seite, die Zentrale des Desktops, der Toast (Entscheidung 399)
+notif.title = Mitteilungen
+notif.bell = Mitteilungen
+notif.open = Alle Mitteilungen
+notif.none = Keine Mitteilungen
+notif.none_text = Was deine Apps dir sagen, erscheint hier.
+notif.summary = {count} ungelesen
+notif.unread = ungelesen
+notif.read_all = Alle als gelesen markieren
+notif.clear = Alle löschen
+notif.mark_read = Als gelesen markieren
+notif.dismiss = Entfernen
+notif.toast_open = Öffnen

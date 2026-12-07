@@ -21,8 +21,9 @@ public sealed class ReadToolSetup : Service<None, ToolSetup>
         var batch = c.Sql.Batch();
         var people = batch.Add(AppRegistry.PeopleSql, AppRegistry.ReadPerson);
         var ai = batch.Add("select value #>> '{}' from instance_settings where key = $1", r => r.GetString(0), ToolSettings.AiKey);
-        var apps = batch.Add("select a.id, a.name, t.origin, t.tool_app, a.redirect_uris[1] from oidc_apps a left join tool_apps t on t.app_id = a.id order by lower(a.name)",
-            r => new ToolSetupApp(r.GetGuid(0), r.GetString(1), r.TextOrNull(2), r.TextOrNull(3), ToolRules.OriginOf(r.TextOrNull(4)) ?? ""));
+        // an enabled app with an address is reachable (from its link, or from the row the owner wrote); the others are listed too, out of reach
+        var apps = batch.Add($"select a.id, a.name, g.origin, g.tool_app, a.redirect_uris[1], coalesce(g.linked, false) from oidc_apps a left join ({ToolStore.TargetsSql}) g on g.app_id = a.id order by lower(a.name)",
+            r => new ToolSetupApp(r.GetGuid(0), r.GetString(1), r.TextOrNull(2), r.TextOrNull(3), ToolRules.OriginOf(r.TextOrNull(4)) ?? "", r.GetBoolean(5)));
         await batch.RunAsync(c.Ct);
         if (!people.Items.Any(p => p.Owner && p.Id == c.UserId)) return CentreErrors.OwnerOnly;
         return new ToolSetup(ai.Items.Count == 1 ? ToolRules.OriginOf(ai.Items[0]) : null, apps.Items);
@@ -83,6 +84,8 @@ public sealed class SetToolApp(AuditStore audit) : Service<ToolAppInput, None>
         if (!await AppRegistry.IsOwnerAsync(c.Tx, c.UserId, c.Ct)) return CentreErrors.OwnerOnly;
         var names = await c.Tx.QueryAsync("select name from oidc_apps where id = $1", r => r.GetString(0), c.Ct, c.In.AppId);
         if (names.Count == 0) return CentreErrors.AppMissing;
+        // an app that is linked with the right tools says its address and its id itself (decision 32): the owner's hand is for apps that are not
+        if ((await c.Tx.QueryAsync($"select 1 from ({ToolStore.TargetsSql}) g where g.app_id = $1 and g.linked", r => r.GetInt32(0), c.Ct, c.In.AppId)).Count > 0) return ToolErrors.Linked;
         if (Empty(c.In))
         {
             await c.Tx.ExecAsync("delete from tool_apps where app_id = $1", c.Ct, c.In.AppId);

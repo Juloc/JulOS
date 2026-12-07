@@ -39,7 +39,7 @@ internal sealed class IssuerHost : IAsyncDisposable
     public HttpClient Client => Kit.Client;
     public NpgsqlDataSource Data => Kit.Data;
 
-    public static async Task<IssuerHost> StartAsync(bool withIssuer = true)
+    public static async Task<IssuerHost> StartAsync(bool withIssuer = true, Action<IServiceCollection>? more = null)
     {
         var host = new IssuerHost { Old = await OldInstall.CreateAsync(AppKit.Database()) };
         var dir = Path.Combine(Path.GetTempPath(), "julos-issuer-" + Guid.NewGuid().ToString("N"));
@@ -51,7 +51,7 @@ internal sealed class IssuerHost : IAsyncDisposable
             host.Kit = await AppKit.StartAsync(background: false,
                 prepare: async kit => await new ImportAccounts(kit.Data, kit.Connection, new SecretBox(AppKit.Key)).RunAsync(host.Old.Connection, keyFile),
                 clock: host.Clock,
-                services: s => s.AddSingleton(new IssuerHttp { Create = _ => new HttpClient(new Stub(host)) }));
+                services: s => { more?.Invoke(s); s.AddSingleton(new IssuerHttp { Create = _ => new HttpClient(new Stub(host)) }); });
         }
         finally { Directory.Delete(dir, true); }
         if (!withIssuer) await host.Data.ExecAsync("delete from instance_settings where key = 'oidc.issuer'", CancellationToken.None);
@@ -119,14 +119,14 @@ internal sealed class IssuerHost : IAsyncDisposable
         return Query(to)["code"];
     }
 
-    public async Task<HttpResponseMessage> TokenAsync(string? code, string? verifier = Verifier, string redirect = OldInstall.AppReturn, string secret = OldInstall.AppSecret, bool basic = false)
+    public async Task<HttpResponseMessage> TokenAsync(string? code, string? verifier = Verifier, string redirect = OldInstall.AppReturn, string secret = OldInstall.AppSecret, bool basic = false, string clientId = OldInstall.AppClientId)
     {
         var fields = new List<KeyValuePair<string, string>> { new("grant_type", "authorization_code"), new("redirect_uri", redirect) };
         if (code is not null) fields.Add(new("code", code));
         if (verifier is not null) fields.Add(new("code_verifier", verifier));
-        if (!basic) fields.AddRange([new("client_id", OldInstall.AppClientId), new("client_secret", secret)]);
+        if (!basic) fields.AddRange([new("client_id", clientId), new("client_secret", secret)]);
         using var request = new HttpRequestMessage(HttpMethod.Post, "/oidc/token") { Content = new FormUrlEncodedContent(fields) };
-        if (basic) request.Headers.TryAddWithoutValidation("Authorization", "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes(OldInstall.AppClientId + ":" + secret)));
+        if (basic) request.Headers.TryAddWithoutValidation("Authorization", "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes(clientId + ":" + secret)));
         return await Client.SendAsync(request);
     }
 

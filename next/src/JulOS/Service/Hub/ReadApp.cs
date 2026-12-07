@@ -18,10 +18,11 @@ public sealed class ReadApp : Service<Guid, AppDetail>
         var people = batch.Add(AppRegistry.PeopleSql, AppRegistry.ReadPerson);
         var roles = batch.Add(AppRegistry.AssignmentsSql + " where app_id = $1", AppRegistry.ReadAssignment, c.In);
         var requests = batch.Add(AppRegistry.RequestsSql, AppRegistry.ReadRequest, c.In);
+        var link = batch.Add(JulOS.Links.LinkStore.ViewSql, JulOS.Links.LinkStore.ReadView, c.In);          // where the app came from, when it is linked (step 4)
         await batch.RunAsync(c.Ct);
 
         if (!people.Items.Any(p => p.Owner && p.Id == c.UserId)) return CentreErrors.OwnerOnly;
         if (app.Items.Count == 0) return CentreErrors.AppMissing;
-        return new AppDetail(app.Items[0], people.Items, roles.Items, requests.Items);
+        return new AppDetail(app.Items[0], people.Items, roles.Items, requests.Items, link.Items.FirstOrDefault());
     }
 }

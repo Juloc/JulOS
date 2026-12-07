@@ -59,6 +59,13 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// </summary>
     public RegistrationOptions? Registration { get; init; }
 
+    /// <summary>
+    /// The app tells people things through the hub (CONTRACT-04, decision 404): its code calls <see cref="HubMessages.QueueAsync"/> inside its writes, a background service sends the outbox to the hub's message door, and the connect page offers the tick for
+    /// the right <c>notify</c> (which asks for the sign-in through the hub with it: the hub writes only to people who hold a role in this app). Off by default: an app that does not send has no worker, no tick and no card, and a call to
+    /// <see cref="HubMessages.QueueAsync"/> is refused. The hub's scope <c>notify</c> is the right this app holds at the hub to SEND; it is not <see cref="ConnectScope.Notify"/>, the right a hub would be given to READ this app's notifications (decision 399, not built).
+    /// </summary>
+    public bool SendsHubMessages { get; init; }
+
     /// <summary>The app's own settings (the base brings language, light or dark and the trusted proxies).</summary>
     public IReadOnlyList<SettingRule> Settings { get; init; } = [];
 
@@ -134,6 +141,12 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// (<c>POST /api/desk</c>). Allowed only together with <see cref="Connect"/>: the desk shows the apps that are connected, so the start fails without it. Null (the default): no desk setting, no service, no door.
     /// </summary>
     public Base.Web.Desk.DeskOptions? Desk { get; init; }
+
+    /// <summary>
+    /// The widgets the app gives to a desk (SHELL-04, decision 402): each a <see cref="Base.Ui.Widget"/> part at <c>/widgets/&lt;name&gt;</c> that draws its tile for the size it is asked. They are told in <c>/api/about</c> (id, name, sizes, path) so a hub
+    /// can list them, and a hub shows them in a frame of the exact tile size, so the app must be <see cref="Embeddable"/> for that. At most 12; a wrong declaration stops the start.
+    /// </summary>
+    public IReadOnlyList<Base.Web.Desk.WidgetInfo> Widgets { get; init; } = [];
 
     /// <summary>
     /// The limits of the tool door <c>POST /api/mcp/v1</c> that every app has (TOOL-02, TOOL-05): the requests of a token a minute, the size of an answer and of a request, the tools of a page of the list. The defaults suit an app; a value out of range stops the start.

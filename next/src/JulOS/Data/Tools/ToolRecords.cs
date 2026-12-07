@@ -80,7 +80,8 @@ public sealed record ClientTrustInput(Guid ClientId);
 
 /// <summary>What the centre's page of the tools shows: the address of the AI app and, for each registered app, the address statements are for and its own id.</summary>
 public sealed record ToolSetup(string? AiOrigin, IReadOnlyList<ToolSetupApp> Apps);
-public sealed record ToolSetupApp(Guid AppId, string Name, string? Origin, string? ToolAppId, string SuggestedOrigin);
+/// <summary><see cref="Linked"/>: the address and the id come from the app's link (decision 32), the owner cannot change them here.</summary>
+public sealed record ToolSetupApp(Guid AppId, string Name, string? Origin, string? ToolAppId, string SuggestedOrigin, bool Linked = false);
 public sealed record AiOriginInput(string? Origin);
 public sealed record ToolAppInput(Guid AppId, string? Origin, string? ToolApp);
 

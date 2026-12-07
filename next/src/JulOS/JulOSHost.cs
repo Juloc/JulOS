@@ -5,6 +5,7 @@ using Base.Service;
 using Base.Ui;
 using Base.Web;
 using JulOS.Hub;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using JulOS.Import;
 
 namespace JulOS;
@@ -64,7 +65,7 @@ public static class JulOSHost
         services.AddSingleton<IssuerApps>();
         services.AddSingleton<IssuerFlow>();
         services.AddSingleton<IssuerCentre>();
-        services.AddSingleton<IssuerHttp>();
+        services.TryAddSingleton<IssuerHttp>();          // a test registers its own first, to reach a stand-in for the app
         services.AddSingleton<LogoutDelivery>();
         services.AddHostedService<IssuerLogoutWorker>();
     }

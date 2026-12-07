@@ -7,6 +7,7 @@ using Base.Web;
 using JulOS.Hub;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using JulOS.Import;
+using JulOS.Tools;
 
 namespace JulOS;
 
@@ -25,7 +26,10 @@ public static class JulOSHost
     {
         Migrations = [Migrations],
         // the sign-in centre (docs/ON-BASE.md steps 3b and 3c): its address and its owner, instance settings (OPS-03)
-        Settings = [IssuerSettings.Rule, IssuerOwner.Rule],
+        Settings = [IssuerSettings.Rule, IssuerOwner.Rule, ToolSettings.Rule],
+        // the door of the AI app's tool calls (decisions 22 to 27): the AI app connects to JulOS with the scope tools (the base's connect, CONTRACT-03) and its key opens the own door /api/tools/v1 (SEC-07)
+        Connect = new ConnectOptions { Scopes = [ConnectScope.Tools] },
+        Doors = [new ApiDoor(JulOS.Tools.ToolPaths.Prefix, ToolDoors.Check, ToolRules.BodyCap)],
         Description = new Localized("The home of all apps: desktop, machines, remote access, sign-in.", "Das Zuhause aller Apps: Desktop, Rechner, Fernzugriff, Anmeldung."),
         Icon = "bookmark",
         // the menu: the start page, and the settings at the foot (and in the person menu)
@@ -51,10 +55,12 @@ public static class JulOSHost
         configure?.Invoke(builder);
         builder.AddBase(options is null ? Options : options(Options));
         AddIssuer(builder.Services);
+        AddTools(builder.Services);
         var app = builder.Build();
         app.UseBase();
         app.MapBase();
         app.MapIssuerDoors();          // the sign-in centre's doors outside /api (IssuerPaths.RawDoors)
+        app.MapToolDoors();            // the AI app's statements and approvals under /api/tools/v1 (ToolPaths.RawDoors)
         return app;
     }
 
@@ -66,9 +72,18 @@ public static class JulOSHost
         services.AddSingleton<IssuerApps>();
         services.AddSingleton<IssuerFlow>();
         services.AddSingleton<IssuerCentre>();
+        services.AddSingleton<ToolSigner>();
         services.TryAddSingleton<IssuerHttp>();          // a test registers its own first, to reach a stand-in for the app
         services.AddSingleton<LogoutDelivery>();
         services.AddHostedService<IssuerLogoutWorker>();
+    }
+
+    /// <summary>The door for the AI app's tool calls (decisions 22 to 27): its setting, the sealing of the values of a request and the worker of the minute.</summary>
+    private static void AddTools(IServiceCollection services)
+    {
+        services.AddSingleton<ToolSettings>();
+        services.AddSingleton<ToolProposals>();
+        services.AddHostedService<ToolSweepWorker>();
     }
 
     /// <summary>Brings the schema up to date, writes the setup code to the log while there is no account, then starts.</summary>

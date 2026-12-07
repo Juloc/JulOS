@@ -1,0 +1,84 @@
+using System.Text.Json;
+using Base.Core;
+using JulOS.Hub;
+
+namespace JulOS.Tools;
+
+// The records of the door for the AI app's tool calls (docs/ON-BASE.md step 4, decisions 22 to 27). Nothing here holds a value of a tool call but <see cref="ProposalValues"/>, which exists for one answer.
+
+/// <summary>
+/// What the AI app says in the body of <c>POST /api/tools/v1/statement</c> (docs/MCP.md of the AI app). Missing fields are null; the service checks each. The AI app never picks a mode, a person's id, a hash or a level: it names the person by <c>sub</c>,
+/// the app by its address, the tool and the arguments, and the chat it came from (<see cref="Chat"/>: the derived id the AI app makes of its session, 1 to 64 characters, never the session itself).
+/// </summary>
+public sealed record StatementAsk(ToolCaller Caller, Guid? Sub, string? App, string? Kind, string? Tool, JsonElement? Arguments, bool? Outside, Guid? Proposal, string? Chat);
+
+/// <summary>What the AI app says in the body of <c>POST /api/tools/v1/proposals</c>.</summary>
+public sealed record ProposeAsk(ToolCaller Caller, Guid? Sub, string? App, string? Kind, string? Tool, string? Title, string? Danger, JsonElement? Arguments, string? Preview, string? Reason, string? Chat);
+
+/// <summary>A request of the AI app about one proposal of its own client: its state, the end, "gone", or the approved values.</summary>
+public sealed record ProposalAsk(ToolCaller Caller, Guid Id, int Wait = 0, string? Code = null);
+
+/// <summary>The AI app that asks (found by its key at the base's connect) and the client it names in the headers.</summary>
+public sealed record ToolCaller(string AppOrigin, string ClientId, string ClientName);
+
+/// <summary>A refusal of the door in the shape the AI app reads: the status, a stable code and an English text (never a value). It is an ANSWER, not an error: the service that made it may have written a history line that must stay.</summary>
+public sealed record DoorRefusal(int Status, string Code, string Message, int? RetryAfter = null);
+
+/// <summary>The answer of a door service that can refuse: the value, or the refusal.</summary>
+public sealed record DoorAnswer<T>(T? Value, DoorRefusal? Refusal) where T : class
+{
+    public static DoorAnswer<T> Yes(T value) => new(value, null);
+    public static DoorAnswer<T> No(DoorRefusal refusal) => new(null, refusal);
+}
+
+public sealed record StatementAnswer(string Statement, string Mode, DateTimeOffset ExpiresAt);
+public sealed record ProposalMade(Guid Proposal, string State, string Notified, bool Created);
+public sealed record ProposalState(string State, bool Gone, DateTimeOffset? DecidedAt, DateTimeOffset? UsableUntil, string? ResultCode);
+public sealed record ProposalValues(string Tool, string Arguments);
+public sealed record ProposalEnded(bool Done);
+
+/// <summary>A client the AI app reports (a row of <c>tool_clients</c>) with what it may do in each app. Never a key: a client has none.</summary>
+public sealed record ToolClient(Guid Id, Guid UserId, string Name, string ViaClient, ClientKind Kind, bool Trusted, bool Active, DateTimeOffset CreatedAt, DateTimeOffset? LastUsedAt, IReadOnlyDictionary<Guid, ClientLevel> Apps)
+{
+    public ClientLevel LevelIn(Guid appId) => Apps.TryGetValue(appId, out var level) ? level : ClientLevel.None;
+}
+
+/// <summary>An app the AI app may reach: the registered app of the centre, the address a statement is for and the id the app has itself.</summary>
+public sealed record ToolApp(Guid AppId, string Name, string Origin, string ToolAppId);
+
+/// <summary>A request for the person's approval as the lists show it (no values, no preview).</summary>
+public sealed record Approval(Guid Id, string Client, string App, string Tool, string? Title, string Danger, string State, bool Gone, bool Stp, bool Chat, string? ResultCode, DateTimeOffset CreatedAt, DateTimeOffset? DecidedAt, DateTimeOffset? UsableUntil);
+
+/// <summary>The sheet of one request: the values exactly as they will be sent (shown as text only), what the app and the agent said (relayed, unchecked), the fingerprint the buttons echo and what the person may choose.</summary>
+public sealed record ApprovalSheet(Approval Approval, string Fingerprint, string? Values, string? Preview, string? Reason, ClientKind Kind, bool CanChat);
+
+public sealed record ApprovalList(IReadOnlyList<Approval> Open, IReadOnlyList<Approval> Recent, int ChatGrants);
+
+/// <summary>What the person chooses on a request: <c>deny</c>, allow <c>once</c>, or allow for this <c>chat</c> (never for a dangerous one). The fingerprint is the one the sheet showed: a changed request is refused.</summary>
+public sealed record ApprovalChoice(Guid Id, string Fingerprint, bool Stop = false);
+
+/// <summary>A "yes for this chat" as the list shows it: who, which app, which chat (the first characters of its derived id), when it began, when it ends, how often it was used, and how it ended.</summary>
+public sealed record ChatGrant(Guid Id, string Client, string App, string Chat, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, DateTimeOffset? EndedAt, string? EndedBy, int Uses, DateTimeOffset? LastUsedAt)
+{
+    public bool Active(DateTimeOffset now) => EndedAt is null && ExpiresAt > now;
+}
+
+public sealed record ChatGrantList(IReadOnlyList<ChatGrant> Grants);
+
+/// <summary>A client of the person with the apps it could be given a level in (the apps the person has a role in) and the level it has now.</summary>
+public sealed record ClientRow(Guid Id, string Name, ClientKind Kind, bool Trusted, bool Active, DateTimeOffset? LastUsedAt, IReadOnlyList<ClientAppLevel> Apps);
+public sealed record ClientAppLevel(Guid AppId, string AppName, ClientLevel Level);
+public sealed record ClientList(IReadOnlyList<ClientRow> Clients);
+
+/// <summary>The input of the level of a client in an app: <see cref="Level"/> is <c>none</c>, <c>read</c> or <c>propose</c>.</summary>
+public sealed record ClientLevelInput(Guid ClientId, Guid AppId, string? Level);
+public sealed record ClientTrustInput(Guid ClientId);
+
+/// <summary>What the centre's page of the tools shows: the address of the AI app and, for each registered app, the address statements are for and its own id.</summary>
+public sealed record ToolSetup(string? AiOrigin, IReadOnlyList<ToolSetupApp> Apps);
+public sealed record ToolSetupApp(Guid AppId, string Name, string? Origin, string? ToolAppId, string SuggestedOrigin);
+public sealed record AiOriginInput(string? Origin);
+public sealed record ToolAppInput(Guid AppId, string? Origin, string? ToolApp);
+
+/// <summary>The chat to end all grants of, or one grant.</summary>
+public sealed record GrantEnd(Guid? Id);

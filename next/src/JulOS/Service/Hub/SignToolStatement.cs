@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using Base.Core;
 using Base.Service;
 
@@ -12,38 +11,11 @@ namespace JulOS.Hub;
 /// own yet. Execute: the signing key is cached in the server's memory and its store owns its connections.
 /// </summary>
 [NoTool("a door of the sign-in centre, never a tool (TOOL-04)")]
-public sealed partial class SignToolStatement(IssuerCentre centre, IssuerKeys keys, TimeProvider clock) : Service<ToolStatementRequest, ToolStatement>
+public sealed class SignToolStatement(ToolSigner signer) : Service<ToolStatementRequest, ToolStatement>
 {
-    [GeneratedRegex("^[A-Za-z0-9_-]{1,64}$")] private static partial Regex ClientShape();
-    [GeneratedRegex("^[A-Za-z0-9_.:/-]{1,64}$")] private static partial Regex ToolShape();
-    [GeneratedRegex("^[A-Za-z0-9_-]{43}$")] private static partial Regex ArgsShape();
-
     public override ServiceInfo Info => ServiceInfo.Door(Op.Execute);
 
-    protected override Error? Validate(ToolStatementRequest input)
-    {
-        var v = new Validator();
-        if (input.Sub == Guid.Empty) v.Fail("sub", Validator.Required);
-        if (IssuerRules.UriProblem(input.Audience) is not null) v.Fail("audience", Validator.NotValid);
-        v.Text("azp", input.Azp, 100);
-        if (!ClientShape().IsMatch(input.ClientId ?? "")) v.Fail("client_id", Validator.NotValid);
-        v.Text("client_name", input.ClientName, 100);
-        if (!ToolShape().IsMatch(input.Tool ?? "")) v.Fail("tool", Validator.NotValid);
-        if (!ArgsShape().IsMatch(input.Args ?? "")) v.Fail("args", Validator.NotValid);
-        if (!Enum.IsDefined(input.Mode)) v.Fail("mode", Validator.NotValid);
-        if (input.Stp && input.Mode != ToolMode.Approved) v.Fail("stp", Validator.NotValid);
-        return v.Error;
-    }
+    protected override Error? Validate(ToolStatementRequest input) => signer.Check(input);
 
-    protected override async ValueTask<Result<ToolStatement>> Run(Call<ToolStatementRequest> c)
-    {
-        if (await centre.StateAsync(c.Ct) is not { Ready: true, Issuer: { } issuer }) return Unavailable.Error;
-        Microsoft.IdentityModel.Tokens.SecurityKey key;
-        try { key = await keys.ActiveAsync(c.Ct); }
-        catch (IssuerKeysUnusableException) { return Unavailable.Error; }
-        var r = c.In;
-        var now = clock.GetUtcNow();
-        var claims = new ToolStatementClaims(issuer, r.Audience, r.Sub.ToString(), r.Azp, r.ClientId, r.ClientName, r.Tool, r.Args, ToolModeRules.Word(r.Mode), r.Stp, IssuerRules.NewJti(), now);
-        return new ToolStatement(IssuerTokens.CreateToolStatement(claims, key), r.Mode, now + IssuerTokens.ToolStatementLifetime);
-    }
+    protected override ValueTask<Result<ToolStatement>> Run(Call<ToolStatementRequest> c) => signer.SignAsync(c.In, c.Ct);
 }

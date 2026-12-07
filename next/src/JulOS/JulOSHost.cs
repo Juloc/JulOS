@@ -4,6 +4,7 @@ using Base.Data;
 using Base.Service;
 using Base.Ui;
 using Base.Web;
+using JulOS.Hub;
 using JulOS.Import;
 
 namespace JulOS;
@@ -22,6 +23,8 @@ public static class JulOSHost
     public static BaseAppOptions Options => new(AppIdValue, "JulOS", typeof(JulOSHost).Assembly)
     {
         Migrations = [Migrations],
+        // the address of the sign-in centre (docs/ON-BASE.md step 3b): the one setting of it, an instance setting (OPS-03)
+        Settings = [IssuerSettings.Rule],
         Description = new Localized("The home of all apps: desktop, machines, remote access, sign-in.", "Das Zuhause aller Apps: Desktop, Rechner, Fernzugriff, Anmeldung."),
         Icon = "bookmark",
         // the menu: the start page, and the settings at the foot (and in the person menu)
@@ -45,10 +48,25 @@ public static class JulOSHost
         var builder = WebApplication.CreateSlimBuilder(args);
         configure?.Invoke(builder);
         builder.AddBase(options is null ? Options : options(Options));
+        AddIssuer(builder.Services);
         var app = builder.Build();
         app.UseBase();
         app.MapBase();
+        app.MapIssuerDoors();          // the sign-in centre's doors outside /api (IssuerPaths.RawDoors)
         return app;
+    }
+
+    /// <summary>The sign-in centre (step 3b): its stores, its one HTTP client for the apps and the worker that delivers the logout tokens. Its services are found by the base like every service of the app.</summary>
+    private static void AddIssuer(IServiceCollection services)
+    {
+        services.AddSingleton<IssuerSettings>();
+        services.AddSingleton<IssuerKeys>();
+        services.AddSingleton<IssuerApps>();
+        services.AddSingleton<IssuerFlow>();
+        services.AddSingleton<IssuerCentre>();
+        services.AddSingleton<IssuerHttp>();
+        services.AddSingleton<LogoutDelivery>();
+        services.AddHostedService<IssuerLogoutWorker>();
     }
 
     /// <summary>Brings the schema up to date, writes the setup code to the log while there is no account, then starts.</summary>

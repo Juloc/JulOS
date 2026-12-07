@@ -17,10 +17,10 @@ public abstract record AuthorizeCheck
     public sealed record BadClient : AuthorizeCheck;
 
     /// <summary>An error to the (now checked) return address of the app.</summary>
-    public sealed record Error(string RedirectUri, string Code, string Description, string? State) : AuthorizeCheck;
+    public sealed record Error(string RedirectUri, string Code, string Description, string? State, string Issuer) : AuthorizeCheck;
 
     /// <summary>The request is as the one safe flow wants it. <see cref="MaxAge"/> is how old the person's last proof may be, <see cref="Silent"/> is <c>prompt=none</c>, <see cref="Login"/> is <c>prompt=login</c>.</summary>
-    public sealed record Valid(Guid AppId, string AppName, string ClientId, string RedirectUri, string State, string? Nonce, string[] Scopes, string CodeChallenge, TimeSpan? MaxAge, bool Silent, bool Login) : AuthorizeCheck;
+    public sealed record Valid(Guid AppId, string AppName, string ClientId, string RedirectUri, string State, string? Nonce, string[] Scopes, string CodeChallenge, TimeSpan? MaxAge, bool Silent, bool Login, string Issuer) : AuthorizeCheck;
 }
 
 /// <summary>What issuing the code for a signed-in person came to (<see cref="IssueAuthorizationCode"/>).</summary>
@@ -51,6 +51,12 @@ public sealed record UserInfo(string Sub, string? Name, string Role);
 
 /// <summary>What an <c>id_token_hint</c> comes to: the app, the person (sub) and the session of the app (sid).</summary>
 public sealed record SignOutHint(IssuerApp App, string Sub, string? Sid);
+
+/// <summary>What a request to end the session carries: the <c>id_token_hint</c> and the <c>client_id</c>, as they arrived.</summary>
+public sealed record SignOutQuery(string? IdTokenHint, string? ClientId);
+
+/// <summary>What <see cref="ReadSignOut"/> found: the checked hint (null when there is none or it is not ours), and the one address of the app for "back to the app" (never taken from the request; the link is no redirect).</summary>
+public sealed record SignOutLook(SignOutHint? Hint, string? BackName, string? BackUri);
 
 /// <summary>An unredeemed code with what it is bound to (used by the exchange).</summary>
 public sealed record AuthorizationCode(Guid UserId, Guid SessionId, string RedirectUri, string CodeChallenge, string? Nonce, string Scope, DateTimeOffset AuthTime);

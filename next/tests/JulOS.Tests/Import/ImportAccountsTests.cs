@@ -76,7 +76,8 @@ public class ImportAccountsTests
 
             Assert.All(report.Counts, c => Assert.True(c.Matches, c.Table));
             Assert.Equal([new ImportCount("users", 4, 3, 1), new ImportCount("person_sub (users.oidc_sub)", 3, 3, 0), new ImportCount("recovery_codes", 3, 2, 1),
-                new ImportCount("passkeys", 2, 1, 1), new ImportCount("security_audit -> account_audit", 5, 5, 0)], report.Counts);
+                new ImportCount("passkeys", 2, 1, 1), new ImportCount("security_audit -> account_audit", 5, 5, 0),
+                new ImportCount("oidc_apps", 2, 2, 0), new ImportCount("oidc_roles", 3, 2, 1), new ImportCount("oidc_keys", 2, 2, 0)], report.Counts);
 
             var users = new UserStore(target.Data, target.Box);
             Assert.Equal(["admin"], (await users.FindByIdAsync(OldInstall.OwnerId))!.Roles);
@@ -282,7 +283,7 @@ public class ImportAccountsTests
     private static OldPerson Person(string name, string created, bool confirmed = true, Guid? id = null) =>
         new(id ?? Guid.NewGuid(), name, "hash-" + name, "plain-secret-" + name, confirmed, 0, DateTimeOffset.Parse(created), Guid.NewGuid());
 
-    private static OldAccounts Accounts(Guid? pinned, params OldPerson[] people) => new(people, [], [], [], pinned);
+    private static OldAccounts Accounts(Guid? pinned, params OldPerson[] people) => new(people, [], [], [], pinned, OldIssuer.Empty);
 
     [Fact]
     public void The_owner_is_the_pinned_person_else_the_oldest_confirmed_one_and_everybody_else_a_member()
@@ -317,7 +318,7 @@ public class ImportAccountsTests
     {
         var a = Person("a", "2024-03-01T00:00:00Z"); var c = Person("c", "2023-01-01T00:00:00Z", confirmed: false);
         var old = new OldAccounts([a, c], [new OldRecoveryCode(a.Id, "h1"), new OldRecoveryCode(c.Id, "h2")],
-            [new OldPasskey(Guid.NewGuid(), c.Id, new byte[16], [1], 0, "k", null, false, false, DateTimeOffset.UnixEpoch, null)], [], a.Id);
+            [new OldPasskey(Guid.NewGuid(), c.Id, new byte[16], [1], 0, "k", null, false, false, DateTimeOffset.UnixEpoch, null)], [], a.Id, OldIssuer.Empty);
         var plan = AccountPlanner.Make(old, new SecretBox(OldInstall.OldKey), new SecretBox(NewKey));
         Assert.Single(plan.RecoveryCodes);
         Assert.Equal(1, plan.SkippedRecoveryCodes);

@@ -84,5 +84,8 @@ public sealed class Tag
     // decision 398: the search panel of the desk types live (Search.js); the panel works without it
     public static readonly Tag BSearch = E("b-search");
 
+    // decision 399: the notifications of the shell (Notify.js): the toast region and the live centre; the page works without it
+    public static readonly Tag BNotify = E("b-notify");
+
     public static readonly Tag Meta = V("meta"), Link = V("link"), Br = V("br"), Img = V("img"), Input = V("input");
 }

@@ -4,10 +4,12 @@ using Base.Data;
 using Base.Service;
 using Base.Ui;
 using Base.Web;
+using JulOS.Access;
 using JulOS.Hub;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using JulOS.Import;
 using JulOS.Tools;
+using Npgsql;
 
 namespace JulOS;
 
@@ -22,14 +24,21 @@ public static class JulOSHost
     public static MigrationSet Migrations => MigrationSet.FromAssembly(typeof(JulOSHost).Assembly, "julos");
 
     /// <summary>The app's definition. The roles and their permissions are the one table of SEC-03; the role "admin" holds every permission and names none.</summary>
-    public static BaseAppOptions Options => new(AppIdValue, "JulOS", typeof(JulOSHost).Assembly)
+    public static BaseAppOptions Options => OptionsFor(new OwnerMemory());
+
+    /// <summary>The definition with the memory the menu's check of the owner reads (<see cref="OwnerMemory"/>); <see cref="Build"/> registers the same instance for the services.</summary>
+    private static BaseAppOptions OptionsFor(OwnerMemory owner) => new(AppIdValue, "JulOS", typeof(JulOSHost).Assembly)
     {
         Migrations = [Migrations],
         // the sign-in centre (docs/ON-BASE.md steps 3b and 3c): its address and its owner, instance settings (OPS-03)
         Settings = [IssuerSettings.Rule, IssuerOwner.Rule, ToolSettings.Rule],
         // the door of the AI app's tool calls (decisions 22 to 27): the AI app connects to JulOS with the scope tools (the base's connect, CONTRACT-03) and its key opens the own door /api/tools/v1 (SEC-07)
+        // how people come into an app (decisions 28 and 29, AUTH-11 of the base): a person who comes in by themselves is a member of JulOS with a role in ONE app; the hook writes it in the transaction. The roles of the apps are the centre's, the owner's alone
+        Registration = new RegistrationOptions { Role = "member" },
         Connect = new ConnectOptions { Scopes = [ConnectScope.Tools] },
         Doors = [new ApiDoor(JulOS.Tools.ToolPaths.Prefix, ToolDoors.Check, ToolRules.BodyCap)],
+        // the sign-in centre's endpoints that are no pages, in the base's ONE list (SEC-03, decision 400 of the base): a test compares it with what the host maps. The tool doors lie under an own door (Doors above, SEC-07), which is its own declaration
+        RawDoors = IssuerPaths.RawDoors,
         Description = new Localized("The home of all apps: desktop, machines, remote access, sign-in.", "Das Zuhause aller Apps: Desktop, Rechner, Fernzugriff, Anmeldung."),
         Icon = "bookmark",
         // the menu: the start page, and the settings at the foot (and in the person menu)
@@ -37,7 +46,7 @@ public static class JulOSHost
         [
             new("/", "nav.start", "home", Permissions.Session),
             new("/approvals", "nav.approvals", "bot", Permissions.Session),                  // step 4: what the AI asks to do, for everybody who is signed in
-            new("/centre", "nav.centre", "shield", HubPermissions.Centre),          // step 3c: for the owner of the centre; another administrator who opens it gets a 403 (decision 18)
+            new("/centre", "nav.centre", "shield", HubPermissions.Centre, Check: owner.IsOwner),          // step 3c: for the owner of the centre; the menu shows it to him alone, another administrator who opens it gets a 403 (decision 18)
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
         ],
         // the roles stay as the start app had them; they get their permissions with the features (steps 3 and later)
@@ -54,9 +63,12 @@ public static class JulOSHost
     {
         var builder = WebApplication.CreateSlimBuilder(args);
         configure?.Invoke(builder);
-        builder.AddBase(options is null ? Options : options(Options));
+        var owner = new OwnerMemory();
+        builder.Services.AddSingleton(owner);
+        builder.AddBase(options is null ? OptionsFor(owner) : options(OptionsFor(owner)));
         AddIssuer(builder.Services);
         AddTools(builder.Services);
+        AddAccess(builder.Services);
         var app = builder.Build();
         app.UseBase();
         app.MapBase();
@@ -79,6 +91,14 @@ public static class JulOSHost
         services.AddHostedService<IssuerLogoutWorker>();
     }
 
+    /// <summary>The way people come into an app (decisions 28 and 29): the rules over the rows, the invitation to apps and the hook of the base that writes the roles when a person joins.</summary>
+    private static void AddAccess(IServiceCollection services)
+    {
+        services.AddSingleton<AccessStore>();
+        services.AddSingleton<AppInvites>();
+        services.AddSingleton<IRegistrationHook, JoinHook>();
+    }
+
     /// <summary>The door for the AI app's tool calls (decisions 22 to 27): its setting, the sealing of the values of a request and the worker of the minute.</summary>
     private static void AddTools(IServiceCollection services)
     {
@@ -91,6 +111,8 @@ public static class JulOSHost
     public static async Task StartAsync(WebApplication app)
     {
         await app.StartBaseAsync();
+        await app.Services.GetRequiredService<AccessStore>().ApplyAsync(app.Services.GetRequiredService<RegistrationPolicy>(), CancellationToken.None);
+        await app.Services.GetRequiredService<OwnerMemory>().LoadAsync(app.Services.GetRequiredService<NpgsqlDataSource>(), CancellationToken.None);
         await app.StartAsync();
     }
 }

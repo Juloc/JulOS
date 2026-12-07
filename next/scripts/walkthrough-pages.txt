@@ -65,3 +65,8 @@
 /approvals/clients
 /centre/tools
 /centre/tools/apps/00000000-0000-7000-8000-0000000000f1
+# how people come into an app (steps 3d and 3e): the mode and the default role, one request that waits (its page and the question before it is turned away), the invitation to apps (the owner's, with a role for each app; the link made by the post is shown once and is taken by hand)
+/centre/apps/00000000-0000-7000-8000-0000000000f1/registration
+/centre/apps/00000000-0000-7000-8000-0000000000f1/requests/00000000-0000-7000-8000-0000000000a4
+/centre/apps/00000000-0000-7000-8000-0000000000f1/requests/00000000-0000-7000-8000-0000000000a4/refuse
+/invite

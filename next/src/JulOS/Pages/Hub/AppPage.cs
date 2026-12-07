@@ -1,6 +1,7 @@
 using Base.Core;
 using Base.Service;
 using Base.Ui;
+using JulOS.Access;
 
 namespace JulOS.Hub;
 
@@ -16,6 +17,13 @@ public sealed class AppPage(ReadApp read) : Page
 {
     private AppDetail _detail = default!;
     private List<PersonRole> _people = [];
+    private string _origin = "";
+
+    private static readonly Column<AppRequest>[] RequestColumns =
+    [
+        new("centre.col.person", static (ref Html h, AppRequest r) => h.Text(r.Name)) { Link = static (ref Html h, AppRequest r) => h.SetUrl(Attr.Href, "/centre/apps/" + r.AppId + "/requests/", r.UserId) },
+        new("access.col.asked", static (ref Html h, AppRequest r) => h.At(r.CreatedAt)) { From = ColumnFrom.M, End = true },
+    ];
 
     private static readonly Column<PersonRole>[] PersonColumns =
     [
@@ -34,6 +42,7 @@ public sealed class AppPage(ReadApp read) : Page
         var result = await c.Run(read, c.RouteGuid("id") ?? Guid.Empty);
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _detail = result.Value;
+        _origin = c.Origin;
         _people = [.. _detail.People.Select(p => new PersonRole(_detail.App.Id, p, _detail.Assignments.FirstOrDefault(a => a.UserId == p.Id)?.Role))];
     }
 
@@ -59,6 +68,15 @@ public sealed class AppPage(ReadApp read) : Page
                 new LinkButton($"/centre/apps/{id}/secret", "centre.new_secret", ButtonKind.Outline) { IconName = Ic.Key },
                 a.Enabled ? new LinkButton($"/centre/apps/{id}/block", "centre.block", ButtonKind.Outline) { IconName = Ic.Lock }
                           : new LinkButton($"/centre/apps/{id}/unblock", "centre.unblock", ButtonKind.Outline) { IconName = Ic.Check }).Class("cluster")));
+        page.Add(new Card("access.card",
+            new Facts(
+                ("access.mode", new T("access.mode." + a.Registration)),
+                ("access.default_role", RegistrationModes.DefaultRole(a.Roles, a.DefaultRole) is { } role ? new Text(role) : new Muted(new T("access.default_none"))),
+                ("access.link", RegistrationModes.Strangers(a.Registration) ? new CopyText(_origin + "/register?for=" + a.ClientId) : new Muted(new T("access.link_none")))),
+            new El(Tag.Div,
+                new LinkButton($"/centre/apps/{id}/registration", "access.change", ButtonKind.Outline) { IconName = Ic.Edit },
+                new LinkButton("/invite", "access.invite_link", ButtonKind.Outline) { IconName = Ic.Plus }).Class("cluster")));
+        if (_detail.Requests.Count > 0) page.Add(new Card("access.requests", new Table<AppRequest>(_detail.Requests, RequestColumns, "access.requests") { LabelKey = "access.requests" }) { Flush = true });
         page.Add(new Card("centre.people", new Table<PersonRole>(_people, PersonColumns, "centre.people_empty") { LabelKey = "centre.people" }) { Flush = true });
         page.Add(new El(Tag.Div, new LinkButton($"/centre/apps/{id}/delete", "common.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash }).Class("cluster"));
     }

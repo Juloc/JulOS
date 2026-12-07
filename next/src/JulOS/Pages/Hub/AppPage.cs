@@ -68,6 +68,22 @@ public sealed class AppPage(ReadApp read) : Page
                 new LinkButton($"/centre/apps/{id}/secret", "centre.new_secret", ButtonKind.Outline) { IconName = Ic.Key },
                 a.Enabled ? new LinkButton($"/centre/apps/{id}/block", "centre.block", ButtonKind.Outline) { IconName = Ic.Lock }
                           : new LinkButton($"/centre/apps/{id}/unblock", "centre.unblock", ButtonKind.Outline) { IconName = Ic.Check }).Class("cluster")));
+        if (_detail.Link is { } link)
+        {
+            List<IComponent> body =
+            [
+                new Facts(
+                    ("link.col.origin", new Text(link.Origin)),
+                    ("link.col.how", link.InstalledBy is { } store ? new Say("link.how_install", ("store", store)) : new T("link.how_consent")),
+                    ("link.col.rights", new Text(string.Join(", ", link.Scopes))),
+                    ("link.col.app_id", link.AppId is { } appId ? new Text(appId) : new Muted(new T("centre.none"))),
+                    ("centre.col.state", new Badge(link.Live ? "link.live" : "link.revoked", link.Live ? "ok" : "danger")),
+                    ("link.col.since", new SayAt("link.since", "date", link.LinkedAt))),
+            ];
+            // taking the key back is the base's own page (a step whose proof is used up); what the link stood for ends with it (decision 33)
+            if (link.Live) body.Add(new El(Tag.Div, new LinkButton($"/settings/connected-apps/{link.ConnectedAppId}/revoke", "link.unlink", ButtonKind.QuietDanger) { IconName = Ic.X }).Class("cluster"));
+            page.Add(new Card("link.card", [.. body]));
+        }
         page.Add(new Card("access.card",
             new Facts(
                 ("access.mode", new T("access.mode." + a.Registration)),

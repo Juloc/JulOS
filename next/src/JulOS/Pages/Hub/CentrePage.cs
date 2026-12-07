@@ -48,7 +48,8 @@ public sealed class CentrePage(ReadCentre read) : Page
             new El(Tag.Div,
                 new LinkButton("/centre/address", "centre.change_address", ButtonKind.Outline) { IconName = Ic.Edit },
                 new LinkButton("/centre/owner", "centre.hand_over", ButtonKind.Outline) { IconName = Ic.User },
-                new LinkButton("/centre/tools", "centre.tools", ButtonKind.Outline) { IconName = Ic.Bot }).Class("cluster")));
+                new LinkButton("/centre/tools", "centre.tools", ButtonKind.Outline) { IconName = Ic.Bot },
+                new LinkButton("/centre/install", "link.install_button", ButtonKind.Outline) { IconName = Ic.Plus }).Class("cluster")));
         page.Add(new Card("centre.keys",
             new El(Tag.P, new T("centre.keys_text")),
             new Table<KeyView>(_view.Keys, KeyColumns, "centre.keys_empty") { LabelKey = "centre.keys" },

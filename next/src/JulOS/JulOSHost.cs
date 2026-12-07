@@ -8,6 +8,7 @@ using JulOS.Access;
 using JulOS.Hub;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using JulOS.Import;
+using JulOS.Links;
 using JulOS.Tools;
 using Npgsql;
 
@@ -24,10 +25,10 @@ public static class JulOSHost
     public static MigrationSet Migrations => MigrationSet.FromAssembly(typeof(JulOSHost).Assembly, "julos");
 
     /// <summary>The app's definition. The roles and their permissions are the one table of SEC-03; the role "admin" holds every permission and names none.</summary>
-    public static BaseAppOptions Options => OptionsFor(new OwnerMemory());
+    public static BaseAppOptions Options => OptionsFor(new OwnerMemory(), new LinkHooks());
 
     /// <summary>The definition with the memory the menu's check of the owner reads (<see cref="OwnerMemory"/>); <see cref="Build"/> registers the same instance for the services.</summary>
-    private static BaseAppOptions OptionsFor(OwnerMemory owner) => new(AppIdValue, "JulOS", typeof(JulOSHost).Assembly)
+    private static BaseAppOptions OptionsFor(OwnerMemory owner, LinkHooks links) => new(AppIdValue, "JulOS", typeof(JulOSHost).Assembly)
     {
         Migrations = [Migrations],
         // the sign-in centre (docs/ON-BASE.md steps 3b and 3c): its address and its owner, instance settings (OPS-03)
@@ -35,7 +36,8 @@ public static class JulOSHost
         // the door of the AI app's tool calls (decisions 22 to 27): the AI app connects to JulOS with the scope tools (the base's connect, CONTRACT-03) and its key opens the own door /api/tools/v1 (SEC-07)
         // how people come into an app (decisions 28 and 29, AUTH-11 of the base): a person who comes in by themselves is a member of JulOS with a role in ONE app; the hook writes it in the transaction. The roles of the apps are the centre's, the owner's alone
         Registration = new RegistrationOptions { Role = "member" },
-        Connect = new ConnectOptions { Scopes = [ConnectScope.Tools] },
+        // the apps that connect to JulOS (decisions 32 to 36): tools, signin, notify and ai; the hooks make the sign-in client and the entry at the AI app inside the base's grant, and take them away again when a right ends; an install code of the owner (or of the store) links an app at its first start
+        Connect = links.Options(),
         Doors = [new ApiDoor(JulOS.Tools.ToolPaths.Prefix, ToolDoors.Check, ToolRules.BodyCap)],
         // the sign-in centre's endpoints that are no pages, in the base's ONE list (SEC-03, decision 400 of the base): a test compares it with what the host maps. The tool doors lie under an own door (Doors above, SEC-07), which is its own declaration
         RawDoors = IssuerPaths.RawDoors,
@@ -64,12 +66,16 @@ public static class JulOSHost
         var builder = WebApplication.CreateSlimBuilder(args);
         configure?.Invoke(builder);
         var owner = new OwnerMemory();
+        var links = new LinkHooks();
         builder.Services.AddSingleton(owner);
-        builder.AddBase(options is null ? OptionsFor(owner) : options(OptionsFor(owner)));
+        builder.Services.AddSingleton(links);
+        builder.AddBase(options is null ? OptionsFor(owner, links) : options(OptionsFor(owner, links)));
         AddIssuer(builder.Services);
         AddTools(builder.Services);
         AddAccess(builder.Services);
+        AddLinks(builder.Services);
         var app = builder.Build();
+        links.Bind(app.Services);
         app.UseBase();
         app.MapBase();
         app.MapIssuerDoors();          // the sign-in centre's doors outside /api (IssuerPaths.RawDoors)
@@ -97,6 +103,13 @@ public static class JulOSHost
         services.AddSingleton<AccessStore>();
         services.AddSingleton<AppInvites>();
         services.AddSingleton<IRegistrationHook, JoinHook>();
+    }
+
+    /// <summary>The app links (decisions 32 to 36): the entries at the AI app (a test registers its own stand-in first) and the worker that removes what could not be removed at once.</summary>
+    private static void AddLinks(IServiceCollection services)
+    {
+        services.TryAddSingleton<IAiEntries, AiEntriesHttp>();
+        services.AddHostedService<AiPendingWorker>();
     }
 
     /// <summary>The door for the AI app's tool calls (decisions 22 to 27): its setting, the sealing of the values of a request and the worker of the minute.</summary>

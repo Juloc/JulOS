@@ -6,7 +6,7 @@ namespace JulOS.Hub;
 
 /// <summary>
 /// The setup of the AI app's tools in the centre (step 4, decisions 22 to 27): which connected app is THE AI app (its address) and, in a list, what is set for each registered app (the address statements for it are made for, and the id the app has itself); each app has a
-/// page of its own to change it (a list of forms would grow with the number of apps). Until the app links of a later step exist, this is where the owner says it. A dangerous step (AUTH-15: the proof is asked and the post runs again after it). The owner of the centre alone; a visit of
+/// page of its own to change it (a list of forms would grow with the number of apps). An app that is linked (step 4) says them itself and is shown here read only; the owner's hand is for apps that are not linked. A dangerous step (AUTH-15: the proof is asked and the post runs again after it). The owner of the centre alone; a visit of
 /// anybody else is a 403 (the read refuses first).
 /// </summary>
 [Page("/centre/tools", HubPermissions.Centre, MaxBody = 8192)]
@@ -72,6 +72,14 @@ public sealed class CentreToolAppPage(ReadToolSetup read, SetToolApp set) : Page
     {
         var app = _app!;
         const string id = "tool-app-form";
+        if (app.Linked)          // an app that is linked says its address and its id itself (decision 32)
+        {
+            page.Title("tools.app_title").AddDialog(new DialogCard("tools.app_title", "/centre/tools",
+                [new Muted(new El(Tag.Strong, new Text(app.Name))), new Notice("", new T("tools.linked")),
+                 new Facts(("tools.app_origin", new Text(app.Origin ?? "")), ("tools.app_id", new Text(app.ToolAppId ?? "")))],
+                [], [new LinkButton("/centre/tools", "centre.done", ButtonKind.Primary) { IconName = Ic.Check }]));
+            return;
+        }
         page.Title("tools.app_title").AddDialog(new DialogCard("tools.app_title", "/centre/tools",
             [
                 new ProblemNotice(Form.Problem),

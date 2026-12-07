@@ -46,7 +46,7 @@ internal sealed class AppLinkService(AiAppStore ai, AiLinkService aiLink, OidcAp
         var keepKey = live && !req.NewKey;      // nur ein Kandidat: ob er bleibt, entscheidet der Austausch (Marker keyKeep=1 und der alte Schluessel als Beweis, SettleAsync)
         // der Eintrag in der KI-App bleibt ebenso (sein Schluessel wird nicht noch einmal gezeigt, auch er liegt nur als Hash vor); neu nur bei newKey=1 oder wenn es keinen gueltigen gibt
         var keepRemote = keepKey && existing!.AiRemoteId is not null && aiLink.Linked;
-        var remote = (choice.Ai || (live && existing!.AiRemoteId is not null)) && aiLink.Linked && !keepRemote;      // ein vorhandener Eintrag schrumpft nie still: auch bei newKey=1 wird er erneuert, nicht entfernt
+        var remote = (choice.Ai || (existing is { RevokedAt: null, AiRemoteId: not null })) && aiLink.Linked && !keepRemote;      // ein vorhandener Eintrag schrumpft nie still: auch bei newKey=1 wird er erneuert, nicht entfernt
         Guid? remoteId = null; string? remoteKey = null, remoteBase = null;
         // Was nach dem Gelingen noch geschieht (Logout-Token); was bei einem Fehler zurueckgenommen wird, steht in undo (in umgekehrter Reihenfolge): kein Schluessel wird erneuert, den die App nie bekommt,
         // und kein Eintrag bleibt als Waise. (Zuweisungen von Rollen, die die App nicht mehr kennt, kommen dabei nicht zurueck.)

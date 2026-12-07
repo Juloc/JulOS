@@ -35,6 +35,7 @@ public static class AccountsModule
         services.AddSingleton<IPasskeys, Fido2Passkeys>();
         services.AddSingleton<PasskeyStore>();
         services.AddSingleton<PasskeyService>();
+        services.AddSingleton<PushStore>();               // the VAPID pair and the subscriptions of the phone push (decision 403)
         services.AddSingleton(new AppRoles(roles ?? AppRoles.Default));
         services.AddSingleton<InviteStore>();
         services.AddSingleton<AccountService>();

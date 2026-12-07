@@ -2,7 +2,7 @@
 
 > **The new JulOS, during the move onto the base.** This folder (`next/` of the JulOS repository) is the rebuild; [docs/ON-BASE.md](../docs/ON-BASE.md) at the repository root is the map and the owner's answers. The old JulOS in `../src` stays live (fixes only, listed in `../docs/PORT-LIST.md`) until the switch; at the switch this folder becomes the repository root. Until then the CI workflow and Dependabot are not here (see `docs/DECISIONS.md`).
 
-Built on the shared base of the app family. base version: **2.0.0-dev.17** (the copy in `base/`).
+Built on the shared base of the app family. base version: **2.0.0-dev.21** (the copy in `base/`).
 
 0. **The owner's ground rules apply on top** (the agent rules: English, the three-part summary, approvals, nothing private, look versions up live, lessons). On the owner's machine they load by themselves from `~/.claude/CLAUDE.md`.
 1. **The rulebook is [base/RULES.md](base/RULES.md).** Every rule there applies here; cite the numbers (`AUTH-03`) in comments and reviews. A SHOULD rule that this app does not follow is written down with its reason in `docs/DECISIONS.md`. How a page, a service and a component are written: [base/GUIDE.md](base/GUIDE.md).

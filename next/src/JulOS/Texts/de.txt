@@ -645,3 +645,7 @@ desktop.open_app = Öffnen
 
 notice.approval.title = Eine KI bittet um deine Freigabe
 notice.approval.body = {client} möchte {tool} in {app} ausführen.
+
+widget.approvals.waiting = warten auf dich
+widget.approvals.approved = {n} beantwortet, noch nicht benutzt
+widget.hosts.online = Rechner online

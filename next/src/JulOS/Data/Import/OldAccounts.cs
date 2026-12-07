@@ -32,6 +32,22 @@ public sealed record OldIssuer(IReadOnlyList<OldIssuerApp> Apps, IReadOnlyList<O
     public static OldIssuer Empty { get; } = new([], [], [], null);
 }
 
+/// <summary>An app link of the old JulOS (<c>app_links</c> with the rights of its <c>ai_apps</c> key): the sign-in client it made, the entry at the AI app, the generation, the rights. <see cref="RevokedAt"/> set: the link ended and is not carried.</summary>
+public sealed record OldLink(Guid Id, string Origin, string Name, Guid? OidcAppId, string ReturnUri, DateTimeOffset LinkedAt, DateTimeOffset? RevokedAt, long Generation, Guid? AiRemoteId, string[] Scopes);
+
+/// <summary>The app links of the old JulOS (step 4, S5): the links, the keys of apps that have no link (<c>ai_apps</c> nothing points at: made by hand, their key cannot be carried) and the rows of <c>app_notify_choice</c> (who has the notices of an app come from JulOS or from the app: left for step 5).</summary>
+public sealed record OldLinks(IReadOnlyList<OldLink> Links, int UnlinkedKeys, int NotifyChoices)
+{
+    /// <summary>A copy from before the links (migration 035): nothing to carry.</summary>
+    public static OldLinks Empty { get; } = new([], 0, 0);
+}
+
+/// <summary>An old link as the new JulOS will hold it: the connected app (with no key) and its link row, the rights cut to what the new JulOS offers and the ones that were dropped.</summary>
+public sealed record PlannedLink(Guid Id, string Origin, string Name, Guid? OidcAppId, string ReturnUri, string[] Scopes, string[] DroppedScopes, DateTimeOffset LinkedAt, long Generation, Guid? AiRemoteId);
+
+/// <summary>The links part of the plan: the live links, how many ended ones were left out, and what is only counted for the notes.</summary>
+public sealed record LinkPlan(IReadOnlyList<PlannedLink> Links, int SkippedRevoked, int UnlinkedKeys, int NotifyChoices);
+
 /// <summary>Everything the accounts part of the import reads from the restored copy of an old JulOS, from one snapshot. <see cref="PinnedOwner"/> is the instance setting <c>oidc.owner</c> (null: never pinned).</summary>
 public sealed record OldAccounts(
     IReadOnlyList<OldPerson> People,
@@ -39,7 +55,8 @@ public sealed record OldAccounts(
     IReadOnlyList<OldPasskey> Passkeys,
     IReadOnlyList<OldHistoryLine> History,
     Guid? PinnedOwner,
-    OldIssuer Issuer);
+    OldIssuer Issuer,
+    OldLinks? Links = null);
 
 /// <summary>The roles of the new JulOS the import gives (docs/ON-BASE.md, step 3): the pinned owner is the administrator, everybody else a member.</summary>
 public static class ImportRoles
@@ -70,7 +87,8 @@ public sealed record AccountPlan(
     int SkippedPasskeys,
     IReadOnlyList<PlannedHistoryLine> History,
     string OwnerHow,
-    IssuerPlan Issuer);
+    IssuerPlan Issuer,
+    LinkPlan? Links = null);
 
 /// <summary>A line of the report: a table, what the old JulOS had, what was carried and what was left out on purpose.</summary>
 public sealed record ImportCount(string Table, long Old, long New, long Skipped)

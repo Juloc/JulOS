@@ -167,6 +167,16 @@ internal sealed class StoreHost : IAsyncDisposable
         return await InstallPoll.RunOnceAsync(s.GetRequiredService<NpgsqlDataSource>(), s.GetRequiredService<DockerAppClient>(), s.GetRequiredService<StoreSettings>(), s.GetRequiredService<TimeProvider>(), CancellationToken.None);
     }
 
+    /// <summary>What <c>ReadAppOrigins</c> answers a person (the list step 5 gives the desktop).</summary>
+    public async Task<IReadOnlyList<string>> OriginsAsync(string session)
+    {
+        await using var scope = Links.Centre.Kit.App.Services.CreateAsyncScope();
+        var request = scope.ServiceProvider.GetRequiredService<Base.Service.RequestScope>();
+        await request.ResolveCallerAsync(session, CancellationToken.None);
+        var answer = await request.Run(scope.ServiceProvider.GetRequiredService<JulOS.Links.ReadAppOrigins>(), default(Base.Service.None), CancellationToken.None);
+        return answer.Value!;
+    }
+
     public async ValueTask DisposeAsync() => await Links.DisposeAsync();
 
 }

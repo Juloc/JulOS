@@ -20,6 +20,6 @@ public sealed class NewAppSecret(AuditStore audit, TimeProvider clock) : Service
         if (!await AppRegistry.IsOwnerAsync(c.Tx, c.UserId, c.Ct)) return CentreErrors.OwnerOnly;
         if (await AppRegistry.NewSecretAsync(c.Tx, c.In, clock.GetUtcNow(), c.Ct) is not { } made) return CentreErrors.AppMissing;
         await audit.AddAsync(c.Tx, c.Caller.Name, "oidc.app.secret", c.Client.Address, made.Name, c.Ct);
-        return new AppSecret(made.Name, made.Secret);
+        return made;
     }
 }

@@ -19,6 +19,7 @@ invent a place. When a row is wrong, change it here first, then build.
 4. The old **Caddy, DDNS and Services modules are not moved**: the `caddy` app takes routes and DNS, the apps' live widgets take the
    service tiles.
 5. **Start now:** step 0 (this page) and step 1 (the base: the PAGE-01 exception, passkeys, the eight desktop parts) at once.
+6. **OPS-01/OPS-02:** a written exception for JulOS (session user, agent socket, host upload and backup folders) rather than moving all of it behind the agent now.
 
 Assumed without a question (say so if wrong): everyone signs in once after the switch (sessions are not carried); the host agent and
 its protocol stay as they are; `cleaner` comes later as a machine function, not in this move.
@@ -147,7 +148,7 @@ OPS-02 allows no variables in the Compose file and OPS-03 reads only `BASE_DB`, 
 | PAGE-01 | desktop, remote picture, terminal, explorer are script by nature | exception "workspace" in the base (answer 2, step 1) |
 | CODE-02 | SSH.NET; Fido2 | Fido2 into the base (answer 3); SSH.NET a written JulOS exception |
 | SHELL-01 | JulOS is the shell of the family: its desktop has no left menu and no pill | the eight parts as a "desktop" shell of the base (step 1); the ordinary pages of JulOS use the normal shell inside a window |
-| OPS-01, OPS-02 | the server runs as the user of the graphic session (agent socket, photo folder), mounts an upload and a backup folder of the host, and has an init container for the data volume | **open: a question for the owner** (a written exception, or another way for the agent socket and the folders) |
+| OPS-01, OPS-02 | the server runs as the user of the graphic session (agent socket, photo folder), mounts an upload and a backup folder of the host, and has an init container for the data volume | **a written exception for JulOS** (the owner, 2026-12-07): it runs as the user of the graphic session and mounts the host's upload and backup folders, written down in `docs/DECISIONS.md` with its reason; the rest of the Compose file stays minimal. Going through the agent instead can be a later step of its own |
 | OPS-03 | 65 variables | settings, table above |
 
 ## Keeping JulOS running during the move

@@ -1,0 +1,102 @@
+using System.Security.Cryptography;
+using Base.Accounts;
+using Base.Core;
+
+namespace JulOS.Links;
+
+/// <summary>
+/// The pure rules of the app links and of the install codes (docs/ON-BASE.md step 4; moved from the old <c>AppLinkRules</c> and <c>AppInstallRules</c> where they were pure): the rights JulOS offers, the check of a request's extras, the form of an install code,
+/// its life, and what an install may never take over. No database, no network (CODE-03: random values come from <see cref="RandomNumberGenerator"/>).
+/// </summary>
+public static class LinkRules
+{
+    public const string Ai = "ai", SignIn = "signin", Tools = "tools", Notify = "notify";
+
+    /// <summary>The rights JulOS grants to a connected app, each with the text of the consent page (the texts of JulOS: <c>connect.scope.signin</c> and <c>connect.scope.ai</c>; the other two are the base's).</summary>
+    public static IReadOnlyList<ConnectScope> Scopes { get; } =
+    [
+        ConnectScope.Tools,
+        new(SignIn, "connect.scope.signin"),
+        ConnectScope.Notify,
+        new(Ai, "connect.scope.ai"),
+    ];
+
+    /// <summary>The rights an install code can ask for, in a fixed order.</summary>
+    public static readonly string[] Offered = [Ai, SignIn, Tools, Notify];
+
+    public const string CodePrefix = "jos_inst_";
+    public static readonly TimeSpan CodeLifetime = TimeSpan.FromMinutes(30);
+
+    /// <summary>A used code stays this long, so a replay is recognised.</summary>
+    public static readonly TimeSpan CodeRetention = TimeSpan.FromHours(2);
+
+    /// <summary>The most unused codes the owner may have open at the same time (an origin has one: the newer takes the older's place).</summary>
+    public const int MaxOpenCodes = 20;
+
+    public static string NewCode() => CodePrefix + Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+    public static bool CodeShape(string? c) => c is { Length: > 20 and <= 80 } && c.StartsWith(CodePrefix, StringComparison.Ordinal);
+
+    /// <summary>The hash a code is stored by (256 bits of randomness, so a fast hash is enough).</summary>
+    public static string Hash(string code) => ConnectRules.Hash(code);
+
+    /// <summary>The wanted rights cut to what is offered, in a fixed order.</summary>
+    public static string[] Cap(IEnumerable<string> want) => [.. Offered.Where(want.Contains)];
+
+    /// <summary>
+    /// The granter's own check of what a request carries (<see cref="ConnectOptions.CheckExtras"/>, a consent's and an install's alike): a right <c>signin</c> needs the return address and the roles (the base checked their form); without <c>signin</c> the
+    /// addresses mean nothing and are not stored. A text for the error page of the consent, or null.
+    /// </summary>
+    public static string? CheckExtras(IReadOnlyList<string> want, IReadOnlyDictionary<string, string> extras) =>
+        want.Contains(SignIn) && !(extras.ContainsKey(ConnectExtra.SigninRedirect.Name) && extras.ContainsKey(ConnectExtra.SigninRoles.Name)) ? "signin needs signin_redirect and signin_roles." : null;
+
+    /// <summary>The address of JulOS itself or of the AI app: an install can never take these over (the AI app's link holds the right to ask for statements, its address is the owner's to say, JulOS's own is the centre).</summary>
+    public static bool OwnOrigin(string origin, string? issuer, string? aiOrigin, string? siteAddress) =>
+        new[] { issuer, aiOrigin, siteAddress }.Any(own => own is not null && ConnectRules.OriginOf(own) is { } o && string.Equals(o, origin, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Checks the form of an install code (every wrong field is named at once, FORM-02) and gives the request cut to what JulOS offers. The origin is an origin and nothing else (https, or http to this machine), the name as an app may give itself, the id the app's own (the
+    /// claim <c>app</c> of a chat statement, needed for the right <c>tools</c>), the sign-in addresses on the app's origin, the roles a short list. The back-channel address and the private network are not settable here: the owner sets them afterwards on the page of the app.
+    /// </summary>
+    public static InstallRequest CleanInstall(InstallCodeInput input, Validator v)
+    {
+        var origin = ConnectRules.OriginOf(input.Origin?.Trim());
+        if (origin is null || input.Origin!.Trim().TrimEnd('/') != origin || ConnectRules.UriProblem(origin) is not null || ConnectRules.IssProblem(origin) is not null) { v.Fail("origin", "link.origin"); origin ??= ""; }
+        var name = string.IsNullOrWhiteSpace(input.Name) ? null : input.Name.Trim();
+        if (name is not null && ConnectRules.NameProblem(name) is not null) v.Fail("name", "link.name");
+        var appId = string.IsNullOrWhiteSpace(input.AppId) ? null : input.AppId.Trim();
+        if (appId is not null && !ConnectRules.ClientIdOk(appId)) v.Fail("app_id", "link.app_id");
+        var scopes = Cap(input.Scopes);
+        if (scopes.Length == 0) v.Fail("scopes", "link.scopes");
+        if (scopes.Contains(Tools) && appId is null) v.Fail("app_id", "link.app_id_tools");
+        if (scopes.Contains(Notify) && !scopes.Contains(SignIn)) v.Fail("scopes", "link.notify_signin");
+        string? redirect = null, post = null;
+        string[] roles = [];
+        if (scopes.Contains(SignIn))
+        {
+            var (values, problem) = ConnectRules.CheckExtras(ConnectExtra.Signin, n => n switch
+            {
+                "signin_redirect" => input.SigninRedirect, "signin_post_logout" => input.SigninPostLogout, "signin_roles" => input.SigninRoles, _ => null,
+            }, origin);
+            if (problem is not null) v.Fail(problem.Split(':')[0] switch { "signin_post_logout" => "signin_post_logout", "signin_roles" => "signin_roles", _ => "signin_redirect" }, "link.address");
+            else if (!values.ContainsKey("signin_redirect")) v.Fail("signin_redirect", Validator.Required);
+            else if (!values.ContainsKey("signin_roles")) v.Fail("signin_roles", Validator.Required);
+            redirect = values.GetValueOrDefault("signin_redirect");
+            post = values.GetValueOrDefault("signin_post_logout");
+            roles = values.TryGetValue("signin_roles", out var r) ? r.Split(',') : [];
+        }
+        return new InstallRequest(origin, name, appId, scopes, redirect, post, roles);
+    }
+
+    /// <summary>The name an app is entered under: its own, then with the address, then numbered (the names of the centre are unique).</summary>
+    public static IEnumerable<string> Names(string name, string origin)
+    {
+        const int max = 60;
+        var host = Uri.TryCreate(origin, UriKind.Absolute, out var u) ? u.Authority : origin;
+        var baseName = name.Length > max ? name[..max] : name;
+        yield return baseName;
+        var withHost = $"{baseName} ({host})";
+        yield return withHost.Length > max ? withHost[^max..] : withHost;
+        for (var i = 2; i < 20; i++) yield return $"{baseName} {i}";
+    }
+}

@@ -55,4 +55,8 @@ public static class InstallCodes
     /// <summary>The codes of an issuer that were not used are removed (it was unlinked or lost its rights): they die with it.</summary>
     public static ValueTask<int> DeleteUnusedOfAsync(SqlTx tx, Guid issuedBy, CancellationToken ct) =>
         tx.ExecAsync("delete from app_install_codes where issued_by = $1 and used_at is null", ct, issuedBy);
+
+    /// <summary>Removes the codes that ran out before <paramref name="before"/> (the worker of the store, every round).</summary>
+    public static ValueTask<int> PurgeAsync(SqlTx tx, DateTimeOffset before, CancellationToken ct) =>
+        tx.ExecAsync("delete from app_install_codes where expires_at < $1", ct, before);
 }

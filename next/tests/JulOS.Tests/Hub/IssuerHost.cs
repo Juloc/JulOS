@@ -79,12 +79,17 @@ internal sealed class IssuerHost : IAsyncDisposable
     /// <summary>The door of the centre as a browser of the app sends the person: with the cookie of the session (or none) and the mark of a visit from another site.</summary>
     public async Task<string> VisitAsync(string url, string? session)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, url);
-        if (session is not null) request.Headers.Add("Cookie", Cookies.SessionName(new AppId(JulOSHost.AppIdValue), https: false) + "=" + session);
-        request.Headers.Add("Sec-Fetch-Site", session is null ? "same-site" : "cross-site");      // "same-site" with no cookie: no bounce, so the first answer shows where the person goes
-        using var response = await Client.SendAsync(request);
+        using var response = await GetAsync(url, session);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return Target(await response.Content.ReadAsStringAsync());
+    }
+
+    public Task<HttpResponseMessage> GetAsync(string url, string? session)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, url);
+        if (session is not null) request.Headers.Add("Cookie", Cookies.SessionName(new AppId(JulOSHost.AppIdValue), https: false) + "=" + session);
+        request.Headers.Add("Sec-Fetch-Site", session is null ? "same-site" : "cross-site");      // "same-site" with no cookie: no bounce, so the first answer shows where the person goes
+        return Client.SendAsync(request);
     }
 
     /// <summary>Where a page that moves on by itself (<c>GoOn</c>) goes.</summary>

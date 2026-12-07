@@ -144,6 +144,7 @@ internal static class ToolDoors
         if (!result.Ok) { await Fail(ctx, result.Error!); return; }
         if (result.Value.Refusal is { } no) { await Fail(ctx, no); return; }
         var p = result.Value.Value!;
+        await ctx.RequestServices.GetRequiredService<JulOS.Notify.ApprovalNotices>().SendAsync(p, ctx.RequestAborted);          // after the commit: the service has returned (step 5b)
         await Json(ctx, p.Created ? 201 : 200, w => { w.WriteString("proposal", p.Proposal.ToString()); w.WriteString("state", p.State); w.WriteString("notified", p.Notified); });
     }
 

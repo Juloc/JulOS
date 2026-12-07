@@ -13,6 +13,7 @@ using JulOS.Hub;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using JulOS.Import;
 using JulOS.Links;
+using JulOS.Notify;
 using JulOS.Store;
 using JulOS.Tools;
 using Npgsql;
@@ -48,7 +49,9 @@ public static class JulOSHost
         Doors = [new ApiDoor(JulOS.Tools.ToolPaths.Prefix, ToolDoors.Check, ToolRules.BodyCap), new ApiDoor(JulOS.Vault.VaultPaths.Prefix, JulOS.Vault.VaultDoors.Check, JulOS.Vault.VaultRules.BodyCap),
             // the agents (the same paths as before: installed agents have them built in, decision 47) and the machines for connected apps with the right hosts (decision 56)
             new ApiDoor(HostPaths.AgentPrefix, HostDoors.CheckAgent, 4096), new ApiDoor(HostPaths.AppPrefix, HostDoors.CheckApp, 4096),
-            new ApiDoor(HostPaths.ForwardPrefix, HostDoors.CheckForward, AgentForwardRules.BodyCap)],
+            new ApiDoor(HostPaths.ForwardPrefix, HostDoors.CheckForward, AgentForwardRules.BodyCap),
+            // the messages of connected apps (CONTRACT-04, decision 65): the key of an app with the right notify
+            new ApiDoor(NotifyPaths.Path, NotifyDoors.Check, NotifyPaths.BodyCap)],
         // the sign-in centre's endpoints that are no pages, in the base's ONE list (SEC-03, decision 400 of the base): a test compares it with what the host maps. The tool doors lie under an own door (Doors above, SEC-07), which is its own declaration
         RawDoors = [.. IssuerPaths.RawDoors, .. HostPaths.FileDoors],
         Description = new Localized("The home of all apps: desktop, machines, remote access, sign-in.", "Das Zuhause aller Apps: Desktop, Rechner, Fernzugriff, Anmeldung."),
@@ -91,6 +94,9 @@ public static class JulOSHost
         AddLinks(builder.Services);
         AddStore(builder.Services);
         AddHosts(builder.Services);
+        builder.Services.AddSingleton<NotifyDedupe>();
+        builder.Services.AddSingleton<NoticeDelivery>();
+        builder.Services.AddSingleton<ApprovalNotices>();
         builder.Services.AddHostedService<DeskMemoryWorker>();
         var app = builder.Build();
         links.Bind(app.Services);
@@ -100,6 +106,7 @@ public static class JulOSHost
         app.MapIssuerDoors();          // the sign-in centre's doors outside /api (IssuerPaths.RawDoors)
         app.MapVaultDoors();           // the vault under /api/vault/v1 (VaultPaths.RawDoors)
         app.MapHostDoors();            // the agent's enrolment, link and files, and the machines for apps (HostPaths)
+        app.MapNotifyDoors();          // the messages of apps under /api/apps/notify (NotifyPaths.RawDoors)
         app.MapToolDoors();            // the AI app's statements and approvals under /api/tools/v1 (ToolPaths.RawDoors)
         return app;
     }

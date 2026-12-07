@@ -45,6 +45,7 @@
 # the administration of the sign-in centre (step 3c): the owner is the account the walkthrough signed in with (the oldest administrator). Every question page is a visit that changes nothing.
 /centre
 /centre/apps/new
+/centre/install
 /centre/apps/00000000-0000-7000-8000-0000000000f1
 /centre/apps/00000000-0000-7000-8000-0000000000f2
 /centre/apps/00000000-0000-7000-8000-0000000000f1/edit

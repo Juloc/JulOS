@@ -17,9 +17,9 @@ namespace JulOS.Tests.Hub;
 /// </summary>
 public class IssuerHubClientTests
 {
-    private const string RpAddress = "https://rp.example.com", RpClientId = "abcdefabcdefabcdefabcdefabcdefab", RpSecret = "rp-secret-throwaway-1";
+    internal const string RpAddress = "https://rp.example.com", RpClientId = "abcdefabcdefabcdefabcdefabcdefab", RpSecret = "rp-secret-throwaway-1";
 
-    private sealed class World : IAsyncDisposable
+    internal sealed class World : IAsyncDisposable
     {
         public required IssuerHost Centre;
         public required AppKit Rp;

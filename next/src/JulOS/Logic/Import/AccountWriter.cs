@@ -46,9 +46,11 @@ public sealed class AccountWriter(SecretBox box, Action<string>? afterStep = nul
         afterStep?.Invoke("oidc");
         var linkNotes = await LinkWriter.WriteAsync(conn, tx, plan.Links ?? new LinkPlan([], 0, 0, 0), ct);
         afterStep?.Invoke("app_links");
+        var hostNotes = await HostWriter.WriteAsync(conn, tx, plan.Hosts ?? new HostPlan([], [], 0, 0, 0, 0), ct);
+        afterStep?.Invoke("hosts");
 
         await VerifyAsync(conn, tx, plan, historyBefore, ct);
-        return Report(old, plan, [.. issuerNotes, .. linkNotes]);
+        return Report(old, plan, [.. issuerNotes, .. linkNotes, .. hostNotes]);
     }
 
     /// <summary>Reads back what was written and compares it with the plan: the counts per table, and for every person the id, the hash, the role, the sub and the secret that opens to the same value. Any difference throws.</summary>
@@ -104,6 +106,11 @@ public sealed class AccountWriter(SecretBox box, Action<string>? afterStep = nul
             new("oidc_keys", old.Issuer.Keys.Count, plan.Issuer.Keys.Count, 0),
         };
         if (old.Links is { Links.Count: > 0 } && plan.Links is { } links) counts.Add(new("app_links -> connected_apps + app_links", old.Links.Links.Count, links.Links.Count, links.SkippedRevoked));
+        if (old.Hosts is { Hosts.Count: > 0 } && plan.Hosts is { } hosts)
+        {
+            counts.Add(new("hosts", old.Hosts.Hosts.Count, hosts.Hosts.Count, hosts.SkippedHosts));
+            counts.Add(new("agents", old.Hosts.Agents.Count, hosts.Agents.Count, hosts.SkippedAgents));
+        }
         var notes = new List<string>
         {
             $"owner: {plan.OwnerHow}; roles: 1 admin, {plan.People.Count - 1} member",

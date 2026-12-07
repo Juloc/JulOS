@@ -1,0 +1,38 @@
+# The hosts door
+
+JulOS keeps the list of the person's machines and the agent on each. A connected app can read that list; it never gets a token or a secret.
+
+## Getting the right
+
+The app connects to JulOS with the base's connect flow and asks for the scope `hosts`. The person agrees on the consent page; the app receives a key.
+
+## Asking
+
+```
+curl https://julos.example.com/api/hosts/v1 \
+  -H "Authorization: Bearer $KEY" \
+  -H "X-JulOS-Person: $PERSON"
+```
+
+`$PERSON` is the `sub` the sign-in centre gave for the person.
+
+## Answer
+
+```json
+{"hosts":[
+  {"id":"00000000-0000-7000-8000-0000000000b1","name":"Server","hostname":"server.example.com","os":"Debian 13",
+   "agent":{"online":true,"version":"0.7.1","platform":"linux","kind":"server","caps":["desktop","host","sysinfo"],"lastSeen":"2026-12-07T10:00:00Z"}},
+  {"id":"00000000-0000-7000-8000-0000000000b3","name":"Spare","hostname":null,"os":null,"agent":null}
+]}
+```
+
+`agent` is `null` for a machine without an agent. `online` is true while the agent is connected to JulOS now. At most 20 machines per person.
+
+## Errors
+
+| Status | Code | When |
+|---|---|---|
+| 401 | | no or a wrong key, or the key has no `hosts` right |
+| 404 | `unknown_person` | the `sub` is unknown or the person is blocked (one answer for both) |
+
+The same host address, 192.0.2.10 in these examples, is never a real one. Saved connections and logins are not here: keep them in the vault (`docs/VAULT.md`).

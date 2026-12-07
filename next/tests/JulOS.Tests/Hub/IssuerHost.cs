@@ -39,9 +39,10 @@ internal sealed class IssuerHost : IAsyncDisposable
     public HttpClient Client => Kit.Client;
     public NpgsqlDataSource Data => Kit.Data;
 
-    public static async Task<IssuerHost> StartAsync(bool withIssuer = true, Action<IServiceCollection>? more = null)
+    public static async Task<IssuerHost> StartAsync(bool withIssuer = true, Action<IServiceCollection>? more = null, bool hosts = false)
     {
         var host = new IssuerHost { Old = await OldInstall.CreateAsync(AppKit.Database()) };
+        if (hosts) await host.Old.AddHostsAsync();          // the machines of the old install (step 6a), imported with the rest
         var dir = Path.Combine(Path.GetTempPath(), "julos-issuer-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         var keyFile = Path.Combine(dir, "old-secret.key");

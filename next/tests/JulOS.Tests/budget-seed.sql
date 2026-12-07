@@ -31,5 +31,15 @@ with apps as (
 ), keys as (
   insert into oidc_keys (kid, alg, public_key, private_sealed, created_at, retired_at)
   select 'budget-kid-' || g, 'ES256', '\x00'::bytea, null, now() - make_interval(days => g), now() - make_interval(days => g - 1) from generate_series(1, 20) g
+), machines as (
+  insert into hosts (id, user_id, name, hostname, os)
+  select ('00000000-0000-7000-8000-0000000b00' || lpad(g::text, 2, '0'))::uuid, $1, 'Machine ' || g, 'machine-' || g || '.example.com', 'Debian 13'
+  from generate_series(1, 20) g
+  returning id
+), machine_agents as (
+  insert into agents (host_id, user_id, token_hash, last_seen, version, platform, caps)
+  select id, $1, md5('budget-agent-' || id::text) || md5(id::text), now() - interval '1 minute', '0.7.1', 'linux', array['desktop', 'host']
+  from machines
+
 )
 select 1 where $1::uuid is not null;

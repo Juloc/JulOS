@@ -39,8 +39,10 @@ its protocol stay as they are; `cleaner` comes later as a machine function, not 
 
 ## The new project
 
+The new app lives in the self-contained folder `next/`, because the root `Directory.Packages.props` and `Directory.Build.props` of the old projects would otherwise apply to it. At the switch `next/` becomes the repository root.
+
 ```
-src/JulOS/                 the app on base 2.0 (the four calls of BaseApp, layout of decision 330 D)
+next/src/JulOS/            the app on base 2.0 (the four calls of BaseApp, layout of decision 330 D)
   JulOSHost.cs             BaseAppOptions (id julos, name, icon, roles, accent) and the four calls
   Data/<Topic>/            records that check themselves
   Logic/<Topic>/           rules of more than one statement (take a transaction)
@@ -51,7 +53,7 @@ src/JulOS/                 the app on base 2.0 (the four calls of BaseApp, layou
   Workers/                 everything without a request
   Migrations/              the app's own set, starting at 001 (fresh database, filled by the import)
   Texts/, Assets/          de/en texts; app.css with the accent only
-tools/import/              the one-way import from an old JulOS backup into the new database (step 3 onward)
+next/tools/import/         the one-way import from an old JulOS backup into the new database (step 3 onward)
 ```
 
 Topics: `Hub` (sign-in centre, apps, links), `Desktop`, `Hosts`, `Agents`, `Remote`, `Files`, `Notices`, `Settings`, `Backup`, `Tools`.

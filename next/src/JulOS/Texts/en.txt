@@ -1,0 +1,5 @@
+# The texts of JulOS (English). Every key is also in de.txt (I18N-01).
+nav.start = Start
+start.title = JulOS
+start.card = Being rebuilt
+start.text = The new JulOS on the base is being built here. The old JulOS keeps running until the switch.

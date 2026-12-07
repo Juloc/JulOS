@@ -1,0 +1,167 @@
+using Base.Accounts;
+using Base.Data;
+using Npgsql;
+
+namespace JulOS.Hub;
+
+/// <summary>A redeemed code, still inside its transaction: the grant and the access token are made here, then <see cref="CommitAsync"/>.</summary>
+public sealed class IssuerRedeem(NpgsqlConnection conn, NpgsqlTransaction tx, AuthorizationCode code) : IAsyncDisposable
+{
+    public AuthorizationCode Code { get; } = code;
+
+    /// <summary>Notes that this session gave the app a token. Gives the "sid" (the same for a session and an app; not the value of the cookie).</summary>
+    public async Task<string> UpsertGrantAsync(Guid sessionId, Guid appId, Guid userId, Guid sub, string userName, DateTimeOffset now, CancellationToken ct = default)
+    {
+        await using var cmd = conn.Cmd(tx, "insert into oidc_grants (session_id, app_id, user_id, sub, user_name, sid, issued_at) values ($1, $2, $3, $4, $5, $6, $7) on conflict (session_id, app_id) do update set issued_at = excluded.issued_at returning sid",
+            sessionId, appId, userId, sub, userName, IssuerRules.NewSid(), now);
+        return (string)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
+    public async Task AddAccessTokenAsync(string tokenHash, Guid appId, Guid userId, Guid sessionId, string codeHash, string scope, DateTimeOffset expires, CancellationToken ct = default)
+    {
+        await using var cmd = conn.Cmd(tx, "insert into oidc_tokens (hash, app_id, user_id, session_id, code_hash, scope, expires_at) values ($1, $2, $3, $4, $5, $6, $7)", tokenHash, appId, userId, sessionId, codeHash, scope, expires);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public Task CommitAsync(CancellationToken ct = default) => tx.CommitAsync(ct);
+
+    public async ValueTask DisposeAsync() { await tx.DisposeAsync(); await conn.DisposeAsync(); }
+}
+
+/// <summary>
+/// The flow of the sign-in centre in the database (moved from the old <c>OidcFlowStore</c>): codes (single use, only as a hash), access tokens, the link "this session of JulOS gave that app a token" (grants) and the queue of the logout tokens.
+/// Times come from the caller (a <see cref="TimeProvider"/>), not from the database, so tests can steer them. The store owns its connections, like the base's stores do.
+/// </summary>
+public sealed class IssuerFlow(NpgsqlDataSource db)
+{
+    /// <summary>A used code stays in the table this long, so that its reuse is noticed.</summary>
+    public static readonly TimeSpan CodeKeep = TimeSpan.FromHours(1);
+
+    /// <summary>
+    /// The condition of a valid session of the base (the same as <c>SessionStore.Valid</c>, which is internal to the base: idle time, longest life, the person is active and has finished their set-up), with <c>s</c> the session and <c>u</c> the person.
+    /// A test (<c>IssuerSessionRuleTests</c>) keeps it equal to what the base accepts.
+    /// </summary>
+    internal static readonly string Valid = $"s.created_at > now() - interval '{SessionStore.MaxDays} days' and s.last_seen > now() - interval '{SessionStore.IdleDays} days' and u.state = 'active' and (u.totp_confirmed or u.hub_sub is not null)";
+
+    // ---- codes ----
+
+    public async Task IssueCodeAsync(string codeHash, Guid appId, Guid userId, Guid sessionId, string redirectUri, string challenge, string? nonce, string scope, DateTimeOffset authTime, DateTimeOffset expires, CancellationToken ct = default) =>
+        await db.ExecAsync("insert into oidc_codes (hash, app_id, user_id, session_id, redirect_uri, code_challenge, nonce, scope, auth_time, expires_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)", ct,
+            codeHash, appId, userId, sessionId, redirectUri, challenge, nonce, scope, authTime, expires);
+
+    /// <summary>
+    /// Redeems a code: exactly once (atomic), only for the app it belongs to, and only before it expires. Afterwards it is used up even when the caller still refuses the address or PKCE (a guessed code cannot be tried again and again): call
+    /// <see cref="IssuerRedeem.CommitAsync"/> for that. Redeeming, the grant and the access token happen in ONE transaction: a second, simultaneous presentation of the same code waits until the first is done and then truly revokes everything that came of it.
+    /// A transaction that is disposed without a commit (an error while signing, for example) leaves the code valid. Gives null when there is no fresh code of this app.
+    /// </summary>
+    public async Task<IssuerRedeem?> BeginRedeemAsync(string codeHash, Guid appId, DateTimeOffset now, CancellationToken ct = default)
+    {
+        var conn = await db.OpenConnectionAsync(ct);
+        NpgsqlTransaction? tx = null;
+        try
+        {
+            tx = await conn.BeginTransactionAsync(ct);
+            await using var cmd = conn.Cmd(tx, "update oidc_codes set used_at = $3 where hash = $1 and app_id = $2 and used_at is null and expires_at > $3 returning user_id, session_id, redirect_uri, code_challenge, nonce, scope, auth_time",
+                codeHash, appId, now);
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            if (!await r.ReadAsync(ct)) { await r.DisposeAsync(); await tx.DisposeAsync(); await conn.DisposeAsync(); return null; }
+            var code = new AuthorizationCode(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.TextOrNull(4), r.GetString(5), r.Time(6));
+            await r.DisposeAsync();
+            return new IssuerRedeem(conn, tx, code);
+        }
+        catch
+        {
+            if (tx is not null) await tx.DisposeAsync();
+            await conn.DisposeAsync();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// The code was used before (reuse, RFC 6749 4.1.2): what came of it is revoked (access tokens deleted, the session of the app ended through its logout token). Gives true when it was a used code of this app.
+    /// </summary>
+    public async Task<bool> RevokeReusedCodeAsync(string codeHash, Guid appId, DateTimeOffset now, CancellationToken ct = default)
+    {
+        if (await db.ScalarAsync<Guid?>("select session_id from oidc_codes where hash = $1 and app_id = $2 and used_at is not null", ct, codeHash, appId) is not { } session) return false;
+        await db.ExecAsync("delete from oidc_tokens where code_hash = $1", ct, codeHash);
+        await EnqueueLogoutsAsync(appId, session, userId: null, "code_reused", now, ct);
+        return true;
+    }
+
+    // ---- the session ----
+
+    /// <summary>
+    /// The session of JulOS when it is valid: who, the <c>sub</c> the apps know them by (made now for a person who has none yet), and when they last proved who they are (<c>auth_time</c>: the later of the start of the session and the last
+    /// confirmation, AUTH-15), and how the session began.
+    /// </summary>
+    public async Task<IssuerSession?> SessionAsync(Guid sessionId, CancellationToken ct = default)
+    {
+        var row = await db.FirstAsync($"select u.id, u.name, p.sub, greatest(s.created_at, coalesce(s.confirmed_at, s.created_at)), s.strength from sessions s join users u on u.id = s.user_id left join person_sub p on p.user_id = u.id where s.id = $1 and {Valid}",
+            r => new SessionRow(r.GetGuid(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetGuid(2), r.Time(3), r.GetString(4)), ct, sessionId);
+        if (row is null) return null;
+        return new IssuerSession(row.UserId, row.UserName, row.Sub ?? await SubOfAsync(row.UserId, ct), row.AuthTime, row.Strength);
+    }
+
+    private sealed record SessionRow(Guid UserId, string UserName, Guid? Sub, DateTimeOffset AuthTime, string Strength);
+
+    /// <summary>The <c>sub</c> of a person; made once, stays for their life (a person of the old JulOS keeps the one they had, the import wrote it).</summary>
+    public async Task<Guid> SubOfAsync(Guid userId, CancellationToken ct = default) =>
+        (await db.ScalarAsync<Guid?>("insert into person_sub (user_id) values ($1) on conflict (user_id) do update set user_id = excluded.user_id returning sub", ct, userId))!.Value;
+
+    /// <summary>The "sid" this session of JulOS gave the app (null: no token issued there yet, or the grant is over).</summary>
+    public Task<string?> GrantSidAsync(Guid sessionId, Guid appId, CancellationToken ct = default) =>
+        db.ScalarAsync<string>("select sid from oidc_grants where session_id = $1 and app_id = $2", ct, sessionId, appId);
+
+    // ---- grants and access tokens ----
+
+    public Task<IssuerAccessToken?> FindAccessTokenAsync(string tokenHash, DateTimeOffset now, CancellationToken ct = default) =>
+        db.FirstAsync("select app_id, user_id, session_id, scope from oidc_tokens where hash = $1 and expires_at > $2", r => new IssuerAccessToken(r.GetGuid(0), r.GetGuid(1), r.GetGuid(2), r.GetString(3)), ct, tokenHash, now);
+
+    public async Task<IReadOnlyDictionary<Guid, int>> GrantCountsAsync(CancellationToken ct = default) =>
+        (await db.QueryAsync("select app_id, count(*)::int from oidc_grants group by app_id", r => (r.GetGuid(0), r.GetInt32(1)), ct)).ToDictionary(x => x.Item1, x => x.Item2);
+
+    // ---- the queue of the logout tokens ----
+
+    /// <summary>
+    /// Every grant whose session of JulOS is not valid any more (signed out, device removed, expired, person deleted or blocked, password changed) goes into the queue. So it does not matter by which way a session ends: there is no way that could forget the
+    /// logout token. Gives the count.
+    /// </summary>
+    public Task<int> EnqueueForEndedSessionsAsync(DateTimeOffset now, CancellationToken ct = default) =>
+        db.ExecAsync($@"with ended as (
+              delete from oidc_grants g
+              where not exists (select 1 from sessions s join users u on u.id = s.user_id where s.id = g.session_id and {Valid})
+              returning g.app_id, g.sub, g.user_name, g.sid)
+            insert into oidc_logouts (app_id, sub, user_name, sid, reason, created_at, next_at) select app_id, sub, user_name, sid, 'session_ended', $1, $1 from ended", ct, now);
+
+    /// <summary>Ends the sessions of an app (it was blocked, or a person lost their role): the grants go into the queue. <paramref name="userId"/> null: all people; <paramref name="sessionId"/> null: all sessions.</summary>
+    public Task<int> EnqueueLogoutsAsync(Guid appId, Guid? sessionId, Guid? userId, string reason, DateTimeOffset now, CancellationToken ct = default) =>
+        db.ExecAsync(@"with moved as (
+              delete from oidc_grants where app_id = $1 and ($2::uuid is null or session_id = $2) and ($3::uuid is null or user_id = $3)
+              returning app_id, sub, user_name, sid)
+            insert into oidc_logouts (app_id, sub, user_name, sid, reason, created_at, next_at) select app_id, sub, user_name, sid, $4, $5, $5 from moved", ct, appId, sessionId, userId, reason, now);
+
+    public Task<int> EnqueueLogoutsAsync(Guid appId, Guid? userId, string reason, DateTimeOffset now, CancellationToken ct = default) => EnqueueLogoutsAsync(appId, null, userId, reason, now, ct);
+
+    public Task<List<LogoutJob>> DueLogoutsAsync(DateTimeOffset now, int limit, CancellationToken ct = default) =>
+        db.QueryAsync(@"select l.id, l.app_id, a.name, a.client_id, a.backchannel_uri, l.sub, l.user_name, l.sid, l.reason, l.attempts, a.backchannel_private
+            from oidc_logouts l join oidc_apps a on a.id = l.app_id where l.done_at is null and l.next_at <= $1 order by l.id limit $2",
+            r => new LogoutJob(r.GetInt64(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.TextOrNull(4), r.GetGuid(5), r.GetString(6), r.GetString(7), r.GetString(8), r.GetInt32(9), r.GetBoolean(10)), ct, now, limit);
+
+    public Task FinishLogoutAsync(long id, string result, DateTimeOffset now, CancellationToken ct = default) =>
+        db.ExecAsync("update oidc_logouts set done_at = $2, result = $3, attempts = attempts + 1 where id = $1", ct, id, now, result);
+
+    public Task RetryLogoutAsync(long id, DateTimeOffset next, string result, CancellationToken ct = default) =>
+        db.ExecAsync("update oidc_logouts set next_at = $2, result = $3, attempts = attempts + 1 where id = $1", ct, id, next, result);
+
+    /// <summary>Moves an entry without counting an attempt (delivery was not possible at all: the issuer or the key is missing).</summary>
+    public Task DeferLogoutAsync(long id, DateTimeOffset next, string result, CancellationToken ct = default) =>
+        db.ExecAsync("update oidc_logouts set next_at = $2, result = $3 where id = $1", ct, id, next, result);
+
+    /// <summary>Cleans up: expired codes and tokens, finished logouts after a week.</summary>
+    public async Task PurgeAsync(DateTimeOffset now, CancellationToken ct = default)
+    {
+        await db.ExecAsync("delete from oidc_codes where expires_at < $1", ct, now - CodeKeep);
+        await db.ExecAsync("delete from oidc_tokens where expires_at < $1", ct, now);
+        await db.ExecAsync("delete from oidc_logouts where done_at is not null and done_at < $1", ct, now - TimeSpan.FromDays(7));
+    }
+}

@@ -4,6 +4,7 @@ using Base.Data;
 using Base.Service;
 using Base.Ui;
 using Base.Web;
+using JulOS.Access;
 using JulOS.Hub;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using JulOS.Import;
@@ -32,6 +33,8 @@ public static class JulOSHost
         // the sign-in centre (docs/ON-BASE.md steps 3b and 3c): its address and its owner, instance settings (OPS-03)
         Settings = [IssuerSettings.Rule, IssuerOwner.Rule, ToolSettings.Rule],
         // the door of the AI app's tool calls (decisions 22 to 27): the AI app connects to JulOS with the scope tools (the base's connect, CONTRACT-03) and its key opens the own door /api/tools/v1 (SEC-07)
+        // how people come into an app (decisions 28 and 29, AUTH-11 of the base): a person who comes in by themselves is a member of JulOS with a role in ONE app; the hook writes it in the transaction. The roles of the apps are the centre's, the owner's alone
+        Registration = new RegistrationOptions { Role = "member" },
         Connect = new ConnectOptions { Scopes = [ConnectScope.Tools] },
         Doors = [new ApiDoor(JulOS.Tools.ToolPaths.Prefix, ToolDoors.Check, ToolRules.BodyCap)],
         // the sign-in centre's endpoints that are no pages, in the base's ONE list (SEC-03, decision 400 of the base): a test compares it with what the host maps. The tool doors lie under an own door (Doors above, SEC-07), which is its own declaration
@@ -65,6 +68,7 @@ public static class JulOSHost
         builder.AddBase(options is null ? OptionsFor(owner) : options(OptionsFor(owner)));
         AddIssuer(builder.Services);
         AddTools(builder.Services);
+        AddAccess(builder.Services);
         var app = builder.Build();
         app.UseBase();
         app.MapBase();
@@ -87,6 +91,14 @@ public static class JulOSHost
         services.AddHostedService<IssuerLogoutWorker>();
     }
 
+    /// <summary>The way people come into an app (decisions 28 and 29): the rules over the rows, the invitation to apps and the hook of the base that writes the roles when a person joins.</summary>
+    private static void AddAccess(IServiceCollection services)
+    {
+        services.AddSingleton<AccessStore>();
+        services.AddSingleton<AppInvites>();
+        services.AddSingleton<IRegistrationHook, JoinHook>();
+    }
+
     /// <summary>The door for the AI app's tool calls (decisions 22 to 27): its setting, the sealing of the values of a request and the worker of the minute.</summary>
     private static void AddTools(IServiceCollection services)
     {
@@ -99,6 +111,7 @@ public static class JulOSHost
     public static async Task StartAsync(WebApplication app)
     {
         await app.StartBaseAsync();
+        await app.Services.GetRequiredService<AccessStore>().ApplyAsync(app.Services.GetRequiredService<RegistrationPolicy>(), CancellationToken.None);
         await app.Services.GetRequiredService<OwnerMemory>().LoadAsync(app.Services.GetRequiredService<NpgsqlDataSource>(), CancellationToken.None);
         await app.StartAsync();
     }

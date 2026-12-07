@@ -6,7 +6,7 @@ namespace JulOS.Hub;
 
 /// <summary>A registered app as the administration shows it (no secret, not even its hash). <see cref="Sessions"/> is how many sessions of JulOS it holds a token for now.</summary>
 public sealed record AppView(Guid Id, string Name, string ClientId, string[] RedirectUris, string[] PostLogoutUris, string? BackchannelUri, string[] Roles, bool Enabled,
-    DateTimeOffset CreatedAt, DateTimeOffset SecretChangedAt, bool BackchannelPrivate, int Sessions);
+    DateTimeOffset CreatedAt, DateTimeOffset SecretChangedAt, bool BackchannelPrivate, int Sessions, string Registration = "invite", string? DefaultRole = null);
 
 /// <summary>An active person who may be given a role in an app. <see cref="Owner"/>: the owner has <c>admin</c> in every app and is given nothing. <see cref="Admin"/>: an administrator of JulOS (who may become the owner).</summary>
 public sealed record AppPerson(Guid Id, string Name, bool Owner, bool Admin = false);
@@ -20,8 +20,8 @@ public sealed record KeyView(string Kid, DateTimeOffset CreatedAt, DateTimeOffse
 /// <summary>The whole start page of the administration, read in one batch: the apps, the signing keys, the address, who is the owner, and whether the centre can work.</summary>
 public sealed record CentreView(bool Ready, bool KeyProblem, string? Issuer, string? OwnerName, IReadOnlyList<AppView> Apps, IReadOnlyList<KeyView> Keys);
 
-/// <summary>One app with the people who may be given a role in it and the roles they have (<see cref="People"/> are the active people, the owner first).</summary>
-public sealed record AppDetail(AppView App, IReadOnlyList<AppPerson> People, IReadOnlyList<AppAssignment> Assignments);
+/// <summary>One app with the people who may be given a role in it and the roles they have (<see cref="People"/> are the active people, the owner first), and the people who asked for access and wait (<see cref="Requests"/>, decision 28).</summary>
+public sealed record AppDetail(AppView App, IReadOnlyList<AppPerson> People, IReadOnlyList<AppAssignment> Assignments, IReadOnlyList<JulOS.Access.AppRequest> Requests);
 
 /// <summary>What the form of an app sends, as it was typed: the addresses one per line (or blank separated), the roles separated by a blank, a comma or a semicolon.</summary>
 public sealed record AppInput(string? Name, string? RedirectUris, string? PostLogoutUris, string? BackchannelUri, string? Roles, bool BackchannelPrivate);

@@ -30,3 +30,14 @@ cross join (select id from users order by created_at limit 1) as u;
 -- One registered app of the sign-in centre (step 3b), with exactly one address for after the sign-out so the page "signed out" shows its link back. Made-up name and addresses; the secret hash is filler no secret hashes to.
 insert into oidc_apps (id, name, client_id, secret_hash, redirect_uris, post_logout_uris, backchannel_uri, roles, enabled) values
   ('00000000-0000-7000-8000-0000000000f1', 'Calendar', '00000000000000000000000000000f01', 'seed-filler-hash-not-a-secret', array['https://calendar.example/signin-callback'], array['https://calendar.example/signed-out'], 'https://calendar.example/backchannel-logout', array['user', 'admin'], true);
+
+-- The administration of the sign-in centre (step 3c): the address of the centre, a second app that is blocked and has a name long enough to wrap, a role of a person in the first app, and two signing keys (one active, one retired).
+-- The made-up keys are filler no token was ever signed with (no private part).
+insert into instance_settings (key, value) values ('oidc.issuer', to_jsonb('https://julos.example'::text)) on conflict (key) do nothing;
+insert into oidc_apps (id, name, client_id, secret_hash, redirect_uris, post_logout_uris, backchannel_uri, roles, enabled, created_at, secret_changed_at) values
+  ('00000000-0000-7000-8000-0000000000f2', 'Family notes with a name long enough to wrap on a phone', '00000000000000000000000000000f02', 'seed-filler-hash-not-a-secret-2',
+   array['https://notes.example/signin-callback', 'http://localhost:5000/signin-callback'], '{}', null, array['reader', 'writer', 'admin'], false, now() - interval '40 days', now() - interval '12 days');
+insert into oidc_roles (app_id, user_id, role) values ('00000000-0000-7000-8000-0000000000f1', '00000000-0000-7000-8000-0000000000a1', 'user');
+insert into oidc_keys (id, kid, alg, public_key, private_sealed, created_at, retired_at) values
+  ('00000000-0000-7000-8000-0000000000f3', 'seed-kid-retired', 'ES256', '\x00', null, now() - interval '90 days', now() - interval '60 days'),
+  ('00000000-0000-7000-8000-0000000000f4', 'seed-kid-active', 'ES256', '\x00', null, now() - interval '60 days', null);

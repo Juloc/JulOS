@@ -131,4 +131,67 @@ public class IssuerHubClientTests
         Assert.Equal(1, await w.Centre.CountAsync("select count(*) from oidc_logouts where done_at is not null and result = 'ok'"));      // the app took the token: it checked the signature against the published keys
         Assert.False(await w.RpAliveAsync(session!));
     }
+
+    /// <summary>The centre signs a statement for one call (<see cref="SignToolStatement"/>), as the door of statements will once the tools come (step 4).</summary>
+    private static async Task<string> SignStatementAsync(IssuerHost centre, Guid sub, string tool, string args, ToolMode mode = ToolMode.Read, string audience = RpAddress, bool stp = false)
+    {
+        await using var scope = centre.Kit.App.Services.CreateAsyncScope();
+        var requests = scope.ServiceProvider.GetRequiredService<RequestScope>();
+        requests.MarkDoorPassed();
+        var result = await requests.Run(scope.ServiceProvider.GetRequiredService<SignToolStatement>(), new ToolStatementRequest(sub, audience, "ai", "claude-code", "Claude Code", tool, args, mode, stp), CancellationToken.None);
+        Assert.True(result.Ok, result.Error?.Code);
+        return result.Value.Jwt;
+    }
+
+    private static string Fingerprint(string canonical) => Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(canonical))).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+    [Fact]
+    public async Task A_statement_the_centre_signs_for_a_call_is_accepted_by_the_tool_door_of_the_base_and_nothing_else_is()
+    {
+        await using var w = await World.CreateAsync();
+        var (_, session) = await w.SignInAsync(await w.Centre.SessionOfAsync(OldInstall.MemberId));          // the app now knows the person by the sub the centre gave
+        Assert.NotNull(session);
+        // the AI app of the family is connected to the app: its key (scope tools), its client id for azp, the address the statements are for
+        var key = ConnectRules.NewKey();
+        await w.Rp.Data.ExecAsync("insert into connected_apps (id, origin, name, return_uri, scopes, key_hash, linked_at, client_id, base_url) values ($1, 'https://ai.example.com', 'The AI app', 'https://ai.example.com/connect/back', $2, $3, now(), 'ai', $4)",
+            CancellationToken.None, Guid.NewGuid(), new[] { "tools" }, ConnectRules.Hash(key), RpAddress);
+        var args = Fingerprint("{}");
+
+        async Task<HttpResponseMessage> CallAsync(string? statement)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/mcp/v1") { Content = new StringContent("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""", System.Text.Encoding.UTF8, "application/json") };
+            request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + key);
+            if (statement is not null) request.Headers.TryAddWithoutValidation("X-Hub-Statement", statement);
+            return await w.Rp.Client.SendAsync(request);
+        }
+
+        var good = await SignStatementAsync(w.Centre, OldInstall.MemberSub, "tools/list", args);
+        using (var ok = await CallAsync(good)) Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
+        using (var replay = await CallAsync(good)) Assert.Equal(HttpStatusCode.Unauthorized, replay.StatusCode);                                  // a statement is used once
+        using (var none = await CallAsync(null)) Assert.Equal(HttpStatusCode.Unauthorized, none.StatusCode);                                     // the key is no person by itself
+        using (var audience = await CallAsync(await SignStatementAsync(w.Centre, OldInstall.MemberSub, "tools/list", args, audience: "https://other.example.com"))) Assert.Equal(HttpStatusCode.Unauthorized, audience.StatusCode);
+        using (var other = await CallAsync(await SignStatementAsync(w.Centre, OldInstall.MemberSub, "tools/list", Fingerprint("{\"x\":1}")))) Assert.Equal(HttpStatusCode.Unauthorized, other.StatusCode);          // not the arguments of this call
+        var chars = (await SignStatementAsync(w.Centre, OldInstall.MemberSub, "tools/list", args)).ToCharArray();
+        chars[^3] = chars[^3] == 'A' ? 'B' : 'A';
+        using (var forged = await CallAsync(new string(chars))) Assert.Equal(HttpStatusCode.Unauthorized, forged.StatusCode);                   // a changed signature
+        // a person the app does not know
+        using (var stranger = await CallAsync(await SignStatementAsync(w.Centre, Guid.NewGuid(), "tools/list", args))) Assert.Equal(HttpStatusCode.NotFound, stranger.StatusCode);
+    }
+
+    [Fact]
+    public async Task The_centre_never_signs_what_the_reader_would_refuse()
+    {
+        await using var w = await World.CreateAsync();
+        await using var scope = w.Centre.Kit.App.Services.CreateAsyncScope();
+        var requests = scope.ServiceProvider.GetRequiredService<RequestScope>();
+        requests.MarkDoorPassed();
+        var sign = scope.ServiceProvider.GetRequiredService<SignToolStatement>();
+        var good = new ToolStatementRequest(OldInstall.MemberSub, RpAddress, "ai", "claude-code", "Claude Code", "save_item", Fingerprint("{}"), ToolMode.Approved, true);
+        Assert.True((await requests.Run(sign, good, CancellationToken.None)).Ok);
+        foreach (var bad in new[] { good with { Mode = ToolMode.Read }, good with { Args = "short" }, good with { Tool = "has space" }, good with { Audience = "http://insecure.example.com" }, good with { Sub = Guid.Empty }, good with { Mode = (ToolMode)9 } })
+            Assert.False((await requests.Run(sign, bad, CancellationToken.None)).Ok);
+        // without the door's check nothing is signed at all
+        await using var other = w.Centre.Kit.App.Services.CreateAsyncScope();
+        Assert.False((await other.ServiceProvider.GetRequiredService<RequestScope>().Run(sign, good, CancellationToken.None)).Ok);
+    }
 }

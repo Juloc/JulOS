@@ -12,8 +12,15 @@ public sealed record IdTokenClaims(string Issuer, string ClientId, string Subjec
 public sealed record LogoutTokenClaims(string Issuer, string ClientId, string Subject, string Sid, DateTimeOffset IssuedAt, string Jti);
 
 /// <summary>
+/// What a statement of the hub for ONE tool call says (the old docs/TOOL-STATEMENTS.md): the person (<see cref="Subject"/>, the sub the apps know them by), the app the call is for (<see cref="Audience"/>, its stored origin, never normalised), the caller that is allowed to ask
+/// (<see cref="Azp"/>, the AI app's client id), the client it works for, the tool and the fingerprint of its arguments (<see cref="Args"/>, 43 characters), and how the call claims its right (<see cref="Mode"/>: <c>read</c>, <c>approved</c> or <c>freed</c>).
+/// <see cref="Stp"/>: the person's Allow used a fresh second factor (only with <c>approved</c>).
+/// </summary>
+public sealed record ToolStatementClaims(string Issuer, string Audience, string Subject, string Azp, string ClientId, string ClientName, string Tool, string Args, string Mode, bool Stp, string Jti, DateTimeOffset IssuedAt);
+
+/// <summary>
 /// Signed tokens with Microsoft's token library (<c>JsonWebTokenHandler</c>, CODE-02). The payload is written by hand as JSON (no reflection JSON), the library signs and checks. The algorithm is always ES256; a token with another
-/// algorithm is never accepted. The tool statements of the hub (<c>tool+jwt</c>) are signed with the same key but belong to step 4 (docs/ON-BASE.md); here only their type is known, so one can never be taken for a hint.
+/// algorithm is never accepted. The tool statements of the hub (<c>tool+jwt</c>) are signed with the same key (<see cref="CreateToolStatement"/>, step 3c); they are never taken for a hint.
 /// </summary>
 public static class IssuerTokens
 {
@@ -22,6 +29,9 @@ public static class IssuerTokens
 
     /// <summary>The type of the hub's statement for a tool call (header <c>typ</c>); the base checks exactly this value. Refused as an <c>id_token_hint</c>.</summary>
     public const string ToolType = "tool+jwt";
+
+    /// <summary>So short a statement lives: it is made for one call and used at once. The base accepts at most 60 seconds between <c>iat</c> and <c>exp</c>.</summary>
+    public static readonly TimeSpan ToolStatementLifetime = TimeSpan.FromSeconds(30);
 
     private static readonly JsonWebTokenHandler Handler = new() { MapInboundClaims = false };
 
@@ -69,6 +79,30 @@ public static class IssuerTokens
             w.WriteString("sub", c.Subject);
         });
         return Handler.CreateToken(payload, new SigningCredentials(signingKey, Alg), new Dictionary<string, object> { ["typ"] = LogoutType });
+    }
+
+    /// <summary>
+    /// The statement of the hub for a tool call (header <c>typ</c> <c>tool+jwt</c>, ES256, the same key as the ID tokens): <c>iss</c>, <c>aud</c>, <c>sub</c>, <c>azp</c>, <c>cli</c> {id, name}, <c>tool</c>, <c>args</c>, <c>mode</c>, <c>jti</c>, <c>iat</c>, <c>exp</c> (30 seconds), and
+    /// <c>stp</c> only when true. No nonce, no sid, no events: it is neither an ID token nor a logout token, and <see cref="ReadHintAsync"/> refuses it.
+    /// </summary>
+    public static string CreateToolStatement(ToolStatementClaims c, SecurityKey signingKey)
+    {
+        var payload = Json(w =>
+        {
+            w.WriteString("iss", c.Issuer);
+            w.WriteString("aud", c.Audience);
+            w.WriteString("sub", c.Subject);
+            w.WriteString("azp", c.Azp);
+            w.WriteStartObject("cli"); w.WriteString("id", c.ClientId); w.WriteString("name", c.ClientName); w.WriteEndObject();
+            w.WriteString("tool", c.Tool);
+            w.WriteString("args", c.Args);
+            w.WriteString("mode", c.Mode);
+            if (c.Stp) w.WriteBoolean("stp", true);
+            w.WriteString("jti", c.Jti);
+            w.WriteNumber("iat", c.IssuedAt.ToUnixTimeSeconds());
+            w.WriteNumber("exp", c.IssuedAt.Add(ToolStatementLifetime).ToUnixTimeSeconds());
+        });
+        return Handler.CreateToken(payload, new SigningCredentials(signingKey, Alg), new Dictionary<string, object> { ["typ"] = ToolType });
     }
 
     /// <summary>

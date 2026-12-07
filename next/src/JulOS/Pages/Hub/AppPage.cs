@@ -1,0 +1,71 @@
+using Base.Core;
+using Base.Service;
+using Base.Ui;
+
+namespace JulOS.Hub;
+
+/// <summary>One row of the people of an app: the person and the role they have in it now (null: none).</summary>
+public sealed record PersonRole(Guid AppId, AppPerson Person, string? Role);
+
+/// <summary>
+/// One app of the centre (step 3c): its facts, the actions on it as buttons that lead to a question or a form (each of them is a page, so a visit changes nothing), and the people with the role each has in it, a link to the page that gives, changes or takes away a role.
+/// The owner is shown with "admin in every app" and is given nothing. The owner of the centre alone. One service call.
+/// </summary>
+[Page(CentrePaths.App, HubPermissions.Centre)]
+public sealed class AppPage(ReadApp read) : Page
+{
+    private AppDetail _detail = default!;
+    private List<PersonRole> _people = [];
+
+    private static readonly Column<PersonRole>[] PersonColumns =
+    [
+        new("centre.col.person", static (ref Html h, PersonRole p) => h.Text(p.Person.Name))
+        { Link = static (ref Html h, PersonRole p) => { if (p.Person.Owner) h.SetUrl(Attr.Href, "/centre/apps/", p.AppId); else h.SetUrl(Attr.Href, "/centre/apps/" + p.AppId + "/roles/", p.Person.Id); } },     // the owner is given nothing: their row stays on this page
+        new("centre.col.role", static (ref Html h, PersonRole p) =>
+        {
+            if (p.Person.Owner) h.T("centre.role_owner");
+            else if (p.Role is { } role) h.Text(role);
+            else h.T("centre.role_none");
+        }),
+    ];
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var result = await c.Run(read, c.RouteGuid("id") ?? Guid.Empty);
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _detail = result.Value;
+        _people = [.. _detail.People.Select(p => new PersonRole(_detail.App.Id, p, _detail.Assignments.FirstOrDefault(a => a.UserId == p.Id)?.Role))];
+    }
+
+    private static IComponent Lines(string[] values) => values.Length == 0 ? new Muted(new T("centre.none")) : new El(Tag.Div, [.. values.Select(v => (IComponent)new El(Tag.Div, new Text(v)).Class("secret"))]);
+
+    public override void Define(PageBody page)
+    {
+        var a = _detail.App;
+        var id = a.Id;
+        page.TitleOf(a.Name).Back("/centre").Layout("narrow stack");
+        page.Add(new Card(null,
+            new Facts(
+                ("centre.col.state", new Badge(a.Enabled ? "centre.state.on" : "centre.state.off", a.Enabled ? "ok" : "danger")),
+                ("centre.fact.client_id", new CopyText(a.ClientId)),
+                ("centre.redirects", Lines(a.RedirectUris)),
+                ("centre.post_logout", Lines(a.PostLogoutUris)),
+                ("centre.backchannel", a.BackchannelUri is { } uri ? Lines([uri]) : new Muted(new T("centre.none"))),
+                ("centre.col.roles", new Text(string.Join(", ", a.Roles))),
+                ("centre.col.sessions", new Text(a.Sessions.ToString(System.Globalization.CultureInfo.InvariantCulture))),
+                ("centre.fact.secret", new SayAt("centre.fact.secret_at", "date", a.SecretChangedAt))),
+            new El(Tag.Div,
+                new LinkButton($"/centre/apps/{id}/edit", "centre.edit", ButtonKind.Outline) { IconName = Ic.Edit },
+                new LinkButton($"/centre/apps/{id}/secret", "centre.new_secret", ButtonKind.Outline) { IconName = Ic.Key },
+                a.Enabled ? new LinkButton($"/centre/apps/{id}/block", "centre.block", ButtonKind.Outline) { IconName = Ic.Lock }
+                          : new LinkButton($"/centre/apps/{id}/unblock", "centre.unblock", ButtonKind.Outline) { IconName = Ic.Check }).Class("cluster")));
+        page.Add(new Card("centre.people", new Table<PersonRole>(_people, PersonColumns, "centre.people_empty") { LabelKey = "centre.people" }) { Flush = true });
+        page.Add(new El(Tag.Div, new LinkButton($"/centre/apps/{id}/delete", "common.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash }).Class("cluster"));
+    }
+}
+
+/// <summary>The addresses of the pages of the centre, in one place.</summary>
+public static class CentrePaths
+{
+    public const string App = "/centre/apps/{id:guid}";
+}

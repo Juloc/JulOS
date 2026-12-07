@@ -1,8 +1,6 @@
 # The texts of JulOS (English). Every key is also in de.txt (I18N-01).
 nav.start = Start
 start.title = JulOS
-start.card = Being rebuilt
-start.text = The new JulOS on the base is being built here. The old JulOS keeps running until the switch.
 oidc.to_julos = To JulOS
 oidc.cancel = Cancel
 oidc.problem.title = Signing in is not possible
@@ -640,3 +638,7 @@ err.host.update.unreachable = The agent did not answer.
 err.host.update.refused = The agent refused the update.
 connect.scope.hosts = See your machines and whether their agents are online (the list only; it cannot reach the machines)
 connect.scope.agent = Send requests to the agents on your machines (the agent decides for itself what it allows)
+
+nav.apps = My apps
+apps.title = My apps
+desktop.open_app = Open

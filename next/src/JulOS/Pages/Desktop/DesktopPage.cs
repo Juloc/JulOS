@@ -1,0 +1,62 @@
+using Base.Core;
+using Base.Service;
+using Base.Ui;
+using Base.Web;
+using Base.Web.Desk;
+
+namespace JulOS.Desktop;
+
+/// <summary>
+/// The desktop at <c>/</c> (docs/ON-BASE.md step 5, decision 62; the recipe is "The parts of a desktop" of base/GUIDE.md): the base's <see cref="DeskFrame"/> with the person's apps, the widgets, the live windows of this device and the search of every source. The person's layout is
+/// read by <see cref="ReadDesk"/> (the one service call); the apps and the origins a window may show come from memory (<see cref="DeskMemory"/>), so the page asks no further question. Without script the grid is a list of links and every change of the desk is a form
+/// that comes to <see cref="Post"/> and is handed to <see cref="ChangeDesk"/> (PAGE-01). A window shows only an app the person has a tile for, at the address JulOS holds for it, never one the stored layout names (SEC-02).
+/// </summary>
+[Page("/", Permissions.Session, Workspace = Workspace.Desktop, MaxBody = 8192)]
+public sealed class DesktopPage(ReadDesk readDesk, ChangeDesk changeDesk, DeskMemory memory, DeskFrames frames, BaseAppOptions options) : Page
+{
+    private DeskState _desk = DeskState.Empty;
+    private IReadOnlyList<AppEntry> _apps = [];
+    private IReadOnlyList<WidgetEntry> _widgets = [];
+    private string? _query;
+    private bool _pick;
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var result = await c.Run(readDesk, default);
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _desk = result.Value;
+        _apps = memory.AppsFor(c.Caller!);
+        _query = c.Query("q");
+        _pick = c.Query("widgets") == "1";
+        _widgets = [.. WidgetCatalog.Own(options, c)];
+    }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var result = await c.Run(changeDesk, DeskChange.FromForm(form));
+        return result.Ok ? PageResult.Redirect("/") : PageResult.Fail(result.Error!);
+    }
+
+    public override void Define(PageBody page)
+    {
+        var origins = frames.Origins();
+        var windows = new List<DeskWin>();
+        foreach (var w in _desk.Windows)
+        {
+            // the app comes from the person's own tiles and the address from JulOS: a layout that names another address shows nothing
+            if (_apps.FirstOrDefault(a => a.Id == w.App) is not { } app || !app.Href.StartsWith("https://", StringComparison.Ordinal) && !app.Href.StartsWith("http://", StringComparison.Ordinal)) continue;
+            var placed = w with { Href = app.Href };
+            windows.Add(new DeskWin(app, placed, new El(Tag.Div, new LinkButton(app.Href, "desktop.open_app", ButtonKind.Outline) { IconName = Ic.External }).Class("d-demo")) { Live = true });
+        }
+        page.Title("start.title").Desktop(new DeskFrame(_desk, _apps, "/")
+        {
+            Query = _query,
+            SearchAt = "/desk/search",          // the base's search page of every source (decision 398)
+            Frames = origins,
+            SaveTo = "/api/desk",
+            Windows = windows,
+            WidgetCatalog = _widgets,
+            WidgetsOpen = _pick,
+        });
+    }
+}

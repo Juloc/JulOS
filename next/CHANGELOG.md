@@ -8,6 +8,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- The desktop (step 5, decisions 60 to 64): `/` is the base's desktop with the person's apps, JulOS's own places, the windows of this device, the widget picker and the search of every source; without script the grid is links and every change is a form. What the start page showed is now `/apps` ("My apps"). `DeskMemory` keeps the origins a window may frame and the apps in memory, read again every 20 seconds and after a link changes.
+
 - The agent door for apps (step 6c, decisions 57 to 59): `POST /api/agent/v1/hosts/{hostId}/request` behind the new right `agent` forwards an app's request to the agent of the person's machine without understanding it (docs/AGENT-DOOR.md).
 
 - App links and install codes (step 4, decisions 32 to 36). An app connects itself at `/connect` with the rights `tools`, `signin`, `notify` and `ai`; the answer of the exchange carries the sign-in client (`signin`: issuer, client id and secret) and, for `ai`, the key of its entry at the AI app; all of it is made inside the base's exchange, so a failure leaves nothing behind. Unlinking (or taking a right away) blocks the sign-in client and ends its sessions with a logout token, ends the yes for its chats and removes the entry at the AI app (a removal the AI app does not answer is retried every hour). `/centre/apps/<id>` shows where an app is linked from. Migration `006_app_links.sql`.

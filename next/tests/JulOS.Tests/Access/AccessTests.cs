@@ -188,7 +188,7 @@ public class AccessTests
         Assert.Equal(1, await a.Host.CountAsync("select count(*) from app_requests"));
         Assert.Empty(await a.RolesOfAsync("hopeful"));
         Assert.StartsWith("/oidc/no-access", await a.ToSecondAppAsync(session));            // waiting is no access
-        var start = await a.GetAsync("/", session);
+        var start = await a.GetAsync("/apps", session);
         Assert.Contains("waits for the owner", start.Html);
         Assert.Equal(HttpStatusCode.Forbidden, (await a.GetAsync("/centre", session)).Status);
 
@@ -344,22 +344,22 @@ public class AccessTests
     public async Task A_person_sees_only_the_apps_they_have_a_role_in_and_the_centre_is_shown_to_the_owner_alone()
     {
         await using var a = await AccessHost.StartAsync();
-        var member = await a.GetAsync("/", a.Member);
+        var member = await a.GetAsync("/apps", a.Member);
         Assert.Contains("Test App", member.Html);
         Assert.DoesNotContain("Second App", member.Html);
         Assert.DoesNotContain("Blocked App", member.Html);
-        var owner = await a.GetAsync("/", a.Owner);
+        var owner = await a.GetAsync("/apps", a.Owner);
         Assert.Contains("Test App", owner.Html);
         Assert.Contains("Second App", owner.Html);                                // admin in every app that is on
         Assert.DoesNotContain("Blocked App", owner.Html);
 
         var second = await a.Host.Kit.AddPersonAsync("second-admin", "admin");
         Assert.Contains("href=\"/centre\"", owner.Html);
-        var other = await a.GetAsync("/", second.Token);
+        var other = await a.GetAsync("/apps", second.Token);
         Assert.DoesNotContain("href=\"/centre\"", other.Html);                    // another administrator holds the permission but not the place
         Assert.Equal(HttpStatusCode.Forbidden, (await a.GetAsync("/centre", second.Token)).Status);           // and the page still says no by itself
 
-        Assert.Contains("No app yet", (await a.GetAsync("/", second.Token)).Html);
+        Assert.Contains("No app yet", (await a.GetAsync("/apps", second.Token)).Html);
     }
 
     [Fact]

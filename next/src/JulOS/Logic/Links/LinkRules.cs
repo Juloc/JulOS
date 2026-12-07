@@ -10,7 +10,7 @@ namespace JulOS.Links;
 /// </summary>
 public static class LinkRules
 {
-    public const string Ai = "ai", SignIn = "signin", Tools = "tools", Notify = "notify", Vault = "vault", Hosts = "hosts";
+    public const string Ai = "ai", SignIn = "signin", Tools = "tools", Notify = "notify", Vault = "vault", Hosts = "hosts", Agent = "agent";
 
     /// <summary>The rights JulOS grants to a connected app, each with the text of the consent page (the texts of JulOS: <c>connect.scope.signin</c> and <c>connect.scope.ai</c>; the other two are the base's).</summary>
     public static IReadOnlyList<ConnectScope> Scopes { get; } =
@@ -21,10 +21,11 @@ public static class LinkRules
         new(Ai, "connect.scope.ai"),
         new(Vault, "connect.scope.vault"),
         new(Hosts, "connect.scope.hosts"),
+        new(Agent, "connect.scope.agent"),
     ];
 
     /// <summary>The rights an install code can ask for, in a fixed order.</summary>
-    public static readonly string[] Offered = [Ai, SignIn, Tools, Notify, Vault, Hosts];
+    public static readonly string[] Offered = [Ai, SignIn, Tools, Notify, Vault, Hosts, Agent];
 
     public const string CodePrefix = "jos_inst_";
     public static readonly TimeSpan CodeLifetime = TimeSpan.FromMinutes(30);

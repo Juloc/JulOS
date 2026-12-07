@@ -15,6 +15,9 @@ public static class HostPaths
 
     public const string AppPrefix = "/api/hosts/v1";
 
+    /// <summary>The door that forwards an app's request to the agent of one machine (decision 57): <c>POST /api/agent/v1/hosts/{hostId}/request</c>.</summary>
+    public const string ForwardPrefix = "/api/agent/v1", ForwardPattern = ForwardPrefix + "/hosts/{hostId}/request";
+
     /// <summary>The agent's doors under the own door: the enrolment answers to a one-time code, the link to the agent's token (as a Bearer header, never in the address).</summary>
     public static readonly IReadOnlyList<RawDoor> AgentDoors =
     [
@@ -27,4 +30,6 @@ public static class HostPaths
 
     /// <summary>The door for apps with the right <c>hosts</c> (the key of a connected app as a Bearer, the person in the header <see cref="JulOS.Hub.PersonSubs.Header"/>).</summary>
     public static readonly IReadOnlyList<RawDoor> AppDoors = [new("GET", AppPrefix, DoorProof.Bearer)];
+
+    public static readonly IReadOnlyList<RawDoor> ForwardDoors = [new("POST", ForwardPattern, DoorProof.Bearer)];
 }

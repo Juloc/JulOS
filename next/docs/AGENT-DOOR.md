@@ -1,0 +1,59 @@
+# The agent door
+
+An app (files, remote, calculator ...) can send a request to the agent on a person's machine. The agent keeps its one link to JulOS; JulOS forwards the request without understanding it, so a new feature of your app never needs a JulOS update. What the agent answers is the agent's own: its permission file decides what it allows (see `docs/HOST-AGENT.md`, "Security").
+
+## Getting the right
+
+Ask for the scope `agent` in the connect flow. The person sees: "Send requests to the agents on your machines (the agent decides for itself what it allows)". Find the machine ids with the hosts door (`docs/HOSTS-DOOR.md`, scope `hosts`).
+
+## Asking
+
+```
+curl -X POST https://julos.example.com/api/agent/v1/hosts/00000000-0000-7000-8000-0000000000b1/request \
+  -H "Authorization: Bearer $KEY" \
+  -H "X-JulOS-Person: $PERSON" \
+  -H "Content-Type: application/json" \
+  -d '{"method":"GET","path":"/v1/host/sysinfo","timeout":10}'
+```
+
+`$PERSON` is the person's `sub`. The machine must belong to that person. Body fields:
+
+| Field | Meaning |
+|---|---|
+| `method` | `GET`, `POST`, `PUT` or `DELETE` |
+| `path` | the agent's path, starts with `/v1/`; at most 512 printable ASCII characters; no `..`, `//`, `#` or blank, and no `%` before the query. A query (`?a=b`) belongs to the path |
+| `body` | any JSON, at most 256 KiB; leave it out for none |
+| `timeout` | seconds to wait for the agent, 1 to 120, default 30 |
+
+## Answer
+
+HTTP 200 whenever the agent answered, whatever its own status was:
+
+```json
+{"status":200,"body":{"hostname":"server.example.com","load":[0.1,0.2,0.1]}}
+```
+
+`status` and `body` are exactly what the agent sent. An agent's refusal (for example 403, or 429 when it has too many requests of its own running) is `status` inside the 200.
+
+## Errors
+
+`{"error":{"code":"...","message":"..."}}`
+
+| Status | Code | When |
+|---|---|---|
+| 400 | `bad_request` | the body is not a JSON object |
+| 400 | `bad_method`, `bad_path`, `bad_body`, `bad_timeout` | a field breaks the rules above |
+| 401 | | no or a wrong key, or the key has no `agent` right |
+| 404 | `not_found` | the machine is unknown or is not the person's (one answer for both) |
+| 404 | `unknown_person` | the `sub` is unknown or the person is blocked |
+| 409 | `no_agent` | no agent is set up on the machine |
+| 409 | `agent_offline` | the agent is not connected now (or the link broke meanwhile) |
+| 413 | | the request body is over 256 KiB |
+| 429 | `busy` | 8 requests to this machine are already running (retry later; they are never queued) |
+| 429 | `rate_limited` | more than 120 requests a minute with this key |
+| 502 | `agent_bad_answer` | the agent's answer was too large (600 kB) |
+| 504 | `agent_timeout` | the agent did not answer within `timeout` |
+
+## What JulOS does not do
+
+It does not look at `path` or `body` beyond their shape, does not apply the person's `agents.control` level, and keeps no history of the calls. Keep your own history if the person should see what the app did on their machine. It sends nothing but one `req` per call: no update, no clipboard transfer.

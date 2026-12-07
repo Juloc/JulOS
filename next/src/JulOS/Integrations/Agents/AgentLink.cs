@@ -159,7 +159,7 @@ public sealed class AgentLink
                 if (!_pending.TryGetValue(id, out var p)) return;           // abgebrochen oder zu spaet
                 var status = root.GetProperty("status").GetInt32();
                 var json = root.TryGetProperty("body", out var b) ? b.GetRawText() : "{}";
-                if (json.Length > AgentLimits.MaxResponseBytes) { p.Done.TrySetException(new AgentUnavailableException("Antwort des Agenten zu groß.")); return; }
+                if (json.Length > AgentLimits.MaxResponseBytes) { p.Done.TrySetException(new AgentUnavailableException("Antwort des Agenten zu groß.") { Failure = AgentFailure.TooLarge }); return; }
                 if (status is < 100 or > 599) throw new ProtocolViolation("Status ungültig");
                 p.Done.TrySetResult(new AgentReply(status, json));
                 return;
@@ -261,7 +261,7 @@ public sealed class AgentLink
             }, limit.Token).ConfigureAwait(false);
             return await p.Done.Task.WaitAsync(limit.Token).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new AgentUnavailableException("Zeitüberschreitung beim Agenten."); }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new AgentUnavailableException("Zeitüberschreitung beim Agenten.") { Failure = AgentFailure.Timeout }; }
         finally { _pending.TryRemove(id, out _); }
     }
 
@@ -281,7 +281,7 @@ public sealed class AgentLink
             await SendJsonAsync(w => { w.WriteString("t", "update"); w.WriteNumber("id", id); w.WriteString("path", path); w.WriteString("sha256", sha256); w.WriteString("version", version); }, limit.Token).ConfigureAwait(false);
             return await p.Done.Task.WaitAsync(limit.Token).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new AgentUnavailableException("Zeitüberschreitung beim Agenten."); }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new AgentUnavailableException("Zeitüberschreitung beim Agenten.") { Failure = AgentFailure.Timeout }; }
         finally { _pending.TryRemove(id, out _); Volatile.Write(ref _updating, 0); }
     }
 }

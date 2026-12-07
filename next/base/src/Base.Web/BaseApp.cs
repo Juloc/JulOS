@@ -99,12 +99,20 @@ public static class BaseApp
         services.AddSingleton<LiveHub>();                // the live channel (step 7d): topics in this process
         services.AddSingleton<LiveStreams>();
         services.AddSingleton<Base.Web.Notifications.Notifier>();      // what an app's code calls to tell a person something (decision 399)
+        services.TryAddSingleton(_ => Base.Web.Push.PushHttp.Create());   // the phone push (decision 403): the one client that only connects to public addresses; a test puts in its own before AddBase
+        services.AddSingleton<Base.Web.Push.PushSender>();
+        services.AddSingleton<Base.Web.Push.PushDispatcher>();
+        services.AddHostedService<Base.Web.Push.PushWorker>();
+        services.AddSingleton<Notifications.INotificationSink, Base.Web.Push.PushSink>();     // the push is a sink of the notifications: the call returns at once, the sending is in the background
         services.AddSingleton<HealthState>();
         services.AddSingleton(sp => ToolCatalog.Build(sp.GetServices<IService>()));      // the tools of the app, made once; a tool without a description stops the start (MapBase asks for it)
         services.AddSingleton<RateLimit>();
         services.AddSingleton<SessionCookie>();          // the hub's flow writes the session cookie by the same rules as the pages (AUTH-02)
         services.AddBaseAi();                            // the AI through the hub (AI-01): the key store and the one client; no code of it is new in 1.0
         services.AddBaseHub();                           // sign-in through the hub: the flow, its tokens, its stores (AUTH-13, AUTH-14); no code of it is new in 1.0
+        services.AddSingleton<HubMessages>();            // the outbox for the hub's message door (CONTRACT-04, decision 404): an app's code queues in its own write
+        services.AddSingleton<HubMessageFlusher>();
+        if (options.SendsHubMessages) services.AddHostedService(sp => sp.GetRequiredService<HubMessageFlusher>());      // the sending runs only for an app that says it sends
         services.AddSingleton(sp => new InstallLink(cfg["BASE_DATA"] ?? "data", sp.GetRequiredService<DataSources>(), sp.GetRequiredService<AppConnectionStore>(), sp.GetRequiredService<HubKeyStore>(), sp.GetRequiredService<HubSettingsStore>(),
             sp.GetRequiredService<HubDirectory>(), sp.GetRequiredService<ConnectClient>(), sp.GetRequiredService<AuditStore>(), sp.GetRequiredService<ILogger<InstallLink>>()));      // the install link of JulOS's Docker app at the first start (decision 370)
         services.AddSingleton(sp => new EmergencyOpener(cfg["BASE_DATA"] ?? "data", sp.GetRequiredService<EmergencyAccess>(), sp.GetRequiredService<AuditStore>(), sp.GetRequiredService<ILogger<EmergencyOpener>>()));      // the emergency access, opened at the start by a file of the data folder (decision 384)
@@ -241,6 +249,9 @@ public static class BaseApp
         foreach (var language in new[] { "de", "en" })
             foreach (var scope in connect.Scopes)
                 if (!texts.For(language).Has(scope.TextKey)) throw new InvalidOperationException($"Connect: the text '{scope.TextKey}' of the scope '{scope.Key}' is missing in '{language}'.");
+        foreach (var language in new[] { "de", "en" })
+            foreach (var extra in connect.Extras)
+                if (!texts.For(language).Has(extra.TextKey)) throw new InvalidOperationException($"Connect: the text '{extra.TextKey}' of the extra '{extra.Name}' is missing in '{language}'.");
     }
 
     /// <summary>
@@ -281,6 +292,7 @@ public static class BaseApp
         app.MapAbout(info, options);
         app.MapHubDoors();
         app.MapPasskeyDoors();           // the six doors of the passkey ceremony (AUTH-17, RawDoors.All)
+        app.MapPushDoors();              // the three doors of the phone push the script of the account page reaches (decision 403, RawDoors.All)
         if (options.Connect is { Enabled: true } connect)
         {
             CheckConnectTexts(app, connect);

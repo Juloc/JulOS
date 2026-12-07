@@ -18,6 +18,7 @@ internal static class ToolErrors
     public static readonly Error AppMissing = Error.NotFound("tool.app_missing", "This app is not there, or you have no role in it.");
     public static readonly Error GrantMissing = Error.NotFound("tool.grant_missing", "This permission for a chat is not there, or it is over already.");
     public static readonly Error BadChat = Error.Invalid("tool.bad_chat", "chat is missing or not 32 characters of A-Z a-z 0-9 _ -.");
+    public static readonly Error Linked = Error.Conflict("tool.linked", "This app is linked and says its address and its id itself.");
     public static readonly Error NotWider = Error.Conflict("tool.not_wider", "This does not give more rights.");
     public static readonly Error NotNarrower = Error.Conflict("tool.not_narrower", "This does not take rights away.");
 

@@ -22,9 +22,9 @@ public sealed class ReadToolClients : Service<None, ClientList>
             r => (Id: r.GetGuid(0), Name: r.GetString(1), Kind: r.GetString(2) == "assistant" ? ClientKind.Assistant : ClientKind.Agent, Trusted: r.GetBoolean(3), Active: r.GetBoolean(4), Last: r.IsDBNull(5) ? (DateTimeOffset?)null : r.Time(5)), c.UserId);
         var levels = batch.Add("select a.client_id, a.app_id, a.level from tool_client_apps a join tool_clients k on k.id = a.client_id where k.user_id = $1", r => (Client: r.GetGuid(0), App: r.GetGuid(1), Level: ToolStore.Level(r.GetString(2))), c.UserId);
         var apps = batch.Add($"""
-            select a.id, a.name from tool_apps t join oidc_apps a on a.id = t.app_id and a.enabled
-            where $1 = ({IssuerOwner.IdSql}) or exists (select 1 from oidc_roles r where r.app_id = a.id and r.user_id = $1)
-            order by lower(a.name)
+            select g.app_id, g.name from ({ToolStore.TargetsSql}) g
+            where $1 = ({IssuerOwner.IdSql}) or exists (select 1 from oidc_roles r where r.app_id = g.app_id and r.user_id = $1)
+            order by lower(g.name)
             """, r => (Id: r.GetGuid(0), Name: r.GetString(1)), c.UserId);
         await batch.RunAsync(c.Ct);
         return new ClientList([.. clients.Items.Select(k => new ClientRow(k.Id, k.Name, k.Kind, k.Trusted, k.Active, k.Last,

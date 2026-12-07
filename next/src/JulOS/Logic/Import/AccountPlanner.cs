@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using Base.Accounts;
 using JulOS.Hub;
+using JulOS.Links;
 
 namespace JulOS.Import;
 
@@ -31,7 +32,7 @@ public static class AccountPlanner
         var ids = carried.Select(p => p.Id).ToHashSet();
         var codes = old.RecoveryCodes.Where(c => ids.Contains(c.UserId)).ToList();
         var passkeys = old.Passkeys.Where(k => ids.Contains(k.UserId)).ToList();
-        return new AccountPlan(people, skipped, codes, old.RecoveryCodes.Count - codes.Count, passkeys, old.Passkeys.Count - passkeys.Count, History(old.History, carried), how, Issuer(old.Issuer, ids, oldKey, newKey));
+        return new AccountPlan(people, skipped, codes, old.RecoveryCodes.Count - codes.Count, passkeys, old.Passkeys.Count - passkeys.Count, History(old.History, carried), how, Issuer(old.Issuer, ids, oldKey, newKey), Links(old.Links ?? OldLinks.Empty, old.Issuer.Apps.Select(a => a.Id).ToHashSet()));
     }
 
     /// <summary>
@@ -60,6 +61,21 @@ public static class AccountPlanner
         }
         if (keys.Count(k => k.RetiredAt is null) > 1) throw new ImportException("The sign-in centre of the backup has more than one active signing key.");
         return new IssuerPlan(old.Apps, roles, old.Roles.Count - roles.Count, keys, IssuerRules.CheckIssuer(old.IssuerAddress).Issuer);
+    }
+
+    /// <summary>
+    /// The app links (step 4, S5): a live link becomes a connected app of the base and its link row, with the id, the origin, the name, the generation, the sign-in client and the entry at the AI app it had. The rights are cut to what the new JulOS offers
+    /// (<see cref="LinkRules.Cap"/>: the old <c>bindings</c> and <c>statements</c> have no way now). The KEY is not carried: the base accepts keys of its own form only (<c>cak_</c>), the old ones are of another form and cannot be written in it, so the app reconnects once
+    /// (the sign-in of its people keeps working through the sign-in client that was carried). An ended link is not carried.
+    /// </summary>
+    private static LinkPlan Links(OldLinks old, HashSet<Guid> issuerApps)
+    {
+        var live = old.Links.Where(l => l.RevokedAt is null).Select(l =>
+        {
+            var scopes = LinkRules.Cap(l.Scopes);
+            return new PlannedLink(l.Id, l.Origin, l.Name, l.OidcAppId is { } o && issuerApps.Contains(o) ? o : null, l.ReturnUri, scopes, [.. l.Scopes.Except(scopes).Order(StringComparer.Ordinal)], l.LinkedAt, l.Generation, l.AiRemoteId);
+        }).ToList();
+        return new LinkPlan(live, old.Links.Count - live.Count, old.UnlinkedKeys, old.NotifyChoices);
     }
 
     /// <summary>The owner as the old server would have named them: the pinned person; when it never pinned one, the oldest confirmed account (it pins that one at its first use). A pinned person who is gone gives no owner, and the new JulOS cannot start without an administrator: the import says so and stops.</summary>

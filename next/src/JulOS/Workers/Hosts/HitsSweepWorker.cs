@@ -6,6 +6,7 @@ public sealed class HitsSweepWorker(Hits hits) : BackgroundService
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromMinutes(5));
-        while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false)) hits.Sweep(TimeSpan.FromMinutes(5));
+        try { while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false)) hits.Sweep(TimeSpan.FromMinutes(5)); }
+        catch (OperationCanceledException) { /* the host stops */ }
     }
 }

@@ -38,12 +38,15 @@ internal sealed class ToolsHost : IAsyncDisposable
     /// <summary>The registered app the tools are for (the made-up old install's app unless the host was made over another centre).</summary>
     public Guid AppId { get; private set; } = OldInstall.AppId;
 
+    /// <summary>The address statements are for (the <c>app</c> of a call).</summary>
+    public string AppAddress { get; private set; } = AppOrigin;
+
     public static async Task<ToolsHost> StartAsync(bool connectAi = true) => await OverAsync(await IssuerHost.StartAsync(), OldInstall.AppId, AppOrigin, ToolApp, connectAi);
 
     /// <summary>The door over a centre that already exists (a world with a second host that is the app): the app's address is where statements are for, <paramref name="toolApp"/> its own id.</summary>
     public static async Task<ToolsHost> OverAsync(IssuerHost centre, Guid appId, string appOrigin, string toolApp, bool connectAi = true)
     {
-        var host = new ToolsHost { Centre = centre, AppId = appId };
+        var host = new ToolsHost { Centre = centre, AppId = appId, AppAddress = appOrigin };
         host.Key = ConnectRules.NewKey();
         if (connectAi)
         {
@@ -79,11 +82,11 @@ internal sealed class ToolsHost : IAsyncDisposable
     public static string Fingerprint(string json) => ToolArguments.Fingerprint(json);
 
     /// <summary>One statement call: the person is the member of the made-up install; <paramref name="arguments"/> is JSON text.</summary>
-    public Task<Answer> StatementAsync(string tool = "save_item", string arguments = "{\"title\":\"x\"}", string? chat = null, Guid? proposal = null, string kind = "agent", bool outside = true, Guid? sub = null, string app = AppOrigin, string? client = ClientA) =>
-        SendAsync(HttpMethod.Post, ToolPaths.Statement, Compose(sub ?? OldInstall.MemberSub, app, kind, tool, arguments, outside, chat, proposal, null, null, null), client);
+    public Task<Answer> StatementAsync(string tool = "save_item", string arguments = "{\"title\":\"x\"}", string? chat = null, Guid? proposal = null, string kind = "agent", bool outside = true, Guid? sub = null, string? app = null, string? client = ClientA) =>
+        SendAsync(HttpMethod.Post, ToolPaths.Statement, Compose(sub ?? OldInstall.MemberSub, app ?? AppAddress, kind, tool, arguments, outside, chat, proposal, null, null, null), client);
 
     public Task<Answer> ProposeAsync(string tool = "save_item", string arguments = "{\"title\":\"x\"}", string danger = "routine", string? chat = null, string kind = "agent", Guid? sub = null, string? client = ClientA) =>
-        SendAsync(HttpMethod.Post, ToolPaths.Proposals, Compose(sub ?? OldInstall.MemberSub, AppOrigin, kind, tool, arguments, null, chat, null, danger, "Add an entry", "Adds the entry x"), client);
+        SendAsync(HttpMethod.Post, ToolPaths.Proposals, Compose(sub ?? OldInstall.MemberSub, AppAddress, kind, tool, arguments, null, chat, null, danger, "Add an entry", "Adds the entry x"), client);
 
     private static string Compose(Guid sub, string app, string kind, string tool, string arguments, bool? outside, string? chat, Guid? proposal, string? danger, string? title, string? preview)
     {

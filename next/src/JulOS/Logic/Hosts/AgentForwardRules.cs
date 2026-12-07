@@ -16,9 +16,9 @@ public static class AgentForwardRules
 
     public static bool MethodOk(string? method) => method is not null && Methods.Contains(method, StringComparer.Ordinal);
 
-    /// <summary>A path of the agent API v1: starts with <c>/v1/</c>, printable ASCII without a blank, no <c>..</c>, <c>//</c> or <c>#</c>. A query (<c>?</c>) is part of the path and the agent's to read.</summary>
+    /// <summary>A path of the agent API v1: starts with <c>/v1/</c>, printable ASCII without a blank, no <c>..</c>, <c>//</c> or <c>#</c>, and no <c>%</c> before the query (so an encoded <c>..</c> cannot reach the agent's path). A query (<c>?</c>) is part of the path and the agent's to read.</summary>
     public static bool PathOk(string? path) =>
-        path is { Length: > 4 and <= MaxPath } && path.StartsWith("/v1/", StringComparison.Ordinal) && path.All(ch => ch is > ' ' and < (char)127 && ch != '#') && !path.Contains("..", StringComparison.Ordinal) && !path.Contains("//", StringComparison.Ordinal);
+        path is { Length: > 4 and <= MaxPath } && path.StartsWith("/v1/", StringComparison.Ordinal) && path.All(ch => ch is > ' ' and < (char)127 && ch != '#') && !path.Contains("..", StringComparison.Ordinal) && !path.Contains("//", StringComparison.Ordinal) && !path.Split('?', 2)[0].Contains('%');
 
     public static bool BodyOk(string? json) => json is null || System.Text.Encoding.UTF8.GetByteCount(json) <= MaxBody;
 

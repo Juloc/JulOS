@@ -21,7 +21,7 @@ curl -X POST https://julos.example.com/api/agent/v1/hosts/00000000-0000-7000-800
 | Field | Meaning |
 |---|---|
 | `method` | `GET`, `POST`, `PUT` or `DELETE` |
-| `path` | the agent's path, starts with `/v1/`; at most 512 printable ASCII characters; no `..`, `//`, `#` or blank. A query (`?a=b`) belongs to the path |
+| `path` | the agent's path, starts with `/v1/`; at most 512 printable ASCII characters; no `..`, `//`, `#` or blank, and no `%` before the query. A query (`?a=b`) belongs to the path |
 | `body` | any JSON, at most 256 KiB; leave it out for none |
 | `timeout` | seconds to wait for the agent, 1 to 120, default 30 |
 

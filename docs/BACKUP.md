@@ -195,6 +195,12 @@ docker compose up -d julos
 
 Then sign in as before (same password and authenticator): accounts, sessions, connections and stored passwords are back. Agents keep their tokens and reconnect.
 
+## Weekly restore test
+
+A backup nobody has restored is only a hope, so JulOS tries it itself. After a successful daily backup, if no test ran since the start or the last one is older than 7 days, the server takes the **newest local dump**, checks it against its `.sha256` file and restores it into a **throw-away schema** (`julos_restore_test_<random>`) of the same database: the real data is never touched (the restore works in the connection's `current_schema()`, and that connection has only the throw-away schema in its search path). It then compares the row count of every table with what the dump holds, and **always drops the schema again**, also after an error. A schema, not a database, because the database user of JulOS may not create databases.
+
+The result shows in the Settings, in the backup group next to the backup and its second target ("Wiederherstellungstest" / "Restore test": last pass, or the failure with its reason under Details) and in the log. A failing test (checksum does not match, dump cut off, restore error) is an error in the log and the status; it never fails or deletes the backup. It needs room for a second copy of the data in PostgreSQL for a moment, and leaves nothing behind. If a crash leaves a schema called `julos_restore_test_...`, drop it by hand: `drop schema julos_restore_test_<id> cascade;`.
+
 ## Check that it works
 
 `deploy/dev/test.sh` runs `BackupTests`: dump, a fresh database, restore, login with password and authenticator code, and decrypting a stored password with the backed-up key. `BackupKeyTests` covers the recovery key: no key in the folder by default, the wrapped file, restore with the recovery key (and a wrong one changes nothing), a forced restore that keeps the old key and database when the new key does not fit or the dump is cut off, an old key copy kept until switched off, and the sealed authenticator secret.

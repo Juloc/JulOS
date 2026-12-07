@@ -54,6 +54,8 @@ var connectionString = builder.Configuration["JULOS_DB"]
 // Kerberos/GSSAPI wird nicht gebraucht (auf Alpine fehlt die Bibliothek und Npgsql meldet es sonst im Log)
 var dataSourceBuilder = new NpgsqlDataSourceBuilder(connectionString);
 dataSourceBuilder.ConnectionStringBuilder.GssEncryptionMode = GssEncryptionMode.Disable;
+// Das Passwort bleibt in der Datenquelle lesbar (nur im Speicher): der Wiederherstellungstest des Backups oeffnet damit eine zweite Datenquelle auf ein Wegwerf-Schema
+dataSourceBuilder.ConnectionStringBuilder.PersistSecurityInfo = true;
 // Mit einer Fabrik registriert: der Container besitzt die Datenquelle dann und gibt sie beim Beenden des Hosts frei (eine fertige Instanz gibt er nie frei; in den Tests blieb so je Server ein
 // Pool mit bis zu acht offenen Verbindungen stehen, bis sie nach Sekunden verfielen, und zu viele davon zugleich brachten "53300: too many clients already")
 builder.Services.AddSingleton(_ => dataSourceBuilder.Build());

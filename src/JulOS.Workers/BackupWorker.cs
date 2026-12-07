@@ -6,7 +6,7 @@ namespace JulOS.Workers;
 
 /// <summary>
 /// Taegliche Sicherung zur eingestellten Uhrzeit (Ortszeit des Servers). Fehlt beim Start ein frischer Auszug (neue Installation, Server war zur Sicherungszeit aus),
-/// kommt zwei Minuten spaeter ein Nachholer. Nach einem Fehler wird nach einer Stunde noch einmal versucht, nicht erst am naechsten Tag.
+/// kommt zwei Minuten spaeter ein Nachholer. Nach einem erfolgreichen Lauf folgt, wenn der letzte Wiederherstellungstest ueber sieben Tage her ist (oder seit dem Start keiner lief), ein neuer. Nach einem Fehler wird nach einer Stunde noch einmal versucht, nicht erst am naechsten Tag.
 /// </summary>
 public sealed class BackupWorker(BackupService backup, TimeProvider clock, ILogger<BackupWorker> log) : BackgroundService
 {
@@ -24,6 +24,7 @@ public sealed class BackupWorker(BackupService backup, TimeProvider clock, ILogg
                 try
                 {
                     await backup.RunAsync(stoppingToken);
+                    if (backup.RestoreTestDue()) await backup.RestoreTestAsync(stoppingToken);   // Fehler stehen im Status und im Log, das Backup bleibt davon unberuehrt
                     wait = BackupService.NextRun(clock.GetUtcNow(), clock.LocalTimeZone, backup.Options.Time) - clock.GetUtcNow();
                 }
                 catch (Exception e) when (e is not OperationCanceledException)

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { GROUPS, rowsFor, backupInfo, copyInfo, aboutValues } from '../../src/JulOS.Frontend/wwwroot/settings.js';
+import { GROUPS, rowsFor, backupInfo, copyInfo, restoreInfo, aboutValues } from '../../src/JulOS.Frontend/wwwroot/settings.js';
 import { hasKey } from '../../src/JulOS.Frontend/wwwroot/i18n.js';
 
 const CTL = ['button', 'choice', 'range', 'swatches', 'value', 'status', 'link', 'note'];
@@ -54,6 +54,14 @@ test('zweites Ziel: nur wenn eingerichtet; ein Fehler sagt, dass das lokale Back
   const c = copyInfo({ copy: { state: 'failed', message: 'Timeout', lastAt: '2026-11-18T02:00:00Z' } });
   assert.equal(c.tone, 'error'); assert.equal(c.details, 'Timeout'); assert.ok(c.next.includes('lokale Backup'));
   assert.equal(copyInfo({ copy: { state: 'ok', lastAt: '2026-11-18T02:00:00Z' } }).tone, 'ok');
+});
+
+test('Wiederherstellungstest: nur wenn der Server ihn meldet; ein Fehler zeigt den Grund unter Details', () => {
+  assert.equal(restoreInfo({ state: 'ok' }), null);
+  assert.equal(restoreInfo({ restoreTest: { state: 'never' } }).tone, 'info');
+  assert.equal(restoreInfo({ restoreTest: { state: 'ok', lastAt: '2026-11-18T02:00:00Z', rows: 12 } }).tone, 'ok');
+  const f = restoreInfo({ restoreTest: { state: 'failed', message: 'Prüfsumme', lastAt: '2026-11-18T02:00:00Z' } });
+  assert.equal(f.tone, 'error'); assert.equal(f.details, 'Prüfsumme');
 });
 
 test('Angaben des Servers: Version, Build, Bildübertragung als Text, ohne Fachwort "Stream"', () => {

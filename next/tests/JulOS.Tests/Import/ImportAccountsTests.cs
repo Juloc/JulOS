@@ -18,7 +18,7 @@ public class ImportAccountsTests
     private const string Ip = "192.0.2.7";
 
     /// <summary>An empty new JulOS database: a schema of its own in the test database (nothing migrated yet; the import does that).</summary>
-    private sealed class Target : IAsyncDisposable
+    internal sealed class Target : IAsyncDisposable
     {
         private readonly string _schema = "t_" + Guid.NewGuid().ToString("N");
         public string Connection { get; private set; } = "";
@@ -50,14 +50,14 @@ public class ImportAccountsTests
         }
     }
 
-    private static string KeyFile(string dir, string key = "")
+    internal static string KeyFile(string dir, string key = "")
     {
         var path = Path.Combine(dir, "old-secret.key");
         File.WriteAllText(path, (key.Length == 0 ? OldInstall.OldKey : key) + "\n");
         return path;
     }
 
-    private static string Scratch()
+    internal static string Scratch()
     {
         var dir = Path.Combine(Path.GetTempPath(), "julos-import-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);

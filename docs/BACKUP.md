@@ -11,11 +11,12 @@ Into the backup folder (inside the container `/backup`), as **separate files**:
 | File | What | When |
 | --- | --- | --- |
 | `julos-db-20261119T030000Z.sql.gz` | all tables, compressed text (UTC time in the name) | daily |
+| `julos-db-20261119T030000Z.sql.gz.sha256` | SHA-256 of that dump, one line `<hex>  <file name>` (so `sha256sum -c` reads it) | with every dump |
 | `secret.key.wrapped` | the key, **wrapped** with your recovery key (useless without it) | when new or changed, once a recovery key is confirmed |
 | `secret.key` | plain copy of `/data/secret.key` | **only** if you chose it (see "Settings") or an older version left one |
 
 Old dumps are deleted after `JULOS_BACKUP_KEEP_DAYS` days; the newest one is never deleted, and files that are not dumps are never touched.
-A dump is written as `.tmp` and renamed at the end, so a crash leaves no dump that only looks complete.
+A dump is written as `.tmp` and renamed at the end, so a crash leaves no dump that only looks complete. The checksum file is removed together with its dump; for an older dump without one it is computed the first time it is needed.
 
 Why not `pg_dump`? The image has no matching client (Debian ships PostgreSQL 17 tools; `pg_dump` refuses a PostgreSQL 18 server), and a second container
 just for this is not worth it. The server writes a plain text dump itself (`COPY` blocks, one consistent snapshot, readable with `gunzip` and `psql`).
@@ -52,6 +53,12 @@ By default the backup folder lives on the same machine (in the Compose stacks a 
 What is copied: the new dump(s) and, if one exists, the wrapped key `secret.key.wrapped` (and a plain `secret.key` only where it is switched on), as the same **separate files** as locally (dump and key are never packed together). A file is written under a
 temporary name (`name.tmp`) and renamed at the end, so a cut connection never leaves a file at the target that only looks complete. Retention is the same as locally
 (`JULOS_BACKUP_KEEP_DAYS`, the newest dump at the target is never deleted, files that are not JulOS dumps are never touched). The target folder is never created by the server.
+
+**Checksum.** A dump counts as present at the target only if its size **and** its `.sha256` file equal the local ones (the size alone does not see a flipped byte). After each upload JulOS reads the file back from the target, hashes it and compares: on a mismatch the file is deleted at the target again, the copy fails ("Zweites Ziel: Fehler ... Prüfsumme stimmt nicht") and the next run tries again. The `.sha256` file is uploaded after the verified dump. To check by hand at the target:
+
+```bash
+cd /mnt/nas/julos-backup && sha256sum -c julos-db-20261119T030000Z.sql.gz.sha256      # or on the SFTP host, in its folder: "...sql.gz: OK"
+```
 
 A problem at the second target never damages the local backup: it is a warning in the log and in "Über JulOS" ("Zweites Ziel: Fehler ..."), and the next run
 copies whatever is missing (also the dumps of the days in between, as long as they are inside the retention time). Without a plain key copy nothing but the wrapped file leaves the machine; switching the copy off in the app also removes an old copy at the second target.

@@ -40,6 +40,8 @@ public sealed class SftpBackupTarget(BackupCopyOptions o, ILogger log, Func<ISft
 
     public Task<byte[]?> ReadAsync(string name, CancellationToken ct) => Wrap(() => _session.ReadAllAsync(Remote(name), ct));
 
+    public Task<Stream?> OpenReadAsync(string name, CancellationToken ct) => Wrap(() => _session.OpenReadAsync(Remote(name), ct));
+
     public Task PutAsync(string name, Stream content, CancellationToken ct) => Wrap(() => _session.UploadAsync(content, Remote(name) + ".tmp", Remote(name), ct));
 
     public Task DeleteAsync(string name, CancellationToken ct) => Wrap(() => _session.DeleteAsync(Remote(name), ct));

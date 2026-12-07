@@ -69,7 +69,7 @@ public sealed class BackupCopyTests : IDisposable
         Assert.Equal(time.GetUtcNow(), svc.Status.Copy.LastAt);
         Assert.Equal(copy, svc.Status.Copy.Target);
         var name = Path.GetFileName(file);
-        Assert.Equal([name, "notizen.txt", "secret.key"], Names(copy));                     // die alte .tmp ist weg, die fremde Datei bleibt
+        Assert.Equal([name, name + ".sha256", "notizen.txt", "secret.key"], Names(copy));                     // die alte .tmp ist weg, die fremde Datei bleibt
         Assert.Equal(File.ReadAllBytes(file), File.ReadAllBytes(Path.Combine(copy, name)));
         Assert.Equal("S1\n", File.ReadAllText(Path.Combine(copy, "secret.key")));
         Assert.Equal(["secret.key"], Names(local, "secret.key"));                             // Schluessel und Auszug bleiben getrennte Dateien
@@ -85,7 +85,7 @@ public sealed class BackupCopyTests : IDisposable
         time.Advance(TimeSpan.FromDays(1));
         await svc.RunAsync(TestContext.Current.CancellationToken);
         Assert.Equal("S2\n", File.ReadAllText(Path.Combine(copy, "secret.key")));
-        Assert.Equal(2, Names(copy, "julos-db-*").Length);
+        Assert.Equal(2, Names(copy, "julos-db-*.sql.gz").Length);
     }
 
     [Fact]
@@ -97,15 +97,15 @@ public sealed class BackupCopyTests : IDisposable
         var time = new ManualTime(new DateTimeOffset(2026, 3, 1, 3, 0, 0, TimeSpan.Zero));
         var svc = ServiceFor(db, local, null, time, PathCopy(copy), PathTarget(copy), keepDays: 3);
         for (var d = 0; d < 6; d++) { await svc.RunAsync(TestContext.Current.CancellationToken); time.Advance(TimeSpan.FromDays(1)); }
-        Assert.Equal(Names(local, "julos-db-*"), Names(copy, "julos-db-*"));
-        Assert.Equal(["julos-db-20260303T030000Z.sql.gz", "julos-db-20260304T030000Z.sql.gz", "julos-db-20260305T030000Z.sql.gz", "julos-db-20260306T030000Z.sql.gz"], Names(copy, "julos-db-*"));
+        Assert.Equal(Names(local, "julos-db-*.sql.gz"), Names(copy, "julos-db-*.sql.gz"));
+        Assert.Equal(["julos-db-20260303T030000Z.sql.gz", "julos-db-20260304T030000Z.sql.gz", "julos-db-20260305T030000Z.sql.gz", "julos-db-20260306T030000Z.sql.gz"], Names(copy, "julos-db-*.sql.gz"));
         Assert.True(File.Exists(Path.Combine(copy, "notizen.txt")));
 
         // lange nichts gelaufen: am Ziel bleibt nach dem naechsten Lauf nur der neueste Auszug (der alte ist ueber der Aufbewahrung)
         time.Advance(TimeSpan.FromDays(100));
         await svc.RunAsync(TestContext.Current.CancellationToken);
-        Assert.Single(Names(copy, "julos-db-*"));
-        Assert.Single(Names(local, "julos-db-*"));
+        Assert.Single(Names(copy, "julos-db-*.sql.gz"));
+        Assert.Single(Names(local, "julos-db-*.sql.gz"));
     }
 
     [Fact]
@@ -131,7 +131,7 @@ public sealed class BackupCopyTests : IDisposable
         time.Advance(TimeSpan.FromDays(1));
         await svc.RunAsync(TestContext.Current.CancellationToken);
         Assert.Equal("ok", svc.Status.Copy!.State);
-        Assert.Equal(2, Names(missing, "julos-db-*").Length);
+        Assert.Equal(2, Names(missing, "julos-db-*.sql.gz").Length);
         Assert.Equal("S1\n", File.ReadAllText(Path.Combine(missing, "secret.key")));
 
         // und wieder weg: Status failed behaelt die Zeit der letzten Kopie
@@ -140,7 +140,7 @@ public sealed class BackupCopyTests : IDisposable
         await svc.RunAsync(TestContext.Current.CancellationToken);
         Assert.Equal("failed", svc.Status.Copy!.State);
         Assert.Equal(time.GetUtcNow().AddDays(-1), svc.Status.Copy.LastAt);
-        Assert.Equal(3, Names(local, "julos-db-*").Length);
+        Assert.Equal(3, Names(local, "julos-db-*.sql.gz").Length);
     }
 
     [Fact]
@@ -177,6 +177,82 @@ public sealed class BackupCopyTests : IDisposable
         Assert.Equal("off", svc.Status.Copy!.State);
     }
 
+    // ---- Pruefsumme je Auszug ----
+
+    /// <summary>Ein Ziel, das beim Speichern eines Auszugs ein Byte kippt (kaputter Speicher oder Uebertragung).</summary>
+    private sealed class CorruptingTarget(IBackupTarget inner) : IBackupTarget
+    {
+        public string Description => inner.Description;
+        public Task OpenAsync(CancellationToken ct) => inner.OpenAsync(ct);
+        public Task<IReadOnlyList<BackupTargetFile>> ListAsync(CancellationToken ct) => inner.ListAsync(ct);
+        public Task<byte[]?> ReadAsync(string name, CancellationToken ct) => inner.ReadAsync(name, ct);
+        public Task<Stream?> OpenReadAsync(string name, CancellationToken ct) => inner.OpenReadAsync(name, ct);
+        public Task DeleteAsync(string name, CancellationToken ct) => inner.DeleteAsync(name, ct);
+        public ValueTask DisposeAsync() => inner.DisposeAsync();
+        public async Task PutAsync(string name, Stream content, CancellationToken ct)
+        {
+            var m = new MemoryStream(); await content.CopyToAsync(m, ct);
+            var bytes = m.ToArray();
+            if (name.EndsWith(".sql.gz", StringComparison.Ordinal)) bytes[bytes.Length / 2] ^= 0xFF;
+            await inner.PutAsync(name, new MemoryStream(bytes), ct);
+        }
+    }
+
+    [Fact]
+    public async Task A_dump_at_the_target_with_the_same_size_but_other_bytes_is_uploaded_again()
+    {
+        await using var db = await TestDb.CreateAsync();
+        var local = Dir("l"); var copy = Dir("c");
+        var time = new ManualTime(new DateTimeOffset(2026, 3, 1, 3, 0, 0, TimeSpan.Zero));
+        var file = await ServiceFor(db, local, null, time, BackupCopyOptions.Off, null).RunAsync(TestContext.Current.CancellationToken);   // nur lokal
+        var name = Path.GetFileName(file);
+        File.WriteAllBytes(Path.Combine(copy, name), new byte[new FileInfo(file).Length]);                                                 // gleiche Groesse, andere Bytes, ohne Pruefsumme
+
+        var svc = ServiceFor(db, local, null, time, PathCopy(copy), PathTarget(copy));
+        svc.Initialize();
+        await svc.CopyToTargetAsync(TestContext.Current.CancellationToken);
+        Assert.Equal("ok", svc.Status.Copy!.State);
+        Assert.Equal(File.ReadAllBytes(file), File.ReadAllBytes(Path.Combine(copy, name)));
+        Assert.Equal(File.ReadAllText(file + ".sha256"), File.ReadAllText(Path.Combine(copy, name + ".sha256")));
+    }
+
+    [Fact]
+    public async Task A_target_that_corrupts_what_it_stores_fails_the_copy_and_keeps_no_corrupt_dump()
+    {
+        await using var db = await TestDb.CreateAsync();
+        var local = Dir("l"); var copy = Dir("c");
+        var time = new ManualTime(new DateTimeOffset(2026, 3, 1, 3, 0, 0, TimeSpan.Zero));
+        var svc = ServiceFor(db, local, null, time, PathCopy(copy), () => new CorruptingTarget(new PathBackupTarget(copy)));
+        svc.Initialize();
+        await svc.RunAsync(TestContext.Current.CancellationToken);                                  // das lokale Backup bleibt gueltig
+        Assert.Equal("ok", svc.Status.State);
+        Assert.Equal("failed", svc.Status.Copy!.State);
+        Assert.Contains("Prüfsumme", svc.Status.Copy.Message);
+        Assert.Empty(Names(copy, "julos-db-*"));                                                    // weder der kaputte Auszug noch eine Pruefsumme dazu
+    }
+
+    [Fact]
+    public async Task Every_dump_has_a_checksum_file_that_sha256sum_accepts_and_pruning_removes_it_with_the_dump()
+    {
+        await using var db = await TestDb.CreateAsync();
+        var local = Dir("l"); var copy = Dir("c");
+        var time = new ManualTime(new DateTimeOffset(2026, 3, 1, 3, 0, 0, TimeSpan.Zero));
+        var svc = ServiceFor(db, local, null, time, PathCopy(copy), PathTarget(copy), keepDays: 3);
+        var first = await svc.RunAsync(TestContext.Current.CancellationToken);
+        var line = File.ReadAllText(first + ".sha256");
+        Assert.Equal(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(first))) + "  " + Path.GetFileName(first) + "\n", line);
+        if (!OperatingSystem.IsWindows()) Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(first + ".sha256"));
+        File.Delete(first + ".sha256");                                                              // ein alter Auszug ohne Pruefsumme: sie wird beim naechsten Bedarf nachgerechnet
+        time.Advance(TimeSpan.FromDays(1));
+        await svc.RunAsync(TestContext.Current.CancellationToken);
+        Assert.True(File.Exists(first + ".sha256"));
+        Assert.True(File.Exists(Path.Combine(copy, Path.GetFileName(first) + ".sha256")));
+        for (var d = 0; d < 5; d++) { time.Advance(TimeSpan.FromDays(1)); await svc.RunAsync(TestContext.Current.CancellationToken); }
+        Assert.False(File.Exists(first));
+        Assert.Equal(Names(local, "julos-db-*.sql.gz").Length, Names(local, "julos-db-*.sha256").Length);   // je Auszug eine Pruefsumme, keine verwaiste
+        Assert.Equal(Names(local, "julos-db-*.sql.gz"), Names(copy, "julos-db-*.sql.gz"));
+    }
+
     // ---- SFTP: Host-Schluessel und Anmeldung (Fake) ----
 
     private sealed class FakeSftp(SshHostKey key, Dictionary<string, byte[]>? files = null) : ISftpSession
@@ -193,6 +269,7 @@ public sealed class BackupCopyTests : IDisposable
         public Task<bool> DirectoryExistsAsync(string path, CancellationToken ct) => Task.FromResult(path == "/b");
         public Task<IReadOnlyList<SftpFile>> ListAsync(string d, CancellationToken ct) => Task.FromResult<IReadOnlyList<SftpFile>>(Files.Select(f => new SftpFile(f.Key[(d.Length + 1)..], f.Value.Length)).ToList());
         public Task<byte[]?> ReadAllAsync(string p, CancellationToken ct) => Task.FromResult(Files.GetValueOrDefault(p));
+        public Task<Stream?> OpenReadAsync(string p, CancellationToken ct) => Task.FromResult<Stream?>(Files.TryGetValue(p, out var b) ? new MemoryStream(b) : null);
         public Task UploadAsync(Stream data, string tmp, string final, CancellationToken ct) { var m = new MemoryStream(); data.CopyTo(m); Files[final] = m.ToArray(); return Task.CompletedTask; }
         public Task DeleteAsync(string p, CancellationToken ct) { Files.Remove(p); return Task.CompletedTask; }
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
@@ -255,7 +332,7 @@ public sealed class BackupCopyTests : IDisposable
         var svc = ServiceFor(db, local, data, time, o, () => new SftpBackupTarget(o, NullLogger.Instance, () => new FakeSftp(key, files)));
         await svc.RunAsync(TestContext.Current.CancellationToken);
         Assert.Equal("ok", svc.Status.Copy!.State);
-        Assert.Equal(["/b/julos-db-20260301T030000Z.sql.gz", "/b/secret.key"], files.Keys.Order());
+        Assert.Equal(["/b/julos-db-20260301T030000Z.sql.gz", "/b/julos-db-20260301T030000Z.sql.gz.sha256", "/b/secret.key"], files.Keys.Order());
         Assert.Equal("sftp://julos@nas/b", svc.Status.Copy.Target);
 
         key = KeyB; time.Advance(TimeSpan.FromDays(1));
@@ -263,7 +340,7 @@ public sealed class BackupCopyTests : IDisposable
         Assert.Equal("ok", svc.Status.State);
         Assert.Equal("failed", svc.Status.Copy!.State);
         Assert.Contains("Host-Schlüssel", svc.Status.Copy.Message);
-        Assert.Equal(2, files.Count);                                                                        // nichts Neues uebertragen
+        Assert.Equal(3, files.Count);                                                                        // nichts Neues uebertragen
     }
 
     private string WriteFile(string name, string text) { var p = Path.Combine(Dir("secrets"), name); File.WriteAllText(p, text); return p; }
@@ -292,8 +369,8 @@ public sealed class BackupCopyTests : IDisposable
             using var check = new SftpClient(host, port, "tester", password);
             check.Connect();
             var names = check.ListDirectory(remoteDir).Where(f => f.IsRegularFile).Select(f => f.Name).Order().ToList();
-            Assert.Equal(["julos-db-20260302T030000Z.sql.gz", "julos-db-20260303T030000Z.sql.gz", "julos-db-20260304T030000Z.sql.gz", "secret.key"], names);
-            Assert.Equal(Names(local, "julos-db-*"), names.Where(n => n.StartsWith("julos-db-")));   // lokal gleiche Aufbewahrung
+            Assert.Equal(["julos-db-20260302T030000Z.sql.gz", "julos-db-20260302T030000Z.sql.gz.sha256", "julos-db-20260303T030000Z.sql.gz", "julos-db-20260303T030000Z.sql.gz.sha256", "julos-db-20260304T030000Z.sql.gz", "julos-db-20260304T030000Z.sql.gz.sha256", "secret.key"], names);
+            Assert.Equal(Names(local, "julos-db-*.sql.gz"), names.Where(n => n.EndsWith(".sql.gz")));   // lokal gleiche Aufbewahrung
             Assert.Equal("S1\n", System.Text.Encoding.ASCII.GetString(check.ReadAllBytes(remoteDir + "/secret.key")));
             Assert.All(check.ListDirectory(remoteDir).Where(f => f.IsRegularFile), f => Assert.False(f.OwnerCanExecute || f.GroupCanRead || f.OthersCanRead, f.Name + " ist nicht 0600"));
             Assert.Equal(new FileInfo(Path.Combine(local, "julos-db-20260304T030000Z.sql.gz")).Length, check.GetAttributes(remoteDir + "/julos-db-20260304T030000Z.sql.gz").Size);

@@ -46,6 +46,8 @@ public static class JulOSHost
         Connect = links.Options(),
         // the desktop at / (step 5, decision 62): the origins a window may show and the apps of the search come from memory, never from a request
         Desk = new DeskOptions { AppOrigins = desk.Origins, Apps = desk.AppsFor },
+        // JulOS's own widgets of the desk (step 5d, decision 69)
+        Widgets = [.. DeskWidgets.Declared],
         Doors = [new ApiDoor(JulOS.Tools.ToolPaths.Prefix, ToolDoors.Check, ToolRules.BodyCap), new ApiDoor(JulOS.Vault.VaultPaths.Prefix, JulOS.Vault.VaultDoors.Check, JulOS.Vault.VaultRules.BodyCap),
             // the agents (the same paths as before: installed agents have them built in, decision 47) and the machines for connected apps with the right hosts (decision 56)
             new ApiDoor(HostPaths.AgentPrefix, HostDoors.CheckAgent, 4096), new ApiDoor(HostPaths.AppPrefix, HostDoors.CheckApp, 4096),

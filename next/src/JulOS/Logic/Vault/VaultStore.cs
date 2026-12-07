@@ -1,6 +1,7 @@
 using System.Text;
 using Base.Accounts;
 using Base.Data;
+using JulOS.Hub;
 
 namespace JulOS.Vault;
 
@@ -10,13 +11,6 @@ namespace JulOS.Vault;
 /// </summary>
 public static class VaultStore
 {
-    /// <summary>The person a sub names, if the person is active; null for an unknown sub and a blocked person alike.</summary>
-    public static async ValueTask<Guid?> PersonAsync(SqlScope sql, string? sub, CancellationToken ct) =>
-        Guid.TryParse(sub, out var s) ? (await sql.QueryAsync("select p.user_id from person_sub p join users u on u.id = p.user_id and u.state = 'active' where p.sub = $1", r => r.GetGuid(0), ct, s)).Select(g => (Guid?)g).FirstOrDefault() : null;
-
-    public static async ValueTask<Guid?> PersonAsync(SqlTx tx, string? sub, CancellationToken ct) =>
-        Guid.TryParse(sub, out var s) ? (await tx.QueryAsync("select p.user_id from person_sub p join users u on u.id = p.user_id and u.state = 'active' where p.sub = $1", r => r.GetGuid(0), ct, s)).Select(g => (Guid?)g).FirstOrDefault() : null;
-
     public static async ValueTask<List<VaultListed>> ListAsync(SqlScope sql, Guid app, Guid user, CancellationToken ct) =>
         await sql.QueryAsync("select key, version, size, updated_at from vault_entries where app_id = $1 and user_id = $2 order by key collate \"C\"",
             r => new VaultListed(r.GetString(0), r.GetInt32(1), r.GetInt32(2), r.GetFieldValue<DateTimeOffset>(3)), ct, app, user);

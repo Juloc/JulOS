@@ -7,7 +7,7 @@ public static class VaultPaths
 {
     public const string Prefix = "/api/vault/v1";
     public const string Entries = Prefix + "/entries", Entry = Entries + "/{key}";
-    public const string PersonHeader = "X-Vault-Person";
+    public const string PersonHeader = JulOS.Hub.PersonSubs.Header;
 
     public static readonly IReadOnlyList<RawDoor> RawDoors =
     [

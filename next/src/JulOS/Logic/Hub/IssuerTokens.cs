@@ -16,7 +16,7 @@ public sealed record LogoutTokenClaims(string Issuer, string ClientId, string Su
 /// (<see cref="Azp"/>, the AI app's client id), the client it works for, the tool and the fingerprint of its arguments (<see cref="Args"/>, 43 characters), and how the call claims its right (<see cref="Mode"/>: <c>read</c>, <c>approved</c> or <c>freed</c>).
 /// <see cref="Stp"/>: the person's Allow used a fresh second factor (only with <c>approved</c>).
 /// </summary>
-public sealed record ToolStatementClaims(string Issuer, string Audience, string Subject, string Azp, string ClientId, string ClientName, string Tool, string Args, string Mode, bool Stp, string Jti, DateTimeOffset IssuedAt);
+public sealed record ToolStatementClaims(string Issuer, string Audience, string Subject, string Azp, string ClientId, string ClientName, string Tool, string Args, string Mode, bool Stp, string Jti, DateTimeOffset IssuedAt, string? Chat = null, string? ForApp = null, DateTimeOffset? ChatEnds = null);
 
 /// <summary>
 /// Signed tokens with Microsoft's token library (<c>JsonWebTokenHandler</c>, CODE-02). The payload is written by hand as JSON (no reflection JSON), the library signs and checks. The algorithm is always ES256; a token with another
@@ -98,6 +98,8 @@ public static class IssuerTokens
             w.WriteString("args", c.Args);
             w.WriteString("mode", c.Mode);
             if (c.Stp) w.WriteBoolean("stp", true);
+            // the mode chat (base decision 394): the chat, the app the person's yes is for and its end; no fingerprint of values and no stp
+            if (c.Chat is not null) { w.WriteString("chat", c.Chat); w.WriteString("app", c.ForApp!); w.WriteNumber("cex", c.ChatEnds!.Value.ToUnixTimeSeconds()); }
             w.WriteString("jti", c.Jti);
             w.WriteNumber("iat", c.IssuedAt.ToUnixTimeSeconds());
             w.WriteNumber("exp", c.IssuedAt.Add(ToolStatementLifetime).ToUnixTimeSeconds());

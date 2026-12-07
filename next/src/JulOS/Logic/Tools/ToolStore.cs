@@ -1,0 +1,121 @@
+using Base.Data;
+using JulOS.Hub;
+using Npgsql;
+
+namespace JulOS.Tools;
+
+/// <summary>An app of the centre the AI app named, with the person it is for: found by the address of the app and the <c>sub</c> of the person, and only when the app is on, the person is active and has a role in it (the owner has admin in every app).</summary>
+public sealed record ToolTarget(Guid AppId, string AppName, string Origin, string ToolAppId, Guid UserId);
+
+/// <summary>
+/// The clients the AI app reports, the apps they may reach, what each may do in them, and the history of the door (tables <c>tool_apps</c>, <c>tool_clients</c>, <c>tool_client_apps</c>, <c>tool_audit</c>; moved from the old <c>McpClientStore</c> and
+/// <c>McpAuditStore</c>). Every method works inside the transaction of the service that calls it, so a change and its history line stand or fall together. Nothing here decides who may: the services check the person (DATA-03: a row is the person's own by
+/// <c>user_id</c>, and every statement that changes one names it).
+/// </summary>
+public static class ToolStore
+{
+    public const int KeepAudit = 2000;
+
+    // ---- the app and the person of a call ----
+
+    /// <summary>
+    /// The app, by the address the AI app names it with, and the person, by <c>sub</c>. App, person and role share ONE refusal (null) so a caller cannot tell an unknown person from one without a role. The owner of the centre is admin in every app, as for the sign-in
+    /// (<see cref="IssuerOwner"/>, decision 18).
+    /// </summary>
+    public static async ValueTask<ToolTarget?> ResolveAsync(SqlTx tx, string origin, Guid sub, CancellationToken ct)
+    {
+        await tx.ExecAsync(IssuerOwner.PinSql, ct);
+        var found = await tx.QueryAsync($"""
+            select a.id, a.name, t.origin, t.tool_app, u.id
+            from tool_apps t
+            join oidc_apps a on a.id = t.app_id and a.enabled
+            join person_sub p on p.sub = $2
+            join users u on u.id = p.user_id and u.state = 'active'
+            where lower(t.origin) = lower($1)
+              and (u.id = ({IssuerOwner.IdSql}) or exists (select 1 from oidc_roles r where r.app_id = a.id and r.user_id = u.id))
+            """, r => new ToolTarget(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetGuid(4)), ct, origin, sub);
+        return found.Count == 1 ? found[0] : null;
+    }
+
+    // ---- clients ----
+
+    private const string ClientColumns = "id, user_id, name, via_client, kind, trusted, active, created_at, last_used_at";
+
+    private static (ToolClient Client, Guid Id) ReadClientRow(NpgsqlDataReader r) =>
+        (new ToolClient(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.GetString(4) == "assistant" ? ClientKind.Assistant : ClientKind.Agent, r.GetBoolean(5), r.GetBoolean(6), r.Time(7),
+            r.IsDBNull(8) ? null : r.Time(8), new Dictionary<Guid, ClientLevel>()), r.GetGuid(0));
+
+    public static ClientLevel Level(string? text) => text switch { "propose" => ClientLevel.Propose, "read" => ClientLevel.Read, _ => ClientLevel.None };
+
+    public static string Word(ClientLevel level) => level switch { ClientLevel.Propose => "propose", ClientLevel.Read => "read", _ => "none" };
+
+    private static async ValueTask<ToolClient?> WithAppsAsync(SqlTx tx, ToolClient? client, CancellationToken ct)
+    {
+        if (client is null) return null;
+        var apps = new Dictionary<Guid, ClientLevel>();
+        foreach (var (app, level) in await tx.QueryAsync("select app_id, level from tool_client_apps where client_id = $1", r => (r.GetGuid(0), Level(r.GetString(1))), ct, client.Id)) apps[app] = level;
+        return client with { Apps = apps };
+    }
+
+    /// <summary>The client with this id as the AI app knows it (<c>X-Tool-Client</c>), with its levels, or null.</summary>
+    public static async ValueTask<ToolClient?> FindClientAsync(SqlTx tx, string viaClient, CancellationToken ct) =>
+        await WithAppsAsync(tx, (await tx.QueryAsync($"select {ClientColumns} from tool_clients where via_client = $1", r => ReadClientRow(r).Client, ct, viaClient)).FirstOrDefault(), ct);
+
+    /// <summary>A client of this person, or null (another person's client is "not there").</summary>
+    public static async ValueTask<ToolClient?> ClientOfAsync(SqlTx tx, Guid userId, Guid id, CancellationToken ct) =>
+        await WithAppsAsync(tx, (await tx.QueryAsync($"select {ClientColumns} from tool_clients where id = $1 and user_id = $2", r => ReadClientRow(r).Client, ct, id, userId)).FirstOrDefault(), ct);
+
+    /// <summary>
+    /// Makes the client of the AI app's client for this person, with the kind the call names (fixed from then on) and no level anywhere until the person gives one. The name is unique per person: when "over the AI app: name" is taken the first characters of the id
+    /// are added. Null: the person has too many clients, or two calls at once made it (the caller reads it again).
+    /// </summary>
+    public static async ValueTask<ToolClient?> CreateClientAsync(SqlTx tx, Guid userId, string viaClient, string name, string kind, CancellationToken ct)
+    {
+        if ((await tx.QueryAsync("select count(*)::int from tool_clients where user_id = $1", r => r.GetInt32(0), ct, userId))[0] >= ToolRules.MaxClients) return null;
+        var display = ToolRules.ViaPrefix + name;
+        foreach (var candidate in new[] { display, (display.Length > 50 ? display[..50] : display) + " " + viaClient[..Math.Min(8, viaClient.Length)] })
+        {
+            var id = await tx.QueryAsync("insert into tool_clients (user_id, name, via_client, kind) values ($1, $2, $3, $4) on conflict do nothing returning id", r => r.GetGuid(0), ct, userId, candidate, viaClient, kind);
+            if (id.Count == 1) return await ClientOfAsync(tx, userId, id[0], ct);
+            if (await FindClientAsync(tx, viaClient, ct) is { } have) return have;          // another call was faster
+        }
+        return null;
+    }
+
+    public static async ValueTask TouchClientAsync(SqlTx tx, Guid id, DateTimeOffset now, CancellationToken ct) =>
+        await tx.ExecAsync("update tool_clients set last_used_at = $2 where id = $1 and (last_used_at is null or last_used_at < $2 - interval '1 minute')", ct, id, now);
+
+    /// <summary>Sets what a client may do in an app (<see cref="ClientLevel.None"/> takes the row away). False: not a client of this person.</summary>
+    public static async ValueTask<bool> SetLevelAsync(SqlTx tx, Guid userId, Guid clientId, Guid appId, ClientLevel level, CancellationToken ct)
+    {
+        if (await ClientOfAsync(tx, userId, clientId, ct) is null) return false;
+        if (level == ClientLevel.None) await tx.ExecAsync("delete from tool_client_apps where client_id = $1 and app_id = $2", ct, clientId, appId);
+        else await tx.ExecAsync("insert into tool_client_apps (client_id, app_id, level) values ($1, $2, $3) on conflict (client_id, app_id) do update set level = excluded.level", ct, clientId, appId, Word(level));
+        return true;
+    }
+
+    public static async ValueTask<bool> SetTrustedAsync(SqlTx tx, Guid userId, Guid clientId, bool trusted, CancellationToken ct) =>
+        await tx.ExecAsync("update tool_clients set trusted = $3 where id = $1 and user_id = $2", ct, clientId, userId, trusted) == 1;
+
+    // ---- what a person may set a level for ----
+
+    /// <summary>The apps the AI app may reach that the person has a role in: the only ones a level can be set for.</summary>
+    public static async ValueTask<IReadOnlyList<(Guid Id, string Name)>> AppsOfAsync(SqlTx tx, Guid userId, CancellationToken ct)
+    {
+        await tx.ExecAsync(IssuerOwner.PinSql, ct);
+        return await tx.QueryAsync($"""
+            select a.id, a.name from tool_apps t join oidc_apps a on a.id = t.app_id and a.enabled
+            where $1 = ({IssuerOwner.IdSql}) or exists (select 1 from oidc_roles r where r.app_id = a.id and r.user_id = $1)
+            order by lower(a.name)
+            """, r => (r.GetGuid(0), r.GetString(1)), ct, userId);
+    }
+
+    // ---- history ----
+
+    /// <summary>One line of the history of the door: names and a short code, never a value. The person keeps the last <see cref="KeepAudit"/>.</summary>
+    public static async ValueTask AuditAsync(SqlTx tx, Guid userId, string client, string tool, string? app, string result, CancellationToken ct)
+    {
+        await tx.ExecAsync("insert into tool_audit (user_id, client_name, tool, app, result) values ($1, $2, $3, $4, $5)", ct, userId, client, tool, app, result);
+        await tx.ExecAsync("delete from tool_audit where user_id = $1 and id < (select id from tool_audit where user_id = $1 order by id desc offset $2 limit 1)", ct, userId, KeepAudit);
+    }
+}

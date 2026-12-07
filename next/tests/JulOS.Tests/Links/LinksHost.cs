@@ -61,10 +61,10 @@ internal sealed partial class LinksHost : IAsyncDisposable
     public string Owner { get; private set; } = "";
     public string Member { get; private set; } = "";
 
-    public static async Task<LinksHost> StartAsync(bool withIssuer = true)
+    public static async Task<LinksHost> StartAsync(bool withIssuer = true, Action<IServiceCollection>? more = null)
     {
         var host = new LinksHost();
-        host.Centre = await IssuerHost.StartAsync(withIssuer, s => s.AddSingleton<IAiEntries>(host.Ai));
+        host.Centre = await IssuerHost.StartAsync(withIssuer, s => { s.AddSingleton<IAiEntries>(host.Ai); more?.Invoke(s); });
         host.Owner = await host.Centre.SessionOfAsync(OldInstall.OwnerId);
         host.Member = await host.Centre.SessionOfAsync(OldInstall.MemberId);
         return host;

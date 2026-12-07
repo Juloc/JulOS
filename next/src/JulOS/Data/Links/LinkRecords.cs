@@ -18,7 +18,7 @@ public sealed record InstallRequest(string Origin, string? Name, string? AppId, 
 public sealed record InstallCodeMade(string Code, string Origin, DateTimeOffset ExpiresAt);
 
 /// <summary>What the install exchange found for a code (a row of <c>app_install_codes</c>).</summary>
-public sealed record InstallCodeRow(string Hash, InstallRequest Request, Guid? IssuedBy, DateTimeOffset ExpiresAt, DateTimeOffset? UsedAt, Guid? ConnectedAppId, long? LinkGeneration);
+public sealed record InstallCodeRow(string Hash, InstallRequest Request, Guid? IssuedBy, DateTimeOffset ExpiresAt, DateTimeOffset? UsedAt, Guid? ConnectedAppId, long? LinkGeneration, bool ByStore = false);
 
 /// <summary>The answer of the AI app to the creation of an entry: its id, the key (once) and the address the app calls it by.</summary>
 public sealed record AiEntry(Guid Id, string Key, string Base);

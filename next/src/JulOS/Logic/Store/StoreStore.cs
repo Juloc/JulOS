@@ -1,0 +1,87 @@
+using System.Text.Json;
+using Base.Data;
+using Npgsql;
+
+namespace JulOS.Store;
+
+/// <summary>
+/// The installs the store started (table <c>store_installs</c>, decisions 37 to 40). Every method works inside the transaction of its service or of the worker's own, never opens one (SVC-01). A row says what the owner confirmed and what the docker app's job last said;
+/// it holds no code, no key and no password. The steps are kept as JSON (the docker app's own words: a key and a state), read back as <see cref="DockerStep"/>.
+/// </summary>
+public static class StoreStore
+{
+    public const string Columns = "id, kind, app, label, host, origin, reach, protected, state, outcome, address, address_state, question, answer_href, steps::text, warnings, started_at, finished_at";
+
+    public static InstallRow Read(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.TextOrNull(4), r.TextOrNull(5), r.TextOrNull(6), r.GetBoolean(7), r.GetString(8), r.TextOrNull(9), r.TextOrNull(10), r.TextOrNull(11),
+        r.TextOrNull(12), r.TextOrNull(13), StepsOf(r.GetString(14)), r.GetFieldValue<string[]>(15), r.Time(16), r.IsDBNull(17) ? null : r.Time(17));
+
+    public static IReadOnlyList<DockerStep> StepsOf(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return [.. doc.RootElement.EnumerateArray().Select(s => new DockerStep(s.GetProperty("key").GetString() ?? "", s.GetProperty("state").GetString() ?? "wait", s.TryGetProperty("detail", out var d) && d.ValueKind == JsonValueKind.String ? d.GetString() : null))];
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException) { return []; }
+    }
+
+    private static string StepsJson(IReadOnlyList<DockerStep> steps)
+    {
+        using var ms = new MemoryStream();
+        using (var w = new Utf8JsonWriter(ms))          // no reflection JSON
+        {
+            w.WriteStartArray();
+            foreach (var s in steps.Take(30)) { w.WriteStartObject(); w.WriteString("key", s.Key); w.WriteString("state", s.State); if (s.Detail is not null) w.WriteString("detail", s.Detail); w.WriteEndObject(); }
+            w.WriteEndArray();
+        }
+        return System.Text.Encoding.UTF8.GetString(ms.ToArray());
+    }
+
+    public static async ValueTask<InstallRow?> FindAsync(SqlTx tx, Guid id, CancellationToken ct) =>
+        (await tx.QueryAsync($"select {Columns} from store_installs where id = $1", Read, ct, id)).FirstOrDefault();
+
+    /// <summary>Starts a row: the job at the docker app was begun (<paramref name="remoteId"/>), nothing is known of it yet.</summary>
+    public static ValueTask<int> AddAsync(SqlTx tx, Guid id, string kind, string app, string label, string? host, string? origin, string? reach, bool isProtected, string remoteId, Guid startedBy, DateTimeOffset now, CancellationToken ct) =>
+        tx.ExecAsync("insert into store_installs (id, kind, app, label, host, origin, reach, protected, remote_id, started_by, started_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)", ct, id, kind, app, label, host, origin, reach, isProtected, remoteId, startedBy, now);
+
+    /// <summary>Whether a job of this app is running (the docker app allows one at a time; the store does not even ask a second time).</summary>
+    public static async ValueTask<bool> RunningAsync(SqlTx tx, string app, CancellationToken ct) =>
+        (await tx.QueryAsync("select 1 from store_installs where app = $1 and state = 'running'", r => r.GetInt32(0), ct, app)).Count > 0;
+
+    /// <summary>The origin of the last install of an app here (null: the store never installed it).</summary>
+    public static async ValueTask<string?> LastOriginAsync(SqlTx tx, string app, CancellationToken ct) =>
+        (await tx.QueryAsync("select origin from store_installs where app = $1 and kind = 'install' and origin is not null order by started_at desc limit 1", r => r.GetString(0), ct, app)).FirstOrDefault();
+
+    /// <summary>
+    /// The list of the store's page in one statement: the latest row of each app with whether its origin is linked now (a live key). Used as a table: <c>from ({LatestSql}) l</c>. The newest row of an app is the one that tells what is going on with it (a running uninstall after an install).
+    /// </summary>
+    public const string LatestSql = """
+        select distinct on (i.app) i.id, i.app, i.state, i.kind, i.origin,
+               coalesce(exists (select 1 from app_links l join connected_apps c on c.id = l.connected_app_id
+                                where lower(l.origin) = lower(i.origin) and c.key_hash is not null and c.revoked_at is null), false) as linked
+        from store_installs i order by i.app, i.started_at desc
+        """;
+
+    public const string RecentSql = $"select {Columns} from store_installs order by started_at desc limit 8";
+
+    // ---- the worker ----
+
+    public static readonly TimeSpan GiveUpAfter = TimeSpan.FromHours(3);
+
+    public const string RunningSql = "select id, remote_id, started_at from store_installs where state = 'running' and remote_id is not null order by started_at limit 20";
+
+    /// <summary>Writes what the job last said. An outcome ends the row (<c>done</c> when the app runs, <c>failed</c> otherwise).</summary>
+    public static ValueTask<int> SaveJobAsync(SqlTx tx, Guid id, DockerJob job, DateTimeOffset now, CancellationToken ct)
+    {
+        var ended = job.Outcome is not null;
+        return tx.ExecAsync("""
+            update store_installs set steps = $2::text::jsonb, warnings = $3, outcome = $4, address = $5, address_state = $6, question = $7, answer_href = $8, polled_at = $9,
+              state = case when $10 then (case when $11 then 'done' else 'failed' end) else state end, finished_at = case when $10 then $9 else finished_at end
+            where id = $1 and state = 'running'
+            """, ct, id, StepsJson(job.Steps), job.Warnings.ToArray(), job.Outcome, job.Address, job.AddressState, job.Question?.Key, job.AnswerHref, now, ended, StoreRules.Succeeded(job.Outcome));
+    }
+
+    /// <summary>A job the docker app does not know (restarted, forgotten) or that never ended is over for the store: failed, with the reason as the outcome.</summary>
+    public static ValueTask<int> GiveUpAsync(SqlTx tx, Guid id, string outcome, DateTimeOffset now, CancellationToken ct) =>
+        tx.ExecAsync("update store_installs set state = 'failed', outcome = $2, finished_at = $3, polled_at = $3 where id = $1 and state = 'running'", ct, id, outcome, now);
+}

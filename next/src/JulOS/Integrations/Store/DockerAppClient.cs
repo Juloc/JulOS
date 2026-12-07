@@ -1,0 +1,148 @@
+using System.Text;
+using System.Text.Json;
+using Base.Accounts;
+using JulOS.Hub;
+
+namespace JulOS.Store;
+
+/// <summary>A failure of a call to the docker app: a code of <see cref="StoreRules.KnownCodes"/> (its own refusal, or one of ours: <c>docker_off</c>, <c>docker_not_connected</c>, <c>docker_unreachable</c>, <c>docker_unauthorized</c>, <c>docker_bad_answer</c>). Never a key, never a text of the other server.</summary>
+public sealed class DockerAppException(string code) : Exception(code)
+{
+    public string Code { get; } = StoreRules.Code(code);
+}
+
+/// <summary>The one HTTP client of the store for another server, with the seam a test replaces to reach a stand-in (like <see cref="IssuerHttp"/>, kept apart so a stand-in of the one never answers the other).</summary>
+public sealed class StoreHttp
+{
+    public Func<IssuerNetPolicy, HttpClient> Create { get; set; } = IssuerHttp.Guarded;
+}
+
+/// <summary>
+/// The door of the docker app that JulOS's store calls (<c>/api/install/v1</c>, docs/INSTALL-CONTRACT.md of the docker app): the address is the setting <see cref="StoreSettings.DockerKey"/>, the key is the one of JulOS's connection to that app (the base's connect, the asking half,
+/// scope <c>install</c>: <see cref="AppConnections"/> keeps it sealed). <see cref="OpenAsync"/> finds the connection ONCE for a service (one trip); the calls of the <see cref="DockerSession"/> go through the guarded client (no redirect, no proxy, the address is checked when
+/// connecting; the local network is allowed because the owner connected the docker app by hand). The key stands in no log, no answer and no history; a refusal of the other server is shown as one of its fixed codes only.
+/// </summary>
+public sealed class DockerAppClient(AppConnections connections, StoreHttp http)
+{
+    public const string Scope = "install", Prefix = "/api/install/v1";
+
+    /// <summary>The connection to the docker app, or a <see cref="DockerAppException"/> with the code that says why there is none (<c>docker_off</c>, <c>docker_not_connected</c>).</summary>
+    public async Task<DockerSession> OpenAsync(StoreConfig config, CancellationToken ct)
+    {
+        if (config.DockerOrigin is not { } origin) throw new DockerAppException("docker_off");
+        var c = await connections.GetAsync(origin, ct);
+        return c is not null && c.Scopes.Contains(Scope) ? new DockerSession(c, config, http) : throw new DockerAppException("docker_not_connected");
+    }
+}
+
+/// <summary>The calls to the docker app over one connection (see <see cref="DockerAppClient"/>).</summary>
+public sealed class DockerSession(AppConnection connection, StoreConfig config, StoreHttp http)
+{
+    /// <summary>What the settings said when this session was opened (the inner address of JulOS, the address of the centre).</summary>
+    public StoreConfig Config => config;
+
+    private async Task<JsonElement> SendAsync(HttpMethod method, string path, string? json, CancellationToken ct)
+    {
+        using var client = http.Create(IssuerNetPolicy.For(true, config.Issuer));
+        client.Timeout = TimeSpan.FromSeconds(15);
+        using var request = new HttpRequestMessage(method, connection.Base + DockerAppClient.Prefix + path);
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", connection.Key);
+        if (json is not null) request.Content = new StringContent(json, Encoding.UTF8, "application/json");
+        HttpResponseMessage response;
+        try { response = await client.SendAsync(request, HttpCompletionOption.ResponseContentRead, ct); }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { throw new DockerAppException("docker_unreachable"); }
+        using (response)
+        {
+            var status = (int)response.StatusCode;
+            string text;
+            try { text = await response.Content.ReadAsStringAsync(ct); }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { throw new DockerAppException("docker_unreachable"); }
+            if (status is 401 or 403) throw new DockerAppException("docker_unauthorized");
+            JsonElement root = default;
+            try { if (text.Length > 0 && text.Length <= 1_000_000) root = JsonDocument.Parse(text).RootElement.Clone(); }
+            catch (JsonException) { if (status is >= 200 and < 300) throw new DockerAppException("docker_bad_answer"); }
+            if (status is >= 200 and < 300) return root.ValueKind == JsonValueKind.Object ? root : throw new DockerAppException("docker_bad_answer");
+            throw new DockerAppException(root.ValueKind == JsonValueKind.Object && Text(root, "error") is { } code ? code : "failed");
+        }
+    }
+
+    // ---- the calls ----
+
+    public async Task<DockerCatalog> AppsAsync(CancellationToken ct)
+    {
+        var root = await SendAsync(HttpMethod.Get, "/apps", null, ct);
+        if (!root.TryGetProperty("apps", out var list) || list.ValueKind != JsonValueKind.Array) throw new DockerAppException("docker_bad_answer");
+        var apps = list.EnumerateArray().Where(a => a.ValueKind == JsonValueKind.Object && StoreRules.AppOk(Text(a, "id"))).Select(App).ToList();
+        return new DockerCatalog(apps, Text(root, "state") ?? "", Bool(root, "caddyConnected"), Bool(root, "databaseConfigured"));
+    }
+
+    private static DockerApp App(JsonElement a)
+    {
+        var id = Text(a, "id")!;
+        return new DockerApp(id, Text(a, "label") is { Length: > 0 } label ? label : id, Text(a, "version"), Bool(a, "installed"), Bool(a, "database"), Text(a, "reach") is StoreRules.Internet ? StoreRules.Internet : StoreRules.Home, Bool(a, "protected"), Int(a, "exceptionCount"), Text(a, "blocked"));
+    }
+
+    public async Task<DockerProposal> ProposalAsync(string app, CancellationToken ct)
+    {
+        var root = await SendAsync(HttpMethod.Get, "/proposal/" + Uri.EscapeDataString(app), null, ct);
+        return Text(root, "host") is { } host && StoreRules.HostOk(host)
+            ? new DockerProposal(host, Text(root, "label") ?? app, Text(root, "domain") ?? "", Text(root, "reach") is StoreRules.Internet ? StoreRules.Internet : StoreRules.Home, Bool(root, "protected"))
+            : throw new DockerAppException("docker_bad_answer");
+    }
+
+    /// <summary>Starts an install, a reinstall or (with a link) the first one; gives the id of the job.</summary>
+    public async Task<string> StartAsync(DockerStart start, CancellationToken ct)
+    {
+        using var ms = new MemoryStream();
+        using (var w = new Utf8JsonWriter(ms))          // no reflection JSON
+        {
+            w.WriteStartObject();
+            w.WriteString("app", start.App);
+            if (start.Host is not null) w.WriteString("host", start.Host);
+            if (start.Reach is not null) w.WriteString("reach", start.Reach);
+            if (start.Protected is { } p) w.WriteBoolean("protected", p);
+            if (start.HubLink is { } link)
+            {
+                w.WriteStartObject("hubLink");
+                w.WriteString("hub", link.Hub);
+                w.WriteString("code", link.Code);
+                if (link.HubInner is not null) w.WriteString("hubInner", link.HubInner);
+                w.WriteEndObject();
+            }
+            if (start.Replace) w.WriteBoolean("replace", true);
+            w.WriteEndObject();
+        }
+        return Id(await SendAsync(HttpMethod.Post, "/installs", Encoding.UTF8.GetString(ms.ToArray()), ct));
+    }
+
+    public async Task<string> UninstallAsync(string app, CancellationToken ct) =>
+        Id(await SendAsync(HttpMethod.Post, "/uninstalls", $"{{\"app\":{JsonSerializer.Serialize(app)}}}", ct));
+
+    public async Task<DockerJob> JobAsync(string id, CancellationToken ct)
+    {
+        var root = await SendAsync(HttpMethod.Get, "/installs/" + Uri.EscapeDataString(id), null, ct);
+        var steps = root.TryGetProperty("steps", out var s) && s.ValueKind == JsonValueKind.Array
+            ? s.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Object && Text(x, "key") is not null).Select(x => new DockerStep(Text(x, "key")!, StepState(x), Text(x, "detail"))).ToList() : [];
+        var warnings = root.TryGetProperty("warnings", out var w) && w.ValueKind == JsonValueKind.Array ? w.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!).Take(20).ToList() : [];
+        DockerQuestion? question = root.TryGetProperty("question", out var q) && q.ValueKind == JsonValueKind.Object && Text(q, "key") is { } key ? new DockerQuestion(key, Text(q, "host"), Text(q, "label")) : null;
+        return new DockerJob(id, Text(root, "kind") ?? "", Text(root, "app") ?? "", Bool(root, "replace"), steps, Text(root, "outcome"), Text(root, "address"), Text(root, "addressState"), warnings, question, Text(root, "answerHref"));
+    }
+
+    // ---- reading an answer: a missing or odd member is "not there", never a throw of the reader ----
+
+    private static string Id(JsonElement root) => Text(root, "id") is { Length: > 0 and <= 80 } id ? id : throw new DockerAppException("docker_bad_answer");
+
+    private static string? Text(JsonElement e, string name) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: <= 500 } s ? s : null;
+
+    private static bool Bool(JsonElement e, string name) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
+
+    private static int Int(JsonElement e, string name) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var n) ? n : 0;
+
+    /// <summary>The state of a step: the docker app writes the enum of its record (<c>0</c> wait, <c>1</c> run, <c>2</c> done, <c>3</c> failed) unless it names it; both are read.</summary>
+    private static string StepState(JsonElement step)
+    {
+        if (!step.TryGetProperty("state", out var v)) return "wait";
+        if (v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var n)) return n switch { 1 => "run", 2 => "done", 3 => "failed", _ => "wait" };
+        return v.ValueKind == JsonValueKind.String && v.GetString()?.ToLowerInvariant() is "wait" or "run" or "done" or "failed" ? v.GetString()!.ToLowerInvariant() : "wait";
+    }
+}

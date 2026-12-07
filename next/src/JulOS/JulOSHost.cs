@@ -9,6 +9,7 @@ using JulOS.Hub;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using JulOS.Import;
 using JulOS.Links;
+using JulOS.Store;
 using JulOS.Tools;
 using Npgsql;
 
@@ -32,7 +33,7 @@ public static class JulOSHost
     {
         Migrations = [Migrations],
         // the sign-in centre (docs/ON-BASE.md steps 3b and 3c): its address and its owner, instance settings (OPS-03)
-        Settings = [IssuerSettings.Rule, IssuerOwner.Rule, ToolSettings.Rule],
+        Settings = [IssuerSettings.Rule, IssuerOwner.Rule, ToolSettings.Rule, StoreSettings.DockerRule, StoreSettings.InnerRule],
         // the door of the AI app's tool calls (decisions 22 to 27): the AI app connects to JulOS with the scope tools (the base's connect, CONTRACT-03) and its key opens the own door /api/tools/v1 (SEC-07)
         // how people come into an app (decisions 28 and 29, AUTH-11 of the base): a person who comes in by themselves is a member of JulOS with a role in ONE app; the hook writes it in the transaction. The roles of the apps are the centre's, the owner's alone
         Registration = new RegistrationOptions { Role = "member" },
@@ -48,6 +49,7 @@ public static class JulOSHost
         [
             new("/", "nav.start", "home", Permissions.Session),
             new("/approvals", "nav.approvals", "bot", Permissions.Session),                  // step 4: what the AI asks to do, for everybody who is signed in
+            new("/store", "nav.store", "grid", HubPermissions.Centre, Check: owner.IsOwner),                  // step 4, S4: the store for the owner of the centre (the pages check the owner again: a 403 for anybody else)
             new("/centre", "nav.centre", "shield", HubPermissions.Centre, Check: owner.IsOwner),          // step 3c: for the owner of the centre; the menu shows it to him alone, another administrator who opens it gets a 403 (decision 18)
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
         ],
@@ -74,6 +76,7 @@ public static class JulOSHost
         AddTools(builder.Services);
         AddAccess(builder.Services);
         AddLinks(builder.Services);
+        AddStore(builder.Services);
         var app = builder.Build();
         links.Bind(app.Services);
         app.UseBase();
@@ -110,6 +113,15 @@ public static class JulOSHost
     {
         services.TryAddSingleton<IAiEntries, AiEntriesHttp>();
         services.AddHostedService<AiPendingWorker>();
+    }
+
+    /// <summary>The store (decisions 37 to 40): its settings, the client of the docker app (a test registers its own HTTP first) and the worker that follows the jobs that run.</summary>
+    private static void AddStore(IServiceCollection services)
+    {
+        services.AddSingleton<StoreSettings>();
+        services.TryAddSingleton<StoreHttp>();
+        services.AddSingleton<DockerAppClient>();
+        services.AddHostedService<InstallPollWorker>();
     }
 
     /// <summary>The door for the AI app's tool calls (decisions 22 to 27): its setting, the sealing of the values of a request and the worker of the minute.</summary>

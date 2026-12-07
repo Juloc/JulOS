@@ -17,7 +17,7 @@ public sealed class ToolSettings(NpgsqlDataSource db)
     public static SettingRule Rule => new(AiKey, SettingScope.Instance, v =>
         v.ValueKind == JsonValueKind.String && ToolRules.OriginOf(v.GetString()) is { } origin && origin == v.GetString() ? Quote(origin) : null);
 
-    private static string Quote(string text)
+    internal static string Quote(string text)
     {
         using var ms = new MemoryStream();
         using (var w = new Utf8JsonWriter(ms)) w.WriteStringValue(text);

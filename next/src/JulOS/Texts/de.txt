@@ -19,3 +19,5 @@ oidc.end.title = Bei JulOS abmelden?
 oidc.end.text = Auch die Sitzungen der verbundenen Apps werden beendet.
 oidc.end.go = Abmelden
 stepup.for.oidc.authorize = Eine App möchte dich erneut anmelden. Bestätige zuerst, dass du es bist.
+err.invalid_token = Das Token ist nicht gültig.
+err.oidc.unavailable = Die Anmeldung über JulOS ist nicht eingerichtet.

@@ -19,3 +19,5 @@ oidc.end.title = Sign out of JulOS?
 oidc.end.text = The sessions of the connected apps are ended too.
 oidc.end.go = Sign out
 stepup.for.oidc.authorize = An app asks to sign you in again. Confirm that it is you first.
+err.invalid_token = The token is not valid.
+err.oidc.unavailable = Signing in through JulOS is not set up.

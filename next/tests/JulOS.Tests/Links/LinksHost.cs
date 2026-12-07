@@ -118,9 +118,12 @@ internal sealed partial class LinksHost : IAsyncDisposable
     }
 
     /// <summary>The owner opens the consent page, ticks the rights and presses Allow (with the proof the step asks for): the code the app's browser comes back with, or null when the page did not move on.</summary>
-    public async Task<(R Allowed, string? Code)> AllowAsync(string url, string session, Guid person, params string[] scopes)
+    public async Task<(R Allowed, string? Code)> AllowAsync(string url, string session, Guid person, params string[] scopes) => await AllowAsync(url, session, person, false, scopes);
+
+    /// <param name="replace">The owner ticks "replace the return address" (an app that was installed has another one).</param>
+    public async Task<(R Allowed, string? Code)> AllowAsync(string url, string session, Guid person, bool replace, params string[] scopes)
     {
-        var allowed = await PostAsync(url, session, person, [("do", "allow"), .. scopes.Select(s => ("scope_" + s, "1"))]);
+        var allowed = await PostAsync(url, session, person, [("do", "allow"), .. scopes.Select(s => ("scope_" + s, "1")), .. replace ? [("replace", "1")] : Array.Empty<(string, string)>()]);
         if (allowed.Status != HttpStatusCode.OK || !allowed.Html.Contains("http-equiv=\"refresh\"")) return (allowed, null);
         return (allowed, IssuerHost.Query(IssuerHost.Target(allowed.Html))["code"]);
     }
@@ -154,12 +157,12 @@ internal sealed partial class LinksHost : IAsyncDisposable
     }
 
     /// <summary>The whole way of a consent: the owner opens the page, allows, the app exchanges the code. The answer of the exchange (200).</summary>
-    public async Task<JsonElement> ConnectAsync(string want, params string[] ticked)
+    public async Task<JsonElement> ConnectAsync(string want, bool replace = false, params string[] ticked)
     {
         var p = Pkce.New();
         var url = ConnectUrl(p, want);
         Assert.Equal(HttpStatusCode.OK, (await GetAsync(url, Owner)).Status);
-        var (allowed, code) = await AllowAsync(url, Owner, OldInstall.OwnerId, ticked.Length == 0 ? want.Split(',') : ticked);
+        var (allowed, code) = await AllowAsync(url, Owner, OldInstall.OwnerId, replace, ticked.Length == 0 ? want.Split(',') : ticked);
         Assert.True(code is not null, allowed.Html);
         var (status, body) = await ExchangeAsync(code!, p);
         Assert.Equal(HttpStatusCode.OK, status);

@@ -2,14 +2,14 @@ using Base.Service;
 using Base.Ui;
 using JulOS.Access;
 
-namespace JulOS.Start;
+namespace JulOS.Desktop;
 
 /// <summary>
-/// The start page while JulOS is being rebuilt on the base (docs/ON-BASE.md): for any signed-in person, the apps they have a role in and the requests of theirs that wait (decision 28: a person sees only the apps they have a role in), a link to invite somebody when they may, and the
-/// note that the rest is being built. One service call.
+/// "My apps" at <c>/apps</c>, what the start page showed before the desktop took <c>/</c> (decision 62): for any signed-in person, the apps they have a role in and the requests of theirs that wait (decision 28: a person sees only the apps they have a role in), a link to invite somebody when
+/// they may. An ordinary server page with the menu around it, so nothing the desktop does not show is lost. One service call.
 /// </summary>
-[Page("/", Permissions.Session)]
-public sealed class StartPage(ReadStart read) : Page
+[Page("/apps", Permissions.Session)]
+public sealed class AppsPage(ReadStart read) : Page
 {
     private StartView _view = new([], [], false);
 
@@ -28,10 +28,9 @@ public sealed class StartPage(ReadStart read) : Page
 
     public override void Define(PageBody page)
     {
-        page.Title("start.title");
+        page.Title("apps.title");
         if (_view.CanInvite) page.Action(new LinkButton("/invite", "access.invite_link", ButtonKind.Outline) { IconName = Ic.Plus });
         foreach (var r in _view.Requests) page.Add(new Notice("info", new Say("access.waiting", ("app", r.Name))));
         page.Add(new Card("access.my_apps", new Table<MyApp>(_view.Apps, AppColumns, "access.my_apps_empty") { LabelKey = "access.my_apps", Empty = new EmptyState(Ic.Shield, "access.my_apps_empty", "access.my_apps_empty_text") }) { Flush = true });
-        page.Add(new Card("start.card", new El(Tag.P, new T("start.text"))));
     }
 }

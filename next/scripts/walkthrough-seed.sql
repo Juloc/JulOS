@@ -87,3 +87,16 @@ insert into store_installs (id, kind, app, label, host, origin, reach, remote_id
    '[{"name":"image","state":2},{"name":"database","state":1},{"name":"proxy","state":0}]', now() - interval '3 minutes', now() - interval '3 seconds'),
   ('00000000-0000-7000-8000-0000000000e2', 'install', 'calendar', 'Calendar', 'cal.example.com', 'https://cal.example.com', 'internet', 'job-2', 'done', 'ok', null, null,
    '[{"name":"image","state":2},{"name":"proxy","state":2}]', now() - interval '2 days', now() - interval '2 days');
+
+-- the machines (step 6a): one with a connected-looking agent that is out of date, one with an agent that was never seen, one bare machine
+insert into hosts (id, user_id, name, hostname, os)
+select t.id::uuid, u.id, t.name, t.hostname, t.os from (values
+  ('00000000-0000-7000-8000-0000000000b1', 'Server in the cellar with a long name to wrap', 'cellar.example.com', 'Debian 13'),
+  ('00000000-0000-7000-8000-0000000000b2', 'Laptop', 'laptop.example.com', 'Windows 11'),
+  ('00000000-0000-7000-8000-0000000000b3', 'Spare', null, null)
+) as t(id, name, hostname, os) cross join (select id from users order by created_at limit 1) as u;
+insert into agents (host_id, user_id, token_hash, last_seen, version, platform, caps, allow, auto_update)
+select t.id::uuid, u.id, t.hash, now() - interval '2 minutes', t.version, t.platform, t.caps, array['updates'], t.auto from (values
+  ('00000000-0000-7000-8000-0000000000b1', 'walkthrough-hash-1', '0.5.0', 'linux', array['desktop', 'host', 'sysinfo'], true),
+  ('00000000-0000-7000-8000-0000000000b2', 'walkthrough-hash-2', '0.7.1', 'windows', array['desktop'], false)
+) as t(id, hash, version, platform, caps, auto) cross join (select id from users order by created_at limit 1) as u;

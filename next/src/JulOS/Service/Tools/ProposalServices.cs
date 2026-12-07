@@ -64,8 +64,9 @@ public sealed class ProposeToolCall(ToolProposals proposals, TimeProvider clock)
             return No(new DoorRefusal(429, "too_many_waiting", "Too many requests are waiting for the person.", 60));
         }
         if (result == ProposalAdd.Created) await ToolStore.AuditAsync(c.Tx, client.UserId, client.Name, tool, target.AppName, "propose:waiting", ct);
-        // no push yet: the person sees the request on /approvals (the notices of step 5 will tell them)
-        return DoorAnswer<ProposalMade>.Yes(new ProposalMade(row!.Id, row.State, row.Notified ?? "none", result == ProposalAdd.Created));
+        // the person is told after this write has committed (the door does it, step 5b); the request stays on /approvals either way
+        var created = result == ProposalAdd.Created;
+        return DoorAnswer<ProposalMade>.Yes(new ProposalMade(row!.Id, row.State, row.Notified ?? "none", created, created ? new ProposalNotice(target.UserId, client.Name, tool, target.AppName) : null));
     }
 }
 

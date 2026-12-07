@@ -1,3 +1,4 @@
+using JulOS.Vault;
 using Base.Accounts;
 using Base.Core;
 using Base.Data;
@@ -5,10 +6,14 @@ using Base.Service;
 using Base.Ui;
 using Base.Web;
 using JulOS.Access;
+using JulOS.Desktop;
+using Base.Web.Desk;
+using JulOS.Hosts;
 using JulOS.Hub;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using JulOS.Import;
 using JulOS.Links;
+using JulOS.Notify;
 using JulOS.Store;
 using JulOS.Tools;
 using Npgsql;
@@ -26,10 +31,10 @@ public static class JulOSHost
     public static MigrationSet Migrations => MigrationSet.FromAssembly(typeof(JulOSHost).Assembly, "julos");
 
     /// <summary>The app's definition. The roles and their permissions are the one table of SEC-03; the role "admin" holds every permission and names none.</summary>
-    public static BaseAppOptions Options => OptionsFor(new OwnerMemory(), new LinkHooks());
+    public static BaseAppOptions Options { get { var desk = new DeskMemory(); return OptionsFor(new OwnerMemory(), new LinkHooks(desk), desk); } }
 
-    /// <summary>The definition with the memory the menu's check of the owner reads (<see cref="OwnerMemory"/>); <see cref="Build"/> registers the same instance for the services.</summary>
-    private static BaseAppOptions OptionsFor(OwnerMemory owner, LinkHooks links) => new(AppIdValue, "JulOS", typeof(JulOSHost).Assembly)
+    /// <summary>The definition with the memory the menu's check of the owner reads (<see cref="OwnerMemory"/>) and the one the desktop reads (<see cref="DeskMemory"/>); <see cref="Build"/> registers the same instance for the services.</summary>
+    private static BaseAppOptions OptionsFor(OwnerMemory owner, LinkHooks links, DeskMemory desk) => new(AppIdValue, "JulOS", typeof(JulOSHost).Assembly)
     {
         Migrations = [Migrations],
         // the sign-in centre (docs/ON-BASE.md steps 3b and 3c): its address and its owner, instance settings (OPS-03)
@@ -39,15 +44,26 @@ public static class JulOSHost
         Registration = new RegistrationOptions { Role = "member" },
         // the apps that connect to JulOS (decisions 32 to 36): tools, signin, notify and ai; the hooks make the sign-in client and the entry at the AI app inside the base's grant, and take them away again when a right ends; an install code of the owner (or of the store) links an app at its first start
         Connect = links.Options(),
-        Doors = [new ApiDoor(JulOS.Tools.ToolPaths.Prefix, ToolDoors.Check, ToolRules.BodyCap)],
+        // the desktop at / (step 5, decision 62): the origins a window may show and the apps of the search come from memory, never from a request
+        Desk = new DeskOptions { AppOrigins = desk.Origins, Apps = desk.AppsFor },
+        // JulOS's own widgets of the desk (step 5d, decision 69)
+        Widgets = [.. DeskWidgets.Declared],
+        Doors = [new ApiDoor(JulOS.Tools.ToolPaths.Prefix, ToolDoors.Check, ToolRules.BodyCap), new ApiDoor(JulOS.Vault.VaultPaths.Prefix, JulOS.Vault.VaultDoors.Check, JulOS.Vault.VaultRules.BodyCap),
+            // the agents (the same paths as before: installed agents have them built in, decision 47) and the machines for connected apps with the right hosts (decision 56)
+            new ApiDoor(HostPaths.AgentPrefix, HostDoors.CheckAgent, 4096), new ApiDoor(HostPaths.AppPrefix, HostDoors.CheckApp, 4096),
+            new ApiDoor(HostPaths.ForwardPrefix, HostDoors.CheckForward, AgentForwardRules.BodyCap),
+            // the messages of connected apps (CONTRACT-04, decision 65): the key of an app with the right notify
+            new ApiDoor(NotifyPaths.Path, NotifyDoors.Check, NotifyPaths.BodyCap)],
         // the sign-in centre's endpoints that are no pages, in the base's ONE list (SEC-03, decision 400 of the base): a test compares it with what the host maps. The tool doors lie under an own door (Doors above, SEC-07), which is its own declaration
-        RawDoors = IssuerPaths.RawDoors,
+        RawDoors = [.. IssuerPaths.RawDoors, .. HostPaths.FileDoors],
         Description = new Localized("The home of all apps: desktop, machines, remote access, sign-in.", "Das Zuhause aller Apps: Desktop, Rechner, Fernzugriff, Anmeldung."),
         Icon = "bookmark",
         // the menu: the start page, and the settings at the foot (and in the person menu)
         Places =
         [
             new("/", "nav.start", "home", Permissions.Session),
+            new("/apps", "nav.apps", "grid", Permissions.Session),                              // step 5: what the start page showed (my apps, the requests that wait, the invitation)
+            new("/hosts", "nav.hosts", "monitor", Permissions.Session),                      // step 6a: the list of machines and their agents
             new("/approvals", "nav.approvals", "bot", Permissions.Session),                  // step 4: what the AI asks to do, for everybody who is signed in
             new("/store", "nav.store", "grid", HubPermissions.Centre, Check: owner.IsOwner),                  // step 4, S4: the store for the owner of the centre (the pages check the owner again: a 403 for anybody else)
             new("/centre", "nav.centre", "shield", HubPermissions.Centre, Check: owner.IsOwner),          // step 3c: for the owner of the centre; the menu shows it to him alone, another administrator who opens it gets a 403 (decision 18)
@@ -68,20 +84,35 @@ public static class JulOSHost
         var builder = WebApplication.CreateSlimBuilder(args);
         configure?.Invoke(builder);
         var owner = new OwnerMemory();
-        var links = new LinkHooks();
+        var desk = new DeskMemory();
+        var links = new LinkHooks(desk);
         builder.Services.AddSingleton(owner);
         builder.Services.AddSingleton(links);
-        builder.AddBase(options is null ? OptionsFor(owner, links) : options(OptionsFor(owner, links)));
+        builder.Services.AddSingleton(desk);
+        builder.AddBase(options is null ? OptionsFor(owner, links, desk) : options(OptionsFor(owner, links, desk)));
         AddIssuer(builder.Services);
         AddTools(builder.Services);
         AddAccess(builder.Services);
         AddLinks(builder.Services);
         AddStore(builder.Services);
+        AddHosts(builder.Services);
+        builder.Services.AddSingleton<NotifyDedupe>();
+        builder.Services.AddSingleton<NoticeDelivery>();
+        builder.Services.AddSingleton<ApprovalNotices>();
+        builder.Services.AddSingleton<AboutMemory>();
+        builder.Services.TryAddSingleton<AboutHttp>();          // a test registers its own first, to reach a stand-in for an app
+        builder.Services.AddSingleton<AboutClient>();
+        builder.Services.AddHostedService<DeskMemoryWorker>();
+        builder.Services.AddHostedService<AboutWorker>();
         var app = builder.Build();
         links.Bind(app.Services);
+        app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(30) });          // the agents' link (decision 47)
         app.UseBase();
         app.MapBase();
         app.MapIssuerDoors();          // the sign-in centre's doors outside /api (IssuerPaths.RawDoors)
+        app.MapVaultDoors();           // the vault under /api/vault/v1 (VaultPaths.RawDoors)
+        app.MapHostDoors();            // the agent's enrolment, link and files, and the machines for apps (HostPaths)
+        app.MapNotifyDoors();          // the messages of apps under /api/apps/notify (NotifyPaths.RawDoors)
         app.MapToolDoors();            // the AI app's statements and approvals under /api/tools/v1 (ToolPaths.RawDoors)
         return app;
     }
@@ -124,6 +155,17 @@ public static class JulOSHost
         services.AddHostedService<InstallPollWorker>();
     }
 
+    /// <summary>The machines (decisions 46 to 56): the open links of the agents, the files they download, the updater and the limits of the agent's doors; the worker forgets old counters.</summary>
+    private static void AddHosts(IServiceCollection services)
+    {
+        services.AddSingleton<AgentLinks>();
+        services.AddSingleton<ForwardGates>();
+        services.TryAddSingleton<AgentRelease>(_ => new AgentRelease());          // a test registers its own first, with a folder of made-up files
+        services.AddSingleton<AgentUpdater>();
+        services.AddSingleton<Hits>();
+        services.AddHostedService<HitsSweepWorker>();
+    }
+
     /// <summary>The door for the AI app's tool calls (decisions 22 to 27): its setting, the sealing of the values of a request and the worker of the minute.</summary>
     private static void AddTools(IServiceCollection services)
     {
@@ -137,6 +179,7 @@ public static class JulOSHost
     {
         await app.StartBaseAsync();
         await app.Services.GetRequiredService<AccessStore>().ApplyAsync(app.Services.GetRequiredService<RegistrationPolicy>(), CancellationToken.None);
+        await app.Services.GetRequiredService<DeskMemory>().LoadAsync(app.Services.GetRequiredService<NpgsqlDataSource>(), CancellationToken.None);
         await app.Services.GetRequiredService<OwnerMemory>().LoadAsync(app.Services.GetRequiredService<NpgsqlDataSource>(), CancellationToken.None);
         await app.StartAsync();
     }

@@ -60,7 +60,7 @@ public static class OldJulOS
         // the value is a JSON string holding the id of the person (the old code wrote to_jsonb(id::text)); anything else is "never pinned", as it would be for the old server
         var owner = await Scalar(conn, tx, "select value #>> '{}' from instance_settings where key = $1", ct, OwnerKey);
         Guid? pinned = owner is string text && Guid.TryParse(text, out var id) ? id : null;
-        return new OldAccounts(people, codes, passkeys, history, pinned, await ReadIssuerAsync(conn, tx, ct));
+        return new OldAccounts(people, codes, passkeys, history, pinned, await ReadIssuerAsync(conn, tx, ct), await ReadLinksAsync(conn, tx, ct));
     }
 
     /// <summary>The sign-in centre: apps, roles, keys and the address, from the same snapshot. The tables are there from the old migration 024; the backchannel flag from 025 (a copy that lacks a column says so in <see cref="RequireAsync"/>).</summary>
@@ -74,6 +74,24 @@ public static class OldJulOS
             r => new OldIssuerKey(r.GetGuid(0), r.GetString(1), r.GetString(2), (byte[])r[3], r.IsDBNull(4) ? null : (byte[])r[4], r.Time(5), r.IsDBNull(6) ? null : r.Time(6)), ct);
         var address = await Scalar(conn, tx, "select value #>> '{}' from instance_settings where key = $1", ct, IssuerAddressKey);
         return new OldIssuer(apps, roles, keys, address as string);
+    }
+
+    /// <summary>
+    /// The app links (step 4, S5): <c>app_links</c> with the rights of the <c>ai_apps</c> key they point at. A copy from before migration 035 has none and gives nothing; the generation (046) and the entry at the AI app (037) are read when the columns are there. The hash of the key is
+    /// NOT read: it could not be written in the base's form (see <see cref="AccountPlanner"/>), so it has no use here.
+    /// </summary>
+    private static async Task<OldLinks> ReadLinksAsync(NpgsqlConnection conn, NpgsqlTransaction tx, CancellationToken ct)
+    {
+        if (await Scalar(conn, tx, "select to_regclass('public.app_links') is not null and to_regclass('public.ai_apps') is not null", ct) is not true) return OldLinks.Empty;
+        async Task<bool> Has(string column) => await Scalar(conn, tx, "select exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'app_links' and column_name = $1)", ct, column) is true;
+        var generation = await Has("generation") ? "l.generation" : "1::bigint";
+        var remote = await Has("ai_remote_id") ? "l.ai_remote_id" : "null::uuid";
+        var links = await Rows(conn, tx,
+            $"select l.id, l.origin, l.name, l.oidc_app_id, l.return_uri, l.linked_at, l.revoked_at, {generation}, {remote}, coalesce(a.scopes, '{{}}'::text[]) from app_links l left join ai_apps a on a.id = l.ai_app_id order by l.linked_at, l.id",
+            r => new OldLink(r.GetGuid(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetGuid(3), r.GetString(4), r.Time(5), r.IsDBNull(6) ? null : r.Time(6), r.GetInt64(7), r.IsDBNull(8) ? null : r.GetGuid(8), r.GetFieldValue<string[]>(9)), ct);
+        var unlinked = (long)(await Scalar(conn, tx, "select count(*) from ai_apps where id not in (select ai_app_id from app_links where ai_app_id is not null)", ct))!;
+        var choices = await Scalar(conn, tx, "select to_regclass('public.app_notify_choice') is not null", ct) is true ? (long)(await Scalar(conn, tx, "select count(*) from app_notify_choice", ct))! : 0;
+        return new OldLinks(links, (int)unlinked, (int)choices);
     }
 
     private static bool SameDatabase(NpgsqlConnectionStringBuilder a, NpgsqlConnectionStringBuilder b) =>

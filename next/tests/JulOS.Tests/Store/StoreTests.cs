@@ -1,0 +1,334 @@
+using System.Net;
+using Base.Data;
+using JulOS.Store;
+using JulOS.Tests.Import;
+using JulOS.Tests.Links;
+
+namespace JulOS.Tests.Store;
+
+/// <summary>
+/// The store (docs/ON-BASE.md step 4, S4): against a stand-in for the docker app that follows its contract. JulOS proposes the address, the owner confirms ONCE (editing the address if he likes), the install code is made for that very origin, the docker app is sent the link to the hub,
+/// the job is polled to its end and the app links itself with the code; questions, Caddy missing, a refusal, an uninstall and a reinstall go the way the contract says, and nobody but the owner gets in. Every origin, key and code here is made up (SEC-06).
+/// </summary>
+public class StoreTests
+{
+    private const string Todo = "/store/todo/install";
+
+    [Fact]
+    public async Task The_proposal_is_shown_the_owner_edits_the_address_confirms_once_and_the_code_is_made_for_that_origin()
+    {
+        await using var h = await StoreHost.StartAsync();
+        var page = await h.GetAsync(Todo);
+        Assert.Equal(HttpStatusCode.OK, page.Status);
+        Assert.Contains("todo.example.com", page.Html);          // Caddy's proposal is in the field
+        Assert.Contains("Home network", page.Html);
+
+        var answer = await h.PostAsync(Todo, ("host", "My-Todo.Example.com"), ("reach", "home"));
+        var job = StoreHost.JobIdOf(answer);
+
+        // what the docker app was sent: the address as edited (lower case), the reach, and the link to the hub with a code made for exactly that origin
+        var start = h.Docker.Requests.Last(r => r.Path.EndsWith("/installs", StringComparison.Ordinal) && r.Method == HttpMethod.Post);
+        Assert.Equal("my-todo.example.com", start.Body.GetProperty("host").GetString());
+        Assert.Equal("home", start.Body.GetProperty("reach").GetString());
+        Assert.Equal(OldInstall.IssuerAddress, start.Body.GetProperty("hubLink").GetProperty("hub").GetString());
+        Assert.False(start.Body.GetProperty("hubLink").TryGetProperty("hubInner", out _));
+        Assert.Equal(FakeDockerApp.Key, start.Bearer);
+        var code = h.SentCode();
+        Assert.StartsWith("jos_inst_", code);
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from app_install_codes where hash = $1 and origin = 'https://my-todo.example.com' and by_store and issued_by is null and used_at is null", JulOS.Links.LinkRules.Hash(code)));
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from store_installs where id = $1 and kind = 'install' and state = 'running' and host = 'my-todo.example.com'", job));
+        Assert.DoesNotContain(code, (await h.GetAsync("/store/installs/" + job)).Html);          // the code is nowhere a page can show it
+
+        // the job runs, then ends; the worker follows it
+        Assert.Equal(1, await h.PollAsync());
+        Assert.Contains("Working", (await h.GetAsync("/store/installs/" + job)).Html);
+        h.Docker.Jobs.Values.Single().Outcome = "ok";
+        h.Docker.Jobs.Values.Single().Address = "https://my-todo.example.com";
+        Assert.Equal(1, await h.PollAsync());
+        Assert.Equal(0, await h.PollAsync());          // nothing runs any more
+        var done = await h.GetAsync("/store/installs/" + job);
+        Assert.Contains("Done: the app is running and has its address.", done.Html);
+        Assert.Contains("https://my-todo.example.com", done.Html);
+
+        // the app starts and links itself with the code: the link is the store's
+        var (status, _) = await h.Links.InstallAsync(code, "https://my-todo.example.com");
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from app_links where origin = 'https://my-todo.example.com' and by_store and installed_by is null"));
+        var scopes = await h.Links.ScalarAsync<string[]>("select scopes from connected_apps where origin = 'https://my-todo.example.com'");
+        Assert.Contains("signin", scopes);
+        Assert.Contains("tools", scopes);
+        Assert.Contains("ai", scopes);          // the AI app is connected (the stand-in)
+        var list = await h.GetAsync("/store");
+        Assert.Contains("Linked", list.Html);
+        Assert.Contains("Installed by JulOS", (await h.Links.GetAsync("/centre/apps/" + await h.Links.ScalarAsync<Guid>("select oidc_app_id from app_links"), h.Owner)).Html);
+    }
+
+    [Fact]
+    public async Task Without_Caddy_no_address_is_proposed_and_the_owner_types_one()
+    {
+        await using var h = await StoreHost.StartAsync();
+        h.Docker.CaddyConnected = false;
+        var page = await h.GetAsync(Todo);
+        Assert.Equal(HttpStatusCode.OK, page.Status);
+        Assert.Contains("Caddy is not connected to the docker app: no address is proposed", page.Html);
+        Assert.DoesNotContain("todo.example.com", page.Html);
+        Assert.Contains("Caddy is not connected to the docker app, so it cannot propose", (await h.GetAsync("/store")).Html);
+
+        // an install with no address at all is refused before anything is made
+        var empty = await h.PostAsync(Todo, ("host", ""), ("reach", "home"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, empty.Status);
+        Assert.Contains("full host name", empty.Html);
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from app_install_codes"));
+
+        StoreHost.JobIdOf(await h.PostAsync(Todo, ("host", "typed.example.com"), ("reach", "home")));
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from app_install_codes where origin = 'https://typed.example.com'"));
+    }
+
+    [Fact]
+    public async Task A_question_of_the_docker_app_is_shown_with_the_link_to_answer_it_there()
+    {
+        await using var h = await StoreHost.StartAsync();
+        var job = StoreHost.JobIdOf(await h.PostAsync("/store/notes/install", ("host", "notes.example.com"), ("reach", "internet")));
+        h.Docker.Jobs.Values.Single().Question = "exceptions";
+        await h.PollAsync();
+        var page = await h.GetAsync("/store/installs/" + job);
+        Assert.Contains("asks you to confirm the exceptions", page.Html);
+        Assert.Contains($"href=\"{StoreHost.DockerOrigin}/installs/{h.Docker.Jobs.Values.Single().Id}/answer\"", page.Html);
+        // the answer is the docker app's: JulOS has no call that says yes
+        Assert.DoesNotContain(h.Docker.Requests, r => r.Path.Contains("answer", StringComparison.Ordinal));
+        // the install page names the exceptions before the click
+        Assert.Contains("2 exception(s)", (await h.GetAsync("/store/notes/install")).Html);
+    }
+
+    [Fact]
+    public async Task A_job_that_the_docker_app_does_not_know_any_more_ends_as_lost_and_one_that_never_ends_times_out()
+    {
+        await using var h = await StoreHost.StartAsync();
+        var gone = StoreHost.JobIdOf(await h.PostAsync(Todo, ("host", "todo.example.com"), ("reach", "home")));
+        h.Docker.Jobs.Clear();
+        await h.PollAsync();
+        Assert.Contains("does not know this job any more", (await h.GetAsync("/store/installs/" + gone)).Html);
+
+        var slow = StoreHost.JobIdOf(await h.PostAsync("/store/notes/install", ("host", "notes.example.com"), ("reach", "home")));
+        h.Docker.Reachable = false;
+        await h.PollAsync();
+        Assert.Equal("running", await h.Links.ScalarAsync<string>("select state from store_installs where id = $1", slow));          // not reachable now: it stays as it is
+        h.Links.Centre.Clock.Advance(TimeSpan.FromHours(4));
+        await h.PollAsync();
+        Assert.Equal("timeout", await h.Links.ScalarAsync<string>("select outcome from store_installs where id = $1", slow));
+    }
+
+    [Fact]
+    public async Task A_refusal_of_the_docker_app_leaves_no_code_and_no_row_and_is_said_in_words()
+    {
+        await using var h = await StoreHost.StartAsync();
+        h.Docker.RefuseStart = "db_not_configured";
+        var refused = await h.PostAsync("/store/notes/install", ("host", "notes.example.com"), ("reach", "home"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.Status);
+        Assert.Contains("no shared database server", refused.Html);
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from app_install_codes"));
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from store_installs"));
+
+        h.Docker.RefuseStart = "something_the_contract_does_not_name";
+        Assert.Contains("could not do it", (await h.PostAsync(Todo, ("host", "todo.example.com"), ("reach", "home"))).Html);
+        h.Docker.RefuseStart = null;
+        h.Docker.Reachable = false;
+        Assert.Contains("does not answer", (await h.PostAsync(Todo, ("host", "todo.example.com"), ("reach", "home"))).Html);
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from app_install_codes"));
+    }
+
+    [Fact]
+    public async Task A_blocked_app_and_the_address_of_JulOS_itself_can_not_be_installed()
+    {
+        await using var h = await StoreHost.StartAsync();
+        Assert.Contains("vetoed", (await h.GetAsync("/store/old/install")).Html);
+        Assert.Contains("This address belongs to JulOS", (await h.PostAsync(Todo, ("host", "julos.example.com"), ("reach", "home"))).Html);
+        Assert.Contains("This address belongs to JulOS", (await h.PostAsync(Todo, ("host", "docker.example.com"), ("reach", "home"))).Html);
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from app_install_codes"));
+        // protection is for the internet only
+        Assert.Contains("Only an app on the internet", (await h.PostAsync(Todo, ("host", "todo.example.com"), ("reach", "home"), ("protected", "1"))).Html);
+    }
+
+    [Fact]
+    public async Task A_second_install_of_the_same_app_waits_for_the_first()
+    {
+        await using var h = await StoreHost.StartAsync();
+        StoreHost.JobIdOf(await h.PostAsync(Todo, ("host", "todo.example.com"), ("reach", "home")));
+        Assert.Contains("still running", (await h.PostAsync(Todo, ("host", "todo.example.com"), ("reach", "home"))).Html);
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from app_install_codes"));
+    }
+
+    [Fact]
+    public async Task A_link_made_by_the_owner_is_not_taken_over_but_one_the_store_made_is_replaced_by_a_new_install()
+    {
+        await using var h = await StoreHost.StartAsync();
+        await h.Links.ConnectAsync("signin,tools");          // on the consent page, for https://todo.example.com
+        Assert.Contains("linked already", (await h.PostAsync(Todo, ("host", "todo.example.com"), ("reach", "home"))).Html);
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from app_install_codes"));
+
+        // an app the store installed: a second install for the same address replaces its link (the code says so)
+        h.Docker.Catalog.Add(("calendar", "Calendar", "1.0.0", false, "home", 0, null));
+        StoreHost.JobIdOf(await h.PostAsync("/store/calendar/install", ("host", "cal.example.com"), ("reach", "home")));
+        var first = h.SentCode();
+        Assert.Equal(HttpStatusCode.OK, (await h.Links.InstallAsync(first, "https://cal.example.com")).Status);
+        h.Docker.Jobs.Values.Last().Outcome = "ok";
+        await h.PollAsync();
+        StoreHost.JobIdOf(await h.PostAsync("/store/calendar/install", ("host", "cal.example.com"), ("reach", "home")));
+        var second = h.SentCode();
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from app_install_codes where hash = $1 and replace and by_store", JulOS.Links.LinkRules.Hash(second)));
+        Assert.Equal(HttpStatusCode.OK, (await h.Links.InstallAsync(second, "https://cal.example.com")).Status);
+        Assert.Equal(2L, await h.Links.ScalarAsync<long>("select generation from app_links where origin = 'https://cal.example.com'"));
+    }
+
+    [Fact]
+    public async Task An_uninstall_takes_the_link_back_blocks_the_sign_in_and_asks_the_docker_app()
+    {
+        await using var h = await StoreHost.StartAsync();
+        StoreHost.JobIdOf(await h.PostAsync(Todo, ("host", "todo.example.com"), ("reach", "home")));
+        var (status, body) = await h.Links.InstallAsync(h.SentCode());
+        Assert.Equal(HttpStatusCode.OK, status);
+        h.Docker.Jobs.Values.Single().Outcome = "ok";
+        await h.PollAsync();
+        h.Docker.Installed.Add("todo");
+        var clientId = body.GetProperty("signin").GetProperty("clientId").GetString();
+        Assert.True(await h.Links.ScalarAsync<bool>("select enabled from oidc_apps where client_id = $1", clientId!));
+
+        Assert.Contains("Uninstall", (await h.GetAsync("/store/todo/uninstall")).Html);
+        var uninstall = await h.PostAsync("/store/todo/uninstall");
+        var job = StoreHost.JobIdOf(uninstall);
+
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from connected_apps where origin = 'https://todo.example.com' and key_hash is null and revoked_at is not null"));
+        Assert.False(await h.Links.ScalarAsync<bool>("select enabled from oidc_apps where client_id = $1", clientId!));
+        var asked = h.Docker.Requests.Last(r => r.Path.EndsWith("/uninstalls", StringComparison.Ordinal));
+        Assert.Equal("todo", asked.Body.GetProperty("app").GetString());
+        Assert.Equal("uninstall", await h.Links.ScalarAsync<string>("select kind from store_installs where id = $1", job));
+    }
+
+    [Fact]
+    public async Task When_the_docker_app_refuses_the_uninstall_the_link_stays()
+    {
+        await using var h = await StoreHost.StartAsync();
+        StoreHost.JobIdOf(await h.PostAsync(Todo, ("host", "todo.example.com"), ("reach", "home")));
+        await h.Links.InstallAsync(h.SentCode());
+        h.Docker.Jobs.Values.Single().Outcome = "ok";
+        await h.PollAsync();
+        h.Docker.RefuseUninstall = "not_installed";
+        var refused = await h.PostAsync("/store/todo/uninstall");
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.Status);
+        Assert.Contains("not installed by the docker app", refused.Html);
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from connected_apps where origin = 'https://todo.example.com' and key_hash is not null and revoked_at is null"));
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from store_installs where kind = 'uninstall'"));          // no row of a job that was never started
+    }
+
+    [Fact]
+    public async Task A_reinstall_asks_for_a_replace_without_a_link_and_keeps_the_app_linked()
+    {
+        await using var h = await StoreHost.StartAsync();
+        StoreHost.JobIdOf(await h.PostAsync(Todo, ("host", "todo.example.com"), ("reach", "home")));
+        await h.Links.InstallAsync(h.SentCode());
+        h.Docker.Jobs.Values.Single().Outcome = "ok";
+        await h.PollAsync();
+        h.Docker.Installed.Add("todo");
+        Assert.Contains("Reinstall", (await h.GetAsync(Todo)).Html);          // an installed app's page offers the two other steps
+
+        var job = StoreHost.JobIdOf(await h.PostAsync("/store/todo/reinstall"));
+        var asked = h.Docker.Requests.Last(r => r.Path.EndsWith("/installs", StringComparison.Ordinal) && r.Method == HttpMethod.Post);
+        Assert.True(asked.Body.GetProperty("replace").GetBoolean());
+        Assert.False(asked.Body.TryGetProperty("hubLink", out _));
+        Assert.Equal("reinstall", await h.Links.ScalarAsync<string>("select kind from store_installs where id = $1", job));
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from connected_apps where origin = 'https://todo.example.com' and key_hash is not null and revoked_at is null"));
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from app_install_codes where used_at is null"));          // a reinstall makes no code
+    }
+
+    [Fact]
+    public async Task Only_the_owner_gets_in_and_a_visit_never_changes_anything()
+    {
+        await using var h = await StoreHost.StartAsync();
+        foreach (var path in new[] { "/store", Todo, "/store/todo/reinstall", "/store/todo/uninstall", "/store/settings", "/store/installs/" + Guid.NewGuid() })
+            Assert.Equal(HttpStatusCode.Forbidden, (await h.GetAsync(path, h.Member)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await h.Links.PostAsync(Todo, h.Member, OldInstall.MemberId, ("host", "todo.example.com"), ("reach", "home"))).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await h.Links.PostAsync("/store/todo/uninstall", h.Member, OldInstall.MemberId)).Status);
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from store_installs"));
+        Assert.DoesNotContain(h.Docker.Requests, r => r.Method == HttpMethod.Post);
+        // nobody who is not signed in sees it either
+        Assert.NotEqual(HttpStatusCode.OK, (await h.Links.GetAsync("/store", null)).Status);
+        // the owner's visits are reads: the docker app was only asked
+        await h.GetAsync("/store");
+        await h.GetAsync(Todo);
+        Assert.DoesNotContain(h.Docker.Requests, r => r.Method == HttpMethod.Post);
+    }
+
+    [Fact]
+    public async Task The_step_up_is_asked_before_an_install_and_an_install_without_it_makes_nothing()
+    {
+        await using var h = await StoreHost.StartAsync();
+        var post = await h.Links.PostAsync(Todo, h.Owner, null, ("host", "todo.example.com"), ("reach", "home"));          // no proof
+        Assert.NotEqual(HttpStatusCode.OK, post.Status);
+        Assert.Contains("/confirm", post.Location ?? post.Html);
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from app_install_codes"));
+        Assert.DoesNotContain(h.Docker.Requests, r => r.Method == HttpMethod.Post);
+    }
+
+    [Fact]
+    public async Task The_settings_are_the_owners_and_the_inner_address_goes_into_the_link()
+    {
+        await using var h = await StoreHost.StartAsync(connected: false);
+        var page = await h.GetAsync("/store");
+        Assert.Equal(HttpStatusCode.OK, page.Status);
+        Assert.Contains("no docker app yet", page.Html);
+        Assert.DoesNotContain(h.Docker.Requests, _ => true);
+
+        var bad = await h.PostAsync("/store/settings", ("docker_origin", "docker.example.com/path"), ("hub_inner", ""));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, bad.Status);
+        Assert.Contains("is not an address", bad.Html);
+        Assert.Equal(HttpStatusCode.SeeOther, (await h.PostAsync("/store/settings", ("docker_origin", StoreHost.DockerOrigin), ("hub_inner", "http://julos:8080"))).Status);
+        // set, but JulOS holds no key for the docker app yet
+        Assert.Contains("not connected to the docker app", (await h.GetAsync("/store")).Html);
+
+        await h.ConnectDockerAsync();
+        Assert.Contains("Todo", (await h.GetAsync("/store")).Html);
+        StoreHost.JobIdOf(await h.PostAsync(Todo, ("host", "todo.example.com"), ("reach", "home")));
+        var link = h.Docker.Requests.Last(r => r.Method == HttpMethod.Post).Body.GetProperty("hubLink");
+        Assert.Equal("http://julos:8080", link.GetProperty("hubInner").GetString());
+
+        // a connection without the scope install is no connection for the store
+        await h.ConnectDockerAsync(["tools"]);
+        Assert.Contains("not connected to the docker app", (await h.GetAsync("/store")).Html);
+    }
+
+    [Fact]
+    public async Task A_key_the_docker_app_refuses_is_said_in_words_and_no_key_or_code_is_in_a_page_or_the_history()
+    {
+        await using var h = await StoreHost.StartAsync();
+        h.Docker.AcceptedKey = "cak_another";
+        var page = await h.GetAsync("/store");
+        Assert.Contains("refuses the key of JulOS", page.Html);
+        Assert.DoesNotContain(FakeDockerApp.Key, page.Html);
+        h.Docker.AcceptedKey = FakeDockerApp.Key;
+        StoreHost.JobIdOf(await h.PostAsync(Todo, ("host", "todo.example.com"), ("reach", "home")));
+        var code = h.SentCode();
+        var history = await h.Links.ScalarAsync<string>("select string_agg(coalesce(detail, ''), ' ') from account_audit where event like 'store.%'");
+        Assert.Contains("store.install", await h.Links.ScalarAsync<string>("select string_agg(event, ' ') from account_audit"));
+        Assert.DoesNotContain(code, history);
+        Assert.DoesNotContain(FakeDockerApp.Key, history);
+        Assert.DoesNotContain(code, new DockerHubLink("https://hub.example.com", code, null).ToString());
+    }
+
+    [Fact]
+    public async Task The_origins_of_the_apps_are_the_live_links_the_store_still_has_and_the_enabled_sign_in_clients_each_once_and_no_one_else_asks_in_vain()
+    {
+        await using var h = await StoreHost.StartAsync();
+        await h.Links.ConnectAsync("signin,tools");          // a link of the consent page: https://todo.example.com, with its sign-in client
+        h.Docker.Catalog.Add(("calendar", "Calendar", "1.0.0", false, "home", 0, null));
+        StoreHost.JobIdOf(await h.PostAsync("/store/calendar/install", ("host", "cal.example.com"), ("reach", "home")));
+        h.Docker.Jobs.Values.Last().Outcome = "ok";
+        await h.PollAsync();
+        // an install that failed and one that was uninstalled again are no address of an app
+        await h.Links.Centre.Data.ExecAsync("insert into store_installs (id, kind, app, label, origin, state, outcome, started_at) values ($1, 'install', 'broken', 'Broken', 'https://broken.example.com', 'done', 'failed', now()), ($2, 'install', 'gone', 'Gone', 'https://gone.example.com', 'done', 'ok', now() - interval '1 hour'), ($3, 'uninstall', 'gone', 'Gone', 'https://gone.example.com', 'done', 'ok', now())",
+            CancellationToken.None, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+
+        var origins = await h.OriginsAsync(h.Owner);
+        Assert.Equal(["https://app.example.com", "https://cal.example.com", "https://todo.example.com"], origins);          // app.example.com: the enabled sign-in client of the test centre
+        Assert.Equal(origins, await h.OriginsAsync(h.Member));          // any signed-in person
+    }
+}

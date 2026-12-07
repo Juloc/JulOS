@@ -11,24 +11,24 @@ namespace JulOS.Links;
 /// </summary>
 public static class InstallCodes
 {
-    private const string Columns = "hash, origin, name, app_id, scopes, signin_redirect, signin_post_logout, signin_roles, replace, issued_by, expires_at, used_at, connected_app_id, link_generation";
+    private const string Columns = "hash, origin, name, app_id, scopes, signin_redirect, signin_post_logout, signin_roles, replace, issued_by, expires_at, used_at, connected_app_id, link_generation, by_store";
 
     private static InstallCodeRow Read(NpgsqlDataReader r) => new(r.GetString(0),
         new InstallRequest(r.GetString(1), r.TextOrNull(2), r.TextOrNull(3), r.GetFieldValue<string[]>(4), r.TextOrNull(5), r.TextOrNull(6), r.TextOrNull(7) is { } roles ? roles.Split(',') : [], r.GetBoolean(8)),
-        r.IsDBNull(9) ? null : r.GetGuid(9), r.Time(10), r.IsDBNull(11) ? null : r.Time(11), r.IsDBNull(12) ? null : r.GetGuid(12), r.IsDBNull(13) ? null : r.GetInt64(13));
+        r.IsDBNull(9) ? null : r.GetGuid(9), r.Time(10), r.IsDBNull(11) ? null : r.Time(11), r.IsDBNull(12) ? null : r.GetGuid(12), r.IsDBNull(13) ? null : r.GetInt64(13), r.GetBoolean(14));
 
     /// <summary>
     /// Stores a code (its hash) for an origin. Unused older codes of that origin are removed, so only the newest one works, and so are codes long past their end. <paramref name="issuedBy"/> is the connected app (the store) that asked for it, null for the owner's own
-    /// (<paramref name="createdBy"/> then names him). False: too many codes are open at once.
+    /// (<paramref name="createdBy"/> then names him). <paramref name="byStore"/>: the owner started an install at the store of JulOS (the link it makes may be replaced by a later install of the store, decision 38). False: too many codes are open at once.
     /// </summary>
-    public static async ValueTask<bool> IssueAsync(SqlTx tx, string codeHash, InstallRequest request, Guid? issuedBy, Guid? createdBy, DateTimeOffset now, CancellationToken ct)
+    public static async ValueTask<bool> IssueAsync(SqlTx tx, string codeHash, InstallRequest request, Guid? issuedBy, Guid? createdBy, DateTimeOffset now, CancellationToken ct, bool byStore = false)
     {
         await tx.ExecAsync("delete from app_install_codes where (lower(origin) = lower($1) and used_at is null) or expires_at < $2", ct, request.Origin, now - LinkRules.CodeRetention);
         if ((await tx.QueryAsync("select count(*)::int from app_install_codes where used_at is null", r => r.GetInt32(0), ct))[0] >= LinkRules.MaxOpenCodes) return false;
         await tx.ExecAsync("""
-            insert into app_install_codes (hash, origin, name, app_id, scopes, signin_redirect, signin_post_logout, signin_roles, replace, issued_by, created_by, created_at, expires_at)
-            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-            """, ct, codeHash, request.Origin, request.Name, request.AppId, request.Scopes, request.SigninRedirect, request.SigninPostLogout, request.SigninRoles.Length == 0 ? null : string.Join(',', request.SigninRoles), request.Replace, issuedBy, createdBy, now, now + LinkRules.CodeLifetime);
+            insert into app_install_codes (hash, origin, name, app_id, scopes, signin_redirect, signin_post_logout, signin_roles, replace, issued_by, created_by, created_at, expires_at, by_store)
+            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+            """, ct, codeHash, request.Origin, request.Name, request.AppId, request.Scopes, request.SigninRedirect, request.SigninPostLogout, request.SigninRoles.Length == 0 ? null : string.Join(',', request.SigninRoles), request.Replace, issuedBy, createdBy, now, now + LinkRules.CodeLifetime, byStore);
         return true;
     }
 

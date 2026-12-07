@@ -1,0 +1,61 @@
+using Base.Service;
+using Base.Ui;
+using JulOS.Hub;
+
+namespace JulOS.Store;
+
+/// <summary>
+/// The progress of one install, reinstall or uninstall (decision 37: the docker app does the work and shows it; this page shows what the store kept of the job, which the worker of the store renews every few seconds): the steps with their state, the outcome and the address, the
+/// warnings, and, when the job waits for a person at the docker app (the exceptions of the app, the address), the link that leads there (JulOS never answers it: the docker app's door carries no yes). Without script the page is the state at the visit and a reload shows the next. The
+/// owner of the centre alone; one service call.
+/// </summary>
+[Page("/store/installs/{id:guid}", HubPermissions.Centre)]
+public sealed class InstallProgressPage(ReadInstall read) : Page
+{
+    private InstallDetail _view = null!;
+
+    private static readonly Column<DockerStep>[] Steps =
+    [
+        new("store.col.step", static (ref Html h, DockerStep s) => StepName(ref h, s.Key)),
+        new("store.col.state", static (ref Html h, DockerStep s) => Badge.Write(ref h, "store.step." + s.State, s.State switch { "done" => "ok", "failed" => "danger", "run" => "wait", _ => "" })),
+        new("store.col.detail", static (ref Html h, DockerStep s) => h.Text(s.Detail ?? "")) { From = ColumnFrom.M, PhoneHide = true, Wrap = true },
+    ];
+
+    /// <summary>The steps the contract names have a word of ours; any other is shown as the docker app calls it (a name of a step, not a text).</summary>
+    private static void StepName(ref Html h, string key)
+    {
+        if (key is "catalog" or "stack" or "start" or "address" or "link" or "database" or "health" or "stop" or "remove" or "uninstall") h.T("store.stepname." + key);
+        else h.Text(key);
+    }
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var result = await c.Run(read, c.RouteGuid("id") ?? Guid.Empty);
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _view = result.Value;
+    }
+
+    public override void Define(PageBody page)
+    {
+        var row = _view.Row;
+        page.Title("store.job_title");
+        page.Add(new El(Tag.P, new Say("store.job_sub", ("kind", row.Kind), ("app", row.Label))).Class("page-sub"));
+        page.Action(new LinkButton("/store", "approvals.back", ButtonKind.Outline) { IconName = Ic.Left });
+        if (row.State == "running") page.Action(new LinkButton("/store/installs/" + row.Id.ToString("D"), "store.refresh", ButtonKind.Outline) { IconName = Ic.Refresh });
+        if (row.State == "running" && _view.AnswerUrl is { } answer)
+            page.Add(new Notice("warn", new T("store.asks." + (row.Question == "address" ? "address" : "exceptions")), new Text(" "), new LinkButton(answer, "store.answer", ButtonKind.Primary) { IconName = Ic.External, NewTab = true }));
+        else if (row.State == "running") page.Add(new Notice("info", new T("store.running_text")));
+        else if (row.State == "done") page.Add(new Notice("ok", new T("store.done." + (StoreRules.Succeeded(row.Outcome) ? row.Outcome : "ok"))));
+        else page.Add(new Notice("danger", new T("store.failed." + (row.Outcome is "lost" or "timeout" or "not_confirmed" ? row.Outcome : "other"))));
+
+        var facts = new List<(string, IComponent)> { ("store.col.what", new T("store.kind." + row.Kind)), ("store.col.state", new Badge("store.job." + row.State, row.State == "done" ? "ok" : row.State == "failed" ? "danger" : "wait")) };
+        if (row.Host is { } host) facts.Add(("store.host", new Text(host)));
+        if (row.Reach is { } reach) facts.Add(("store.reach", new T(reach == StoreRules.Internet ? "store.reach.internet" : "store.reach.home")));
+        if (row.Address is { } address) facts.Add(("store.address", new Text(address + (row.AddressState is { } st ? " (" + st + ")" : ""))));
+        if (row.Kind == "install" && row.State == "done") facts.Add(("store.link", new T(_view.Linked ? "store.link.live" : "store.link.waiting")));
+        facts.Add(("store.col.when", new Moment(row.StartedAt)));
+        page.Add(new Card("store.job", new Facts([.. facts])));
+        page.Add(new Card("store.steps", new Table<DockerStep>(row.Steps, Steps, "store.steps_empty") { LabelKey = "store.steps" }) { Flush = true });
+        if (row.Warnings.Count > 0) page.Add(new Card("store.warnings", [.. row.Warnings.Select(w => (IComponent)new El(Tag.P, new Text(w)))]));
+    }
+}

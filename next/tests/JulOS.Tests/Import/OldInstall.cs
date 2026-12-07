@@ -97,6 +97,29 @@ internal sealed class OldInstall : IAsyncDisposable
             "('2024-05-03T10:00:00Z', 'test-owner', 'confirm_mode.set', 'always'), ('2024-01-15T10:00:00Z', 'test-member', 'hosts.set', 'before the member existed'), ('2024-05-04T10:00:00Z', 'Nobody', 'proxies.set', null)");
     }
 
+    public static readonly Guid LiveLinkId = Guid.Parse("77777777-0000-4000-8000-000000000001"), EndedLinkId = Guid.Parse("77777777-0000-4000-8000-000000000002"), PlainLinkId = Guid.Parse("77777777-0000-4000-8000-000000000003");
+    public static readonly Guid AiEntryId = Guid.Parse("88888888-0000-4000-8000-000000000001");
+    public const string LiveOrigin = "https://app.example.com", EndedOrigin = "https://ended.example.com", PlainOrigin = "https://plain.example.com";
+    public const string OldKeyPlain = "jos_ai_throwaway_key_1";
+
+    /// <summary>Three links as the old code wrote them: a live one with the rights ai, signin, notify and bindings (and a sign-in client, an entry at the AI app, generation 3), one that ended, one live without a key row (scopes empty), a key of an app with no link, and a notify choice.</summary>
+    public async Task AddLinksAsync()
+    {
+        await using var conn = new NpgsqlConnection(Connection);
+        await conn.OpenAsync();
+        var aiId = Guid.Parse("99999999-0000-4000-8000-000000000001");
+        await Run(conn, "insert into ai_apps (id, name, key_hash, key_hint, scopes) values ($1, 'Test App', $2, 'jos_ai_…_1', $3), ($4, 'Ended', $5, 'jos_ai_…_2', $3), ($6, 'Loose', $7, 'jos_ai_…_3', $3)",
+            aiId, SHA256.HashData(Encoding.UTF8.GetBytes(OldKeyPlain)), new[] { "ai", "signin", "notify", "bindings" }, Guid.Parse("99999999-0000-4000-8000-000000000002"), SHA256.HashData("other-key"u8.ToArray()),
+            Guid.Parse("99999999-0000-4000-8000-000000000003"), SHA256.HashData("loose-key"u8.ToArray()));
+        await Run(conn,
+            "insert into app_links (id, origin, name, ai_app_id, oidc_app_id, return_uri, linked_at, revoked_at, ai_remote_id, generation) values " +
+            "($1, $2, 'Test App', $3, $4, 'https://app.example.com/back', '2024-07-01T10:00:00Z', null, $5, 3), " +
+            "($6, $7, 'Ended', $8, null, '', '2024-07-02T10:00:00Z', '2024-07-03T10:00:00Z', null, 1), " +
+            "($9, $10, 'Plain', null, $11, '', '2024-07-04T10:00:00Z', null, null, 1)",
+            LiveLinkId, LiveOrigin, aiId, AppId, AiEntryId, EndedLinkId, EndedOrigin, Guid.Parse("99999999-0000-4000-8000-000000000002"), PlainLinkId, PlainOrigin, BlockedAppId);
+        await Run(conn, "insert into app_notify_choice (user_id, ai_app_id, choice) values ($1, $2, 'app')", MemberId, aiId);
+    }
+
     private static async Task SeedIssuerAsync(NpgsqlConnection conn)
     {
         await Run(conn, "insert into instance_settings (key, value) values ('oidc.issuer', to_jsonb($1::text))", IssuerAddress);

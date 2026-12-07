@@ -58,7 +58,7 @@ public sealed record CopyStatus(string State, DateTimeOffset? LastAt = null, str
 /// Optional geht danach eine Kopie an ein zweites Ziel ausserhalb des Rechners (<see cref="IBackupTarget"/>, siehe docs/BACKUP.md): ein Fehler dort ist nur eine Warnung
 /// im Status, das lokale Backup bleibt gueltig, der naechste Lauf holt Fehlendes nach.
 /// </summary>
-public sealed class BackupService(NpgsqlDataSource db, BackupOptions options, TimeProvider clock, ILogger<BackupService> log, Func<IBackupTarget>? copyTarget = null, Func<BackupKeyPlan>? keyPlan = null)
+public sealed class BackupService(NpgsqlDataSource db, BackupOptions options, TimeProvider clock, ILogger<BackupService> log, Func<IBackupTarget>? copyTarget = null, Func<BackupKeyPlan>? keyPlan = null, Func<string, NpgsqlDataSource>? scratchSource = null)
 {
     private BackupKeyPlan KeyPlan() => keyPlan is null ? BackupKeys.PlanFor(options, null, null) : keyPlan();
 
@@ -187,7 +187,8 @@ public sealed class BackupService(NpgsqlDataSource db, BackupOptions options, Ti
 
             await using (var create = db.CreateCommand($"create schema {schema}")) await create.ExecuteNonQueryAsync(ct);
             created = true;
-            scratch = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(db.ConnectionString) { SearchPath = schema, MaxPoolSize = 2, ApplicationName = schema }.ConnectionString);
+            // die zweite Datenquelle kommt vom Aufrufer (aus der Verbindungszeichenkette der Konfiguration): die laufende Datenquelle gibt ihr Passwort nicht heraus, und so soll es bleiben
+            scratch = (scratchSource ?? throw new InvalidOperationException("Der Wiederherstellungstest ist hier nicht eingerichtet."))(schema);
             DumpSummary summary;
             using (var reader = DbDump.OpenForReading(dump.Path)) summary = await DbDump.RestoreAsync(scratch, reader, replace: false, ct);
             foreach (var (table, rows) in summary.Rows)

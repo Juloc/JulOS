@@ -1,0 +1,198 @@
+using System.Globalization;
+using System.Text;
+using Base.Accounts;
+using Base.Data;
+using Base.Web;
+using Microsoft.Extensions.Logging.Abstractions;
+using Npgsql;
+
+namespace JulOS.Backup;
+
+/// <summary>
+/// The command <c>backup</c> of the container (docs/BACKUP.md):
+/// <code>
+///   dotnet JulOS.dll backup create
+///   dotnet JulOS.dll backup restore FILE [--recovery-key | --recovery-key-file F | --key F] [--force]
+/// </code>
+/// <b>create</b> makes one backup like the daily run does. <b>restore</b> reads a dump back, SAFELY (the owner's requirement): the current key file and the database stay as they are until the restore has succeeded AND every sealed value of the restored database opens with the key
+/// that is to apply. Order: the dump and its <c>.sha256</c> are checked (a mismatch is refused); the key is unwrapped (a wrong recovery key ends it, nothing changed); the restore runs in ONE transaction, in it every sealed value (<see cref="SealedColumns"/>) is opened with the
+/// candidate key (one that does not open takes everything back, exit 3); the new key is written as <c>secret.key.new</c> (0600) before the commit; after the commit the old key is kept as <c>secret.key.before-restore-&lt;UTC&gt;</c> and the new one is renamed into place.
+/// With no key given the key of this server applies (the restore of the same installation). A database that is not empty is replaced only with <c>--force</c>. The server should not run during a restore. Exit codes: 0 done, 1 refused or failed (nothing changed), 2 wrong call, 3 the key does not fit.
+/// The connection and the folders are the base's (<c>BASE_DB</c>, <c>BASE_DB_PASSWORD_FILE</c>, <c>BASE_DATA</c>); no new setting (OPS-03).
+/// </summary>
+public static class BackupCommand
+{
+    public const string Name = "backup";
+    private const string Usage = "usage: dotnet JulOS.dll backup create | restore FILE [--recovery-key | --recovery-key-file FILE | --key FILE] [--force]";
+
+    private sealed class SealedUnreadableException(SealedColumns.Report report) : Exception("sealed values do not open")
+    {
+        public SealedColumns.Report Report { get; } = report;
+    }
+
+    /// <param name="env">Reads a setting; a parameter so a test does not change the environment of the whole process.</param>
+    /// <param name="readSecret">Asks for the recovery key without showing it (a terminal); null: the default, which hides the typing when there is a terminal and reads a line otherwise.</param>
+    /// <param name="paths">For a test: the folders; null: the folder of the image and the data folder of the settings.</param>
+    public static async Task<int> RunAsync(string[] args, Func<string, string?> env, TextWriter output, TextWriter error, Func<string>? readSecret = null, BackupPaths? paths = null)
+    {
+        if (args.Length == 0 || args[0] is not ("create" or "restore")) { await error.WriteLineAsync(Usage); return 2; }
+        try
+        {
+            var connection = env("BASE_DB") is { Length: > 0 } given ? given : BaseApp.DefaultConnection;
+            await using var db = Database.Create(connection, env("BASE_DB_PASSWORD_FILE"));
+            var dataDir = env("BASE_DATA") ?? "data";
+            return args[0] == "create"
+                ? await CreateAsync(db, connection, env, dataDir, paths ?? new BackupPaths(BackupPaths.DefaultDir, dataDir), output, error)
+                : await RestoreAsync(db, args[1..], env, dataDir, output, error, readSecret ?? ReadSecret);
+        }
+        catch (Exception e) when (e is BackupException or InvalidOperationException or IOException or UnauthorizedAccessException or NpgsqlException)
+        {
+            await error.WriteLineAsync("backup: nothing was changed: " + e.Message);
+            return 1;
+        }
+    }
+
+    /// <summary>The key that applies now (the setting for tests, else the key file), or null when there is none: unlike the base's <c>ResolveKey</c> this never makes a new one.</summary>
+    internal static string? CurrentKey(Func<string, string?> env, string dataDir)
+    {
+        if (!string.IsNullOrWhiteSpace(env("BASE_SECRET_KEY"))) return env("BASE_SECRET_KEY")!.Trim();
+        var path = Path.Combine(dataDir, SecretBox.KeyFileName);
+        return File.Exists(path) ? File.ReadAllText(path).Trim() : null;
+    }
+
+    private static async Task<int> CreateAsync(NpgsqlDataSource db, string connection, Func<string, string?> env, string dataDir, BackupPaths paths, TextWriter output, TextWriter error)
+    {
+        var key = CurrentKey(env, dataDir);
+        if (key is null) { await error.WriteLineAsync($"backup: there is no secret key in {dataDir}: nothing to back up with."); return 1; }
+        var runner = new BackupRunner(db, paths, new BackupKey(key), new BackupSettings(db), new BackupStatusStore(db), new RecoveryStore(db), new BackupDatabase(connection, env("BASE_DB_PASSWORD_FILE")), TimeProvider.System, NullLogger<BackupRunner>.Instance);
+        var outcome = await runner.RunAsync();
+        if (!outcome.Ok) { await error.WriteLineAsync($"backup: failed ({outcome.Code}){(outcome.Detail is null ? "" : ": " + outcome.Detail)}"); return 1; }
+        await output.WriteLineAsync($"backup written: {Path.Combine(paths.Dir, outcome.File!)} ({outcome.Bytes} bytes)");
+        if (await new BackupStatusStore(db).GetAsync() is { CopyOk: false } failed) await error.WriteLineAsync($"warning: the second target {failed.CopyTarget} failed ({failed.CopyError}); the local backup is fine.");
+        return 0;
+    }
+
+    private static async Task<int> RestoreAsync(NpgsqlDataSource db, string[] args, Func<string, string?> env, string dataDir, TextWriter output, TextWriter error, Func<string> readSecret)
+    {
+        string? file = null, keyFile = null, recoveryFile = null;
+        bool force = false, recovery = false;
+        for (var i = 0; i < args.Length; i++)
+        {
+            if (args[i] == "--force") force = true;
+            else if (args[i] == "--key" && i + 1 < args.Length && keyFile is null) keyFile = args[++i];
+            else if (args[i] == "--recovery-key") recovery = true;
+            else if (args[i] == "--recovery-key-file" && i + 1 < args.Length && recoveryFile is null) { recovery = true; recoveryFile = args[++i]; }
+            else if (!args[i].StartsWith("--", StringComparison.Ordinal) && file is null) file = args[i];
+            else { await error.WriteLineAsync($"unknown or repeated argument: {args[i]}\n{Usage}"); return 2; }
+        }
+        if (file is null || (recovery && keyFile is not null)) { await error.WriteLineAsync(Usage); return 2; }
+        if (!File.Exists(file)) { await error.WriteLineAsync("backup: the file does not exist: " + file); return 1; }
+
+        // 1. the dump against its checksum (a dump that does not match its .sha256 is never read)
+        var hashFile = file + BackupRules.HashSuffix;
+        if (File.Exists(hashFile))
+        {
+            var expected = BackupRules.ParseHash(await File.ReadAllBytesAsync(hashFile));
+            if (expected.Length == 0 || expected != await BackupFiles.HashAsync(file)) { await error.WriteLineAsync($"backup: the checksum of {Path.GetFileName(file)} does not match its .sha256 file (the dump is damaged or changed). Nothing was changed."); return 1; }
+            await output.WriteLineAsync("checksum: ok");
+        }
+        else await output.WriteLineAsync("warning: no .sha256 file beside the dump; only its end marker tells it is whole.");
+
+        // 2. the key that is to apply, before anything is changed
+        var envKey = string.IsNullOrWhiteSpace(env("BASE_SECRET_KEY")) ? null : env("BASE_SECRET_KEY")!.Trim();
+        var current = CurrentKey(env, dataDir);
+        var wrappedPath = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(file))!, BackupRules.WrappedName);
+        if (keyFile is null && !recovery && current is null && File.Exists(wrappedPath)) recovery = true;          // no key here at all, but a wrapped one beside the dump: ask for the recovery key
+        string candidate;
+        if (keyFile is not null)
+        {
+            if (!File.Exists(keyFile)) { await error.WriteLineAsync("backup: the key file does not exist: " + keyFile); return 1; }
+            candidate = (await File.ReadAllTextAsync(keyFile)).Trim();
+        }
+        else if (recovery)
+        {
+            if (!File.Exists(wrappedPath)) { await error.WriteLineAsync($"backup: {BackupRules.WrappedName} is not beside the dump ({wrappedPath}). Fetch it with the dump from the backup folder or the second target."); return 1; }
+            var text = recoveryFile is not null ? await File.ReadAllTextAsync(recoveryFile) : readSecret();
+            var parsed = RecoveryKey.Parse(text);
+            if (parsed is null) { await error.WriteLineAsync("backup: that is not a recovery key (52 characters in groups of four, as the backup page showed it). Nothing was changed."); return 1; }
+            var wrapped = RecoveryKey.FromFile(await File.ReadAllBytesAsync(wrappedPath));
+            var secret = wrapped is null ? null : RecoveryKey.Unwrap(wrapped, parsed);
+            if (secret is null) { await error.WriteLineAsync("backup: the recovery key does not fit this file (a typing mistake, or the key of another backup). Nothing was changed."); return 1; }
+            candidate = Convert.ToBase64String(secret);
+        }
+        else if (current is not null) candidate = current;
+        else { await error.WriteLineAsync($"backup: this server has no key ({dataDir}) and none was given: use --recovery-key or --key FILE."); return 2; }
+        SecretBox box;
+        try { box = new SecretBox(candidate); }
+        catch (InvalidOperationException e) { await error.WriteLineAsync("backup: " + e.Message); return 1; }
+        var needsKeyFile = current is null || candidate != current;
+        if (needsKeyFile && envKey is not null) { await error.WriteLineAsync("backup: BASE_SECRET_KEY is set and applies before any key file: set it to the key of the backup instead."); return 1; }
+
+        // 3. the restore with the check of every sealed value inside its transaction, and the new key written before the commit
+        var keyPath = Path.Combine(dataDir, SecretBox.KeyFileName);
+        var newPath = keyPath + ".new";
+        SealedColumns.Report? sealedReport = null;
+        var committed = false;
+        DumpSummary summary;
+        try
+        {
+            using var reader = DbDump.OpenForReading(file);
+            summary = await DbDump.RestoreAsync(db, reader, force, JulOSHost.AllMigrations, beforeCommit: async (conn, tx, ct) =>
+            {
+                sealedReport = await SealedColumns.CheckAsync(conn, tx, box, ct);
+                if (!sealedReport.Ok) throw new SealedUnreadableException(sealedReport);
+                if (needsKeyFile) BackupFiles.WritePrivate(newPath, Encoding.ASCII.GetBytes(candidate + "\n"));          // a failure here takes the restore back too
+            });
+            committed = true;
+        }
+        catch (SealedUnreadableException e)
+        {
+            await error.WriteLineAsync($"backup: STOPPED: {e.Report.Unreadable} of {e.Report.Total} sealed values of the dump do not open with the key that was to apply. The key does not belong to this dump. The database and the key file are as they were.");
+            foreach (var (name, (total, bad)) in e.Report.Columns.Where(c => c.Value.Unreadable > 0)) await error.WriteLineAsync($"  {name}: {bad} of {total}");
+            return 3;
+        }
+        finally
+        {
+            if (!committed && File.Exists(newPath)) File.Delete(newPath);
+        }
+
+        // 4. the key: the old one is kept, the new one is renamed into place
+        if (needsKeyFile)
+        {
+            var hadOld = File.Exists(keyPath);
+            try
+            {
+                if (hadOld) BackupFiles.WritePrivate(keyPath + ".before-restore-" + DateTimeOffset.UtcNow.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture), await File.ReadAllBytesAsync(keyPath));
+                File.Move(newPath, keyPath, overwrite: true);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                await error.WriteLineAsync($"backup: ATTENTION: the database is restored, but the key could not be put in place ({e.Message}). The key of the backup waits in {newPath}: rename it to {keyPath} by hand.");
+                return 3;
+            }
+            await output.WriteLineAsync("key: the key of the backup is in place" + (hadOld ? "; the old one is kept as secret.key.before-restore-*" : ""));
+        }
+        else await output.WriteLineAsync("key: the key of this server applies and stays.");
+        await output.WriteLineAsync("| table | rows |");
+        await output.WriteLineAsync("|---|---|");
+        foreach (var (table, rows) in summary.Rows.OrderBy(r => r.Key, StringComparer.Ordinal)) await output.WriteLineAsync($"| {table} | {rows} |");
+        await output.WriteLineAsync($"restored: {summary.TotalRows} rows in {summary.Rows.Count} tables; sealed values that open: {sealedReport!.Total} of {sealedReport.Total}.");
+        await output.WriteLineAsync("restore: ok");
+        return 0;
+    }
+
+    /// <summary>Asks for the recovery key and hides what is typed when there is a terminal; reads a line otherwise.</summary>
+    private static string ReadSecret()
+    {
+        Console.Error.Write("recovery key: ");
+        if (Console.IsInputRedirected) return Console.ReadLine() ?? "";
+        var sb = new StringBuilder();
+        for (ConsoleKeyInfo k; (k = Console.ReadKey(true)).Key != ConsoleKey.Enter;)
+        {
+            if (k.Key == ConsoleKey.Backspace) { if (sb.Length > 0) sb.Length--; }
+            else if (!char.IsControl(k.KeyChar)) sb.Append(k.KeyChar);
+        }
+        Console.Error.WriteLine();
+        return sb.ToString();
+    }
+}

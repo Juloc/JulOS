@@ -27,7 +27,7 @@ ENV ASPNETCORE_HTTP_PORTS=8080 BASE_DATA=/data
 # no dynamic profile-guided optimisation (it keeps extra code and counters for a CPU gain an admin app does not need).
 ENV DOTNET_gcServer=0 DOTNET_gcConcurrent=0 DOTNET_GCConserveMemory=7 DOTNET_GCHeapHardLimit=0xC000000 DOTNET_GCgen0size=0x400000 DOTNET_TieredPGO=0
 # What the Compose file does not say lives here (OPS-02): the user, the owner of the data folder, the health check, the start command.
-RUN mkdir /data && chown $APP_UID /data
+RUN mkdir /data /backup && chown $APP_UID /data /backup
 USER $APP_UID
 EXPOSE 8080
 # healthy means the server answers /api/health with 200, which needs the database too (OPS-04). The runtime image has no curl or wget, so bash asks over

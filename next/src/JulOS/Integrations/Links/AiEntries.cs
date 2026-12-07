@@ -1,10 +1,8 @@
 using System.Text;
 using System.Text.Json;
 using Base.Accounts;
-using Base.Data;
 using JulOS.Hub;
 using JulOS.Tools;
-using Npgsql;
 
 namespace JulOS.Links;
 
@@ -107,27 +105,5 @@ public sealed class AiEntriesHttp(AppConnections connections, ToolSettings setti
         var (_, response) = await SendAsync(HttpMethod.Delete, "/api/system/apps/" + id, null, ct);
         using (response)
             if ((int)response.StatusCode is not (204 or 404)) throw new AiEntryException($"The AI app refused to remove the entry ({(int)response.StatusCode}).");
-    }
-}
-
-/// <summary>
-/// The entries that could not be removed when a link ended (the AI app was down): kept in <c>ai_entries_pending</c> and tried again by <see cref="AiPendingWorker"/>. A key that is gone at the AI app is of no use to anybody, so a pending entry is a leftover, not a hole.
-/// </summary>
-public static class AiPending
-{
-    public static ValueTask<int> AddAsync(SqlTx tx, Guid remoteId, CancellationToken ct) =>
-        tx.ExecAsync("insert into ai_entries_pending (remote_id) values ($1) on conflict do nothing", ct, remoteId);
-
-    /// <summary>Tries every pending entry once; what is removed leaves the list. Gives how many are still open.</summary>
-    public static async Task<int> RetryAsync(NpgsqlDataSource db, IAiEntries entries, CancellationToken ct)
-    {
-        var all = await db.QueryAsync("select remote_id from ai_entries_pending order by created_at limit 50", r => r.GetGuid(0), ct);
-        var left = 0;
-        foreach (var id in all)
-        {
-            try { await entries.DeleteAsync(id, ct); await db.ExecAsync("delete from ai_entries_pending where remote_id = $1", ct, id); }
-            catch (AiEntryException) { left++; }
-        }
-        return left;
     }
 }

@@ -1,0 +1,69 @@
+using Base.Accounts;
+using Base.Core;
+using Base.Data;
+using Base.Service;
+using Base.Ui;
+using Base.Web;
+
+namespace JulOS;
+
+/// <summary>
+/// JulOS's own part of an app on the base: its definition (id, name, roles, migrations) and the four calls. Everything else (the data sources, the accounts, the door,
+/// the guard, the headers, the texts and files) is the base's. The tables of JulOS come with step 3 of docs/ON-BASE.md in the repository root.
+/// </summary>
+public static class JulOSHost
+{
+    public const string AppIdValue = "julos";
+
+    public static MigrationSet Migrations => MigrationSet.FromAssembly(typeof(JulOSHost).Assembly, "julos");
+
+    /// <summary>The app's definition. The roles and their permissions are the one table of SEC-03; the role "admin" holds every permission and names none.</summary>
+    public static BaseAppOptions Options => new(AppIdValue, "JulOS", typeof(JulOSHost).Assembly)
+    {
+        Migrations = [Migrations],
+        Description = new Localized("The home of all apps: desktop, machines, remote access, sign-in.", "Das Zuhause aller Apps: Desktop, Rechner, Fernzugriff, Anmeldung."),
+        Icon = "bookmark",
+        // the menu: the start page, and the settings at the foot (and in the person menu)
+        Places =
+        [
+            new("/", "nav.start", "home", Permissions.Session),
+            new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
+        ],
+        // the roles stay as the start app had them; they get their permissions with the features (steps 3 and later)
+        Roles =
+        [
+            new(Roles.Admin, new Localized("Administrator", "Administration")),
+            new("member", new Localized("Member", "Mitglied")),
+            new("viewer", new Localized("Viewer", "Leser")),
+        ],
+    };
+
+    /// <summary>Makes the app. The connection string comes from the setting BASE_DB. <paramref name="configure"/> lets a test change the host; <paramref name="options"/> lets it change the app's definition.</summary>
+    public static WebApplication Build(string[] args, Action<WebApplicationBuilder>? configure = null, Func<BaseAppOptions, BaseAppOptions>? options = null)
+    {
+        var builder = WebApplication.CreateSlimBuilder(args);
+        configure?.Invoke(builder);
+        builder.AddBase(options is null ? Options : options(Options));
+        var app = builder.Build();
+        app.UseBase();
+        app.MapBase();
+        return app;
+    }
+
+    /// <summary>Brings the schema up to date, writes the setup code to the log while there is no account, then starts.</summary>
+    public static async Task StartAsync(WebApplication app)
+    {
+        await app.StartBaseAsync();
+        await app.StartAsync();
+    }
+}
+
+public static class JulOSProgram
+{
+    public static async Task Main(string[] args)
+    {
+        var app = JulOSHost.Build(args);
+        await JulOSHost.StartAsync(app);
+        await app.WaitForShutdownAsync();
+    }
+}

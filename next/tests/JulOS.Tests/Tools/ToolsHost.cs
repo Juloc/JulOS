@@ -129,7 +129,12 @@ internal sealed class ToolsHost : IAsyncDisposable
 
     public sealed class Person(ToolsHost host, string session, Guid userId)
     {
-        public Task<HttpResponseMessage> GetAsync(string path) => host.Centre.Kit.Client.SendAsync(host.Centre.Kit.Get(path, session));
+        public Task<HttpResponseMessage> GetAsync(string path)
+        {
+            var request = host.Centre.Kit.Get(path, session);
+            request.Headers.Add("Accept-Language", "en");
+            return host.Centre.Kit.Client.SendAsync(request);
+        }
 
         public async Task<string> HtmlAsync(string path) { using var r = await GetAsync(path); return await r.Content.ReadAsStringAsync(); }
 

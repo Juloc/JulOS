@@ -1,6 +1,6 @@
 # JulOS on the base: the map (step 0 of the move)
 
-Status: **a plan, nothing built.** Written 2026-12-07 from `dev` (after 0.37.0 and the restore key fix). The owner decided on
+Status: **a plan; step 3a (the accounts import) is built in `next/`, see its row below.** Written 2026-12-07 from `dev` (after 0.37.0 and the restore key fix). The owner decided on
 2026-12-07 that the JulOS core moves onto the shared base **all at once**: the new JulOS is built completely on base 2.0 beside the
 old one, then switched over in one step. The visual plan with the 13 steps, the risks and the mockups is the artifact
 "JulOS-Umzug auf Base" (linked in the project, not in this public repository).
@@ -53,7 +53,7 @@ next/src/JulOS/            the app on base 2.0 (the four calls of BaseApp, layou
   Workers/                 everything without a request
   Migrations/              the app's own set, starting at 001 (fresh database, filled by the import)
   Texts/, Assets/          de/en texts; app.css with the accent only
-next/tools/import/         the one-way import from an old JulOS backup into the new database (step 3 onward)
+The one-way import from an old JulOS backup into the new database is a command of the app (`dotnet JulOS.dll import-accounts`, decision 7 of next/docs/DECISIONS.md): `Integrations/Import`, `Logic/Import`, `Service/Import` (step 3a built; later slices add their tables to it)
 ```
 
 Topics: `Hub` (sign-in centre, apps, links), `Desktop`, `Hosts`, `Agents`, `Remote`, `Files`, `Notices`, `Settings`, `Backup`, `Tools`.
@@ -119,7 +119,7 @@ security review before anything is merged.
 
 | Slice | What | Done when |
 |---|---|---|
-| 3a | **The import, accounts part** (`next/tools/import/`): reads a backup of the old JulOS, writes users with the same `id` **and the same `oidc_sub`** (the id the apps know), password hashes as they are, TOTP secrets and recovery codes read with the old key and written with the new one, passkeys into the base's table (AUTH-17), the security history by person; owner to `admin`, the rest to `member`. Counts per table old and new | a throwaway copy imports, every test person signs in with password and code and with a passkey |
+| 3a | **The import, accounts part** (the command `import-accounts` of the app, not a separate tool, decision 7; **built 2026-12-07, awaiting review**: tests green against PostgreSQL 16, the walkthrough and the sign-in with a real passkey were not run): reads a backup of the old JulOS, writes users with the same `id` **and the same `oidc_sub`** (the id the apps know), password hashes as they are, TOTP secrets read with the old key and written with the new one (recovery codes are SHA-256 values: they come as they are), passkeys into the base's table (AUTH-17), the security history by person; owner to `admin`, the rest to `member`. Counts per table old and new | a throwaway copy imports, every test person signs in with password and code and with a passkey |
 | 3b | **The issuer** in `Service/Hub` + raw doors (`/.well-known/openid-configuration`, `/oidc/authorize`, `/oidc/token`, `/oidc/jwks`, `/oidc/end-session`, back-channel logout): ported from `OidcIssuer`, `OidcService`, `OidcKeys`, `OidcLogoutService`, `OidcRules`, `OidcTokens` (about 1 600 lines). The signing keys are carried and re-sealed with the new key; the issuer address stays the old one | a base app on the test stack signs in through the new JulOS and finds its person by the same `sub` |
 | 3c | **Apps and roles per app** (pages of `Hub`): the registered apps (`oidc_apps`), the role of each person per app (`oidc_roles`), the owner who inherits `admin` everywhere, the statement keys for the `ai` app's tool calls | the old app list and roles show the same in the new JulOS |
 | 3d | **Invite per app:** an administrator invites a person to one or more apps; the base's invitation link (AUTH-11) makes the account at JulOS, and the person gets the chosen role in exactly those apps. A person sees and opens only apps they have a role in | an invited test person sees only their apps |

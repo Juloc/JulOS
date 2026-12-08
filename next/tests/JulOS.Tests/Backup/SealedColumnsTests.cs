@@ -71,6 +71,7 @@ public class SealedColumnsTests
         ["app_connections.key_hash"] = "a hash",
         ["app_connections.ai_key_hash"] = "a hash",
         ["agent_tokens.token_hash"] = "a hash",
+        ["files.owner_key"] = "the app's label of what a file is attached to (\"item:42\", base 023_files), never an authority and no key",
         ["sessions.form_token"] = "the form token of a session (SEC-04): useless without the session's cookie, whose hash is what is stored; the dump of the sessions is as protected as the database",
     };
 

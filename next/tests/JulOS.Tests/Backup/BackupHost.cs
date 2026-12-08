@@ -4,7 +4,9 @@ using JulOS.Backup;
 using JulOS.Tests.Hub;
 using JulOS.Tests.Import;
 using Microsoft.Extensions.DependencyInjection;
+using Base.Service;
 using Npgsql;
+using System.Net;
 
 namespace JulOS.Tests.Backup;
 
@@ -61,6 +63,34 @@ internal sealed class BackupHost : IAsyncDisposable
         Assert.True(outcome.Ok, outcome.Code + " " + outcome.Detail);
         return outcome;
     }
+
+    public sealed record R(HttpStatusCode Status, string Html, string? Location);
+
+    private static string Cookie(string session) => Cookies.SessionName(new AppId(JulOSHost.AppIdValue), https: false) + "=" + session;
+
+    public async Task<R> GetAsync(string path, string session)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        request.Headers.Add("Cookie", Cookie(session));
+        request.Headers.Add("Accept-Language", "en");
+        using var response = await Host.Client.SendAsync(request);
+        return new(response.StatusCode, await response.Content.ReadAsStringAsync(), response.Headers.Location?.OriginalString);
+    }
+
+    /// <summary>A post as the page's own form sends it; <paramref name="proofOf"/> writes the confirmation of that person into their sessions first, as the confirm page would (AUTH-15).</summary>
+    public async Task<R> PostAsync(string path, string session, Guid? proofOf, params (string, string)[] fields)
+    {
+        if (proofOf is { } id) await Data.ExecAsync("update sessions set confirmed_at = $2 where user_id = $1", CancellationToken.None, id, Host.Clock.GetUtcNow());
+        using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = new FormUrlEncodedContent(fields.Select(f => new KeyValuePair<string, string>(f.Item1, f.Item2))) };
+        request.Headers.Add("Cookie", Cookie(session));
+        request.Headers.Add("Origin", "http://localhost");
+        request.Headers.Add("X-Base", "1");
+        request.Headers.Add("Accept-Language", "en");
+        using var response = await Host.Client.SendAsync(request);
+        return new(response.StatusCode, await response.Content.ReadAsStringAsync(), response.Headers.Location?.OriginalString);
+    }
+
+    public async Task<RecoveryState> RecoveryStateAsync() => RecoveryStore.Parse(await Data.QueryAsync(RecoveryStore.StateSql, RecoveryStore.ReadState, CancellationToken.None));
 
     public string DumpPath(BackupOutcome o) => Path.Combine(Dir, o.File!);
 

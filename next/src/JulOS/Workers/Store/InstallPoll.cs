@@ -12,7 +12,8 @@ public static class InstallPoll
 {
     public static async Task<int> RunOnceAsync(NpgsqlDataSource db, DockerAppClient client, StoreSettings settings, TimeProvider clock, CancellationToken ct)
     {
-        var running = await db.QueryAsync(StoreStore.RunningSql, r => (Id: r.GetGuid(0), Remote: r.GetString(1), Started: r.Time(2)), ct);
+        List<RunningInstall> running;
+        await using (var read = await SqlTx.BeginAsync(db, ct)) running = await StoreStore.RunningAsync(read, ct);
         var touched = 0;
         DockerSession? session = null;
         string? closed = null;
@@ -37,7 +38,11 @@ public static class InstallPoll
             await tx.CommitAsync(ct);
             touched++;
         }
-        await db.ExecAsync("delete from app_install_codes where expires_at < $1", ct, clock.GetUtcNow() - LinkRules.CodeRetention);
+        await using (var purge = await SqlTx.BeginAsync(db, ct))
+        {
+            await InstallCodes.PurgeAsync(purge, clock.GetUtcNow() - LinkRules.CodeRetention, ct);
+            await purge.CommitAsync(ct);
+        }
         return touched;
     }
 }

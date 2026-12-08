@@ -75,6 +75,8 @@ public static class SealedColumns
         ["push_subscriptions.p256dh"] = "the public key of the browser's subscription (the base keeps it as the browser sent it)",
         ["push_subscriptions.auth"] = "the browser's authentication secret of one subscription: kept by the base as the browser sent it (a known gap of the base's push, not sealed there)",
         ["backup_recovery.wrapped"] = "the secret key WRAPPED with the recovery key (AES-256-GCM), worthless without the recovery key; it is not the secret key's own seal",
+        ["files.sha256"] = "the SHA-256 of a stored file's content (base 023_files, FILE-01), a checksum, not a secret",
+        ["file_links.token_hash"] = "the SHA-256 of a share link's token (base 023_files); the token itself is shown once and never stored",
         ["backup_recovery.pending_wrapped"] = "the same, of a recovery key that waits for its confirmation",
     };
 

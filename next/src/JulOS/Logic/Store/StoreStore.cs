@@ -68,7 +68,9 @@ public static class StoreStore
 
     public static readonly TimeSpan GiveUpAfter = TimeSpan.FromHours(3);
 
-    public const string RunningSql = "select id, remote_id, started_at from store_installs where state = 'running' and remote_id is not null order by started_at limit 20";
+    /// <summary>The installs that still run and have a job at the docker app (at most 20, the oldest first).</summary>
+    public static ValueTask<List<RunningInstall>> RunningAsync(SqlTx tx, CancellationToken ct) =>
+        tx.QueryAsync("select id, remote_id, started_at from store_installs where state = 'running' and remote_id is not null order by started_at limit 20", r => new RunningInstall(r.GetGuid(0), r.GetString(1), r.Time(2)), ct);
 
     /// <summary>Writes what the job last said. An outcome ends the row (<c>done</c> when the app runs, <c>failed</c> otherwise).</summary>
     public static ValueTask<int> SaveJobAsync(SqlTx tx, Guid id, DockerJob job, DateTimeOffset now, CancellationToken ct)
@@ -85,3 +87,6 @@ public static class StoreStore
     public static ValueTask<int> GiveUpAsync(SqlTx tx, Guid id, string outcome, DateTimeOffset now, CancellationToken ct) =>
         tx.ExecAsync("update store_installs set state = 'failed', outcome = $2, finished_at = $3, polled_at = $3 where id = $1 and state = 'running'", ct, id, outcome, now);
 }
+
+/// <summary>An install the worker follows: its row, the job at the docker app and when it started.</summary>
+public sealed record RunningInstall(Guid Id, string Remote, DateTimeOffset Started);

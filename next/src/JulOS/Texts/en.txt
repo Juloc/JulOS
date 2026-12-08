@@ -645,11 +645,6 @@ desktop.open_app = Open
 
 notice.approval.title = An AI asks for your approval
 notice.approval.body = {client} wants to run {tool} in {app}.
-
-widget.approvals.waiting = waiting for you
-widget.approvals.approved = {n} answered, not yet used
-widget.hosts.online = machines online
-
 # the backup (step 9a, docs/BACKUP.md)
 settings.backup = Backup
 settings.backup_text = The daily backup of the database, its folder, the second target and the recovery key.

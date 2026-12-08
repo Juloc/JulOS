@@ -70,6 +70,7 @@ public static class SealedColumns
         ["oidc_keys.public_key"] = "the public half of a signing key, published at the keys address",
         ["passkeys.credential_id"] = "the id of a credential, which the browser sends in the clear to find it",
         ["passkeys.public_key"] = "the public key of a passkey",
+        ["passkey_challenges.hash"] = "the hash of a challenge (the key of the row), not a secret",
         ["push_vapid.public_key"] = "the public half of the push key pair, which goes to every browser",
         ["push_subscriptions.p256dh"] = "the public key of the browser's subscription (the base keeps it as the browser sent it)",
         ["push_subscriptions.auth"] = "the browser's authentication secret of one subscription: kept by the base as the browser sent it (a known gap of the base's push, not sealed there)",

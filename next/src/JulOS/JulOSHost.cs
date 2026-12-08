@@ -50,7 +50,7 @@ public static class JulOSHost
         // the apps that connect to JulOS (decisions 32 to 36): tools, signin, notify and ai; the hooks make the sign-in client and the entry at the AI app inside the base's grant, and take them away again when a right ends; an install code of the owner (or of the store) links an app at its first start
         Connect = links.Options(),
         // the desktop at / (step 5, decision 62): the origins a window may show and the apps of the search come from memory, never from a request
-        Desk = new DeskOptions { AppOrigins = desk.Origins, Apps = desk.AppsFor },
+        Desk = new DeskOptions { AppOrigins = desk.Origins, Apps = desk.AppsFor, AppIcons = desk.IconFor },
         // JulOS's own widgets of the desk (step 5d, decision 69)
         Widgets = [.. DeskWidgets.Declared],
         Doors = [new ApiDoor(JulOS.Tools.ToolPaths.Prefix, ToolDoors.Check, ToolRules.BodyCap), new ApiDoor(JulOS.Vault.VaultPaths.Prefix, JulOS.Vault.VaultDoors.Check, JulOS.Vault.VaultRules.BodyCap),

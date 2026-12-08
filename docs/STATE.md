@@ -8,7 +8,7 @@ Updated 2026-12-07. The new JulOS lives in `next/` (base copy 2.0.0-dev.21). Det
 - AI tool approvals incl. "for this chat" and the chat-end door (PR 127, 129).
 - Step 4 app links, install codes, store via docker-app, import of links (PR 130, 131).
 - Vault (scope `vault`, PR 134, `next/docs/VAULT.md`); step 6a machines + agent link at the old paths + import of hosts/agents, 6b scope `hosts` (PR 135, `next/docs/HOSTS-DOOR.md`); 6c agent door, scope `agent`, forwarded blindly (`next/docs/AGENT-DOOR.md`, decisions 57-59). All JulOS doors take the person as `X-JulOS-Person`.
-- Step 5 desktop (decisions 60-69): `/` is the desk (base 2.0 shell: windows, dock, search, switcher, bell, widgets), the old start list is `/apps`; `POST /api/apps/notify` (CONTRACT-04 hub side, scope `notify`) delivers through the base's Notifier; an AI approval request notifies the person; widgets of linked apps from their `/api/about` (worker, 5 min); own widgets `/widgets/approvals`, `/widgets/hosts` (own commit, owner card open).
+- Step 5 desktop (decisions 60-69): `/` is the desk (base 2.0 shell: windows, dock, search, switcher, bell, widgets), the old start list is `/apps`; `POST /api/apps/notify` (CONTRACT-04 hub side, scope `notify`) delivers through the base's Notifier; an AI approval request notifies the person; widgets of linked apps from their `/api/about` (worker, 5 min); no own widgets (owner, 2026-12-08).
 - Tests: 277 green against a throwaway PostgreSQL 16 (`BASE_TEST_DB`). Never run: a browser, Docker, the walkthrough, real apps.
 
 ## New cut (owner, 2026-12-07)

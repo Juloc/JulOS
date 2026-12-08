@@ -2,6 +2,7 @@ using Base.Core;
 using Base.Data;
 using Base.Service;
 using Base.Ui;
+using Base.Web.Desk;
 using JulOS.Access;
 using JulOS.Hub;
 using JulOS.Links;
@@ -41,8 +42,16 @@ public sealed class DeskMemory
             if (!place.OwnerOnly || owner) list.Add(new AppEntry(place.Id, place.Name.For(lang), DeskPlaces.IconHref, place.Href, place.Keywords));
         snap.Members.TryGetValue(caller.UserId, out var mine);
         foreach (var app in snap.Apps)
-            if (owner || mine is not null && mine.Contains(app.Id)) list.Add(new AppEntry(app.Id.ToString("D"), app.Name, DeskPlaces.IconHref, app.Href));
+            if (owner || mine is not null && mine.Contains(app.Id)) list.Add(new AppEntry(app.Id.ToString("D"), app.Name, DeskPaths.Icon(app.Id.ToString("D")), app.Href));          // the app's real icon through the base's icon door (the base's decision 414)
         return list;
+    }
+
+    /// <summary>Where the icon door of the base (<c>DeskOptions.AppIcons</c>, the base's decision 414) fetches the real icon of an app: the origin from memory, never from a request. Null for an id that is no app of the desk (the base then answers 404).</summary>
+    public ForeignAppIcon? IconFor(string id)
+    {
+        if (!Guid.TryParse(id, out var guid)) return null;
+        var app = _snapshot.Apps.FirstOrDefault(a => a.Id == guid);
+        return app is null ? null : new ForeignAppIcon(app.Href.TrimEnd('/'));
     }
 
     public async Task LoadAsync(NpgsqlDataSource db, CancellationToken ct)

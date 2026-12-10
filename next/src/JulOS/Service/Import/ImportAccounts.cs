@@ -1,6 +1,7 @@
 using Base.Accounts;
 using Base.Data;
 using Base.Web;
+using Base.Web.Settings;
 using Npgsql;
 
 namespace JulOS.Import;
@@ -17,13 +18,16 @@ public sealed class ImportAccounts(NpgsqlDataSource target, string targetConnect
     /// <summary>A test sets this to throw in the middle of the write.</summary>
     public Action<string>? AfterStep { get; init; }
 
+    /// <summary>The rules of the new JulOS's settings (the same list the host registers): every carried value goes through them. A test may give its own.</summary>
+    public SettingRules Rules { get; init; } = SettingsMap.RulesOf(JulOSHost.Options);
+
     /// <param name="stagingConnection">The restored backup of the old JulOS (a database of its own that nobody uses).</param>
     /// <param name="oldKeyFile">The <c>secret.key</c> of the old JulOS the backup came from.</param>
     public async Task<ImportReport> RunAsync(string stagingConnection, string oldKeyFile, CancellationToken ct = default)
     {
         var oldKey = ReadOldKey(oldKeyFile);
         var old = await OldJulOS.ReadAsync(stagingConnection, targetConnection, ct);
-        var plan = AccountPlanner.Make(old, oldKey, newKey);          // a wrong key, no owner, nobody to carry: stops here, nothing written
+        var plan = AccountPlanner.Make(old, oldKey, newKey, Rules);          // a wrong key, no owner, nobody to carry: stops here, nothing written
 
         await Migrate(ct);
         var report = await target.InTransactionAsync((conn, tx) => new AccountWriter(newKey, AfterStep).WriteAsync(conn, tx, old, plan, ct), ct);

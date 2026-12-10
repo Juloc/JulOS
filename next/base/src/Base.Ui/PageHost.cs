@@ -500,6 +500,11 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         else if (caller is not null && shell is not null && body.DesktopFrame is { } desk)
         {
             // the desktop shell (SHELL-03) takes the place of the frame below: a page that names Workspace.Desktop; the page's other children are not written (the desktop is its frame)
+            // the desk shows no heading of its own; the page's title stands for screen readers and a browser without script (PAGE-01, decision 462)
+            if (body.TitleKey is not null || body.TitleText is not null)
+            {
+                b.Open(Tag.H1); b.Class("sr-only"u8); if (body.TitleKey is not null) b.T(body.TitleKey); else b.Text(body.TitleText!); b.Close(Tag.H1);
+            }
             desk.Write(ref b, shell, scope, caller, here);
         }
         else if (caller is not null && shell is not null)
@@ -561,7 +566,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
     private void DesktopAnswer(HttpContext ctx, RequestScope scope, DeskFrame desktop)
     {
         ctx.Items[Base.Service.SecurityHeaders.FrameSrcKey] = desktop.Origins;
-        if (desktop.NeedsSelfFrame) ctx.Items[Base.Service.SecurityHeaders.FrameSelfKey] = true;
+        if (desktop.NeedsSelfFrame || ctx.RequestServices.GetService<DeskFrames>() is { FramesOwnSignIn: true }) ctx.Items[Base.Service.SecurityHeaders.FrameSelfKey] = true;
         Base.Service.SecurityHeaders.Apply(ctx);
         if (scope.Client.Device is null) ctx.Response.Cookies.Append(DeviceMark.CookieName(app, ctx.Request.IsHttps), DeviceMark.New(), DeviceMark.Options(ctx.Request));
     }

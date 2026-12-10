@@ -804,6 +804,8 @@ var skippedBehaviours = new List<string>();
         await Behave("the pill of a phone starts at its first place on every page", async expect =>
         {
             await Open(address + "/");
+            // an app with the top bar (decision 438) has no places in a pill: nothing to check (decision 462)
+            if (await Eval("String(!!document.querySelector('.shell.topbar'))") == "true") return;
             var hrefs = (await Q("[...document.querySelectorAll('.shell-tabs .tab')].map(a => a.getAttribute('href'))")) as JsonArray;
             expect(hrefs is { Count: > 0 }, "the pill of the phone has no place");
             if (hrefs is null) return;

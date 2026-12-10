@@ -28,6 +28,12 @@ public sealed record DeskOptions
     /// With it the base maps <see cref="DeskPaths.IconPattern"/>, and the host puts <see cref="DeskPaths.Icon"/> into <see cref="AppEntry.IconHref"/>. None: no door.
     /// </summary>
     public Func<string, ForeignAppIcon?>? AppIcons { get; init; }
+
+    /// <summary>
+    /// The host is also the sign-in centre of the apps in its windows (decision 464): an app's frame goes to this server's own <c>/oidc/authorize</c> (which answers <c>frame-ancestors 'self'</c>), so the desktop page lists <c>'self'</c> next to the app origins in
+    /// <c>frame-src</c>. The base has no sign-in centre of its own to read this from, so the host says it. Default false: only the app origins (and <c>'self'</c> for an own widget). Nothing else about framing changes; the desktop page is still never framed.
+    /// </summary>
+    public bool FramesOwnSignIn { get; init; }
 }
 
 /// <summary>Where an app lives and how to draw its icon when its own cannot be had (<see cref="DeskOptions.AppIcons"/>).</summary>

@@ -174,6 +174,34 @@ internal sealed class OldInstall : IAsyncDisposable
         await Run(conn, "drop table user_settings; drop table user_wallpaper");
     }
 
+    public static readonly Guid RdpId = Guid.Parse("bbbbbbbb-0000-4000-8000-000000000001"), SshId = Guid.Parse("bbbbbbbb-0000-4000-8000-000000000002"), ScreenId = Guid.Parse("bbbbbbbb-0000-4000-8000-000000000003"),
+        LeftoverId = Guid.Parse("bbbbbbbb-0000-4000-8000-000000000004"), BrokenId = Guid.Parse("bbbbbbbb-0000-4000-8000-000000000005"), LostHostId = Guid.Parse("bbbbbbbb-0000-4000-8000-000000000006");
+    public const string HostLoginUser = "hostuser", HostLoginPassword = "host-login-throwaway-1", OwnConnectionPassword = "own-connection-throwaway-2";
+
+    /// <summary>
+    /// The saved connections as the old code wrote them (the columns of the old migrations 003 to 031 are added, the host logins of 020): the member's host has a login (user and sealed password, valid for one address). An RDP connection to that address takes the host login,
+    /// an SSH connection to another address keeps its own login and password, a screen connection asks for its own login, the leftover's connection goes with the person, one has a password of another key, and one stands on a machine the new JulOS will not have.
+    /// </summary>
+    public async Task AddConnectionsAsync()
+    {
+        await AddHostsAsync();
+        await using var conn = new NpgsqlConnection(Connection);
+        await conn.OpenAsync();
+        await Run(conn, "delete from connections");
+        await Run(conn, "alter table connections add column secret bytea, add column host_key text, add column cert_fingerprint text, add column drive_share boolean not null default false, add column drive_write boolean not null default false, " +
+            "add column domain text not null default '', add column notes text not null default '', add column keyboard_layout text not null default 'de', add column program text not null default 'shell', add column workdir text not null default '', " +
+            "add column keep_alive boolean not null default false, add column custom_command text not null default '', add column own_login boolean not null default false, add column resolution text not null default '', add column performance boolean not null default false; " +
+            "alter table connections drop constraint connections_kind_check; alter table connections add constraint connections_kind_check check (kind in ('desktop', 'terminal', 'screen', 'vnc')); " +
+            "alter table hosts add column login_user text, add column login_secret bytea, add column login_targets text[] not null default '{}'");
+        await Run(conn, "update hosts set login_user = $2, login_secret = $3, login_targets = $4 where id = $1", MemberHostId, HostLoginUser, SealBytes(MemberHostId, HostLoginPassword), new[] { "192.0.2.10" });
+        await Run(conn, "insert into connections (id, user_id, name, kind, host, port, username, host_id, domain, notes, keyboard_layout, resolution, performance, drive_share, drive_write, cert_fingerprint, sort) values ($1, $2, 'Test RDP', 'desktop', '192.0.2.10', 3389, 'someone', $3, 'EXAMPLE', 'a note', 'en', '1280x720', true, true, true, 'AA:BB', 0)", RdpId, MemberId, MemberHostId);
+        await Run(conn, "insert into connections (id, user_id, name, kind, host, port, username, host_id, secret, program, workdir, keep_alive, custom_command, host_key, sort) values ($1, $2, 'Test SSH', 'terminal', '192.0.2.11', 22, 'sshuser', $3, $4, 'custom', '/tmp', true, 'echo hi', 'SHA256:xyz', 1)", SshId, MemberId, MemberHostId, SealBytes(SshId, OwnConnectionPassword));
+        await Run(conn, "insert into connections (id, user_id, name, kind, host, port, username, host_id, secret, own_login, sort) values ($1, $2, 'Test Screen', 'screen', '192.0.2.10', 5900, 'vncuser', $3, $4, true, 2)", ScreenId, MemberId, MemberHostId, SealBytes(ScreenId, OwnConnectionPassword));
+        await Run(conn, "insert into connections (id, user_id, name, kind, host, port, username, host_id, sort) values ($1, $2, 'Test Leftover', 'desktop', '192.0.2.12', 3389, 'x', $3, 0)", LeftoverId, PendingId, PendingHostId);
+        await Run(conn, "insert into connections (id, user_id, name, kind, host, port, username, host_id, secret, sort) values ($1, $2, 'Test Broken', 'terminal', '192.0.2.13', 22, 'x', $3, $4, 3)", BrokenId, MemberId, MemberHostId, new Base.Accounts.SecretBox(Convert.ToBase64String(new byte[32])).Encrypt("whatever", BrokenId));
+        await Run(conn, "insert into connections (id, user_id, name, kind, host, port, username, host_id, sort) values ($1, $2, 'Test Lost Host', 'terminal', '192.0.2.14', 22, 'y', $3, 4)", LostHostId, MemberId, BareHostId);
+    }
+
     /// <summary>A copy from before the machines (before the old migration 008): the tables are not there.</summary>
     public async Task DropHostsAsync()
     {

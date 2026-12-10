@@ -35,7 +35,7 @@ public sealed class ImportAccounts(NpgsqlDataSource target, string targetConnect
         return report;
     }
 
-    private static SecretBox ReadOldKey(string file)
+    internal static SecretBox ReadOldKey(string file)
     {
         if (!File.Exists(file)) throw new ImportException($"The old key file '{file}' does not exist (the secret.key of the old JulOS, kept with its backup).");
         try { return new SecretBox(File.ReadAllText(file)); }

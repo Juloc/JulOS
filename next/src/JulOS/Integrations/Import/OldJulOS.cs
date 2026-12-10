@@ -23,7 +23,13 @@ public static class OldJulOS
     /// Reads the accounts of the restored copy. Refuses (<see cref="ImportException"/>) when another connection is open to that database (a running JulOS keeps some, so a live database is
     /// never read), when it is the same database as the target, when it lacks a table or the migration of passkeys, and the like. Nothing is written to it: the transaction is read-only.
     /// </summary>
-    public static async Task<OldAccounts> ReadAsync(string stagingConnection, string targetConnection, CancellationToken ct = default)
+    public static Task<OldAccounts> ReadAsync(string stagingConnection, string targetConnection, CancellationToken ct = default) =>
+        InSnapshotAsync(stagingConnection, targetConnection, (conn, tx) => ReadAccountsAsync(conn, tx, ct), ct);
+
+    /// <summary>
+    /// Opens the staging database for ONE read-only snapshot, after the same refusals for every command that reads it: the same database as the target, a database that cannot be opened, one that another connection is open to (a live one).
+    /// </summary>
+    private static async Task<T> InSnapshotAsync<T>(string stagingConnection, string targetConnection, Func<NpgsqlConnection, NpgsqlTransaction, Task<T>> read, CancellationToken ct)
     {
         var staging = new NpgsqlConnectionStringBuilder(stagingConnection);
         var target = new NpgsqlConnectionStringBuilder(targetConnection);
@@ -47,6 +53,11 @@ public static class OldJulOS
         await using var tx = await conn.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);        // one snapshot for every table
         await using (var ro = conn.Cmd(tx, "set transaction read only")) await ro.ExecuteNonQueryAsync(ct);
 
+        return await read(conn, tx);
+    }
+
+    private static async Task<OldAccounts> ReadAccountsAsync(NpgsqlConnection conn, NpgsqlTransaction tx, CancellationToken ct)
+    {
         await RequireAsync(conn, tx, ct);
 
         var people = await Rows(conn, tx, "select id, name, password_hash, totp_secret, totp_confirmed, totp_last_step, created_at, oidc_sub from users order by created_at, id",
@@ -62,6 +73,33 @@ public static class OldJulOS
         Guid? pinned = owner is string text && Guid.TryParse(text, out var id) ? id : null;
         return new OldAccounts(people, codes, passkeys, history, pinned, await ReadIssuerAsync(conn, tx, ct), await ReadLinksAsync(conn, tx, ct), await ReadHostsAsync(conn, tx, ct), await ReadSettingsAsync(conn, tx, ct));
     }
+
+    /// <summary>
+    /// The saved connections (step 6, the Remote app's vault): every row of <c>connections</c> as stored, and the login of every host (<c>hosts.login_*</c>, old migration 020). Same safety as every read of the old copy (never a live database, read only). A copy that lacks
+    /// a table or one of the columns says which one, so nothing is half read.
+    /// </summary>
+    public static Task<OldConnections> ReadConnectionsAsync(string stagingConnection, string targetConnection, CancellationToken ct = default) =>
+        InSnapshotAsync(stagingConnection, targetConnection, async (conn, tx) =>
+        {
+            async Task Need(string table, params string[] columns)
+            {
+                if (await Scalar(conn, tx, "select to_regclass($1) is not null", ct, "public." + table) is not true)
+                    throw new ImportException($"The staging database has no table '{table}': it is not a restored backup of the old JulOS.");
+                foreach (var c in columns)
+                    if (await Scalar(conn, tx, "select exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = $1 and column_name = $2)", ct, table, c) is not true)
+                        throw new ImportException($"The staging database has no {table}.{c}: start the old JulOS of a recent version once on it, or restore a newer backup.");
+            }
+            await Need("users");
+            await Need("hosts", "login_user", "login_secret", "login_targets");
+            await Need("connections", "host_id", "secret", "host_key", "cert_fingerprint", "drive_share", "drive_write", "domain", "notes", "keyboard_layout", "program", "workdir", "keep_alive", "custom_command", "own_login", "resolution", "performance");
+            var logins = await Rows(conn, tx, "select id, user_id, login_user, login_secret, login_targets from hosts order by id",
+                r => new OldHostLogin(r.GetGuid(0), r.GetGuid(1), r.TextOrNull(2), r.IsDBNull(3) ? null : (byte[])r[3], r.IsDBNull(4) ? [] : r.GetFieldValue<string[]>(4)), ct);
+            var rows = await Rows(conn, tx,
+                "select id, user_id, name, kind, host, port, username, secret, host_id, host_key, cert_fingerprint, drive_share, drive_write, domain, notes, keyboard_layout, program, workdir, keep_alive, custom_command, own_login, resolution, performance from connections order by user_id, sort, created_at, id",
+                r => new OldConnection(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetInt32(5), r.GetString(6), r.IsDBNull(7) ? null : (byte[])r[7], r.IsDBNull(8) ? null : r.GetGuid(8), r.TextOrNull(9), r.TextOrNull(10),
+                    r.GetBoolean(11), r.GetBoolean(12), r.GetString(13), r.GetString(14), r.GetString(15), r.GetString(16), r.GetString(17), r.GetBoolean(18), r.GetString(19), r.GetBoolean(20), r.GetString(21), r.GetBoolean(22)), ct);
+            return new OldConnections(rows, logins);
+        }, ct);
 
     /// <summary>The sign-in centre: apps, roles, keys and the address, from the same snapshot. The tables are there from the old migration 024; the backchannel flag from 025 (a copy that lacks a column says so in <see cref="RequireAsync"/>).</summary>
     private static async Task<OldIssuer> ReadIssuerAsync(NpgsqlConnection conn, NpgsqlTransaction tx, CancellationToken ct)

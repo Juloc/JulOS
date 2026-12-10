@@ -8,6 +8,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- An app in a desk window can sign in at JulOS (decision 90, completes 89): the desk page frames its own origin (`frame-src 'self'`) besides the app origins; base 2.0.0-dev.64.
+
 - The settings of the old JulOS on the import (step 9b, decisions 82 to 87, docs/IMPORT-SETTINGS.md): one table says what becomes of each old key; language, light or dark, colour, the side of the dock and the trusted proxies are carried through the new rules (a value a rule refuses is listed, not written), everything that belongs to features gone with the new cut or to the old secret key is left out with its reason, unknown keys are listed, and the uploaded wallpapers are counted and reported as not carried (a gap of the base).
 
 - The backup (step 9a, decisions 70 to 81, docs/BACKUP.md): a daily dump of the whole database to the folder `/backup` (gzip, one snapshot, a `.sha256` beside it, retention in days, the newest never removed), a folder as second target (copied, read back and compared), a weekly restore test in a throw-away schema, the recovery key (shown once, only the wrapped key is kept, `secret.key.wrapped` beside every dump), the page `/settings/backup` for the owner of the centre, and the container command `dotnet JulOS.dll backup create | restore FILE` whose restore changes nothing until every sealed value opens with the key that is to apply. Five settings (`backup.enabled`, `backup.time`, `backup.keepDays`, `backup.copyPath`, `backup.keyCopy`); migration 010. The Dockerfile makes `/backup`, the Compose file mounts a volume for it.

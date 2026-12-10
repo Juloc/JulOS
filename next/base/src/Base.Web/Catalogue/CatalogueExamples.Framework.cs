@@ -162,6 +162,14 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Forms", "Secret shown once", "A key or codes that are shown only once (decision 460; the look of the recovery codes): the values in a fixed-width box, Copy (with script) and Download (a plain link to a small text file the server wrote into the address, so it works without script). One value breaks anywhere instead of leaving the box. The page that shows it answers no-store.", typeof(ShownOnceBox))]
+    private static IComponent ShownOnceExample()
+    {
+        // show
+        return new ShownOnceBox(["RK-7Q4M-2XWD-9FHC-K3TB-8NVA-6PJE-5LRG"], "recovery-key.txt", "Example app\n2026-12-10\n\nRK-7Q4M-2XWD-9FHC-K3TB-8NVA-6PJE-5LRG\n");
+        // end
+    }
+
     [Example("Forms", "Passkey button", "The button of the passkey ceremony: sign in, add a passkey to the account, or confirm a step instead of typing the password. It is written only where the instance has an address (PasskeySite) and is shown only with script and a browser that has WebAuthn; without them the password way is the page.", typeof(Passkey))]
     private static IComponent PasskeyExample()
     {
@@ -236,6 +244,19 @@ internal static partial class CatalogueExamples
             new Dictionary<string, string> { ["proxy.cert_warn_days"] = "500", ["proxy.hosts"] = "a.example.com\nnot a host" },
             new Dictionary<string, string> { ["proxy.cert_warn_days"] = "out_of_range", ["proxy.hosts"] = "invalid" }, focus: false);
         return new SettingsGroup("catalog.p7d.set.title", ProxyFields, new Dictionary<string, string>(), failed, "/base/catalog");
+        // end
+    }
+
+    [Example("Forms", "Settings under one form", "Several cards under ONE form and no button of their own: the page's action pill saves it (a Button with FormId = SettingsForm.DefaultId). A section may have a note under its card. SettingsForm { Save = true } puts a Save at the end instead.", typeof(SettingsForm), typeof(SettingsSection))]
+    private static IComponent SettingsFormExample()
+    {
+        // show
+        // the page's action pill holds the button that sends the form: it names it, so the form works without script (PAGE-01)
+        return new El(Tag.Div,
+            new SettingsForm(
+                [new SettingsSection("catalog.p7d.set.title", [ProxyFields[0], ProxyFields[1]]) { NoteKey = "catalog.p7d.set.warn_hint" }, new SettingsSection("catalog.p7d.set.title", [ProxyFields[2], ProxyFields[3]])],
+                new Dictionary<string, string>(), FormState.Empty, "/base/catalog"),
+            new ActionBar(null, null, new Button("common.save") { FormId = SettingsForm.DefaultId, IconName = Ic.Check }) { Pill = true }).Class("stack");
         // end
     }
 

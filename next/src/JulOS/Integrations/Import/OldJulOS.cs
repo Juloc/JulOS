@@ -60,7 +60,7 @@ public static class OldJulOS
         // the value is a JSON string holding the id of the person (the old code wrote to_jsonb(id::text)); anything else is "never pinned", as it would be for the old server
         var owner = await Scalar(conn, tx, "select value #>> '{}' from instance_settings where key = $1", ct, OwnerKey);
         Guid? pinned = owner is string text && Guid.TryParse(text, out var id) ? id : null;
-        return new OldAccounts(people, codes, passkeys, history, pinned, await ReadIssuerAsync(conn, tx, ct), await ReadLinksAsync(conn, tx, ct), await ReadHostsAsync(conn, tx, ct));
+        return new OldAccounts(people, codes, passkeys, history, pinned, await ReadIssuerAsync(conn, tx, ct), await ReadLinksAsync(conn, tx, ct), await ReadHostsAsync(conn, tx, ct), await ReadSettingsAsync(conn, tx, ct));
     }
 
     /// <summary>The sign-in centre: apps, roles, keys and the address, from the same snapshot. The tables are there from the old migration 024; the backchannel flag from 025 (a copy that lacks a column says so in <see cref="RequireAsync"/>).</summary>
@@ -109,6 +109,20 @@ public static class OldJulOS
         var codes = (long)(await Scalar(conn, tx, "select count(*) from agent_codes", ct))!;
         var connections = await Scalar(conn, tx, "select to_regclass('public.connections') is not null", ct) is true ? (long)(await Scalar(conn, tx, "select count(*) from connections", ct))! : 0;
         return new OldHosts(hosts, agents, (int)codes, (int)connections);
+    }
+
+    /// <summary>
+    /// The settings (step 9b): every row of <c>instance_settings</c> and of <c>user_settings</c> as stored, and the number of rows of <c>user_wallpaper</c> (the pictures are not read: nothing in the base takes them). A copy without one of the tables gives nothing for it.
+    /// </summary>
+    private static async Task<OldSettings> ReadSettingsAsync(NpgsqlConnection conn, NpgsqlTransaction tx, CancellationToken ct)
+    {
+        async Task<bool> Has(string table) => await Scalar(conn, tx, "select to_regclass($1) is not null", ct, "public." + table) is true;
+        var instance = await Rows(conn, tx, "select key, value::text from instance_settings order by key", r => new OldInstanceSetting(r.GetString(0), r.GetString(1)), ct);
+        var person = await Has("user_settings")
+            ? await Rows(conn, tx, "select user_id, key, value::text from user_settings order by user_id, key", r => new OldPersonSetting(r.GetGuid(0), r.GetString(1), r.GetString(2)), ct)
+            : [];
+        var wallpapers = await Has("user_wallpaper") ? (long)(await Scalar(conn, tx, "select count(*) from user_wallpaper", ct))! : 0;
+        return new OldSettings(instance, person, (int)wallpapers);
     }
 
     private static bool SameDatabase(NpgsqlConnectionStringBuilder a, NpgsqlConnectionStringBuilder b) =>

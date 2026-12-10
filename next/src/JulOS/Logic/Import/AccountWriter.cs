@@ -48,6 +48,8 @@ public sealed class AccountWriter(SecretBox box, Action<string>? afterStep = nul
         afterStep?.Invoke("app_links");
         var hostNotes = await HostWriter.WriteAsync(conn, tx, plan.Hosts ?? new HostPlan([], [], 0, 0, 0, 0), ct);
         afterStep?.Invoke("hosts");
+        if (plan.Settings is { } settings) await SettingsWriter.WriteAsync(conn, tx, settings, ct);
+        afterStep?.Invoke("settings");
 
         await VerifyAsync(conn, tx, plan, historyBefore, ct);
         return Report(old, plan, [.. issuerNotes, .. linkNotes, .. hostNotes]);
@@ -122,6 +124,7 @@ public sealed class AccountWriter(SecretBox box, Action<string>? afterStep = nul
         var unowned = plan.History.Count(l => l.UserId is null);
         if (unowned > 0) notes.Add($"{unowned} history line(s) belong to nobody (a name that no carried person has, or a line from before that person existed): carried, with no person, as the base keeps such lines");
         notes.AddRange(issuerNotes);
+        if (plan.Settings is { } settings) { counts.AddRange(SettingsWriter.Counts(settings)); notes.AddRange(SettingsWriter.Notes(settings)); }
         notes.Add("sign-in centre: the apps keep their client id and secret, the people their sub, and the signing keys are the old ones (the private part sealed with the new key); codes, access tokens, grants and the logout queue are flow state and are not carried (an app's open session ends, the person signs in once)");
         notes.Add(plan.Issuer.IssuerAddress is { } issuer
             ? $"sign-in centre: the address {issuer} (setting oidc.issuer) is carried; the apps know the centre by it, so it must stay the address of the new JulOS too"

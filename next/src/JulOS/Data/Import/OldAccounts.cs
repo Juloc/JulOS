@@ -126,3 +126,13 @@ public sealed record ImportReport(IReadOnlyList<ImportCount> Counts, IReadOnlyLi
 
 /// <summary>The import stops with this and writes nothing: a wrong key, a staging copy that is in use, a target that is not empty. The text is for the person at the console and never holds a secret.</summary>
 public sealed class ImportException(string message) : Exception(message);
+
+/// <summary>A saved connection of the old JulOS (<c>connections</c>), every column the Remote app's entry needs, as stored: the password is still sealed with the old key (the id of the connection is the associated data).</summary>
+public sealed record OldConnection(Guid Id, Guid UserId, string Name, string Kind, string Host, int Port, string Username, byte[]? Secret, Guid? HostId, string? HostKey, string? CertFingerprint, bool DriveShare, bool DriveWrite,
+    string Domain, string Notes, string KeyboardLayout, string Program, string WorkDir, bool KeepAlive, string CustomCommand, bool OwnLogin, string Resolution, bool Performance);
+
+/// <summary>The login of an old host (<c>hosts.login_*</c>): the user, the password sealed with the old key (the id of the HOST is the associated data) and the addresses the password may be sent to.</summary>
+public sealed record OldHostLogin(Guid HostId, Guid UserId, string? User, byte[]? Secret, string[] Targets);
+
+/// <summary>What the import of the connections reads: the rows and the logins of the hosts they may use.</summary>
+public sealed record OldConnections(IReadOnlyList<OldConnection> Connections, IReadOnlyList<OldHostLogin> HostLogins);

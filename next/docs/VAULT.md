@@ -44,3 +44,9 @@ curl -X DELETE https://julos.example.com/api/vault/v1/entries/server.one -H "Aut
 ```
 
 Read, change, write with the version you read: a 409 means someone else changed it; read again and merge. When the key of your app is revoked, the entries stay; connecting the same origin again finds them. Delete your entries yourself before unlinking if you want them gone.
+
+## Filling the vault from the old JulOS (the Remote app's connections)
+
+`dotnet JulOS.dll import-connections (--staging-file FILE | --staging CONNECTION) --old-key FILE --app ID` copies the saved connections of a restored backup of the old JulOS (read only, the same checks as `import-accounts`: never a live database) into the vault of the app `ID` (its row in `connected_apps`). Run it after `import-accounts`: people and machines keep their ids, so a person who is not in the new JulOS is skipped, and a connection keeps its machine (`hostId`) only when the new JulOS has it for the same person.
+
+Per old connection one entry, key `conn.<old id>`, for the person who owned it: the Remote app's connection JSON version 1 with the login resolved as the old JulOS did (own login, or the host's login for the addresses it was set for), the password opened with the old key and sealed again by the vault. An entry that exists is never overwritten (skipped, counted), so the command can run again. The output is four counts: `imported`, `skipped (exists)`, `skipped (no person)`, `failed decrypt` (such a connection is not written).

@@ -60,7 +60,7 @@ public class DesktopTests
     public async Task A_form_of_the_desk_is_handed_to_ChangeDesk_and_comes_back_to_the_desk()
     {
         await using var a = await StartAsync();
-        var done = await a.PostAsync("/", a.Member, null, ("kind", "pin"), ("value", "julos.hosts"));
+        var done = await a.PostAsync("/", a.Member, null, ("kind", "pin"), ("value", "julos.approvals"));
         Assert.Equal(HttpStatusCode.SeeOther, done.Status);
         Assert.Equal("/", done.Location);
         Assert.Equal(1, await a.Host.CountAsync("select count(*) from user_settings where user_id = $1 and key = 'desk.pinned'", OldInstall.MemberId));

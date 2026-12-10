@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Base.Accounts;
+using Base.Web.Settings;
 using JulOS.Hosts;
 using JulOS.Hub;
 using JulOS.Links;
@@ -16,7 +17,7 @@ public static class AccountPlanner
     /// <summary>The old JulOS stored an authenticator secret as <c>enc1:</c> and Base64 once it had a key (older values stayed plain text until its start migrated them).</summary>
     public const string SealedPrefix = "enc1:";
 
-    public static AccountPlan Make(OldAccounts old, SecretBox oldKey, SecretBox newKey)
+    public static AccountPlan Make(OldAccounts old, SecretBox oldKey, SecretBox newKey, SettingRules? rules = null)
     {
         // an account whose authenticator was never confirmed is the leftover of an unfinished setup: no person yet (the old sign-in centre listed only confirmed accounts too)
         var carried = old.People.Where(p => p.TotpConfirmed).ToList();
@@ -33,7 +34,8 @@ public static class AccountPlanner
         var ids = carried.Select(p => p.Id).ToHashSet();
         var codes = old.RecoveryCodes.Where(c => ids.Contains(c.UserId)).ToList();
         var passkeys = old.Passkeys.Where(k => ids.Contains(k.UserId)).ToList();
-        return new AccountPlan(people, skipped, codes, old.RecoveryCodes.Count - codes.Count, passkeys, old.Passkeys.Count - passkeys.Count, History(old.History, carried), how, Issuer(old.Issuer, ids, oldKey, newKey), Links(old.Links ?? OldLinks.Empty, old.Issuer.Apps.Select(a => a.Id).ToHashSet()), Hosts(old.Hosts ?? OldHosts.Empty, ids));
+        return new AccountPlan(people, skipped, codes, old.RecoveryCodes.Count - codes.Count, passkeys, old.Passkeys.Count - passkeys.Count, History(old.History, carried), how, Issuer(old.Issuer, ids, oldKey, newKey), Links(old.Links ?? OldLinks.Empty, old.Issuer.Apps.Select(a => a.Id).ToHashSet()), Hosts(old.Hosts ?? OldHosts.Empty, ids),
+            rules is null ? null : SettingsPlanner.Make(old.Settings ?? OldSettings.Empty, ids, rules));
     }
 
     /// <summary>

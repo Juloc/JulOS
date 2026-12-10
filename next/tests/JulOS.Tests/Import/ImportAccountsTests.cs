@@ -77,7 +77,8 @@ public class ImportAccountsTests
             Assert.All(report.Counts, c => Assert.True(c.Matches, c.Table));
             Assert.Equal([new ImportCount("users", 4, 3, 1), new ImportCount("person_sub (users.oidc_sub)", 3, 3, 0), new ImportCount("recovery_codes", 3, 2, 1),
                 new ImportCount("passkeys", 2, 1, 1), new ImportCount("security_audit -> account_audit", 5, 5, 0),
-                new ImportCount("oidc_apps", 2, 2, 0), new ImportCount("oidc_roles", 3, 2, 1), new ImportCount("oidc_keys", 2, 2, 0)], report.Counts);
+                new ImportCount("oidc_apps", 2, 2, 0), new ImportCount("oidc_roles", 3, 2, 1), new ImportCount("oidc_keys", 2, 2, 0),
+                new ImportCount("instance_settings", 2, 0, 2)], report.Counts);
 
             var users = new UserStore(target.Data, target.Box);
             Assert.Equal(["admin"], (await users.FindByIdAsync(OldInstall.OwnerId))!.Roles);

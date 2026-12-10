@@ -1,6 +1,6 @@
 # State of the move onto the base (hand-over for a fresh chat)
 
-Updated 2026-12-10. The new JulOS lives in `next/` (base copy 2.0.0-dev.27, synced with `--head`: no tag yet). Details per step: [ON-BASE.md](ON-BASE.md); decisions: `next/docs/DECISIONS.md` (1-87).
+Updated 2026-12-10. The new JulOS lives in `next/` (base copy 2.0.0-dev.61, synced with `--head`: no tag yet). Details per step: [ON-BASE.md](ON-BASE.md); decisions: `next/docs/DECISIONS.md` (1-87).
 
 ## Done (on `dev`)
 - Step 0 map, step 2 skeleton (PR 121, 122).
@@ -11,7 +11,7 @@ Updated 2026-12-10. The new JulOS lives in `next/` (base copy 2.0.0-dev.27, sync
 - Step 5 desktop (decisions 60-69): `/` is the desk (base 2.0 shell: windows, dock, search, switcher, bell, widgets), the old start list is `/apps`; `POST /api/apps/notify` (CONTRACT-04 hub side, scope `notify`) delivers through the base's Notifier; an AI approval request notifies the person; widgets of linked apps from their `/api/about` (worker, 5 min); no own widgets (owner, 2026-12-08).
 - Step 9a backup (decisions 70-81, `next/docs/BACKUP.md`): daily dump to `/backup` (+ `.sha256`), retention, second target = a mounted folder (no SFTP), recovery key, weekly restore test in a scratch schema, page `/settings/backup`, command `backup create|restore` (nothing changes until every sealed value opens: `SealedColumns`).
 - Step 9b settings of the old JulOS on the import (decisions 82-87, `next/docs/IMPORT-SETTINGS.md`): one map, new rules as the gate, unknown keys listed, wallpapers counted (base gap).
-- Base 2.0.0-dev.27: tiles of other apps show their real icon (`DeskOptions.AppIcons`, decision 64).
+- Base 2.0.0-dev.27 (now dev.61): tiles of other apps show their real icon (`DeskOptions.AppIcons`, decision 64).
 - Tests: 317 green against a throwaway PostgreSQL 16 (`BASE_TEST_DB`). Never run: a browser, Docker, the walkthrough, real apps.
 
 ## New cut (owner, 2026-12-07)

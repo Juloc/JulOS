@@ -26,6 +26,7 @@ public class SealedColumnsTests
         var now = DateTimeOffset.UtcNow;
 
         await s.GetRequiredService<PushStore>().VapidAsync();
+        await s.GetRequiredService<PushStore>().SubscribeAsync(user, "https://push.example.com/endpoint-1", Enumerable.Repeat((byte)1, 65).ToArray(), Enumerable.Repeat((byte)2, 16).ToArray(), "a device");
         var outside = s.GetRequiredService<OutsideStore>();
         await outside.SetClientAsync("google", "client-id", "client-secret");
         await outside.SaveFlowAsync("google", "state-hash-1", user, "session-hash", "a-verifier", "https://example.com/cb");
@@ -113,7 +114,7 @@ public class SealedColumnsTests
             ["base/src/Base.Web/Hub/HubSettings.cs"] = "hub.secret",
             ["base/src/Base.Web/Hub/HubKeys.cs"] = "hub.app_key, ai.app_key",
             ["base/src/Base.Accounts/Logic/AppConnectionStore.cs"] = "connect_asks.verifier_sealed, app_connections.key_sealed",
-            ["base/src/Base.Accounts/Logic/PushStore.cs"] = "push_vapid.private_sealed (WebPush.Encrypt is the message's own encryption)",
+            ["base/src/Base.Accounts/Logic/PushStore.cs"] = "push_vapid.private_sealed, push_subscriptions.auth_sealed (WebPush.Encrypt is the message's own encryption)",
             ["base/src/Base.Accounts/Logic/UserStore.cs"] = "users.totp_secret",
             ["base/src/Base.Accounts/Logic/OutsideStore.cs"] = "outside_*",
             ["base/src/Base.Web/Push/PushSender.cs"] = "the encryption of a push message (WebPush.Encrypt), nothing is stored",

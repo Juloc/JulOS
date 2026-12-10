@@ -57,6 +57,20 @@ public class DesktopTests
     }
 
     [Fact]
+    public async Task The_desk_frames_itself_first_so_the_sign_in_of_an_app_in_a_window_reaches_the_authorize_door()
+    {
+        await using var a = await StartAsync();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/");
+        request.Headers.Add("Cookie", Base.Service.Cookies.SessionName(new Base.Service.AppId(JulOSHost.AppIdValue), https: false) + "=" + a.Owner);
+        using var response = await a.Host.Client.SendAsync(request);
+        var csp = string.Join(" ", response.Headers.GetValues("Content-Security-Policy"));
+        var frame = csp.Split(';').Select(p => p.Trim()).Single(p => p.StartsWith("frame-src", StringComparison.Ordinal));
+        Assert.StartsWith("frame-src 'self' https://", frame);                                        // decision 90: 'self', then the app origins
+        Assert.Equal(1, frame.Split(' ').Count(t => t == "'self'"));
+        Assert.DoesNotContain("*", frame);
+    }
+
+    [Fact]
     public async Task A_form_of_the_desk_is_handed_to_ChangeDesk_and_comes_back_to_the_desk()
     {
         await using var a = await StartAsync();

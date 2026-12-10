@@ -13,7 +13,6 @@ public static class DeskPlaces
     public static IReadOnlyList<DeskPlace> All { get; } =
     [
         new("julos.apps", new Localized("My apps", "Meine Apps"), "/apps", "invite requests access"),
-        new("julos.hosts", new Localized("Machines", "Rechner"), "/hosts", "agent computer host"),
         new("julos.approvals", new Localized("AI approvals", "KI-Freigaben"), "/approvals", "ai tools yes"),
         new("julos.store", new Localized("Store", "Store"), "/store", "install apps", OwnerOnly: true),
         new("julos.centre", new Localized("Sign-in centre", "Anmelde-Zentrale"), "/centre", "sign in people roles", OwnerOnly: true),

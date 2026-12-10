@@ -169,6 +169,10 @@ internal static class IssuerDoors
     private static async Task AuthorizeAsync(HttpContext ctx)
     {
         ctx.Response.Headers.CacheControl = "no-store";
+        // an app that runs in a window of the desk signs in INSIDE that frame: the authorize answers (the page that moves on, a problem) may be framed by JulOS itself, and only by it (SEC-01, decision 89);
+        // they hold no button, so a frame cannot click anything here. The sign-in page a visit without a session goes on to stays never framed.
+        SecurityHeaders.Apply(ctx, "'self'");
+        ctx.Response.Headers.Remove("X-Frame-Options");          // set to DENY by the first pass of the headers; frame-ancestors speaks alone now
         var request = ctx.Request;
         if (!Within(ctx, "oidc-authorize", 120)) { await ProblemAsync(ctx, "too_many"); return; }
         var scope = Scope(ctx);

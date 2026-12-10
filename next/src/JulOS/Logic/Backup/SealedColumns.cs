@@ -55,6 +55,7 @@ public static class SealedColumns
         new("outside_accounts", "access_sealed", "select access_sealed, provider, user_id from outside_accounts where access_sealed is not null", r => (Convert.FromBase64String(r.GetString(0)), Outside("access", r.GetString(1), r.GetGuid(2)))),
         new("outside_revoke_queue", "token_sealed", "select token_sealed, purpose, provider, user_id from outside_revoke_queue", r => (Convert.FromBase64String(r.GetString(0)), Outside(r.GetString(1), r.GetString(2), r.GetGuid(3)))),
         new("push_vapid", "private_sealed", "select private_sealed from push_vapid", r => (r.GetFieldValue<byte[]>(0), Vapid)),
+        Bytea("push_subscriptions", "auth_sealed"),                 // the browser's authentication secret of one subscription (base 026, decision 449; the id of the row, PushStore.SealAuth)
         // the base's hub: the sign-in with a hub (a flow of ten minutes and the secret of the app) and the keys to the hub and the AI
         Text("hub_flows", "verifier"),
         Setting("hub.secret", HubSecret),
@@ -73,7 +74,9 @@ public static class SealedColumns
         ["passkey_challenges.hash"] = "the hash of a challenge (the key of the row), not a secret",
         ["push_vapid.public_key"] = "the public half of the push key pair, which goes to every browser",
         ["push_subscriptions.p256dh"] = "the public key of the browser's subscription (the base keeps it as the browser sent it)",
-        ["push_subscriptions.auth"] = "the browser's authentication secret of one subscription: kept by the base as the browser sent it (a known gap of the base's push, not sealed there)",
+        ["push_subscriptions.auth"] = "the OLD plain column of the secret (base 026): the base seals every value into auth_sealed at its start and leaves this one null (the table's check allows only one of the two); the sealed one is in All",
+        ["sign_in_steps.hash"] = "the SHA-256 of the 256 random bits in the cookie of a sign-in step (base 024), a hash, not a sealed value",
+        ["remembered_devices.hash"] = "the SHA-256 of the token of a remembered device (base 025), a hash, not a sealed value",
         ["backup_recovery.wrapped"] = "the secret key WRAPPED with the recovery key (AES-256-GCM), worthless without the recovery key; it is not the secret key's own seal",
         ["files.sha256"] = "the SHA-256 of a stored file's content (base 023_files, FILE-01), a checksum, not a secret",
         ["file_links.token_hash"] = "the SHA-256 of a share link's token (base 023_files); the token itself is shown once and never stored",

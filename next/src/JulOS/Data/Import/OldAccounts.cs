@@ -78,7 +78,8 @@ public sealed record OldAccounts(
     Guid? PinnedOwner,
     OldIssuer Issuer,
     OldLinks? Links = null,
-    OldHosts? Hosts = null);
+    OldHosts? Hosts = null,
+    OldSettings? Settings = null);
 
 /// <summary>The roles of the new JulOS the import gives (docs/ON-BASE.md, step 3): the pinned owner is the administrator, everybody else a member.</summary>
 public static class ImportRoles
@@ -111,7 +112,8 @@ public sealed record AccountPlan(
     string OwnerHow,
     IssuerPlan Issuer,
     LinkPlan? Links = null,
-    HostPlan? Hosts = null);
+    HostPlan? Hosts = null,
+    SettingsPlan? Settings = null);
 
 /// <summary>A line of the report: a table, what the old JulOS had, what was carried and what was left out on purpose.</summary>
 public sealed record ImportCount(string Table, long Old, long New, long Skipped)

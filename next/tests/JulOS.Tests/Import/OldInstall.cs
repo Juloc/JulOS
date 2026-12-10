@@ -146,6 +146,34 @@ internal sealed class OldInstall : IAsyncDisposable
         await Run(conn, "insert into connections (user_id, name, kind, host, port, username, host_id) values ($1, 'Test RDP', 'desktop', '192.0.2.10', 3389, 'test', $2), ($1, 'Test SSH', 'terminal', '192.0.2.11', 22, 'test', $2)", MemberId, MemberHostId);
     }
 
+    /// <summary>
+    /// Settings as the old code wrote them: the owner has a mix (language, a theme with a chosen colour, an appearance with an accent and a left dock, a key bar, desktop icons, a pause switch of the host actions), the member a theme with the old default colour, a wrong
+    /// language and a refused proxy-less appearance, the leftover (not carried) one setting; the installation has proxies, a step-up window, the backup's recovery key, an empty second list and a key the old code never wrote. Plus two wallpaper rows.
+    /// </summary>
+    public async Task AddSettingsAsync()
+    {
+        await using var conn = new NpgsqlConnection(Connection);
+        await conn.OpenAsync();
+        await Run(conn, "insert into instance_settings (key, value) values ('security.trustedProxies', '[\"192.0.2.0/24\", \"198.51.100.7\"]'::jsonb), ('security.stepUp', '{\"enabled\": true, \"minutes\": 20}'::jsonb), " +
+            "('backup.recovery', '{\"wrapped\": \"x\"}'::jsonb), ('modules.switches', '{\"caddy\": true}'::jsonb), ('mcp.enabled', 'true'::jsonb), ('made.up.key', '1'::jsonb)");
+        await Run(conn, "insert into user_settings (user_id, key, value) values " +
+            "($1, 'lang', '{\"lang\": \"en\"}'::jsonb), ($1, 'theme', '{\"seed\": \"#336699\", \"scheme\": \"dark\"}'::jsonb), " +
+            "($1, 'appearance', '{\"accent\": \"#ABCDEF\", \"bg\": \"aurora\", \"dock\": {\"side\": \"left\", \"mode\": \"always\"}}'::jsonb), " +
+            "($1, 'keybar', '{\"rows\": []}'::jsonb), ($1, 'desktop.icons', '{\"items\": []}'::jsonb), ($1, 'hostActions', '{\"paused\": true}'::jsonb), ($1, 'person.made.up', '2'::jsonb), " +
+            "($2, 'lang', '{\"lang\": \"klingon\"}'::jsonb), ($2, 'theme', '{\"seed\": \"#9a67ea\", \"scheme\": \"light\"}'::jsonb), ($2, 'appearance', '{\"bg\": \"scene\"}'::jsonb), " +
+            "($3, 'lang', '{\"lang\": \"de\"}'::jsonb)",
+            OwnerId, MemberId, PendingId);
+        await Run(conn, "insert into user_wallpaper (user_id, content_type, data) values ($1, 'image/png', $3), ($2, 'image/png', $3)", OwnerId, MemberId, new byte[] { 1, 2, 3 });
+    }
+
+    /// <summary>A copy from before the per-person settings and the wallpapers: the two tables are not there.</summary>
+    public async Task DropSettingsAsync()
+    {
+        await using var conn = new NpgsqlConnection(Connection);
+        await conn.OpenAsync();
+        await Run(conn, "drop table user_settings; drop table user_wallpaper");
+    }
+
     /// <summary>A copy from before the machines (before the old migration 008): the tables are not there.</summary>
     public async Task DropHostsAsync()
     {

@@ -1,4 +1,4 @@
--- A frozen copy of the old JulOS's migrations that make the tables the accounts import reads (users, recovery_codes, instance_settings, security_audit, oidc_sub, passkeys):
+-- A frozen copy of the old JulOS's migrations that make the tables the accounts import reads (users, recovery_codes, instance_settings, user_settings, user_wallpaper, security_audit, oidc_sub, passkeys):
 -- database/001, 021, 024, 025 and 027 (and, for the machines, 006, 008, 011 and 017) of the old project, byte for byte, in order. The new JulOS replaces the folder database/ at the switch, so the tests keep their own copy.
 
 -- ==== 001_accounts_and_connections.sql ====
@@ -360,3 +360,25 @@ alter table agents add column auto_update boolean not null default false;
 -- In dieser Version gibt es nur lesende Anfragen; die Spalte und die Pruefung stehen schon, damit die Schreibaktionen (Stufe 3) daran anschliessen.
 -- Der Agent prueft lokal noch einmal (/etc/julos-agent/permissions): beide muessen erlauben.
 alter table agents add column control text not null default 'read' check (control in ('read', 'updates', 'full'));
+
+-- ==== 010_folders_and_settings.sql (the table user_settings only) ====
+-- Einstellungen je Benutzer (Tastenleiste, Themenfarbe): ein JSON-Wert je Schluessel, vom Server geprueft (siehe SettingsRules).
+create table user_settings (
+  user_id     uuid not null references users (id) on delete cascade,
+  key         text not null,
+  value       jsonb not null,
+  updated_at  timestamptz not null default now(),
+  primary key (user_id, key)
+);
+
+-- ==== 033_wallpaper.sql ====
+-- Eigenes Hintergrundbild (docs/SHELL-UMBAU.md, Punkt 19): ein Bild je Benutzer, hoechstens 4 MB, vom Browser schon neu kodiert (PNG, JPEG oder WebP).
+--   content_type  vom Server an der Signatur erkannt, nie vom Browser uebernommen
+--   version       zaehlt jede Aenderung (ETag; andere Geraete laden danach neu)
+create table user_wallpaper (
+  user_id       uuid primary key references users (id) on delete cascade,
+  content_type  text not null,
+  data          bytea not null,
+  version       integer not null default 1,
+  updated_at    timestamptz not null default now()
+);

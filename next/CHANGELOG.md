@@ -8,6 +8,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- The backup (step 9a, decisions 70 to 81, docs/BACKUP.md): a daily dump of the whole database to the folder `/backup` (gzip, one snapshot, a `.sha256` beside it, retention in days, the newest never removed), a folder as second target (copied, read back and compared), a weekly restore test in a throw-away schema, the recovery key (shown once, only the wrapped key is kept, `secret.key.wrapped` beside every dump), the page `/settings/backup` for the owner of the centre, and the container command `dotnet JulOS.dll backup create | restore FILE` whose restore changes nothing until every sealed value opens with the key that is to apply. Five settings (`backup.enabled`, `backup.time`, `backup.keepDays`, `backup.copyPath`, `backup.keyCopy`); migration 010. The Dockerfile makes `/backup`, the Compose file mounts a volume for it.
+
 - Widgets of linked apps (step 5c, decision 68): a worker reads the `/api/about` of the apps a window may frame every 5 minutes (bounded, guarded, no redirect) and the desk offers their widgets, framed at the app's own address, to the people who have a tile for the app.
 
 - Messages from apps (step 5b, decisions 65 to 67): `POST /api/apps/notify`, the door the outbox of every connected app calls, behind the connect right `notify`; it reaches only people with a role in that app and tells them through the base's notifications (the bell and the phone's push). A request for an AI approval is told to the person too (`/approvals/<id>`).

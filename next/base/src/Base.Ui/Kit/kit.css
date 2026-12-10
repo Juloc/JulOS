@@ -4156,7 +4156,7 @@ body:has(.shell.topbar .pill-act, .shell.topbar .action-bar) .shell.topbar .shel
 /* a card without a title: its first text or form keeps the room a title's own padding gives, so it does not touch the edge (decision 442, found by the Files app) */
 .card.pad > :is(p, form, .muted):first-child { margin-top: var(--s2); }
 /* the top bar's row wraps (decision 438): the body grows from nothing, so a long line that does not wrap (a hint) cannot push it under the side menu (decision 442) */
-@media (min-width: 900px) { .shell.topbar .shell-body { flex-basis: 0; } }
+@media (min-width: 900px) { .shell.topbar .shell-body { flex-basis: 0; min-width: 50%; } }     /* from nothing (a long line does not push it under the side menu), but never on the line of the head: half the width does not fit there (decision 461, found by the Files app) */
 
 /* ---------- the variants of cards and lists (COLOR-01, decision 387) ----------
  * The app's default stands on <html> (data-cards, data-lists); a single card or list names its own as a class (v-flat, v-dense, ...), which wins over the default (the default selectors leave out what has a v- class).

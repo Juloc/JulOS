@@ -2,6 +2,7 @@ using System.Globalization;
 using Base.Core;
 using Base.Service;
 using Base.Ui;
+using Base.Web;
 using JulOS.Hub;
 
 namespace JulOS.Backup;
@@ -115,7 +116,7 @@ public sealed class BackupPage(ReadBackup read, SaveBackupSettings save, RunBack
             page.AddDialog(new DialogCard("backup.key_made_title", Address,
                 [
                     new Notice("warn", new T("backup.key_once")),
-                    new RecoveryKeyBox("JulOS", shown.CreatedAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), shown.Text),
+                    new ShownOnceBox([shown.Text], "julos-recovery-key.txt", $"JulOS recovery key\n{shown.CreatedAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}\n\n{shown.Text}\n"),
                     new Muted("backup.key_made_text"),
                     new Form(Address) { Id = "backup-key-confirm", Layout = "" },
                 ],

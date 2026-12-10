@@ -20,6 +20,8 @@ Separate base apps, each its own repo and chat: **files** (explorer), **remote**
 Dropped from JulOS: step 7 (remote), step 8 (files; the built code is NOT merged, kept as patches for the files app outside the repo), the host part of step 6.
 Agent path built as recommended (through JulOS, forwarded blindly); the owner card on it was still open on 2026-12-07.
 
+- Step 10 rehearsal done 2026-12-10 on the dev machine (everything removed afterwards): newest production backup (old 0.37.0; no `.sha256`, plain `secret.key` beside the dumps) restored with the old image (275 rows, 7 passwords open), `import-accounts` ok (1 person, 10 codes, 40 history lines, 4 machines, 3 agents; connections go to the vault later; no sign-in apps, `oidc.issuer` unset), new server healthy, a throwaway account (emergency access) signed in with password + code in Chromium, the owner's TOTP secret opens with the new key, new backup restored into a third database (sealed 2 of 2). Rootless Docker there: own network, files for uid 1654.
+
 ## Next in JulOS
-1. Step 10 rehearsal, 11 switch (only with the owner's yes), 12 phone home.
+1. Step 11 switch (only with the owner's yes), 12 phone home.
 2. Unchecked so far: the backup page in a browser, `/backup` mount and `CREATE SCHEMA` right of the real database user (restore test), a real `backup restore` in the container; the desk in a browser (windows, switcher, phone launcher, real frames and widgets of other apps), other apps' icons (all tiles use JulOS's icon: base gap), `HubMessageFlusher` against the notify door, a browser look at `/hosts` (375/wide, light/dark, no script), the walkthrough and `base/tools/check.sh` (needs Docker, dev machine), a real `julos-agent.py` against the new link and the agent door.

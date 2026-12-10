@@ -88,6 +88,22 @@ public class IssuerFlowTests
     }
 
     [Fact]
+    public async Task The_authorize_answers_may_be_framed_by_JulOS_itself_so_an_app_in_a_desk_window_can_sign_in_and_by_nobody_else()
+    {
+        await using var host = await IssuerHost.StartAsync();
+        using var first = new HttpRequestMessage(HttpMethod.Get, host.AuthorizeUrl());
+        first.Headers.Add("Sec-Fetch-Site", "cross-site");
+        using var answer = await host.Client.SendAsync(first);
+        var csp = string.Join(";", answer.Headers.GetValues("Content-Security-Policy"));
+        Assert.Contains("frame-ancestors 'self'", csp);
+        Assert.DoesNotContain("frame-ancestors 'none'", csp);
+        Assert.False(answer.Headers.Contains("X-Frame-Options"));
+        // the sign-in page it goes on to stays never framed
+        using var signIn = await host.Client.GetAsync("/sign-in");
+        Assert.Contains("frame-ancestors 'none'", string.Join(";", signIn.Headers.GetValues("Content-Security-Policy")));
+    }
+
+    [Fact]
     public async Task The_code_and_the_state_come_back_with_the_issuer_and_the_code_is_not_stored_in_the_clear()
     {
         await using var host = await IssuerHost.StartAsync();

@@ -37,7 +37,18 @@ public sealed class HostPage(ReadHost read, UpdateAgent update, SetAgentAutoUpda
         }
     }
 
-    private static string Kind(string kind) => kind == "host" ? "host.kind.host" : "host.kind.desktop";
+    /// <summary>
+    /// The line of one role (decision 93): state, version, last seen and the words of the agent of that role. A role without an agent says so; when an old single agent answers for it (it has the word and says no role) the line says that instead.
+    /// </summary>
+    private IComponent RoleLine(string role)
+    {
+        if (_host.Agents.FirstOrDefault(x => x.Role == role) is not { } a)
+            return new T(_host.Agents.Any(x => x.Caps.Contains(role)) ? "host.role.by_old" : "host.role.none");
+        var parts = new List<IComponent> { new T(a.Online ? "host.state.online" : "host.state.offline"), new Text(" · " + (a.Version ?? "?")) };
+        if (a.LastSeen is { } at) { parts.Add(new Text(" · ")); parts.Add(new SayAt("host.seen_at", "date", at)); }
+        parts.Add(new Text(" · " + (a.Caps.Count > 0 ? string.Join(", ", a.Caps) : "-")));
+        return new El(Tag.Span, [.. parts]);
+    }
 
     public override void Define(PageBody page)
     {
@@ -55,12 +66,9 @@ public sealed class HostPage(ReadHost read, UpdateAgent update, SetAgentAutoUpda
         }
         page.Add(new Card("host.agent",
             new Facts(
-                ("host.col.agent", new T(a.Online ? "host.state.online" : "host.state.offline")),
                 ("host.col.system", new Text(system.Length > 0 ? system : "-")),
-                ("host.col.version", new Text(a.Version ?? "?")),
-                ("host.kind", new T(Kind(a.Kind))),
-                ("host.caps", new Text(a.Caps.Count > 0 ? string.Join(", ", a.Caps) : "-")),
-                ("host.col.seen", a.LastSeen is { } at ? new SayAt("host.seen_at", "date", at) : new Text("-")))));
+                ("host.role.host", RoleLine(AgentRoute.Host)),
+                ("host.role.desktop", RoleLine(AgentRoute.Desktop)))));
         if (a.Outdated) page.Add(new Notice("warn", new T(a.CanUpdate ? "host.outdated_can" : "host.outdated_old")));
         page.Add(new Card("host.agent_steps",
             new El(Tag.Div,

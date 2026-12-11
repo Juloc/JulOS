@@ -23,8 +23,8 @@ public sealed record HostList(IReadOnlyList<HostView> Hosts, string? LatestAgent
 public sealed record HostRename(Guid Id, string? Name);
 public sealed record AgentAutoUpdate(Guid Id, bool Enabled);
 
-/// <summary>An enrolment code, shown once: the code, when it ends and the one command that sets the agent up (as the old JulOS showed it).</summary>
-public sealed record AgentCodeMade(Guid HostId, string HostName, string Code, DateTimeOffset ExpiresAt, string Command);
+/// <summary>An enrolment code, shown once: the code of the system service (<c>Code</c>), the one of the session agent, when they end and the one command that sets the agents up with both. A machine without a desktop uses only the first.</summary>
+public sealed record AgentCodeMade(Guid HostId, string HostName, string Code, string DesktopCode, DateTimeOffset ExpiresAt, string Command);
 
 public sealed record AgentCodeAsk(Guid HostId, string Origin);
 

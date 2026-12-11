@@ -319,6 +319,11 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
             return;
         }
 
+        // the button of a step is its confirmation (decision 465, AUTH-15): the form names the purpose, and the token of the session is in the FORM (the header of a script does not count) next to the own origin checked above;
+        // only a person's browser session can press, and the framework lets it count only for a service that declares exactly this purpose, in this request
+        if (caller is { Via: Via.Browser } && form.Get(StepUpRule.ButtonField) is { Length: > 0 and <= 60 } pressed && RequestChecks.TokenEquals(form.Get(RequestChecks.TokenField), caller.FormToken))
+            scope.ConfirmByButton(pressed);
+
         await RunPostAsync(ctx, scope, caller, form, null, t0, t1);
     }
 

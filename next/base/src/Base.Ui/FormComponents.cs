@@ -14,12 +14,19 @@ public sealed class Form(string action, params IComponent[] children) : ICompone
     /// <summary>The id of the form, so a button outside it (the foot of a dialog) can send it with <c>form="id"</c>.</summary>
     public string? Id { get; init; }
 
+    /// <summary>
+    /// The purpose of the dangerous step this form posts to (the <c>StepUp</c> of its service): then the button of the form IS the confirmation of that step (decision 465, AUTH-15) and the person presses once. The button must name the action ("Install") and the page
+    /// must show what it does (the words <c>stepup.for.&lt;purpose&gt;</c> or the page's own question). It counts only for a service that declares this very purpose, for a person's session, with the form token and the own origin; never for another purpose.
+    /// </summary>
+    public string? Confirms { get; init; }
+
     /// <summary>A form that only asks (a search, a filter): method get, no token, and what is typed lands in the address.</summary>
     public bool Get { get; init; }
 
     public void Write(ref Html h)
     {
         Begin(ref h, action, Layout, Id, Get);
+        if (!Get && Confirms is { } purpose) new HiddenField(StepUpRule.ButtonField, purpose).Write(ref h);
         // a form with an id says which form it is in its post, so a page of several forms knows which one was sent and the others keep their own values (FormState)
         if (!Get && Id is not null) { h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, FormState.FormField); h.Set(Attr.Value, Id); }
         // a failure that belongs to no field ("this name is taken") stands at the top of the form that was posted (else the first form of the page), in words (FORM-02), unless the page took it into its own hands (read Form.Problem)

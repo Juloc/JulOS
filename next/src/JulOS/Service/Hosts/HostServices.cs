@@ -109,7 +109,8 @@ public sealed class SetAgentAutoUpdate(AgentLinks links, AgentUpdater updater) :
     protected override async ValueTask<Result<None>> Run(Call<AgentAutoUpdate> c)
     {
         if (!await HostStore.SetAutoUpdateAsync(c.Tx, c.UserId, c.In.Id, c.In.Enabled, c.Ct)) return HostErrors.AgentMissing;
-        if (c.In.Enabled && links.Get(c.In.Id, c.UserId) is { } link) _ = Task.Run(() => updater.TryAutoAsync(link));          // at once, when it is connected behind (the commit that follows may still fail: then the next connect is the first try)
+        if (c.In.Enabled)
+            foreach (var link in links.Of(c.In.Id, c.UserId)) _ = Task.Run(() => updater.TryAutoAsync(link));          // at once, when it is connected behind (the commit that follows may still fail: then the next connect is the first try)
         return new None();
     }
 }
@@ -123,8 +124,17 @@ public sealed class UpdateAgent(AgentLinks links, AgentUpdater updater, Hits hit
     protected override async ValueTask<Result<string>> Run(Call<Guid> c)
     {
         if (!hits.Allow("agent-update:" + c.UserId, 6, TimeSpan.FromMinutes(1))) return HostErrors.TooManyCodes;
-        if (links.Get(c.In, c.UserId) is not { } link) return HostErrors.NotConnected;
-        var outcome = await updater.UpdateAsync(link, c.Ct);
-        return outcome.Ok ? outcome.Version! : HostErrors.Update(outcome.Code!);
+        var connected = links.Of(c.In, c.UserId);
+        if (connected.Count == 0) return HostErrors.NotConnected;
+        string? version = null;
+        UpdateOutcome? failed = null;
+        foreach (var link in connected)          // every agent of the machine is ordered, the system service first; one that took the order is a yes
+        {
+            var outcome = await updater.UpdateAsync(link, c.Ct);
+            if (outcome.Ok) version ??= outcome.Version;
+            else if (failed is null || failed.Code == "current") failed = outcome;          // the first reason that is not "already current"
+        }
+        if (version is not null) return version;
+        return HostErrors.Update(failed!.Code!);
     }
 }

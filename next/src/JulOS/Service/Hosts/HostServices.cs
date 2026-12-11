@@ -81,7 +81,7 @@ public sealed class MakeAgentCode(Hits hits, TimeProvider clock) : Service<Agent
         if (await HostStore.GetAsync(c.Tx, c.UserId, c.In.HostId, c.Ct) is not { } host) return HostErrors.Missing;
         var now = clock.GetUtcNow();
         var code = AgentCredentials.NewCode();
-        if (!await HostStore.NewCodeAsync(c.Tx, c.UserId, host.Id, AgentCredentials.HashCode(code), now, c.Ct)) return HostErrors.Missing;
+        if (!await HostStore.NewCodesAsync(c.Tx, c.UserId, host.Id, [(AgentRoute.Host, AgentCredentials.HashCode(code))], now, c.Ct)) return HostErrors.Missing;
         return new AgentCodeMade(host.Id, host.Name, code, now + HostStore.CodeLifetime, HostRules.InstallCommand(c.In.Origin, code));
     }
 }

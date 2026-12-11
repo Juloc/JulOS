@@ -93,10 +93,18 @@ insert into hosts (id, user_id, name, hostname, os)
 select t.id::uuid, u.id, t.name, t.hostname, t.os from (values
   ('00000000-0000-7000-8000-0000000000b1', 'Server in the cellar with a long name to wrap', 'cellar.example.com', 'Debian 13'),
   ('00000000-0000-7000-8000-0000000000b2', 'Laptop', 'laptop.example.com', 'Windows 11'),
-  ('00000000-0000-7000-8000-0000000000b3', 'Spare', null, null)
+  ('00000000-0000-7000-8000-0000000000b3', 'Spare', null, null),
+  ('00000000-0000-7000-8000-0000000000b4', 'Workstation', 'workstation.example.com', 'Debian 13')
 ) as t(id, name, hostname, os) cross join (select id from users order by created_at limit 1) as u;
 insert into agents (host_id, user_id, token_hash, last_seen, version, platform, caps, allow, auto_update)
 select t.id::uuid, u.id, t.hash, now() - interval '2 minutes', t.version, t.platform, t.caps, array['updates'], t.auto from (values
   ('00000000-0000-7000-8000-0000000000b1', 'walkthrough-hash-1', '0.5.0', 'linux', array['desktop', 'host', 'sysinfo'], true),
   ('00000000-0000-7000-8000-0000000000b2', 'walkthrough-hash-2', '0.7.1', 'windows', array['desktop'], false)
 ) as t(id, hash, version, platform, caps, auto) cross join (select id from users order by created_at limit 1) as u;
+update agents set role = 'desktop' where token_hash = 'walkthrough-hash-2';
+-- a machine with two agents (decision 93): the system service and the session of the desktop
+insert into agents (host_id, user_id, token_hash, last_seen, version, platform, caps, allow, auto_update, role)
+select '00000000-0000-7000-8000-0000000000b4'::uuid, u.id, t.hash, now() - interval '1 minute', '0.14.0', t.platform, t.caps, t.allow, false, t.role from (values
+  ('walkthrough-hash-3', 'linux-host', array['host', 'sysinfo', 'updates', 'services'], array['updates'], 'host'),
+  ('walkthrough-hash-4', 'linux-x11', array['desktop'], array[]::text[], 'desktop')
+) as t(hash, platform, caps, allow, role) cross join (select id from users order by created_at limit 1) as u;

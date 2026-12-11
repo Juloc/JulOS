@@ -39,7 +39,7 @@ public sealed class DeskMemory
         var lang = caller.Language == "de" ? "de" : "en";
         var list = new List<AppEntry>();
         foreach (var place in DeskPlaces.All)
-            if (!place.OwnerOnly || owner) list.Add(new AppEntry(place.Id, place.Name.For(lang), DeskPlaces.IconHref, place.Href, place.Keywords));
+            if (!place.OwnerOnly || owner) list.Add(new AppEntry(place.Id, place.Name.For(lang), DeskPlaces.IconHref, place.Href, place.Keywords, Symbol: place.Symbol));
         snap.Members.TryGetValue(caller.UserId, out var mine);
         foreach (var app in snap.Apps)
             if (owner || mine is not null && mine.Contains(app.Id)) list.Add(new AppEntry(app.Id.ToString("D"), app.Name, DeskPaths.Icon(app.Id.ToString("D")), app.Href));          // the app's real icon through the base's icon door (the base's decision 414)

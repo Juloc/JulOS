@@ -570,6 +570,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
     /// </summary>
     private void DesktopAnswer(HttpContext ctx, RequestScope scope, DeskFrame desktop)
     {
+        desktop.Symbols = ctx.RequestServices.GetService<IAppSymbols>();
         ctx.Items[Base.Service.SecurityHeaders.FrameSrcKey] = desktop.Origins;
         if (desktop.NeedsSelfFrame || ctx.RequestServices.GetService<DeskFrames>() is { FramesOwnSignIn: true }) ctx.Items[Base.Service.SecurityHeaders.FrameSelfKey] = true;
         Base.Service.SecurityHeaders.Apply(ctx);

@@ -84,6 +84,9 @@ public sealed class Tag
     // decision 392: the app grid with folders the person arranges by drag and drop (Grid.js); the grid works without it
     public static readonly Tag BGrid = E("b-grid");
 
+    // decision 469: the home screen of a phone is arranged by holding and dragging (Home.js); it works without it
+    public static readonly Tag BHome = E("b-home");
+
     // decision 398: the search panel of the desk types live (Search.js); the panel works without it
     public static readonly Tag BSearch = E("b-search");
 

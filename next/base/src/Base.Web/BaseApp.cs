@@ -96,6 +96,7 @@ public static class BaseApp
         {
             services.TryAddSingleton(_ => Base.Web.Desk.DeskIconHttp.Create());       // a test puts in its own (a fake handler) before AddBase
             services.AddSingleton(sp => new Base.Web.Desk.DeskIcons(appIcons, sp.GetRequiredService<Base.Web.Desk.DeskIconHttp>(), sp.GetRequiredService<TimeProvider>()));
+            services.AddSingleton<Base.Ui.IAppSymbols>(sp => sp.GetRequiredService<Base.Web.Desk.DeskIcons>());       // the desk fills the symbols of foreign apps itself (decision 468)
         }
         services.AddSingleton(sp => new Base.Web.Desk.SearchSources(sp.GetServices<Base.Web.Desk.ISearchSource>()));
         services.AddSingleton(new SettingRules([.. SettingRules.OfTheBase, .. (options.Files is null ? [] : SettingRules.OfFiles), .. (options.Desk is null ? [] : Base.Web.Desk.DeskRules.All), .. (options.Registration is null ? [] : SettingRules.OfRegistration), .. options.Settings]));

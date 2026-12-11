@@ -3899,6 +3899,8 @@ b-context:defined > b-menu > .menu-wrap:not([open]) > summary:not(:focus-visible
 .l-wmore { padding: 6px 20px 0; display: flex; justify-content: center; }
 .l-widgets .wg { border-radius: 28px; background: var(--g-strong); box-shadow: var(--g-edge), var(--lift-1); }
 .l-fav { grid-template-columns: repeat(4, 1fr); gap: 12px 0; padding: 20px 12px 0; }
+.l-fav { flex: 0 1 auto; min-height: 0; overflow-y: auto; align-content: start; overscroll-behavior: contain; padding-bottom: 12px; }       /* many apps scroll here; the dock and the search pill stay on the screen (decision 467) */
+.l-edge { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; height: calc(22px + env(safe-area-inset-bottom)); touch-action: none; }       /* a swipe up from the bottom edge opens the open apps (Switch.js) */
 .launcher .tl { padding: 0; gap: 6px; border-radius: var(--r-m); }
 .launcher .tl .ico { --i: 56px; }
 .launcher .tl > span:last-child { max-width: 82px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

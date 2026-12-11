@@ -972,6 +972,55 @@ var skippedBehaviours = new List<string>();
             await Press("Escape");
         });
 
+        await BehaveOwn("the desk on a phone: the home screen has icons and a dock, Back shows home and keeps the app in the overview, close all ends on home, a swipe up from the edge opens the apps", async expect =>
+        {
+            await Open(address + "/base/catalog/desk?live=1");
+            const string desk = "document.querySelector('b-desk')";
+            expect(await Eval("document.querySelectorAll('.launcher .l-fav .tl').length >= 3 && document.querySelectorAll('.launcher .l-dock .tl').length >= 1") == "true", "the home screen of a phone shows no icons or no dock");
+            await Shot("desk-phone-home");
+            async Task Back()
+            {
+                var history = await cdp.Send("Page.getNavigationHistory", new JsonObject());
+                var at = (int)history!["currentIndex"]!;
+                await cdp.Send("Page.navigateToHistoryEntry", new JsonObject { ["entryId"] = (int)history["entries"]![at - 1]!["id"]! });
+                await Task.Delay(400);
+            }
+            await Click(".launcher .l-fav a[data-frame]", 0);
+            expect(await Until($"{desk}.classList.contains('sw-app')"), "a tap on an app did not open it full screen");
+            await Shot("desk-phone-app");
+            await Back();
+            expect(await Until($"!{desk}.classList.contains('sw-app')"), "Back left the app open");
+            expect(await Eval("document.querySelector(\".d-work > .d-win[data-app='calendar']\") !== null") == "true", "Back closed the app: it must stay in the overview");
+            expect(await Eval("location.pathname") == "/base/catalog/desk", "Back left the page");
+            await Back();
+            expect(await Eval("location.pathname") == "/base/catalog/desk", "Back on the home screen left the page");
+            await Click(".launcher .l-fav a[data-frame]", 0);
+            await Click("[data-switch='home']");
+            await Click(".launcher .l-fav a[data-frame]", 1);
+            await Click("[data-switch='home']");
+            await Click("button[popovertarget='l-recents']");
+            expect(await Until($"{desk}.classList.contains('sw-cards')"), "the recents button did not open the apps");
+            await Shot("desk-phone-overview");
+            await Back();
+            expect(await Until($"!{desk}.classList.contains('sw-cards')"), "Back did not close the overview");
+            await Click("button[popovertarget='l-recents']");
+            expect(await Until($"{desk}.classList.contains('sw-cards')"), "the recents button did not open the apps again");
+            await Click("[data-switch='clear']");
+            expect(await Until($"!{desk}.classList.contains('sw-cards') && !{desk}.classList.contains('sw-app') && {desk}.querySelectorAll('.d-work > .d-win').length === 0", 4000), "close all left the overview open or an app open");
+            // a swipe up from the bottom edge opens the overview
+            foreach (var (type, y) in new[] { ("mouseMoved", 805), ("mousePressed", 805), ("mouseMoved", 740), ("mouseMoved", 690), ("mouseReleased", 690) })
+                await cdp.Send("Input.dispatchMouseEvent", new JsonObject { ["type"] = type, ["x"] = 187, ["y"] = y, ["button"] = type == "mouseMoved" ? "none" : "left", ["clickCount"] = type == "mouseMoved" ? 0 : 1 });
+            expect(await Until($"{desk}.classList.contains('sw-cards')"), "a swipe up from the bottom edge did not open the overview");
+            // a desk nobody has set up: every app on the home screen and four in the dock, never an empty screen
+            await Open(address + "/base/catalog/desk?empty=1");
+            expect(await Eval("document.querySelectorAll('.launcher .l-fav .tl').length >= 6 && document.querySelectorAll('.launcher .l-dock .tl').length === 4") == "true", "an empty desk shows an empty home screen on a phone");
+            await Shot("desk-phone-empty");
+            await SetView(375, 812, dark: true);
+            await Open(address + "/base/catalog/desk?empty=1");
+            await Shot("desk-phone-empty-dark");
+            await SetView(375, 812);
+        });
+
         await SetView(1440, 900);
         await Behave("dropdown with search: same room, filter as you type, arrows, Enter, Escape, nothing found (wide)", async expect =>
         {

@@ -69,17 +69,20 @@ public sealed class Launcher(DeskState state, IReadOnlyList<AppEntry> apps, stri
             if (WidgetsAvailable) { h.Open(Tag.Div); h.Class("l-wmore"u8); new LinkButton(action + "?widgets=1", "desk.widgets_add", ButtonKind.Quiet) { IconName = Ic.Plus }.Write(ref h); h.Close(Tag.Div); }
         }
 
-        // the favourites: the tiles of the grid, with the context menu of an app
+        // the home screen (decision 467): the favourites, else every app in a grid, so a person who has chosen nothing yet does not find an empty screen; the pinned apps stand in the dock, else the first four
         h.Open(Tag.Div); h.Class("tiles"u8); h.Class("l-fav"u8);
-        foreach (var id in state.Favourites) if (byId.TryGetValue(id, out var app)) DeskTiles.Write(ref h, app, state, action, true);
+        var favourites = state.Favourites.Where(byId.ContainsKey).ToList();
+        foreach (var id in favourites.Count > 0 ? favourites : apps.Select(a => a.Id).Distinct(StringComparer.Ordinal)) DeskTiles.Write(ref h, byId[id], state, action, true);
         h.Close(Tag.Div);
 
-        // the apps of the dock, in a row above the search pill
         h.Open(Tag.Div); h.Class("l-dock"u8);
-        var shown = 0;
-        foreach (var id in state.Pinned)
-            if (shown < 4 && byId.TryGetValue(id, out var app)) { shown++; DeskTiles.Write(ref h, app, state, action, true); }
+        var dock = state.Pinned.Where(byId.ContainsKey).Take(4).ToList();
+        if (dock.Count == 0) dock = apps.Select(a => a.Id).Distinct(StringComparer.Ordinal).Take(4).ToList();
+        foreach (var id in dock) DeskTiles.Write(ref h, byId[id], state, action, true);
         h.Close(Tag.Div);
+
+        // the strip at the bottom edge: a swipe up from it opens the open apps (Switch.js); the button of the recents does the same for a person who does not swipe
+        if (!Inline) { h.Open(Tag.Div); h.Class("l-edge"u8); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Div); }
 
         h.Open(Tag.Div); h.Class("l-bar"u8);
         h.Open(Tag.Button); h.Class("l-pill"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, SearchAt is null ? DrawerId : SearchPanel.Id);

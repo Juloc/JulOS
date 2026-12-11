@@ -166,18 +166,17 @@ public sealed class RequestScope(DataSources data, ICallerReader callers, ISessi
     /// </summary>
     private async ValueTask<Result<TOut>> RunPressed<TIn, TOut>(Service<TIn, TOut> service, TIn input, Caller caller, WriteHooks? hooks, string purpose, CancellationToken ct)
     {
-        try
-        {
-            var result = await Dispatch(service, input, caller, hooks, ct);
-            if (!result.Ok) _pressed = purpose;
-            else if (service.Info.Op != Op.Write) await gate.RecordPressAsync(null, caller, Client.Address, ct);
-            return result;
-        }
+        Result<TOut> result;
+        try { result = await Dispatch(service, input, caller, hooks, ct); }
         catch
         {
             _pressed = purpose;
             throw;
         }
+        if (!result.Ok) _pressed = purpose;
+        // the step has run: whatever the history line does now, the press is not given back (it was used)
+        else if (service.Info.Op != Op.Write) await gate.RecordPressAsync(null, caller, Client.Address, ct);
+        return result;
     }
 
     private ValueTask<Result<TOut>> Dispatch<TIn, TOut>(Service<TIn, TOut> service, TIn input, Caller? caller, WriteHooks? hooks, CancellationToken ct)

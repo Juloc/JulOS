@@ -26,7 +26,7 @@ curl https://julos.example.com/api/hosts/v1 \
 ]}
 ```
 
-`agent` is `null` for a machine without an agent. `online` is true while the agent is connected to JulOS now. At most 20 machines per person.
+`agent` is `null` for a machine without an agent. `online` is true while the agent is connected to JulOS now. A machine can have two agents (the system service and the session agent, decision 93); `agent` then shows them as one: the version and platform of the system service, `online` when either is connected, `caps` the words of both, `kind` `desktop` when a session agent exists, `lastSeen` the later of the two. Use the agent door (`docs/AGENT-DOOR.md`) to reach them: it picks the right one by the path. At most 20 machines per person.
 
 ## Errors
 

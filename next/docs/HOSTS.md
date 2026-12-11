@@ -1,5 +1,12 @@
 # Machines ("Rechner")
 
-Pages: `/hosts` (list), `/hosts/new`, `/hosts/{id}` (the machine and its agent), `/hosts/{id}/pair` (shows the install command and the code once, valid 10 minutes), `/rename`, `/delete`, `/agent/remove`.
-Agent doors (old paths, unchanged): `POST /api/agent-link/enroll`, `GET /api/agent-link` (WebSocket), `GET /agent-files/{name}`. For apps: [HOSTS-DOOR.md](HOSTS-DOOR.md). The agent door for apps: [AGENT-DOOR.md](AGENT-DOOR.md). Decisions 46 to 59.
-Code: `Integrations/Agents/` (the link), `Logic/Hosts/` (rules, the store), `Service/Hosts/`, `Pages/Hosts/`, migration `009_hosts.sql`. The agent's Python files are in `src/JulOS/AgentFiles`.
+Pages: `/hosts` (list), `/hosts/new`, `/hosts/{id}` (the machine and its agents), `/hosts/{id}/pair` (shows the install command and the code once, valid 10 minutes), `/rename`, `/delete`, `/agent/remove`.
+Agent doors (old paths, unchanged): `POST /api/agent-link/enroll`, `GET /api/agent-link` (WebSocket), `GET /agent-files/{name}`. For apps: [HOSTS-DOOR.md](HOSTS-DOOR.md). The agent door for apps: [AGENT-DOOR.md](AGENT-DOOR.md). Decisions 46 to 59 and 93.
+Code: `Integrations/Agents/` (the link), `Logic/Hosts/` (rules, the store), `Service/Hosts/`, `Pages/Hosts/`, migrations `009_hosts.sql` and `011_agent_roles.sql`. The agent's Python files are in `src/JulOS/AgentFiles`.
+
+## Two agents per machine (decision 93, agent 0.14.0, [PLAN-TWO-AGENTS.md](PLAN-TWO-AGENTS.md))
+
+A machine has up to **two agents**, one per **role**: `host` (the sandboxed system service: system values, updates, services, Docker, files as root, the root helper) and `desktop` (the person's session: window bar, programs, clipboard, photo, file). The table `agents` is keyed by `(host_id, role)`; `agent_codes` has the role too, so a code gives the token of its role only and enrolling one role again never touches the other role's token. Migration 011 stored an agent that exists whose words held `desktop` as role `desktop`, every other as `host`.
+- **Routing** (`AgentRoute`, `AgentLinks.For(host, person, path)`): a path under `/v1/host/` goes to the `host` link, every other path to the `desktop` link. When the wanted role has no link, the other link is used only if it is an old single agent (0.7 to 0.13: its `hello` says no `role`) whose words hold the needed word (`host` for `/v1/host/*`, `desktop` for the rest). An agent that names its role is never asked in place of the other role: a `desktop` role link never gets a `/v1/host/*` request.
+- **The page** shows two lines in the Agent section, System and Desktop, each with state, version, last seen and words. **Lists and the door for apps** show the machine as one agent (`HostView.Agent`): the values of the agent that answers host requests, online when either agent is, the words of both, kind `desktop` when a session agent exists; the shape of the door did not change.
+- **The pairing** makes both codes at once and the one command carries `--code-host` and `--code-desktop`; a machine without a desktop uses the first. The update button, the switch "update by itself" and "Agent entfernen" work on every agent of the machine.

@@ -1,9 +1,9 @@
 # Host agent: look after a machine, with or without a desktop
 
-The JulOS agent (`tools/julos-agent.py`) is **one agent per machine** with two groups of abilities. The **desktop abilities** work inside the graphical session of a machine (window bar, program launcher, photo, file and
+The JulOS agent (`julos-agent.py`) has two groups of abilities. The **desktop abilities** work inside the graphical session of a machine (window bar, program launcher, photo, file and
 clipboard, see [AGENT_API.md](AGENT_API.md)). The **host abilities** report the machine to JulOS and answer a few **read-only** questions (system values, updates, disks, services, Docker), plus the confirmed actions below.
-A machine **without a desktop** (a Docker VM, a Proxmox host, any Debian or Ubuntu server) runs the agent in **host mode**: only the host abilities. A machine **with a desktop** runs it in **desktop mode** (since agent 0.7.0): the desktop abilities **and** the host abilities,
-in one process. It is the same file, the same enrolment, the same outbound connection; nothing listens on the machine.
+A machine **without a desktop** (a Docker VM, a Proxmox host, any Debian or Ubuntu server) runs one agent in **host mode**: only the host abilities. A machine **with a desktop** runs **two agents** (since agent 0.14.0, see "Two agents on a desktop machine" below):
+the **system service** (role `host`, sandboxed, the host abilities) and the agent of **your session** (role `desktop`, the desktop abilities). Before 0.14.0 one agent did both in one process; such an installation keeps working until you run the installer again. It is the same file, the same enrolment, the same outbound connection; nothing listens on the machine.
 
 What you get per host, at a glance (host card on the desktop and on the phone, plus the page "Host-Details"):
 
@@ -50,17 +50,26 @@ The hint "Die Listen aktualisiert nur root, auf dem Host: sudo apt update." appe
 | `caps` in `hello` | `desktop`, `host`, and what the machine can: `sysinfo`, `updates`, `services`, `docker` | `host` and the same four (as far as the machine can) |
 | Requests | `/v1/windows`, `/v1/apps`, `/v1/mode`, clipboard, **and** `/v1/host/*` (below) | `/v1/host/*` (below) |
 
-The mode is chosen when the agent starts: `--host` forces the host mode, `--desktop` forces the desktop mode, and without either the agent uses the host mode **when the desktop
+The mode is chosen when the agent starts: `--host` forces the host mode, `--desktop` forces the desktop mode, and without either the agent uses the host mode **when the desktop Since 0.14.0 `--role host` (the system service: host mode) and `--role desktop` (the session: desktop mode, no host requests, no root helper) name the role; without `--role` the agent behaves as before (one agent for both).
 stack (PyGObject, GTK, Wnck) is missing**. If the stack is there but `DISPLAY` is not (for example a user service that starts before the login), the agent refuses to start with a clear
 message instead of silently becoming a host: a desktop machine must not change its role because of a start order. `julos-agent.py check` and `status` say which mode applies.
 
-### One agent per machine
+### Two agents on a desktop machine
 
-A machine with a desktop **and** an interesting server side (a workstation that also runs Docker, a development VM) needs no second agent: the desktop agent answers the host requests as well. It uses the same code as the host mode
-(`host_api`, not a copy) and the same checks: the same fixed paths, the same local permission file `/etc/julos-agent/permissions`, the same root helper, the same validation of every name. A refusal without the word is `403 not_permitted`, exactly as in host mode.
-The desktop agent answers `/v1/host/*` only over the **link to the server** (never over the local Unix socket) and in worker threads (never in the GTK thread).
+A machine with a desktop **and** an interesting server side (a workstation that also runs Docker, a development VM) has **two agents**, each with a **role** that the app stores with its token (`agents` has one row per machine and role):
 
-**`caps` in the `hello`** (agent 0.7.0 and later) says what the agent can do; the server asks and shows by these words and **not by the platform name**:
+| Role | Runs as | Answers | Root helper |
+| --- | --- | --- | --- |
+| `host` | the system service (`julos-agent` account, sandboxed systemd unit, `--role host`) | `/v1/host/*`: system values, updates, services, Docker, files as root, the confirmed actions | its socket belongs to this account only |
+| `desktop` | your user, in your session (autostart or user service, `--role desktop`) | everything else: window bar, programs, mode, photo, file, clipboard | never: it answers `/v1/host/*` with `403 not_permitted` (`role: desktop`) and never opens the helper's socket |
+
+This is also **safer** than one agent for both: before, the agent in the session owned the root helper's socket, so every program of your user could ask the helper for what the permission file allows. Now only the sandboxed service can. The permission words (`--allow`) go to the system service only.
+The server routes by path: a request under `/v1/host/` goes to the `host` link, every other one to the `desktop` link (`AgentRoute` in the app). **Fallback for an installation of before:** when the wanted role has no agent, the other one is used only if it is an old single agent (it does not say a role in its `hello`) whose words hold the needed word (`host` for `/v1/host/*`, `desktop` for the rest). An agent that says `role` in its `hello` is never asked in place of the other role, whatever words it claims.
+Enrolment: the app makes **one code per role** (`--code-host`, `--code-desktop`); a code gives the token of its role only, and enrolling one role again replaces that role's token and never touches the other. The self-update, the switch "update by itself" and the update button work on every agent of the machine.
+
+An existing single agent (0.7 to 0.13) is stored as role `desktop` when its words held `desktop` (otherwise `host`) and keeps its token. Running the installer again switches its start line to `--role desktop` and adds the system service; the old agent's words and helper socket move to the service (see "Moving from older installations").
+
+**`caps` in the `hello`** says what an agent can do; the server asks and shows by these words and **not by the platform name**:
 
 | Word | Means |
 | --- | --- |
@@ -68,33 +77,34 @@ The desktop agent answers `/v1/host/*` only over the **link to the server** (nev
 | `host` | answers the `/v1/host/*` requests (set when at least one of the following is there) |
 | `sysinfo`, `updates`, `services`, `docker` | the four read abilities (see "What the agent reads"); each is announced only if the machine can do it |
 
-`allow` (the words of the local permission file) is reported the same way for both modes. For agents before 0.7.0 the server fills in the words so the app can ask uniformly: a host agent 0.5/0.6 gets `host`, an old desktop agent gets `desktop`.
-An **old desktop agent (0.5.x/0.6.0)** is still valid; it has no system values. `GET /api/hosts` shows this as `agent.hostSupport`: `yes` (the agent answers host requests), `update` (a desktop agent before 0.7.0: "liefert noch keine Systemwerte", the update to 0.7.0 brings them; the status calls answer `state: unsupported`, never an error),
-`none` (new enough but no host abilities, for example not Linux) or `unknown` (not connected and nothing known about it). The self-update of such an agent **never switches a word on**: it replaces only `julos-agent.py`; the permission file is root's and is not touched (without it the new agent can read, nothing more).
-
-A desktop agent differs from a host agent in one honest way: it is **your user's process** without the sandbox of the system service, so the root helper's socket belongs to your user (mode 0600), and every program of that user can ask the helper for what the permission file allows (see [Security](#security) and `docs/SECURITY-REVIEW.md`). Choose the words for a desktop machine with that in mind (`updates,logs` are the modest choice).
+An agent of role `desktop` says only `desktop` and no `allow`; it also says `role` in its `hello`. `allow` (the words of the local permission file) is reported by the system service. For agents before 0.7.0 the server fills in the words so the app can ask uniformly: a host agent 0.5/0.6 gets `host`, an old desktop agent gets `desktop`.
+An **old desktop agent (0.5.x/0.6.0)** is still valid; it has no system values. `GET /api/hosts` shows this as `agent.hostSupport`: `yes` (an agent answers host requests), `update` (a desktop agent before 0.7.0: "liefert noch keine Systemwerte", the update to 0.7.0 brings them; the status calls answer `state: unsupported`, never an error),
+`none` (new enough but no host abilities, for example not Linux) or `unknown` (not connected and nothing known about it); it is taken from the agent that answers the host requests. The self-update of such an agent **never switches a word on**: it replaces only `julos-agent.py`; the permission file is root's and is not touched (without it the new agent can read, nothing more).
+The host page shows the two agents as two lines, **System** and **Desktop**, each with state, version, last seen and words. The list and the door for apps show the machine as one agent: the values of the agent that answers host requests, online when either is, with the words of both.
 
 ## Install: one installer for every machine
 
-In the app: open the host page at the section **Agent** (**Agent verwalten** in the card menu, or **Agent einrichten** on a host without one). **One flow for every machine**, no separate "desktop agent" and "host agent" any more: choose what the agent may do with the ticks (**Updates installieren, Logs lesen, Dienste, Container, SMART der Platten lesen, Neu starten und ausschalten**; none is ticked by default, see [Actions](#actions-stage-3)), then **Agent per SSH installieren** or **Befehl kopieren**. The ticks become `--allow a,b` (always in the order updates, logs, services, docker, disks, reboot; only these words ever reach the command) and, only with Docker ticked and the extra tick "Docker-Zugriff geben (Gruppe docker: entspricht root auf dem Rechner)", `--docker-group`. JulOS creates a one-time code, opens the SSH connection of this host in the terminal and **puts the finished command onto the terminal's command line without sending it**. You read it, press Enter, and type your `sudo` password **in the terminal yourself**. JulOS never stores, sees or sends the sudo password.
+In the app: open the host page at the section **Agent** (**Agent verwalten** in the card menu, or **Agent einrichten** on a host without one). **One flow for every machine**, no separate "desktop agent" and "host agent" flows: choose what the agent may do with the ticks (**Updates installieren, Logs lesen, Dienste, Container, SMART der Platten lesen, Neu starten und ausschalten**; none is ticked by default, see [Actions](#actions-stage-3)), then **Agent per SSH installieren** or **Befehl kopieren**. The ticks become `--allow a,b` (always in the order updates, logs, services, docker, disks, reboot; only these words ever reach the command) and, only with Docker ticked and the extra tick "Docker-Zugriff geben (Gruppe docker: entspricht root auf dem Rechner)", `--docker-group`. JulOS creates a one-time code, opens the SSH connection of this host in the terminal and **puts the finished command onto the terminal's command line without sending it**. You read it, press Enter, and type your `sudo` password **in the terminal yourself**. JulOS never stores, sees or sends the sudo password.
 If the host has no terminal connection, the page shows the command to copy and you run it on the host.
 
 The command downloads the installer into a file (so you can look at it) and runs it with sudo. It is the same line on every machine; the installer finds out what the machine is:
 
 ```sh
-curl -fsSL https://SERVER/agent-files/install-agent.sh -o julos-install-agent.sh && sudo sh julos-install-agent.sh --server https://SERVER --code ABCDE-FGHIJ [--allow updates,logs,services,docker,disks,reboot] [--docker-group] [--allow-http] [--dry-run] [--uninstall]
+curl -fsSL https://SERVER/agent-files/install-agent.sh -o julos-install-agent.sh && sudo sh julos-install-agent.sh --server https://SERVER --code-host ABCDE-FGHIJ --code-desktop KLMNO-PQRST [--allow updates,logs,services,docker,disks,reboot] [--docker-group] [--allow-http] [--dry-run] [--uninstall]
 ```
 
-`tools/install-agent.sh` (POSIX `sh`, `shellcheck`-clean, idempotent) decides:
+`install-agent.sh` (POSIX `sh`, `shellcheck`-clean, idempotent) decides. The app makes both codes; a machine without a desktop uses the first only (the second runs out unused after ten minutes):
 
-- **Desktop**: the user who called `sudo` (`SUDO_USER`, or `--user`) has a graphical session (per `loginctl`; without it the display variables) **and** the desktop stack (python3-gi, GTK 3, Wnck) is installed. The installer says **"Desktop detected"** and installs the agent **as that user, in the user's session**: files in `~/.local/share/julos`
-  (an existing installation is updated **where it already is**), enrolment as that user, an autostart entry (or with `--systemd` a systemd **user** service; one that exists stays), then it stops an old agent of that user and starts the new one in the session (when `DISPLAY` is known; otherwise at the next login).
-  The agent stays a user process: **no root, no sudo, no service account**. Besides `julos-agent.py` the desktop gets `julos-clip.py` (the clipboard helper), as before.
-- **Host**: no desktop (or none that can be used): the host installation of the next list, as it always was.
-- An **installation that exists decides first** (a host agent as a system service stays a host agent, an autostart entry or user service of the user stays a desktop agent), so updating needs no new code and never switches the kind by accident. A graphical session without the desktop stack is **not** guessed to be a host: the installer says what to install (or you add `--host`).
-- `--desktop` and `--host` force the kind. **One machine, one agent**: forcing `--desktop` while a host agent is installed is refused with the way out (remove the host agent, enrol with a new code), and the other way round it only warns.
+- **Desktop**: the user who called `sudo` (`SUDO_USER`, or `--user`) has a graphical session (per `loginctl`; without it the display variables) **and** the desktop stack (python3-gi, GTK 3, Wnck) is installed. The installer installs **both agents**: first the **system service** (role `host`, the host installation of the next list: account `julos-agent`, `/opt/julos-agent`, the permission file, the root helper if a word needs it),
+  then the **session agent** (role `desktop`) **as that user, in the user's session**: files in `~/.local/share/julos` (an existing installation is updated **where it already is**), enrolment as that user, an autostart entry (or with `--systemd` a systemd **user** service; one that exists stays) that starts `julos-agent.py --desktop --role desktop`,
+  then it stops an old agent of that user and starts the new one in the session (when `DISPLAY` is known; otherwise at the next login). The session agent stays a user process: **no root, no sudo**. Besides `julos-agent.py` it gets `julos-clip.py` (the clipboard helper), as before. Without sudo only the session agent is set up and the installer says so.
+- **Host**: no desktop (or none that can be used): only the system service (role `host`), as it always was.
+- **An old single agent** (an autostart entry or user service of 0.7 to 0.13) is **switched**: its start line gets `--role desktop`, its token stays, and the system service is added. No second code is needed for the session part; without `--code-host` the service is installed but not enrolled (it says so) until you enrol it. A host agent that exists is updated as before and the session agent is added when the machine has a desktop.
+  A graphical session without the desktop stack is **not** guessed to be a host: the installer says what to install (or you add `--host`).
+- `--desktop` and `--host` install only that one agent (`--code` is then its code). The old refusal "one machine, one agent" is gone. The words of `--allow` belong to the system service; with `--desktop` alone they are ignored with a note. An older helper socket that belongs to your user is given to the system service the next time the installer runs the host part.
 
-In both kinds the same rules hold: the permission file is root's and **empty of words unless you name some with `--allow`**, the root helper is installed **only** if one of `updates`, `reboot`, `services`, `logs`, `disks` was chosen (its socket is reachable only by the agent's user: the service account's own group for a host, the user's own socket with mode 0600 for a desktop), the downloads come only from your server and are checked, and a password is never read or typed.
+
+In both kinds the same rules hold: the permission file is root's and **empty of words unless you name some with `--allow`**, the root helper is installed **only** if one of `updates`, `reboot`, `services`, `logs`, `disks` was chosen (its socket is reachable only by the system service's account: its own group, mode 0660; the session agent never reaches it), the downloads come only from your server and are checked, and a password is never read or typed.
 The old commands keep working: `install-host-agent.sh` and `install-linux-agent.sh` are thin callers that print a note and forward to `install-agent.sh` (with `--host` and `--desktop` in front); when the new script is not next to them they fetch it from `--server` the same checked way.
 
 The host installation, step by step:
@@ -121,7 +131,7 @@ Requirements on the host: `python3` (3.8 or newer), `curl` or `wget`, `sudo`/roo
 | a **desktop agent 0.5.x/0.6.0** (autostart entry or user service from `install-linux-agent.sh`) | nothing, or **Jetzt aktualisieren** in the section Agent of the host page | the self-update brings 0.7.0; the host reads (system values, updates, services, Docker) appear without any new right. |
 | the same, and you want actions | run the one command above **without a new code** (`--server` only, or with a fresh code, either works) plus `--allow ...` | the agent files are updated where they are, the token stays, the autostart entry is rewritten, the old agent is replaced, the permission file and (if needed) the root helper are set up. |
 | a **host agent** on a server | re-run the command as before (or `install-host-agent.sh`, which forwards) | updated like before; nothing changes about its user, service or words. |
-| a host agent on a machine that **has** a desktop | `sudo sh install-agent.sh --host --uninstall`, remove the agent in the app, then the new command with a new code | one agent, as the desktop agent; the old host token dies with the removal. |
+| a **single agent** (0.7 to 0.13) on a machine with a desktop, or a host agent on one | run the new command with both codes (`--code-host`, `--code-desktop`; the old agent keeps its token, only the service needs a code) | the old agent becomes the session agent (`--role desktop`), the system service is added, a helper socket of the old agent goes to the service. |
 
 ### Updating
 
@@ -203,7 +213,7 @@ Answer shape: `{"state", "at", "stale", "error"?, "info"|"updates"|"services"|"d
 The design follows [INTEGRATIONS.md](INTEGRATIONS.md) section 3. For this agent specifically:
 
 - **Outbound only.** The agent connects to the server over `wss://` (system certificate store, no "insecure" switch); a plain `http://` server is refused except `localhost` or `--allow-http` for tests. Nothing listens on the machine.
-- **The desktop agent is a user process.** It runs as the user of the session (never root, never with `sudo`), has none of the sandbox below, and answers the host requests with the same checks. The permission file, the root helper and the words are the protection: **a word is a right for every program of that user**, because the helper's socket belongs to the user. The default is no word. Keep `reboot` and `services` off where a hostile program of your own user must not be able to reboot the machine or stop its services; `updates` and `logs` are the modest choice. `--docker-group` is not done for a desktop: the user's membership in the group `docker` is the user's own decision.
+- **The desktop agent is a user process, with no host rights.** It runs as the user of the session (never root, never with `sudo`) and answers **no** `/v1/host/*` request and never opens the root helper (role `desktop`, agent 0.14.0): the permission file, the root helper and the words belong to the sandboxed system service, whose helper socket only that account reaches. A hostile program of your own user can therefore no longer ask the helper for what a word allows (with agent 0.7 to 0.13 it could). An old single agent that is not moved yet still has that weakness: run the installer again. The default is no word. `--docker-group` belongs to the system service: the user's membership in the group `docker` is not touched by the installer.
 - **Own user, no shell, locked down.** `julos-agent` has no login shell and no password; the unit has `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome=read-only`, `PrivateTmp`, an empty capability set, and writes only to its own two folders.
 - **No shell, no free command.** Programs are fixed argument lists (`subprocess` with a list, never a shell string); names are checked against patterns **and** against the lists the agent itself reported; the agent never gets `sudo` and keeps `NoNewPrivileges`.
   Reading uses only `apt-get -s` (simulate); everything that writes is in the [Actions](#actions-stage-3) section below and behind the keys described there.

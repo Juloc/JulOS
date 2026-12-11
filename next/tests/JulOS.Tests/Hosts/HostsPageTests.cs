@@ -90,11 +90,13 @@ public class HostsPageTests
         Assert.Equal(HttpStatusCode.OK, made.Status);
         var code = HostsHost.CodeIn(made.Html);
         Assert.NotEmpty(code);
-        Assert.Contains($"--code {code}", made.Html);
+        Assert.Contains($"--code-host {code}", made.Html);
+        Assert.Matches("--code-desktop [A-Z2-7]{5}-[A-Z2-7]{5}", made.Html);          // the second code is for the session agent of a machine with a desktop
         Assert.Contains("curl -fsSL http://localhost/agent-files/install-agent.sh -o julos-install-agent.sh &amp;&amp; sudo sh julos-install-agent.sh", made.Html);
         Assert.Equal("", HostsHost.CodeIn((await h.GetAsync($"/hosts/{host}/pair", h.Alice)).Html));     // gone after the answer
 
-        var row = await h.Kit.Data.ScalarAsync<string>("select code_hash from agent_codes where host_id = $1", CancellationToken.None, host);
+        Assert.Equal(new[] { "desktop", "host" }, await h.Kit.Data.QueryAsync("select role from agent_codes where host_id = $1 order by role", r => r.GetString(0), CancellationToken.None, host));
+        var row = await h.Kit.Data.ScalarAsync<string>("select code_hash from agent_codes where host_id = $1 and role = 'host'", CancellationToken.None, host);
         Assert.Equal(AgentCredentials.HashCode(code), row);
         Assert.DoesNotContain(code.Replace("-", ""), row, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(h.Clock.GetUtcNow().UtcDateTime.AddMinutes(10), (await h.Kit.Data.ScalarAsync<DateTime>("select expires_at from agent_codes where host_id = $1", CancellationToken.None, host)));
@@ -102,7 +104,7 @@ public class HostsPageTests
         // a newer code ends the older one
         var second = HostsHost.CodeIn((await h.PostAsync($"/hosts/{host}/pair", h.Alice)).Html);
         Assert.NotEqual(code, second);
-        Assert.Equal(1, await h.CountAsync("agent_codes"));
+        Assert.Equal(2, await h.CountAsync("agent_codes"));          // the two codes of the newest pairing; those of the first one are gone
         Assert.Equal(HttpStatusCode.BadRequest, (await h.EnrolAsync(code)).Status);
     }
 
@@ -121,7 +123,7 @@ public class HostsPageTests
         Assert.Equal(AgentCredentials.HashToken(token), await h.Kit.Data.ScalarAsync<string>("select token_hash from agents where host_id = $1", CancellationToken.None, host));
         Assert.Equal(0, await h.Kit.Data.ScalarAsync<long>("select count(*) from agents where token_hash = $1", CancellationToken.None, token));       // the token itself is nowhere
         Assert.Equal("test-machine", await h.Kit.Data.ScalarAsync<string>("select hostname from hosts where id = $1", CancellationToken.None, host));
-        Assert.Equal(0, await h.CountAsync("agent_codes"));
+        Assert.Equal(1, await h.CountAsync("agent_codes"));          // the code of the other role is still open
 
         // once only
         var again = await h.EnrolAsync(code);

@@ -22,13 +22,13 @@ public static class HostRules
         CleanName(name) is null ? new Error(ErrorKind.Invalid, "invalid", "Some fields are not valid.", new Dictionary<string, string> { [field] = "host.name" }) : null;
 
     /// <summary>
-    /// The one command for the machine (as the old JulOS showed it): it downloads the installer from THIS server into a file (so it can be read before it runs, nothing is piped blind into a shell) and starts it with sudo. The sudo password is typed by the person in their own terminal.
+    /// The one command for the machine (as the old JulOS showed it, now with a code for each of the two agents a machine with a desktop gets, decision 93): it downloads the installer from THIS server into a file (so it can be read before it runs, nothing is piped blind into a shell) and starts it with sudo. The sudo password is typed by the person in their own terminal.
     /// An address of plain http that is not this machine needs <c>--allow-http</c> (the installer refuses it otherwise).
     /// </summary>
-    public static string InstallCommand(string origin, string code)
+    public static string InstallCommand(string origin, string hostCode, string desktopCode)
     {
         var http = origin.StartsWith("http:", StringComparison.Ordinal) && !LocalHttp(origin);
-        return $"curl -fsSL {origin}/agent-files/install-agent.sh -o julos-install-agent.sh && sudo sh julos-install-agent.sh --server {origin} --code {code}{(http ? " --allow-http" : "")}";
+        return $"curl -fsSL {origin}/agent-files/install-agent.sh -o julos-install-agent.sh && sudo sh julos-install-agent.sh --server {origin} --code-host {hostCode} --code-desktop {desktopCode}{(http ? " --allow-http" : "")}";
     }
 
     private static bool LocalHttp(string origin) =>

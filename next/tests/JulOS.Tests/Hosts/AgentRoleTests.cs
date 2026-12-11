@@ -94,12 +94,12 @@ public class AgentRoleTests
     }
 
     [Fact]
-    public async Task The_page_makes_a_code_for_the_host_role_and_an_enrolled_agent_of_a_machine_of_somebody_else_is_not_reachable_by_a_code_of_another_role()
+    public async Task The_page_makes_one_code_per_role_and_a_role_that_is_none_cannot_be_stored()
     {
         await using var h = await HostsHost.StartAsync();
         var host = await h.AddHostAsync(h.Alice.Id, "Test Desktop");
         await h.PostAsync($"/hosts/{host}/pair", h.Alice);
-        Assert.Equal("host", await h.Kit.Data.ScalarAsync<string>("select role from agent_codes where host_id = $1", CancellationToken.None, host));
+        Assert.Equal(new[] { "desktop", "host" }, await h.Kit.Data.QueryAsync("select role from agent_codes where host_id = $1 order by role", r => r.GetString(0), CancellationToken.None, host));
         // a role that is none cannot be stored
         await Assert.ThrowsAsync<PostgresException>(async () => await h.AddCodeAsync(h.Alice.Id, host, "root"));
     }

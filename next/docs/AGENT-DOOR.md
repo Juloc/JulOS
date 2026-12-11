@@ -54,6 +54,10 @@ HTTP 200 whenever the agent answered, whatever its own status was:
 | 502 | `agent_bad_answer` | the agent's answer was too large (600 kB) |
 | 504 | `agent_timeout` | the agent did not answer within `timeout` |
 
+## Which agent answers
+
+A machine with a desktop can have two agents (decision 93): the system service (role `host`) and the session agent (role `desktop`). JulOS picks by `path`, so an app needs no change: a path under `/v1/host/` goes to the system service, every other path (`/v1/windows`, `/v1/apps`, clipboard, photo, file, mode) to the session agent. A session agent never receives a `/v1/host/` request and answers `403` itself if one reaches it. A machine whose only agent is an old single one (before agent 0.14.0, one agent for both) still gets both kinds from it. If the agent that should answer is not connected, the answer is `agent_offline`, even when the other one is.
+
 ## What JulOS does not do
 
 It does not look at `path` or `body` beyond their shape, does not apply the person's `agents.control` level, and keeps no history of the calls. Keep your own history if the person should see what the app did on their machine. It sends nothing but one `req` per call: no update, no clipboard transfer.

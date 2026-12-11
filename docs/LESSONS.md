@@ -21,3 +21,11 @@ Mishaps that happened once and must not happen again (rule C-19). Three lines ea
 - **Now:** every brief says: delete browser profiles and temp folders right after use, check `df -h /` before builds, browsers and tests, stop above 85 %; the chief runs an hourly disk guard and removes probe stacks (containers, images, volumes) when a task ends (C-21).
 
 - **2026-12-03, an architecture choice without asking.** The chief put the UI Designer up as static files behind nginx, alone, because the owner had said "deploy it yourself". He was angry when he saw an nginx error page. Prevention: "do it yourself" covers the work, never the choice of shape; a new container, server type or stack is asked first (memory ask-before-architecture), with the family default (a base app) as the recommendation.
+
+- **2026-12-11, a phone desk called done without looking at it.** The phone home screen went live with identical icons, cut-off names and no way to move an icon; the owner found it at once.
+- **Why:** the Claude browser pane had lost its sign-in, so nobody looked at 375 px; green tests and a review were taken as enough (C-10).
+- **Now:** when the live page cannot be opened, the change is looked at in a local start app or the walkthrough pictures at 375 px and wide, light and dark, before anyone says done; gestures are tried with synthetic touch in the browser pane.
+
+- **2026-12-11, `pkill -f` killed its own shell.** `pkill -f "StartApp.dll"` and `pkill -f "tools/check.sh"` matched the command line of the shell that ran them, so the command itself died (exit 144).
+- **Why:** `-f` matches every process whose full command line contains the pattern, the calling shell included.
+- **Now:** stop a process by its PID (`pgrep -f ... | grep -v $$`, or remember the PID when starting it), never `pkill -f` with a pattern that is also in the command.

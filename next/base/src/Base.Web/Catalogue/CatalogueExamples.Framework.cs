@@ -324,8 +324,8 @@ internal static partial class CatalogueExamples
         // show
         AppEntry[] apps =
         [
-            new("todo", "Todo", "/icon.svg", "/base/catalog"), new("calendar", "Calendar", "/icon.svg", "/base/catalog"), new("files", "Files", "/icon.svg", "https://files.example/"),
-            new("notes", "School notes", "/icon.svg", "/base/catalog", "school"), new("docker", "Docker", "/icon.svg", "/base/catalog"), new("caddy", "Caddy", "/icon.svg", "/base/catalog"),
+            new("todo", "Todo", "/icon.svg", "/base/catalog", Symbol: "check"), new("calendar", "Calendar", "/icon.svg", "/base/catalog", Symbol: "calendar"), new("files", "Files", "/icon.svg", "https://files.example/", Symbol: "folder"),
+            new("notes", "School notes", "/icon.svg", "/base/catalog", "school", Symbol: "school"), new("docker", "Docker", "/icon.svg", "/base/catalog", Symbol: "cpu"), new("caddy", "Caddy", "/icon.svg", "/base/catalog", Symbol: "shield"),
         ];
         var desk = DeskState.Empty with { Favourites = ["todo", "calendar"], Folders = [new DeskFolder("System", ["docker", "caddy"])] };
         return new AppGrid(apps, desk, null, "/base/catalog");
@@ -336,7 +336,7 @@ internal static partial class CatalogueExamples
     private static IComponent DeskShellExample()
     {
         // show
-        AppEntry[] apps = [new("todo", "Todo", "/icon.svg", "/base/catalog"), new("calendar", "Calendar", "/icon.svg", "/base/catalog"), new("files", "Files", "/icon.svg", "https://files.example/")];
+        AppEntry[] apps = [new("todo", "Todo", "/icon.svg", "/base/catalog", Symbol: "check"), new("calendar", "Calendar", "/icon.svg", "/base/catalog", Symbol: "calendar"), new("files", "Files", "/icon.svg", "https://files.example/", Symbol: "folder")];
         var desk = DeskState.Empty with { Pinned = ["todo", "files"], Favourites = ["todo", "calendar"], Windows = [new DeskWindow("todo", "/base/catalog", 0.1, 0.1, 0.5, 0.5, "normal")] };
         return new El(Tag.Div,
             new DeskDock(desk.Dock, [apps[0], apps[2]], "/base/catalog") { Inline = true },
@@ -362,7 +362,7 @@ internal static partial class CatalogueExamples
     private static IComponent ContextMenuExample()
     {
         // show
-        var app = new AppEntry("todo", "Todo", "/icon.svg", "/base/catalog");
+        var app = new AppEntry("todo", "Todo", "/icon.svg", "/base/catalog", Symbol: "check");
         var menu = new Menu("desk.app_menu",
             MenuItem.Link("desk.open", app.Href, Ic.External),
             MenuItem.Separator(),

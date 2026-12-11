@@ -8,6 +8,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- The store takes one press: Install, Reinstall, Uninstall and saving the store settings are confirmed by their own button, no "Confirm it is you" page (decision 91, base decision 465); base 2.0.0-dev.65.
 - An app in a desk window can sign in at JulOS (decision 90, completes 89): the desk page frames its own origin (`frame-src 'self'`) besides the app origins; base 2.0.0-dev.64.
 
 - The settings of the old JulOS on the import (step 9b, decisions 82 to 87, docs/IMPORT-SETTINGS.md): one table says what becomes of each old key; language, light or dark, colour, the side of the dock and the trusted proxies are carried through the new rules (a value a rule refuses is listed, not written), everything that belongs to features gone with the new cut or to the old secret key is left out with its reason, unknown keys are listed, and the uploaded wallpapers are counted and reported as not carried (a gap of the base).

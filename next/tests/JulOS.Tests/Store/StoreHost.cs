@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Base.Accounts;
 using Base.Data;
+using Base.Service;
 using JulOS.Store;
 using JulOS.Tests.Import;
 using JulOS.Tests.Links;
@@ -149,6 +150,31 @@ internal sealed class StoreHost : IAsyncDisposable
 
     /// <summary>The owner's post of a page's form with the proof (the confirmation of the person is written into their sessions first, as the confirm page would).</summary>
     public Task<LinksHost.R> PostAsync(string path, params (string, string)[] fields) => Links.PostAsync(path, Owner, OldInstall.OwnerId, fields);
+
+    /// <summary>
+    /// A press of the button as the browser sends it (decision 465, AUTH-15): no proof stands (the confirmation of the owner is long ago), the page is read, its form carries the form token and the purpose
+    /// (<c>_confirms</c>), and exactly those fields are posted back with the person's own, without the header of a script. The purpose the page carries is given back for the test to check.
+    /// </summary>
+    public async Task<(LinksHost.R Answer, string? Purpose)> PressAsync(string path, params (string, string)[] fields)
+    {
+        await Links.Centre.Data.ExecAsync("update sessions set confirmed_at = $2 where user_id = $1", CancellationToken.None, OldInstall.OwnerId, Links.Centre.Clock.GetUtcNow() - TimeSpan.FromMinutes(10));
+        var page = await GetAsync(path);
+        Assert.Equal(HttpStatusCode.OK, page.Status);
+        string? Hidden(string name) => System.Text.RegularExpressions.Regex.Match(page.Html, "<input[^>]*name=\"" + name + "\"[^>]*value=\"([^\"]*)\"") is { Success: true } m ? Decode(m.Groups[1].Value) : null;
+        var token = Hidden("_token");
+        var purpose = Hidden("_confirms");
+        Assert.NotNull(token);
+        var body = fields.Select(f => new KeyValuePair<string, string>(f.Item1, f.Item2)).Append(new("_token", token!));
+        if (purpose is not null) body = body.Append(new("_confirms", purpose));
+        using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = new FormUrlEncodedContent(body) };
+        request.Headers.Add("Cookie", Cookies.SessionName(new AppId(JulOSHost.AppIdValue), https: false) + "=" + Owner);
+        request.Headers.Add("Origin", "http://localhost");
+        request.Headers.Add("Accept-Language", "en");
+        using var response = await Links.Centre.Client.SendAsync(request);
+        return (new(response.StatusCode, await response.Content.ReadAsStringAsync(), response.Headers.Location?.OriginalString), purpose);
+    }
+
+    private static string Decode(string s) => WebUtility.HtmlDecode(s);
 
     public static Guid JobIdOf(LinksHost.R r)
     {

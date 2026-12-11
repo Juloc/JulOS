@@ -54,7 +54,7 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
                 new FormControl("host", "store.host", Form, maxLength: 253, start: v.Host).Hint(v.Problem is null ? "store.host_hint" : "store.host_hint_own").Hints("off").Raw().Required(),
                 new FormSegmented("reach", "store.reach", Form, [new Choice(StoreRules.Home, "store.reach.home"), new Choice(StoreRules.Internet, "store.reach.internet")], v.Reach),
                 new FormCheck("protected", "store.protected", Form, start: v.Protected),
-                new Muted(new T("store.protected_hint"))) { Id = id },
+                new Muted(new T("store.protected_hint"))) { Id = id, Confirms = InstallApp.Purpose },
             new Muted(new T(v.AiOn ? "store.gives_ai" : "store.gives")),
             new El(Tag.Div, new Button("store.install") { FormId = id, IconName = Ic.Plus }, new LinkButton("/store", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }).Class("cluster")));
     }
@@ -84,7 +84,7 @@ public sealed class ReinstallPage(ReadStoreApp read, Reinstall reinstall) : Page
     public override void Define(PageBody page) =>
         page.Title("store.reinstall_title").AddDialog(new ConfirmDialog("store.reinstall_title",
             [new Muted(new El(Tag.Strong, new Text(_view.Label))), new Muted("store.reinstall_text")],
-            "store.reinstall", $"/store/{_view.Id}/reinstall", "/store", danger: false, icon: Ic.Refresh, problem: Form.Problem));
+            "store.reinstall", $"/store/{_view.Id}/reinstall", "/store", danger: false, icon: Ic.Refresh, problem: Form.Problem) { Confirms = Reinstall.Purpose });
 }
 
 /// <summary>The question before an app is taken away (DIALOG-01, decision 39): its link is taken back and the docker app uninstalls it. A dangerous step (AUTH-15). The owner alone.</summary>
@@ -111,5 +111,5 @@ public sealed class UninstallPage(ReadStoreApp read, UninstallApp uninstall) : P
     public override void Define(PageBody page) =>
         page.Title("store.uninstall_title").AddDialog(new ConfirmDialog("store.uninstall_title",
             [new Muted(new El(Tag.Strong, new Text(_view.Label))), new Muted("store.uninstall_text")],
-            "store.uninstall", $"/store/{_view.Id}/uninstall", "/store", problem: Form.Problem));
+            "store.uninstall", $"/store/{_view.Id}/uninstall", "/store", problem: Form.Problem) { Confirms = UninstallApp.Purpose });
 }

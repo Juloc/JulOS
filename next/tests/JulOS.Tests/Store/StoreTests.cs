@@ -331,4 +331,62 @@ public class StoreTests
         Assert.Equal(["https://app.example.com", "https://cal.example.com", "https://todo.example.com"], origins);          // app.example.com: the enabled sign-in client of the test centre
         Assert.Equal(origins, await h.OriginsAsync(h.Member));          // any signed-in person
     }
+
+    // ---- one press: the button of the action is the confirmation (decision 465, AUTH-15, JulOS decision below) ----
+
+    private static async Task<long> PressesAsync(StoreHost h, string purpose) =>
+        await h.Links.CountAsync("select count(*) from account_audit where event = 'stepup.confirmed' and detail = '" + purpose + "'");
+
+    [Fact]
+    public async Task One_press_of_Install_runs_the_install_without_a_confirm_page()
+    {
+        await using var h = await StoreHost.StartAsync();
+        var (answer, purpose) = await h.PressAsync(Todo, ("host", "todo.example.com"), ("reach", "home"));
+        Assert.Equal(InstallApp.Purpose, purpose);
+        StoreHost.JobIdOf(answer);          // a redirect to the job, not to /confirm
+        Assert.Contains(h.Docker.Requests, r => r.Method == HttpMethod.Post && r.Path.EndsWith("/installs", StringComparison.Ordinal));
+        Assert.Equal(1, await PressesAsync(h, InstallApp.Purpose));
+    }
+
+    private static async Task<StoreHost> InstalledAsync()
+    {
+        var h = await StoreHost.StartAsync();
+        StoreHost.JobIdOf(await h.PostAsync(Todo, ("host", "todo.example.com"), ("reach", "home")));
+        await h.Links.InstallAsync(h.SentCode());
+        h.Docker.Jobs.Values.Single().Outcome = "ok";
+        await h.PollAsync();
+        h.Docker.Installed.Add("todo");
+        return h;
+    }
+
+    [Fact]
+    public async Task One_press_of_Reinstall_runs_the_step_without_a_confirm_page()
+    {
+        await using var h = await InstalledAsync();
+        var (answer, purpose) = await h.PressAsync("/store/todo/reinstall");
+        Assert.Equal(Reinstall.Purpose, purpose);
+        Assert.Equal("reinstall", await h.Links.ScalarAsync<string>("select kind from store_installs where id = $1", StoreHost.JobIdOf(answer)));
+        Assert.Equal(1, await PressesAsync(h, Reinstall.Purpose));
+    }
+
+    [Fact]
+    public async Task One_press_of_Uninstall_runs_the_step_without_a_confirm_page()
+    {
+        await using var h = await InstalledAsync();
+        var (answer, purpose) = await h.PressAsync("/store/todo/uninstall");
+        Assert.Equal(UninstallApp.Purpose, purpose);
+        Assert.Equal("uninstall", await h.Links.ScalarAsync<string>("select kind from store_installs where id = $1", StoreHost.JobIdOf(answer)));
+        Assert.Equal(1, await PressesAsync(h, UninstallApp.Purpose));
+    }
+
+    [Fact]
+    public async Task One_press_of_Save_saves_the_store_settings_without_a_confirm_page()
+    {
+        await using var h = await StoreHost.StartAsync(connected: false);
+        var (answer, purpose) = await h.PressAsync("/store/settings", ("docker_origin", StoreHost.DockerOrigin), ("hub_inner", "http://julos:8080"));
+        Assert.Equal(SetStoreSettings.Purpose, purpose);
+        Assert.Equal(HttpStatusCode.SeeOther, answer.Status);
+        Assert.Equal("/store", answer.Location);
+        Assert.Equal(1, await PressesAsync(h, SetStoreSettings.Purpose));
+    }
 }

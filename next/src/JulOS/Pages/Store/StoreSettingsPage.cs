@@ -6,7 +6,7 @@ namespace JulOS.Store;
 
 /// <summary>
 /// The two settings of the store (decisions 37 to 40): which connected app is the docker app (its address) and, when installed apps reach JulOS under another address from inside their network, that one (<c>hubInner</c>). The docker app itself is connected on the base's page
-/// <c>/settings/connect</c> with the right <c>install</c>; this only names it. A dangerous step (AUTH-15: the proof is asked and the post runs again after it). The owner of the centre alone; a visit of anybody else is a 403.
+/// <c>/settings/connect</c> with the right <c>install</c>; this only names it. A dangerous step (AUTH-15): its button is the confirmation (decision 91). The owner of the centre alone; a visit of anybody else is a 403.
 /// </summary>
 [Page("/store/settings", HubPermissions.Centre, MaxBody = 8192)]
 public sealed class StoreSettingsPage(ReadStoreSettings read, SetStoreSettings set) : Page
@@ -35,7 +35,7 @@ public sealed class StoreSettingsPage(ReadStoreSettings read, SetStoreSettings s
                 new ProblemNotice(Form.Problem),
                 new Form("/store/settings",
                     new FormControl("docker_origin", "store.docker_origin", Form, maxLength: 200, start: _view.DockerOrigin ?? "").Hint("store.docker_origin_hint").Hints("off").Raw(),
-                    new FormControl("hub_inner", "store.hub_inner", Form, maxLength: 200, start: _view.HubInner ?? "").Hint("store.hub_inner_hint").Hints("off").Raw()) { Id = id },
+                    new FormControl("hub_inner", "store.hub_inner", Form, maxLength: 200, start: _view.HubInner ?? "").Hint("store.hub_inner_hint").Hints("off").Raw()) { Id = id, Confirms = SetStoreSettings.Purpose },
             ],
             [], [new LinkButton("/store", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("common.save") { FormId = id, IconName = Ic.Check }]));
     }

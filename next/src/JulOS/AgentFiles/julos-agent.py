@@ -42,7 +42,7 @@ if sys.version_info < MIN_PYTHON:
 import argparse, base64, hashlib, hmac, http.client, http.server, json, logging, logging.handlers, os, queue, random, re, shutil, signal, socket, socketserver, ssl, stat, struct, subprocess, tempfile, threading, time
 import urllib.error, urllib.parse, urllib.request
 
-AGENT_VERSION = "0.13.0"     # der Server lehnt aeltere ab (AgentLinks.MinAgentVersion); ab 0.4.0 aktualisiert er sich auf Anweisung selbst; ab 0.5.0 gibt es den Host-Modus; ab 0.6.0 Schreib-Aktionen; ab 0.7.0 beantwortet auch der Desktop-Agent die Host-Anfragen (hello: caps desktop/host); ab 0.8.0 Dateien als root (Wort files-root, /v1/host/files/*); ab 0.9.1 erkennt der Agent eine tote Verbindung in rund 10 s (Ping alle 5 s, Frist 10 s, hello: hb) und verbindet mit zufaellig gestreutem Abstand neu; ab 0.10.0 nennt /v1/apps je Programm die Fensterklasse (wmclass) fuer den Dock; ab 0.11.0 nennt sysinfo die Temperatur echter CPU- und Board-Sensoren (temps); ab 0.12.0 nennt /v1/windows den Arbeitsbereich ohne Panels (workarea), damit JulOS die Leiste aus dem Bild schneidet; ab 0.13.0 nennt /v1/apps je Programm die Kategorien der .desktop-Datei (categories) fuer das Startmenue
+AGENT_VERSION = "0.14.0"     # der Server lehnt aeltere ab (AgentLinks.MinAgentVersion); ab 0.4.0 aktualisiert er sich auf Anweisung selbst; ab 0.5.0 gibt es den Host-Modus; ab 0.6.0 Schreib-Aktionen; ab 0.7.0 beantwortet auch der Desktop-Agent die Host-Anfragen (hello: caps desktop/host); ab 0.8.0 Dateien als root (Wort files-root, /v1/host/files/*); ab 0.9.1 erkennt der Agent eine tote Verbindung in rund 10 s (Ping alle 5 s, Frist 10 s, hello: hb) und verbindet mit zufaellig gestreutem Abstand neu; ab 0.10.0 nennt /v1/apps je Programm die Fensterklasse (wmclass) fuer den Dock; ab 0.11.0 nennt sysinfo die Temperatur echter CPU- und Board-Sensoren (temps); ab 0.12.0 nennt /v1/windows den Arbeitsbereich ohne Panels (workarea), damit JulOS die Leiste aus dem Bild schneidet; ab 0.13.0 nennt /v1/apps je Programm die Kategorien der .desktop-Datei (categories) fuer das Startmenue; ab 0.14.0 gibt es --role desktop|host (zwei Agenten je Rechner: der Dienst mit Rolle host beantwortet /v1/host/*, der Sitzungs-Agent mit Rolle desktop nie und oeffnet den root-Helfer nie; hello: role); ohne --role verhaelt er sich wie 0.13
 API_VERSION = 1
 PLATFORM = "linux-x11"         # im Host-Modus "linux-host" (HOST_PLATFORM)
 HOST_PLATFORM = "linux-host"
@@ -131,6 +131,7 @@ def enroll(server, code, allow_http, platform=None):
 
 
 COMMANDS = ("run", "status", "stop", "uninstall", "check")
+ROLES = ("host", "desktop")
 
 
 def parse_args(argv=None):
@@ -143,6 +144,7 @@ def parse_args(argv=None):
     p.add_argument("--no-socket", action="store_true", help="den lokalen Unix-Socket nicht anbieten")
     p.add_argument("--host", action="store_true", help="Host-Modus (Rechner ohne Desktop: Systemwerte, Updates, Dienste, Docker; nur Python-Standardbibliothek)")
     p.add_argument("--desktop", action="store_true", help="Desktop-Modus erzwingen (ohne GTK/Anzeige mit Fehlermeldung beenden statt in den Host-Modus zu wechseln); er beantwortet auch die Host-Anfragen")
+    p.add_argument("--role", choices=ROLES, help="Rolle bei zwei Agenten je Rechner: host (Systemdienst, beantwortet /v1/host/*, wie --host) oder desktop (Sitzung: Fenster, Programme, Zwischenablage; antwortet auf /v1/host/* mit 403 und oeffnet den root-Helfer nie). Ohne --role: ein Agent fuer beides wie bis 0.13")
     p.add_argument("--allow-updates", action="store_true", help="Host-Faehigkeiten (Host-Modus und Desktop-Agent): Installieren von Updates erlauben (wirkt erst mit Stufe 3 des Host-Agenten; sonst /etc/julos-agent/permissions)")
     p.add_argument("--allow-reboot", action="store_true", help="Host-Faehigkeiten: Neustart erlauben (wirkt erst mit Stufe 3 des Host-Agenten)")
     p.add_argument("--docker-socket", help="Host-Faehigkeiten: Docker-Socket (Standard /var/run/docker.sock); nur lesend benutzt, ein Socket-Proxy ist besser als die Gruppe docker")
@@ -172,9 +174,10 @@ def choose_mode(args):
     """'host' oder 'desktop'. --host und --desktop entscheiden; sonst Host-Modus nur, wenn der Desktop-Unterbau (GTK/Wnck) fehlt.
     Ist er da, aber DISPLAY nicht, bleibt es beim Desktop-Modus mit klarer Fehlermeldung (ein Desktop-Rechner soll nicht still zum Host werden,
     nur weil der Dienst vor der Anmeldung startet)."""
-    if getattr(args, "host", False):
+    role = getattr(args, "role", None)
+    if role == "host" or getattr(args, "host", False):
         return "host"
-    if getattr(args, "desktop", False):
+    if role == "desktop" or getattr(args, "desktop", False):
         return "desktop"
     return "host" if gtk_stack_problems() else "desktop"
 
@@ -1467,7 +1470,10 @@ def job_store():
 
 def helper_call(request, on_line=None, timeout=3600, path=None):
     """Schickt dem root-Helfer (tools/julos-agent-helper.py) EINE Anfrage und liest, bis er ein Ergebnis oder "angenommen" meldet. None, wenn der Helfer nicht erreichbar ist.
-    Zeilen "p" sind Fortschritt (an on_line), "a" heisst angenommen (Neustart folgt), "r" ist das Ergebnis. Der Helfer prueft Recht und Werte selbst noch einmal."""
+    Zeilen "p" sind Fortschritt (an on_line), "a" heisst angenommen (Neustart folgt), "r" ist das Ergebnis. Der Helfer prueft Recht und Werte selbst noch einmal.
+    Ein Agent der Rolle desktop oeffnet den Socket nie (zweite Sperre neben agent_api: auch ein Fehler weiter oben erreicht den Helfer nicht)."""
+    if ROLE == "desktop":
+        return None
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     s.settimeout(30)
     try:
@@ -2041,12 +2047,17 @@ def host_api(method, path, body, emit=None):
 
 def host_hello():
     """Was der Host-Agent im hello zusaetzlich meldet: die Plattform (linux-host), die Faehigkeiten ("host" und was der Rechner kann) und lokal erlaubte Schreibrechte."""
-    return {"platform": HOST_PLATFORM, "caps": ["host"] + host_caps(), "allow": sorted(permissions())}
+    hello = {"platform": HOST_PLATFORM, "caps": ["host"] + host_caps(), "allow": sorted(permissions())}
+    if ROLE:
+        hello["role"] = ROLE
+    return hello
 
 
 def desktop_hello():
     """Was der Desktop-Agent im hello zusaetzlich meldet (seit 0.7.0): "desktop" immer, "host" samt den Faehigkeiten des Rechners, wenn er die Host-Anfragen beantworten kann
     (Linux), und die lokal erlaubten Schreibrechte aus /etc/julos-agent/permissions. Die Plattform bleibt linux-x11. Der Server richtet sich nach diesen Woertern, nicht nach dem Plattformnamen."""
+    if ROLE == "desktop":      # die Sitzung hat keine Host-Rolle: nur "desktop", keine Rechte (die Erlaubnisdatei gehoert dem Dienst)
+        return {"caps": ["desktop"], "allow": [], "role": "desktop"}
     caps = host_caps()
     return {"caps": ["desktop"] + (["host"] + caps if caps else []), "allow": sorted(permissions())}
 
@@ -2055,7 +2066,9 @@ if __name__ == "__main__":
     ARGS = parse_args()
 else:
     ARGS = argparse.Namespace(command="run", server=None, code=None, allow_http=False, no_socket=False, forget=False, yes=False, keep_config=False,
-                          host=False, desktop=False, allow_updates=False, allow_reboot=False, docker_socket=None)
+                          host=False, desktop=False, role=None, allow_updates=False, allow_reboot=False, docker_socket=None)
+
+ROLE = getattr(ARGS, "role", None)     # None: ein Agent fuer beides (wie bis 0.13), "host": Systemdienst, "desktop": Sitzung ohne Host-Anfragen
 
 SOCK_DIR = os.environ.get("JULOS_AGENT_DIR") or os.path.join(UPLOADS, ".agent")   # im Upload-Ordner, den ein Server auf demselben Rechner einbindet
 SOCK = os.path.join(SOCK_DIR, "agent.sock")
@@ -2323,6 +2336,8 @@ def agent_api(method, path, body, emit=None):
     """Die Anfragen an den Desktop-Agenten ueber den Link (seit 0.7.0): /v1/host/* geht an den Host-Teil (gleiche Pruefungen, gleiche lokale Erlaubnisdatei wie im Host-Modus),
     alles andere an die Desktop-API. Der Host-Teil laeuft im Arbeitsthread des Links, nie im GTK-Hauptthread. Der lokale Unix-Socket kennt /v1/host/* nicht (nur die Desktop-API)."""
     if path.split("?")[0].startswith("/v1/host/"):
+        if ROLE == "desktop":      # nie der Host-Teil, nie der root-Helfer: das ist allein der Systemdienst (Rolle host)
+            return 403, {"error": "not_permitted", "role": "desktop"}
         return host_api(method, path, body, emit)
     return api(method, path, body)
 
@@ -3053,7 +3068,7 @@ if __name__ == "__main__":
     GLib.timeout_add_seconds(15, idle_check)
     log.info("julos-agent %s laeuft (API v%d)%s%s", AGENT_VERSION, API_VERSION, ", Socket " + SOCK if (not cfg or not ARGS.no_socket) else "", ", Server " + cfg["server"] if cfg else "")
     if cfg:
-        log.info("Host-Faehigkeiten des Desktop-Agenten: %s", ", ".join(host_caps()) or "keine")
-        if permissions():
+        log.info("Rolle desktop: keine Host-Anfragen, kein root-Helfer") if ROLE == "desktop" else log.info("Host-Faehigkeiten des Desktop-Agenten: %s", ", ".join(host_caps()) or "keine")
+        if ROLE != "desktop" and permissions():
             log.info("Lokal erlaubte Aktionen (nur auf bestaetigten Auftrag des Servers): %s", ", ".join(sorted(permissions())))
     Gtk.main()

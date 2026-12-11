@@ -174,4 +174,21 @@ public class HostsPageTests
         Assert.Equal(1, await h.CountAsync("hosts", h.Alice.Id));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await h.PostAsync($"/hosts/{host}/agent/remove", h.Alice)).Status);
     }
+
+    [Fact]
+    public async Task The_agent_section_shows_a_line_for_the_system_service_and_one_for_the_session_and_says_when_a_role_has_no_agent()
+    {
+        await using var h = await HostsHost.StartAsync();
+        var host = await h.AddHostAsync(h.Alice.Id, "Test Desktop");
+        await h.AddAgentAsync(h.Alice.Id, host, "0.14.0", "linux-host", "host");
+        var one = (await h.GetAsync($"/hosts/{host}", h.Alice)).Html;
+        Assert.Contains("0.14.0", one);
+        Assert.Contains("Not set up", one);          // the Desktop line: no session agent yet
+        await h.AddAgentAsync(h.Alice.Id, host, "0.13.7", "linux-x11", "desktop");
+        var two = (await h.GetAsync($"/hosts/{host}", h.Alice)).Html;
+        Assert.Contains("0.14.0", two);
+        Assert.Contains("0.13.7", two);
+        Assert.DoesNotContain("Not set up", two);
+        Assert.Contains("Test Desktop", (await h.GetAsync("/hosts", h.Alice)).Html);          // the list still shows the machine as one
+    }
 }

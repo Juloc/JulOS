@@ -24,6 +24,7 @@ internal sealed class SignInPage(ReadDoorState doorState, SignIn signIn, ReadHub
     private string? _goOn;
     private bool _canRegister;
     private bool _hubOnly;
+    private bool _inFrame;
 
     public override async ValueTask Load(PageContext c)
     {
@@ -32,6 +33,7 @@ internal sealed class SignInPage(ReadDoorState doorState, SignIn signIn, ReadHub
         if (!door.Ok) { c.Fail(door.Error!); return; }
         if (door.Value.SetupOpen) { c.Redirect("/setup"); return; }
         _hubOnly = door.Value.HubOnly;
+        _inFrame = FramedSignIn.InFrame(c.Request);
         _next = RequestChecks.LocalOrNull(c.Query("next"));
         _goOn = HostName.OrNull(options.SignInHost?.Invoke(c.Request));
         _hubError = c.Query("hub_error") is { } code && HubSignIn.IsShown(code) ? code : null;
@@ -74,6 +76,13 @@ internal sealed class SignInPage(ReadDoorState doorState, SignIn signIn, ReadHub
         {
             var hubForm = HubButton(next);
             body.Add(_hubError is null ? new AutoStart(hubForm) : hubForm);
+            page.Door().Title("auth.title").Add(WithGoOn(new AuthCard(brand.Mark, "auth.title", new LocalizedText(brand.Line), problem, 0, 0, [.. body])));
+            return;
+        }
+        // a page in a window of a desk (decision 467): the hub's flow starts by itself once; the way back carries a marker, so a second arrival without a session shows the button (no loop)
+        if (FramedSignIn.ShouldStart(_inFrame, _hub.Length > 0, _hubError is not null, next))
+        {
+            body.Add(new AutoStart(HubButton(FramedSignIn.Mark(next))));
             page.Door().Title("auth.title").Add(WithGoOn(new AuthCard(brand.Mark, "auth.title", new LocalizedText(brand.Line), problem, 0, 0, [.. body])));
             return;
         }

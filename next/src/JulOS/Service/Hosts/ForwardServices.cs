@@ -48,7 +48,7 @@ public sealed class ForwardAgentRequest(AgentLinks links, ForwardGates gates, Hi
         if (!AgentForwardRules.BodyOk(ask.Body)) return No(BadBody);
         if (AgentForwardRules.Timeout(ask.TimeoutSeconds) is not { } timeout) return No(BadTimeout);
         if (!hits.Allow("agent-forward:" + ask.AppKey.ToString("N"), AgentForwardRules.PerMinute, TimeSpan.FromMinutes(1))) return No(Rate);
-        if (links.Get(ask.HostId, user) is not { } link) return No(Offline);
+        if (links.For(ask.HostId, user, ask.Path!) is not { } link) return No(Offline);          // by role: /v1/host/* to the system service, the rest to the session (AgentRoute)
         using var place = gates.TryEnter(ask.HostId);
         if (place is null) return No(Busy);
         try

@@ -107,7 +107,7 @@ internal static class HostDoors
         var scopes = ctx.RequestServices.GetRequiredService<IServiceScopeFactory>();
         var touch = ctx.RequestServices.GetRequiredService<TouchAgent>();
         using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
-        await links.RunAsync(ws, agent.HostId, agent.UserId, ctx.RequestServices.GetRequiredService<AppInfo>().Version, async info =>
+        await links.RunAsync(ws, agent.HostId, agent.UserId, agent.Role, ctx.RequestServices.GetRequiredService<AppInfo>().Version, async info =>
         {
             await using var s = scopes.CreateAsyncScope();          // a run of its own: the request's scope is not for use from a link that runs for hours
             await s.ServiceProvider.GetRequiredService<RequestScope>().Run(touch, new AgentTouchAsk(agent.UserId, agent.HostId, agent.Role, info), CancellationToken.None);

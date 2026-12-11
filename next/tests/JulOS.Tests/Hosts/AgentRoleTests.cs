@@ -34,7 +34,8 @@ public class AgentRoleTests
     public void Without_a_link_of_the_wanted_role_the_other_one_is_used_only_when_it_is_an_old_single_agent_that_holds_the_needed_word()
     {
         Assert.Same(OldBoth, Pick("/v1/host/sysinfo", null, OldBoth));                  // an old single agent (0.7 to 0.13) answers both
-        Assert.Same(OldBoth, Pick("/v1/windows", OldBoth with { Role = "host" }, null));
+        var oldInHostSlot = OldBoth with { Role = "host" };
+        Assert.Same(oldInHostSlot, Pick("/v1/windows", oldInHostSlot, null));
         Assert.Null(Pick("/v1/host/sysinfo", null, OldBoth with { Caps = ["desktop"] }));                 // the word is missing
         Assert.Null(Pick("/v1/windows", new Link("host", ["host", "sysinfo"]), null));
         Assert.Null(Pick("/v1/windows", null, null));
@@ -49,6 +50,23 @@ public class AgentRoleTests
         Assert.Null(Pick("/v1/host/files/write", null, Session with { Caps = ["desktop", "host", "sysinfo"] }));              // it names its role: its words do not count
         Assert.Same(Service, Pick("/v1/host/files/write", Service, Session with { Caps = ["desktop", "host"] }));
         Assert.Null(Pick("/v1/windows", Service, null));                                                       // and the service is never asked for a window
+    }
+
+    [Fact]
+    public void A_machine_with_two_agents_is_one_agent_for_lists_and_apps_with_the_words_of_both_and_the_state_of_either()
+    {
+        var at = DateTimeOffset.Parse("2026-12-11T10:00:00Z");
+        var service = new AgentView(false, "0.14.0", "linux-host", "host", ["host", "sysinfo"], ["updates"], at, false, false, true, "host");
+        var session = new AgentView(true, "0.14.0", "linux-x11", "desktop", ["desktop"], [], at.AddMinutes(5), false, false, true, "desktop");
+        var merged = HostViews.Merge([service, session]);
+        Assert.Equal("host", merged.Role);                                           // the values are those of the agent that answers host requests
+        Assert.Equal("0.14.0", merged.Version);
+        Assert.True(merged.Online);                                                  // the session is on
+        Assert.Equal("desktop", merged.Kind);
+        Assert.Equal(["desktop", "host", "sysinfo"], merged.Caps);
+        Assert.Equal(at.AddMinutes(5), merged.LastSeen);
+        Assert.Equal(["updates"], merged.Allow);                                     // the words belong to the service
+        Assert.Same(service, HostViews.Merge([service]));                            // one agent stays as it is
     }
 
     [Fact]

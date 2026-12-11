@@ -130,9 +130,11 @@ internal sealed class HostsHost : IAsyncDisposable
     }
 
     /// <summary>The agent's hello and the answer to it: "welcome" (or "bye" for an agent that is too old).</summary>
-    public static async Task<string?> HelloAsync(WebSocket ws, string version = "0.7.1", string platform = "linux", string[]? caps = null)
+    public static async Task<string?> HelloAsync(WebSocket ws, string version = "0.7.1", string platform = "linux", string[]? caps = null, string? role = null)
     {
-        await SendAsync(ws, new { t = "hello", agent = version, platform, hostname = "test-machine", os = "Test OS", caps = caps ?? ["desktop", "host", "sysinfo"], allow = new[] { "updates" } });
+        var hello = new Dictionary<string, object> { ["t"] = "hello", ["agent"] = version, ["platform"] = platform, ["hostname"] = "test-machine", ["os"] = "Test OS", ["caps"] = caps ?? ["desktop", "host", "sysinfo"], ["allow"] = new[] { "updates" } };
+        if (role is not null) hello["role"] = role;          // an agent of 0.14 with --role says it; an older one does not
+        await SendAsync(ws, hello);
         return (await ReceiveAsync(ws))?.GetProperty("t").GetString();
     }
 

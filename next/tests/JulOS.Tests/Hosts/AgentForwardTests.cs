@@ -76,10 +76,10 @@ public class AgentForwardTests
 
         private FakeAgent(WebSocket ws, Func<JsonElement, (int, object?)?> answer) { Ws = ws; _answer = answer; _loop = Task.Run(Loop); }
 
-        public static async Task<FakeAgent> ConnectAsync(World w, Func<JsonElement, (int, object?)?> answer)
+        public static async Task<FakeAgent> ConnectAsync(World w, Func<JsonElement, (int, object?)?> answer, string? token = null, string[]? caps = null, string? role = null)
         {
-            var ws = await w.H.ConnectAsync(w.Token);
-            Assert.Equal("welcome", await HostsHost.HelloAsync(ws));
+            var ws = await w.H.ConnectAsync(token ?? w.Token);
+            Assert.Equal("welcome", await HostsHost.HelloAsync(ws, caps: caps, role: role));
             return new FakeAgent(ws, answer);
         }
 
@@ -156,6 +156,57 @@ public class AgentForwardTests
         await w.H.AddAgentAsync(w.H.Alice.Id, w.Host);
         var off = await w.PostAsync(Ask());
         Assert.Equal((HttpStatusCode.Conflict, "agent_offline"), (off.Status, Code(off)));
+    }
+
+    private static List<string> Paths(FakeAgent a) => [.. a.Seen().Where(f => f.GetProperty("t").GetString() == "req").Select(f => f.GetProperty("path").GetString()!)];
+
+    [Fact]
+    public async Task Two_agents_of_one_machine_each_get_their_own_requests_by_path_and_the_desktop_agent_never_hears_of_a_host_request()
+    {
+        await using var w = await World.StartAsync(agent: false);
+        var hostToken = await w.H.AddAgentAsync(w.H.Alice.Id, w.Host, "0.14.0", "linux-host", "host");
+        var deskToken = await w.H.AddAgentAsync(w.H.Alice.Id, w.Host, "0.14.0", "linux-x11", "desktop");
+        using var service = await FakeAgent.ConnectAsync(w, _ => (200, new { from = "service" }), hostToken, ["host", "sysinfo"], "host");
+        using var session = await FakeAgent.ConnectAsync(w, _ => (200, new { from = "session" }), deskToken, ["desktop"], "desktop");
+
+        var sys = await w.PostAsync(Ask("GET", "/v1/host/sysinfo"));
+        var write = await w.PostAsync(Ask("POST", "/v1/host/files/write", new { path = "/etc/x" }));
+        var windows = await w.PostAsync(Ask("GET", "/v1/windows"));
+        var launch = await w.PostAsync(Ask("POST", "/v1/apps/launch", new { id = "a" }));
+        Assert.Equal("service", sys.Body.GetProperty("body").GetProperty("from").GetString());
+        Assert.Equal("service", write.Body.GetProperty("body").GetProperty("from").GetString());
+        Assert.Equal("session", windows.Body.GetProperty("body").GetProperty("from").GetString());
+        Assert.Equal("session", launch.Body.GetProperty("body").GetProperty("from").GetString());
+        Assert.Equal(["/v1/host/sysinfo", "/v1/host/files/write"], Paths(service));
+        Assert.Equal(["/v1/windows", "/v1/apps/launch"], Paths(session));          // not one /v1/host/ request reached the session
+    }
+
+    [Fact]
+    public async Task A_desktop_role_agent_alone_gets_no_host_request_even_when_it_claims_the_word_host_but_an_old_single_agent_does()
+    {
+        await using var w = await World.StartAsync(agent: false);
+        var deskToken = await w.H.AddAgentAsync(w.H.Alice.Id, w.Host, "0.14.0", "linux-x11", "desktop");
+        using (var session = await FakeAgent.ConnectAsync(w, _ => (200, new { }), deskToken, ["desktop", "host", "sysinfo"], "desktop"))          // it names its role and claims host words
+        {
+            var no = await w.PostAsync(Ask("GET", "/v1/host/sysinfo"));
+            Assert.Equal((HttpStatusCode.Conflict, "agent_offline"), (no.Status, Code(no)));
+            Assert.Equal(HttpStatusCode.OK, (await w.PostAsync(Ask("GET", "/v1/windows"))).Status);
+            Assert.Equal(["/v1/windows"], Paths(session));
+        }
+        // an agent of before the roles (0.7 to 0.13: one agent for both, no role in its hello) is asked for both while the machine has no host agent of its own
+        await using var old = await World.StartAsync(agent: false);
+        var oldToken = await old.H.AddAgentAsync(old.H.Alice.Id, old.Host, "0.13.0", "linux-x11", "desktop");
+        using var single = await FakeAgent.ConnectAsync(old, _ => (200, new { }), oldToken, ["desktop", "host", "sysinfo"], null);
+        Assert.Equal(HttpStatusCode.OK, (await old.PostAsync(Ask("GET", "/v1/host/sysinfo"))).Status);
+        Assert.Equal(HttpStatusCode.OK, (await old.PostAsync(Ask("GET", "/v1/windows"))).Status);
+        Assert.Equal(["/v1/host/sysinfo", "/v1/windows"], Paths(single));
+        // and one without the word is not asked in the other one's place
+        await using var hostOnly = await World.StartAsync(agent: false);
+        var hostToken = await hostOnly.H.AddAgentAsync(hostOnly.H.Alice.Id, hostOnly.Host, "0.14.0", "linux-host", "host");
+        using var service = await FakeAgent.ConnectAsync(hostOnly, _ => (200, new { }), hostToken, ["host", "sysinfo"], "host");
+        var windows = await hostOnly.PostAsync(Ask("GET", "/v1/windows"));
+        Assert.Equal((HttpStatusCode.Conflict, "agent_offline"), (windows.Status, Code(windows)));
+        Assert.Empty(Paths(service));
     }
 
     [Fact]

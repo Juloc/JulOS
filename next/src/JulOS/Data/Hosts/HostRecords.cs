@@ -10,9 +10,13 @@ public sealed record HostRow(Guid Id, string Name, string? Hostname, string? Os,
 }
 
 /// <summary>What the person sees of an enrolled agent: the stored values, and the live ones while its link is open (<see cref="Online"/>).</summary>
-public sealed record AgentView(bool Online, string? Version, string? Platform, string Kind, IReadOnlyList<string> Caps, IReadOnlyList<string> Allow, DateTimeOffset? LastSeen, bool AutoUpdate, bool Outdated, bool CanUpdate);
+public sealed record AgentView(bool Online, string? Version, string? Platform, string Kind, IReadOnlyList<string> Caps, IReadOnlyList<string> Allow, DateTimeOffset? LastSeen, bool AutoUpdate, bool Outdated, bool CanUpdate, string Role = AgentRoute.Host);
 
-public sealed record HostView(Guid Id, string Name, string? Hostname, string? Os, AgentView? Agent);
+/// <summary>
+/// A machine as a person or an app sees it. <see cref="Agent"/> is the machine as ONE agent, the shape every list and the door for apps have always had: the values of the agent that answers the host requests (the host role, else the only other one), online when
+/// any agent is, with the words of all of them and kind <c>desktop</c> when one of them is a session. <see cref="Agents"/> are the agents themselves, the host role first (the two lines of the host page).
+/// </summary>
+public sealed record HostView(Guid Id, string Name, string? Hostname, string? Os, AgentView? Agent, IReadOnlyList<AgentView> Agents);
 
 public sealed record HostList(IReadOnlyList<HostView> Hosts, string? LatestAgent, int Max);
 
@@ -38,7 +42,7 @@ public sealed record AgentTouchAsk(Guid UserId, Guid HostId, string Role, AgentI
 public sealed record HostsAsk(string? Sub);
 
 /// <summary>One machine as an app sees it (docs/HOSTS-DOOR.md): the agent is null when none is enrolled.</summary>
-public sealed record DoorHost(Guid Id, string Name, string? Hostname, string? Os, AgentView? Agent);
+public sealed record DoorHost(Guid Id, string Name, string? Hostname, string? Os, AgentView? Agent);          // the door writes the merged agent only: its shape does not change with two agents
 public sealed record DoorHosts(IReadOnlyList<DoorHost> Hosts);
 
 /// <summary>An app's request for the agent of one machine, as the door read it (docs/AGENT-DOOR.md): the checks of its shape are <see cref="AgentForwardRules"/>.</summary>

@@ -83,7 +83,7 @@ internal static class HostDoors
         }
         var done = result.Value.Value!;
         log.LogInformation("Agent enrolled: host {Host}", done.HostId);
-        await Text(ctx, 200, JsonSerializer.Serialize(new Dictionary<string, object> { ["token"] = done.Token, ["host"] = done.HostId }));
+        await Text(ctx, 200, JsonSerializer.Serialize(new Dictionary<string, object> { ["token"] = done.Token, ["host"] = done.HostId, ["role"] = done.Role }));
     }
 
     /// <summary>The lasting link of the agent: the token in the header <c>Authorization: Bearer</c>, never in the address (addresses land in logs).</summary>
@@ -110,7 +110,7 @@ internal static class HostDoors
         await links.RunAsync(ws, agent.HostId, agent.UserId, ctx.RequestServices.GetRequiredService<AppInfo>().Version, async info =>
         {
             await using var s = scopes.CreateAsyncScope();          // a run of its own: the request's scope is not for use from a link that runs for hours
-            await s.ServiceProvider.GetRequiredService<RequestScope>().Run(touch, new AgentTouchAsk(agent.UserId, agent.HostId, info), CancellationToken.None);
+            await s.ServiceProvider.GetRequiredService<RequestScope>().Run(touch, new AgentTouchAsk(agent.UserId, agent.HostId, agent.Role, info), CancellationToken.None);
         }, ctx.RequestAborted, link => updater.OnConnectedAsync(link, agent.AutoUpdate));
     }
 

@@ -1,10 +1,13 @@
 namespace JulOS.Hosts;
 
-/// <summary>An agent as the database holds it: only the token's hash is stored (and never read back here).</summary>
-public sealed record AgentRow(Guid HostId, Guid UserId, DateTimeOffset CreatedAt, DateTimeOffset? LastSeen, string? Version, string? Platform, IReadOnlyList<string> Caps, IReadOnlyList<string> Allow, bool AutoUpdate, string Control);
+/// <summary>An agent as the database holds it: only the token's hash is stored (and never read back here). <see cref="Role"/> is <c>host</c> or <c>desktop</c> (<see cref="AgentRoute"/>): a machine has at most one agent of each.</summary>
+public sealed record AgentRow(Guid HostId, Guid UserId, DateTimeOffset CreatedAt, DateTimeOffset? LastSeen, string? Version, string? Platform, IReadOnlyList<string> Caps, IReadOnlyList<string> Allow, bool AutoUpdate, string Control, string Role);
 
-/// <summary>A host of a person with its agent, if one is enrolled.</summary>
-public sealed record HostRow(Guid Id, string Name, string? Hostname, string? Os, DateTimeOffset CreatedAt, AgentRow? Agent);
+/// <summary>A host of a person with its agents (none, one or two: the host role first). <see cref="Agent"/> is the one that answers the host requests: the host role, else the only other one.</summary>
+public sealed record HostRow(Guid Id, string Name, string? Hostname, string? Os, DateTimeOffset CreatedAt, IReadOnlyList<AgentRow> Agents)
+{
+    public AgentRow? Agent => Agents.FirstOrDefault(a => a.Role == AgentRoute.Host) ?? Agents.FirstOrDefault();
+}
 
 /// <summary>What the person sees of an enrolled agent: the stored values, and the live ones while its link is open (<see cref="Online"/>).</summary>
 public sealed record AgentView(bool Online, string? Version, string? Platform, string Kind, IReadOnlyList<string> Caps, IReadOnlyList<string> Allow, DateTimeOffset? LastSeen, bool AutoUpdate, bool Outdated, bool CanUpdate);
@@ -23,13 +26,13 @@ public sealed record AgentCodeAsk(Guid HostId, string Origin);
 
 /// <summary>What the enrolment door passes to its service: the code and what the agent says about itself (every value is cleaned by <see cref="AgentLabels"/>).</summary>
 public sealed record AgentEnrolAsk(string? Code, string? Version, string? Platform, string? Hostname, string? Os);
-public sealed record AgentEnrolled(string Token, Guid HostId);
+public sealed record AgentEnrolled(string Token, Guid HostId, string Role);
 
 /// <summary>What the link door asks: the agent of a token (the token itself is never kept).</summary>
 public sealed record AgentTokenAsk(string Token);
 
 /// <summary>A touch: what the agent said in its hello (or nothing, when its link ended).</summary>
-public sealed record AgentTouchAsk(Guid UserId, Guid HostId, AgentInfo Info);
+public sealed record AgentTouchAsk(Guid UserId, Guid HostId, string Role, AgentInfo Info);
 
 /// <summary>One person's asks at the door for apps: the sub as sent.</summary>
 public sealed record HostsAsk(string? Sub);

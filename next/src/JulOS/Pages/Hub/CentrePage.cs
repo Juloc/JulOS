@@ -42,7 +42,9 @@ public sealed class CentrePage(ReadCentre read) : Page
         page.Add(new Card("centre.apps",
             new Table<AppView>(_view.Apps, AppColumns, "centre.apps_empty")
             {
-                LabelKey = "centre.apps",         // a row opens the app's own page (UI-22); no row menu here: with 10000 apps its per-row ids put the page over its 100 kB budget Empty = new EmptyState(Ic.Shield, "centre.apps_empty", "centre.apps_empty_text", "/centre/apps/new", "centre.register") }) { Flush = true });
+                // a row opens the app's own page (UI-22); no row menu here: with 10000 apps its per-row ids put the page over its 100 kB budget
+                LabelKey = "centre.apps",
+                Empty = new EmptyState(Ic.Shield, "centre.apps_empty", "centre.apps_empty_text", "/centre/apps/new", "centre.register") }) { Flush = true });
         page.Add(new Card("centre.settings",
             new Facts(
                 ("centre.address", _view.Issuer is { } issuer ? new Text(issuer) : new Muted(new T("centre.address_none"))),

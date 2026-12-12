@@ -389,4 +389,62 @@ public class StoreTests
         Assert.Equal("/store", answer.Location);
         Assert.Equal(1, await PressesAsync(h, SetStoreSettings.Purpose));
     }
+
+    [Theory]
+    [InlineData("julos", null, true)]
+    [InlineData("docker-app", null, true)]
+    [InlineData("caddy", null, true)]
+    [InlineData("ai", null, true)]
+    [InlineData("todo", null, false)]
+    [InlineData("todo", true, true)]       // the docker app's mark wins
+    [InlineData("caddy", false, false)]
+    public void The_system_rule_takes_the_marks_of_the_docker_app_and_falls_back_to_the_four_ids(string app, bool? marked, bool expected) =>
+        Assert.Equal(expected, StoreRules.IsSystem(app, marked));
+
+    [Theory]
+    [InlineData("/store/caddy/uninstall")]
+    [InlineData("/store/caddy/reinstall")]
+    public async Task JulOS_refuses_uninstall_and_reinstall_of_a_system_app_without_asking_the_docker_app(string path)
+    {
+        await using var h = await StoreHost.StartAsync();
+        h.Docker.Catalog.Add(("caddy", "Caddy", "2.0.0", false, "home", 0, null));
+        h.Docker.Installed.Add("caddy");
+        var before = h.Docker.Requests.Count;
+        var refused = await h.PostAsync(path);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.Status);
+        Assert.DoesNotContain(h.Docker.Requests.Skip(before), r => r.Method == HttpMethod.Post);
+    }
+
+    [Fact]
+    public async Task The_refusal_system_app_of_the_docker_app_gets_the_same_code()
+    {
+        await using var h = await StoreHost.StartAsync();
+        h.Docker.Catalog.Add(("extra", "Extra", "1.0.0", false, "home", 0, null));
+        h.Docker.Installed.Add("extra");
+        h.Docker.RefuseUninstall = "system_app";
+        var refused = await h.PostAsync("/store/extra/uninstall");
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.Status);
+        Assert.Contains("only updated", refused.Html);
+    }
+
+    [Fact]
+    public async Task The_store_marks_a_system_app_and_offers_it_no_uninstall_and_no_reinstall_with_or_without_the_field()
+    {
+        foreach (var sends in new[] { true, false })
+        {
+            await using var h = await StoreHost.StartAsync();
+            h.Docker.SendSystemField = sends;
+            h.Docker.Catalog.Add(("caddy", "Caddy", "2.0.0", false, "home", 0, null));
+            h.Docker.Installed.UnionWith(["caddy", "todo"]);
+            if (sends) h.Docker.SystemApps.Add("caddy");
+            var list = (await h.GetAsync("/store")).Html;
+            Assert.Contains("System", list);
+            Assert.DoesNotContain("/store/caddy/uninstall", list);
+            Assert.DoesNotContain("/store/caddy/reinstall", list);
+            Assert.Contains("/store/todo/uninstall", list);        // a plain app keeps its buttons
+            var page = (await h.GetAsync("/store/caddy/install")).Html;
+            Assert.DoesNotContain("/store/caddy/uninstall", page);
+            Assert.DoesNotContain("/store/caddy/reinstall", page);
+        }
+    }
 }

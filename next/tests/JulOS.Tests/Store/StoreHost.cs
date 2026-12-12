@@ -41,6 +41,9 @@ internal sealed class FakeDockerApp : HttpMessageHandler
     public string? RefuseUninstall { get; set; }
     public string AcceptedKey { get; set; } = Key;
     public HashSet<string> Installed { get; } = [];
+    /// <summary>The ids the catalog marks as system apps; <see cref="SendSystemField"/> false is an older docker app that sends no <c>system</c> at all.</summary>
+    public HashSet<string> SystemApps { get; } = [];
+    public bool SendSystemField { get; set; } = true;
 
     /// <summary>The catalog: id, label, version, whether it needs a database, whether Caddy's default is "internet", the number of exceptions it names and a fixed reason that blocks it.</summary>
     public List<(string Id, string Label, string Version, bool Database, string Reach, int Exceptions, string? Blocked)> Catalog { get; } =
@@ -70,7 +73,7 @@ internal sealed class FakeDockerApp : HttpMessageHandler
         if (request.Method == HttpMethod.Get && path == "/apps")
             return Json(HttpStatusCode.OK, new
             {
-                apps = Catalog.Select(a => new { id = a.Id, label = a.Label, version = a.Version, installed = Installed.Contains(a.Id), database = a.Database, reach = a.Reach, @protected = false, exceptionCount = a.Exceptions, blocked = a.Blocked }),
+                apps = Catalog.Select(a => SendSystemField ? (object)new { id = a.Id, label = a.Label, version = a.Version, installed = Installed.Contains(a.Id), database = a.Database, reach = a.Reach, @protected = false, exceptionCount = a.Exceptions, blocked = a.Blocked, system = SystemApps.Contains(a.Id) } : new { id = a.Id, label = a.Label, version = a.Version, installed = Installed.Contains(a.Id), database = a.Database, reach = a.Reach, @protected = false, exceptionCount = a.Exceptions, blocked = a.Blocked }),
                 state = "ok", caddyConnected = CaddyConnected, databaseConfigured = true,
             });
         if (request.Method == HttpMethod.Get && path.StartsWith("/proposal/", StringComparison.Ordinal))

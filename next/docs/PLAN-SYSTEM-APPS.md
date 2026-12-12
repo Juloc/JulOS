@@ -31,3 +31,7 @@ The owner decided: JulOS, docker-app, Caddy and ai are **system apps**. They car
 ## Order
 
 A and B now (small, independent files). C after the mockup, the owner's yes, and the core program.
+
+## Status
+
+Part B is built (decision 94): `StoreRules.IsSystem`, refusal in `UninstallApp`/`Reinstall`, chip and hidden buttons. The store has no separate Update button; the update of a system app runs through docker-app (its guarded update).

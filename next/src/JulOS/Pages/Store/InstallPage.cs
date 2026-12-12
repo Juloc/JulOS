@@ -40,6 +40,7 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
         if (v.Installed)
         {
             page.Add(new Notice("info", new T("store.installed_text")));
+            if (v.System) return;
             page.Add(new El(Tag.Div, new LinkButton($"/store/{v.App}/reinstall", "store.reinstall", ButtonKind.Primary) { IconName = Ic.Refresh }, new LinkButton($"/store/{v.App}/uninstall", "store.uninstall", ButtonKind.Outline) { IconName = Ic.Trash }).Class("cluster"));
             return;
         }

@@ -602,7 +602,7 @@ host.added = Der Rechner ist hinzugefügt. Jetzt den Agenten koppeln.
 host.rename = Umbenennen
 host.renamed = Der Rechner ist umbenannt.
 host.delete = Löschen
-host.delete_title = Diesen Rechner löschen?
+host.delete_title = {name} löschen?
 host.delete_text = Sein Agent wird entfernt und die Verbindung getrennt. Der Agent kommt mit seinem alten Token nicht zurück.
 host.delete_go = Rechner löschen
 host.deleted = Der Rechner ist gelöscht.
@@ -650,7 +650,7 @@ notice.approval.title = Eine KI bittet um deine Freigabe
 notice.approval.body = {client} möchte {tool} in {app} ausführen.
 # the backup (step 9a, docs/BACKUP.md)
 settings.backup = Datensicherung
-settings.backup_text = Die tägliche Sicherung der Datenbank, ihr Ordner, das zweite Ziel und der Wiederherstellungsschlüssel.
+settings.sub.backup = Die tägliche Sicherung, ihr zweites Ziel und der Wiederherstellungsschlüssel
 backup.title = Datensicherung
 backup.intro = JulOS sichert jeden Tag die ganze Datenbank in den Sicherungsordner, mit Prüfsumme, und probiert jede Woche, ob sich ein Auszug zurücklesen lässt. Diese Seite sieht nur der Besitzer der Zentrale.
 backup.status = Was die letzten Läufe sagten

@@ -10,7 +10,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 - Settings are the base's one page inside the menu: Personal (appearance, account, AI), then Administration (the backup for the owner, installation, connections); no second "Einstellungen" (UI-12).
 - Machines: a row opens the machine; pair, rename and delete are in the row menu and, on the machine's page, in the head; rename and pair open as dialogs; delete asks "Delete {name}?" (#20).
-- The centre: the app list has a row menu, the page of an app has its steps in the head, and its small forms open as dialogs.
+- The centre: the page of an app has its steps in the head, and its small forms open as dialogs.
 - Base 2.0.0-dev.70: a phone signs out in the ⋮ menu, the pill has four places and "More", error pages speak the person's language, solid toasts. The first four places of JulOS (the pill) are Start, AI approvals, Machines, Store; Apps and the centre follow under "More".
 - Adding a machine is one step: after "Hinzufügen" the same dialog shows the codes and the command at once (user test #19); `/hosts/<id>/pair` stays for machines added earlier.
 - The store settings are a dialog over the store page, no page of their own (#22).

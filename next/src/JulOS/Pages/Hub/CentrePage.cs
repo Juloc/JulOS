@@ -42,13 +42,7 @@ public sealed class CentrePage(ReadCentre read) : Page
         page.Add(new Card("centre.apps",
             new Table<AppView>(_view.Apps, AppColumns, "centre.apps_empty")
             {
-                LabelKey = "centre.apps",
-                // a row opens the app's own page (UI-22); the steps that need no state are in the row menu and open as dialogs over this list
-                RowMenu = new TableMenu<AppView>(static a => a.Id,
-                    MenuItem.Link("centre.edit", "/centre/apps/{id}/edit", Ic.Edit, dialog: true),
-                    MenuItem.Link("centre.new_secret", "/centre/apps/{id}/secret", Ic.Key, dialog: true),
-                    MenuItem.Separator(),
-                    MenuItem.Link("common.delete", "/centre/apps/{id}/delete", Ic.Trash, danger: true, dialog: true)), Empty = new EmptyState(Ic.Shield, "centre.apps_empty", "centre.apps_empty_text", "/centre/apps/new", "centre.register") }) { Flush = true });
+                LabelKey = "centre.apps",         // a row opens the app's own page (UI-22); no row menu here: with 10000 apps its per-row ids put the page over its 100 kB budget Empty = new EmptyState(Ic.Shield, "centre.apps_empty", "centre.apps_empty_text", "/centre/apps/new", "centre.register") }) { Flush = true });
         page.Add(new Card("centre.settings",
             new Facts(
                 ("centre.address", _view.Issuer is { } issuer ? new Text(issuer) : new Muted(new T("centre.address_none"))),

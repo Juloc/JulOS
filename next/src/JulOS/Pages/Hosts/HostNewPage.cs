@@ -5,18 +5,26 @@ namespace JulOS.Hosts;
 
 /// <summary>Adds a machine by name (1 to 60 characters, a person may have 20). The agent is set up afterwards ("Agent koppeln"). The field has no maxlength: a browser would cut a long name silently (user test 2026-12-12, #13); the hint names the limit and the server names the wrong field (FORM-02).</summary>
 [Page("/hosts/new", Permissions.Session, MaxBody = 4096)]
-public sealed class HostNewPage(AddHost add) : Page
+public sealed class HostNewPage(AddHost add, MakeAgentCode make) : Page
 {
+    private AgentCodeMade? _made;
+
     public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var result = await c.Run(add, form.Get("name"));
-        return result.Ok ? PageResult.Redirect($"/hosts/{result.Value}/pair", "host.added") : PageResult.Again(result.Error!);
+        if (!result.Ok) return PageResult.Again(result.Error!);
+        // one step: the codes and the command at once, as the answer to this post (never after a redirect, so nothing keeps them); /hosts/<id>/pair stays for machines added earlier
+        var made = await c.Run(make, new AgentCodeAsk(result.Value, c.Origin));
+        if (!made.Ok) return PageResult.Redirect($"/hosts/{result.Value}/pair", "host.added");
+        _made = made.Value;
+        return PageResult.Render();
     }
 
     public override void Define(PageBody page)
     {
+        if (_made is { } made) { HostPairPage.Result(page, made); return; }
         const string id = "host-new-form";
         page.Title("host.add").AddDialog(new DialogCard("host.add", "/hosts",
             [new ProblemNotice(Form.Problem), new Form("/hosts/new", new FormControl("name", "host.name", Form, start: "").Hint("host.name_hint", ("max", HostRules.MaxName)).Hints("off").Required().Autofocus()) { Id = id }],

@@ -37,22 +37,30 @@ public sealed class CentrePage(ReadCentre read) : Page
 
     public override void Define(PageBody page)
     {
-        page.Title("centre.title").Sub("centre.intro").Action(new LinkButton("/centre/apps/new", "centre.register", ButtonKind.Primary) { IconName = Ic.Plus });
+        page.Title("centre.title").Sub("centre.intro").Action(new LinkButton("/centre/apps/new", "centre.register", ButtonKind.Primary) { IconName = Ic.Plus, Dialog = true });
         if (!_view.Ready) page.Add(new Notice("warn", new T(_view.KeyProblem ? "centre.not_ready.key" : "centre.not_ready.address")));
         page.Add(new Card("centre.apps",
-            new Table<AppView>(_view.Apps, AppColumns, "centre.apps_empty") { LabelKey = "centre.apps", Empty = new EmptyState(Ic.Shield, "centre.apps_empty", "centre.apps_empty_text", "/centre/apps/new", "centre.register") }) { Flush = true });
+            new Table<AppView>(_view.Apps, AppColumns, "centre.apps_empty")
+            {
+                LabelKey = "centre.apps",
+                // a row opens the app's own page (UI-22); the steps that need no state are in the row menu and open as dialogs over this list
+                RowMenu = new TableMenu<AppView>(static a => a.Id,
+                    MenuItem.Link("centre.edit", "/centre/apps/{id}/edit", Ic.Edit, dialog: true),
+                    MenuItem.Link("centre.new_secret", "/centre/apps/{id}/secret", Ic.Key, dialog: true),
+                    MenuItem.Separator(),
+                    MenuItem.Link("common.delete", "/centre/apps/{id}/delete", Ic.Trash, danger: true, dialog: true)), Empty = new EmptyState(Ic.Shield, "centre.apps_empty", "centre.apps_empty_text", "/centre/apps/new", "centre.register") }) { Flush = true });
         page.Add(new Card("centre.settings",
             new Facts(
                 ("centre.address", _view.Issuer is { } issuer ? new Text(issuer) : new Muted(new T("centre.address_none"))),
                 ("centre.owner", _view.OwnerName is { } owner ? new Text(owner) : new Muted(new T("centre.owner_none")))),
             new El(Tag.Div,
-                new LinkButton("/centre/address", "centre.change_address", ButtonKind.Outline) { IconName = Ic.Edit },
-                new LinkButton("/centre/owner", "centre.hand_over", ButtonKind.Outline) { IconName = Ic.User },
+                new LinkButton("/centre/address", "centre.change_address", ButtonKind.Outline) { IconName = Ic.Edit, Dialog = true },
+                new LinkButton("/centre/owner", "centre.hand_over", ButtonKind.Outline) { IconName = Ic.User, Dialog = true },
                 new LinkButton("/centre/tools", "centre.tools", ButtonKind.Outline) { IconName = Ic.Bot },
                 new LinkButton("/centre/install", "link.install_button", ButtonKind.Outline) { IconName = Ic.Plus }).Class("cluster")));
         page.Add(new Card("centre.keys",
             new El(Tag.P, new T("centre.keys_text")),
             new Table<KeyView>(_view.Keys, KeyColumns, "centre.keys_empty") { LabelKey = "centre.keys" },
-            new El(Tag.Div, new LinkButton("/centre/keys/rotate", "centre.rotate", ButtonKind.Outline) { IconName = Ic.Refresh }).Class("cluster")));
+            new El(Tag.Div, new LinkButton("/centre/keys/rotate", "centre.rotate", ButtonKind.Outline) { IconName = Ic.Refresh, Dialog = true }).Class("cluster")));
     }
 }

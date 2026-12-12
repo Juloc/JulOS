@@ -115,7 +115,7 @@ public class AgentRoleTests
     }
 
     [Fact]
-    public async Task The_migration_makes_an_agent_with_the_word_desktop_a_desktop_role_agent_and_every_other_one_a_host_role_agent()
+    public async Task The_migration_makes_an_agent_with_the_word_desktop_or_a_platform_that_is_no_host_one_a_desktop_role_agent_and_every_other_one_a_host_role_agent()
     {
         var admin = AppKit.Database();
         var schema = "t_mig_" + Guid.NewGuid().ToString("N");
@@ -134,22 +134,22 @@ public class AgentRoleTests
             await Run("create table users (id uuid primary key)");
             await Run(Script("009_hosts.sql"));
             await Run("insert into users (id) values ('00000000-0000-7000-8000-0000000000a1')");
-            foreach (var (n, caps) in new[] { (1, "{desktop,host,sysinfo}"), (2, "{host,sysinfo}"), (3, "{}"), (4, "{desktop}") })
+            foreach (var (n, caps, platform) in new[] { (1, "{desktop,host,sysinfo}", "linux-x11"), (2, "{host,sysinfo}", "linux-host"), (3, "{}", "linux-host"), (4, "{desktop}", "linux-host"), (5, "{}", "windows"), (6, "{host}", null) })
             {
                 await Run($"insert into hosts (id, user_id, name) values ('00000000-0000-7000-8000-00000000010{n}', '00000000-0000-7000-8000-0000000000a1', 'test-{n}')");
-                await Run($"insert into agents (host_id, user_id, token_hash, caps) values ('00000000-0000-7000-8000-00000000010{n}', '00000000-0000-7000-8000-0000000000a1', 'made-up-hash-{n}', '{caps}')");
+                await Run($"insert into agents (host_id, user_id, token_hash, caps, platform) values ('00000000-0000-7000-8000-00000000010{n}', '00000000-0000-7000-8000-0000000000a1', 'made-up-hash-{n}', '{caps}', {(platform is null ? "null" : $"'{platform}'")})");
             }
             await Run("insert into agent_codes (code_hash, host_id, user_id, expires_at) values ('made-up-code', '00000000-0000-7000-8000-000000000101', '00000000-0000-7000-8000-0000000000a1', now() + interval '5 minutes')");
 
             await Run(Script("011_agent_roles.sql"));
 
-            Assert.Equal("desktop,host,host,desktop", await One("select string_agg(role, ',' order by token_hash) from agents"));
+            Assert.Equal("desktop,host,host,desktop,desktop,desktop", await One("select string_agg(role, ',' order by token_hash) from agents"));
             Assert.Equal("host", await One("select role from agent_codes"));
-            Assert.Equal("true,true,true,true", await One("select string_agg(legacy::text, ',') from agents"));          // every agent that exists now is legacy: the server decides the fallback, no hello does
+            Assert.Equal("true,true,true,true,true,true", await One("select string_agg(legacy::text, ',') from agents"));          // every agent that exists now is legacy: the server decides the fallback, no hello does
             // a machine may now have one agent of each role, and not two of one
-            await Run("insert into agents (host_id, user_id, token_hash, caps, role) values ('00000000-0000-7000-8000-000000000101', '00000000-0000-7000-8000-0000000000a1', 'made-up-hash-5', '{host}', 'host')");
-            Assert.Equal("false", await One("select legacy::text from agents where token_hash = 'made-up-hash-5'"));          // a new one is not
-            await Assert.ThrowsAsync<PostgresException>(() => Run("insert into agents (host_id, user_id, token_hash, role) values ('00000000-0000-7000-8000-000000000101', '00000000-0000-7000-8000-0000000000a1', 'made-up-hash-6', 'host')"));
+            await Run("insert into agents (host_id, user_id, token_hash, caps, role) values ('00000000-0000-7000-8000-000000000101', '00000000-0000-7000-8000-0000000000a1', 'made-up-hash-7', '{host}', 'host')");
+            Assert.Equal("false", await One("select legacy::text from agents where token_hash = 'made-up-hash-7'"));          // a new one is not
+            await Assert.ThrowsAsync<PostgresException>(() => Run("insert into agents (host_id, user_id, token_hash, role) values ('00000000-0000-7000-8000-000000000101', '00000000-0000-7000-8000-0000000000a1', 'made-up-hash-8', 'host')"));
         }
         finally { await using var drop = root.CreateCommand($"drop schema {schema} cascade"); await drop.ExecuteNonQueryAsync(); }
     }

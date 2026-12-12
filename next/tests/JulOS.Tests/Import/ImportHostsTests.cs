@@ -37,6 +37,9 @@ public class ImportHostsTests
             Assert.True(await target.Data.ScalarAsync<bool>("select auto_update from agents where host_id = $1", CancellationToken.None, OldInstall.OwnerHostId));
             Assert.Equal("updates", await target.Data.ScalarAsync<string>("select control from agents where host_id = $1", CancellationToken.None, OldInstall.OwnerHostId));
             Assert.Equal("linux-host", await target.Data.ScalarAsync<string>("select platform from agents where host_id = $1", CancellationToken.None, OldInstall.MemberHostId));
+            Assert.Equal("desktop", await target.Data.ScalarAsync<string>("select role from agents where host_id = $1", CancellationToken.None, OldInstall.OwnerHostId));          // the platform is no "-host" one: the same rule as migration 011
+            Assert.Equal("host", await target.Data.ScalarAsync<string>("select role from agents where host_id = $1", CancellationToken.None, OldInstall.MemberHostId));
+            Assert.Equal(2, await target.Data.ScalarAsync<long>("select count(*) from agents where legacy", CancellationToken.None));          // an agent of the old JulOS is a legacy single agent
             Assert.Equal(0, await target.CountAsync("agent_codes"));                          // ten minutes: not carried
             Assert.Equal(0, await target.Data.ScalarAsync<long>("select count(*) from hosts where id = $1", CancellationToken.None, OldInstall.PendingHostId));
 

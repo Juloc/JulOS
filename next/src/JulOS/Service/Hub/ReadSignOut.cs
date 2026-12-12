@@ -16,15 +16,19 @@ public sealed class ReadSignOut(IssuerCentre centre, IssuerApps apps, IssuerKeys
     protected override async ValueTask<Result<SignOutLook>> Run(Call<SignOutQuery> c)
     {
         SignOutHint? hint = null;
-        if (await centre.StateAsync(c.Ct) is { Ready: true, Issuer: { } issuer })
+        // only a request that brings a hint needs the keys of the centre; a stored key that cannot be read must never make the page "signed out" (a page for people) fail, so any failure here is just no hint
+        if (!string.IsNullOrEmpty(c.In.IdTokenHint))
         {
             try
             {
-                var jwt = await IssuerTokens.ReadHintAsync(c.In.IdTokenHint, issuer, await keys.ValidationKeysAsync(c.Ct));
-                if (jwt is not null && IssuerTokens.Audience(jwt) is { } clientId && IssuerTokens.Claim(jwt, "sub") is { } sub && await apps.FindByClientIdAsync(clientId, c.Ct) is { } app)
-                    hint = new SignOutHint(app, sub, IssuerTokens.Claim(jwt, "sid"));
+                if (await centre.StateAsync(c.Ct) is { Ready: true, Issuer: { } issuer })
+                {
+                    var jwt = await IssuerTokens.ReadHintAsync(c.In.IdTokenHint, issuer, await keys.ValidationKeysAsync(c.Ct));
+                    if (jwt is not null && IssuerTokens.Audience(jwt) is { } clientId && IssuerTokens.Claim(jwt, "sub") is { } sub && await apps.FindByClientIdAsync(clientId, c.Ct) is { } app)
+                        hint = new SignOutHint(app, sub, IssuerTokens.Claim(jwt, "sid"));
+                }
             }
-            catch (Exception e) when (e is not OperationCanceledException) { /* a broken token is just no hint */ }
+            catch (Exception e) when (e is not OperationCanceledException) { /* a broken token or a key that cannot be read is just no hint */ }
         }
         if (c.In.ClientId is not null && await apps.FindByClientIdAsync(c.In.ClientId, c.Ct) is { Enabled: true, PostLogoutUris: { Length: 1 } one } back)
             return new SignOutLook(hint, back.Name, one[0]);

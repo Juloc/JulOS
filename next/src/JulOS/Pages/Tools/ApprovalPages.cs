@@ -105,8 +105,8 @@ public sealed class ApprovalPage(ReadApprovalSheet read, ApproveToolCall once, A
         var cards = new List<IComponent> { new El(Tag.P, new El(Tag.Strong, new Text(a.Title ?? a.Tool))), new Facts([.. facts]) };
         if (_sheet.Reason is { Length: > 0 } reason) cards.Add(new El(Tag.P, new Text(reason)));
         page.Add(new Card("approvals.what", [.. cards]));
-        if (_sheet.Preview is { Length: > 0 } preview) page.Add(new Card("approvals.preview", new El(Tag.Pre, new Text(preview))));
-        if (_sheet.Values is { } values) page.Add(new Card("approvals.values", new Muted("approvals.values_text"), new El(Tag.Pre, new Text(values))));
+        if (_sheet.Preview is { Length: > 0 } preview) page.Add(new Card("approvals.preview", new El(Tag.Pre, new Text(preview)).Class("cat-code")));
+        if (_sheet.Values is { } values) page.Add(new Card("approvals.values", new Muted("approvals.values_text"), new El(Tag.Pre, new Text(values)).Class("cat-code")));
         if (!open)
         {
             page.Add(new Notice("info", new T("approvals.not_waiting")));

@@ -46,7 +46,10 @@ public sealed class StorePage(ReadStore read) : Page
         _view = result.Value;
     }
 
-    public override void Define(PageBody page)
+    public override void Define(PageBody page) => Build(page, _view);
+
+    /// <summary>The page itself, also written under the settings dialog (<c>/store/settings</c> is a dialog over this page, user test 2026-12-12, #22).</summary>
+    internal static void Build(PageBody page, StoreView _view)
     {
         page.Title("store.title").Sub("store.intro");
         // one way to the settings: the head has it when the store works, the setup card has it when something is missing (user test 2026-12-12, #9)

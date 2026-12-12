@@ -56,7 +56,7 @@ HTTP 200 whenever the agent answered, whatever its own status was:
 
 ## Which agent answers
 
-A machine with a desktop can have two agents (decision 93): the system service (role `host`) and the session agent (role `desktop`). JulOS picks by `path`, so an app needs no change: a path under `/v1/host/` goes to the system service, every other path (`/v1/windows`, `/v1/apps`, clipboard, photo, file, mode) to the session agent. A session agent never receives a `/v1/host/` request and answers `403` itself if one reaches it. A machine whose only agent is an old single one (before agent 0.14.0, one agent for both) still gets both kinds from it. If the agent that should answer is not connected, the answer is `agent_offline`, even when the other one is.
+A machine with a desktop can have two agents (decision 93): the system service (role `host`) and the session agent (role `desktop`). JulOS picks by `path`, so an app needs no change: a path under `/v1/host/` goes to the system service, every other path (`/v1/windows`, `/v1/apps`, clipboard, photo, file, mode) to the session agent. A session agent never receives a `/v1/host/` request and answers `403` itself if one reaches it. A machine whose only agent is a legacy single one (enrolled before agent 0.14.0, one agent for both) still gets both kinds from it, until the system service is enrolled. If the agent that should answer is not connected, the answer is `agent_offline`, even when the other one is.
 
 ## What JulOS does not do
 

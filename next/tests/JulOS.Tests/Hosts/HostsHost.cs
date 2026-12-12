@@ -49,10 +49,10 @@ internal sealed class HostsHost : IAsyncDisposable
         (await Kit.Data.ScalarAsync<Guid>("insert into hosts (user_id, name) values ($1, $2) returning id", CancellationToken.None, user, name))!;
 
     /// <summary>An agent row as enrolment would have made it, with the token it answers to (the hash only goes into the table).</summary>
-    public async Task<string> AddAgentAsync(Guid user, Guid host, string version = "0.7.0", string platform = "linux", string role = AgentRoute.Host)
+    public async Task<string> AddAgentAsync(Guid user, Guid host, string version = "0.7.0", string platform = "linux", string role = AgentRoute.Host, bool legacy = false)
     {
         var token = AgentCredentials.NewToken();
-        await Kit.Data.ExecAsync("insert into agents (host_id, user_id, token_hash, created_at, last_seen, version, platform, role) values ($1, $2, $3, $4, $4, $5, $6, $7)", CancellationToken.None, host, user, AgentCredentials.HashToken(token), Clock.GetUtcNow(), version, platform, role);
+        await Kit.Data.ExecAsync("insert into agents (host_id, user_id, token_hash, created_at, last_seen, version, platform, role, legacy) values ($1, $2, $3, $4, $4, $5, $6, $7, $8)", CancellationToken.None, host, user, AgentCredentials.HashToken(token), Clock.GetUtcNow(), version, platform, role, legacy);
         return token;
     }
 

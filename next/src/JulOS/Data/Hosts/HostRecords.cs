@@ -1,7 +1,7 @@
 namespace JulOS.Hosts;
 
-/// <summary>An agent as the database holds it: only the token's hash is stored (and never read back here). <see cref="Role"/> is <c>host</c> or <c>desktop</c> (<see cref="AgentRoute"/>): a machine has at most one agent of each.</summary>
-public sealed record AgentRow(Guid HostId, Guid UserId, DateTimeOffset CreatedAt, DateTimeOffset? LastSeen, string? Version, string? Platform, IReadOnlyList<string> Caps, IReadOnlyList<string> Allow, bool AutoUpdate, string Control, string Role);
+/// <summary>An agent as the database holds it: only the token's hash is stored (and never read back here). <see cref="Role"/> is <c>host</c> or <c>desktop</c> (<see cref="AgentRoute"/>): a machine has at most one agent of each. <see cref="Legacy"/> is set by the server for the agents that were enrolled before the roles existed (migration 011) and never by what an agent says.</summary>
+public sealed record AgentRow(Guid HostId, Guid UserId, DateTimeOffset CreatedAt, DateTimeOffset? LastSeen, string? Version, string? Platform, IReadOnlyList<string> Caps, IReadOnlyList<string> Allow, bool AutoUpdate, string Control, string Role, bool Legacy = false);
 
 /// <summary>A host of a person with its agents (none, one or two: the host role first). <see cref="Agent"/> is the one that answers the host requests: the host role, else the only other one.</summary>
 public sealed record HostRow(Guid Id, string Name, string? Hostname, string? Os, DateTimeOffset CreatedAt, IReadOnlyList<AgentRow> Agents)
@@ -49,10 +49,10 @@ public sealed record DoorHosts(IReadOnlyList<DoorHost> Hosts);
 public sealed record ForwardAsk(string? Sub, Guid HostId, Guid AppKey, string? Method, string? Path, string? Body, int? TimeoutSeconds);
 
 /// <summary>Whose machine it is, once the person and the host are known to belong together.</summary>
-public sealed record ForwardTarget(Guid UserId);
+public sealed record ForwardTarget(Guid UserId, IReadOnlyList<string> Roles);
 
 /// <summary>The agent's answer as it came: its status and its JSON, unchanged.</summary>
 public sealed record ForwardAnswer(int Status, string Json);
 
 /// <summary>The request together with the person it was resolved to.</summary>
-public sealed record ForwardRun(ForwardAsk Ask, Guid UserId);
+public sealed record ForwardRun(ForwardAsk Ask, Guid UserId, IReadOnlyList<string> Roles);

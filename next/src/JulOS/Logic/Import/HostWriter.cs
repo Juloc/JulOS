@@ -16,7 +16,7 @@ public static class HostWriter
         foreach (var h in plan.Hosts)
             await conn.ExecAsync(tx, "insert into hosts (id, user_id, name, hostname, os, created_at) values ($1, $2, $3, $4, $5, $6)", ct, h.Id, h.UserId, h.Name, h.Hostname, h.Os, h.CreatedAt);
         foreach (var a in plan.Agents)
-            await conn.ExecAsync(tx, "insert into agents (host_id, user_id, token_hash, created_at, last_seen, version, platform, auto_update, control, role) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, case when coalesce($7, '') like '%-host' or $7 is null then 'host' else 'desktop' end)", ct,
+            await conn.ExecAsync(tx, "insert into agents (host_id, user_id, token_hash, created_at, last_seen, version, platform, auto_update, control, role, legacy) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, case when coalesce($7, '') like '%-host' or $7 is null then 'host' else 'desktop' end, true)", ct,
                 a.HostId, a.UserId, a.TokenHash, a.CreatedAt, a.LastSeen, a.Version, a.Platform, a.AutoUpdate, a.Control);
         await VerifyAsync(conn, tx, plan, ct);
 

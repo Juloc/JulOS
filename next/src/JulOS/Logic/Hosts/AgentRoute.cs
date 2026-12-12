@@ -22,14 +22,15 @@ public static class AgentRoute
     public static string RoleFor(string? path) => IsHostPath(path) ? Host : Desktop;
 
     /// <summary>
-    /// The link a request goes to, or null. The link of the wanted role first. Only when the machine has none of that role, the other link is used, and only when it is an agent of before the roles (0.7 to 0.13: one agent for both, it does not say a role in its hello)
-    /// whose words hold the word the request needs (<c>host</c> for <c>/v1/host/*</c>, <c>desktop</c> for the rest). An agent that names its role in its hello is never asked in place of the other role, whatever words it claims.
+    /// The link a request goes to, or null. The link of the wanted role first. Only when the machine has NO agent of that role enrolled at all (<paramref name="enrolled"/> are the roles of its rows, not of its live links: a host service that is offline is still enrolled),
+    /// the other link is used, and only when its row is legacy (enrolled before the roles existed: the server marked it, <see cref="AgentRow.Legacy"/>) and its words hold the word the request needs (<c>host</c> for <c>/v1/host/*</c>, <c>desktop</c> for the rest).
+    /// What an agent says in its hello never opens the fallback: a new enrolment is never legacy, whatever it claims.
     /// </summary>
-    public static T? Pick<T>(string? path, T? host, T? desktop, Func<T, IReadOnlyList<string>> words, Func<T, bool> namesRole) where T : class
+    public static T? Pick<T>(string? path, T? host, T? desktop, IReadOnlyCollection<string> enrolled, Func<T, IReadOnlyList<string>> words, Func<T, bool> legacy) where T : class
     {
         var role = RoleFor(path);
         var (wanted, other) = role == Host ? (host, desktop) : (desktop, host);
         if (wanted is not null) return wanted;
-        return other is not null && !namesRole(other) && words(other).Contains(role) ? other : null;
+        return other is not null && !enrolled.Contains(role) && legacy(other) && words(other).Contains(role) ? other : null;
     }
 }

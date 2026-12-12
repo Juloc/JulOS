@@ -12,7 +12,7 @@ public static class HostStore
     public static readonly TimeSpan CodeLifetime = TimeSpan.FromMinutes(10);
 
     private const string Select =
-        "select h.id, h.name, h.hostname, h.os, h.created_at, a.host_id, a.user_id, a.created_at, a.last_seen, a.version, a.platform, a.caps, a.allow, a.auto_update, a.control, a.role " +
+        "select h.id, h.name, h.hostname, h.os, h.created_at, a.host_id, a.user_id, a.created_at, a.last_seen, a.version, a.platform, a.caps, a.allow, a.auto_update, a.control, a.role, a.legacy " +
         "from hosts h left join agents a on a.host_id = h.id ";
 
     /// <summary>The host role comes first ("host" sorts after "desktop", so descending).</summary>
@@ -20,7 +20,7 @@ public static class HostStore
 
     private static (HostRow Host, AgentRow? Agent) ReadHost(NpgsqlDataReader r) => (new HostRow(r.GetGuid(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3), r.GetFieldValue<DateTimeOffset>(4), []),
         r.IsDBNull(5) ? null : new AgentRow(r.GetGuid(5), r.GetGuid(6), r.GetFieldValue<DateTimeOffset>(7), r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8), r.IsDBNull(9) ? null : r.GetString(9), r.IsDBNull(10) ? null : r.GetString(10),
-            r.GetFieldValue<string[]>(11), r.GetFieldValue<string[]>(12), r.GetBoolean(13), r.GetString(14), r.GetString(15)));
+            r.GetFieldValue<string[]>(11), r.GetFieldValue<string[]>(12), r.GetBoolean(13), r.GetString(14), r.GetString(15), r.GetBoolean(16)));
 
     /// <summary>One row per agent (a host without one has one row with none) becomes one host with its agents.</summary>
     private static List<HostRow> Group(List<(HostRow Host, AgentRow? Agent)> rows) =>
@@ -37,9 +37,9 @@ public static class HostStore
 
     /// <summary>The agent of a token; null when unknown or when its person is blocked (a blocked person's agents stay out until the person is active again). The token's hash is the only thing compared; the row's owner is the person the link then belongs to, its role the place it takes.</summary>
     public static async ValueTask<AgentRow?> FindByTokenAsync(SqlScope sql, string token, CancellationToken ct) =>
-        (await sql.QueryAsync("select a.host_id, a.user_id, a.created_at, a.last_seen, a.version, a.platform, a.caps, a.allow, a.auto_update, a.control, a.role from agents a join users u on u.id = a.user_id and u.state = 'active' where a.token_hash = $1",
+        (await sql.QueryAsync("select a.host_id, a.user_id, a.created_at, a.last_seen, a.version, a.platform, a.caps, a.allow, a.auto_update, a.control, a.role, a.legacy from agents a join users u on u.id = a.user_id and u.state = 'active' where a.token_hash = $1",
             r => new AgentRow(r.GetGuid(0), r.GetGuid(1), r.GetFieldValue<DateTimeOffset>(2), r.IsDBNull(3) ? null : r.GetFieldValue<DateTimeOffset>(3), r.IsDBNull(4) ? null : r.GetString(4), r.IsDBNull(5) ? null : r.GetString(5),
-                r.GetFieldValue<string[]>(6), r.GetFieldValue<string[]>(7), r.GetBoolean(8), r.GetString(9), r.GetString(10)), ct, AgentCredentials.HashToken(token))).FirstOrDefault();
+                r.GetFieldValue<string[]>(6), r.GetFieldValue<string[]>(7), r.GetBoolean(8), r.GetString(9), r.GetString(10), r.GetBoolean(11)), ct, AgentCredentials.HashToken(token))).FirstOrDefault();
 
     /// <summary>Takes the person's lock so two adds, or an add and a delete, cannot both pass the cap of <see cref="HostRules.MaxPerPerson"/>.</summary>
     private static ValueTask<int> Lock(SqlTx tx, Guid user, CancellationToken ct) =>
@@ -86,7 +86,7 @@ public static class HostStore
         var token = AgentCredentials.NewToken();
         await tx.ExecAsync(
             "insert into agents (host_id, user_id, token_hash, created_at, last_seen, version, platform, caps, role) values ($1, $2, $3, $4, $4, $5, $6, '{}', $7) " +
-            "on conflict (host_id, role) do update set token_hash = excluded.token_hash, created_at = excluded.created_at, last_seen = excluded.last_seen, version = excluded.version, platform = excluded.platform, caps = '{}', allow = '{}'",
+            "on conflict (host_id, role) do update set token_hash = excluded.token_hash, created_at = excluded.created_at, last_seen = excluded.last_seen, version = excluded.version, platform = excluded.platform, caps = '{}', allow = '{}', legacy = false",
             ct, c.Host, c.User, AgentCredentials.HashToken(token), now, info.Version, info.Platform, c.Role);
         await ShowAsync(tx, c.User, c.Host, info, ct);
         return (token, c.Host, c.User, c.Role);

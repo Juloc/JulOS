@@ -19,7 +19,7 @@ public sealed class ResolveForwardTarget : Service<ForwardAsk, DoorAnswer<Forwar
     {
         if (await PersonSubs.FindAsync(c.Sql, c.In.Sub, c.Ct) is not { } user) return DoorAnswer<ForwardTarget>.No(AgentRefusals.NoPerson);
         if (await HostStore.GetAsync(c.Sql, user, c.In.HostId, c.Ct) is not { } host) return DoorAnswer<ForwardTarget>.No(NotFound);
-        return host.Agent is null ? DoorAnswer<ForwardTarget>.No(NoAgent) : DoorAnswer<ForwardTarget>.Yes(new ForwardTarget(user));
+        return host.Agent is null ? DoorAnswer<ForwardTarget>.No(NoAgent) : DoorAnswer<ForwardTarget>.Yes(new ForwardTarget(user, [.. host.Agents.Select(a => a.Role)]));
     }
 }
 
@@ -48,7 +48,7 @@ public sealed class ForwardAgentRequest(AgentLinks links, ForwardGates gates, Hi
         if (!AgentForwardRules.BodyOk(ask.Body)) return No(BadBody);
         if (AgentForwardRules.Timeout(ask.TimeoutSeconds) is not { } timeout) return No(BadTimeout);
         if (!hits.Allow("agent-forward:" + ask.AppKey.ToString("N"), AgentForwardRules.PerMinute, TimeSpan.FromMinutes(1))) return No(Rate);
-        if (links.For(ask.HostId, user, ask.Path!) is not { } link) return No(Offline);          // by role: /v1/host/* to the system service, the rest to the session (AgentRoute)
+        if (links.For(ask.HostId, user, ask.Path!, c.In.Roles) is not { } link) return No(Offline);          // by role: /v1/host/* to the system service, the rest to the session (AgentRoute)
         using var place = gates.TryEnter(ask.HostId);
         if (place is null) return No(Busy);
         try

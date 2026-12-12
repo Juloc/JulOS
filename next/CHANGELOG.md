@@ -8,6 +8,10 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Base 2.0.0-dev.70: a phone signs out in the ⋮ menu, the pill has four places and "More", error pages speak the person's language, solid toasts. The first four places of JulOS (the pill) are Start, AI approvals, Machines, Store; Apps and the centre follow under "More".
+- Adding a machine is one step: after "Hinzufügen" the same dialog shows the codes and the command at once (user test #19); `/hosts/<id>/pair` stays for machines added earlier.
+- The store settings are a dialog over the store page, no page of their own (#22).
+- A too long machine name reads "Höchstens 60 Zeichen." (#28).
 - Base 2.0.0-dev.69: calm phone bar (page title, four places and "More", decision 470), bar charts, FileDrop capture, six new icons, desk dock pills (475), the walkthrough takes a devq slot (476).
 - User test round 1, JulOS faults: "Rechner" is a place in the side menu, phone bar, start menu and desk (#3); the approval button "Ablehnen und Zugang stoppen" fits a phone and the code blocks wrap (#7); the machine list has one column for agent state and version and fits at 1440 px (#8); the store shows one "Einstellungen" button (#9); the machine name field names its limit of 60 characters and no longer cuts a pasted name silently (#13).
 - Version 1.0.0-dev.1 (decision 95).

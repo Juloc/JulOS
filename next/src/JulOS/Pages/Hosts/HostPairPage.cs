@@ -32,19 +32,19 @@ public sealed class HostPairPage(ReadHost read, MakeAgentCode make) : Page
 
     public override void Define(PageBody page)
     {
-        if (_made is { } made)
-        {
-            page.Title("host.pair_made").AddDialog(new DialogCard("host.pair_made", $"/hosts/{made.HostId}",
-                [
-                    new Notice("warn", new T("host.code_once")),
-                    new Facts(("host.col.name", new Text(made.HostName)), ("host.code", new CopyText(made.Code)), ("host.command", new CopyText(made.Command)), ("host.code_until", new SayAt("host.code_until_at", "date", made.ExpiresAt))),
-                    new Muted(new T("host.command_note")),
-                ],
-                [], [new LinkButton($"/hosts/{made.HostId}", "host.done", ButtonKind.Primary) { IconName = Ic.Check }]));
-            return;
-        }
+        if (_made is { } made) { Result(page, made); return; }
         page.Title("host.pair").AddDialog(new ConfirmDialog("host.pair",
             [new Muted(new El(Tag.Strong, new Text(_host.Name))), new Muted(_host.Agent is null ? "host.pair_text" : "host.pair_again_text")],
             "host.pair_go", $"/hosts/{_host.Id}/pair", "/hosts", danger: false, icon: Ic.Plus, problem: Form.Problem));
     }
+
+    /// <summary>The dialog that shows the codes and the command once; also the answer of "Add machine" (one step, user test 2026-12-12, #19).</summary>
+    internal static void Result(PageBody page, AgentCodeMade made) =>
+        page.Title("host.pair_made").AddDialog(new DialogCard("host.pair_made", $"/hosts/{made.HostId}",
+            [
+                new Notice("warn", new T("host.code_once")),
+                new Facts(("host.col.name", new Text(made.HostName)), ("host.code", new CopyText(made.Code)), ("host.command", new CopyText(made.Command)), ("host.code_until", new SayAt("host.code_until_at", "date", made.ExpiresAt))),
+                new Muted(new T("host.command_note")),
+            ],
+            [], [new LinkButton($"/hosts/{made.HostId}", "host.done", ButtonKind.Primary) { IconName = Ic.Check }]));
 }

@@ -801,13 +801,16 @@ var skippedBehaviours = new List<string>();
         // the pill of a phone holds every place and is swiped sideways; it starts at its first place on every page, so the places never jump from page to page (decision 444, the owner's choice of 10 Dec; it
         // replaces 1.0.1's "the current place is scrolled into view")
         await SetView(375, 812);
-        await Behave("the pill of a phone starts at its first place on every page", async expect =>
+        await Behave("the pill of a phone has at most five slots and does not scroll, on every page", async expect =>
         {
             await Open(address + "/");
             // an app with the top bar (decision 438) has no places in a pill: nothing to check (decision 462)
             if (await Eval("String(!!document.querySelector('.shell.topbar'))") == "true") return;
-            var hrefs = (await Q("[...document.querySelectorAll('.shell-tabs .tab')].map(a => a.getAttribute('href'))")) as JsonArray;
+            var hrefs = (await Q("[...document.querySelectorAll('.shell-tabs a.tab')].map(a => a.getAttribute('href'))")) as JsonArray;
             expect(hrefs is { Count: > 0 }, "the pill of the phone has no place");
+            // at most five slots (decision 477): the fifth is "More" when there are more places; the row never scrolls
+            var slots = await Eval("String(document.querySelectorAll('.shell-tabs .tab').length)");
+            expect(int.Parse(slots) <= 5, $"the pill of the phone has {slots} slots, at most five fit");
             if (hrefs is null) return;
             var worst = "";
             foreach (var href in hrefs.Select(h => h!.GetValue<string>()))

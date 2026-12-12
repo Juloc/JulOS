@@ -117,18 +117,23 @@ internal static class ShellFrame
     {
         var best = -1;
         var bestLength = -1;
+        // a page of the base that is no place (the notifications, the account, the settings pages) is held by no place at "/" (A03, decision 478): a wrong mark is worse than none
+        var baseOnly = path != "/" && (InSettings(info, path) || IsBasePage(path));
         for (var i = 0; i < info.Places.Count; i++)
         {
             var p = info.Places[i];
             if (!Visible(scope, p)) continue;
             var length = WithoutFragment(p.Path).Length;
-            if (Fits(path, p.Path) && length > bestLength) { best = i; bestLength = length; }
+            if (!(baseOnly && length <= 1) && Fits(path, p.Path) && length > bestLength) { best = i; bestLength = length; }
             if (p.Also is null) continue;
             foreach (var also in p.Also)
-                if (Fits(path, also) && WithoutFragment(also).Length > bestLength) { best = i; bestLength = WithoutFragment(also).Length; }
+                if (!(baseOnly && WithoutFragment(also).Length <= 1) && Fits(path, also) && WithoutFragment(also).Length > bestLength) { best = i; bestLength = WithoutFragment(also).Length; }
         }
         return best;
     }
+
+    /// <summary>The pages the base itself serves that are no place of an app: the bell's list, the account, the person's own settings pages.</summary>
+    private static bool IsBasePage(string path) => Fits(path, Bell.Address) || Fits(path, "/account") || Fits(path, PreferencesPath);
 
     private static string FirstPath(ShellInfo info, RequestScope scope)
     {
@@ -367,6 +372,13 @@ internal static class ShellFrame
         Initial(ref h, caller.Name);
         h.Open(Tag.Span); h.Class("grow"u8); h.Text(caller.Name); h.Open(Tag.Span); h.Class("sr-only"u8); h.Text(" ("); h.T("shell.account"); h.Text(")"); h.Close(Tag.Span); h.Close(Tag.Span);
         h.Close(Tag.A);
+        // a phone has no person menu: "Sign out" is the last line here (a form, so it works without script; decision 477)
+        Form.Begin(ref h, "/sign-out", "");
+        h.Open(Tag.Button); h.Class("menu-item"u8); h.Set(Attr.Type, "submit"); h.Set(Attr.Role, "menuitem");
+        Icon.Write(ref h, Ic.Logout);
+        h.Open(Tag.Span); h.Class("grow"u8); h.T("shell.sign_out"); h.Close(Tag.Span);
+        h.Close(Tag.Button);
+        h.Close(Tag.Form);
         h.Close(Tag.Div);
     }
 
@@ -432,19 +444,41 @@ internal static class ShellFrame
         }
         h.Use("c/Dock.js");
         h.Open(Tag.Div); h.Class("pill"u8);
-        // more places than fit the phone's pill swipe sideways: the row then has a soft edge at its cut (A6, decision 425)
-        var tabCount = 0;
-        for (var i = 0; i < info.Places.Count; i++) if (Visible(scope, info.Places[i]) && !info.Places[i].MenuOnly && !info.Places[i].IsArea) tabCount++;
-        h.Open(Tag.Nav); h.Class("shell-tabs"u8); if (tabCount > 5) h.Class("many"u8); h.AttrT(Attr.AriaLabel, "shell.nav");
+        // at most five slots (decision 477): with six or more places the fifth slot is "More", a popover with the rest (it opens without script); the place the person is in, when it stands in "More", marks "More"
+        var tabs = new List<int>();
+        for (var i = 0; i < info.Places.Count; i++) if (Visible(scope, info.Places[i]) && !info.Places[i].MenuOnly && !info.Places[i].IsArea && !info.Places[i].Foot) tabs.Add(i);   // the settings (the foot place) are in the ⋮ menu of a phone, never a slot (decision 470)
+        var direct = tabs.Count > MaxSlots ? MaxSlots - 1 : tabs.Count;
+        h.Open(Tag.Nav); h.Class("shell-tabs"u8); h.AttrT(Attr.AriaLabel, "shell.nav");
         h.Open(Tag.Div); h.Class("tabs-scroll"u8);
-        for (var i = 0; i < info.Places.Count; i++)
+        for (var n = 0; n < direct; n++)
         {
+            var i = tabs[n];
             var p = info.Places[i];
-            if (!Visible(scope, p) || p.MenuOnly || p.IsArea) continue;
             h.Open(Tag.A); h.Class("tab"u8); h.Set(Attr.Href, p.Path); h.Set(Attr.DataNav, p.Path); if (i == current) h.Set(Attr.AriaCurrent, "page");
             h.Open(Tag.Span); h.Class("tab-pill"u8); Icon.Write(ref h, p.Icon); BadgeOf(badges, p, info, caller).Write(ref h); h.Close(Tag.Span);
             h.Open(Tag.Span); h.T(p.TextKey); h.Close(Tag.Span);
             h.Close(Tag.A);
+        }
+        if (direct < tabs.Count)
+        {
+            var inMore = false;
+            for (var n = direct; n < tabs.Count; n++) if (tabs[n] == current) inMore = true;
+            h.Open(Tag.Button); h.Class("tab"u8); h.Class("tab-more"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, TabsMoreId); h.Set(Attr.AriaHasPopup, "menu"); if (inMore) h.Set(Attr.AriaCurrent, "page");
+            h.Open(Tag.Span); h.Class("tab-pill"u8); Icon.Write(ref h, Ic.More); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.T("shell.tabs_more"); h.Close(Tag.Span);
+            h.Close(Tag.Button);
+            h.Open(Tag.Div); h.Class("menu"u8); h.Class("tabs-more-menu"u8); h.Set(Attr.Id, TabsMoreId); h.Set(Attr.Popover, ""); h.Set(Attr.Role, "menu");
+            for (var n = direct; n < tabs.Count; n++)
+            {
+                var i = tabs[n];
+                var p = info.Places[i];
+                h.Open(Tag.A); h.Class("menu-item"u8); h.Set(Attr.Href, p.Path); h.Set(Attr.DataNav, p.Path); h.Set(Attr.Role, "menuitem"); if (i == current) h.Set(Attr.AriaCurrent, "page");
+                Icon.Write(ref h, p.Icon);
+                h.Open(Tag.Span); h.Class("grow"u8); h.T(p.TextKey); h.Close(Tag.Span);
+                BadgeOf(badges, p, info, caller).Write(ref h);
+                h.Close(Tag.A);
+            }
+            h.Close(Tag.Div);
         }
         h.Close(Tag.Div);
         h.Close(Tag.Nav);
@@ -459,6 +493,9 @@ internal static class ShellFrame
     }
 
     private const string MoreId = "pill-more";
+    private const string TabsMoreId = "tabs-more";
+    /// <summary>The slots of the phone's pill (decision 477).</summary>
+    private const int MaxSlots = 5;
 
     /// <summary>
     /// The actions of the page's action bars, at the end of the pill: the first primary link is the "+" (its icon, its label for a screen reader; on a wide screen the button with its label), every other action stands in the

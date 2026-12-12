@@ -604,6 +604,7 @@ host.renamed = Der Rechner ist umbenannt.
 host.delete = Löschen
 host.delete_title = {name} löschen?
 host.delete_text = Sein Agent wird entfernt und die Verbindung getrennt. Der Agent kommt mit seinem alten Token nicht zurück.
+host.delete_text_none = Der Rechner verschwindet aus der Liste.
 host.delete_go = Rechner löschen
 host.deleted = Der Rechner ist gelöscht.
 host.agent = Agent

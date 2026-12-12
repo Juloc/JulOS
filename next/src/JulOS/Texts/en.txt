@@ -604,6 +604,7 @@ host.renamed = The machine is renamed.
 host.delete = Delete
 host.delete_title = Delete {name}?
 host.delete_text = Its agent is removed and the connection is closed. The agent cannot come back with its old token.
+host.delete_text_none = The machine leaves the list.
 host.delete_go = Delete the machine
 host.deleted = The machine is deleted.
 host.agent = Agent

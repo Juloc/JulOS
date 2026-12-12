@@ -43,20 +43,21 @@ public class HostsPageTests
     {
         await using var h = await HostsHost.StartAsync();
         var added = await h.PostAsync("/hosts/new", h.Alice, ("name", "  Test Laptop "));
-        Assert.Equal(HttpStatusCode.SeeOther, added.Status);
+        Assert.Equal(HttpStatusCode.OK, added.Status);        // one step: the answer is the page with the codes and the command
+        Assert.NotEmpty(HostsHost.CodeIn(added.Html));
+        Assert.Contains("--code-host ", added.Html);
         var id = await h.Kit.Data.ScalarAsync<Guid>("select id from hosts where user_id = $1", CancellationToken.None, h.Alice.Id);
-        Assert.Equal($"/hosts/{id}/pair", added.Location);
         Assert.Equal("Test Laptop", await h.Kit.Data.ScalarAsync<string>("select name from hosts where id = $1", CancellationToken.None, id));
 
         var bad = await h.PostAsync("/hosts/new", h.Alice, ("name", new string('x', 61)));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, bad.Status);
-        Assert.Contains("1 to 60 characters", bad.Html);
+        Assert.Contains("At most 60 characters", bad.Html);
         Assert.Equal(1, await h.CountAsync("hosts", h.Alice.Id));
-        Assert.Contains("1 to 60 characters", (await h.PostAsync("/hosts/new", h.Alice, ("name", "  "))).Html);
+        Assert.Contains("At most 60 characters", (await h.PostAsync("/hosts/new", h.Alice, ("name", "  "))).Html);
 
         Assert.Equal(HttpStatusCode.SeeOther, (await h.PostAsync($"/hosts/{id}/rename", h.Alice, ("name", "Test Renamed"))).Status);
         Assert.Contains("Test Renamed", (await h.GetAsync("/hosts", h.Alice)).Html);
-        Assert.Contains("1 to 60 characters", (await h.PostAsync($"/hosts/{id}/rename", h.Alice, ("name", ""))).Html);
+        Assert.Contains("At most 60 characters", (await h.PostAsync($"/hosts/{id}/rename", h.Alice, ("name", ""))).Html);
 
         Assert.Equal(HttpStatusCode.SeeOther, (await h.PostAsync($"/hosts/{id}/delete", h.Alice)).Status);
         Assert.Equal(0, await h.CountAsync("hosts", h.Alice.Id));
@@ -66,13 +67,14 @@ public class HostsPageTests
     public async Task A_person_may_have_twenty_machines_and_the_twenty_first_is_refused_with_a_text()
     {
         await using var h = await HostsHost.StartAsync();
-        for (var i = 1; i <= 20; i++) Assert.Equal(HttpStatusCode.SeeOther, (await h.PostAsync("/hosts/new", h.Alice, ("name", "Machine " + i))).Status);
+        // the add answers with the codes (200); past 10 codes a minute it still adds and leads to the pair page (303), where the code can be made later
+        for (var i = 1; i <= 20; i++) Assert.Contains((await h.PostAsync("/hosts/new", h.Alice, ("name", "Machine " + i))).Status, new[] { HttpStatusCode.OK, HttpStatusCode.SeeOther });
         var over = await h.PostAsync("/hosts/new", h.Alice, ("name", "Machine 21"));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, over.Status);
         Assert.Contains("as many machines as you may have", over.Html);
         Assert.Equal(20, await h.CountAsync("hosts", h.Alice.Id));
         // the cap is per person: another person still adds one
-        Assert.Equal(HttpStatusCode.SeeOther, (await h.PostAsync("/hosts/new", h.Bob, ("name", "Bob's first"))).Status);
+        Assert.Equal(HttpStatusCode.OK, (await h.PostAsync("/hosts/new", h.Bob, ("name", "Bob's first"))).Status);
         // the list has no add button once the cap is reached
         Assert.DoesNotContain("href=\"/hosts/new\"", (await h.GetAsync("/hosts", h.Alice)).Html);
     }

@@ -2,6 +2,10 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## System apps
+
+- The store marks JulOS, docker-app, Caddy and ai as system apps ("System") and offers them no Uninstall and no Reinstall; JulOS refuses both itself (`store.system_app`), as does docker-app.
+
 ## Machines (step 6a+6b)
 
 - The list of machines, the agent at its old paths, the hosts door `GET /api/hosts/v1`; the vault header is now `X-JulOS-Person`.

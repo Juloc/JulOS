@@ -83,7 +83,7 @@ internal static class HostDoors
         }
         var done = result.Value.Value!;
         log.LogInformation("Agent enrolled: host {Host}", done.HostId);
-        await Text(ctx, 200, JsonSerializer.Serialize(new Dictionary<string, object> { ["token"] = done.Token, ["host"] = done.HostId }));
+        await Text(ctx, 200, JsonSerializer.Serialize(new Dictionary<string, object> { ["token"] = done.Token, ["host"] = done.HostId, ["role"] = done.Role }));
     }
 
     /// <summary>The lasting link of the agent: the token in the header <c>Authorization: Bearer</c>, never in the address (addresses land in logs).</summary>
@@ -107,10 +107,10 @@ internal static class HostDoors
         var scopes = ctx.RequestServices.GetRequiredService<IServiceScopeFactory>();
         var touch = ctx.RequestServices.GetRequiredService<TouchAgent>();
         using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
-        await links.RunAsync(ws, agent.HostId, agent.UserId, ctx.RequestServices.GetRequiredService<AppInfo>().Version, async info =>
+        await links.RunAsync(ws, agent.HostId, agent.UserId, agent.Role, agent.Legacy, ctx.RequestServices.GetRequiredService<AppInfo>().Version, async info =>
         {
             await using var s = scopes.CreateAsyncScope();          // a run of its own: the request's scope is not for use from a link that runs for hours
-            await s.ServiceProvider.GetRequiredService<RequestScope>().Run(touch, new AgentTouchAsk(agent.UserId, agent.HostId, info), CancellationToken.None);
+            await s.ServiceProvider.GetRequiredService<RequestScope>().Run(touch, new AgentTouchAsk(agent.UserId, agent.HostId, agent.Role, info), CancellationToken.None);
         }, ctx.RequestAborted, link => updater.OnConnectedAsync(link, agent.AutoUpdate));
     }
 
@@ -194,7 +194,7 @@ internal static class HostDoors
         await scope.Sql.ReleaseAsync();          // the agent may take two minutes: no connection is held meanwhile
         if (!target.Ok) { await Refusal(ctx, new DoorRefusal(500, "failed", "The request could not be handled.")); return; }
         if (target.Value.Refusal is { } no) { await Refusal(ctx, no); return; }
-        var sent = await scope.Run(ctx.RequestServices.GetRequiredService<ForwardAgentRequest>(), new ForwardRun(ask, target.Value.Value!.UserId), ctx.RequestAborted);
+        var sent = await scope.Run(ctx.RequestServices.GetRequiredService<ForwardAgentRequest>(), new ForwardRun(ask, target.Value.Value!.UserId, target.Value.Value!.Roles), ctx.RequestAborted);
         if (!sent.Ok) { await Refusal(ctx, new DoorRefusal(500, "failed", "The request could not be handled.")); return; }
         if (sent.Value.Refusal is { } refused) { await Refusal(ctx, refused); return; }
         var reply = sent.Value.Value!;

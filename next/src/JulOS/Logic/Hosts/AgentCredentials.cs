@@ -14,6 +14,9 @@ public static class AgentCredentials
     public const int CodeLength = 10;
     public const int MaxTokenLength = 80;
 
+    /// <summary>The roles an agent can be enrolled for (<see cref="AgentRoute"/>): a code is made for one of them and the token it gives belongs to that role at that machine.</summary>
+    public static bool IsRole(string? role) => AgentRoute.IsRole(role);
+
     public static string NewCode()
     {
         var raw = Base32.Encode(RandomNumberGenerator.GetBytes(7))[..CodeLength];

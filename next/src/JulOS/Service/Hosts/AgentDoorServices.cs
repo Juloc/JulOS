@@ -28,7 +28,7 @@ public sealed class RedeemAgentCode(TimeProvider clock) : Service<AgentEnrolAsk,
         if (!AgentCredentials.LooksLikeCode(a.Code)) return DoorAnswer<AgentEnrolled>.No(AgentRefusals.BadCode);
         var info = new AgentInfo(AgentLabels.Clean(a.Version), AgentLabels.Clean(a.Platform), AgentLabels.CleanText(a.Hostname), AgentLabels.CleanText(a.Os));
         return await HostStore.RedeemAsync(c.Tx, a.Code!, info, clock.GetUtcNow(), c.Ct) is { } done
-            ? DoorAnswer<AgentEnrolled>.Yes(new AgentEnrolled(done.Token, done.HostId))
+            ? DoorAnswer<AgentEnrolled>.Yes(new AgentEnrolled(done.Token, done.HostId, done.Role))
             : DoorAnswer<AgentEnrolled>.No(AgentRefusals.BadCode);
     }
 }
@@ -56,7 +56,7 @@ public sealed class TouchAgent(TimeProvider clock) : Service<AgentTouchAsk, None
 
     protected override async ValueTask<Result<None>> Run(Call<AgentTouchAsk> c)
     {
-        await HostStore.TouchAsync(c.Tx, c.In.UserId, c.In.HostId, c.In.Info, clock.GetUtcNow(), c.Ct);
+        await HostStore.TouchAsync(c.Tx, c.In.UserId, c.In.HostId, c.In.Role, c.In.Info, clock.GetUtcNow(), c.Ct);
         return new None();
     }
 }

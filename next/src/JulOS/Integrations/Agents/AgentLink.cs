@@ -31,6 +31,10 @@ public sealed class AgentLink
 
     public Guid HostId { get; }
     public Guid UserId { get; }
+    /// <summary>The role of the token this link was opened with (<see cref="AgentRoute"/>): the place it takes at its machine. It comes from the database, never from the agent.</summary>
+    public string Role { get; }
+    /// <summary>The agent's row is legacy: it was enrolled before the roles existed (set by the server, never by the hello). Only such an agent can be asked in place of the other role (<see cref="AgentRoute.Pick{T}"/>).</summary>
+    public bool Legacy { get; }
     public string? Version { get; private set; }
     public string? Platform { get; private set; }
     public string? Hostname { get; private set; }
@@ -42,9 +46,9 @@ public sealed class AgentLink
     public IReadOnlyList<string> Allow { get; private set; } = [];
     public DateTimeOffset Since { get; } = DateTimeOffset.UtcNow;
 
-    public AgentLink(WebSocket ws, Guid hostId, Guid userId, ILogger log)
+    public AgentLink(WebSocket ws, Guid hostId, Guid userId, string role, bool legacy, ILogger log)
     {
-        _ws = ws; HostId = hostId; UserId = userId; _log = log;
+        _ws = ws; HostId = hostId; UserId = userId; Role = role; Legacy = legacy; _log = log;
     }
 
     private sealed class Pending(Action<AgentProgress>? onProgress = null)

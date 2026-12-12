@@ -8,6 +8,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Two agents per machine (decision 93, agent 0.14.0): a machine with a desktop has the sandboxed system service (role host) and the session agent (role desktop); JulOS sends `/v1/host/*` to the first and everything else to the second, the session agent never answers a host request and never reaches the root helper, an old single agent keeps working. The installer sets up both, the host page shows two lines (System, Desktop), migration 011.
 - The store takes one press: Install, Reinstall, Uninstall and saving the store settings are confirmed by their own button, no "Confirm it is you" page (decision 91, base decision 465); base 2.0.0-dev.65.
 - An app in a desk window can sign in at JulOS (decision 90, completes 89): the desk page frames its own origin (`frame-src 'self'`) besides the app origins; base 2.0.0-dev.64.
 

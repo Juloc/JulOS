@@ -628,7 +628,8 @@ enrol() {
   http=""
   if [ "$ALLOW_HTTP" = 1 ]; then http=--allow-http; fi
   # shellcheck disable=SC2086  # $flag and $http are fixed words
-  as_user env -u XDG_CONFIG_HOME -u XDG_STATE_HOME HOME="$RUN_HOME" "$PYTHON" "$APP_DIR/julos-agent.py" $flag $http --server "$SERVER" --code "$ROLE_CODE" && return 0
+  # the one-time code goes in through stdin, never as an argument: a command line is readable by every user (ps, /proc)
+  printf '%s\n' "$ROLE_CODE" | as_user env -u XDG_CONFIG_HOME -u XDG_STATE_HOME HOME="$RUN_HOME" "$PYTHON" "$APP_DIR/julos-agent.py" $flag $http --server "$SERVER" --code-stdin && return 0
   if [ "$have_config" = 1 ]; then warn "enrolling failed (code used up or expired?); the earlier token is kept"; return 0; fi
   die "enrolling failed: the code is valid 10 minutes and works once; create a new one in the app"
 }

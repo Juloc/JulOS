@@ -8,7 +8,7 @@ namespace JulOS.Store;
 
 /// <summary>
 /// The owner takes an app of the store away (decision 39): its link is taken back (the key is revoked; the hook of the link blocks its sign-in client, ends its sessions and the yes for its chats and removes its entry at the AI app, as every end of a link does) and the docker app
-/// is asked to uninstall it (<c>POST /uninstalls</c>); a row of the job is kept. One transaction: when the docker app refuses, the link stays. The link is found by the address of the last install here, or, for an app the store did not install, by the id the app gave when it linked. A
+/// is asked to uninstall it (<c>POST /uninstalls</c>); a row of the job is kept. Refused for a system app before the docker app is asked (decision 94; the docker app's own refusal <c>system_app</c> is the second lock, same code). One transaction: when the docker app refuses, the link stays. The link is found by the address of the last install here, or, for an app the store did not install, by the id the app gave when it linked. A
 /// dangerous step (AUTH-15, the proof is used up). History: <c>store.uninstall</c>. The owner alone. Gives the id of the row.
 /// </summary>
 [NoTool("the store is the administration of the owner, not a tool (TOOL-04)")]
@@ -23,6 +23,7 @@ public sealed class UninstallApp(AuditStore audit, TimeProvider clock, ConnectSt
     protected override async ValueTask<Result<Guid>> Run(Call<AppInput> c)
     {
         if (!await AppRegistry.IsOwnerAsync(c.Tx, c.UserId, c.Ct)) return CentreErrors.OwnerOnly;
+        if (StoreRules.IsSystem(c.In.App, null)) return StoreErrors.SystemApp;
         if (await StoreStore.RunningAsync(c.Tx, c.In.App, c.Ct)) return StoreErrors.Busy;
         var origin = await StoreStore.LastOriginAsync(c.Tx, c.In.App, c.Ct);
         var linked = await c.Tx.QueryAsync("""
@@ -62,6 +63,7 @@ public sealed class Reinstall(AuditStore audit, TimeProvider clock, DockerAppCli
     protected override async ValueTask<Result<Guid>> Run(Call<AppInput> c)
     {
         if (!await AppRegistry.IsOwnerAsync(c.Tx, c.UserId, c.Ct)) return CentreErrors.OwnerOnly;
+        if (StoreRules.IsSystem(c.In.App, null)) return StoreErrors.SystemApp;
         if (await StoreStore.RunningAsync(c.Tx, c.In.App, c.Ct)) return StoreErrors.Busy;
         var last = (await c.Tx.QueryAsync("select label, host, origin, reach, protected from store_installs where app = $1 and kind = 'install' order by started_at desc limit 1",
             r => (Label: r.GetString(0), Host: r.TextOrNull(1), Origin: r.TextOrNull(2), Reach: r.TextOrNull(3), Protected: r.GetBoolean(4)), c.Ct, c.In.App)).Cast<(string Label, string? Host, string? Origin, string? Reach, bool Protected)?>().FirstOrDefault();

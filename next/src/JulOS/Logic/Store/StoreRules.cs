@@ -36,7 +36,7 @@ public static partial class StoreRules
     /// <summary>A code of the docker app that the owner can read in his own language (<c>err.store.&lt;code&gt;</c>); every other one is <c>store.failed</c>, so a text of an outside server never reaches a page.</summary>
     public static readonly IReadOnlySet<string> KnownCodes = new HashSet<string>(StringComparer.Ordinal)
     {
-        "not_found", "no_version", "exists", "not_installed", "protected", "invalid", "invalid_link", "no_backup_dir", "install_busy", "db_not_configured", "catalog_unavailable",
+        "not_found", "system_app", "no_version", "exists", "not_installed", "protected", "invalid", "invalid_link", "no_backup_dir", "install_busy", "db_not_configured", "catalog_unavailable",
         "caddy_not_connected", "caddy_unreachable", "caddy_unauthorized", "caddy_rate_limited", "caddy_bad_answer", "caddy_failed", "caddy_refused",
         "docker_off", "docker_not_connected", "docker_unreachable", "docker_unauthorized", "docker_bad_answer",
     };
@@ -44,6 +44,12 @@ public static partial class StoreRules
     /// <summary>The codes a page shows as a problem of the connection or of Caddy (<c>store.problem.&lt;code&gt;</c>); any other is <c>other</c>.</summary>
     public static string ProblemKey(string code) => "store.problem." + (code is "docker_off" or "docker_not_connected" or "docker_unreachable" or "docker_unauthorized" or "docker_bad_answer" or "catalog_unavailable"
         or "caddy_not_connected" or "caddy_unreachable" or "caddy_unauthorized" or "caddy_rate_limited" or "caddy_bad_answer" or "caddy_failed" or "caddy_refused" ? code : "other");
+
+    /// <summary>The apps the owner named system apps (decision 94): update only, never uninstalled. The fallback for a docker app that does not say it in its list; the one place of this list.</summary>
+    private static readonly string[] SystemIds = ["julos", "docker-app", "caddy", "ai"];
+
+    /// <summary>Whether an app is a system app: the docker app's own mark when its list has one, else the fallback list of ids.</summary>
+    public static bool IsSystem(string app, bool? marked) => marked ?? SystemIds.Contains(app);
 
     public static string Code(string? code) => code is not null && KnownCodes.Contains(code) ? code : "failed";
 }

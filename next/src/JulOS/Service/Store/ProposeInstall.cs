@@ -31,7 +31,7 @@ public sealed class ProposeInstall(DockerAppClient docker, IAiEntries ai) : Serv
             catch (DockerAppException e) when (e.Code.StartsWith("caddy_", StringComparison.Ordinal) || e.Code == "catalog_unavailable") { problem = e.Code; }
             var reach = proposal?.Reach ?? app.Reach;
             return new ProposalView(app.Id, proposal?.Label ?? app.Label, proposal?.Host ?? "", proposal?.Domain ?? "", reach, proposal?.Protected ?? app.Protected, problem, app.Installed, app.Blocked, app.ExceptionCount, app.Database, catalog.DatabaseConfigured,
-                await ai.BaseAsync(c.Ct) is not null);
+                await ai.BaseAsync(c.Ct) is not null, System: StoreRules.IsSystem(app.Id, app.System));
         }
         catch (DockerAppException e) when (e.Code != "not_found") { return new ProposalView(c.In.App, c.In.App, "", "", StoreRules.Home, false, e.Code, false, null, 0, false, true, false, Open: false); }
         catch (DockerAppException e) { return StoreErrors.From(e); }
@@ -55,7 +55,7 @@ public sealed class ReadStoreApp(DockerAppClient docker) : Service<ProposeInput,
             return (await (await docker.OpenAsync(config, c.Ct)).AppsAsync(c.Ct)).Apps.FirstOrDefault(a => a.Id == c.In.App) is { } app ? app : StoreErrors.From(new DockerAppException("not_found"));
         }
         // the question is still asked when the docker app does not answer: the post then says why in words (a question that is an error page helps nobody)
-        catch (DockerAppException e) when (e.Code != "not_found") { return new DockerApp(c.In.App, c.In.App, null, true, false, StoreRules.Home, false, 0, null); }
+        catch (DockerAppException e) when (e.Code != "not_found") { return new DockerApp(c.In.App, c.In.App, null, true, false, StoreRules.Home, false, 0, null, null); }
         catch (DockerAppException e) { return StoreErrors.From(e); }
     }
 }

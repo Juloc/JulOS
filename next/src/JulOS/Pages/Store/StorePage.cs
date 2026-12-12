@@ -23,6 +23,7 @@ public sealed class StorePage(ReadStore read) : Page
 
     private static void State(ref Html h, StoreApp a)
     {
+        if (a.System) Badge.Write(ref h, "store.state.system", "");
         if (a.LastState == "running") Badge.Write(ref h, "store.state.running", "wait");
         else if (a.Blocked is not null && !a.Installed) Badge.Write(ref h, "store.state.blocked", "danger");
         else if (a.Linked) Badge.Write(ref h, "store.state.linked", "ok");
@@ -65,7 +66,7 @@ public sealed class StorePage(ReadStore read) : Page
                 {
                     if (a.LastState == "running" && a.LastInstall is { } job) RowAction.Link(ref h, "/store/installs/", job, "", "store.progress", Ic.Clock, RowKind.Main);
                     else if (!a.Installed) { if (a.Blocked is null) RowAction.Link(ref h, "/store/", a.Id, "/install", "store.install", Ic.Plus, RowKind.Main); }
-                    else
+                    else if (!a.System)
                     {
                         RowAction.Link(ref h, "/store/", a.Id, "/reinstall", "store.reinstall", Ic.Refresh, RowKind.Quiet);
                         RowAction.Link(ref h, "/store/", a.Id, "/uninstall", "store.uninstall", Ic.Trash, RowKind.Danger);

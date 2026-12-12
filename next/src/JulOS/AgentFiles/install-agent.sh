@@ -1,23 +1,30 @@
 #!/bin/sh
-# install-agent.sh - install (or update, or remove) THE JulOS agent on a Linux machine. One agent per machine, one installer.
+# install-agent.sh - install (or update, or remove) the JulOS agent(s) on a Linux machine. One installer; up to TWO agents per machine (docs/HOST-AGENT.md, "Two agents on a desktop machine").
 #
-# The script decides by itself what this machine is (details: docs/HOST-AGENT.md, "One agent per machine"):
-#   desktop  a graphical session and the desktop stack (python3-gi, GTK 3, Wnck) are there: the agent runs as YOUR user in YOUR session (autostart entry or systemd user
-#            service), never as root and never with sudo. It does everything: window bar, program launcher, photo, file and clipboard AND the host functions (system values,
-#            updates, disks, services, Docker, confirmed actions). Files go to ~/.local/share/julos (an existing installation is updated where it is).
-#   host     no desktop (Docker VM, Proxmox host, server): the agent runs as its own system user "julos-agent" (no login shell) as a systemd service in /opt/julos-agent.
-# In both cases the same rules apply (details in the documentation):
+# The script decides by itself what this machine is:
+#   desktop  a graphical session and the desktop stack (python3-gi, GTK 3, Wnck) are there: it installs BOTH agents.
+#              role host     the system service: its own system user "julos-agent" (no login shell), a sandboxed systemd service in /opt/julos-agent. Only it answers the host requests
+#                            (system values, updates, disks, services, Docker, confirmed actions) and only it can reach the root helper.
+#              role desktop  the agent of YOUR session (autostart entry or systemd user service, never root, never sudo): window bar, program launcher, photo, file and clipboard.
+#                            It never answers a host request and never reaches the root helper. Files go to ~/.local/share/julos (an existing installation is updated where it is).
+#            An old single agent (0.7 to 0.13, one agent for both) is switched to the role desktop (its start line gets --role desktop) and the system service is added.
+#   host     no desktop (Docker VM, Proxmox host, server): only the system service (role host).
+# In every case the same rules apply (details in the documentation):
 #   - julos-agent.py (and for a desktop julos-clip.py) come from YOUR JulOS server only (/agent-files/, SHA-256 checked against /agent-files/SHA256SUMS, no redirects, size limit),
-#   - /etc/julos-agent/permissions is owned by root (the agent cannot change what it may do) and EMPTY unless you name words with --allow,
+#   - /etc/julos-agent/permissions is owned by root (the agent cannot change what it may do) and EMPTY unless you name words with --allow. The words belong to the system service only,
 #   - the small root helper (julos-agent-helper.py, from your server, checksum checked) is installed ONLY when a word that needs root is allowed (updates, reboot, services, logs, disks, files-root):
-#     a socket-activated systemd service, socket reachable only by the agent's user. The agent itself never gets sudo or root.
+#     a socket-activated systemd service, socket reachable only by the system service's user. The desktop agent never gets sudo or root and never reaches the helper.
 # The script talks to the server you name with --server and to nobody else. It never reads or asks for a password; sudo asks for its own.
 #
 # Usage (as root through sudo from your own account; a desktop needs sudo only for the permission file and the root helper):
-#   sh install-agent.sh --server https://julos.example.org --code ABCDE-FGHIJ [options]
+#   sh install-agent.sh --server https://julos.example.org --code-host ABCDE-FGHIJ --code-desktop KLMNO-PQRST [options]     (the app makes both codes; a machine without a desktop uses only the first)
+#   sh install-agent.sh --server https://julos.example.org --code ABCDE-FGHIJ [options]                                      (one agent: with --host or --desktop, or on a machine that has only one kind)
+#   --code CODE        the one-time code of the single agent this run installs (with two agents in one run use --code-host and --code-desktop)
+#   --code-host CODE   the one-time code of the system service (role host)
+#   --code-desktop CODE  the one-time code of the session agent (role desktop)
 #   --dry-run          only show what would happen (needs no root, changes nothing, downloads nothing)
-#   --desktop | --host force the kind of installation (default: detect; an existing installation decides first)
-#   --user NAME        host: the service account (default julos-agent, created when missing); desktop: the user whose session runs the agent (default: the user who called sudo)
+#   --desktop | --host install only that one agent (default: detect, a desktop machine gets both; an installation that exists already counts)
+#   --user NAME        the user whose session runs the desktop agent (default: the user who called sudo); with --host: the service account (default julos-agent, created when missing)
 #   --allow WORDS      write these words to /etc/julos-agent/permissions, comma separated, from: updates reboot services docker logs disks files-root. NEVER a default: without this option the agent can only read.
 #                      Every action also needs your confirmation in the app each time and the "Aktionen" level for this host there. updates: install updates, refresh package lists (apt only);
 #                      reboot: reboot and power off; services: list/start/stop/restart systemd services; docker: start/stop/restart containers, pull images (needs Docker socket access:
@@ -26,12 +33,11 @@
 #                      and every read is confirmed there and recorded; the agent's own files stay protected). That is almost as much as root itself: allow it only where you accept that.
 #                      The words only add; remove one by editing the file as root.
 #   --allow-updates    same as --allow updates
-#   --docker-group     host: let the service read the Docker socket (supplementary group "docker"; that group is root-equivalent, read the docs first).
-#                      desktop: only checks whether your user is in the group "docker" and tells you; the installer never changes your groups
-#   --systemd          desktop: run the agent as a systemd user service instead of an autostart entry (kept when it is already one)
+#   --docker-group     let the system service read the Docker socket (supplementary group "docker"; that group is root-equivalent, read the docs first). The desktop agent has no part in it
+#   --systemd          desktop agent: run it as a systemd user service instead of an autostart entry (kept when it is already one)
 #   --allow-http       test only: allow a server address without TLS
 #   --no-start         install, but do not start the agent
-#   --uninstall        stop and remove the agent, its files, configuration and token, the root helper and (host) the user if this script created it
+#   --uninstall        stop and remove the agent(s), their files, configuration and token, the root helper and (service) the user if this script created it. --desktop or --host removes only that one
 #   --help
 # Re-running is safe and updates an existing installation without a new code: present users, files and units are left alone unless they differ; a token stays.
 # Without systemd the files are installed and the command to start the agent by hand is printed.
@@ -53,7 +59,7 @@ HELPER_SOCKET_FILE=/etc/systemd/system/$HELPER_SOCKET_UNIT
 HELPER_SERVICE_FILE=/etc/systemd/system/$HELPER_SERVICE_UNIT
 KNOWN_WORDS="updates reboot services docker logs disks files-root"
 
-SERVER="" CODE="" USER_OPT="" ALLOW_WORDS="" DOCKER_GROUP=0 ALLOW_HTTP=0 DRY=0 NO_START=0 UNINSTALL=0 FORCE_MODE="" WANT_SYSTEMD=0
+SERVER="" CODE="" CODE_HOST="" CODE_DESKTOP="" USER_OPT="" ALLOW_WORDS="" DOCKER_GROUP=0 ALLOW_HTTP=0 DRY=0 NO_START=0 UNINSTALL=0 FORCE_MODE="" WANT_SYSTEMD=0
 TMPDIRS=""
 
 say() { printf '%s\n' "$*"; }
@@ -83,6 +89,8 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --server) [ $# -ge 2 ] || die "--server needs a value"; SERVER=$2; shift 2 ;;
     --code) [ $# -ge 2 ] || die "--code needs a value"; CODE=$2; shift 2 ;;
+    --code-host) [ $# -ge 2 ] || die "--code-host needs a value"; CODE_HOST=$2; shift 2 ;;
+    --code-desktop) [ $# -ge 2 ] || die "--code-desktop needs a value"; CODE_DESKTOP=$2; shift 2 ;;
     --user) [ $# -ge 2 ] || die "--user needs a value"; USER_OPT=$2; shift 2 ;;
     --allow) [ $# -ge 2 ] || die "--allow needs a value (for example updates,logs)"; ALLOW_WORDS="$ALLOW_WORDS $(printf '%s' "$2" | tr ',' ' ')"; shift 2 ;;
     --allow-updates) ALLOW_WORDS="$ALLOW_WORDS updates"; shift ;;
@@ -188,46 +196,58 @@ existing_desk_dir() {
 DESK_EXISTS=0
 if [ -n "$DESK_CONFIG_DIR" ] && { [ -f "$DESK_CONFIG_DIR/autostart/julos-agent.desktop" ] || [ -f "$DESK_CONFIG_DIR/systemd/user/julos-agent.service" ]; }; then DESK_EXISTS=1; fi
 
-MODE=$FORCE_MODE
+# Which agents this run works on: "host" (the system service), "desktop" (the session agent) or "host desktop". --host and --desktop name one; otherwise a desktop machine gets both.
+ROLES=$FORCE_MODE
 WHY=""
-if [ -z "$MODE" ] && [ "$UNINSTALL" = 0 ]; then
-  if [ "$HOST_EXISTS" = 1 ] && [ "$DESK_EXISTS" = 0 ]; then MODE=host; WHY="a host agent is installed here already (it is updated)"
-  elif [ "$DESK_EXISTS" = 1 ] && [ "$HOST_EXISTS" = 0 ]; then MODE=desktop; WHY="a desktop agent is installed for $DESK_USER already (it is updated)"
-  elif [ "$DESK_EXISTS" = 1 ] && [ "$HOST_EXISTS" = 1 ]; then die "a host agent AND a desktop agent are installed here: one machine, one agent. Remove one (sh install-agent.sh --host --uninstall, or --desktop --uninstall) or say which one to update with --host or --desktop"
-  elif [ -z "$DESK_USER" ]; then MODE=host; WHY="no user to run a desktop agent for (plain root without sudo)"
-  elif desktop_stack && graphical_session "$DESK_USER"; then MODE=desktop; WHY="a graphical session of $DESK_USER and the desktop stack (GTK, Wnck) are there"
+if [ -z "$ROLES" ] && [ "$UNINSTALL" = 0 ]; then
+  if [ -z "$DESK_USER" ]; then ROLES=host; WHY="no user to run a desktop agent for (plain root without sudo)"
+  elif [ "$DESK_EXISTS" = 1 ]; then ROLES="host desktop"; WHY="a desktop agent is installed for $DESK_USER already (it becomes role desktop and keeps its token; the system service is added or updated)"
+  elif desktop_stack && graphical_session "$DESK_USER"; then ROLES="host desktop"; WHY="a graphical session of $DESK_USER and the desktop stack (GTK, Wnck) are there"
   elif graphical_session "$DESK_USER"; then
-    die "a graphical session of $DESK_USER was found, but the desktop stack is missing (so this would become a host agent without window bar and clipboard). Install it and run again: sudo apt install python3-gi gir1.2-gtk-3.0 gir1.2-wnck-3.0   (or add --host to install the host agent anyway)"
-  else MODE=host; WHY="no graphical session of a user was found"
+    if [ "$HOST_EXISTS" = 1 ]; then ROLES=host; WHY="a host agent is installed here already; the desktop stack (GTK, Wnck) is missing, so there is no session agent (sudo apt install python3-gi gir1.2-gtk-3.0 gir1.2-wnck-3.0, then run again)"
+    else die "a graphical session of $DESK_USER was found, but the desktop stack is missing (so this would become a host agent without window bar and clipboard). Install it and run again: sudo apt install python3-gi gir1.2-gtk-3.0 gir1.2-wnck-3.0   (or add --host to install only the system service)"
+    fi
+  else ROLES=host; WHY="no graphical session of a user was found"
   fi
+fi
+has_role() { case " $ROLES " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
+one_role() { [ "$ROLES" = host ] || [ "$ROLES" = desktop ]; }
+# The service account: julos-agent, or the --user of a run that installs only the service (with a desktop agent in the same run --user is its user)
+service_user() { if [ "$FORCE_MODE" = host ] && [ -n "$USER_OPT" ]; then printf '%s\n' "$USER_OPT"; else printf 'julos-agent\n'; fi; }
+
+# A run without root can only set up the session agent for its own user
+if [ "$UNINSTALL" = 0 ] && [ "$DRY" = 0 ] && [ "$IS_ROOT" = 0 ] && has_role host; then
+  if [ "$FORCE_MODE" = host ]; then die "needs root: run it with sudo (or add --dry-run to only look)"; fi
+  warn "not root: only the session agent is set up. Run it with sudo to add or update the system service as well."
+  ROLES=desktop
 fi
 
-if [ "$MODE" = desktop ]; then
-  [ -n "$DESK_USER" ] || die "--desktop: no user for the agent. Run it with sudo from your own account (the agent runs in your session), or name the user with --user"
-  user_exists "$DESK_USER" || die "--desktop: the user \"$DESK_USER\" does not exist"
-  if [ "$HOST_EXISTS" = 1 ] && [ "$UNINSTALL" = 0 ]; then
-    die "a host agent is installed here (service $UNIT_NAME). One machine, one agent: remove it first (sh install-agent.sh --host --uninstall; the old token dies in the app with \"Agent entfernen\", then enrol with a new code), or keep it and add --host"
+# use_role ROLE: the settings of the agent that is worked on now (MODE is its role; the old name stays because every step below reads it)
+use_role() {
+  MODE=$1
+  if [ "$MODE" = desktop ]; then
+    [ -n "$DESK_USER" ] || die "--desktop: no user for the agent. Run it with sudo from your own account (the agent runs in your session), or name the user with --user"
+    user_exists "$DESK_USER" || die "--desktop: the user \"$DESK_USER\" does not exist"
+    RUN_USER=$DESK_USER
+    RUN_HOME=$DESK_HOME
+    RUN_GROUP=$DESK_GROUP
+    APP_DIR=$(existing_desk_dir || true)
+    [ -n "$APP_DIR" ] || APP_DIR=$DESK_HOME/.local/share/julos
+    CONFIG_FILE=$DESK_HOME/.config/julos/agent.json
+    ROLE_CODE=$CODE_DESKTOP
+  else
+    RUN_USER=$(service_user)
+    RUN_HOME=/var/lib/$RUN_USER
+    RUN_GROUP=$RUN_USER
+    APP_DIR=$HOST_APP_DIR
+    CONFIG_FILE=$RUN_HOME/.config/julos/agent.json
+    ROLE_CODE=$CODE_HOST
   fi
-  RUN_USER=$DESK_USER
-  RUN_HOME=$DESK_HOME
-  RUN_GROUP=$DESK_GROUP
-  APP_DIR=$(existing_desk_dir || true)
-  [ -n "$APP_DIR" ] || APP_DIR=$DESK_HOME/.local/share/julos
-  CONFIG_FILE=$DESK_HOME/.config/julos/agent.json
-else
-  RUN_USER=${USER_OPT:-julos-agent}
-  RUN_HOME=/var/lib/$RUN_USER
-  RUN_GROUP=$RUN_USER
-  APP_DIR=$HOST_APP_DIR
-  CONFIG_FILE=$RUN_HOME/.config/julos/agent.json
-  if [ "$UNINSTALL" = 0 ] && [ -n "$DESK_CONFIG_DIR" ] && [ "$DESK_EXISTS" = 1 ] && [ "$FORCE_MODE" = host ]; then
-    warn "a desktop agent is installed for $DESK_USER as well: one machine, one agent. Remove one of them (--desktop --uninstall)"
-  fi
-fi
+  if one_role && [ -z "$ROLE_CODE" ]; then ROLE_CODE=$CODE; fi
+}
 
 if [ "$DRY" = 0 ] && [ "$IS_ROOT" = 0 ] && [ "$UNINSTALL" = 0 ]; then
-  if [ "$MODE" = host ]; then die "needs root: run it with sudo (or add --dry-run to only look)"; fi
-  if [ "$NEED_HELPER" = 1 ] || [ -n "$WORDS" ]; then die "needs root for --allow (the permission file and the root helper belong to root): run it with sudo (or add --dry-run to only look)"; fi
+  if [ -n "$WORDS" ]; then die "needs root for --allow (the permission file and the root helper belong to root): run it with sudo (or add --dry-run to only look)"; fi
   [ "$DESK_USER" = "$(id -un)" ] || die "needs root to set up the agent for another user: run it with sudo (or add --dry-run to only look)"
 fi
 
@@ -295,7 +315,9 @@ uninstall_desktop() {
     done
   fi
   say "The folder $DESK_HOME/julos-uploads (photos and files for the clipboard) stays."
-  if [ "$IS_ROOT" = 1 ]; then
+  if [ "$HOST_EXISTS" = 1 ]; then
+    say "The system service stays, with its root helper and $ETC_DIR (remove it with --host --uninstall)."
+  elif [ "$IS_ROOT" = 1 ]; then
     uninstall_root_parts
     [ ! -d "$ETC_DIR" ] || act "remove $ETC_DIR" rm -rf "$ETC_DIR"
   elif [ -e "$HELPER_SOCKET_FILE" ] || [ -d "$ETC_DIR" ]; then
@@ -318,7 +340,7 @@ if [ "$UNINSTALL" = 1 ]; then
   fi
   if [ "$FORCE_MODE" = host ] || { [ -z "$FORCE_MODE" ] && { [ "$HOST_EXISTS" = 1 ] || [ "$did" = 0 ]; }; }; then
     if [ "$DRY" = 0 ] && [ "$IS_ROOT" = 0 ]; then die "needs root: run it with sudo (or add --dry-run to only look)"; fi
-    RUN_USER=${USER_OPT:-julos-agent}
+    RUN_USER=$(service_user)
     RUN_GROUP=$RUN_USER RUN_HOME=/var/lib/$RUN_USER
     uninstall_host
   fi
@@ -326,7 +348,7 @@ if [ "$UNINSTALL" = 1 ]; then
 fi
 
 # ----------------------------------------------------------------------------------------------- checks
-if [ -z "$SERVER" ] && [ "$MODE" = desktop ]; then
+if [ -z "$SERVER" ] && [ "$ROLES" = desktop ]; then
   here=$(cd "$(dirname "$0")" && pwd)
   [ -f "$here/julos-agent.py" ] || die "--server is required (the address of your JulOS server, for example https://julos.example.org)"
   LOCAL_SRC=$here          # no server: a desktop on the same machine as the server uses the files next to this script (the local socket way)
@@ -346,10 +368,14 @@ if [ -n "$SERVER" ]; then
     *[!A-Za-z0-9._:/-]*) die "--server contains characters that do not belong in a server address" ;;
   esac
 fi
-if [ -n "$CODE" ]; then
-  [ -n "$SERVER" ] || die "--code needs --server"
-  printf '%s' "$CODE" | grep -Eq '^[A-Za-z2-7]{5}-?[A-Za-z2-7]{5}$' || die "--code: expected the one-time code from the JulOS app, like ABCDE-FGHIJ"
-fi
+for c in "$CODE" "$CODE_HOST" "$CODE_DESKTOP"; do
+  [ -z "$c" ] || [ -n "$SERVER" ] || die "a code needs --server"
+  [ -z "$c" ] || printf '%s' "$c" | grep -Eq '^[A-Za-z2-7]{5}-?[A-Za-z2-7]{5}$' || die "a code is the one-time code from the JulOS app, like ABCDE-FGHIJ"
+done
+if [ -n "$CODE" ] && ! one_role; then die "this run installs two agents (system service and session agent): give --code-host and --code-desktop (the command of the app has both), or add --host or --desktop to install only one"; fi
+if [ -n "$CODE_HOST" ] && ! has_role host; then say "note: --code-host is not used (no system service in this run)"; fi
+if [ -n "$CODE_DESKTOP" ] && ! has_role desktop; then say "note: --code-desktop is not used (no session agent in this run)"; fi
+if [ -n "$WORDS" ] && ! has_role host; then warn "--allow is not used: the permission words belong to the system service only (run without --desktop, or with --host)"; fi
 
 if [ -z "$PYTHON" ]; then
   if [ "$DRY" = 1 ]; then warn "python3 is missing (install it first: apt install python3)"; else die "python3 is missing: apt install python3 (3.8 or newer)"; fi
@@ -362,20 +388,14 @@ if have curl; then FETCH=curl; elif have wget; then FETCH=wget; fi
 if [ -z "$FETCH" ] && [ -n "$SERVER" ]; then
   if [ "$DRY" = 1 ]; then warn "neither curl nor wget found"; else die "neither curl nor wget found (apt install curl)"; fi
 fi
-if [ "$MODE" = desktop ] && ! desktop_stack; then
+if has_role desktop && ! desktop_stack; then
   msg="the desktop stack is missing: sudo apt install python3-gi gir1.2-gtk-3.0 gir1.2-wnck-3.0"
   if [ "$DRY" = 1 ]; then warn "$msg"; else die "$msg"; fi
 fi
 
-if [ "$MODE" = desktop ]; then
-  say "JulOS desktop agent for $DESK_USER: server ${SERVER:-(none, local socket)}, files in $APP_DIR"
-  say "Desktop detected (${WHY:---desktop given}): the agent runs in the session of $DESK_USER, not as root, and also answers the host requests (system values, updates, actions)."
-else
-  say "JulOS host agent: server $SERVER, service account $RUN_USER, files in $APP_DIR"
-  say "No desktop installation (${WHY:---host given}): the host agent runs as the service account $RUN_USER."
-fi
-if [ -n "$WORDS" ]; then say "Actions you allow on this machine (each one still needs your confirmation in the app): $WORDS"; else say "No action words: the agent can only read (add --allow to change that, see --help)."; fi
-if has_word docker && [ "$DOCKER_GROUP" = 0 ] && [ "$MODE" = host ]; then warn "docker is allowed, but the agent has no access to the Docker socket yet (--docker-group, or give it a socket proxy that allows start/stop; see docs/HOST-AGENT.md)"; fi
+if has_role host && has_role desktop; then say "Two agents (${WHY:-both given}): the system service (role host) and the session agent of $DESK_USER (role desktop)."; fi
+if [ -n "$WORDS" ] && has_role host; then say "Actions you allow on this machine (each one still needs your confirmation in the app): $WORDS"; elif has_role host; then say "No action words: the agent can only read (add --allow to change that, see --help)."; fi
+if has_word docker && [ "$DOCKER_GROUP" = 0 ] && has_role host; then warn "docker is allowed, but the service has no access to the Docker socket yet (--docker-group, or give it a socket proxy that allows start/stop; see docs/HOST-AGENT.md)"; fi
 [ "$DRY" = 0 ] || say "Dry run: nothing is changed."
 
 # ----------------------------------------------------------------------------------------------- helpers
@@ -514,10 +534,10 @@ PERMS
   done
 }
 
-# Who may talk to the root helper: the agent's user and nobody else. Host: the service account's own group, mode 0660. Desktop: the socket belongs to the
-# user, mode 0600 (a user's primary group may be shared with others, so the group is not what protects it).
+# Who may talk to the root helper: the system service's account and nobody else (its own group, mode 0660). The session agent has no part in it; a socket that an older
+# installation made for the desktop user is made the service's again here.
 helper_socket_unit_text() {
-  if [ "$MODE" = desktop ]; then s_user=$RUN_USER s_mode=0600; else s_user=root s_mode=0660; fi
+  s_user=root s_mode=0660
   cat <<UNIT
 [Unit]
 Description=JulOS agent helper (root side of confirmed actions)
@@ -555,9 +575,10 @@ UNIT
   if ! has_word files-root; then printf 'ProtectHome=yes\nPrivateTmp=yes\n'; fi
 }
 
-# The root helper for actions that need root. Only installed when such a word was named with --allow; re-running this script updates it.
+# The root helper for actions that need root. Only installed when such a word was named with --allow, or when it is there already (re-running this script updates it and
+# gives its socket to the system service). Only the run of the host role does it.
 install_helper() {
-  [ "$NEED_HELPER" = 1 ] || return 0
+  [ "$NEED_HELPER" = 1 ] || [ -e "$HELPER_SOCKET_FILE" ] || return 0
   if [ "$SYSTEMD" = 0 ]; then
     warn "no systemd on this machine: the root helper is not installed, so actions that need root (updates, reboot, services, logs, disks, files-root) will not work"
     return 0
@@ -597,17 +618,18 @@ enrol() {
   [ -n "$SERVER" ] || return 0
   have_config=0
   if [ -f "$CONFIG_FILE" ]; then have_config=1; fi
-  if [ -z "$CODE" ]; then
-    if [ "$have_config" = 1 ]; then say "  already enrolled (no --code given, token kept)"; else warn "no --code given and not enrolled yet: the agent will not connect until you enrol (see docs/HOST-AGENT.md)"; fi
+  if [ -z "$ROLE_CODE" ]; then
+    if [ "$have_config" = 1 ]; then say "  already enrolled (no code given, token kept)"; else warn "no code given for the $MODE agent and not enrolled yet: it will not connect until you enrol (see docs/HOST-AGENT.md)"; fi
     return 0
   fi
   if [ "$DRY" = 1 ]; then plan "enrol this machine with the one-time code (as $RUN_USER)"; return 0; fi
   doing "enrol with the one-time code"
-  if [ "$MODE" = desktop ]; then flag=--desktop; else flag=--host; fi
+  if [ "$MODE" = desktop ]; then flag="--desktop --role desktop"; else flag="--role host"; fi
   http=""
   if [ "$ALLOW_HTTP" = 1 ]; then http=--allow-http; fi
-  # shellcheck disable=SC2086  # $http is empty or one fixed word
-  as_user env -u XDG_CONFIG_HOME -u XDG_STATE_HOME HOME="$RUN_HOME" "$PYTHON" "$APP_DIR/julos-agent.py" $flag $http --server "$SERVER" --code "$CODE" && return 0
+  # shellcheck disable=SC2086  # $flag and $http are fixed words
+  # the one-time code goes in through stdin, never as an argument: a command line is readable by every user (ps, /proc)
+  printf '%s\n' "$ROLE_CODE" | as_user env -u XDG_CONFIG_HOME -u XDG_STATE_HOME HOME="$RUN_HOME" "$PYTHON" "$APP_DIR/julos-agent.py" $flag $http --server "$SERVER" --code-stdin && return 0
   if [ "$have_config" = 1 ]; then warn "enrolling failed (code used up or expired?); the earlier token is kept"; return 0; fi
   die "enrolling failed: the code is valid 10 minutes and works once; create a new one in the app"
 }
@@ -620,7 +642,7 @@ unit_text() {
   [ "$ALLOW_HTTP" = 0 ] || flags=" --allow-http"
   cat <<UNIT
 [Unit]
-Description=JulOS host agent (reports system values and updates to your JulOS server)
+Description=JulOS system service (role host: reports system values and updates to your JulOS server)
 After=network-online.target
 Wants=network-online.target
 
@@ -629,7 +651,7 @@ Type=simple
 User=$RUN_USER
 Group=$RUN_GROUP
 $groups
-ExecStart=$PYTHON $APP_DIR/julos-agent.py --host$flags
+ExecStart=$PYTHON $APP_DIR/julos-agent.py --role host$flags
 Restart=on-failure
 RestartSec=10
 # exit 2: not enrolled, exit 3: prerequisites missing; trying again would not help
@@ -656,7 +678,7 @@ UNIT
 install_service() {
   if [ "$SYSTEMD" = 0 ]; then
     warn "no systemd on this machine: the service is not installed. Start the agent by hand (or from your init system) as $RUN_USER:"
-    say "    su -s /bin/sh $RUN_USER -c 'HOME=$RUN_HOME $PYTHON $APP_DIR/julos-agent.py --host'"
+    say "    su -s /bin/sh $RUN_USER -c 'HOME=$RUN_HOME $PYTHON $APP_DIR/julos-agent.py --role host'"
     return 0
   fi
   if [ "$DOCKER_GROUP" = 1 ] && ! getent group docker >/dev/null 2>&1; then
@@ -693,7 +715,7 @@ install_service() {
 # ----------------------------------------------------------------------------------------------- desktop: autostart or user service, start in the session
 autostart_text() {   # name (julos-agent or julos-clip)
   extra=""
-  [ "$1" != julos-agent ] || extra=" --desktop"
+  [ "$1" != julos-agent ] || extra=" --desktop --role desktop"
   cat <<DESKTOP
 [Desktop Entry]
 Type=Application
@@ -713,7 +735,7 @@ After=graphical-session.target
 
 [Service]
 # Without a graphical session (DISPLAY missing) the agent ends with a clear message in the log and is tried again later
-ExecStart=$PYTHON "$escaped" --desktop
+ExecStart=$PYTHON "$escaped" --desktop --role desktop
 Restart=on-failure
 RestartSec=30
 
@@ -760,7 +782,7 @@ install_desktop_start() {
       plan "write $unit_path (systemd user service), remove the autostart entry of the agent; enable and start it:"
       user_unit_text | grep -v '^$' | sed 's/^/        | /'
     else
-      plan "write $auto_path/julos-agent.desktop (starts the agent in the session at login: python3 $APP_DIR/julos-agent.py --desktop)"
+      plan "write $auto_path/julos-agent.desktop (starts the agent in the session at login: python3 $APP_DIR/julos-agent.py --desktop --role desktop)"
     fi
     [ "$NO_START" = 1 ] || plan "stop an old agent of $RUN_USER, then start the new one in the current session (it also starts at the next login)"
     return 0
@@ -781,7 +803,7 @@ install_desktop_start() {
       user_systemctl disable --now julos-agent.service 2>/dev/null || true; rm -f "$unit_path"; user_systemctl daemon-reload 2>/dev/null || true
     fi
   fi
-  if [ "$NO_START" = 1 ]; then say "  set up, nothing started (--no-start). Start: python3 $APP_DIR/julos-agent.py --desktop"; return 0; fi
+  if [ "$NO_START" = 1 ]; then say "  set up, nothing started (--no-start). Start: python3 $APP_DIR/julos-agent.py --desktop --role desktop"; return 0; fi
   sleep 1
   [ "$use_unit" = 1 ] || start_in_session
   start_clip_helper
@@ -802,7 +824,7 @@ start_in_session() {
   doing "start the agent in the session $disp"
   xa=${XAUTHORITY:-$RUN_HOME/.Xauthority}
   # shellcheck disable=SC2016  # the single-quoted script is run by the user's own sh: $HOME and "$@" are meant to expand there
-  as_user env -u XDG_CONFIG_HOME -u XDG_STATE_HOME HOME="$RUN_HOME" DISPLAY="$disp" XAUTHORITY="$xa" sh -c 'cd "$HOME" && (setsid nohup "$@" >/dev/null 2>&1 </dev/null &)' sh "$PYTHON" "$APP_DIR/julos-agent.py" --desktop
+  as_user env -u XDG_CONFIG_HOME -u XDG_STATE_HOME HOME="$RUN_HOME" DISPLAY="$disp" XAUTHORITY="$xa" sh -c 'cd "$HOME" && (setsid nohup "$@" >/dev/null 2>&1 </dev/null &)' sh "$PYTHON" "$APP_DIR/julos-agent.py" --desktop --role desktop
 }
 start_clip_helper() {
   [ -f "$APP_DIR/julos-clip.py" ] || return 0
@@ -811,35 +833,38 @@ start_clip_helper() {
   as_user env -u XDG_CONFIG_HOME -u XDG_STATE_HOME HOME="$RUN_HOME" DISPLAY="$disp" XAUTHORITY="${XAUTHORITY:-$RUN_HOME/.Xauthority}" sh -c 'cd "$HOME" && (setsid nohup "$@" >"$HOME/.local/state/julos/clip.log" 2>&1 </dev/null &)' sh "$PYTHON" "$APP_DIR/julos-clip.py"
 }
 
-# Docker for a desktop: the agent is the user's own process, so it can use the Docker socket only when the user is in the group "docker". Group membership is the user's decision.
-desktop_docker_note() {
-  [ "$DOCKER_GROUP" = 1 ] || has_word docker || return 0
-  if id -nG "$RUN_USER" 2>/dev/null | tr ' ' '\n' | grep -qx docker; then
-    say "  $RUN_USER is in the group docker: the agent can read the Docker socket (that group is root-equivalent)"
-  else
-    warn "$RUN_USER is not in the group docker, so the agent sees no containers. Adding the user makes the user root-equivalent on this machine; if you want that: sudo usermod -aG docker $RUN_USER, then log out and in. The installer does not change groups."
-  fi
-}
-
 # ----------------------------------------------------------------------------------------------- go
-install_user
-install_files
-install_permissions
-install_helper
-enrol
-if [ "$MODE" = desktop ]; then
-  desktop_docker_note
-  install_desktop_start
-else
-  install_service
-fi
+# The system service first (it owns the permission file and the root helper), then the session agent
+for role in host desktop; do
+  has_role "$role" || continue
+  use_role "$role"
+  if [ "$MODE" = desktop ]; then
+    say "JulOS session agent (role desktop) for $DESK_USER: server ${SERVER:-(none, local socket)}, files in $APP_DIR"
+    say "  it runs in the session of $DESK_USER, not as root; it never answers host requests and never reaches the root helper."
+  else
+    say "JulOS system service (role host): server $SERVER, service account $RUN_USER, files in $APP_DIR"
+    say "  it runs as the service account $RUN_USER, sandboxed."
+  fi
+  install_user
+  install_files
+  if [ "$MODE" = host ]; then
+    install_permissions
+    install_helper
+  elif [ -e "$HELPER_SOCKET_FILE" ] && ! has_role host; then
+    warn "a root helper of an older installation is still here and its socket may belong to you. Run the installer without --desktop (with sudo) to give it to the system service."
+  fi
+  enrol
+  if [ "$MODE" = desktop ]; then install_desktop_start; else install_service; fi
+done
 
 if [ "$DRY" = 1 ]; then
   say "Dry run finished. Run it again without --dry-run (with sudo) to install."
-elif [ "$MODE" = desktop ]; then
-  say "Done. The host should show up as connected in the JulOS app within a few seconds (window bar, clipboard, and the host values)."
-  say "Log: $RUN_HOME/.local/state/julos/agent.log   State: python3 $APP_DIR/julos-agent.py status   Remove: sudo sh install-agent.sh --uninstall"
 else
-  say "Done. The host should show up as connected in the JulOS app within a few seconds."
-  say "Log: journalctl -u $UNIT_NAME   Remove: sh install-agent.sh --uninstall"
+  if has_role desktop; then
+    say "Done. The session agent: log $DESK_HOME/.local/state/julos/agent.log   state: python3 $APP_DIR/julos-agent.py status"
+  fi
+  if has_role host; then
+    say "Done. The system service: log journalctl -u $UNIT_NAME"
+  fi
+  say "Both should show up as connected in the JulOS app within a few seconds. Remove: sudo sh install-agent.sh --uninstall"
 fi

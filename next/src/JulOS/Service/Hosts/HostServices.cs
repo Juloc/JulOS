@@ -67,7 +67,7 @@ public sealed class DeleteHost(AgentLinks links) : Service<Guid, None>
 }
 
 /// <summary>
-/// Makes an enrolment code for a machine (a newer one ends an older open one) and the one command that sets the agent up. The code is shown once: it is the answer to the post, never to a visit. A person gets a few codes a minute (the old limit of ten); the code is 50 bits,
+/// Makes the enrolment codes for a machine, one per role (newer ones end older open ones), and the one command that sets the agents up. The code is shown once: it is the answer to the post, never to a visit. A person gets a few codes a minute (the old limit of ten); the code is 50 bits,
 /// used once and valid for 10 minutes, and only its hash is stored.
 /// </summary>
 [NoTool("an enrolment code is a secret (TOOL-04)")]
@@ -80,9 +80,9 @@ public sealed class MakeAgentCode(Hits hits, TimeProvider clock) : Service<Agent
         if (!hits.Allow("agent-code:" + c.UserId, 10, TimeSpan.FromMinutes(1))) return HostErrors.TooManyCodes;
         if (await HostStore.GetAsync(c.Tx, c.UserId, c.In.HostId, c.Ct) is not { } host) return HostErrors.Missing;
         var now = clock.GetUtcNow();
-        var code = AgentCredentials.NewCode();
-        if (!await HostStore.NewCodeAsync(c.Tx, c.UserId, host.Id, AgentCredentials.HashCode(code), now, c.Ct)) return HostErrors.Missing;
-        return new AgentCodeMade(host.Id, host.Name, code, now + HostStore.CodeLifetime, HostRules.InstallCommand(c.In.Origin, code));
+        var (hostCode, desktopCode) = (AgentCredentials.NewCode(), AgentCredentials.NewCode());          // one per role: the installer uses the second only on a machine with a desktop
+        if (!await HostStore.NewCodesAsync(c.Tx, c.UserId, host.Id, [(AgentRoute.Host, AgentCredentials.HashCode(hostCode)), (AgentRoute.Desktop, AgentCredentials.HashCode(desktopCode))], now, c.Ct)) return HostErrors.Missing;
+        return new AgentCodeMade(host.Id, host.Name, hostCode, desktopCode, now + HostStore.CodeLifetime, HostRules.InstallCommand(c.In.Origin, hostCode, desktopCode));
     }
 }
 
@@ -109,7 +109,8 @@ public sealed class SetAgentAutoUpdate(AgentLinks links, AgentUpdater updater) :
     protected override async ValueTask<Result<None>> Run(Call<AgentAutoUpdate> c)
     {
         if (!await HostStore.SetAutoUpdateAsync(c.Tx, c.UserId, c.In.Id, c.In.Enabled, c.Ct)) return HostErrors.AgentMissing;
-        if (c.In.Enabled && links.Get(c.In.Id, c.UserId) is { } link) _ = Task.Run(() => updater.TryAutoAsync(link));          // at once, when it is connected behind (the commit that follows may still fail: then the next connect is the first try)
+        if (c.In.Enabled)
+            foreach (var link in links.Of(c.In.Id, c.UserId)) _ = Task.Run(() => updater.TryAutoAsync(link));          // at once, when it is connected behind (the commit that follows may still fail: then the next connect is the first try)
         return new None();
     }
 }
@@ -123,8 +124,17 @@ public sealed class UpdateAgent(AgentLinks links, AgentUpdater updater, Hits hit
     protected override async ValueTask<Result<string>> Run(Call<Guid> c)
     {
         if (!hits.Allow("agent-update:" + c.UserId, 6, TimeSpan.FromMinutes(1))) return HostErrors.TooManyCodes;
-        if (links.Get(c.In, c.UserId) is not { } link) return HostErrors.NotConnected;
-        var outcome = await updater.UpdateAsync(link, c.Ct);
-        return outcome.Ok ? outcome.Version! : HostErrors.Update(outcome.Code!);
+        var connected = links.Of(c.In, c.UserId);
+        if (connected.Count == 0) return HostErrors.NotConnected;
+        string? version = null;
+        UpdateOutcome? failed = null;
+        foreach (var link in connected)          // every agent of the machine is ordered, the system service first; one that took the order is a yes
+        {
+            var outcome = await updater.UpdateAsync(link, c.Ct);
+            if (outcome.Ok) version ??= outcome.Version;
+            else if (failed is null || failed.Code == "current") failed = outcome;          // the first reason that is not "already current"
+        }
+        if (version is not null) return version;
+        return HostErrors.Update(failed!.Code!);
     }
 }

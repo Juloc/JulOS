@@ -18,7 +18,7 @@ public sealed class AgentUpdater(AgentRelease release, ILogger<AgentUpdater> log
     /// <summary>Against loops: when an automatic update failed or did not bring the agent to the version, it tries again for that host only after this time.</summary>
     public static readonly TimeSpan AutoCooldown = TimeSpan.FromMinutes(10);
 
-    private readonly ConcurrentDictionary<Guid, DateTimeOffset> _lastAuto = new();
+    private readonly ConcurrentDictionary<(Guid Host, string Role), DateTimeOffset> _lastAuto = new();
 
     public async Task<UpdateOutcome> UpdateAsync(AgentLink link, CancellationToken ct)
     {
@@ -62,8 +62,9 @@ public sealed class AgentUpdater(AgentRelease release, ILogger<AgentUpdater> log
     {
         if (release.Latest() is not { } latest || !AgentLinks.CanUpdate(link.Version) || !AgentLinks.IsNewer(latest.Version, link.Version)) return;
         var now = time.GetUtcNow();
-        if (_lastAuto.TryGetValue(link.HostId, out var last) && now - last < AutoCooldown) return;
-        _lastAuto[link.HostId] = now;
+        var key = (link.HostId, link.Role);
+        if (_lastAuto.TryGetValue(key, out var last) && now - last < AutoCooldown) return;
+        _lastAuto[key] = now;
         var outcome = await UpdateAsync(link, CancellationToken.None).ConfigureAwait(false);
         log.LogInformation("Agent update {Host} (automatic): {Result}", link.HostId, outcome.Ok ? "ordered" : outcome.Code);
     }

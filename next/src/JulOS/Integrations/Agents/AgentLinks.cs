@@ -5,8 +5,8 @@ using Microsoft.Extensions.Logging;
 namespace JulOS.Hosts;
 
 /// <summary>
-/// (Moved from the old JulOS.) Alle Agenten, die gerade mit dem Server verbunden sind, je Host hoechstens einer (ein neuer ersetzt den alten). Gefunden wird ein Agent nur
-/// ueber die Kennung des Hosts und den Benutzer, dem er gehoert: wer die Kennung eines fremden Hosts kennt, bekommt nichts.
+/// (Moved from the old JulOS.) Alle Agenten, die gerade mit dem Server verbunden sind, je Host und Rolle hoechstens einer (ein neuer ersetzt den alten; der Systemdienst "host" und die Sitzung "desktop" sind zwei).
+/// Gefunden wird ein Agent nur ueber die Kennung des Hosts und den Benutzer, dem er gehoert: wer die Kennung eines fremden Hosts kennt, bekommt nichts.
 /// </summary>
 public sealed class AgentLinks(ILogger<AgentLinks> log)
 {
@@ -16,7 +16,7 @@ public sealed class AgentLinks(ILogger<AgentLinks> log)
     /// <summary>Ab dieser Version nimmt der Agent die Anweisung "update" an; aeltere ignorieren sie (einmal neu einrichten).</summary>
     public static readonly Version MinUpdateVersion = new(0, 4, 0);
 
-    private readonly ConcurrentDictionary<Guid, AgentLink> _links = new();
+    private readonly ConcurrentDictionary<(Guid Host, string Role), AgentLink> _links = new();
 
     public static bool CanUpdate(string? version) => TryParseVersion(version) is { } v && v >= MinUpdateVersion;
 
@@ -33,23 +33,35 @@ public sealed class AgentLinks(ILogger<AgentLinks> log)
         return Version.TryParse(text[..end], out var v) ? v : null;
     }
 
-    /// <summary>Der verbundene Agent dieses Hosts, wenn der Host dem Benutzer gehoert; sonst null.</summary>
-    public AgentLink? Get(Guid hostId, Guid userId) => _links.TryGetValue(hostId, out var l) && l.UserId == userId ? l : null;
+    /// <summary>Der verbundene Agent dieser Rolle an diesem Host, wenn der Host dem Benutzer gehoert; sonst null.</summary>
+    public AgentLink? Get(Guid hostId, Guid userId, string role) => _links.TryGetValue((hostId, role), out var l) && l.UserId == userId ? l : null;
 
-    public bool IsOnline(Guid hostId) => _links.ContainsKey(hostId);
+    /// <summary>
+    /// The link that answers a request for this path (decision 93): <c>/v1/host/*</c> goes to the host role, every other path to the desktop role; the other link is asked only in the case <see cref="AgentRoute.Pick{T}"/> names (a legacy agent that holds the needed word while the machine has no agent of the wanted role enrolled at all; <paramref name="enrolledRoles"/> are the roles of the machine's rows).
+    /// Found by host AND person, so it is that person's agent or none. A desktop role link never gets a <c>/v1/host/*</c> request.
+    /// </summary>
+    public AgentLink? For(Guid hostId, Guid userId, string path, IReadOnlyCollection<string> enrolledRoles) =>
+        AgentRoute.Pick(path, Get(hostId, userId, AgentRoute.Host), Get(hostId, userId, AgentRoute.Desktop), enrolledRoles, l => l.Caps, l => l.Legacy);
 
-    public AgentLinkStatus? Status(Guid hostId) => _links.TryGetValue(hostId, out var l) ? new AgentLinkStatus(l.Version, l.Platform, l.Hostname, l.Os, l.Since, l.Caps, l.Allow) : null;
+    /// <summary>All connected agents of this machine of this person, the host role first (for the update and the switch, which concern every agent of the machine).</summary>
+    public IReadOnlyList<AgentLink> Of(Guid hostId, Guid userId) => [.. AgentRoute.Roles.Select(r => Get(hostId, userId, r)).OfType<AgentLink>()];
 
-    /// <summary>Trennt den Agenten eines Hosts (Agent entfernt, Host geloescht).</summary>
+    public bool IsOnline(Guid hostId) => AgentRoute.Roles.Any(r => _links.ContainsKey((hostId, r)));
+
+    /// <summary>What the link of this role says about itself, or null when it is not connected.</summary>
+    public AgentLinkStatus? Status(Guid hostId, string role) => _links.TryGetValue((hostId, role), out var l) ? new AgentLinkStatus(role, l.Version, l.Platform, l.Hostname, l.Os, l.Since, l.Caps, l.Allow) : null;
+
+    /// <summary>Trennt die Agenten eines Hosts, beide Rollen (Agent entfernt, Host geloescht).</summary>
     public void Disconnect(Guid hostId)
     {
-        if (_links.TryRemove(hostId, out var l)) l.Disconnect();
+        foreach (var role in AgentRoute.Roles)
+            if (_links.TryRemove((hostId, role), out var l)) l.Disconnect();
     }
 
     /// <summary>Nimmt eine aufgebaute WebSocket-Verbindung entgegen und bedient sie, bis sie endet. <paramref name="touch"/> merkt, was der Agent von sich meldet.</summary>
-    public async Task RunAsync(WebSocket ws, Guid hostId, Guid userId, string serverVersion, Func<AgentInfo, Task> touch, CancellationToken ct, Func<AgentLink, Task>? connected = null)
+    public async Task RunAsync(WebSocket ws, Guid hostId, Guid userId, string role, bool legacy, string serverVersion, Func<AgentInfo, Task> touch, CancellationToken ct, Func<AgentLink, Task>? connected = null)
     {
-        var link = new AgentLink(ws, hostId, userId, log);
+        var link = new AgentLink(ws, hostId, userId, role, legacy, log);
         AgentHello? hello;
         try { hello = await link.HandshakeAsync(VersionOk, serverVersion, ct).ConfigureAwait(false); }
         catch (Exception e) when (e is OperationCanceledException or WebSocketException or IOException or ObjectDisposedException) { link.Disconnect(); return; }
@@ -61,9 +73,10 @@ public sealed class AgentLinks(ILogger<AgentLinks> log)
             return;
         }
 
-        if (_links.TryGetValue(hostId, out var old) && _links.TryUpdate(hostId, link, old)) old.Disconnect();
-        else _links[hostId] = link;
-        log.LogInformation("Agent-Link {Host}: verbunden (Agent {Version}, {Platform})", hostId, hello.Version ?? "?", hello.Info.Platform ?? "?");
+        var key = (hostId, role);
+        if (_links.TryGetValue(key, out var old) && _links.TryUpdate(key, link, old)) old.Disconnect();
+        else _links[key] = link;
+        log.LogInformation("Agent-Link {Host}: verbunden (Rolle {Role}, Agent {Version}, {Platform})", hostId, role, hello.Version ?? "?", hello.Info.Platform ?? "?");
         await touch(hello.Info).ConfigureAwait(false);
         if (connected is not null)
             _ = Task.Run(async () =>
@@ -75,7 +88,7 @@ public sealed class AgentLinks(ILogger<AgentLinks> log)
         finally
         {
             // Hat inzwischen eine neue Verbindung desselben Agenten uebernommen (die alte war halbtot), ist es nicht mehr "getrennt": die neue behaelt ihren Zustand
-            var current = _links.TryRemove(new KeyValuePair<Guid, AgentLink>(hostId, link));
+            var current = _links.TryRemove(new KeyValuePair<(Guid Host, string Role), AgentLink>(key, link));
             log.LogInformation("Agent-Link {Host}: getrennt{Replaced}", hostId, current ? "" : " (durch eine neue Verbindung ersetzt)");
             if (current)
                 try { await touch(new AgentInfo(null, null)).ConfigureAwait(false); } catch (Exception e) when (e is not OutOfMemoryException) { /* nur Anzeigewert */ }
@@ -83,4 +96,4 @@ public sealed class AgentLinks(ILogger<AgentLinks> log)
     }
 }
 
-public sealed record AgentLinkStatus(string? Version, string? Platform, string? Hostname, string? Os, DateTimeOffset Since, IReadOnlyList<string> Caps, IReadOnlyList<string> Allow);
+public sealed record AgentLinkStatus(string Role, string? Version, string? Platform, string? Hostname, string? Os, DateTimeOffset Since, IReadOnlyList<string> Caps, IReadOnlyList<string> Allow);

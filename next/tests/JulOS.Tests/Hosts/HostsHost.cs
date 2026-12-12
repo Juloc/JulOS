@@ -49,11 +49,19 @@ internal sealed class HostsHost : IAsyncDisposable
         (await Kit.Data.ScalarAsync<Guid>("insert into hosts (user_id, name) values ($1, $2) returning id", CancellationToken.None, user, name))!;
 
     /// <summary>An agent row as enrolment would have made it, with the token it answers to (the hash only goes into the table).</summary>
-    public async Task<string> AddAgentAsync(Guid user, Guid host, string version = "0.7.0", string platform = "linux")
+    public async Task<string> AddAgentAsync(Guid user, Guid host, string version = "0.7.0", string platform = "linux", string role = AgentRoute.Host, bool legacy = false)
     {
         var token = AgentCredentials.NewToken();
-        await Kit.Data.ExecAsync("insert into agents (host_id, user_id, token_hash, created_at, last_seen, version, platform) values ($1, $2, $3, $4, $4, $5, $6)", CancellationToken.None, host, user, AgentCredentials.HashToken(token), Clock.GetUtcNow(), version, platform);
+        await Kit.Data.ExecAsync("insert into agents (host_id, user_id, token_hash, created_at, last_seen, version, platform, role, legacy) values ($1, $2, $3, $4, $4, $5, $6, $7, $8)", CancellationToken.None, host, user, AgentCredentials.HashToken(token), Clock.GetUtcNow(), version, platform, role, legacy);
         return token;
+    }
+
+    /// <summary>An open enrolment code of that role, as the app would have made it (its hash only goes into the table); the code itself comes back.</summary>
+    public async Task<string> AddCodeAsync(Guid user, Guid host, string role)
+    {
+        var code = AgentCredentials.NewCode();
+        await Kit.Data.ExecAsync("insert into agent_codes (code_hash, host_id, user_id, expires_at, role) values ($1, $2, $3, $4, $5)", CancellationToken.None, AgentCredentials.HashCode(code), host, user, Clock.GetUtcNow() + HostStore.CodeLifetime, role);
+        return code;
     }
 
     private static string Cookie(string token) => Cookies.SessionName(new AppId(JulOSHost.AppIdValue), https: false) + "=" + token;
@@ -122,9 +130,11 @@ internal sealed class HostsHost : IAsyncDisposable
     }
 
     /// <summary>The agent's hello and the answer to it: "welcome" (or "bye" for an agent that is too old).</summary>
-    public static async Task<string?> HelloAsync(WebSocket ws, string version = "0.7.1", string platform = "linux", string[]? caps = null)
+    public static async Task<string?> HelloAsync(WebSocket ws, string version = "0.7.1", string platform = "linux", string[]? caps = null, string? role = null)
     {
-        await SendAsync(ws, new { t = "hello", agent = version, platform, hostname = "test-machine", os = "Test OS", caps = caps ?? ["desktop", "host", "sysinfo"], allow = new[] { "updates" } });
+        var hello = new Dictionary<string, object> { ["t"] = "hello", ["agent"] = version, ["platform"] = platform, ["hostname"] = "test-machine", ["os"] = "Test OS", ["caps"] = caps ?? ["desktop", "host", "sysinfo"], ["allow"] = new[] { "updates" } };
+        if (role is not null) hello["role"] = role;          // an agent of 0.14 with --role says it; an older one does not
+        await SendAsync(ws, hello);
         return (await ReceiveAsync(ws))?.GetProperty("t").GetString();
     }
 

@@ -27,7 +27,7 @@ With one agent, the desktop agent runs as the person's user without the service'
 
 ## The app (host page, Agent section)
 
-- One flow stays ("Agent einrichten"): the ticks as today; a machine with a desktop gets both agents from the one command. The section shows two lines (System, Desktop) with their state. No new pages.
+- One flow stays ("Agent koppeln", text `host.pair`): the ticks as today; a machine with a desktop gets both agents from the one command. The section shows two lines (System, Desktop) with their state. No new pages.
 
 ## Remote
 

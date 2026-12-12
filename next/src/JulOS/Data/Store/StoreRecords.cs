@@ -4,8 +4,8 @@ namespace JulOS.Store;
 
 // ---- what the docker app says (docs/INSTALL-CONTRACT.md of the docker app, section 1) ----
 
-/// <summary>An app of the docker app's catalog that can be installed, as its list shows it.</summary>
-public sealed record DockerApp(string Id, string Label, string? Version, bool Installed, bool Database, string Reach, bool Protected, int ExceptionCount, string? Blocked);
+/// <summary>An app of the docker app's catalog that can be installed, as its list shows it. <see cref="System"/> is null when the docker app is older and does not say (<see cref="StoreRules.IsSystem"/>).</summary>
+public sealed record DockerApp(string Id, string Label, string? Version, bool Installed, bool Database, string Reach, bool Protected, int ExceptionCount, string? Blocked, bool? System = null);
 
 public sealed record DockerCatalog(IReadOnlyList<DockerApp> Apps, string State, bool CaddyConnected, bool DatabaseConfigured);
 
@@ -36,7 +36,7 @@ public sealed record InstallRow(Guid Id, string Kind, string App, string Label, 
     string? Question, string? AnswerHref, IReadOnlyList<DockerStep> Steps, IReadOnlyList<string> Warnings, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt);
 
 /// <summary>An app of the list: the catalog's entry and what JulOS knows of it (its last install here, and whether the app is linked now).</summary>
-public sealed record StoreApp(string Id, string Label, string? Version, bool Installed, bool Linked, string Reach, bool Protected, int ExceptionCount, string? Blocked, bool Database, Guid? LastInstall, string? LastState);
+public sealed record StoreApp(string Id, string Label, string? Version, bool Installed, bool Linked, string Reach, bool Protected, int ExceptionCount, string? Blocked, bool Database, Guid? LastInstall, string? LastState, bool System = false);
 
 /// <summary>The store's page: what is set, whether the docker app answers, its catalog and the installs of the last days. <see cref="Problem"/> is a code of the connection (<c>docker_off</c>, <c>docker_not_connected</c>, <c>docker_unreachable</c>, ...).</summary>
 public sealed record StoreView(string? DockerOrigin, string? HubInner, string? Problem, string? State, bool CaddyConnected, bool DatabaseConfigured, IReadOnlyList<StoreApp> Apps, IReadOnlyList<InstallRow> Recent);
@@ -44,7 +44,7 @@ public sealed record StoreView(string? DockerOrigin, string? HubInner, string? P
 public sealed record ProposeInput(string App);
 
 /// <summary>What the page of one app's install shows: the entry, the proposal of the address, and what the install will give the app. <see cref="Problem"/> is a code of Caddy (the address could not be proposed), the page still lets the owner type one; <see cref="Open"/> false: the docker app could not be asked at all (the code is the problem), the page shows only that.</summary>
-public sealed record ProposalView(string App, string Label, string Host, string Domain, string Reach, bool Protected, string? Problem, bool Installed, string? Blocked, int ExceptionCount, bool Database, bool DatabaseConfigured, bool AiOn, bool Open = true);
+public sealed record ProposalView(string App, string Label, string Host, string Domain, string Reach, bool Protected, string? Problem, bool Installed, string? Blocked, int ExceptionCount, bool Database, bool DatabaseConfigured, bool AiOn, bool Open = true, bool System = false);
 
 /// <summary>The owner's confirmation of one install: the app, the address (edited or not) and how it is reached.</summary>
 public sealed record InstallInput(string App, string? Host, string? Reach, bool Protected);

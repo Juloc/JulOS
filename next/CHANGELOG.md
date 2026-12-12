@@ -2,17 +2,16 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
-## System apps
-
-- The store marks JulOS, docker-app, Caddy and ai as system apps ("System") and offers them no Uninstall and no Reinstall; JulOS refuses both itself (`store.system_app`), as does docker-app.
-
 ## Machines (step 6a+6b)
 
 - The list of machines, the agent at its old paths, the hosts door `GET /api/hosts/v1`; the vault header is now `X-JulOS-Person`.
 
 ## Unreleased
 
+- Version 1.0.0-dev.1 (decision 95).
+- The store marks JulOS, docker-app, Caddy and ai as system apps ("System") and offers them no Uninstall and no Reinstall; JulOS refuses both itself (`store.system_app`), as does docker-app (decision 94).
 - Two agents per machine (decision 93, agent 0.14.0): a machine with a desktop has the sandboxed system service (role host) and the session agent (role desktop); JulOS sends `/v1/host/*` to the first and everything else to the second, the session agent never answers a host request and never reaches the root helper, an old single agent keeps working. The installer sets up both, the host page shows two lines (System, Desktop), migration 011.
+- The page "signed out" (`/oidc/signed-out`) no longer answers 500 when a stored signing key cannot be read: it reads the keys only for a request that brings an `id_token_hint`, and a failure there is just no hint. Also: the pages `/oidc/problem`, `/oidc/no-access`, `/oidc/signed-out` and `/oidc/end-session/confirm` are door cards with their heading in the page itself (also without script), the "Cancel" button of the sign-out question has its icon, and the values of an AI request on the approval page scroll sideways instead of widening the page on a phone.
 - The store takes one press: Install, Reinstall, Uninstall and saving the store settings are confirmed by their own button, no "Confirm it is you" page (decision 91, base decision 465); base 2.0.0-dev.65.
 - An app in a desk window can sign in at JulOS (decision 90, completes 89): the desk page frames its own origin (`frame-src 'self'`) besides the app origins; base 2.0.0-dev.64.
 

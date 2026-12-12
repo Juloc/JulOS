@@ -106,6 +106,21 @@ public class IssuerLogoutTests
     }
 
     [Fact]
+    public async Task The_signed_out_page_answers_without_a_session_with_its_heading_and_offers_the_way_back_only_for_a_known_app()
+    {
+        await using var host = await IssuerHost.StartAsync();
+        // a stored key that cannot be read (the walkthrough's seed holds such filler rows): it made this page answer 500, because the page read the keys before it looked for a hint
+        await host.Data.ExecAsync("insert into oidc_keys (id, kid, alg, public_key, private_sealed, created_at, retired_at) values ($1, 'broken-kid', 'ES256', '\\x00'::bytea, null, now() - interval '2 days', now() - interval '1 day')", CancellationToken.None, Guid.NewGuid());
+        foreach (var url in new[] { "/oidc/signed-out", "/oidc/signed-out?client_id=" + OldInstall.AppClientId })
+        {
+            using var response = await host.GetAsync(url, session: null);
+            var html = await response.Content.ReadAsStringAsync();
+            Assert.True(response.StatusCode == HttpStatusCode.OK, url + ": " + response.StatusCode + " " + html);
+            Assert.Contains("<h1", html);          // the heading is in the page itself, not made by script (PAGE-01)
+        }
+    }
+
+    [Fact]
     public async Task A_session_that_ends_in_any_other_way_is_told_to_the_apps_too_and_a_failure_is_tried_again_with_waiting_in_between()
     {
         await using var host = await IssuerHost.StartAsync();

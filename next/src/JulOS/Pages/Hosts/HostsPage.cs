@@ -58,12 +58,12 @@ public sealed class HostsPage(ReadHosts read) : Page
         {
             LabelKey = "host.title",
             Empty = new EmptyState(Ic.Monitor, "host.empty", "host.empty_text"),
-            Actions = static (ref Html h, HostView x) =>
-            {
-                RowAction.Link(ref h, "/hosts/", x.Id, "/pair", "host.pair", Ic.Plus, RowKind.Quiet);
-                RowAction.Link(ref h, "/hosts/", x.Id, "/rename", "host.rename", Ic.Edit, RowKind.Quiet);
-                RowAction.Link(ref h, "/hosts/", x.Id, "/delete", "host.delete", Ic.Trash, RowKind.Danger);
-            },
+            // a row opens the machine's own page (UI-22); its steps are in the row menu (the "..." and the right click) and open as dialogs over this list (P2 to P4)
+            RowMenu = new TableMenu<HostView>(static x => x.Id,
+                MenuItem.Link("host.pair", "/hosts/{id}/pair", Ic.Plus, dialog: true),
+                MenuItem.Link("host.rename", "/hosts/{id}/rename", Ic.Edit, dialog: true),
+                MenuItem.Separator(),
+                MenuItem.Link("host.delete", "/hosts/{id}/delete", Ic.Trash, danger: true, dialog: true)),
         }) { Flush = true });
     }
 }

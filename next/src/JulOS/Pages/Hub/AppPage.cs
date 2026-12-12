@@ -53,6 +53,13 @@ public sealed class AppPage(ReadApp read) : Page
         var a = _detail.App;
         var id = a.Id;
         page.TitleOf(a.Name).Back("/centre").Layout("narrow stack");
+        // the steps stand in the head on a computer (InHeadWide), each opens as a dialog over this page (P2 to P4)
+        page.Add(new ActionBar(null, null,
+            new LinkButton($"/centre/apps/{id}/edit", "centre.edit", ButtonKind.Outline) { IconName = Ic.Edit, Dialog = true },
+            new LinkButton($"/centre/apps/{id}/secret", "centre.new_secret", ButtonKind.Outline) { IconName = Ic.Key, Dialog = true },
+            a.Enabled ? new LinkButton($"/centre/apps/{id}/block", "centre.block", ButtonKind.Outline) { IconName = Ic.Lock, Dialog = true }
+                      : new LinkButton($"/centre/apps/{id}/unblock", "centre.unblock", ButtonKind.Outline) { IconName = Ic.Check, Dialog = true },
+            new LinkButton($"/centre/apps/{id}/delete", "common.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash, Dialog = true }) { Pill = true, InHeadWide = true });
         page.Add(new Card(null,
             new Facts(
                 ("centre.col.state", new Badge(a.Enabled ? "centre.state.on" : "centre.state.off", a.Enabled ? "ok" : "danger")),
@@ -62,12 +69,7 @@ public sealed class AppPage(ReadApp read) : Page
                 ("centre.backchannel", a.BackchannelUri is { } uri ? Lines([uri]) : new Muted(new T("centre.none"))),
                 ("centre.col.roles", new Text(string.Join(", ", a.Roles))),
                 ("centre.col.sessions", new Text(a.Sessions.ToString(System.Globalization.CultureInfo.InvariantCulture))),
-                ("centre.fact.secret", new SayAt("centre.fact.secret_at", "date", a.SecretChangedAt))),
-            new El(Tag.Div,
-                new LinkButton($"/centre/apps/{id}/edit", "centre.edit", ButtonKind.Outline) { IconName = Ic.Edit },
-                new LinkButton($"/centre/apps/{id}/secret", "centre.new_secret", ButtonKind.Outline) { IconName = Ic.Key },
-                a.Enabled ? new LinkButton($"/centre/apps/{id}/block", "centre.block", ButtonKind.Outline) { IconName = Ic.Lock }
-                          : new LinkButton($"/centre/apps/{id}/unblock", "centre.unblock", ButtonKind.Outline) { IconName = Ic.Check }).Class("cluster")));
+                ("centre.fact.secret", new SayAt("centre.fact.secret_at", "date", a.SecretChangedAt)))));
         if (_detail.Link is { } link)
         {
             List<IComponent> body =
@@ -90,11 +92,10 @@ public sealed class AppPage(ReadApp read) : Page
                 ("access.default_role", RegistrationModes.DefaultRole(a.Roles, a.DefaultRole) is { } role ? new Text(role) : new Muted(new T("access.default_none"))),
                 ("access.link", RegistrationModes.Strangers(a.Registration) ? new CopyText(_origin + "/register?for=" + a.ClientId) : new Muted(new T("access.link_none")))),
             new El(Tag.Div,
-                new LinkButton($"/centre/apps/{id}/registration", "access.change", ButtonKind.Outline) { IconName = Ic.Edit },
+                new LinkButton($"/centre/apps/{id}/registration", "access.change", ButtonKind.Outline) { IconName = Ic.Edit, Dialog = true },
                 new LinkButton("/invite", "access.invite_link", ButtonKind.Outline) { IconName = Ic.Plus }).Class("cluster")));
         if (_detail.Requests.Count > 0) page.Add(new Card("access.requests", new Table<AppRequest>(_detail.Requests, RequestColumns, "access.requests") { LabelKey = "access.requests" }) { Flush = true });
         page.Add(new Card("centre.people", new Table<PersonRole>(_people, PersonColumns, "centre.people_empty") { LabelKey = "centre.people" }) { Flush = true });
-        page.Add(new El(Tag.Div, new LinkButton($"/centre/apps/{id}/delete", "common.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash }).Class("cluster"));
     }
 }
 

@@ -83,10 +83,9 @@ public sealed class HostDeletePage(ReadHost read, DeleteHost delete) : Page
         return result.Ok ? PageResult.Redirect("/hosts", "host.deleted") : PageResult.Again(result.Error!);
     }
 
+    /// <summary>A confirm that names the machine in its title (Confirm.TitleValues), not a bin: deleting a machine ends the pairing of its agents, which cannot be undone well (decision of night 12 Dec).</summary>
     public override void Define(PageBody page) =>
-        page.Title("host.delete_title").AddDialog(new ConfirmDialog("host.delete_title",
-            [new Muted(new El(Tag.Strong, new Text(_host.Name))), new Muted("host.delete_text")],
-            "host.delete_go", $"/hosts/{_host.Id}/delete", "/hosts", problem: Form.Problem));
+        page.Title("host.delete_title").AddDialog(new Confirm("host.delete_title", _host.Agent is null ? "host.delete_text_none" : "host.delete_text", null, null, "host.delete_go", $"/hosts/{_host.Id}/delete", "/hosts") { IconName = Ic.Trash, TitleValues = [("name", _host.Name)] });
 }
 
 /// <summary>The question before an agent is removed: its token stops at once and its link closes; the machine stays in the list and can be paired again.</summary>

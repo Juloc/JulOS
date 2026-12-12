@@ -3,7 +3,7 @@ using Base.Ui;
 
 namespace JulOS.Hosts;
 
-/// <summary>Adds a machine by name (1 to 60 characters, a person may have 20). The agent is set up afterwards ("Agent koppeln"). The wrong field is named at once (FORM-02).</summary>
+/// <summary>Adds a machine by name (1 to 60 characters, a person may have 20). The agent is set up afterwards ("Agent koppeln"). The field has no maxlength: a browser would cut a long name silently (user test 2026-12-12, #13); the hint names the limit and the server names the wrong field (FORM-02).</summary>
 [Page("/hosts/new", Permissions.Session, MaxBody = 4096)]
 public sealed class HostNewPage(AddHost add) : Page
 {
@@ -19,7 +19,7 @@ public sealed class HostNewPage(AddHost add) : Page
     {
         const string id = "host-new-form";
         page.Title("host.add").AddDialog(new DialogCard("host.add", "/hosts",
-            [new ProblemNotice(Form.Problem), new Form("/hosts/new", new FormControl("name", "host.name", Form, maxLength: HostRules.MaxName, start: "").Hints("off").Required().Autofocus()) { Id = id }],
+            [new ProblemNotice(Form.Problem), new Form("/hosts/new", new FormControl("name", "host.name", Form, start: "").Hint("host.name_hint", ("max", HostRules.MaxName)).Hints("off").Required().Autofocus()) { Id = id }],
             [], [new LinkButton("/hosts", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("host.add_go") { FormId = id, IconName = Ic.Plus }]));
     }
 }
@@ -49,7 +49,7 @@ public sealed class HostRenamePage(ReadHost read, RenameHost rename) : Page
     {
         const string id = "host-rename-form";
         page.Title("host.rename").AddDialog(new DialogCard("host.rename", "/hosts",
-            [new ProblemNotice(Form.Problem), new Form($"/hosts/{_host.Id}/rename", new FormControl("name", "host.name", Form, maxLength: HostRules.MaxName, start: _host.Name).Hints("off").Required().Autofocus()) { Id = id }],
+            [new ProblemNotice(Form.Problem), new Form($"/hosts/{_host.Id}/rename", new FormControl("name", "host.name", Form, start: _host.Name).Hint("host.name_hint", ("max", HostRules.MaxName)).Hints("off").Required().Autofocus()) { Id = id }],
             [], [new LinkButton("/hosts", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("common.save") { FormId = id, IconName = Ic.Check }]));
     }
 }

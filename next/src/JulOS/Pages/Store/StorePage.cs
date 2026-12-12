@@ -48,7 +48,9 @@ public sealed class StorePage(ReadStore read) : Page
 
     public override void Define(PageBody page)
     {
-        page.Title("store.title").Sub("store.intro").Action(new LinkButton("/store/settings", "store.settings", ButtonKind.Outline) { IconName = Ic.Sliders });
+        page.Title("store.title").Sub("store.intro");
+        // one way to the settings: the head has it when the store works, the setup card has it when something is missing (user test 2026-12-12, #9)
+        if (_view.Problem is null) page.Action(new LinkButton("/store/settings", "store.settings", ButtonKind.Outline) { IconName = Ic.Sliders });
         if (_view.Problem is { } problem)
         {
             // the one thing to do next, in order: set the address, connect the docker app with the right "install", then it is reachable

@@ -8,6 +8,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- User test round 1, JulOS faults: "Rechner" is a place in the side menu, phone bar, start menu and desk (#3); the approval button "Ablehnen und Zugang stoppen" fits a phone and the code blocks wrap (#7); the machine list has one column for agent state and version and fits at 1440 px (#8); the store shows one "Einstellungen" button (#9); the machine name field names its limit of 60 characters and no longer cuts a pasted name silently (#13).
 - Version 1.0.0-dev.1 (decision 95).
 - The store marks JulOS, docker-app, Caddy and ai as system apps ("System") and offers them no Uninstall and no Reinstall; JulOS refuses both itself (`store.system_app`), as does docker-app (decision 94).
 - Two agents per machine (decision 93, agent 0.14.0): a machine with a desktop has the sandboxed system service (role host) and the session agent (role desktop); JulOS sends `/v1/host/*` to the first and everything else to the second, the session agent never answers a host request and never reaches the root helper, an old single agent keeps working. The installer sets up both, the host page shows two lines (System, Desktop), migration 011.

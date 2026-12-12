@@ -411,7 +411,7 @@ public class StoreTests
         h.Docker.Installed.Add("caddy");
         var before = h.Docker.Requests.Count;
         var refused = await h.PostAsync(path);
-        Assert.Equal(HttpStatusCode.Conflict, refused.Status);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.Status);
         Assert.DoesNotContain(h.Docker.Requests.Skip(before), r => r.Method == HttpMethod.Post);
     }
 
@@ -423,7 +423,7 @@ public class StoreTests
         h.Docker.Installed.Add("extra");
         h.Docker.RefuseUninstall = "system_app";
         var refused = await h.PostAsync("/store/extra/uninstall");
-        Assert.Equal(HttpStatusCode.Conflict, refused.Status);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.Status);
         Assert.Contains("only updated", refused.Html);
     }
 

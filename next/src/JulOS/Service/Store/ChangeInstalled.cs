@@ -63,7 +63,7 @@ public sealed class Reinstall(AuditStore audit, TimeProvider clock, DockerAppCli
     protected override async ValueTask<Result<Guid>> Run(Call<AppInput> c)
     {
         if (!await AppRegistry.IsOwnerAsync(c.Tx, c.UserId, c.Ct)) return CentreErrors.OwnerOnly;
-        if (await RefusesSystemAsync(docker, c.Tx, c.In.App, c.Ct)) return StoreErrors.SystemApp;
+        if (StoreRules.IsSystem(c.In.App, null)) return StoreErrors.SystemApp;
         if (await StoreStore.RunningAsync(c.Tx, c.In.App, c.Ct)) return StoreErrors.Busy;
         var last = (await c.Tx.QueryAsync("select label, host, origin, reach, protected from store_installs where app = $1 and kind = 'install' order by started_at desc limit 1",
             r => (Label: r.GetString(0), Host: r.TextOrNull(1), Origin: r.TextOrNull(2), Reach: r.TextOrNull(3), Protected: r.GetBoolean(4)), c.Ct, c.In.App)).Cast<(string Label, string? Host, string? Origin, string? Reach, bool Protected)?>().FirstOrDefault();

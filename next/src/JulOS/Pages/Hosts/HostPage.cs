@@ -53,10 +53,12 @@ public sealed class HostPage(ReadHost read, UpdateAgent update, SetAgentAutoUpda
     public override void Define(PageBody page)
     {
         var id = _host.Id;
-        page.TitleOf(_host.Name).Back("/hosts")
-            .Action(new LinkButton($"/hosts/{id}/pair", "host.pair", _host.Agent is null ? ButtonKind.Primary : ButtonKind.Outline) { IconName = Ic.Plus })
-            .Action(new LinkButton($"/hosts/{id}/rename", "host.rename", ButtonKind.Outline) { IconName = Ic.Edit })
-            .Action(new LinkButton($"/hosts/{id}/delete", "host.delete", ButtonKind.Quiet) { IconName = Ic.Trash });
+        page.TitleOf(_host.Name).Back("/hosts");
+        // the steps stand in the head on a computer (InHeadWide); pair and rename open as dialogs over this page, delete asks first and names the machine (P2 to P4)
+        page.Add(new ActionBar(null, null,
+            new LinkButton($"/hosts/{id}/pair", "host.pair", _host.Agent is null ? ButtonKind.Primary : ButtonKind.Outline) { IconName = Ic.Plus, Dialog = true },
+            new LinkButton($"/hosts/{id}/rename", "host.rename", ButtonKind.Outline) { IconName = Ic.Edit, Dialog = true },
+            new LinkButton($"/hosts/{id}/delete", "host.delete", ButtonKind.Quiet) { IconName = Ic.Trash, Dialog = true }) { Pill = true, InHeadWide = true });
         page.Add(new ProblemNotice(Form.Problem));
         var system = HostsPage.System(_host);
         if (_host.Agent is not { } a)

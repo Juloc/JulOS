@@ -17,6 +17,18 @@ The old JulOS and its database are **never changed**. The new JulOS gets its own
    - The password goes into a file `pgpass` in the new data volume (one line, mode 0600, owned by the app's user 1654), exactly as the old service reads `/data/pgpass`.
 3. **Volumes.** Create `julos_next_data` and `julos_next_backup`, both owned by uid 1654. They are new; the old `julos_data` and `julos_backup` stay as they are.
 
+## A2. Rehearsal on a real copy, on the home server itself (before the switch)
+
+Since 10 Dec the import changed (two agents per machine; every imported agent is a legacy row; migration 011). A new rehearsal with real data is needed before the switch. The real data and the old `secret.key` never leave the home server, so the rehearsal runs there. It needs the owner's yes for the shell on the home server. Nothing of the live stack is changed. Everything is a throwaway with the label `agent.chat=switch-rehearsal`.
+
+1. Run `backup create` in the old container. The new dump stays in the old backup volume.
+2. Create a throwaway network and three throwaway PostgreSQL 18 containers (`old`, `new`, `check`) without published ports. Create a throwaway volume for the new data.
+3. **Old side.** Run the old image once, with the old backup volume mounted read-only and a copy of the old data volume (holding `secret.key`), and `backup restore` into `old`. It must end with `restore: ok`.
+4. **Import.** Run the new image (`julos-next:<short sha>`) with `import-accounts` from `old` into `new`, on the throwaway data volume, which makes the new key. Check the counts: every line adds up. Each machine with an agent has exactly one agent row, with `legacy = true` and role `host` or `desktop` (migration 011).
+5. **Backup of the new side.** Run the new image's `backup create`, then `backup restore` of that dump into `check`. It must end with `restore: ok` and "sealed values that open: N of N".
+6. **Start the new image against `check`** on `127.0.0.1` of the home server only. `/api/health` must answer 200 with `db: true`. The import's emergency access gives a throwaway sign-in with password and code (as on 10 Dec). The machines page lists the imported machines, each marked "Beantwortet vom älteren Einzel-Agenten".
+7. **Remove everything:** `docker rm -fv` the throwaway containers and `docker volume rm` the throwaway volumes (only those with the label), then shred the copy of the old data volume. Write the counts into the report, never the data.
+
 ## B. The switch (a few minutes without JulOS)
 
 1. **Last old backup.** Run `docker exec <old container> dotnet JulOS.dll backup create`. Copy the new dump and the old `secret.key` into a private folder on the dev machine (mode 700, files 600), as in step 10.

@@ -4,7 +4,7 @@ using Base.Ui;
 namespace JulOS.Hosts;
 
 /// <summary>
-/// The list of the person's machines ("Rechner", docs/HOSTS.md): name, whether the agent is online, host name and system, the agent's version with the last time it was seen and a mark when it is behind the version this server ships. A dense table on a desktop; on a phone the name,
+/// The list of the person's machines ("Rechner", docs/HOSTS.md): name, whether the agent is online, host name and system, the agent's state with its version and a mark when it is behind the version this server ships (one column), and the last time it was seen. A dense table on a desktop; on a phone the name,
 /// the state and the main action. A person sees only their own machines. One service call, one statement.
 /// </summary>
 [Page("/hosts", Permissions.Session)]
@@ -15,9 +15,8 @@ public sealed class HostsPage(ReadHosts read) : Page
     private static readonly Column<HostView>[] Columns =
     [
         new("host.col.name", static (ref Html h, HostView x) => h.Text(x.Name)) { Link = static (ref Html h, HostView x) => h.SetUrl(Attr.Href, "/hosts/", x.Id), Wrap = true },
-        new("host.col.agent", static (ref Html h, HostView x) => State(ref h, x)),
+        new("host.col.agent", static (ref Html h, HostView x) => AgentCell(ref h, x)) { Wrap = true },
         new("host.col.system", static (ref Html h, HostView x) => h.Text(System(x))) { From = ColumnFrom.M, PhoneHide = true, Wrap = true },
-        new("host.col.version", static (ref Html h, HostView x) => Version(ref h, x)) { From = ColumnFrom.L, PhoneHide = true },
         new("host.col.seen", static (ref Html h, HostView x) => h.Text(x.Agent is { Online: false, LastSeen: { } at } ? h.When(at) : x.Agent is { Online: true } ? "" : "-")) { From = ColumnFrom.L, PhoneHide = true },
     ];
 
@@ -29,10 +28,12 @@ public sealed class HostsPage(ReadHosts read) : Page
         else Badge.Write(ref h, a.Online ? "host.state.online" : "host.state.offline", a.Online ? "ok" : "");
     }
 
-    private static void Version(ref Html h, HostView x)
+    // state and version in one cell (user test 2026-12-12, #8: the table scrolled sideways at 1440 px); the version and the "behind" mark only when an agent is paired
+    private static void AgentCell(ref Html h, HostView x)
     {
-        if (x.Agent is not { } a) { h.Text("-"); return; }
-        h.Text(a.Version ?? "?");
+        State(ref h, x);
+        if (x.Agent is not { } a) return;
+        h.Text(" "); h.Text(a.Version ?? "?");
         if (a.Outdated) { h.Text(" "); Badge.Write(ref h, "host.outdated", "wait"); }
     }
 

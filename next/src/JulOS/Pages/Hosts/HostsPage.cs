@@ -14,11 +14,17 @@ public sealed class HostsPage(ReadHosts read) : Page
 
     private static readonly Column<HostView>[] Columns =
     [
-        new("host.col.name", static (ref Html h, HostView x) => h.Text(x.Name)) { Link = static (ref Html h, HostView x) => h.SetUrl(Attr.Href, "/hosts/", x.Id), Wrap = true },
+        new("host.col.name", static (ref Html h, HostView x) => NameCell(ref h, x)) { Link = static (ref Html h, HostView x) => h.SetUrl(Attr.Href, "/hosts/", x.Id), Wrap = true },
         new("host.col.agent", static (ref Html h, HostView x) => AgentCell(ref h, x)) { Wrap = true },
-        new("host.col.system", static (ref Html h, HostView x) => h.Text(System(x))) { From = ColumnFrom.M, PhoneHide = true, Wrap = true },
         new("host.col.seen", static (ref Html h, HostView x) => h.Text(x.Agent is { Online: false, LastSeen: { } at } ? h.When(at) : x.Agent is { Online: true } ? "" : "-")) { From = ColumnFrom.L, PhoneHide = true },
     ];
+
+    // the host name and system stand under the name: a column of their own made the table scroll sideways at 1440 px (user test #8)
+    private static void NameCell(ref Html h, HostView x)
+    {
+        h.Text(x.Name);
+        if (System(x) is { Length: > 0 } sys) { h.Open(Tag.Div); h.Class("muted"u8); h.Text(sys); h.Close(Tag.Div); }
+    }
 
     internal static string System(HostView x) => string.Join(" · ", new[] { x.Hostname, x.Os }.Where(s => !string.IsNullOrEmpty(s)));
 
@@ -54,7 +60,7 @@ public sealed class HostsPage(ReadHosts read) : Page
             Empty = new EmptyState(Ic.Monitor, "host.empty", "host.empty_text"),
             Actions = static (ref Html h, HostView x) =>
             {
-                RowAction.Link(ref h, "/hosts/", x.Id, "/pair", "host.pair", Ic.Plus, x.Agent is null ? RowKind.Main : RowKind.Quiet);
+                RowAction.Link(ref h, "/hosts/", x.Id, "/pair", "host.pair", Ic.Plus, RowKind.Quiet);
                 RowAction.Link(ref h, "/hosts/", x.Id, "/rename", "host.rename", Ic.Edit, RowKind.Quiet);
                 RowAction.Link(ref h, "/hosts/", x.Id, "/delete", "host.delete", Ic.Trash, RowKind.Danger);
             },

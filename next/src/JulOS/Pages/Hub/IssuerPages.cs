@@ -1,6 +1,8 @@
 using Base.Core;
 using Base.Service;
 using Base.Ui;
+using Base.Web;
+using Base.Web.Door;
 
 namespace JulOS.Hub;
 
@@ -9,7 +11,7 @@ namespace JulOS.Hub;
 /// request was wrong (it would help whoever probes). The reason is one of three fixed words in the address; any other word shows the first one. Public: an app sends people here without a session.
 /// </summary>
 [Page(IssuerPaths.Problem, PageAttribute.Public)]
-public sealed class IssuerProblemPage : Page
+public sealed class IssuerProblemPage(BaseAppOptions options) : Page
 {
     private string _code = "bad_request";
 
@@ -23,7 +25,7 @@ public sealed class IssuerProblemPage : Page
     public override void Define(PageBody page)
     {
         page.Door().Title("oidc.problem.title");
-        page.Add(new Card(null, new Notice("warn", new T("oidc.problem." + _code)), new El(Tag.Div, new LinkButton("/", "oidc.to_julos", ButtonKind.Primary) { Wide = true }).Class("auth-form")));
+        page.Add(new AuthCard(AppMark.Of(options), "oidc.problem.title", null, null, 0, 0, new Notice("warn", new T("oidc.problem." + _code)), new El(Tag.Div, new LinkButton("/", "oidc.to_julos", ButtonKind.Primary) { Wide = true }).Class("auth-form")));
     }
 }
 
@@ -33,7 +35,7 @@ public sealed class IssuerProblemPage : Page
 // Budget: the name of the app is read by an Execute service of the centre, which owns its connection (PERF-02).
 [Budget(Calls = 3, Trips = 3)]
 [Page(IssuerPaths.NoAccess, Permissions.Session)]
-public sealed class IssuerNoAccessPage(ReadAppName readName) : Page
+public sealed class IssuerNoAccessPage(ReadAppName readName, BaseAppOptions options) : Page
 {
     private string? _app;
 
@@ -47,7 +49,7 @@ public sealed class IssuerNoAccessPage(ReadAppName readName) : Page
     public override void Define(PageBody page)
     {
         page.Door().Title("oidc.noaccess.title");
-        page.Add(new Card(null, new Notice("warn", _app is null ? new T("oidc.noaccess.text_unknown") : new Say("oidc.noaccess.text", ("app", _app))), new El(Tag.Div, new LinkButton("/", "oidc.to_julos", ButtonKind.Primary) { Wide = true }).Class("auth-form")));
+        page.Add(new AuthCard(AppMark.Of(options), "oidc.noaccess.title", null, null, 0, 0, new Notice("warn", _app is null ? new T("oidc.noaccess.text_unknown") : new Say("oidc.noaccess.text", ("app", _app))), new El(Tag.Div, new LinkButton("/", "oidc.to_julos", ButtonKind.Primary) { Wide = true }).Class("auth-form")));
     }
 }
 
@@ -55,7 +57,7 @@ public sealed class IssuerNoAccessPage(ReadAppName readName) : Page
 // Budget: see IssuerNoAccessPage.
 [Budget(Calls = 3, Trips = 3)]
 [Page(IssuerPaths.SignedOut, PageAttribute.Public)]
-public sealed class IssuerSignedOutPage(ReadSignOut read) : Page
+public sealed class IssuerSignedOutPage(ReadSignOut read, BaseAppOptions options) : Page
 {
     private SignOutLook? _look;
 
@@ -71,7 +73,7 @@ public sealed class IssuerSignedOutPage(ReadSignOut read) : Page
         var items = new List<IComponent> { new El(Tag.P, new T("oidc.signedout.text")) };
         if (_look is { BackUri: { } uri, BackName: { } name }) items.Add(new El(Tag.P, new El(Tag.A, new Say("oidc.signedout.back", ("app", name))).Set(Attr.Href, uri)));
         items.Add(new El(Tag.Div, new LinkButton("/", "oidc.to_julos", ButtonKind.Primary) { Wide = true }).Class("auth-form"));
-        page.Add(new Card(null, [.. items]));
+        page.Add(new AuthCard(AppMark.Of(options), "oidc.signedout.title", null, null, 0, 0, [.. items]));
     }
 }
 
@@ -82,7 +84,7 @@ public sealed class IssuerSignedOutPage(ReadSignOut read) : Page
 // Budget: the hint is read by an Execute service of the centre, which owns its connections (PERF-02).
 [Budget(Calls = 3, Trips = 3)]
 [Page(IssuerPaths.EndSessionConfirm, Permissions.Session, MaxBody = 4096)]
-public sealed class IssuerEndSessionPage(ReadSignOut read, SignOutThroughApp signOut) : Page
+public sealed class IssuerEndSessionPage(ReadSignOut read, SignOutThroughApp signOut, BaseAppOptions options) : Page
 {
     private string _here = IssuerPaths.EndSessionConfirm;
 
@@ -108,8 +110,8 @@ public sealed class IssuerEndSessionPage(ReadSignOut read, SignOutThroughApp sig
     public override void Define(PageBody page)
     {
         page.Door().Title("oidc.end.title");
-        page.Add(new Card(null,
+        page.Add(new AuthCard(AppMark.Of(options), "oidc.end.title", null, null, 0, 0,
             new El(Tag.P, new T("oidc.end.text")),
-            new Form(_here, new El(Tag.Div, new Button("oidc.end.go", ButtonKind.Primary) { IconName = Ic.Check }, new LinkButton("/", "oidc.cancel", ButtonKind.Quiet)).Class("form-actions").Class("reverse"))));
+            new Form(_here, new El(Tag.Div, new Button("oidc.end.go", ButtonKind.Primary) { IconName = Ic.Check }, new LinkButton("/", "oidc.cancel", ButtonKind.Quiet) { IconName = Ic.X }).Class("form-actions").Class("reverse"))));
     }
 }

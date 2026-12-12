@@ -33,8 +33,8 @@ public sealed class AgentLink
     public Guid UserId { get; }
     /// <summary>The role of the token this link was opened with (<see cref="AgentRoute"/>): the place it takes at its machine. It comes from the database, never from the agent.</summary>
     public string Role { get; }
-    /// <summary>The agent said its role in its hello (0.14 with --role): such an agent is never asked in place of the other role (<see cref="AgentRoute.Pick{T}"/>), whatever words it claims.</summary>
-    public bool NamesRole { get; private set; }
+    /// <summary>The agent's row is legacy: it was enrolled before the roles existed (set by the server, never by the hello). Only such an agent can be asked in place of the other role (<see cref="AgentRoute.Pick{T}"/>).</summary>
+    public bool Legacy { get; }
     public string? Version { get; private set; }
     public string? Platform { get; private set; }
     public string? Hostname { get; private set; }
@@ -46,9 +46,9 @@ public sealed class AgentLink
     public IReadOnlyList<string> Allow { get; private set; } = [];
     public DateTimeOffset Since { get; } = DateTimeOffset.UtcNow;
 
-    public AgentLink(WebSocket ws, Guid hostId, Guid userId, string role, ILogger log)
+    public AgentLink(WebSocket ws, Guid hostId, Guid userId, string role, bool legacy, ILogger log)
     {
-        _ws = ws; HostId = hostId; UserId = userId; Role = role; _log = log;
+        _ws = ws; HostId = hostId; UserId = userId; Role = role; Legacy = legacy; _log = log;
     }
 
     private sealed class Pending(Action<AgentProgress>? onProgress = null)
@@ -67,7 +67,6 @@ public sealed class AgentLink
         var msg = await ReceiveAsync(timeout.Token).ConfigureAwait(false);
         if (msg is not { Text: { } bytes }) { await CloseAsync(WebSocketCloseStatus.ProtocolError, "Begrüßung erwartet").ConfigureAwait(false); return null; }
         string? version, platform, hostname, os;
-        var namesRole = false;
         IReadOnlyList<string> caps, allow;
         try
         {
@@ -80,7 +79,6 @@ public sealed class AgentLink
             os = root.TryGetProperty("os", out var o) && o.ValueKind == JsonValueKind.String ? AgentLabels.CleanText(o.GetString()) : null;
             caps = AgentLabels.NormalizeCaps(platform, AgentLabels.Words(root, "caps", AgentLabels.Caps));
             allow = AgentLabels.Words(root, "allow", AgentLabels.Rights);
-            namesRole = root.TryGetProperty("role", out var rl) && rl.ValueKind == JsonValueKind.String && AgentRoute.IsRole(rl.GetString());
             // Takt der Meldungen des Agenten (hb, Sekunden): drei verpasste Takte, mindestens 12 s, und die Leitung gilt als tot (statt erst nach 75 s)
             if (root.TryGetProperty("hb", out var hb) && hb.ValueKind == JsonValueKind.Number && hb.TryGetInt32(out var hbSeconds) && hbSeconds is >= 1 and <= 20)
                 _idle = TimeSpan.FromSeconds(Math.Max(12, 3 * hbSeconds));
@@ -90,7 +88,7 @@ public sealed class AgentLink
             await CloseAsync(WebSocketCloseStatus.ProtocolError, "Begrüßung ungültig").ConfigureAwait(false);
             return null;
         }
-        Version = version; Platform = platform; Hostname = hostname; Os = os; Caps = caps; Allow = allow; NamesRole = namesRole;
+        Version = version; Platform = platform; Hostname = hostname; Os = os; Caps = caps; Allow = allow;
         if (!versionOk(version))
         {
             await TrySendAsync(w => w.WriteString("t", "bye"), w => w.WriteString("reason", "agent_outdated"), ct).ConfigureAwait(false);

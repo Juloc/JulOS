@@ -37,11 +37,11 @@ public sealed class AgentLinks(ILogger<AgentLinks> log)
     public AgentLink? Get(Guid hostId, Guid userId, string role) => _links.TryGetValue((hostId, role), out var l) && l.UserId == userId ? l : null;
 
     /// <summary>
-    /// The link that answers a request for this path (decision 93): <c>/v1/host/*</c> goes to the host role, every other path to the desktop role; the other link is asked only in the cases <see cref="AgentRoute.Pick{T}"/> names (an old single agent that holds the needed word).
+    /// The link that answers a request for this path (decision 93): <c>/v1/host/*</c> goes to the host role, every other path to the desktop role; the other link is asked only in the case <see cref="AgentRoute.Pick{T}"/> names (a legacy agent that holds the needed word while the machine has no agent of the wanted role enrolled at all; <paramref name="enrolledRoles"/> are the roles of the machine's rows).
     /// Found by host AND person, so it is that person's agent or none. A desktop role link never gets a <c>/v1/host/*</c> request.
     /// </summary>
-    public AgentLink? For(Guid hostId, Guid userId, string path) =>
-        AgentRoute.Pick(path, Get(hostId, userId, AgentRoute.Host), Get(hostId, userId, AgentRoute.Desktop), l => l.Caps, l => l.NamesRole);
+    public AgentLink? For(Guid hostId, Guid userId, string path, IReadOnlyCollection<string> enrolledRoles) =>
+        AgentRoute.Pick(path, Get(hostId, userId, AgentRoute.Host), Get(hostId, userId, AgentRoute.Desktop), enrolledRoles, l => l.Caps, l => l.Legacy);
 
     /// <summary>All connected agents of this machine of this person, the host role first (for the update and the switch, which concern every agent of the machine).</summary>
     public IReadOnlyList<AgentLink> Of(Guid hostId, Guid userId) => [.. AgentRoute.Roles.Select(r => Get(hostId, userId, r)).OfType<AgentLink>()];
@@ -59,9 +59,9 @@ public sealed class AgentLinks(ILogger<AgentLinks> log)
     }
 
     /// <summary>Nimmt eine aufgebaute WebSocket-Verbindung entgegen und bedient sie, bis sie endet. <paramref name="touch"/> merkt, was der Agent von sich meldet.</summary>
-    public async Task RunAsync(WebSocket ws, Guid hostId, Guid userId, string role, string serverVersion, Func<AgentInfo, Task> touch, CancellationToken ct, Func<AgentLink, Task>? connected = null)
+    public async Task RunAsync(WebSocket ws, Guid hostId, Guid userId, string role, bool legacy, string serverVersion, Func<AgentInfo, Task> touch, CancellationToken ct, Func<AgentLink, Task>? connected = null)
     {
-        var link = new AgentLink(ws, hostId, userId, role, log);
+        var link = new AgentLink(ws, hostId, userId, role, legacy, log);
         AgentHello? hello;
         try { hello = await link.HandshakeAsync(VersionOk, serverVersion, ct).ConfigureAwait(false); }
         catch (Exception e) when (e is OperationCanceledException or WebSocketException or IOException or ObjectDisposedException) { link.Disconnect(); return; }

@@ -28,7 +28,7 @@ public class AgentForwardTests
             w.AliceSub = await w.SubOf(w.H.Alice.Id);
             w.BobSub = await w.SubOf(w.H.Bob.Id);
             w.Host = await w.H.AddHostAsync(w.H.Alice.Id, "Test Desktop");
-            if (agent) w.Token = await w.H.AddAgentAsync(w.H.Alice.Id, w.Host);
+            if (agent) w.Token = await w.H.AddAgentAsync(w.H.Alice.Id, w.Host, legacy: true);          // the plain test agent is a single agent of before the roles: it answers both kinds of path
             return w;
         }
 
@@ -186,20 +186,25 @@ public class AgentForwardTests
     {
         await using var w = await World.StartAsync(agent: false);
         var deskToken = await w.H.AddAgentAsync(w.H.Alice.Id, w.Host, "0.14.0", "linux-x11", "desktop");
-        using (var session = await FakeAgent.ConnectAsync(w, _ => (200, new { }), deskToken, ["desktop", "host", "sysinfo"], "desktop"))          // it names its role and claims host words
+        using (var session = await FakeAgent.ConnectAsync(w, _ => (200, new { }), deskToken, ["desktop", "host", "sysinfo"], "desktop"))          // a new enrolment, so not legacy: it claims host words and gets nothing
         {
             var no = await w.PostAsync(Ask("GET", "/v1/host/sysinfo"));
             Assert.Equal((HttpStatusCode.Conflict, "agent_offline"), (no.Status, Code(no)));
             Assert.Equal(HttpStatusCode.OK, (await w.PostAsync(Ask("GET", "/v1/windows"))).Status);
             Assert.Equal(["/v1/windows"], Paths(session));
         }
-        // an agent of before the roles (0.7 to 0.13: one agent for both, no role in its hello) is asked for both while the machine has no host agent of its own
+        // a legacy agent (enrolled before the roles, 0.7 to 0.13: one agent for both) is asked for both while the machine has no host agent row of its own
         await using var old = await World.StartAsync(agent: false);
-        var oldToken = await old.H.AddAgentAsync(old.H.Alice.Id, old.Host, "0.13.0", "linux-x11", "desktop");
+        var oldToken = await old.H.AddAgentAsync(old.H.Alice.Id, old.Host, "0.13.0", "linux-x11", "desktop", legacy: true);
         using var single = await FakeAgent.ConnectAsync(old, _ => (200, new { }), oldToken, ["desktop", "host", "sysinfo"], null);
         Assert.Equal(HttpStatusCode.OK, (await old.PostAsync(Ask("GET", "/v1/host/sysinfo"))).Status);
         Assert.Equal(HttpStatusCode.OK, (await old.PostAsync(Ask("GET", "/v1/windows"))).Status);
         Assert.Equal(["/v1/host/sysinfo", "/v1/windows"], Paths(single));
+        // once the machine has a host agent row the fallback ends, even while that agent is offline
+        await old.H.AddAgentAsync(old.H.Alice.Id, old.Host, "0.14.0", "linux-host", "host");
+        var gone = await old.PostAsync(Ask("GET", "/v1/host/sysinfo"));
+        Assert.Equal((HttpStatusCode.Conflict, "agent_offline"), (gone.Status, Code(gone)));
+        Assert.Equal(["/v1/host/sysinfo", "/v1/windows"], Paths(single));          // nothing new reached the legacy agent
         // and one without the word is not asked in the other one's place
         await using var hostOnly = await World.StartAsync(agent: false);
         var hostToken = await hostOnly.H.AddAgentAsync(hostOnly.H.Alice.Id, hostOnly.Host, "0.14.0", "linux-host", "host");

@@ -8,6 +8,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- The page "signed out" (`/oidc/signed-out`) no longer answers 500 when a stored signing key cannot be read: it reads the keys only for a request that brings an `id_token_hint`, and a failure there is just no hint. Also: the pages `/oidc/problem`, `/oidc/no-access`, `/oidc/signed-out` and `/oidc/end-session/confirm` are door cards with their heading in the page itself (also without script), the "Cancel" button of the sign-out question has its icon, and the values of an AI request on the approval page scroll sideways instead of widening the page on a phone.
 - The store takes one press: Install, Reinstall, Uninstall and saving the store settings are confirmed by their own button, no "Confirm it is you" page (decision 91, base decision 465); base 2.0.0-dev.65.
 - An app in a desk window can sign in at JulOS (decision 90, completes 89): the desk page frames its own origin (`frame-src 'self'`) besides the app origins; base 2.0.0-dev.64.
 

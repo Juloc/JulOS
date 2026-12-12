@@ -1,6 +1,6 @@
 # State of the move onto the base (hand-over for a fresh chat)
 
-Updated 2026-12-10. The new JulOS lives in `next/` (base copy 2.0.0-dev.61, synced with `--head`: no tag yet). Details per step: [ON-BASE.md](ON-BASE.md); decisions: `next/docs/DECISIONS.md` (1-87).
+Updated 2026-12-12. The new JulOS lives in `next/` (base copy 2.0.0-dev.68), dev tag `v1.0.0-dev.1` (decision 95; not live yet). Details per step: [ON-BASE.md](ON-BASE.md); decisions: `next/docs/DECISIONS.md` (1-95). JulOS has its own chief chat since 12 Dec. Owner's order (12 Dec): desk + apps (base builds his Pixel/Windows wishes), remote + taskbar, store + system apps, files + server pages. In dev since the last live image: two agents per machine (93), system apps in the store (94, docker-app part A in its v0.2.0-dev.11), oidc and approval walkthrough fixes. Open: system apps part C (first-start guide: mockup, owner's yes, docker-app's core program), the base's two walkthrough faults (desk without script, phone pill).
 
 ## Done (on `dev`)
 - Step 0 map, step 2 skeleton (PR 121, 122).

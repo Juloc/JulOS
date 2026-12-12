@@ -51,6 +51,17 @@ public class AgentInstallerTests
     }
 
     [Fact]
+    public void The_one_time_code_goes_to_the_enrol_child_through_stdin_and_never_on_its_command_line()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "src", "JulOS", "AgentFiles"))) dir = dir.Parent;
+        var script = File.ReadAllText(Path.Combine(dir!.FullName, "src", "JulOS", "AgentFiles", "install-agent.sh"));
+        Assert.Contains("--code-stdin", script);
+        Assert.DoesNotContain("--code \"$ROLE_CODE\"", script);
+        Assert.DoesNotContain("--code \"$CODE", script);
+    }
+
+    [Fact]
     public void The_permission_words_belong_to_the_system_service_only_and_a_plain_code_is_refused_for_two_agents()
     {
         var (code, text) = Run(true, "--desktop", "--code", DesktopCode, "--allow", "reboot");

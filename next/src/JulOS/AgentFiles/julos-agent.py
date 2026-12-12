@@ -140,6 +140,7 @@ def parse_args(argv=None):
                    help="run (Standard): Agent starten | status: Zustand zeigen | stop: laufenden Agenten beenden | uninstall: alles entfernen | check: Voraussetzungen pruefen")
     p.add_argument("--server", help="Adresse des JulOS-Servers (nur zusammen mit --code)")
     p.add_argument("--code", help="Einrichtungscode aus der App (Agent einrichten); danach endet das Programm")
+    p.add_argument("--code-stdin", action="store_true", help="den Einrichtungscode als erste Zeile von der Standardeingabe lesen (statt --code: so steht er in keiner Prozessliste)")
     p.add_argument("--allow-http", action="store_true", help="nur zum Testen: auch ohne TLS verbinden")
     p.add_argument("--no-socket", action="store_true", help="den lokalen Unix-Socket nicht anbieten")
     p.add_argument("--host", action="store_true", help="Host-Modus (Rechner ohne Desktop: Systemwerte, Updates, Dienste, Docker; nur Python-Standardbibliothek)")
@@ -2999,6 +3000,10 @@ if __name__ == "__main__":
         _remove(CONFIG)
         print("Einrichtung geloescht.", flush=True)
         sys.exit(0)
+    if ARGS.code_stdin:
+        if ARGS.code:
+            sys.exit("--code und --code-stdin schliessen sich aus")
+        ARGS.code = sys.stdin.readline().strip()
     if ARGS.code or ARGS.server:
         if not (ARGS.code and ARGS.server):
             sys.exit("--server und --code gehoeren zusammen")

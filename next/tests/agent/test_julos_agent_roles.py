@@ -1,8 +1,13 @@
 """Two agents per machine (decision 93): the session agent (role desktop) never answers /v1/host/* and never opens the root helper; the service (role host)
 and an agent without a role (as 0.13) still do. Run: python3 -I -m unittest discover -s next/tests/agent  (base/tools/check.sh runs it)."""
+import http.server
 import importlib.util
+import json
 import os
+import subprocess
 import sys
+import tempfile
+import threading
 import unittest
 
 AGENT = os.path.join(os.path.dirname(__file__), "..", "..", "src", "JulOS", "AgentFiles", "julos-agent.py")
@@ -83,6 +88,40 @@ class Roles(unittest.TestCase):
         self.assertEqual("desktop", parsed.role)
         with self.assertRaises(SystemExit):
             self.agent.parse_args(["--role", "root"])
+
+
+class CodeViaStdin(unittest.TestCase):
+    """The one-time code must not stand on a command line (readable by every user): --code-stdin reads it from the first line of stdin."""
+
+    def test_the_code_reaches_the_server_from_stdin_and_is_in_no_argument(self):
+        got = []
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                got.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+                self.send_response(400)
+                self.send_header("Content-Length", "2")
+                self.end_headers()
+                self.wfile.write(b"{}")
+
+            def log_message(self, *a):
+                pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            with tempfile.TemporaryDirectory() as home:
+                argv = [sys.executable, "-I", AGENT, "--role", "host", "--allow-http", "--server", "http://127.0.0.1:%d" % server.server_port, "--code-stdin"]
+                env = {"PATH": os.environ.get("PATH", ""), "HOME": home}
+                subprocess.run(argv, input="MADE-UP-CODE\n", text=True, env=env, capture_output=True, timeout=60)
+        finally:
+            server.shutdown()
+        self.assertEqual(["MADE-UP-CODE"], [g["code"] for g in got])
+        self.assertNotIn("MADE-UP-CODE", " ".join(argv))
+
+    def test_code_and_code_stdin_exclude_each_other(self):
+        r = subprocess.run([sys.executable, "-I", AGENT, "--role", "host", "--server", "http://127.0.0.1:1", "--code", "A", "--code-stdin"], input="B\n", text=True, capture_output=True, timeout=60)
+        self.assertNotEqual(0, r.returncode)
 
 
 if __name__ == "__main__":

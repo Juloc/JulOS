@@ -6,7 +6,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 - The list of machines, the agent at its old paths, the hosts door `GET /api/hosts/v1`; the vault header is now `X-JulOS-Person`.
 
-## Unreleased
+## 1.0.0 (2026-12-13)
 
 - The new JulOS is the repository root; the old JulOS is removed from the tree (it stays in git history).
 - The progress page of an uninstall now says the app is removed, not that it is running with its address.

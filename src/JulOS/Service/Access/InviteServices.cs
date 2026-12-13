@@ -24,7 +24,7 @@ public sealed class InviteByOwner(AppInvites invites) : Service<InviteInput, Inv
     }
 
     protected override async ValueTask<Result<InviteMade>> Run(Call<InviteInput> c) =>
-        await invites.CreateAsync(Identity.Of(c), true, c.In.Name, c.In.Roles, c.Client.Address, c.Ct);
+        await invites.CreateAsync(Identity.Of(c), c.Caller, true, c.In.Name, c.In.Roles, c.Client.Address, c.Ct);
 }
 
 /// <summary>A signed-in person invites somebody to an app that lets members invite and in which they have a role, with the default role of the app. At most five open invitations at a time. The history gets <c>access.invite</c>.</summary>
@@ -41,7 +41,7 @@ public sealed class InviteByMember(AppInvites invites) : Service<InviteInput, In
     }
 
     protected override async ValueTask<Result<InviteMade>> Run(Call<InviteInput> c) =>
-        await invites.CreateAsync(Identity.Of(c), false, c.In.Name, c.In.Roles, c.Client.Address, c.Ct);
+        await invites.CreateAsync(Identity.Of(c), c.Caller, false, c.In.Name, c.In.Roles, c.Client.Address, c.Ct);
 }
 
 /// <summary>The session of the caller as the logic of the people knows it (the base's own <c>CallerIdentity</c> is internal; this is the same).</summary>

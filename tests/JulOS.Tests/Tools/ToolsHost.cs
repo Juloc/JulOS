@@ -93,7 +93,7 @@ internal sealed class ToolsHost : IAsyncDisposable
         return new Answer(response.StatusCode, json, raw, response.Headers.TryGetValues("Retry-After", out var ra) ? ra.First() : null);
     }
 
-    public static string Fingerprint(string json) => ToolArguments.Fingerprint(json);
+    public static string Fingerprint(string json) { using var d = JsonDocument.Parse(json); return Base.Web.ToolArgs.Fingerprint(d.RootElement); }
 
     /// <summary>One statement call: the person is the member of the made-up install; <paramref name="arguments"/> is JSON text.</summary>
     public Task<Answer> StatementAsync(string tool = "save_item", string arguments = "{\"title\":\"x\"}", string? chat = null, Guid? proposal = null, string kind = "agent", bool outside = true, Guid? sub = null, string? app = null, string? client = ClientA) =>

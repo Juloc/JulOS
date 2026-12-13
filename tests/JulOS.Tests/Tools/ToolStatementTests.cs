@@ -106,8 +106,7 @@ public class ToolStatementTests
         await h.Data.ExecAsync("update oidc_apps set enabled = false where id = $1", OldInstall.AppId);
         Assert.Equal("not_found", (await h.StatementAsync()).Code);                               // a blocked app is not reachable
         await h.Data.ExecAsync("update oidc_apps set enabled = true where id = $1", OldInstall.AppId);
-        Assert.Equal("bad_args", (await h.StatementAsync(arguments: "{\"a\":1,\"A\":2}")).Code);
-        Assert.Equal("bad_args", (await h.StatementAsync(arguments: "{\"n\":9007199254740993}")).Code);
+        Assert.Equal("bad_args", (await h.StatementAsync(arguments: "{\"a\":1,\"a\":2}")).Code);    // input RFC 8785 forbids cannot be fingerprinted (the app's door refuses case twins and inexact numbers itself, decision 352)
         Assert.Equal("bad_request", (await h.StatementAsync(tool: "has space")).Code);
         Assert.Equal("bad_request", (await h.StatementAsync(kind: "robot")).Code);
         Assert.Equal("bad_request", (await h.StatementAsync(chat: "not valid!")).Code);

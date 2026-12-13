@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Base.Core;
 using Base.Service;
+using Base.Web;
 using JulOS.Hub;
 
 namespace JulOS.Tools;
@@ -24,8 +25,8 @@ public sealed class RequestToolStatement(ToolSigner signer, TimeProvider clock) 
         var a = arguments ?? default;
         try
         {
-            if (ToolArguments.Refusal(a) is { } problem) return (null, null, new(400, "bad_args", problem));
-            return (ToolArguments.Fingerprint(a), a.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null ? "{}" : a.GetRawText(), null);
+            // the base's own fingerprint (TOOL-03, base decision 578), so the statement names what the app's door computes; the door also makes the full check of the arguments (twins, numbers, the tool's field names, decision 352) on every call
+            return (ToolArgs.Fingerprint(a), a.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null ? "{}" : a.GetRawText(), null);
         }
         catch (FormatException e) { return (null, null, new(400, "bad_args", e.Message)); }
     }

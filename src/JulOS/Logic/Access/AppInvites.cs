@@ -1,5 +1,6 @@
 using Base.Accounts;
 using Base.Core;
+using Base.Service;
 using JulOS.Hub;
 
 namespace JulOS.Access;
@@ -17,8 +18,9 @@ public sealed class AppInvites(PeopleService people, InviteStore invites, Access
     private static readonly Error NotAllowed = Error.Invalid("access.role_not_allowed", "This role in this app is not yours to give.");
 
     /// <param name="actor">The person who invites, as the logic of the base knows them.</param>
+    /// <param name="caller">The same person as the caller of the service (the base deletes a person only for a caller).</param>
     /// <param name="owner">What the service decided: the owner's way (any role) or a member's.</param>
-    public async Task<Result<InviteMade>> CreateAsync(SessionIdentity actor, bool owner, string? name, IReadOnlyList<(Guid AppId, string Role)> wanted, string ip, CancellationToken ct)
+    public async Task<Result<InviteMade>> CreateAsync(SessionIdentity actor, Caller caller, bool owner, string? name, IReadOnlyList<(Guid AppId, string Role)> wanted, string ip, CancellationToken ct)
     {
         var choices = await store.ChoicesAsync(actor.UserId, ct);
         if (choices.Owner != owner) return Error.Forbidden("access.invite_not_yours", "This invitation is not yours to make.");
@@ -31,7 +33,7 @@ public sealed class AppInvites(PeopleService people, InviteStore invites, Access
         try { await store.SaveInviteAsync(made.Value.Person.Id, wanted, ct); }
         catch
         {
-            await people.DeleteAsync(actor, made.Value.Person.Id, ip, CancellationToken.None);          // not for anything: no person and no link remain
+            await people.DeleteAsync(caller, made.Value.Person.Id, ip, CancellationToken.None);          // not for anything: no person and no link remain
             throw;
         }
         await audit.AddAsync(actor.UserName, "access.invite", ip, $"{made.Value.Person.Name}: " + string.Join(", ", wanted.Select(w => $"{choices.Apps.First(a => a.AppId == w.AppId).Name} = {w.Role}")), ct);

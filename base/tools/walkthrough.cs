@@ -40,6 +40,16 @@ if (args.Length >= 2 && args[0] == "--parse-pages")
     foreach (var path in parsed.Paths) { var (status, rest) = SplitStatus(path); Console.WriteLine(status == 200 ? path : $"{rest} expects {status}"); }
     return 0;
 }
+// the choice of the page for the phone-pill check alone, for a test: a start page without a pill and a second page with one
+if (args.Length >= 1 && args[0] == "--pill-page")
+{
+    var withPill = new Dictionary<string, string> { ["/"] = "none", ["/second"] = "pill", ["/third"] = "pill" };
+    var (frame, path) = await FirstShellPage(["/", "/second", "/third"], p => Task.FromResult(withPill[p]));
+    Console.WriteLine($"{frame} {path}");
+    var (none, nowhere) = await FirstShellPage(["/", "/x"], _ => Task.FromResult("none"));
+    Console.WriteLine($"{none} {nowhere ?? "-"}");
+    return 0;
+}
 if (args.Length < 2) { Console.Error.WriteLine("usage: walkthrough.cs <address> <output folder> [setup code]"); return 2; }
 var address = args[0].TrimEnd('/');
 var output = args[1];
@@ -156,7 +166,7 @@ try
     // counts how much of the window moved by itself while the page loaded (moves right after a tap or a key do not count)
     await cdp.Send("Page.addScriptToEvaluateOnNewDocument", new JsonObject
     {
-        ["source"] = "window.__shift = 0; window.__shiftInfo = []; try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) { window.__shift += e.value; window.__shiftInfo.push(Math.round(e.startTime) + 'ms ' + e.value.toFixed(3) + ' ' + (e.sources || []).map((s) => (s.node && (s.node.nodeName + '.' + (s.node.className || ''))) || '?').join(',')); } }).observe({ type: 'layout-shift', buffered: true }); } catch (e) {}",
+        ["source"] = "window.__shift = 0; window.__shiftInfo = []; try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) { window.__shift += e.value; window.__shiftInfo.push(Math.round(e.startTime) + 'ms ' + e.value.toFixed(3) + ' ' + (e.sources || []).map((s) => ((s.node && (s.node.nodeName + '.' + (s.node.className || ''))) || '?') + '(' + Math.round(s.previousRect.y) + '>' + Math.round(s.currentRect.y) + ' h' + Math.round(s.previousRect.height) + '>' + Math.round(s.currentRect.height) + ')').join(',')); } }).observe({ type: 'layout-shift', buffered: true }); } catch (e) {}",
     });
 
     var note = "";
@@ -195,7 +205,8 @@ var skippedBehaviours = new List<string>();
     }
     foreach (var t in timings)
     {
-        if (t.Status != t.Expect) faults.Add((t.Page, $"{t.Page}: asked ten times it answered {t.Status}, not {t.Expect}"));
+        if (t.Note is { } failed) faults.Add((t.Page, $"{t.Page}: {failed}"));
+        else if (t.Status != t.Expect) faults.Add((t.Page, $"{t.Page}: asked ten times it answered {t.Status}, not {t.Expect}"));
         if (t.Median is { } ms && ms > t.Limit) faults.Add((t.Page, $"{t.Page}: the server needs {ms:0.0} ms (median of {MeasuredRuns} warm requests), over {t.Limit:0} ms (PERF-01)"));
         if (t.Budget is { } b)
         {
@@ -246,11 +257,15 @@ var skippedBehaviours = new List<string>();
         return r?["result"]?["value"]?.ToString() ?? "";
     }
 
-    // opens an address from an empty page (a place behind # would otherwise not load anew) and waits until the page has come to rest
+    // opens an address and waits until the page has come to rest; an address with a place behind # is opened from an empty page, or it would
+    // not load anew (any other address loads anew, even the one already open: decision 536 took the empty page away from every other view)
     async Task<int> Open(string url)
     {
-        await cdp.Send("Page.navigate", new JsonObject { ["url"] = "about:blank" });
-        await Task.Delay(100);
+        if (url.Contains('#'))
+        {
+            await cdp.Send("Page.navigate", new JsonObject { ["url"] = "about:blank" });
+            await Task.Delay(100);
+        }
         inflight.Clear();
         loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var began = Stopwatch.GetTimestamp();
@@ -260,11 +275,13 @@ var skippedBehaviours = new List<string>();
     }
 
     // waits for the load event of the navigation that was just started, then until nothing is fetched any more
-    async Task<int> Rest(long began)
+    async Task<int> Rest(long began, int quietMs = 200)
     {
         await loaded.Task.WaitAsync(TimeSpan.FromSeconds(30));
-        // at rest: nothing is being fetched and nothing was for half a second (10 seconds at most); a page without script has nothing that comes later
-        var quiet = TimeSpan.FromMilliseconds(scriptOn ? 500 : 150);
+        // at rest: nothing is being fetched and nothing was for 200 ms (10 seconds at most); a page without script has nothing that comes later.
+        // Deferred parts are waited for below by their state, so the quiet time only has to cover what a script fetches right after the load
+        // (it was 500 ms, decision 536: about half the time of the whole walkthrough went to fixed waits while the machine was idle)
+        var quiet = TimeSpan.FromMilliseconds(scriptOn ? quietMs : 100);
         while (Stopwatch.GetElapsedTime(began) < TimeSpan.FromSeconds(10) && !(inflight.IsEmpty && Stopwatch.GetElapsedTime(Interlocked.Read(ref lastActivity)) > quiet))
             await Task.Delay(50);
         // a page with deferred parts is at rest only when they have arrived or have failed (the module sets data-state): their arrival is part of what is measured and shown
@@ -274,8 +291,18 @@ var skippedBehaviours = new List<string>();
             while (Stopwatch.GetElapsedTime(waited) < TimeSpan.FromSeconds(12) && await Eval("document.querySelectorAll('b-deferred:not([data-state=\"done\"]):not([data-state=\"failed\"])').length") != "0") await Task.Delay(50);
         }
         var ms = (int)Stopwatch.GetElapsedTime(began, Interlocked.Read(ref lastActivity)).TotalMilliseconds;
-        await Task.Delay(250);        // the last answer is drawn
+        await Drawn();
         return ms;
+    }
+
+    // the last change is drawn: two frames have passed (a layout shift is reported by then), at most 300 ms (it was a fixed 250 ms, decision 536).
+    // With the page's script off the browser runs no timer and no frame callback, not even for the tool's own expression: a short fixed wait there
+    async Task Drawn()
+    {
+        if (!scriptOn) { await Task.Delay(100); return; }
+        var frames = Eval("new Promise((done) => { setTimeout(done, 300); requestAnimationFrame(() => requestAnimationFrame(() => done())); })");
+        try { await frames.WaitAsync(TimeSpan.FromMilliseconds(500)); }
+        catch (Exception e) when (e is TimeoutException or InvalidOperationException) { _ = frames.ContinueWith(t => t.Exception, TaskContinuationOptions.OnlyOnFaulted); }
     }
 
     // runs something in the page that starts a navigation (a click on a submit button) and waits for the answer to come to rest
@@ -286,7 +313,8 @@ var skippedBehaviours = new List<string>();
         var began = Stopwatch.GetTimestamp();
         Touch();
         await Eval(expression);
-        await Rest(began);
+        // after a click the page's script may take a while before it fetches anything (a dialog, a form sent by script): the longer quiet time stays here
+        await Rest(began, 500);
     }
 
     async Task Visit(string page, string path, (string Name, int Width, int Height, bool Dark, int Scale) view, bool script = true, int expect = 200)
@@ -408,12 +436,13 @@ var skippedBehaviours = new List<string>();
             if ((pictures.Count == 0 || fullPage) && takePicture)
             {
                 await cdp.Send("Emulation.setDeviceMetricsOverride", new JsonObject { ["width"] = view.Width, ["height"] = Math.Clamp((int)m["height"]!, view.Height, pictures.Count > 0 ? 8000 : 6000), ["deviceScaleFactor"] = pictures.Count > 0 ? view.Scale : 1, ["mobile"] = false });
-                await Task.Delay(150);
+                await Drawn();
             }
             if (pictures.Count > 0 && page.EndsWith("menu")) { await Eval("document.getElementById('person-menu')?.showPopover()"); await Task.Delay(400); }
             if (takePicture)
             {
-                var shot = await cdp.Send("Page.captureScreenshot", new JsonObject { ["format"] = "png" });
+                // optimizeForSpeed: a quicker PNG coder, a somewhat larger file (a check's pictures are looked at once; README pictures keep the small file)
+                var shot = await cdp.Send("Page.captureScreenshot", new JsonObject { ["format"] = "png", ["optimizeForSpeed"] = pictures.Count == 0 });
                 File.WriteAllBytes(picture, Convert.FromBase64String((string)shot!["data"]!));
             }
         }
@@ -546,8 +575,10 @@ var skippedBehaviours = new List<string>();
         {
             // WALK_ONLY=<text>: only the pages whose name holds it are walked (to look at one page again and again)
             if (Environment.GetEnvironmentVariable("WALK_ONLY") is { Length: > 0 } only && !page.Contains(only, StringComparison.Ordinal)) return;
+            // without script only the light views: what is checked there (text, a title, a way to send each form, the width) is the same in dark,
+            // and its pictures were light anyway (decision 536)
             foreach (var script in scripts)
-                foreach (var view in views) await Visit(page, path, view, script, expect);
+                foreach (var view in views.Where(v => script || !v.Dark)) await Visit(page, path, view, script, expect);
             await cdp.Send("Emulation.setScriptExecutionDisabled", new JsonObject { ["value"] = false });
             scriptOn = true;
             if (measure)
@@ -596,7 +627,7 @@ var skippedBehaviours = new List<string>();
         }
         foreach (var type in new[] { "mouseMoved", "mousePressed", "mouseReleased" })
             await cdp.Send("Input.dispatchMouseEvent", new JsonObject { ["type"] = type, ["x"] = x, ["y"] = y, ["button"] = type == "mouseMoved" ? "none" : button, ["clickCount"] = type == "mouseMoved" ? 0 : 1, ["modifiers"] = modifiers });
-        if (navigates) await Rest(began); else await Task.Delay(150);
+        if (navigates) await Rest(began, 500); else await Task.Delay(150);
     }
 
     async Task Press(string key)
@@ -808,9 +839,18 @@ var skippedBehaviours = new List<string>();
         await SetView(375, 812);
         await Behave("the pill of a phone has at most five slots and does not scroll, on every page", async expect =>
         {
-            await Open(address + "/");
-            // an app with the top bar (decision 438) has no places in a pill: nothing to check (decision 462)
-            if (await Eval("String(!!document.querySelector('.shell.topbar'))") == "true") return;
+            // the start page may be a desk home without a pill (a launcher and a dock): the first page of the list that has one is looked at (decision 609)
+            var candidates = new[] { startPath }.Concat(pageList.Paths.Select(l => SplitStatus(l)).Where(l => l.Status == 200 && l.Path.StartsWith('/') && !l.Path.Contains("{{", StringComparison.Ordinal)).Select(l => l.Path));
+            var (frame, _) = await FirstShellPage(candidates, async path =>
+            {
+                await Open(address + path);
+                // an app with the top bar (decision 438) has no places in a pill: nothing to check (decision 462)
+                if (await Eval("String(!!document.querySelector('.shell.topbar'))") == "true") return "topbar";
+                return await Eval("String(!!document.querySelector('.shell-tabs a.tab'))") == "true" ? "pill" : "none";
+            });
+            if (frame == "topbar") return;
+            expect(frame == "pill", "no page of the start page and the pages list shows the pill of the phone, and the app has no top bar");
+            if (frame != "pill") return;
             var hrefs = (await Q("[...document.querySelectorAll('.shell-tabs a.tab')].map(a => a.getAttribute('href'))")) as JsonArray;
             expect(hrefs is { Count: > 0 }, "the pill of the phone has no place");
             // at most five slots (decision 477): the fifth is "More" when there are more places; the row never scrolls
@@ -1316,7 +1356,9 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
     // requests, the counts of the last answer and the budgets the page declared. An answer without the headers (the error card of an unknown address) is not measured.
     async Task Measure(string page, string path, int expect, bool part = false)
     {
-        var raw = await Eval($$"""
+        string raw;
+        // a fetch the browser cannot make ("Failed to fetch": the app dropped the connection, or the tab is on another origin) is a fault of this page, named, and the walk goes on (decision 572)
+        try { raw = await Eval($$"""
             (async () => {
               const out = [];
               for (let i = 0; i < {{WarmRuns + MeasuredRuns}}; i++) {
@@ -1326,7 +1368,13 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
               }
               return JSON.stringify(out);
             })()
-            """);
+            """); }
+        catch (InvalidOperationException e)
+        {
+            var where = await Eval("location.href").ContinueWith(t => t.IsCompletedSuccessfully ? t.Result : "?");
+            timings.Add(new Timing(page, null, 0, 0, 0, 0, null, 0, expect) { Note = $"{path} could not be fetched from {where}: {e.Message}" });
+            return;
+        }
         var runs = JsonNode.Parse(raw)!.AsArray();
         var last = runs[^1]!.AsArray();
         var status = (int)last[0]!;
@@ -1370,6 +1418,14 @@ static PageList ReadPageList(IEnumerable<string> lines, bool inBase)
         paths.Add(line);
     }
     return new PageList(start, own, paths);
+}
+
+// the first page that shows a shell: "topbar" (an app with the top bar, no pill) or "pill" (the pill of a phone); "none" when no page shows one. The pages are looked at in order and the walk stops at the first.
+static async Task<(string Frame, string? Path)> FirstShellPage(IEnumerable<string> paths, Func<string, Task<string>> look)
+{
+    foreach (var path in paths.Distinct())
+        if (await look(path) is var frame && frame != "none") return (frame, path);
+    return ("none", null);
 }
 
 // "403 /path" is a page that answers that status on purpose (a 4xx or 5xx from 400 to 599); anything else is the path alone, expected to answer 200
@@ -1429,7 +1485,10 @@ sealed class View(string page, string name, int width)
 }
 
 /// <summary>What the server said of a page in its answer headers: the median of its server time over the warm requests, and the counts of the last one, with the budgets the page declared.</summary>
-sealed record Timing(string Page, double? Median, int Calls, int Trips, int Statements, int Bytes, (int Calls, int Trips, int Kb)? Budget, int Status, int Expect, double Limit = 30);
+sealed record Timing(string Page, double? Median, int Calls, int Trips, int Statements, int Bytes, (int Calls, int Trips, int Kb)? Budget, int Status, int Expect, double Limit = 30)
+{
+    public string? Note { get; init; }
+}
 
 /// <summary>The DevTools protocol over one WebSocket: a call gets its answer by its id, everything else is an event.</summary>
 sealed class Cdp : IDisposable

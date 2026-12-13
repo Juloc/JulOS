@@ -76,11 +76,11 @@ A request waits until the person decides (it never expires while waiting). The w
 
 ## 8 Limits that stand
 
-- `ToolArguments` is a marked copy of the base's `ToolArgs` (the base's is `internal`): it adds the exact-number refusal and the name-twice check, and `ToolArgumentsTests` carries RFC 8785's vectors and the base's. It goes when the base opens its part.
+- The fingerprint is the base's public `ToolArgs.Fingerprint` (base 2.0.1-dev.4, decision 578). JulOS refuses only input RFC 8785 forbids (a name twice, a lone surrogate, a number that is not finite); case twins and numbers a double cannot carry exactly are refused by the app's door on every call (decision 352), so a statement for them is signed but never runs.
 - The base's list of used statements is in memory: a captured **read** statement could be shown again within its 30 seconds after a restart; a write records its use in its own transaction.
 - An app that runs a base from before decision 575 still answers `step_up_needed` to an approved dangerous call without `stp`; it takes the new base to run it on the press.
 - The AI app's side (statements, long wait, `gone`, `values`, `end`, `chats/end`, no retry after an unclear failure) is in the AI app's repository.
 
 ## 9 Tests
 
-`ToolStatementTests`, `ToolProposalDoorTests`, `ToolApprovalTests` (allow, deny, dangerous without proof, again with another mark), `ToolChatGrantTests`, `ToolChatEndTests`, `ToolChatE2ETests` (a second host whose tool door takes the mode chat), `ToolClientTests` (stop, delete, the limit, the race, the AI app is no target), `SheetTextTests`, `ToolModeRulesTests`, `ToolArgumentsTests`, `ToolDoorTests` (the list of routes), `LinkedToolsTests` (a link ends with its levels).
+`ToolStatementTests`, `ToolProposalDoorTests`, `ToolApprovalTests` (allow, deny, dangerous without proof, again with another mark), `ToolChatGrantTests`, `ToolChatEndTests`, `ToolChatE2ETests` (a second host whose tool door takes the mode chat), `ToolClientTests` (stop, delete, the limit, the race, the AI app is no target), `SheetTextTests`, `ToolModeRulesTests`, `ToolDoorTests` (the list of routes), `LinkedToolsTests` (a link ends with its levels).

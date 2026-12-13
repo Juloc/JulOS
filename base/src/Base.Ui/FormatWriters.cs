@@ -107,6 +107,15 @@ public static class FormatWriters
         h.Close(Tag.Time);
     }
 
+    /// <summary>The time of day with seconds (<c>14:05:09</c>), as a <c>&lt;time&gt;</c>.</summary>
+    public static void ClockSeconds(this ref Html h, DateTimeOffset at)
+    {
+        OpenTime(ref h, at, false);
+        Span<char> b = stackalloc char[Format.BufferSize];
+        h.Text(b[..Format.ClockSeconds(b, at, h.Context.Zone)]);
+        h.Close(Tag.Time);
+    }
+
     private static void DateText(ref Html h, DateTimeOffset at)
     {
         Span<char> b = stackalloc char[Format.BufferSize];

@@ -295,6 +295,16 @@ public static class Format
         return n;
     }
 
+    /// <summary>The time of day with seconds on a 24 hour clock in the zone: <c>14:05:09</c>.</summary>
+    public static int ClockSeconds(Span<char> dest, DateTimeOffset at, TimeZoneInfo zone)
+    {
+        var l = In(at, zone);
+        var n = Clock(dest, at, zone);
+        dest[n++] = ':';
+        Two(dest, ref n, l.Second);
+        return n;
+    }
+
     /// <summary>Date and time of day in the zone: <c>30.11.2026 14:05</c>.</summary>
     public static int DateTime(Span<char> dest, DateTimeOffset at, TimeZoneInfo zone, FormatSpec s)
     {

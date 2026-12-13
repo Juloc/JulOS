@@ -194,6 +194,7 @@ public static class JulOSHost
         services.AddSingleton<ToolSettings>();
         services.AddSingleton<ToolProposals>();
         services.AddHostedService<ToolSweepWorker>();
+        services.AddHostedService<JulOS.Access.RequestNoticeWorker>();
     }
 
     /// <summary>Brings the schema up to date, writes the setup code to the log while there is no account, then starts.</summary>

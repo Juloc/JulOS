@@ -649,6 +649,8 @@ desktop.open_app = Öffnen
 
 notice.approval.title = Eine KI bittet um deine Freigabe
 notice.approval.body = {client} möchte {tool} in {app} ausführen.
+notice.access.title = Jemand bittet um Zugang zu einer App
+notice.access.body = {person} bittet um Zugang zu {app}.
 # the backup (step 9a, docs/BACKUP.md)
 settings.backup = Datensicherung
 settings.sub.backup = Die tägliche Sicherung, ihr zweites Ziel und der Wiederherstellungsschlüssel

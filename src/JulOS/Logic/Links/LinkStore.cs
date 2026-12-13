@@ -83,8 +83,9 @@ public static class LinkStore
     }
 
     /// <summary>
-    /// What ends with a right: the sign-in right takes the client out of service (blocked, a new unknown secret, the sessions of the app end by a logout token), the right to tools ends the yes for a chat in the app. The entry at the AI app is the caller's (it is a call to another
-    /// server). Nothing is deleted: a client that is blocked comes back with a new link.
+    /// What ends with a right: the sign-in right takes the client out of service (blocked, a new unknown secret, the sessions of the app end by a logout token), the right to tools ends the yes for a chat in the app, every level a client of the AI app had in it and every open request for it
+    /// (TOOLS-06: a link that comes back must not give a client the old right again). The entry at the AI app is the caller's (it is a call to another
+    /// server). Nothing else is deleted: a client that is blocked comes back with a new link.
     /// </summary>
     public static async ValueTask WithdrawAsync(SqlTx tx, LinkRow link, bool signIn, bool tools, DateTimeOffset now, CancellationToken ct)
     {
@@ -95,6 +96,9 @@ public static class LinkStore
             await AppRegistry.NewSecretAsync(tx, oidc, now, ct);
             await AppRegistry.EndSessionsAsync(tx, oidc, null, "app_unlinked", now, ct);
         }
-        if (tools) await tx.ExecAsync("update tool_chat_grants set ended_at = $2, ended_by = 'unlink' where app_id = $1 and ended_at is null and expires_at > $2", ct, oidc, now);
+        if (!tools) return;
+        await tx.ExecAsync("update tool_chat_grants set ended_at = $2, ended_by = 'unlink' where app_id = $1 and ended_at is null and expires_at > $2", ct, oidc, now);
+        await JulOS.Tools.ToolStore.EndLevelsOfAppAsync(tx, oidc, ct);
+        await JulOS.Tools.ToolProposals.CancelOpenOfAppAsync(tx, oidc, "unlinked", now, ct);
     }
 }

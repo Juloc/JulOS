@@ -210,6 +210,7 @@ approvals.chat.by.level = Access lowered
 approvals.chat.by.client = Access blocked
 approvals.chat.by.expired = Expired
 approvals.chat.by.chat_end = Chat ended
+approvals.chat.by.unlink = Link of the app ended
 approvals.clients_title = Accesses
 approvals.clients_intro = Which AI assistants and agents showed up and what each may do in each app.
 approvals.clients_note = Read: may read. Ask for changes: may ask you for writes. Giving more rights asks you to confirm with a passkey or a code; taking rights away does not.

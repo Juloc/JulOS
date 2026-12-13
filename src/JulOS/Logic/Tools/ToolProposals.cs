@@ -112,6 +112,10 @@ public sealed class ToolProposals(SecretBox box)
     public static async ValueTask<int> CancelOpenAsync(SqlTx tx, Guid clientId, Guid? appId, string code, DateTimeOffset now, CancellationToken ct) =>
         await tx.ExecAsync("update tool_proposals set state = 'cancelled', result_code = $3, args_sealed = null, decided_at = $4 where client_id = $1 and ($2::uuid is null or app_id = $2) and state in ('waiting', 'approved')", ct, clientId, appId, code, now);
 
+    /// <summary>Cancels the waiting and approved requests of every client for an app (the app was unlinked). Values wiped. How many.</summary>
+    public static async ValueTask<int> CancelOpenOfAppAsync(SqlTx tx, Guid appId, string code, DateTimeOffset now, CancellationToken ct) =>
+        await tx.ExecAsync("update tool_proposals set state = 'cancelled', result_code = $2, args_sealed = null, decided_at = $3 where app_id = $1 and state in ('waiting', 'approved')", ct, appId, code, now);
+
     // ---- the key door (one client) ----
 
     /// <summary>

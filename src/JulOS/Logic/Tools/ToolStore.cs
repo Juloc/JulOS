@@ -111,6 +111,10 @@ public static class ToolStore
         return true;
     }
 
+    /// <summary>Takes every level any client has in an app away (the app was unlinked). How many.</summary>
+    public static async ValueTask<int> EndLevelsOfAppAsync(SqlTx tx, Guid appId, CancellationToken ct) =>
+        await tx.ExecAsync("delete from tool_client_apps where app_id = $1", ct, appId);
+
     public static async ValueTask<bool> SetTrustedAsync(SqlTx tx, Guid userId, Guid clientId, bool trusted, CancellationToken ct) =>
         await tx.ExecAsync("update tool_clients set trusted = $3 where id = $1 and user_id = $2", ct, clientId, userId, trusted) == 1;
 

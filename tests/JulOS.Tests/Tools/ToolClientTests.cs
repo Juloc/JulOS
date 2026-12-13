@@ -51,4 +51,24 @@ public class ToolClientTests
         await h.LinkAsync(OldInstall.AppId, ToolsHost.AppOrigin, ToolsHost.ToolApp);
         Assert.Equal(1, await h.Data.ScalarAsync<long>(sql, OldInstall.AppId));
     }
+
+    [Fact]
+    public async Task A_level_in_an_app_that_is_no_target_any_more_is_shown_and_can_be_lowered_but_not_raised()
+    {
+        await using var h = await ToolsHost.StartAsync(link: false);          // the app has no live link: it is no target
+        var client = await h.ClientAsync("propose");
+        Assert.Equal(0, await h.Data.ScalarAsync<long>("select count(*) from (" + ToolStore.TargetsSql + ") g"));
+        var person = await h.PersonAsync(OldInstall.MemberId);
+        var page = await person.HtmlAsync("/approvals/clients");
+        Assert.Contains("Ask for changes", page);                                                     // the level is shown although the app is no target
+
+        var raise = await person.PostAsync("/approvals/clients", true, ("do", "level"), ("client", client.ToString()), ("app", h.AppId.ToString()), ("level", "read"));
+        Assert.Equal(HttpStatusCode.SeeOther, raise.Status);                                           // propose to read is narrowing: no proof, no target needed
+        Assert.Equal("read", await h.Data.ScalarAsync<string>("select level from tool_client_apps"));
+        var up = await person.PostAsync("/approvals/clients", true, ("do", "level"), ("client", client.ToString()), ("app", h.AppId.ToString()), ("level", "propose"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, up.Status);                                   // more rights only in an app the AI app can reach
+        Assert.Equal("read", await h.Data.ScalarAsync<string>("select level from tool_client_apps"));
+        Assert.Equal(HttpStatusCode.SeeOther, (await person.PostAsync("/approvals/clients", false, ("do", "level"), ("client", client.ToString()), ("app", h.AppId.ToString()), ("level", "none"))).Status);
+        Assert.Equal(0, await h.Data.ScalarAsync<long>("select count(*) from tool_client_apps"));
+    }
 }

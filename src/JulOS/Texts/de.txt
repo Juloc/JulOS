@@ -210,6 +210,7 @@ approvals.chat.by.level = Zugang verringert
 approvals.chat.by.client = Zugang gesperrt
 approvals.chat.by.expired = Abgelaufen
 approvals.chat.by.chat_end = Chat beendet
+approvals.chat.by.unlink = Verbindung der App beendet
 approvals.clients_title = Zugänge
 approvals.clients_intro = Welche KI-Assistenten und -Agenten sich gemeldet haben und was jeder in jeder App darf.
 approvals.clients_note = Lesen: darf lesen. Änderungen anfragen: darf dich um Schreiben bitten. Mehr Rechte zu geben verlangt deine Bestätigung mit Passkey oder Code; Rechte zu entziehen nicht.

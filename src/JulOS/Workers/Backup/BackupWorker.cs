@@ -5,7 +5,7 @@ namespace JulOS.Backup;
 
 /// <summary>
 /// The daily backup at the set time (the clock of the server's time zone). It looks every 30 seconds (the settings are read again each time, so a new time or a switch applies without a restart). After a start with no fresh dump (a new installation, or the server was off
-/// at the time) a run follows two minutes later; after a failure the next try is in an hour; after a success the weekly restore test follows when none ran for seven days (<see cref="BackupRunner.RestoreTestDue"/>). A failure is in the status and the log, and never stops the worker.
+/// at the time) a run follows two minutes later; after a failure that left no dump the next try is in an hour (a dump whose key files could not be written counts as made: the status says so); after a success the weekly restore test follows when none ran for seven days (<see cref="BackupRunner.RestoreTestDue"/>). A failure is in the status and the log, and never stops the worker.
 /// The rules of the times are <see cref="BackupSchedule"/> (pure, tested); nothing is written when the backup is switched off.
 /// </summary>
 public sealed class BackupWorker(BackupRunner runner, BackupSettings settings, BackupStatusStore status, TimeProvider clock, ILogger<BackupWorker> log) : BackgroundService
@@ -46,7 +46,7 @@ public sealed class BackupWorker(BackupRunner runner, BackupSettings settings, B
         }
         if (!_schedule.Due(now, cfg.Time)) return;
         var outcome = await runner.RunAsync(ct);
-        if (!outcome.Ok) { _schedule.Failed(now); return; }
+        if (!outcome.DumpWritten) { _schedule.Failed(now); return; }          // no dump: try again in an hour. A dump with trouble in its key files is no reason for another dump: it is said in the status and the next run tries the files again
         _schedule.Succeeded(now, cfg.Time);
         if (BackupRunner.RestoreTestDue(await status.GetAsync(ct), now)) await runner.RestoreTestAsync(ct);          // its failure is a status; the backup is untouched
     }

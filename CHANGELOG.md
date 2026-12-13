@@ -9,6 +9,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 - Backup: the root folder written as `/.` is refused as a second place.
 - Backup: "Back up now" is finished and recorded even when the browser goes away.
 - Backup: the page no longer reads every dump on a visit; the checksum column says what is noted and `ok` only for what the restore test read.
+- Backup: trouble with the key files after a good dump keeps the dump and the retention and no longer makes a new dump every hour.
 
 ## Machines (step 6a+6b)
 

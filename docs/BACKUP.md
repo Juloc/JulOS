@@ -10,6 +10,8 @@ For the owner. What is saved, where it goes, how to bring it back, and what you 
 - **The backups are taken from one snapshot** of the database, so they are consistent even while people work.
 - **Retention:** dumps older than `backup.keepDays` (14 by default, 1 to 90) are removed with their checksum file. The newest dump is
   never removed, and nothing that is not one of our dumps is ever touched.
+- **A failure with the key files** (they cannot be written beside a good dump) is a failure of its own on the page ("The dump is written, but the key files beside it could not be"):
+  the dump is kept and counted, the retention runs, and the next run tries the files again; it never makes a new dump every hour.
 - **A second place** (optional): a folder, for example a mounted disk or share. Every dump is copied there, READ BACK and compared; a copy
   that does not match is deleted and reported. If that place is away, the next backup catches up. A failure there never makes the local backup fail.
 - **A restore test once a week:** the newest dump is read into a throw-away schema of the database, the rows are counted and every secret

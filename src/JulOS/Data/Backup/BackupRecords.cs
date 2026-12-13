@@ -76,17 +76,17 @@ public sealed record BackupView(BackupConfig Config, BackupStatusRow Status, Rec
 /// <summary>The input of the settings form: the texts as the person typed them.</summary>
 public sealed record BackupSettingsInput(bool Enabled, string? Time, string? KeepDays, string? CopyPath);
 
-/// <summary>The switch of the plain copy of the key.</summary>
-public sealed record KeyCopyInput(bool On);
-
-/// <summary>A new recovery key as it is shown ONCE: the text in groups of four.</summary>
-public sealed record RecoveryKeyShown(string Text, DateTimeOffset CreatedAt);
-/// <summary>"I have saved it": names the pending key the person was shown by its moment (<see cref="RecoveryStore.Token"/>), so a newer key is never confirmed in its place.</summary>
 /// <summary>What the settings save leaves to do after it: the second target the owner left (changed or cleared), where a plain copy of the key may lie; null when the target did not change (<see cref="BackupRunner.ForgetKeyAtAsync"/>).</summary>
 public sealed record BackupSaved(string? LeftTarget);
 
 /// <summary>The second target that was left, as the page got it from <see cref="BackupSaved"/>.</summary>
 public sealed record ForgetInput(string? Target);
 
+/// <summary>The switch of the plain copy of the key.</summary>
+public sealed record KeyCopyInput(bool On);
+
+/// <summary>"I have saved it": names the pending key the person was shown by its moment (<see cref="RecoveryStore.Token"/>), so a newer key is never confirmed in its place.</summary>
 public sealed record ConfirmKeyInput(string? Pending);
 
+/// <summary>A new recovery key as it is shown ONCE: the text in groups of four.</summary>
+public sealed record RecoveryKeyShown(string Text, DateTimeOffset CreatedAt);

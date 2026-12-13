@@ -205,6 +205,53 @@ public class BackupRunnerTests
     }
 
     [Fact]
+    public async Task A_failure_of_the_key_files_after_a_good_dump_keeps_the_dump_runs_the_retention_and_does_not_make_a_new_dump_every_hour()
+    {
+        await using var h = await BackupHost.StartAsync();
+        await Set(h, "backup.keepDays", "1");
+        h.Host.Clock.Advance(BackupRules.NextRun(h.Host.Clock.GetUtcNow(), TimeZoneInfo.Local, new TimeOnly(4, 0)) - h.Host.Clock.GetUtcNow());          // an hour after the daily time: the next normal run is a day away, so a run in the next hours is a retry
+        // a dump from five days ago that the retention takes away
+        var old = Path.Combine(h.Dir, BackupRules.DumpName(h.Host.Clock.GetUtcNow().AddDays(-5)));
+        await File.WriteAllBytesAsync(old, [1, 2, 3]);
+        await File.WriteAllTextAsync(BackupFiles.HashPath(old), new string('1', 64) + "  x\n");
+        // a confirmed recovery key, and a folder where the wrapped key is to be written: the key files cannot be written
+        await h.Data.ExecAsync("insert into backup_recovery (id, wrapped, created_at, confirmed_at) values (true, $1, now(), now())", CancellationToken.None, RecoveryKey.Wrap(Convert.FromBase64String(AppKit.Key), RecoveryKey.New()));
+        Directory.CreateDirectory(Path.Combine(h.Dir, "secret.key.wrapped"));
+
+        var worker = new BackupWorker(h.Runner, h.Settings, h.Status, h.Host.Clock, Microsoft.Extensions.Logging.Abstractions.NullLogger<BackupWorker>.Instance);
+        await worker.StepAsync(default);          // the first look: the newest dump is old, so a catch-up in two minutes
+        h.Host.Clock.Advance(TimeSpan.FromMinutes(2.5));
+        await worker.StepAsync(default);
+        var dumps = BackupFiles.Dumps(h.Dir);
+        var made = Assert.Single(dumps);          // the new dump is there and the old one is gone: the retention ran
+        Assert.False(File.Exists(old));
+        Assert.Equal("ok", await BackupFiles.ChecksumStateAsync(made.Path));
+        var s = await h.Status.GetAsync();
+        Assert.False(s.LastOk);
+        Assert.Equal("key_files", s.LastError);
+        Assert.Equal(made.Name, s.LastFile);          // the dump is recorded as the last one made
+
+        // the failure is no reason to try again in an hour with another full dump
+        for (var hour = 0; hour < 3; hour++)
+        {
+            h.Host.Clock.Advance(TimeSpan.FromMinutes(61));
+            await worker.StepAsync(default);
+            Assert.Single(BackupFiles.Dumps(h.Dir));
+        }
+        // the run itself says what happened: a dump, and a failure of the key files
+        h.Host.Clock.Advance(TimeSpan.FromMinutes(1));
+        var o = await h.Runner.RunAsync();
+        Assert.False(o.Ok);
+        Assert.True(o.DumpWritten);
+        Assert.Equal("key_files", o.Code);
+        // the next day's run is made at its time as always (and still says what is wrong with the key files)
+        h.Host.Clock.Advance(TimeSpan.FromDays(1));
+        await worker.StepAsync(default);
+        Assert.Equal(1, BackupFiles.Dumps(h.Dir).Count(d => d.When > made.When.AddHours(23)));
+        Assert.Equal("key_files", (await h.Status.GetAsync()).LastError);
+    }
+
+    [Fact]
     public async Task A_missing_folder_is_made_by_the_first_look_and_no_failure_is_said()
     {
         await using var h = await BackupHost.StartAsync();

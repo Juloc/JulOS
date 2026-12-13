@@ -10,7 +10,7 @@ namespace JulOS.Backup;
 
 /// <summary>
 /// The backup runs (docs/BACKUP.md): a dump of the database and its checksum into the folder (<c>backup</c> in the data folder), the key files beside it, the retention, the copy to the second target, and the weekly test that reads the newest dump back into a throw-away schema.
-/// One run at a time (a click of the owner and the daily run wait for each other). A failure is a status with a code, never an exception that stops the server; a failure of the second target or of the test never makes the local backup a failure.
+/// One run at a time (a click of the owner and the daily run wait for each other). A failure is a status with a code, never an exception that stops the server; a failure of the second target or of the test never makes the local backup a failure, and a failure of the key files (after a good dump) is a status of its own that leaves the dump, the retention and the copy as they are.
 /// Ported from the old JulOS's <c>BackupService</c> (folder target only). No cryptography of its own: the key files use <see cref="RecoveryKey"/>, which is AES-GCM of .NET.
 /// </summary>
 public sealed class BackupRunner(NpgsqlDataSource db, BackupPaths paths, BackupKey key, BackupSettings settings, BackupStatusStore status, RecoveryStore recovery, BackupDatabase database, TimeProvider clock, ILogger<BackupRunner> log)
@@ -54,18 +54,21 @@ public sealed class BackupRunner(NpgsqlDataSource db, BackupPaths paths, BackupK
             }
             finally { if (File.Exists(tmp)) File.Delete(tmp); }
 
-            try { await WriteKeyFilesAsync(cfg, ct); }
-            catch (Exception e) when (e is not OperationCanceledException)
-            {
-                log.LogError(e, "Backup written, but its key files could not be.");
-                return await FailAsync("key_files", e.Message, ct);
-            }
+            // The dump is good from here on: it is recorded and the retention runs whatever the key files do, so a lasting trouble with them never costs a full dump every hour that nothing takes away again (BIH-07).
             var removed = BackupFiles.Prune(paths.Dir, now, cfg.KeepDays);
             var size = new FileInfo(final).Length;
             await SafeAsync(() => status.BackupOkAsync(now, Path.GetFileName(final), size, hex, CancellationToken.None));
             log.LogInformation("Backup written: {File} ({Bytes} bytes, {Rows} rows){Removed}", Path.GetFileName(final), size, summary.TotalRows, removed > 0 ? $", {removed} old removed" : "");
+            string? keyProblem = null;
+            try { await WriteKeyFilesAsync(cfg, ct); }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                log.LogError(e, "Backup written, but its key files could not be.");
+                keyProblem = e.Message;
+                await SafeAsync(() => status.BackupFailedAsync("key_files", keyProblem, CancellationToken.None));          // the dump stays the last good one; the status says what is wrong with the key files
+            }
             await CopyToTargetAsync(cfg, ct);          // never throws (but for a cancel): the local backup is done
-            return BackupOutcome.Done(Path.GetFileName(final), size);
+            return keyProblem is null ? BackupOutcome.Done(Path.GetFileName(final), size) : BackupOutcome.KeyFilesFailed(Path.GetFileName(final), size, keyProblem);
         }
         finally { _gate.Release(); }
     }
@@ -121,9 +124,6 @@ public sealed class BackupRunner(NpgsqlDataSource db, BackupPaths paths, BackupK
 
     // ---- the second target ----
 
-    private async Task CopyKeyFilesOnlyAsync(BackupConfig cfg, CancellationToken ct)
-    {
-        if (cfg.CopyPath is null) return;
     /// <summary>
     /// Takes the plain key (<c>secret.key</c>) away from a second target that is no longer the target (the owner changed the folder or cleared it). The dumps and everything else there stay. Called AFTER the new setting is stored, and it waits for a run that is
     /// still going (which read the old setting), so nothing writes the key there again. True when the folder was reached and holds no plain key now; false when it could not be reached (the key may still lie there). The same folder as the target of now is left alone.
@@ -154,6 +154,9 @@ public sealed class BackupRunner(NpgsqlDataSource db, BackupPaths paths, BackupK
         finally { _gate.Release(); }
     }
 
+    private async Task CopyKeyFilesOnlyAsync(BackupConfig cfg, CancellationToken ct)
+    {
+        if (cfg.CopyPath is null) return;
         await _copyGate.WaitAsync(ct);
         try
         {

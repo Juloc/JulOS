@@ -98,9 +98,11 @@ public class IssuerFlowTests
         Assert.Contains("frame-ancestors 'self'", csp);
         Assert.DoesNotContain("frame-ancestors 'none'", csp);
         Assert.False(answer.Headers.Contains("X-Frame-Options"));
-        // the sign-in page it goes on to stays never framed
+        // the sign-in page it goes on to may be framed by JulOS itself (a desk window whose session ended shows the sign-in, base decision 502), by nobody else
         using var signIn = await host.Client.GetAsync("/sign-in");
-        Assert.Contains("frame-ancestors 'none'", string.Join(";", signIn.Headers.GetValues("Content-Security-Policy")));
+        var signInCsp = string.Join(";", signIn.Headers.GetValues("Content-Security-Policy"));
+        Assert.Contains("frame-ancestors 'self'", signInCsp);
+        Assert.DoesNotContain("frame-ancestors *", signInCsp);
     }
 
     [Fact]

@@ -542,6 +542,14 @@ class BDesk extends HTMLElement {
       else if (act.dataset.act === 'max') this.#toggleMax(win);
       return;
     }
+    // the icons on the wall (decision 506): one click selects, a double-click or Enter (a click without a count) opens; without this script an icon is a plain link
+    const icon = e.target.closest('.d-icons a.tl');
+    if (!e.target.closest('.d-icons .tl')) this.querySelector('.d-icons .sel')?.classList.remove('sel');
+    if (icon && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+      this.querySelector('.d-icons .sel')?.classList.remove('sel');
+      icon.classList.add('sel');
+      if (e.detail === 1) { e.preventDefault(); return; }
+    }
     const link = e.target.closest('a[data-frame]');
     if (!link || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     if (this.#open(link)) {

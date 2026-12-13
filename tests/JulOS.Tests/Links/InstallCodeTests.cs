@@ -18,6 +18,21 @@ public class InstallCodeTests
     private static string Str(JsonElement e, params string[] path) { foreach (var p in path) e = e.GetProperty(p); return e.GetString()!; }
 
     [Fact]
+    public async Task The_form_offers_all_seven_rights_and_a_code_carries_the_three_that_were_missing()
+    {
+        await using var h = await LinksHost.StartAsync();
+        var page = await h.GetAsync("/centre/install", h.Owner);
+        Assert.Equal(HttpStatusCode.OK, page.Status);
+        foreach (var s in JulOS.Links.LinkRules.Offered) Assert.Contains($"name=\"scope_{s}\"", page.Html);
+
+        await h.NewCodeAsync(LinksHost.CodeForm(scopes: "signin,vault,hosts,agent"));
+        var scopes = await h.ScalarAsync<string[]>("select scopes from app_install_codes");
+        Assert.Contains("vault", scopes);
+        Assert.Contains("hosts", scopes);
+        Assert.Contains("agent", scopes);
+    }
+
+    [Fact]
     public async Task A_code_links_the_app_once_and_gives_its_client_and_its_key()
     {
         await using var h = await LinksHost.StartAsync();

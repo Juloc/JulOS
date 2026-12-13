@@ -18,3 +18,4 @@ shots/
 core.[0-9]*
 docker-compose.override.yml
 pki/
+.claude/

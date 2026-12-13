@@ -181,7 +181,7 @@ public partial class BackupPageTests
         return dir;
     }
 
-    private static Task SettingsAsync(BackupHost h, string session, string copyPath) =>
+    private static Task<BackupHost.R> SettingsAsync(BackupHost h, string session, string copyPath) =>
         h.PostAsync(Page, session, null, ("_form", "backup-settings"), ("enabled", "1"), ("time", "03:00"), ("keep_days", "14"), ("copy_path", copyPath));
 
     [Fact]

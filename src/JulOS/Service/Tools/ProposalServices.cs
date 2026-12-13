@@ -66,10 +66,9 @@ public sealed class ProposeToolCall(ToolProposals proposals, TimeProvider clock)
         if (result == ProposalAdd.Created) await ToolStore.AuditAsync(c.Tx, client.UserId, client.Name, tool, target.AppName, "propose:waiting", ct);
         // the person is told after this write has committed (the door does it, step 5b); the request stays on /approvals either way
         var created = result == ProposalAdd.Created;
-        return DoorAnswer<ProposalMade>.Yes(new ProposalMade(row!.Id, row.State, created, created ? new ProposalNotice(target.UserId, client.Name, tool, target.AppName) : null));
         // the language the person chose travels with the notice, read here with the rest of the request (the notice class never opens a connection, SVC-01)
         var lang = created ? (await c.Tx.QueryAsync("select value #>> '{}' from user_settings where user_id = $1 and key = 'lang'", r => r.GetString(0), ct, target.UserId)).FirstOrDefault() : null;
-        return DoorAnswer<ProposalMade>.Yes(new ProposalMade(row!.Id, row.State, row.Notified ?? "none", created, created ? new ProposalNotice(target.UserId, client.Name, tool, target.AppName, lang) : null));
+        return DoorAnswer<ProposalMade>.Yes(new ProposalMade(row!.Id, row.State, created, created ? new ProposalNotice(target.UserId, client.Name, tool, target.AppName, lang) : null));
     }
 }
 

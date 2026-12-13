@@ -246,7 +246,7 @@ public class StoreTests
         h.Docker.Jobs.Values.Single().Outcome = "ok";
         await h.PollAsync();
         var asked = false;
-        h.Docker.OnUninstall = () => asked = Assert.Single(h.Links.Ai.Entries) is not null;          // at the moment of the question the entry is still there
+        h.Docker.OnUninstall = () => { Assert.Single(h.Links.Ai.Entries); asked = true; };          // at the moment of the question the entry is still there
         StoreHost.JobIdOf(await h.PostAsync("/store/todo/uninstall"));
         Assert.True(asked);
         Assert.Empty(h.Links.Ai.Entries);

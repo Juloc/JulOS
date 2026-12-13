@@ -1,8 +1,8 @@
 # Scope, milestone 2: the hub
 
-One page, in the style of [SCOPE.md](SCOPE.md). Written 2026-11-29 from the owner's plan ("Priority 1 is the hub for apps and AI agents"). Milestone 1 (the Remote module, release 1.0) is not closed yet: the owner's phone pass is [PHONE-PASS-1.0.md](PHONE-PASS-1.0.md). The hub work runs next to it; it does not wait for it, and it does not change what milestone 1 promises.
+One page, in the style of [SCOPE.md](SCOPE.md). Written 2026-11-29 from the owner's plan ("Priority 1 is the hub for apps and AI agents"). Milestone 1 (the Remote module, release 1.0) is not closed yet: the owner's phone pass is [PHONE-PASS-1.0.md](archive/PHONE-PASS-1.0.md). The hub work runs next to it; it does not wait for it, and it does not change what milestone 1 promises.
 
-The long-term picture is in [BASE.md](BASE.md) ("JulOS is the hub: the sign-in, the access to AI, the home of all apps"). This page says what is open now and in which order. Sizes are rough: S = a day or less, M = a few days, L = a week or more.
+The long-term picture is in [BASE.md](archive/BASE.md) ("JulOS is the hub: the sign-in, the access to AI, the home of all apps"). This page says what is open now and in which order. Sizes are rough: S = a day or less, M = a few days, L = a week or more.
 
 ## Goal
 
@@ -20,11 +20,11 @@ The apps of the family and the AI agents of the owner use JulOS as their one hub
 3. **MCP stage 3 (b):** has a reviewed plan and the owner's go. (Building it is not part of "done" for this milestone unless the owner says so.)
 4. **Sign-in centre (c):** reviewed, announced as released, and one real app (`pages`) signs people in through it, with sign-out everywhere, on the owner's own installation.
 5. **`notify` (d):** only after the owner's go: an app pushes a message to one person through JulOS, within the limits, with the app name in front.
-6. Every part that changed behaviour has its README and `docs/` page updated in the same commit (rule 8 of CLAUDE.md), and the pages that said "built on a branch" say the truth ([AI-GATEWAY.md](AI-GATEWAY.md), [MCP.md](MCP.md)).
+6. Every part that changed behaviour has its README and `docs/` page updated in the same commit (rule 8 of CLAUDE.md), and the pages that said "built on a branch" say the truth ([AI-GATEWAY.md](archive/AI-GATEWAY.md), [MCP.md](MCP.md)).
 
 ## Out of scope for this milestone
 
-- Tools and MCP **inside** the AI gateway (an app's request stays text in, text out), a chat window in JulOS, stored conversations, embeddings, image generation ([AI-GATEWAY.md](AI-GATEWAY.md), "What is deliberately missing"). *(Since A6, 2026-12-02: this lives in the `ai` app, no longer in JulOS; see [AI-GATEWAY.md](AI-GATEWAY.md).)*
+- Tools and MCP **inside** the AI gateway (an app's request stays text in, text out), a chat window in JulOS, stored conversations, embeddings, image generation ([AI-GATEWAY.md](archive/AI-GATEWAY.md), "What is deliberately missing"). *(Since A6, 2026-12-02: this lives in the `ai` app, no longer in JulOS; see [AI-GATEWAY.md](archive/AI-GATEWAY.md).)*
 - Passkey or Google sign-in **at the apps** and the invitation link for more people (own items; [SIGN-IN.md](SIGN-IN.md), "Adding more people").
 - The app registry, tiles and adoption of apps (stage 1 and 2 of the app contract in the base: `docs/CONTRACT.md`); the hub's actions on apps (stage 3 of that contract).
 - MCP pairing by code (1b), graphical sessions for agents (screen capture), files and Proxmox depth for agents.
@@ -43,8 +43,8 @@ The apps of the family and the AI agents of the owner use JulOS as their one hub
 
 | | |
 |---|---|
-| **Built** | The whole gateway, **released** in 0.25.0; the Codex bridge in its own container with the self-test, released in 0.33.0 ([AI-GATEWAY.md](AI-GATEWAY.md), [CODEX-SIDECAR.md](CODEX-SIDECAR.md)). Settings, *KI*: switch, providers, apps with key, budget, rate limit, allowed models, usage. The API `/api/ai/v1` (`models`, `chat`, `usage`) with the error shape `{error:{code,message,scope,resetsAt}}`. Counting per app, day, month and model. | *(Since A6, 2026-12-02: this lives in the `ai` app, no longer in JulOS; see [AI-GATEWAY.md](AI-GATEWAY.md).)*
-| **Missing** | A **real try**: a real ChatGPT sign-in, the real `codex app-server` and the real API providers were never run. Likely small fixes after the first real call. The base's shared AI client (H2) is being built on the AI-only key; a first test of it against this hub is part of this. The owner decided on 2026-11-30: one key per app with scopes, and counting and limits per person through an optional `X-AI-Person` label ([AI-GATEWAY.md](AI-GATEWAY.md), "Owner decisions"); being built, not released. |
+| **Built** | The whole gateway, **released** in 0.25.0; the Codex bridge in its own container with the self-test, released in 0.33.0 ([AI-GATEWAY.md](archive/AI-GATEWAY.md), [CODEX-SIDECAR.md](archive/CODEX-SIDECAR.md)). Settings, *KI*: switch, providers, apps with key, budget, rate limit, allowed models, usage. The API `/api/ai/v1` (`models`, `chat`, `usage`) with the error shape `{error:{code,message,scope,resetsAt}}`. Counting per app, day, month and model. | *(Since A6, 2026-12-02: this lives in the `ai` app, no longer in JulOS; see [AI-GATEWAY.md](archive/AI-GATEWAY.md).)*
+| **Missing** | A **real try**: a real ChatGPT sign-in, the real `codex app-server` and the real API providers were never run. Likely small fixes after the first real call. The base's shared AI client (H2) is being built on the AI-only key; a first test of it against this hub is part of this. The owner decided on 2026-11-30: one key per app with scopes, and counting and limits per person through an optional `X-AI-Person` label ([AI-GATEWAY.md](archive/AI-GATEWAY.md), "Owner decisions"); being built, not released. |
 | **Owner does** | The steps in the German guide below; then gives the calendar its address and key. |
 | **Size** | S for JulOS (fixes after the real try), the work of the owner is about 20 minutes. |
 
@@ -75,14 +75,14 @@ Die Wörter in Anführungszeichen stehen genauso in JulOS. Jede Änderung verlan
    - *App anlegen*, mit dem zweiten Faktor bestätigen.
 9. **Schlüssel kopieren.** JulOS zeigt „Der Schlüssel dieser App. Er wird nur jetzt angezeigt …“ und darunter „Adresse von JulOS für die App:“. Beides mit *Kopieren* sichern (Passwortmanager), dann „Ich habe ihn kopiert“. Verloren? *Neuer Schlüssel* macht einen neuen, der alte gilt sofort nicht mehr.
 10. **An die App übergeben.** In den Einstellungen der App (beim Kalender: die Stelle für die Adresse des KI-Zugangs) die Adresse und den Schlüssel selbst eintragen. Mehr braucht die App nicht. Die Adresse muss von der App aus erreichbar sein.
-11. **Prüfen.** Eine Aktion der App auslösen, die KI braucht. Im Fenster „KI-Zugang“ stehen bei der App die Balken „Heute“ und „Monat“, und unter „Verbrauch der letzten 7 Tage“ erscheint die erste Zeile. Bleibt es leer, schau in das Protokoll der App; die Fehlercodes stehen in [AI-GATEWAY.md](AI-GATEWAY.md) (zum Beispiel `ai_disabled` = Schalter aus, `provider_unverified` = Selbsttest nicht grün, `budget_exceeded` = Budget verbraucht).
+11. **Prüfen.** Eine Aktion der App auslösen, die KI braucht. Im Fenster „KI-Zugang“ stehen bei der App die Balken „Heute“ und „Monat“, und unter „Verbrauch der letzten 7 Tage“ erscheint die erste Zeile. Bleibt es leer, schau in das Protokoll der App; die Fehlercodes stehen in [AI-GATEWAY.md](archive/AI-GATEWAY.md) (zum Beispiel `ai_disabled` = Schalter aus, `provider_unverified` = Selbsttest nicht grün, `budget_exceeded` = Budget verbraucht).
 12. **Später.** Pro App: *Ändern* (Budget, Modelle), *Sperren* (sofort), *Neuer Schlüssel*, *Löschen*.
 
 ### (b) MCP stage 2 and stage 3
 
 | | |
 |---|---|
-| **Built** | **Stage 1** (read, seven host tools) and the **shared terminal** (four terminal tools) are released in 0.34.0 ([MCP.md](MCP.md), [MCP-TERMINAL.md](MCP-TERMINAL.md)). **Stage 2** is built on the branch `claude/mcp-stufe-2-d721bf` (2026-11-26, 8 commits): level *Vorschlagen*, tools `action_propose`, `action_state`, `logs_read`, push message that ignores quiet hours, approval sheet, routes `approve` (second factor) and `deny`, migration 030, tests ([MCP-PHASE2.md](MCP-PHASE2.md)). |
+| **Built** | **Stage 1** (read, seven host tools) and the **shared terminal** (four terminal tools) are released in 0.34.0 ([MCP.md](MCP.md), [MCP-TERMINAL.md](archive/MCP-TERMINAL.md)). **Stage 2** is built on the branch `claude/mcp-stufe-2-d721bf` (2026-11-26, 8 commits): level *Vorschlagen*, tools `action_propose`, `action_state`, `logs_read`, push message that ignores quiet hours, approval sheet, routes `approve` (second factor) and `deny`, migration 030, tests ([MCP-PHASE2.md](archive/MCP-PHASE2.md)). |
 | **Missing, stage 2** | **Finish and merge (waits until part a is done):** the branch is 129 commits behind `main` and a trial merge conflicts in 14 files (the MCP tools file, push payload, step-up policy, the language files, the service worker, README and two docs). After the merge: the backend tests of the branch, `deploy/dev/e2e.sh` (never run for it), the security review entry, a real try with push on the phone and a real Claude Code, then a release. |
 | **Missing, stage 3** | Everything. It is a plan: free commands on a host through a new helper verb with a fixed argument list; modes "ask", "safe auto" (a short checked list) and a time-boxed release; root only one command at a time. It shares its design with the assistant's phase 2 and **needs its own security review before any code** ([MCP.md](MCP.md), "Phase 3"). Pairing by code (1b) is separate and later. |
 | **Owner does** | Gives the go for the merge; on the phone: approves or denies the first real proposals and tells what was unclear. For stage 3: decides if it is wanted now, and which commands may run without asking. |
@@ -101,7 +101,7 @@ Die Wörter in Anführungszeichen stehen genauso in JulOS. Jede Änderung verlan
 
 | | |
 |---|---|
-| **Built** | Not built. JulOS already sends push messages to the owner (alerts, the message list, *Erledigt*; [PUSH.md](PUSH.md)). The plan for apps is stage 3 of the app contract in the base repository (`docs/CONTRACT.md`, "Push"); the base builds the **outbox** on the app's side (H5, after H2). |
+| **Built** | Not built. JulOS already sends push messages to the owner (alerts, the message list, *Erledigt*; [PUSH.md](archive/PUSH.md)). The plan for apps is stage 3 of the app contract in the base repository (`docs/CONTRACT.md`, "Push"); the base builds the **outbox** on the app's side (H5, after H2). |
 | **Missing** | The JulOS side: a new key class (the app key with scope `notify`; then an app key opened only `/api/ai/v1`), the route, the rules, a place in the audit, the route-list test, a review. It also depends on (c): `audience` names people by their hub identity and roles per app. |
 | **Owner does** | Gives the go (or not), and decides the open questions below. |
 | **Size** | M for JulOS (S for the route itself, the rest is the key class, the review and the tests). |
@@ -110,7 +110,7 @@ Die Wörter in Anführungszeichen stehen genauso in JulOS. Jede Änderung verlan
 
 - **Key and scope:** the app key with the scope `notify` (a tick on the connect page, pre-ticked when the app asks with `want=notify`; a connect with only this tick is allowed). Because messages go to people who hold a role in the app, the tick **brings the sign-in through JulOS with it** (ticked automatically, enforced by the server); an app that asks for `notify` without `signin` and an address gets no tick and a refusal. Without the scope 403 `scope_missing`; wrong keys: the same lockout per address as the AI API (`AiGateway.AuthenticateAsync(scope: "notify")`); a blocked key 403 `app_disabled`. Errors have the AI gateway's shape `{error:{code,message}}`. Only the POST is exempt from the session rule in `ApiGuard`; `GET` and `PUT /api/apps/notify...` are the person's settings and need a session.
 - **Audience:** `{person}` is the hub `sub` (the user id), `{role}` a role name. Both reach only people who hold a role **in this app** (`oidc_roles` of the app's sign-in client; an app linked without sign-in cannot get the scope any more). At most 50 people per call.
-- **Limits:** 20 calls per app and hour (429 `rate_limited`), 5 messages per person **and app** and hour (that person's result is `limit`; counted per app so one chatty app cannot silence the others), the same `dedupe` per app and audience dropped for 30 minutes (`dropped: "duplicate"`, not counted; the key is recorded only after a delivery to at least one person or a person's own choice or quiet hours, so a 429 or `no_recipient` does not burn it; at most 2000 keys per app, expired ones purged on every call; kept in memory, a restart forgets it), quiet hours of the person, checked before the person's limit (`quiet`: dropped, not counted, not held back; the app may send again later). The 30 push messages per person and hour of [PUSH.md](PUSH.md) still apply (`limit`).
+- **Limits:** 20 calls per app and hour (429 `rate_limited`), 5 messages per person **and app** and hour (that person's result is `limit`; counted per app so one chatty app cannot silence the others), the same `dedupe` per app and audience dropped for 30 minutes (`dropped: "duplicate"`, not counted; the key is recorded only after a delivery to at least one person or a person's own choice or quiet hours, so a 429 or `no_recipient` does not burn it; at most 2000 keys per app, expired ones purged on every call; kept in memory, a restart forgets it), quiet hours of the person, checked before the person's limit (`quiet`: dropped, not counted, not held back; the app may send again later). The 30 push messages per person and hour of [PUSH.md](archive/PUSH.md) still apply (`limit`).
 - **Message:** title up to 60 and body up to 200 characters, plain text; `href` relative (`/path`, no `//`, no scheme, no spaces), joined with the origin registered for the app, no redirect followed. The app name (up to 40 characters) is put in front of the title. On the device the service worker shows it as plain text and opens the address on tap.
 - **The person's choice per app:** *über JulOS* (default) or *von der App selbst* (the app's own installed web app). With "app" JulOS sends nothing to that person and answers their part with `delivered: "app"`, so the app pushes itself. Settings, *Push-Meldungen*, section *Meldungen von Apps* (phone and desktop): the apps with `notify` and the choice, saved at once (`GET /api/apps/notify`, `PUT /api/apps/notify/{app}`).
 - **Answer:** `{results: [{person, delivered}], dropped?}` with `delivered` one of `hub`, `app`, `quiet`, `limit`, `none` (no device), `failed`.
@@ -131,7 +131,7 @@ Authorization: Bearer <app key with scope notify>
 - `audience` is `{person}` or `{role}` and only reaches people who hold a role in **this** app; never everyone, never the people of another app.
 - Plain text only: title up to 60, body up to 200 characters; `href` relative, joined by JulOS with the address registered for the app; no redirect followed.
 - Limits: 20 messages per app and hour, 5 per person and hour; the same `dedupe` is dropped for 30 minutes; the person's quiet hours apply (a proposal of MCP is different: there the owner is waiting).
-- JulOS puts the app's name in front of the title, so no app can pass as JulOS. Nothing private in a message (rule of [PUSH.md](PUSH.md)).
+- JulOS puts the app's name in front of the title, so no app can pass as JulOS. Nothing private in a message (rule of [PUSH.md](archive/PUSH.md)).
 - The call needs no session and no cookie, so it is a **new exception** to "every API needs a session" next to the other doors with a key (`/api/tools/v1`; the gateway doors moved to the `ai` app in A6), with the same guards: a key that opens only this path, wrong keys limited per address before the key is compared, an entry in the audit for each message sent or dropped (never the text), an entry in the route-list test.
 
 Questions for the owner: (1) is `notify` wanted now, or only after the first apps run on the hub? (2) decided 2026-11-30: one key per app with scopes. (3) may an app write to the owner only, or also to other people with a role?
@@ -181,11 +181,11 @@ Security: `/api/connect/token` and `DELETE /api/connect/me` are new paths withou
 - The local-network tick uses `OidcRules.BackchannelProblem` (an issuer that is itself `http://localhost` is the development mode of that check, where the tick is never needed).
 - Checked by running with a small fake asking app on 127.0.0.1 (page, sign-in, Verbinden, callback with `iss`, exchange, `DELETE`, reconnect note, 375 px dark). Not checked: a real app, an app behind a hairpin NAT, a phone. A review is still due.
 
-**A4 (JulOS asks the `ai` app, 2026-12-01).** JulOS is also an *asking* app of the same protocol: the owner links JulOS to the `ai` app once (want `apps.manage`, the way back is `/settings/ai/link-return`, details in [AI-GATEWAY.md](AI-GATEWAY.md)). With that link, ticking `ai` at JulOS's connect makes the app's entry in `ai`; the answer carries `ai: {base, key}` as an extra field (unknown fields are ignored by clients that do not use it), and the key at JulOS carries no `ai` scope. `app_links.ai_remote_id` (migration 037) remembers the entry in `ai`. Failures of `ai` roll the connect back.
+**A4 (JulOS asks the `ai` app, 2026-12-01).** JulOS is also an *asking* app of the same protocol: the owner links JulOS to the `ai` app once (want `apps.manage`, the way back is `/settings/ai/link-return`, details in [AI-GATEWAY.md](archive/AI-GATEWAY.md)). With that link, ticking `ai` at JulOS's connect makes the app's entry in `ai`; the answer carries `ai: {base, key}` as an extra field (unknown fields are ignored by clients that do not use it), and the key at JulOS carries no `ai` scope. `app_links.ai_remote_id` (migration 037) remembers the entry in `ai`. Failures of `ai` roll the connect back.
 
 #### 5.2 install link (owner, 2026-12-04: "through JulOS all of this is automatic")
 
-The granting side of [SYSTEM-PLAN.md](SYSTEM-PLAN.md) 5.2. An app that the Docker app installs is linked with no code typed anywhere and no browser step. Backend only; the owner's per-install consent page is a mockup first (nothing of it is built).
+The granting side of [SYSTEM-PLAN.md](archive/SYSTEM-PLAN.md) 5.2. An app that the Docker app installs is linked with no code typed anywhere and no browser step. Backend only; the owner's per-install consent page is a mockup first (nothing of it is built).
 
 1. **The Docker app asks for a code.** `POST /api/apps/install-code` with its app key, which carries the scope `apps.install`. The owner gives that scope to the Docker app's key with `PUT /api/ai/apps/{id}` and the optional field `install` (true or false; left out it stays as it is; this call already needs the second factor like every change of a key). It is never ticked at connect, never given to an install grant, and no page lists it yet.
    Body: `{name?, origin, want: "signin,tools,notify,ai", signin_redirect, signin_post_logout?, signin_backchannel_logout?, signin_roles, private_network?, replace?}`. It is what the catalog entry asks for. JulOS checks it with the same rules as the connect page (one origin for every address, https, roles, back-channel policy).
@@ -216,7 +216,7 @@ The base works on H2 (its AI client) now and H5 (the notify outbox) later; JulOS
 - Decide whether `notify` is wanted now (scopes and per-person counting were decided on 2026-11-30).
 - Give the go for merging MCP stage 2, and try the first proposals on the phone.
 - Register `pages` in the sign-in centre and take part in the real trial.
-- Walk through the phone pass for 1.0 ([PHONE-PASS-1.0.md](PHONE-PASS-1.0.md)).
+- Walk through the phone pass for 1.0 ([PHONE-PASS-1.0.md](archive/PHONE-PASS-1.0.md)).
 
 ## Requests from the apps (not yet in scope)
 

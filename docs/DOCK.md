@@ -12,13 +12,13 @@ The programs of the remote Linux desktop that has the focus appear in the JulOS 
 2. **Hover shows a title list,** not pictures: the agent never returns window contents ([AGENT_API.md](AGENT_API.md), rule 2), and that stays.
 3. **Only the focused machine.** The dock follows the session window with the focus; a small host label says which machine. When a JulOS window (Home, Files …) has the focus, the dock keeps the programs of the last focused desktop session, dimmed.
 4. **The VM panel hides automatically** (existing `apps` mode) while the dock shows the programs; it comes back by itself after 90 s without requests, as today. *Replaced by item 18 of [SHELL-UMBAU.md](SHELL-UMBAU.md): the dock no longer writes the XFCE panel setting; the panel is cut from the picture with the work area the agent reads (0.12.0). The `apps` mode stays only as the explicit switch in the session's window bar.*
-5. **Look:** the family style from `base` (owner's choice); this build does not restyle anything. Write the new dock part so it can move to `base` later ([BASE.md](BASE.md) rule 3: built in JulOS first): no JulOS globals inside the component, data and actions passed in.
+5. **Look:** the family style from `base` (owner's choice); this build does not restyle anything. Write the new dock part so it can move to `base` later ([BASE.md](archive/BASE.md) rule 3: built in JulOS first): no JulOS globals inside the component, data and actions passed in.
 6. **Phone:** not in this build. The phone keeps its look and gets the same grouping and pins in a later step, using the same logic file.
 
 ## What exists and must be reused
 
 - `app.js` `RemoteSession`: `W` (window state), `pollWindows` (every 2 s while the window bar is on), `activateWindow`, the window menu (minimise, close), the apps list and launch (`/apps`, `/apps/launch`), the mode switch (`/mode`).
-- `desktop.js` builds the dock (JulOS apps; the collapsed pills were removed in [SHELL-UMBAU.md](SHELL-UMBAU.md) item 11); `desktop-taskbar.js` cuts the VM's own taskbar from the picture ([DOCK-REMOTE-TASKBAR.md](DOCK-REMOTE-TASKBAR.md)): keep it; it is the fallback for machines without an agent.
+- `desktop.js` builds the dock (JulOS apps; the collapsed pills were removed in [SHELL-UMBAU.md](SHELL-UMBAU.md) item 11); `desktop-taskbar.js` cuts the VM's own taskbar from the picture ([DOCK-REMOTE-TASKBAR.md](archive/DOCK-REMOTE-TASKBAR.md)): keep it; it is the fallback for machines without an agent.
 - Settings per user: `GET/PUT /api/settings/{key}` with `SettingsRules` (`src/JulOS.Backend/Logic/SettingsRules.cs`) validating every key.
 
 ## Agent (0.9.1 → 0.10.0)

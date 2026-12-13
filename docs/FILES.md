@@ -1,6 +1,6 @@
 # Files: the shared folder and every host over SFTP
 
-The Files app (desktop window and phone page "Dateien") works like an explorer (selection, keys, context menu, drag and drop, a tree of hosts with pinned folders, a simple editor): see [FILES-EXPLORER.md](FILES-EXPLORER.md). It shows **places**:
+The Files app (desktop window and phone page "Dateien") works like an explorer (selection, keys, context menu, drag and drop, a tree of hosts with pinned folders, a simple editor): see [FILES-EXPLORER.md](archive/FILES-EXPLORER.md). It shows **places**:
 
 - **Gemeinsamer Ordner** (shared folder): the one folder of the JulOS server (`JULOS_FILES_ROOT`, default `JULOS_UPLOAD_DIR`). Read only: view the list, search by name, download. This is the old behaviour, unchanged; see [ARCHITECTURE.md](ARCHITECTURE.md) for its guarantees.
 - **Every host with an SSH connection**: the files of the SSH user, over **SFTP**, with the **login of the host** (or, if the connection asks for its own, the credentials saved at the connection). List, view text, download, upload (pick or drag and drop), new folder, rename, copy, move (also from host to host through the server) and delete.
@@ -70,7 +70,7 @@ Copy, move and delete run as **jobs** (at most two running per user; finished on
 
 ## Preview: the narrow inline answer
 
-Downloads are never a page. The viewer of the Files app needs a few things shown **inline** (an `<img>`, a `<video>`, a PDF drawn by our own page), so there is **one** extra, tightly limited answer ([FILES-VIEWER.md](FILES-VIEWER.md), part C; `FilePreview.cs`). Without a front end it can be tried with `curl` and a session cookie.
+Downloads are never a page. The viewer of the Files app needs a few things shown **inline** (an `<img>`, a `<video>`, a PDF drawn by our own page), so there is **one** extra, tightly limited answer ([FILES-VIEWER.md](archive/FILES-VIEWER.md), part C; `FilePreview.cs`). Without a front end it can be tried with `curl` and a session cookie.
 
 | Rule | How |
 |---|---|
@@ -125,7 +125,7 @@ The place appears in the app only when 1 to 4 hold at that moment (the page know
 
 - Copy does not keep permissions, owner or modification time; links and special files are skipped (and counted in the result).
 - Rename onto an existing file uses `posix-rename`; a server without it falls back to delete and rename (not atomic). Existence checks before a write are not atomic either; they are a courtesy, the server of the host stays the judge.
-- A text file larger than 1 MiB shows its beginning and is not editable (it can still be downloaded). A file that is not valid UTF-8 or has binary data is not shown as text (`not_text`): download it. Text up to 1 MiB opens in the simple editor ([FILES-EXPLORER.md](FILES-EXPLORER.md#4-editor)); saving is the confirmed upload of the whole file (`prepare upload`, then `remote/upload` with the token, overwrite shown in the sheet), so the editor adds no endpoint and no new right.
+- A text file larger than 1 MiB shows its beginning and is not editable (it can still be downloaded). A file that is not valid UTF-8 or has binary data is not shown as text (`not_text`): download it. Text up to 1 MiB opens in the simple editor ([FILES-EXPLORER.md](archive/FILES-EXPLORER.md#4-editor)); saving is the confirmed upload of the whole file (`prepare upload`, then `remote/upload` with the token, overwrite shown in the sheet), so the editor adds no endpoint and no new right.
 - The target path of a link is not shown (no `readlink` in the SFTP library).
 - Listing a directory with more than **10 000** entries shows 10 000 of them **in the order the host returns them** (not sorted: the rest is missing at random) and says so in the status line; the root place lists at most 2000 (limit of the agent). Entries with control characters in the name are hidden and counted.
 

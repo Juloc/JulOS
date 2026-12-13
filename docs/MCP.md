@@ -1,13 +1,13 @@
 # Access for AI agents: the tool door (stage 1 and the shared terminal released, stages 2 and 3 planned)
 
-**Since part A6 ([AI-APP-PLAN.md](AI-APP-PLAN.md)) JulOS has no door of its own for AI agents.** The agents (Claude Code and others) connect to the AI app (`ai`, repository `ai`), which holds their keys, end dates and history and serves `POST /api/mcp/v1` ([AI-GATEWAY.md](AI-GATEWAY.md) says where the rest went). The AI app calls JulOS's **tool door** `POST /api/tools/v1` for the JulOS tools. Everything JulOS decides stays in JulOS: which host an agent sees and with which level, terminal sharing, rate limits, redaction and the history. This page describes that.
+**Since part A6 ([AI-APP-PLAN.md](archive/AI-APP-PLAN.md)) JulOS has no door of its own for AI agents.** The agents (Claude Code and others) connect to the AI app (`ai`, repository `ai`), which holds their keys, end dates and history and serves `POST /api/mcp/v1` ([AI-GATEWAY.md](archive/AI-GATEWAY.md) says where the rest went). The AI app calls JulOS's **tool door** `POST /api/tools/v1` for the JulOS tools. Everything JulOS decides stays in JulOS: which host an agent sees and with which level, terminal sharing, rate limits, redaction and the history. This page describes that.
 
 Status (2026-12-02):
 
 | Stage | State |
 |---|---|
 | **1, read** (seven host tools, levels per host, history) | **released in 0.34.0**; the door through the AI app since 0.35.0, the own door with own keys removed in A6 |
-| **Shared terminal** (four terminal tools, [MCP-TERMINAL.md](MCP-TERMINAL.md)) | **released in 0.34.0** |
+| **Shared terminal** (four terminal tools, [MCP-TERMINAL.md](archive/MCP-TERMINAL.md)) | **released in 0.34.0** |
 | **2, propose** (`action_propose`, `action_state`, `logs_read`, approval by the owner) | **built, not merged**: branch `claude/mcp-stufe-2-d721bf` (2026-11-26), written for the own door; it needs rework for the tool door |
 | **3, commands** | planned, not built; needs its own security review first |
 
@@ -51,12 +51,12 @@ A client can never raise its own level, change settings, manage keys, touch the 
 | `host_services` | failed and listed services |
 | `host_docker` | containers with image, state and Compose project |
 | `host_history` | the last entries of the action history (codes only, as stored) |
-| `alerts_recent` | the last push messages ([PUSH.md](PUSH.md)) |
+| `alerts_recent` | the last push messages ([PUSH.md](archive/PUSH.md)) |
 
 
 - **Not found:** a host outside the client's list answers exactly like one that does not exist.
 - **Redaction:** every string in an answer goes through `McpRedact`: private key blocks, passwords in URLs, `Bearer` values, `name=value` and `"name":"value"` where the name sounds like password, secret, token, key or credential, known key shapes (`jos_…`, `sk-…`, `ghp_…`, JWT, AWS), long hex and long mixed-case base64 runs. A false alarm costs a word, a hit costs a secret. **For phase 2:** the filter for long hex runs also blanks container ids and image digests in `host_docker`; phase 1 can live with that, but phase 2 needs targets that go through the name from the list, or an exception for that one field. Container images that merely carry such a word (`password-manager:latest`) stay.
-- **Shared terminal (released in 0.34.0):** four more tools (`terminals_list`, `terminal_read`, `terminal_send`, `terminal_wait`) for a terminal tile the owner shares with one client, with its own limit of 120 calls a minute; see [MCP-TERMINAL.md](MCP-TERMINAL.md#as-built).
+- **Shared terminal (released in 0.34.0):** four more tools (`terminals_list`, `terminal_read`, `terminal_send`, `terminal_wait`) for a terminal tile the owner shares with one client, with its own limit of 120 calls a minute; see [MCP-TERMINAL.md](archive/MCP-TERMINAL.md#as-built).
 - **Left out on purpose:** logs (phase 2), proposals and approvals (phase 2), commands (phase 3), a per-client rate setting, a stream.
 
 ## Connecting an agent
@@ -77,7 +77,7 @@ A client can never raise its own level, change settings, manage keys, touch the 
 
 ## The tool door (`POST /api/tools/v1`)
 
-[AI-APP-PLAN.md](AI-APP-PLAN.md) row A5: the AI app (`ai`) serves the agents' MCP door and takes the tools from sources, JulOS being the first. This is JulOS's side. JulOS's own door `/api/mcp/v1` with own keys was removed in A6.
+[AI-APP-PLAN.md](archive/AI-APP-PLAN.md) row A5: the AI app (`ai`) serves the agents' MCP door and takes the tools from sources, JulOS being the first. This is JulOS's side. JulOS's own door `/api/mcp/v1` with own keys was removed in A6.
 
 - **Key and scope:** the call carries the key of an app (`Authorization: Bearer`) that has the new scope **`tools`** (a connect tick, pre-ticked when the app asks for it and the owner can untick it; a connect with only this tick is allowed: "Werkzeuge für KI-Agenten (über die KI-App)", asked for with `want=tools`; the key's owner is the person who ticked it). Without the scope: 403 `scope_missing`; blocked key: 403 `app_blocked`; wrong key 401 with the same per-address lockout as the other doors; the MCP switch off: 503 `mcp_disabled`.
 - **Answers:** a JSON-RPC `result` or `error`, HTTP 200. Only refusals of the line carry another status: 401 `missing_key`/`invalid_key`, 403 `scope_missing` and `app_blocked`, 429, 503 `mcp_disabled`. Everything else (`bad_client`, `no_owner`, `too_many`, a blocked access, a bad body) is a JSON-RPC error with status 200.
@@ -101,10 +101,10 @@ Settings, *KI*, *Zugang für KI-Agenten* (`mcp.js`); server in `src/JulOS.Fronte
 
 ## Phase 2 on the branch (not released)
 
-Plan: [MCP-PHASE2.md](MCP-PHASE2.md). Branch `claude/mcp-stufe-2-d721bf`, built 2026-11-26 on top of stage 1, **not merged**. Read from the branch, not run again for this page: migration `030_mcp_proposals.sql` (table `mcp_proposals`, column `mcp_client_hosts.logs_free`), the level *Vorschlagen*, the tools `action_propose`, `action_state` and `logs_read`, the routes `GET /api/mcp/proposals`, `GET /api/mcp/proposals/{id}`, `POST …/approve` (second factor) and `POST …/deny`, a one-minute timer that expires proposals after 24 hours, a push message that ignores quiet hours, the approval sheet and the list *Offene Vorschläge* in Settings, `via mcp:<client>` in the host history. Limits: 5 waiting proposals per client and 20 per user; reboot and power off of the machine JulOS itself runs on are refused. Tests: `McpProposalTests.cs` (backend, 295 lines) and `tests/frontend/mcp.test.mjs`.
+Plan: [MCP-PHASE2.md](archive/MCP-PHASE2.md). Branch `claude/mcp-stufe-2-d721bf`, built 2026-11-26 on top of stage 1, **not merged**. Read from the branch, not run again for this page: migration `030_mcp_proposals.sql` (table `mcp_proposals`, column `mcp_client_hosts.logs_free`), the level *Vorschlagen*, the tools `action_propose`, `action_state` and `logs_read`, the routes `GET /api/mcp/proposals`, `GET /api/mcp/proposals/{id}`, `POST …/approve` (second factor) and `POST …/deny`, a one-minute timer that expires proposals after 24 hours, a push message that ignores quiet hours, the approval sheet and the list *Offene Vorschläge* in Settings, `via mcp:<client>` in the host history. Limits: 5 waiting proposals per client and 20 per user; reboot and power off of the machine JulOS itself runs on are refused. Tests: `McpProposalTests.cs` (backend, 295 lines) and `tests/frontend/mcp.test.mjs`.
 
 What stands between the branch and a release: it is 129 commits behind `main`, and a trial merge conflicts in `README.md`, `docs/MCP.md`, `docs/SECURITY-REVIEW.md`, `PushPayload.cs`, `StepUpPolicy.cs`, `McpGateway.cs`, `McpJson.cs`, `McpTools.cs` (the terminal tools of 0.34.0 live there too), `alerts.js`, `i18n-errors.js`, `i18n/de.js`, `i18n/en.js`, `sw-push.js` and `sw.js` (the service worker version must be raised past the current one). Migration `030` is still free on `main`. The browser tests (`deploy/dev/e2e.sh`) and a real phone with push were never run for it.
 
 ## Not covered
 
-No effort estimate. The assistant itself ([ASSISTANT.md](ASSISTANT.md)) is a separate plan that will use the same tools. This plan moves the order in [BACKLOG.md](BACKLOG.md) ("only fixes until the shared base"): the owner asked for it directly.
+No effort estimate. The assistant itself ([ASSISTANT.md](archive/ASSISTANT.md)) is a separate plan that will use the same tools. This plan moves the order in [BACKLOG.md](BACKLOG.md) ("only fixes until the shared base"): the owner asked for it directly.

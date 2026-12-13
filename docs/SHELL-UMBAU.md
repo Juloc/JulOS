@@ -345,7 +345,7 @@ The owner tested the combined build. Too much sits in the dock, and the Start wi
 5. **Tablet (item 8)** gets the same, with 44 px targets. **The phone (item 9)** keeps its own start screen and is not changed.
 6. **Own app icons, filled and two-tone** (the owner: proper icons like the Jularr and FullWorth logos, no cheap strokes).
    - **Glyphs:** every JulOS app and module gets a drawn glyph on the 24 px grid. Each glyph is filled, not a stroke; its main part is solid and its secondary part is at opacity .55.
-   - **Reference (replaced 2026-11-28 by pictures, see [ICONS.md](ICONS.md) "App pictures"):** the owner approved the first five glyphs in [assets/dock-icons-reference.svg](assets/dock-icons-reference.svg): Verbindungen, Hosts, Dateien, Einstellungen, System. Draw the rest in the same hand, keep them all in one icon file, and replace today's gradient tiles.
+   - **Reference (replaced 2026-11-28 by pictures, see [ICONS.md](archive/ICONS.md) "App pictures"):** the owner approved the first five glyphs in [assets/dock-icons-reference.svg](assets/dock-icons-reference.svg): Verbindungen, Hosts, Dateien, Einstellungen, System. Draw the rest in the same hand, keep them all in one icon file, and replace today's gradient tiles.
    - **Tile (style C):** a light tile in the app's colour, with the glyph in the deep tone of the same colour. The colours are violet for Verbindungen, green for Hosts, amber for Dateien, grey for Einstellungen and berry for System; the modules get their own.
    - **The same icons everywhere:** dock, launcher, window titles and the system bar's menus.
    - **Linux programs of the session** always show their VM icon on a uniform neutral tile of the same size.
@@ -896,7 +896,7 @@ Asked in a form after item 14. Built on its own branch `claude/oberflaeche-2` (f
   - iOS.
 
 ### 18. Taskbar of a VM: its windows in the JulOS island (owner chose "In der JulOS-Insel")
-- In a full-screen session the island shows the VM's open windows as entries (icon, title on hover, active one marked); click switches, middle click or menu closes; the VM's own panel is cut away (step 2 and 3 of [DOCK-REMOTE-TASKBAR.md](DOCK-REMOTE-TASKBAR.md), now with the island instead of pills).
+- In a full-screen session the island shows the VM's open windows as entries (icon, title on hover, active one marked); click switches, middle click or menu closes; the VM's own panel is cut away (step 2 and 3 of [DOCK-REMOTE-TASKBAR.md](archive/DOCK-REMOTE-TASKBAR.md), now with the island instead of pills).
 - The window list comes from the host agent (X11/Wayland on Linux; Windows later). Without the agent, the session falls back to the strip of step 1. Read only plus the window actions; no other new rights for the agent.
 
 #### Inventory (item 18)
@@ -906,7 +906,7 @@ Asked in a form after item 14. Built on its own branch `claude/oberflaeche-2` (f
   - **One entry per program**, with a dot per window (at most 3); the active program has a stronger tile and a wide dot. Pinned programs stay as launchers.
   - **Click:** start when nothing runs, bring forward or minimise one window, show the title list for several. **Hover** (300 ms), long press or the context key opens a popover with the window titles (click activates, × closes), *Neues Fenster*, *Anheften* / *Lösen*, *Nach links* / *Nach rechts*. **Middle click** starts a new window.
   - **The VM's panel** is hidden through the agent's *Apps mode* (`POST /mode {apps}`). The agent writes `autohide-behavior` of the XFCE panels with `xfconf-query` and restores it after 90 s without requests. **This works only under XFCE and is a write on the host.** Elsewhere the panel stays in the picture.
-  - **Without an agent:** step 1 of [DOCK-REMOTE-TASKBAR.md](DOCK-REMOTE-TASKBAR.md), the marked panel strip cut from the picture and shown in the dock (per connection, in this browser).
+  - **Without an agent:** step 1 of [DOCK-REMOTE-TASKBAR.md](archive/DOCK-REMOTE-TASKBAR.md), the marked panel strip cut from the picture and shown in the dock (per connection, in this browser).
   - **Full-screen session** (item 12): the island hides while a window in *ganze Fläche* is in front and comes back at the lower edge; then it shows the same programs.
 - **The agent and the window systems:**
   - The desktop agent uses Wnck and Gdk, so it needs an **X11 session**; it refuses Wayland without XWayland (`missing_requirements`). The xrdp desktops JulOS connects to are X11.
@@ -1144,7 +1144,7 @@ His words: "warum hab ich doppelt eigene Eingabe ... und Kopieren tut nicht, und
    - Each tab or pane is its own SSH session, and sessions keep their existing resume behaviour.
 4. **Menu:** its own terminal menu instead of "Tasten, Kombinationen, Ansicht" (those come from the remote desktop). Contents: Kopieren, Einfügen, Suchen, Schrift größer/kleiner, Neuer Tab, Teilen, Neu verbinden.
 
-Interplay to mind: browser shortcuts that cannot be caught; the shared terminal for AI agents (branch `claude/mcp-terminal`, not merged, read only); the phone terminal's touch work ([MOBILE-TOUCH.md](MOBILE-TOUCH.md), `keys-sticky.js`).
+Interplay to mind: browser shortcuts that cannot be caught; the shared terminal for AI agents (branch `claude/mcp-terminal`, not merged, read only); the phone terminal's touch work ([MOBILE-TOUCH.md](archive/MOBILE-TOUCH.md), `keys-sticky.js`).
 
 ### Inventory (item 20)
 
@@ -1154,7 +1154,7 @@ Interplay to mind: browser shortcuts that cannot be caught; the shared terminal 
   - `terminal-session.js` (`TerminalSession extends RemoteSession`: one session = one window; `sid` is the relay slot).
   - `desktop-remote.js` with `MENU_LABELS` (keys, combos, view, windows, sound): the menu bar of every session, built for remote desktops.
   - `keys-sticky.js` (`StickyMods`, Ctrl/Alt/Shift that stay down), `term-paste.js`, `term-upload.js`.
-- **Input line today.** `TerminalBar` is created with every terminal session (`terminal-session.js` `start()`); it holds a multi-line field, Senden, a paste button and the quick keys. On the desktop the button at the lower right opens it. Dictation and long input on the phone were its reason ([CLI-SESSIONS.md](CLI-SESSIONS.md)). With a hardware keyboard `HW_KB` is true and xterm takes keys itself, so the field is a second place to type (what the owner sees as "doppelt").
+- **Input line today.** `TerminalBar` is created with every terminal session (`terminal-session.js` `start()`); it holds a multi-line field, Senden, a paste button and the quick keys. On the desktop the button at the lower right opens it. Dictation and long input on the phone were its reason ([CLI-SESSIONS.md](archive/CLI-SESSIONS.md)). With a hardware keyboard `HW_KB` is true and xterm takes keys itself, so the field is a second place to type (what the owner sees as "doppelt").
 - **Keys that already exist** in `_keyHandler`: Ctrl+Shift+C copies, Ctrl+Shift+V pastes (through the browser's paste event), Ctrl+Insert / Shift+Insert, Ctrl+C copies when something is selected and otherwise is ^C. Missing: plain Ctrl+V on its own is left to xterm (works as a paste event, but not documented or tested), Ctrl+Shift+F (no search addon), Ctrl+wheel and Ctrl+= / - / 0 (font only by the bar's buttons and by pinch), right click copy-or-paste (today a small menu), multi-line paste confirmation, Alt+Shift+D, tabs.
 - **Why copying does not work: reproduced** in the own stack (`test-ssh`, headless Chromium with the clipboard permission granted):
   - **What works:** in a plain shell, a mouse selection followed by Ctrl+Shift+C, Ctrl+C or *Kopieren* in the right-click menu puts the selection into the clipboard. So the plain shell is not the failing case.
@@ -1173,7 +1173,7 @@ Interplay to mind: browser shortcuts that cannot be caught; the shared terminal 
   - The red marker and *Teilen beenden* move from the window's title bar to the pane (a red strip above its terminal, as the branch already does for immersive windows and phone), the window's title bar only shows that some pane is shared.
   - This touches `terminal-session.js`, `terminal.js` and `desktop.js` as the branch does, so a later merge will need a manual join of the share UI into the new pane structure. I would build the panes so the share code can address a view directly and tell the owner of the branch.
 - **Browser shortcuts.** A page cannot take Ctrl+T, Ctrl+W, Ctrl+N or Ctrl+Tab in a normal browser tab (they close or switch the browser's tabs before the page sees them). Ctrl+Shift+T reopens a closed tab in Chrome and Edge, Ctrl+Shift+W closes the window, and Ctrl+Shift+N opens an incognito window; the page can take some of them with `preventDefault`, but Chrome keeps Ctrl+Shift+W, Ctrl+Shift+N and Ctrl+Shift+T unavailable in a normal tab. In an installed app window (PWA) Chrome and Edge let the page take Ctrl+T, Ctrl+W and Ctrl+Tab (the browser-chrome keys do not exist there); that is to be checked on the real install, not in headless Chromium.
-- **Phone.** `mobile.js` opens terminal sessions through the same `TerminalSession` in a full-screen view. The quick keys and the sticky modifiers are `terminal-input.js` and `keys-sticky.js`; the phone touch work ([MOBILE-TOUCH.md](MOBILE-TOUCH.md): swipe to scroll, long press to select, two fingers for font size, soft-keyboard handling with `externalKeyboard`) sits in `terminal.js`. All of it stays.
+- **Phone.** `mobile.js` opens terminal sessions through the same `TerminalSession` in a full-screen view. The quick keys and the sticky modifiers are `terminal-input.js` and `keys-sticky.js`; the phone touch work ([MOBILE-TOUCH.md](archive/MOBILE-TOUCH.md): swipe to scroll, long press to select, two fingers for font size, soft-keyboard handling with `externalKeyboard`) sits in `terminal.js`. All of it stays.
 
 ### Proposal (item 20)
 
@@ -1189,7 +1189,7 @@ Built in four small steps, each one releasable; I would build them in this order
    - `TerminalBar`'s field, Senden, Einfügen and the open button are removed from the code, not just hidden. Typing goes straight into xterm on every device.
    - The slim **key row** (touch devices only, where `HW_KB` is false): Esc, Tab, Strg (sticky, from `keys-sticky.js`), Alt (sticky), the four arrows, and the program's own extras (Umschalt+Tab for Claude) in *Mehr*. It sits right above the phone keyboard, on tablets too. On the desktop with a mouse there is no row.
    - **Honest cost:** the field's real use was dictation and long text on the phone. Dictating directly into xterm's hidden textarea works with most keyboards but some compose text and send it only at the end; I will test the phone keyboard behaviour and report which cases break. If the owner later wants a text box back it would be an add-on, not part of this item.
-   - Quick keys of a program ([CLI-SESSIONS.md](CLI-SESSIONS.md)) stay for touch.
+   - Quick keys of a program ([CLI-SESSIONS.md](archive/CLI-SESSIONS.md)) stay for touch.
 3. **A terminal menu.** For a terminal session the menu bar shows *Terminal* instead of *Tasten, Kombinationen, Ansicht*: **Kopieren, Einfügen, Suchen, Schrift größer, Schrift kleiner, Schrift zurücksetzen, Neuer Tab, Teilen (Fenster), Neu verbinden**, plus the existing *Mit KI-Agent teilen* where the branch adds it. The same list is the long-press and context menu. The remote-desktop menus stay for desktop and VNC sessions. On the phone the session menu gets the same entries.
 4. **Tabs and panes.**
    - **Model:** a terminal window holds a layout tree of **panes**; each pane is a full `TerminalSession`-like unit (own `sid`, own WebSocket, own `TerminalView`, own tmux session where the connection has one). A **tab** is one such tree. Closing the last pane of a tab closes the tab, the last tab closes the window. Sessions keep their resume behaviour per pane (a tab restored after a drop re-attaches its tmux session).
@@ -1251,7 +1251,7 @@ The owner's words: "wenn ich ein Bild paste, es von meinem Host in die VM sende,
   3. **Waiting item:** make the page report no focus, call `onRemoteImage` (it waits in `devPending`), restore focus, copy picture 2, then a pointer-down in the session: the waiting picture 1 overwrote picture 2.
   4. **Loading order:** call `onRemoteImage` with a 3000x2000 noise picture and at once with a 120x90 one: the large one finished last and won.
   The test desktop itself never sent a late echo during a 20 s watch after a real send (the xrdp clipboard did not announce it), so the late arrival in step 2 was simulated by the call; the cause (the agent path sets the VM clipboard seconds after the RDP announcement, outside the server's 1.5 s filter) is read from the code, not observed on a real VM.
-- **Fix:** see [CLIPBOARD.md](CLIPBOARD.md) "The newest copy wins": echo filter for pictures and files by signature, drop a waiting item when the page loses focus, compare the device clipboard before writing where reading is granted, numbered remote copies and an ordered write queue. The IDEAS entry is removed.
+- **Fix:** see [CLIPBOARD.md](archive/CLIPBOARD.md) "The newest copy wins": echo filter for pictures and files by signature, drop a waiting item when the page loses focus, compare the device clipboard before writing where reading is granted, numbered remote copies and an ordered write queue. The IDEAS entry is removed.
 - **After the fix** the same script: the late echo leaves picture 2 on the clipboard, a genuinely new remote picture is still written, the waiting item is not written over picture 2 and is dropped (`B_pending` null afterwards), a blur drops a waiting picture, and the small newest picture wins over the slow older one.
 - **Tests:** `clip-sync.test.mjs` (echo filter with fake time, newest and the write queue, `moved`, signatures, `away` drop rule). Frontend 730/730. No server code changed for this item.
 - **Not verified:** a real VM that echoes (Windows, other desktops), real browser focus changes and the real second copy in another application (focus and the outside copy were simulated through `document.hasFocus` and a second clipboard write), Safari and phones, the `clipboard-read` prompt, large pictures at the 40 MB limit, a picture that the VM re-encodes.
@@ -1280,7 +1280,7 @@ The owner's words: "wenn ich ein Bild paste, es von meinem Host in die VM sende,
 - **Shared terminal per pane** (`terminal-session.js`): `pane.share` per pane, `this.share` is what the window shows (title-bar chip through the unchanged `sharechange` event, strip on the phone, red frame of the pane); the menu entry and *Teilen beenden* act on the focused pane and open the dialog with that pane's session id; a share ends with its pane (closing it, the shell ending, the line dropping). Documented in MCP-TERMINAL.md.
 - **Flaky tests** (see the CHANGELOG, *Behoben*): `Jobs_belong_to_their_user ...` failed about one run in four under load; cause: the test's fake file system was not thread-safe and two background jobs shared it. `OidcHardeningTests.Presenting_one_code_many_times ...` got 500 for 2 or 3 of 15 requests; cause: each waiting replay held a pooled database connection (reproduced by shrinking the pool to 14); the server now lets replays of one code wait in memory (`KeyedLock`).
 - **Checked** (headless Chromium, merged build): with a split window the menu entry says *Mit KI-Agent teilen …* for the focused pane and *Teilen beenden* when that pane is shared; a simulated share message for one pane marks only that pane (red frame), shows the chip, and ending it clears it. Full backend suite on the merged branch: 1158 passed, 0 failed, 11 skipped (no libopenh264 here); frontend 741/741. **Not verified:** a real MCP client sharing a pane end to end.
-- **Owner checklist** for everything from items 15 to 22 that only he can check: [CHECKLIST-0.34.md](CHECKLIST-0.34.md).
+- **Owner checklist** for everything from items 15 to 22 that only he can check: [CHECKLIST-0.34.md](archive/CHECKLIST-0.34.md).
 
 ## 23. Icons that fit light and dark mode (owner chose "eigene App-Farbe", 2026-11-29)
 

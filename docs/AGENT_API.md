@@ -160,7 +160,7 @@ folder is removed again. The helper deletes these folders after 7 days.
 
 `POST /api/clipboard/pull` (30 per minute and user) writes `pull/<id>.req`; the helper answers `<id>.png` (the clipboard image, up to 14 MB),
 `<id>.none` (no image: the server answers `204`) or `<id>.err`. Only images, never files or paths. No answer within 8 s gives `504`.
-Both are described in [CLIPBOARD.md](CLIPBOARD.md).
+Both are described in [CLIPBOARD.md](archive/CLIPBOARD.md).
 
 Over the link there is no shared folder: `?c=<connection>` (or `?h=<host>`) selects the agent; the same checks, size limits, rate limits and answers apply (`502` if the link breaks).
 

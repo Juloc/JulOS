@@ -173,7 +173,7 @@ ten-minute memory. Btrfs and LVM are not read yet (see the roadmap).
 
 **Docker.** For reading the agent only sends `GET /containers/json?all=1`, but **access to the Docker socket is access to root on that machine**: the `docker` group is root-equivalent. So the
 default is "no access", and the card says so. Two ways: run a socket proxy and give the agent its socket (`--docker-socket` or `JULOS_AGENT_DOCKER_SOCKET`; recommended, see
-[INTEGRATIONS.md](INTEGRATIONS.md) 2.1), or accept the risk for this host with `install-host-agent.sh --docker-group` (adds the supplementary group `docker` to the unit). A **read-only** proxy blocks the container actions: for them
+[INTEGRATIONS.md](archive/INTEGRATIONS.md) 2.1), or accept the risk for this host with `install-host-agent.sh --docker-group` (adds the supplementary group `docker` to the unit). A **read-only** proxy blocks the container actions: for them
 the proxy must allow `POST /containers/<id>/start|stop|restart`, `GET /containers/<id>/json|logs` and the image pull (`POST /images/create`, `GET /images/<name>/json`); the agent answers `docker_denied` otherwise. Containers that keep restarting are counted
 (`restarting`); the per-container restart counter is not in the list answer and is a roadmap item.
 
@@ -211,7 +211,7 @@ Answer shape: `{"state", "at", "stale", "error"?, "info"|"updates"|"services"|"d
 
 ## Security
 
-The design follows [INTEGRATIONS.md](INTEGRATIONS.md) section 3. For this agent specifically:
+The design follows [INTEGRATIONS.md](archive/INTEGRATIONS.md) section 3. For this agent specifically:
 
 - **Outbound only.** The agent connects to the server over `wss://` (system certificate store, no "insecure" switch); a plain `http://` server is refused except `localhost` or `--allow-http` for tests. Nothing listens on the machine.
 - **The desktop agent is a user process, with no host rights.** It runs as the user of the session (never root, never with `sudo`) and answers **no** `/v1/host/*` request and never opens the root helper (role `desktop`, agent 0.14.0): the permission file, the root helper and the words belong to the sandboxed system service, whose helper socket only that account reaches. A hostile program of your own user can therefore no longer ask the helper for what a word allows (with agent 0.7 to 0.13 it could). An old single agent that is not moved yet still has that weakness: run the installer again. The default is no word. `--docker-group` belongs to the system service: the user's membership in the group `docker` is not touched by the installer.
@@ -360,14 +360,14 @@ RAID, the Debian updates of the node, failed units and the reboot need (the flag
 **Updating Proxmox:** a Proxmox node must be updated as a whole with `apt-get dist-upgrade`; `apt-get upgrade` installs the new packages but leaves some half configured (typically `pve-manager` and `proxmox-mail-forward`: `Errors were encountered while processing`). So on Proxmox "Alle Updates installieren" runs `dist-upgrade` and single packages are not offered. Running VMs and containers keep running during the update; a new kernel only takes effect after a reboot, and the VMs are down for a short time then (the page says "Neuer Kernel installiert" and offers the reboot with its own confirmation, **JulOS never reboots by itself**). A host that an earlier `upgrade` left half configured shows "N Pakete sind halb eingerichtet" in the section Updates with the button **Reparieren**.
 
 What the agent cannot give you is the Proxmox view: guests, cluster state, storage pools by name, backup jobs, tasks. That comes **in addition, later**, from the Proxmox API with a read-only token (milestone M2 in
-[INTEGRATIONS.md](INTEGRATIONS.md) 2.2) and links guests to hosts (M6a). The two do not replace each other: the agent tells you the *node* is fine, the API tells you what runs on it.
+[INTEGRATIONS.md](archive/INTEGRATIONS.md) 2.2) and links guests to hosts (M6a). The two do not replace each other: the agent tells you the *node* is fine, the API tells you what runs on it.
 
 ## Home Assistant OS
 
 Home Assistant OS is an appliance: there is **no normal shell and no package manager you may use**, and a Python agent installed by hand would be wiped by an update. So no host agent runs there, and none is planned.
 The plan is, in this order of preference:
 
-1. **Home Assistant API** (milestone M3 in [INTEGRATIONS.md](INTEGRATIONS.md) 2.3): a long-lived token with the least rights, selected entities only. Many of the host values are available as entities (the *System Monitor* and *Supervisor* integrations expose CPU, memory,
+1. **Home Assistant API** (milestone M3 in [INTEGRATIONS.md](archive/INTEGRATIONS.md) 2.3): a long-lived token with the least rights, selected entities only. Many of the host values are available as entities (the *System Monitor* and *Supervisor* integrations expose CPU, memory,
    disk, uptime, available updates, add-on state). This needs no software on the appliance.
 2. **A Home Assistant add-on** (later, only if the API is not enough): an add-on is the supported way to run your own code there. It would be a small container running this host agent in a restricted mode, with the add-on's own read-only access. Not started; it needs its own plan
    (repository, signing, updates through the add-on store).
@@ -400,7 +400,7 @@ or the result, with `allow` in the `hello`. What was built, how, and its limits 
 
 ### Stage 4: Docker and Proxmox depth
 
-Docker through the planned socket proxy and the Docker integration (M1, M5a in [INTEGRATIONS.md](INTEGRATIONS.md)): per-container stats, restart counters, logs, label gate; Proxmox through its API (M2, M5b): guests, storage, backups, start/stop with the typed-name confirmation. The host agent stays the "node health" source.
+Docker through the planned socket proxy and the Docker integration (M1, M5a in [INTEGRATIONS.md](archive/INTEGRATIONS.md)): per-container stats, restart counters, logs, label gate; Proxmox through its API (M2, M5b): guests, storage, backups, start/stop with the typed-name confirmation. The host agent stays the "node health" source.
 Effort: as listed there (M to L).
 
 ### Stage 5: convenience (each its own plan)
@@ -409,7 +409,7 @@ Effort: as listed there (M to L).
 | --- | --- | --- |
 | Notifications to the phone for full disks, failed services, new security updates | needs push (Web Push, VAPID) and a small rule table; the data is already there | M |
 | Schedule for automatic updates in a maintenance window, with a report | stage 3 first; unattended by definition, so it needs its own opt-in, a window, a "what changed" report and an off switch per host | M to L |
-| Install programs on the host by button (Claude, Codex, ...) | links the host dialog to `tools/julos-setup-ai-cli.sh` ([AI-CLI-SETUP.md](AI-CLI-SETUP.md)); runs it in the SSH terminal like the agent install, the user types the sudo password | S |
+| Install programs on the host by button (Claude, Codex, ...) | links the host dialog to `tools/julos-setup-ai-cli.sh` ([AI-CLI-SETUP.md](archive/AI-CLI-SETUP.md)); runs it in the SSH terminal like the agent install, the user types the sudo password | S |
 | Saved terminal shortcuts per host | commands stored per host and pasted onto the command line, never sent automatically | S |
 
 ## Tests

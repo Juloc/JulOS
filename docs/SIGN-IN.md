@@ -1,7 +1,7 @@
 # Sign-in centre (JulOS as OpenID Connect provider)
 
 Status: built, **not released**, not yet reviewed by a second pair of eyes (see "What a security review should look at first"). It is the first step of
-[BASE.md](BASE.md#sign-in): JulOS becomes the one place where a person signs in, and every app of the family signs in **through JulOS** with the standard
+[BASE.md](archive/BASE.md#sign-in): JulOS becomes the one place where a person signs in, and every app of the family signs in **through JulOS** with the standard
 OpenID Connect flow. Nothing of this changes how JulOS itself is used; without a registered app none of it is reachable in a useful way.
 
 ## What it is, and what it is not
@@ -112,7 +112,7 @@ The solution that needs nothing on the host (proved in the first real trial with
 
 ## Connecting an app by signing in once
 
-An app can create its own client here without anybody pasting a secret: it sends the owner to `GET /connect` (`want=ai,signin` with `signin_redirect` and the other `signin_*` fields), the owner ticks what it may do (AI, signing in with the roles the app proposes, and on the local network the same tick "App on the local network" as above), and the app's server fetches the client id, secret and issuer once. The address check for the back channel is the one of this page (`OidcRules.BackchannelProblem`), not a copy. The exchange, the checks and what is as built are in [SCOPE-HUB.md](SCOPE-HUB.md), part (e); the new no-session path is in [SECURITY.md](SECURITY.md).
+An app can create its own client here without anybody pasting a secret: it sends the owner to `GET /connect` (`want=ai,signin` with `signin_redirect` and the other `signin_*` fields), the owner ticks what it may do (AI, signing in with the roles the app proposes, and on the local network the same tick "App on the local network" as above), and the app's server fetches the client id, secret and issuer once. The address check for the back channel is the one of this page (`OidcRules.BackchannelProblem`), not a copy. The exchange, the checks and what is as built are in [SCOPE-HUB.md](SCOPE-HUB.md), part (e); the new no-session path is in [SECURITY.md](archive/SECURITY.md).
 
 ## Adding more people (proposal, not built)
 

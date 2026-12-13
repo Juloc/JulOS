@@ -19,6 +19,8 @@ public static partial class ToolRules
     public const int PerClientPerMinute = 120, PerKeyPerMinute = 600, MaxOpenWaitsPerKey = 20, MaxWaitSeconds = 25;
     /// <summary>So many clients (the AI app's clients) a person has at most; one more is refused.</summary>
     public const int MaxClients = 50;
+    /// <summary>A client with no level, no open request and no use for this long may be removed to make room at the limit (<see cref="MaxClients"/>).</summary>
+    public static readonly TimeSpan UnusedAfter = TimeSpan.FromDays(30);
     /// <summary>The longest a chat's yes lasts, and the least that must remain for it to be signed (a statement lives 30 seconds, and the base refuses a chat that has ended).</summary>
     public static readonly TimeSpan ChatLife = TimeSpan.FromHours(24), ChatMinimum = TimeSpan.FromMinutes(1);
 

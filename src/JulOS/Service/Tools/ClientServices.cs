@@ -112,3 +112,39 @@ public sealed class UntrustClient(AuditStore audit) : Service<ClientTrustInput, 
         return new None();
     }
 }
+
+/// <summary>
+/// Stops a client: it is refused with <c>client_blocked</c> from its next call, every open request of it ends and its permissions for a chat end (<c>ended_by</c> client). The safe direction: no proof. A stopped client stays in the list until the person deletes it, so the stop is not
+/// forgotten (a deleted one that comes back is a new client with no right).
+/// </summary>
+[NoTool("what an AI client may do is the person's own decision, never a tool (TOOL-04)")]
+public sealed class BlockToolClient(AuditStore audit, TimeProvider clock) : Service<ClientTrustInput, None>
+{
+    public override ServiceInfo Info => new(Op.Write, Permissions.Session);
+
+    protected override async ValueTask<Result<None>> Run(Call<ClientTrustInput> c)
+    {
+        var now = clock.GetUtcNow();
+        if (await ToolStore.ClientOfAsync(c.Tx, c.UserId, c.In.ClientId, c.Ct) is not { } client || !await ToolStore.SetActiveAsync(c.Tx, c.UserId, client.Id, false, c.Ct)) return ToolErrors.ClientMissing;
+        await ToolProposals.CancelOpenAsync(c.Tx, client.Id, null, "blocked", now, c.Ct);
+        await ChatGrants.EndForClientAsync(c.Tx, client.Id, null, "client", now, c.Ct);
+        await audit.AddAsync(c.Tx, c.Caller.Name, "tool.client.block", c.Client.Address, client.Name, c.Ct);
+        return new None();
+    }
+}
+
+/// <summary>Deletes a client with its levels and permissions for a chat; its open requests end. Only takes away: no proof. When the AI app reports the same client again it is a new one with no level.</summary>
+[NoTool("what an AI client may do is the person's own decision, never a tool (TOOL-04)")]
+public sealed class DeleteToolClient(AuditStore audit, TimeProvider clock) : Service<ClientTrustInput, None>
+{
+    public override ServiceInfo Info => new(Op.Write, Permissions.Session);
+
+    protected override async ValueTask<Result<None>> Run(Call<ClientTrustInput> c)
+    {
+        if (await ToolStore.ClientOfAsync(c.Tx, c.UserId, c.In.ClientId, c.Ct) is not { } client) return ToolErrors.ClientMissing;
+        await ToolProposals.CancelOpenAsync(c.Tx, client.Id, null, "client_deleted", clock.GetUtcNow(), c.Ct);
+        if (!await ToolStore.DeleteClientAsync(c.Tx, c.UserId, client.Id, c.Ct)) return ToolErrors.ClientMissing;
+        await audit.AddAsync(c.Tx, c.Caller.Name, "tool.client.delete", c.Client.Address, client.Name, c.Ct);
+        return new None();
+    }
+}

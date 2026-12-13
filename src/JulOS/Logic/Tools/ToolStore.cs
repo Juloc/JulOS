@@ -88,7 +88,8 @@ public static class ToolStore
     /// </summary>
     public static async ValueTask<ToolClient?> CreateClientAsync(SqlTx tx, Guid userId, string viaClient, string name, string kind, CancellationToken ct)
     {
-        if ((await tx.QueryAsync("select count(*)::int from tool_clients where user_id = $1", r => r.GetInt32(0), ct, userId))[0] >= ToolRules.MaxClients) return null;
+        if ((await tx.QueryAsync("select count(*)::int from tool_clients where user_id = $1", r => r.GetInt32(0), ct, userId))[0] >= ToolRules.MaxClients
+            && !await PruneUnusedAsync(tx, userId, ct)) return null;
         var display = ToolRules.ViaPrefix + name;
         foreach (var candidate in new[] { display, (display.Length > 50 ? display[..50] : display) + " " + viaClient[..Math.Min(8, viaClient.Length)] })
         {
@@ -98,6 +99,28 @@ public static class ToolStore
         }
         return null;
     }
+
+    /// <summary>
+    /// A person at the limit of <see cref="ToolRules.MaxClients"/> loses the client that has been unused longest, so old clients (an AI app that reports a new id for each session) never lock the person out. Only an ACTIVE client (a blocked one stays: the block is the person's word) with no level
+    /// anywhere, no open request and no use for <see cref="ToolRules.UnusedAfter"/>. False: none is old enough, so the limit stands.
+    /// </summary>
+    private static async ValueTask<bool> PruneUnusedAsync(SqlTx tx, Guid userId, CancellationToken ct) =>
+        await tx.ExecAsync("""
+            delete from tool_clients where id = (
+              select k.id from tool_clients k
+              where k.user_id = $1 and k.active and coalesce(k.last_used_at, k.created_at) < now() - $2::interval
+                and not exists (select 1 from tool_client_apps a where a.client_id = k.id)
+                and not exists (select 1 from tool_proposals p where p.client_id = k.id and p.state in ('waiting', 'approved', 'used'))
+              order by coalesce(k.last_used_at, k.created_at) limit 1)
+            """, ct, userId, ToolRules.UnusedAfter) == 1;
+
+    /// <summary>Blocks a client of this person (it is refused with <c>client_blocked</c> from then on) or lets it in again. False: not a client of this person.</summary>
+    public static async ValueTask<bool> SetActiveAsync(SqlTx tx, Guid userId, Guid clientId, bool active, CancellationToken ct) =>
+        await tx.ExecAsync("update tool_clients set active = $3 where id = $1 and user_id = $2", ct, clientId, userId, active) == 1;
+
+    /// <summary>Deletes a client of this person with its levels and permissions for a chat (cascade); its requests keep their text and lose the link (the minute cancels what is open). False: not a client of this person.</summary>
+    public static async ValueTask<bool> DeleteClientAsync(SqlTx tx, Guid userId, Guid clientId, CancellationToken ct) =>
+        await tx.ExecAsync("delete from tool_clients where id = $1 and user_id = $2", ct, clientId, userId) == 1;
 
     public static async ValueTask TouchClientAsync(SqlTx tx, Guid id, DateTimeOffset now, CancellationToken ct) =>
         await tx.ExecAsync("update tool_clients set last_used_at = $2 where id = $1 and (last_used_at is null or last_used_at < $2 - interval '1 minute')", ct, id, now);

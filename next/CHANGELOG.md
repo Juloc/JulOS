@@ -8,6 +8,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- The progress page of an uninstall now says the app is removed, not that it is running with its address.
 - Base 2.0.0 (the release): the stacked-area chart legend fix, card titles and `?nodesk=1`. The walkthrough still reports the phone pill without places; the fix comes with base 2.0.1.
 - The backup moves into the data volume, `data/backup` (decision 104, replaces 79): no third volume (OPS-01), the server makes the folder, and `/settings/backup` says it lies on the same disk as the data; a second target on another disk is the copy off the disk.
 - Base 2.0.0-dev.73: the PC desk shows the apps as icons on the wallpaper and a new desk pins the first four in the taskbar (user test #32). The apps of the desk: invite a person comes last, so a new taskbar pins AI approvals, machines, store and the centre.

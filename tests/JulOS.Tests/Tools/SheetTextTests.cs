@@ -17,7 +17,7 @@ public class SheetTextTests
     [InlineData("a    b\t\tc", "a b c")]                                    // runs of white space
     [InlineData("   lead and trail   ", "lead and trail")]
     [InlineData("a\n\n\n\n\nb", "a\nb")]                                   // a run with a line break is one line break
-    [InlineData("a \r\n   b", "a\nb")]
+    [InlineData("a \r\n \u2028 b", "a\nb")]
     [InlineData("grüße 日本 \U0001F600", "grüße 日本 \U0001F600")]           // letters and emoji stay
     public void Clean_removes_what_hides_and_collapses_what_pads(string raw, string clean) => Assert.Equal(clean, SheetText.Clean(raw));
 

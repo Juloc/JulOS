@@ -155,6 +155,25 @@ public class IssuerLogoutTests
     }
 
     [Fact]
+    public async Task A_dead_app_with_many_entries_does_not_starve_the_logout_token_of_another_app_and_is_asked_once_per_wait()
+    {
+        await using var host = await IssuerHost.StartAsync();
+        var live = Guid.Parse("66666666-0000-4000-8000-0000000000b1");
+        await host.Data.ExecAsync("insert into oidc_apps (id, name, client_id, secret_hash, redirect_uris, backchannel_uri, roles) values ($1, 'Live App', 'dddddddddddddddddddddddddddddddd', 'seed-filler-hash', array['https://live.example.com/cb'], 'https://live.example.com/bc', array['member'])", CancellationToken.None, live);
+        // 60 entries of the dead app (the older ones) and one of the living app, as a blocked app with many sessions leaves them
+        await host.Data.ExecAsync("insert into oidc_logouts (app_id, sub, user_name, sid, reason, created_at, next_at) select $1, gen_random_uuid(), 'person-' || g, 'sid-' || g, 'app_blocked', $2, $2 from generate_series(1, 60) g", CancellationToken.None, OldInstall.AppId, host.Clock.GetUtcNow());
+        await host.Data.ExecAsync("insert into oidc_logouts (app_id, sub, user_name, sid, reason, created_at, next_at) values ($1, gen_random_uuid(), 'person-live', 'sid-live', 'app_blocked', $2, $2)", CancellationToken.None, live, host.Clock.GetUtcNow());
+        host.Forward = request => Task.FromResult(new HttpResponseMessage(request.RequestUri!.Host == "live.example.com" ? HttpStatusCode.NoContent : HttpStatusCode.InternalServerError));
+
+        await host.DeliverAsync();
+        Assert.Equal(1, await host.CountAsync("select count(*) from oidc_logouts where app_id = $1 and done_at is not null and result = 'ok'", live));          // in the first round
+        Assert.Equal(1, host.Posted.Count(p => p.Url.Host == "app.example.com"));                    // the dead app was tried with one entry only
+        Assert.Equal(60, await host.CountAsync("select count(*) from oidc_logouts where app_id = $1 and done_at is null and next_at > $2", OldInstall.AppId, host.Clock.GetUtcNow()));          // the others wait with it, none counted a try
+        Assert.Equal(1, await host.CountAsync("select count(*) from oidc_logouts where app_id = $1 and attempts = 1", OldInstall.AppId));
+        Assert.Equal(0, await host.DeliverAsync());          // the next round has nothing due: the dead app is not asked again before its wait is over
+    }
+
+    [Fact]
     public async Task An_app_without_a_logout_address_gets_nothing_and_the_entry_is_done()
     {
         await using var host = await IssuerHost.StartAsync();

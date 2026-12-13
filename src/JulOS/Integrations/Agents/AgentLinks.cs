@@ -58,6 +58,19 @@ public sealed class AgentLinks(ILogger<AgentLinks> log, TimeProvider time)
             if (_links.TryRemove((hostId, role), out var l)) l.Disconnect();
     }
 
+    /// <summary>Atomar: ein vorhandener Link des Platzes wird ersetzt und getrennt, ohne dass ein gleichzeitig eintragender (ein dritter) ueberschrieben und vergessen wird.</summary>
+    private void Replace((Guid Host, string Role) key, AgentLink link)
+    {
+        while (true)
+        {
+            if (_links.TryGetValue(key, out var old))
+            {
+                if (_links.TryUpdate(key, link, old)) { old.Disconnect(); return; }
+            }
+            else if (_links.TryAdd(key, link)) return;
+        }
+    }
+
     /// <summary>Nimmt eine aufgebaute WebSocket-Verbindung entgegen und bedient sie, bis sie endet. <paramref name="touch"/> merkt, was der Agent von sich meldet.</summary>
     public async Task RunAsync(WebSocket ws, Guid hostId, Guid userId, string role, bool legacy, string serverVersion, Func<AgentInfo, Task> touch, CancellationToken ct, Func<AgentLink, Task>? connected = null)
     {
@@ -74,8 +87,7 @@ public sealed class AgentLinks(ILogger<AgentLinks> log, TimeProvider time)
         }
 
         var key = (hostId, role);
-        if (_links.TryGetValue(key, out var old) && _links.TryUpdate(key, link, old)) old.Disconnect();
-        else _links[key] = link;
+        Replace(key, link);
         log.LogInformation("Agent-Link {Host}: verbunden (Rolle {Role}, Agent {Version}, {Platform})", hostId, role, hello.Version ?? "?", hello.Info.Platform ?? "?");
         await touch(hello.Info).ConfigureAwait(false);
         if (connected is not null)

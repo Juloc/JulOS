@@ -2,8 +2,11 @@ using Base.Data;
 using System.Net;
 using System.Net.WebSockets;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using JulOS.Hosts;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace JulOS.Tests.Hosts;
 
@@ -119,5 +122,58 @@ public class AgentLinkTests
         Assert.Equal("welcome", first.GetProperty("t").GetString());
         var order = (await HostsHost.ReceiveAsync(ws))!.Value;
         Assert.Equal("update", order.GetProperty("t").GetString());
+    }
+
+    [Fact]
+    public async Task Links_that_register_at_the_same_moment_for_one_place_leave_exactly_one_open_and_close_all_others()
+    {
+        var links = new AgentLinks(NullLogger<AgentLinks>.Instance, TimeProvider.System);
+        var (host, user) = (Guid.NewGuid(), Guid.NewGuid());
+        for (var round = 0; round < 25; round++)
+        {
+            var sockets = Enumerable.Range(0, 16).Select(_ => new FakeSocket()).ToList();
+            var go = new TaskCompletionSource();
+            var runs = sockets.Select(s => Task.Run(async () => { await go.Task; await links.RunAsync(s, host, user, "host", false, "0.9.0", _ => Task.CompletedTask, CancellationToken.None); })).ToList();
+            go.SetResult();
+            // every replaced link is closed by the server, so every run but one ends; one that was overwritten without being closed would run on
+            await WaitAsync(() => Task.FromResult(runs.Count(r => r.IsCompleted) == sockets.Count - 1));
+            var open = Assert.Single(sockets, s => s.State == WebSocketState.Open);
+            Assert.NotNull(links.Status(host, "host"));
+            open.Abort();
+            await Task.WhenAll(runs);
+            Assert.Null(links.Status(host, "host"));
+        }
+    }
+
+    /// <summary>A WebSocket of an agent that sends its hello at once and then waits until the server closes it.</summary>
+    private sealed class FakeSocket : WebSocket
+    {
+        private static readonly byte[] Hello = Encoding.UTF8.GetBytes("""{"t":"hello","agent":"0.9.0","platform":"linux","caps":["host"]}""");
+        private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _received;
+        private WebSocketState _state = WebSocketState.Open;
+
+        public override WebSocketCloseStatus? CloseStatus => null;
+        public override string? CloseStatusDescription => null;
+        public override WebSocketState State => _state;
+        public override string? SubProtocol => null;
+
+        public override void Abort() { _state = WebSocketState.Aborted; _closed.TrySetResult(); }
+        public override void Dispose() => Abort();
+        public override Task CloseAsync(WebSocketCloseStatus closeStatus, string? statusDescription, CancellationToken cancellationToken) { Abort(); return Task.CompletedTask; }
+        public override Task CloseOutputAsync(WebSocketCloseStatus closeStatus, string? statusDescription, CancellationToken cancellationToken) => Task.CompletedTask;
+        public override Task SendAsync(ArraySegment<byte> buffer, WebSocketMessageType messageType, bool endOfMessage, CancellationToken cancellationToken) => Task.CompletedTask;
+        public override ValueTask SendAsync(ReadOnlyMemory<byte> buffer, WebSocketMessageType messageType, bool endOfMessage, CancellationToken cancellationToken) => ValueTask.CompletedTask;
+
+        public override async Task<WebSocketReceiveResult> ReceiveAsync(ArraySegment<byte> buffer, CancellationToken cancellationToken)
+        {
+            if (Interlocked.Increment(ref _received) == 1)
+            {
+                Array.Copy(Hello, 0, buffer.Array!, buffer.Offset, Hello.Length);
+                return new WebSocketReceiveResult(Hello.Length, WebSocketMessageType.Text, true);
+            }
+            await _closed.Task.WaitAsync(cancellationToken);
+            return new WebSocketReceiveResult(0, WebSocketMessageType.Close, true);
+        }
     }
 }

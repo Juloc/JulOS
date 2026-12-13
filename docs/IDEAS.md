@@ -159,7 +159,7 @@ Looked at an outside project (MIT, commit 3214b4f of 2026-11-26: `DriveDevice` M
 - Waiting for the owner's choice of A or B; the owner moved it behind items 29, 30 and 27.
 
 ## Wishes of the planned app "nas" (its chief chat, 2026-12-12; nothing built, nothing agreed)
-- **Wake-on-LAN through the host agent:** a fixed request `wol` that sends a magic packet to ONE allow-listed MAC address, read from the root-owned permission file under its own permission word (`wol`), with an optional broadcast address. The NAS app calls it through the hub with the scope `hosts`. Reason: a container on a Docker bridge cannot broadcast into the LAN, and the agent already runs on the server.
+- **Wake-on-LAN through the host agent:** built (agent 0.14.1, `POST /v1/host/wol`, word `wol`; see HOST-AGENT.md). The NAS app calls it with the scope `agent`.
 - **Later:** a store entry for docker-app, and maybe a desk tile ("NAS schläft · wach ab 18:00") fed by the app's status address.
 - **AI:** the NAS app offers its tools (status, wake, release) through base's tool door; JulOS only lists them.
 - Open: whether the owner's NAS can be woken at all. Plan: the NAS app's `docs/PLAN.md`, sections 5, 8 and 11.

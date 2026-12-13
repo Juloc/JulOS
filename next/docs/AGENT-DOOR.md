@@ -58,6 +58,18 @@ HTTP 200 whenever the agent answered, whatever its own status was:
 
 A machine with a desktop can have two agents (decision 93): the system service (role `host`) and the session agent (role `desktop`). JulOS picks by `path`, so an app needs no change: a path under `/v1/host/` goes to the system service, every other path (`/v1/windows`, `/v1/apps`, clipboard, photo, file, mode) to the session agent. A session agent never receives a `/v1/host/` request and answers `403` itself if one reaches it. A machine whose only agent is a legacy single one (enrolled before agent 0.14.0, one agent for both) still gets both kinds from it, until the system service is enrolled. If the agent that should answer is not connected, the answer is `agent_offline`, even when the other one is.
 
+## Example: wake a machine
+
+An app such as the NAS app asks the system service of the server to send a Wake-on-LAN packet (the targets are lines `wol NAME MAC [BROADCAST]` in the agent's permission file, [HOST-AGENT.md](../../docs/HOST-AGENT.md#wake-on-lan-wol-agent-0141); the app only names one):
+
+```
+curl -X POST https://julos.example.com/api/agent/v1/hosts/00000000-0000-7000-8000-0000000000b1/request \
+  -H "Authorization: Bearer $KEY" -H "X-JulOS-Person: $PERSON" -H "Content-Type: application/json" \
+  -d '{"method":"POST","path":"/v1/host/wol","body":{"target":"nas"},"timeout":10}'
+```
+
+The agent's answer is `{"sent":true,"target":"nas","mac":"aa:bb:cc:dd:ee:ff"}` (or a `403`, `429` as described there).
+
 ## What JulOS does not do
 
 It does not look at `path` or `body` beyond their shape, does not apply the person's `agents.control` level, and keeps no history of the calls. Keep your own history if the person should see what the app did on their machine. It sends nothing but one `req` per call: no update, no clipboard transfer.

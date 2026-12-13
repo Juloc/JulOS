@@ -33,4 +33,22 @@ public class ToolClientTests
         Assert.Equal("person_mismatch", refusal!.Code);
         Assert.Equal(1, await h.Data.ScalarAsync<long>("select count(*) from tool_clients"));
     }
+
+    [Fact]
+    public async Task The_AI_app_itself_is_never_a_target_whatever_its_link_says()
+    {
+        await using var h = await ToolsHost.StartAsync(link: false);
+        // the AI app's own link says an address and an id and holds the right tools: it would be a target of the app of the install
+        var ai = await h.Data.ScalarAsync<Guid>("select id from connected_apps where lower(origin) = lower($1)", ToolsHost.AiOrigin);
+        await h.Data.ExecAsync("insert into app_links (connected_app_id, oidc_app_id, app_id, origin) values ($1, $2, 'ai', $3)", ai, OldInstall.AppId, ToolsHost.AiOrigin);
+        const string sql = "select count(*) from (" + ToolStore.TargetsSql + ") g where g.app_id = $1";
+        Assert.Equal(0, await h.Data.ScalarAsync<long>(sql, OldInstall.AppId));
+        var answer = await h.StatementAsync(app: ToolsHost.AiOrigin);
+        Assert.Equal(HttpStatusCode.NotFound, answer.Status);
+        Assert.Equal("not_found", answer.Code);
+        Assert.Equal(0, await h.Data.ScalarAsync<long>("select count(*) from tool_clients"));
+        // an app that is not the AI app, linked the same way, is a target as before
+        await h.LinkAsync(OldInstall.AppId, ToolsHost.AppOrigin, ToolsHost.ToolApp);
+        Assert.Equal(1, await h.Data.ScalarAsync<long>(sql, OldInstall.AppId));
+    }
 }

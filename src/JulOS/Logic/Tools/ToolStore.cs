@@ -20,9 +20,10 @@ public static class ToolStore
 
     /// <summary>
     /// The apps whose tools the AI app may reach, with the address statements are for (<c>aud</c>) and the id the app has itself (the claim <c>app</c> of a chat statement): only the app of the centre that is LINKED with the right <c>tools</c> and an id of its own, and it says both itself
-    /// (the connected app's origin and its client id: decision 32; the owner-written row of decision 24 is gone, decision 106). An enabled app only. One statement to use as a table: <c>from ({TargetsSql}) g</c>.
+    /// (the connected app's origin and its client id: decision 32; the owner-written row of decision 24 is gone, decision 106). An enabled app only, and never the AI app itself (its address is the setting <see cref="ToolSettings.AiKey"/>: the contract's "the target is not the
+    /// AI app"). One statement to use as a table: <c>from ({TargetsSql}) g</c>.
     /// </summary>
-    public const string TargetsSql = """
+    public const string TargetsSql = $$"""
         select a.id as app_id, a.name, l.origin, l.client_id as tool_app
         from oidc_apps a
         join lateral (
@@ -30,6 +31,7 @@ public static class ToolStore
             where k.oidc_app_id = a.id and c.key_hash is not null and c.revoked_at is null and 'tools' = any(c.scopes) and c.client_id is not null
             order by c.linked_at desc limit 1) l on true
         where a.enabled
+          and lower(l.origin) is distinct from (select lower(s.value #>> '{}') from instance_settings s where s.key = '{{ToolSettings.AiKey}}')
         """;
 
     // ---- the app and the person of a call ----

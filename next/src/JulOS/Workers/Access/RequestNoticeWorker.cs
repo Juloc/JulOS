@@ -20,13 +20,16 @@ public sealed class RequestNoticeWorker(Notifier notifier, TextCatalog texts, Np
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(Every);
-        do
+        try
         {
-            try { await RoundAsync(stoppingToken); }
-            catch (OperationCanceledException) { return; }
-            catch (Exception e) { log.LogWarning("The requests to join an app could not be announced ({Type})", e.GetType().Name); }
+            do
+            {
+                try { await RoundAsync(stoppingToken); }
+                catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning("The requests to join an app could not be announced ({Type})", e.GetType().Name); }
+            }
+            while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false));
         }
-        while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false));
+        catch (OperationCanceledException) { }          // the stop of the host, also when it is disposed without a stop
     }
 
     public async Task RoundAsync(CancellationToken ct)

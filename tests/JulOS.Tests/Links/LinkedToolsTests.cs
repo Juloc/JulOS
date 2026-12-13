@@ -56,9 +56,21 @@ public class LinkedToolsTests
         await person.PostAsync("/approvals/" + id, false, ("do", "chat"), ("fingerprint", await t.FingerprintOfAsync(id)));
         Assert.Equal("chat", (await t.StatementAsync(chat: Chat)).Text("mode"));
 
+        // a second request waits and an approval of a third has not been used yet: both end with the link, and so does the level
+        var waiting = ToolsHost.ProposalOf(await t.ProposeAsync("save_item", "{\"title\":\"w\"}"));
+        var approved = ToolsHost.ProposalOf(await t.ProposeAsync("save_item", "{\"title\":\"a\"}"));
+        await person.PostAsync("/approvals/" + approved, false, ("do", "once"), ("fingerprint", await t.FingerprintOfAsync(approved)));
+        Assert.Equal("approved", await t.Data.ScalarAsync<string>("select state from tool_proposals where id = $1", approved));
+
         Assert.Equal(HttpStatusCode.NoContent, await h.UnlinkAsync(key));
         Assert.Equal(1, await t.Data.ScalarAsync<long>("select count(*) from tool_chat_grants where ended_by = 'unlink'"));
         Assert.Equal(HttpStatusCode.NotFound, (await t.StatementAsync(chat: Chat)).Status);
+        Assert.Equal(0, await t.Data.ScalarAsync<long>("select count(*) from tool_client_apps"));          // no level is left to come back with a new link
+        Assert.Equal(0, await t.Data.ScalarAsync<long>("select count(*) from tool_proposals where state in ('waiting', 'approved')"));
+        Assert.Equal("unlinked", await t.Data.ScalarAsync<string>("select result_code from tool_proposals where id = $1", waiting));
+        Assert.Equal("unlinked", await t.Data.ScalarAsync<string>("select result_code from tool_proposals where id = $1", approved));
+        Assert.Null(await t.Data.ScalarAsync<byte[]?>("select args_sealed from tool_proposals where id = $1", waiting));
+        Assert.Contains("Link of the app ended", await person.HtmlAsync("/approvals/chats"));          // the badge has its words (TOOLS-07)
     }
 
     [Fact]

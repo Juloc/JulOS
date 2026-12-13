@@ -26,8 +26,8 @@ internal static class ProposalDoor
 }
 
 /// <summary>
-/// <c>POST /api/tools/v1/proposals</c>: an agent asks the person to approve a write. The request waits until the person answers; it never expires while waiting. The values are hashed and sealed here (the AI app keeps none), the danger is the AI app's word (not trusted:
-/// the app's own door refuses an approved dangerous call without the second factor), a critical tool is never proposed. <c>chat</c> (the derived id of the chat of the call, none for the worker) is kept with the request so the person can say yes for the whole chat.
+/// <c>POST /api/tools/v1/proposals</c>: an agent asks the person to approve a write. The request waits until the person answers; it never expires while waiting. The values are hashed and sealed here (the AI app keeps none), the danger is the AI app's word (not trusted: it chooses the words of the sheet and the
+/// "for this chat" button, nothing else; the app's own gate knows which tool is dangerous), a critical tool is never proposed. <c>chat</c> (the derived id of the chat of the call, none for the worker) is kept with the request so the person can say yes for the whole chat.
 /// </summary>
 [NoTool("a door of the sign-in centre for the AI app, never a tool (TOOL-04)")]
 public sealed class ProposeToolCall(ToolProposals proposals, TimeProvider clock) : Service<ProposeAsk, DoorAnswer<ProposalMade>>
@@ -66,7 +66,7 @@ public sealed class ProposeToolCall(ToolProposals proposals, TimeProvider clock)
         if (result == ProposalAdd.Created) await ToolStore.AuditAsync(c.Tx, client.UserId, client.Name, tool, target.AppName, "propose:waiting", ct);
         // the person is told after this write has committed (the door does it, step 5b); the request stays on /approvals either way
         var created = result == ProposalAdd.Created;
-        return DoorAnswer<ProposalMade>.Yes(new ProposalMade(row!.Id, row.State, row.Notified ?? "none", created, created ? new ProposalNotice(target.UserId, client.Name, tool, target.AppName) : null));
+        return DoorAnswer<ProposalMade>.Yes(new ProposalMade(row!.Id, row.State, created, created ? new ProposalNotice(target.UserId, client.Name, tool, target.AppName) : null));
     }
 }
 

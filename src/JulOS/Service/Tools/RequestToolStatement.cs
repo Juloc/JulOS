@@ -47,7 +47,6 @@ public sealed class RequestToolStatement(ToolSigner signer, TimeProvider clock) 
         var viaClient = ask.Caller.ClientId;
         var tool = ask.Tool!;
         async ValueTask<DoorAnswer<StatementAnswer>> Refuse(string code, DoorRefusal refusal) { await ToolStore.AuditAsync(c.Tx, client.UserId, client.Name, tool, target.AppName, code, ct); return No(refusal); }
-        if (!client.Active) return await Refuse("client_blocked", new(403, "client_blocked", "This access is blocked."));
         var level = client.LevelIn(target.AppId);
         if (level == ClientLevel.None) return await Refuse("not_permitted", new(403, "not_permitted", "This client may not use this app."));
 
@@ -66,7 +65,8 @@ public sealed class RequestToolStatement(ToolSigner signer, TimeProvider clock) 
             ? await ChatGrants.FindAsync(c.Tx, target.UserId, client.Id, target.AppId, ask.Chat, now, ct) : null;
         var mode = ToolModeRules.Decide(isMethod, level, client.Kind, ask.Outside ?? true, client.Trusted, taken is not null, chatEnds is not null);
 
-        var request = new ToolStatementRequest(ask.Sub!.Value, target.Origin, ToolRules.Azp, viaClient, client.Name, tool, fingerprint!, mode, taken?.Stp == true,
+        // no stp: the person's press is the confirmation of a dangerous call too (decision 575 of the base, which ignores the claim)
+        var request = new ToolStatementRequest(ask.Sub!.Value, target.Origin, ToolRules.Azp, viaClient, client.Name, tool, fingerprint!, mode, false,
             mode == ToolMode.Chat ? ask.Chat : null, mode == ToolMode.Chat ? target.ToolAppId : null, mode == ToolMode.Chat ? chatEnds : null);
         // an ERROR, not a refusal: the transaction is rolled back, so a statement that could not be signed leaves the approval unused
         if (signer.Check(request) is not null) return Unavailable.Error;

@@ -32,7 +32,7 @@ public sealed record DoorAnswer<T>(T? Value, DoorRefusal? Refusal) where T : cla
 }
 
 public sealed record StatementAnswer(string Statement, string Mode, DateTimeOffset ExpiresAt);
-public sealed record ProposalMade(Guid Proposal, string State, string Notified, bool Created, ProposalNotice? Notice = null);
+public sealed record ProposalMade(Guid Proposal, string State, bool Created, ProposalNotice? Notice = null);
 
 /// <summary>What the person is told when a request is made (never part of the answer to the AI app): whose it is and which client asks for which tool in which app. Only for a request that was just made.</summary>
 public sealed record ProposalNotice(Guid Person, string Client, string Tool, string App);
@@ -50,7 +50,7 @@ public sealed record ToolClient(Guid Id, Guid UserId, string Name, string ViaCli
 }
 
 /// <summary>A request for the person's approval as the lists show it (no values, no preview).</summary>
-public sealed record Approval(Guid Id, string Client, string App, string Tool, string? Title, string Danger, string State, bool Gone, bool Stp, bool Chat, string? ResultCode, DateTimeOffset CreatedAt, DateTimeOffset? DecidedAt, DateTimeOffset? UsableUntil);
+public sealed record Approval(Guid Id, string Client, string App, string Tool, string? Title, string Danger, string State, bool Gone, bool Chat, string? ResultCode, DateTimeOffset CreatedAt, DateTimeOffset? DecidedAt, DateTimeOffset? UsableUntil);
 
 /// <summary>The sheet of one request: the values exactly as they will be sent (shown as text only), what the app and the agent said (relayed, unchecked), the fingerprint the buttons echo and what the person may choose.</summary>
 public sealed record ApprovalSheet(Approval Approval, string Fingerprint, string? Values, string? Preview, string? Reason, ClientKind Kind, bool CanChat);

@@ -41,7 +41,7 @@ public sealed class EndChatByAi(TimeProvider clock) : Service<ChatEndAsk, None>
 
     protected override async ValueTask<Result<None>> Run(Call<ChatEndAsk> c)
     {
-        if (!ToolRules.IsChatId(c.In.Chat)) return ToolErrors.BadChat;
+        if (!ToolRules.IsChat(c.In.Chat)) return ToolErrors.BadChat;
         if (await ToolStore.FindClientAsync(c.Tx, c.In.Caller.ClientId, c.Ct) is not { } client) return new None();
         var ended = await ChatGrants.EndForChatAsync(c.Tx, client.Id, c.In.Chat!, clock.GetUtcNow(), c.Ct);
         if (ended > 0) await ToolStore.AuditAsync(c.Tx, client.UserId, client.Name, "-", null, "chat_end:" + ended, c.Ct);

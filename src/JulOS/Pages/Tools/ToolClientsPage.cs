@@ -9,7 +9,7 @@ namespace JulOS.Tools;
 /// rights that shrink do not. The page reads the list once and decides the direction from the level it shows (the services refuse the wrong direction anyway: <c>tool.not_wider</c>, <c>tool.not_narrower</c>).
 /// </summary>
 [Page("/approvals/clients", Permissions.Session, MaxBody = 4096)]
-public sealed class ToolClientsPage(ReadToolClients read, SetClientLevel widen, LowerClientLevel narrow, TrustClient trust, UntrustClient untrust) : Page
+public sealed class ToolClientsPage(ReadToolClients read, SetClientLevel widen, LowerClientLevel narrow, TrustClient trust, UntrustClient untrust, BlockToolClient block, DeleteToolClient delete) : Page
 {
     private IReadOnlyList<ClientRow> _clients = [];
     private IReadOnlyList<ClientAppChoice> _apps = [];
@@ -33,6 +33,12 @@ public sealed class ToolClientsPage(ReadToolClients read, SetClientLevel widen, 
             case "untrust":
                 var u = await c.Run(untrust, new ClientTrustInput(client));
                 return u.Ok ? PageResult.Redirect("/approvals/clients", "approvals.untrusted") : PageResult.Again(u.Error!);
+            case "block":
+                var b = await c.Run(block, new ClientTrustInput(client));
+                return b.Ok ? PageResult.Redirect("/approvals/clients", "approvals.client_stopped") : PageResult.Again(b.Error!);
+            case "delete":
+                var d = await c.Run(delete, new ClientTrustInput(client));
+                return d.Ok ? PageResult.Redirect("/approvals/clients", "approvals.client_deleted") : PageResult.Again(d.Error!);
             case "level":
                 if (!Guid.TryParse(form.Get("app"), out var app) || Levels.Parse(form.Get("level")) is null) return PageResult.Again(ToolErrors.Field("level", "tool.level"));
                 // a post is a page of its own, nothing was loaded: the narrowing service is tried first (no proof) and says "not narrower" when the level goes up, and then the widening one asks for the proof
@@ -61,11 +67,16 @@ public sealed class ToolClientsPage(ReadToolClients read, SetClientLevel widen, 
                     ("approvals.client.last", k.LastUsedAt is { } last ? new Moment(last) : new Muted("approvals.client.never"))),
             };
             // what it may do where: the levels as they are; changing one is the form below (a button for each app of each client would grow with both lists)
-            foreach (var a in k.Apps) rows.Add(new El(Tag.P, new El(Tag.Strong, new Text(a.AppName + " ")), new Badge("approvals.level." + Levels.Word(a.Level), a.Level == ClientLevel.Propose ? "wait" : "")));
-            rows.Add(new El(Tag.Div, new PostButton("/approvals/clients", k.Trusted ? "approvals.untrust" : "approvals.trust")
+            foreach (var a in k.Apps) rows.Add(new El(Tag.P, new El(Tag.Strong, new Text(a.AppName + " ")), new Badge("approvals.level." + ToolStore.Word(a.Level), a.Level == ClientLevel.Propose ? "wait" : "")));
+            var buttons = new List<IComponent>();
+            if (k.Active) buttons.Add(new PostButton("/approvals/clients", k.Trusted ? "approvals.untrust" : "approvals.trust")
             {
                 Kind = ButtonKind.Outline, IconName = k.Trusted ? Ic.Minus : Ic.Shield, Fields = [("do", k.Trusted ? "untrust" : "trust"), ("client", k.Id.ToString())],
-            }).Class("cluster"));
+            });
+            // stopping and deleting only take rights away: no proof, as for a lowered level
+            if (k.Active) buttons.Add(new PostButton("/approvals/clients", "approvals.client_stop") { Kind = ButtonKind.Outline, IconName = Ic.Lock, Fields = [("do", "block"), ("client", k.Id.ToString())] });
+            buttons.Add(new PostButton("/approvals/clients", "approvals.client_delete") { Kind = ButtonKind.Danger, IconName = Ic.Trash, Fields = [("do", "delete"), ("client", k.Id.ToString())] });
+            rows.Add(new El(Tag.Div, [.. buttons]).Class("cluster"));
             page.Add(new Card(null, [.. rows]));
         }
         // one form for all: choose a client, an app and what it may do (a long list of apps would otherwise be repeated for every client)

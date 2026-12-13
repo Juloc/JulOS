@@ -19,14 +19,16 @@ public static partial class ToolRules
     public const int PerClientPerMinute = 120, PerKeyPerMinute = 600, MaxOpenWaitsPerKey = 20, MaxWaitSeconds = 25;
     /// <summary>So many clients (the AI app's clients) a person has at most; one more is refused.</summary>
     public const int MaxClients = 50;
+    /// <summary>A client with no level, no open request and no use for this long may be removed to make room at the limit (<see cref="MaxClients"/>).</summary>
+    public static readonly TimeSpan UnusedAfter = TimeSpan.FromDays(30);
     /// <summary>The longest a chat's yes lasts, and the least that must remain for it to be signed (a statement lives 30 seconds, and the base refuses a chat that has ended).</summary>
     public static readonly TimeSpan ChatLife = TimeSpan.FromHours(24), ChatMinimum = TimeSpan.FromMinutes(1);
 
     public static bool IsTool(string? s) => s is not null && ToolShape().IsMatch(s);
     public static bool IsCode(string? s) => s is not null && CodeShape().IsMatch(s);
     public static bool IsClientId(string? s) => s is not null && ClientIdShape().IsMatch(s);
+    /// <summary>The one shape of a chat id, for the statement, the proposal and <c>chats/end</c> alike: 1 to 64 characters of A-Z a-z 0-9 _ - (the AI app's derived id is 32 of them, but the door does not depend on it; the table and the base's reader say 1 to 64).</summary>
     public static bool IsChat(string? s) => s is not null && ChatShape().IsMatch(s);
-    public static bool IsChatId(string? s) => s is { Length: 32 } && ChatShape().IsMatch(s);          // the derived id of the AI app: 32 characters of base64url
     public static bool IsDanger(string? s) => s is "routine" or "dangerous";
     public static bool IsKind(string? s) => s is "agent" or "assistant";
 
@@ -47,8 +49,7 @@ public static partial class ToolRules
     public const string Azp = "ai";
 
     /// <summary>
-    /// The words of a danger for the person: a request marked dangerous asks for the second factor. The mark comes from the AI app and is not trusted (the app's own door refuses an approved dangerous call without <c>stp</c>), but it is the only thing a chat's yes
-    /// is NEVER given on: <see cref="CanChat"/>.
+    /// The mark of a danger: a request marked dangerous is never given a chat's yes (<see cref="CanChat"/>) and shows in red. The mark comes from the AI app and is not trusted; the app's own gate knows which tool is dangerous and never frees it or covers it by a chat.
     /// </summary>
     public static bool CanChat(string danger, string? chat, bool clientCanPropose) => danger == "routine" && chat is not null && clientCanPropose;
 }

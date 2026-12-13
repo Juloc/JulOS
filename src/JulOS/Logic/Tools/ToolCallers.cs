@@ -23,7 +23,8 @@ public static class ToolCallers
             client = await ToolStore.CreateClientAsync(tx, target.UserId, caller.ClientId, caller.ClientName, kind!, ct);
             if (client is null) return (null, new DoorRefusal(409, "too_many", "Too many accesses for this person."));
         }
-        else if (client.UserId != target.UserId)
+        // the person is checked on BOTH ways: a client that came back from the race in CreateClientAsync (another call was faster) may be another person's
+        if (client.UserId != target.UserId)
         {
             await ToolStore.AuditAsync(tx, client.UserId, client.Name, "-", target.AppName, "person_mismatch", ct);
             return (null, new DoorRefusal(403, "person_mismatch", "This client belongs to another person."));

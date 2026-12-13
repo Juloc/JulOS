@@ -1,116 +1,86 @@
 # Hub statements for app tools, and the approval of writes
 
-Status: **built on the branch `claude/tool-statements`, JulOS side only** (2026-12-02); the pages for the person (sheet, list, levels, trust switch, push text, bell rows) are built from the owner's approved design "KI-Anfragen (JulOS)" (2026-12-03, part 12). The ai app's side (connect to apps, ask for statements, wait for approvals) is a separate build. Plan and owner decisions of 2026-12-02 are merged below; where they differ from the first plan the decision wins.
-
-Names used here are placeholders: `hub.example.com` (JulOS), `ai.example.com` (the AI app), `notes.example.com` (an app with tools).
+This is the contract of the AI app's tool door in JulOS, written from the code (decisions 22 to 27, 31, 32, 106 and the base's decision 575). Names are placeholders: `hub.example.com` (JulOS), `ai.example.com` (the AI app), `notes.example.com` (an app with tools). Where this file and the code disagree, the code is right and this file is wrong: fix it.
 
 ## 1 What it is
 
-An agent (Claude Code, the AI app's own assistant) calls a tool of an app (a to-do list) through the AI app. The app does not trust the AI app to say who is calling or whether a person agreed. **JulOS signs one short statement per call** with the sign-in centre's key, and the app checks it:
+An agent (Claude Code, the AI app's own assistant) calls a tool of an app through the AI app. The app does not trust the AI app to say who calls or whether a person agreed. **JulOS signs one short statement per call** with the sign-in centre's key and the app checks it:
 
-- **who:** the person (`sub`), and which client of the AI app (`cli`);
-- **what:** the tool and the fingerprint of the arguments (`args`), computed by JulOS itself;
-- **how it claims its right:** `mode` is `read`, `approved` or `freed`. JulOS picks it from its own records, **never from what the AI app says**;
-- **for whom:** `aud` is the stored origin of the app, byte for byte.
+- **who:** the person (`sub`) and the client of the AI app (`cli`); **what:** the tool and the fingerprint of the arguments (`args`, made by JulOS from the arguments it was sent); **for whom:** `aud`, the origin of the app from its link;
+- **how it claims its right:** `mode` is `read`, `approved`, `freed` or `chat`. JulOS picks it from its own records, never from what the AI app says.
 
-A write by an outside agent runs only after the person tapped Allow for exactly those values. The values and the approval live in JulOS; the AI app only carries them.
+A write by an outside agent runs only after the person pressed Allow for exactly those values (or said yes for the chat, for normal tools). The values and the approval live in JulOS; the AI app only carries them. The AI app never learns the person's password, session or a second factor.
 
-## 2 Who may ask
+## 2 Who may ask, and which app is a target
 
-Only **the AI app's key**: the key needs the scope `statements` (new) and its app link must be the one JulOS was linked to the AI app with (`ai.link`). The same check now guards the old door `POST /api/tools/v1` (before, any app key with the scope `tools` could use it). **How the scope `statements` is granted:** it is not a tick and cannot be edited by hand. JulOS gives it to the key of the app whose origin is the AI app JulOS is linked to (`ai.link`), and to no other key: when that app connects (`AppLinkService`; a key that had it and connects as another app loses it), or, if it connected first, when "KI-App verbinden" completes (`AiLinkService.GrantStatementsAsync`). Saving the scopes of a key in the settings (`PUT /api/ai/apps/{id}`) never drops it from a key that has it and never grants it to a key that has none (the page lists no tick for it).
+- **Only the AI app.** Its address is the setting `tools.ai_origin` (the owner sets it on `/centre/tools`, with a step-up). The door answers 401 to everybody until it is set. Only the connect key of the app at that address, with the scope `tools`, comes in (`ToolDoors.Check`: key by `Authorization: Bearer`, no cookie, no origin check). Wrong keys are counted per address by the base.
+- **Every call names a client:** `X-Tool-Client` (1 to 64 of `A-Za-z0-9_-`) and `X-Tool-Client-Name` (URL-encoded, 1 to 60 printable characters), else 400 `bad_client`. Limits: 120 calls a minute per client and 600 per key (429 `rate_limited`).
+- **A target is an app of the centre** that is enabled and has a **live link with the right `tools` and an id of its own** (`ToolStore.TargetsSql`): the link says the origin (the `aud`) and the id (the claim `app` of a chat statement). The owner writes neither. **The AI app itself is never a target.**
+- **The person** is found by `sub` (`person_sub`), must be active and hold a role in that app (the owner of the centre is admin in every app). An unknown app, an unknown person, a missing role and the AI app itself give the same `404 not_found`, and make nothing.
 
-The checks of every key door, in this order (`ToolKeyAuth`): 1 `mcp.enabled` switch (503), 2 limiter for wrong keys per address (429), 3 key (401), 4 key not blocked (403 `app_blocked`), 5 scope (403 `scope_missing`), 6 the key's link is the AI app's (403 `not_ai_app`), 7 `X-Tool-Client` and `X-Tool-Client-Name` (400 `bad_client`).
+## 3 The doors
 
-## 3 Key doors
-
-No cookie. Each is an **exact method and path pair** in `ApiGuard` (`McpStatementDoor.IsKeyPath`), never a prefix, with its own body cap (16 KB for the two with values, 1 KB for the others). Errors are `{error:{code,message}}`.
+All under `/api/tools/v1`, JSON, errors `{"error":{"code","message"}}`. Bodies: 16 KB for `statement` and `proposals`, 1 KB for the others. `chat` is optional everywhere: 1 to 64 of `A-Za-z0-9_-`, the id the AI app derives from its session (never the session itself).
 
 | Route | Body | Answer |
 |---|---|---|
-| `POST /api/tools/v1/statement` | `{sub, app, kind: "agent"\|"assistant", tool, arguments, outside?, proposal?}` | `200 {statement, mode, expiresAt}` |
-| `POST /api/tools/v1/proposals` | `{sub, app, kind, tool, title?, danger: "routine"\|"dangerous", arguments, preview?, reason?}` | `201 {proposal, state: "waiting", notified}`; the same values already open: `200`, same id, no new push |
-| `GET /api/tools/v1/proposals/{id}?wait=0..25` | – | `200 {state, gone, decidedAt?, usableUntil?, resultCode?}`, never values; long poll, 20 open waits per key |
-| `POST /api/tools/v1/proposals/{id}/gone` | – | `204`: the agent stopped waiting |
-| `POST /api/tools/v1/proposals/{id}/values` | – | `200 {tool, arguments}`: the approved values of a "gone" request, once |
-| `POST /api/tools/v1/proposals/{id}/end` | `{code}` `[a-z0-9_]{1,64}` | `204`: the AI app is done |
+| `POST /statement` | `{sub, app, kind: "agent"\|"assistant", tool, arguments, outside?, proposal?, chat?}` | `200 {statement, mode, expiresAt}` |
+| `POST /proposals` | `{sub, app, kind, tool, title?, danger: "routine"\|"dangerous", arguments, preview?, reason?, chat?}` | `201 {proposal, state: "waiting"}`; the same values already open: `200`, same id |
+| `GET /proposals/{id}?wait=0..25` | – | `200 {state, gone, decidedAt?, usableUntil?, resultCode?}`, never values; long poll, 20 open waits per key |
+| `POST /proposals/{id}/gone` | – | `204`: the agent stopped waiting |
+| `POST /proposals/{id}/values` | – | `200 {tool, arguments}`: the approved values of a "gone" request, once |
+| `POST /proposals/{id}/end` | `{code}` `[a-z0-9_]{1,64}` | `204`: the AI app is done (a second end is a no-op) |
+| `POST /chats/end` | `{chat}` | `204`: the chat ended; its grants of this client end (also when nothing matched) |
 
-- **`statement` checks, in order:** the body; 120 a minute per client and 600 per key; tool name shape; the arguments can be fingerprinted (`400 bad_args`: a number beyond ±2^53 or one that does not read back the same, a name used twice at any depth also in another case, a lone surrogate, in a name or a text); JulOS can sign (`503 signing_unavailable`); app, person and role (one `404 not_found` for every cause); the client (`403 person_mismatch` when it belongs to someone else, `403 client_blocked`); the level (`403 not_permitted` for none); then the mode.
-- **Target:** the app is found by its origin (`AppLinkStore.FindByOriginAsync`), not revoked, with a sign-in entry that is enabled, and it is not the AI app. The person is found by `sub` (`users.oidc_sub`), the account confirmed, and holds a role in that app. Unknown app, unknown person, unconfirmed account, no role and the AI app itself all give **the same 404, byte for byte**, and make no client.
-- **Client:** found by the AI app's key and `X-Tool-Client`. On first sight it is made **for this person** with the `kind` the call names; the kind is fixed from then on. Level none for every app until the person raises it.
-- **`proposal`:** the statement is `approved` only if one conditional update moves that request from `approved` to `used` for the same person, client, app, tool and fingerprint inside its 5 minutes. Otherwise `409 approval_not_usable`; there is never a quiet fallback to a lower mode.
-- **`proposals`:** the effective level must be `propose` (`403 not_permitted`), `critical` is refused (`400 critical_refused`). Limits: 5 waiting per client, 20 per person, 10 new per client per hour (`429 too_many_waiting`); the count and the insert run in one transaction under an advisory lock on the person (`pg_advisory_xact_lock`), so calls at the same moment cannot pass together.
-- **`values`:** own client only, only while the request is `approved` **and** `gone`, inside its 5 minutes, **once**; the values are wiped in the same step. Anything else `409 values_not_available`.
-- **History:** one line per call in `mcp_audit` (client, tool, app name, `stmt:<mode>` or the refusal code). Never a value.
+- **`statement` refuses, in order:** the tool shape or the chat shape (400 `bad_request`); arguments that cannot be fingerprinted (400 `bad_args`); the target and the client (404 `not_found`, 403 `person_mismatch` when the client belongs to another person, 403 `client_blocked`, 409 `too_many`); level none (403 `not_permitted`); a given `proposal` that cannot be used (409 `approval_not_usable`, never a quiet lower mode); no key of the centre (503 `signing_unavailable`).
+- **A client** is made on first sight **for this person** with the `kind` the call names (fixed from then on) and no level anywhere. At the limit of 50 clients, one that is active, has no level and no open request and has not been used for 30 days is removed to make room; otherwise `too_many`. The person can stop or delete a client (part 6).
+- **`proposals`:** the client must have level `propose` (403 `not_permitted`), `critical` is refused (400 `critical_refused`). Limits: 5 waiting per client, 20 per person, 10 new per client per hour (429 `too_many_waiting`). The same values (client, app, tool, fingerprint) asked again while one is open give the same row, "gone" cleared; a waiting row takes the **stricter** `danger` and the `chat` of the latest call; an approved routine row is **cancelled** when the ask says dangerous, and a new request waits. The person is told after the write is committed (bell, toast, push, kind `approval`, names only); the answer does not say whether that worked.
+- **`values`:** only while the request is approved and gone, inside its 5 minutes, once; the values are wiped in the same step (409 `values_not_available` otherwise).
+- **History:** one line per call in `tool_audit` (client, tool, app name, `stmt:<mode>` or the refusal code), the last 2000 per person. Never a value.
 
-## 4 The mode
+## 4 The mode (`ToolModeRules.Decide`, pure, a test for every cell)
 
-`ToolModeRules.Decide(isMethod, level, kind, outside, trusted, approvalTaken)`, a pure function with a test for every cell. It runs only after every refusal has passed.
+1. A taken approval: `approved` (one conditional update from approved to used for the same person, client, app, tool and fingerprint, inside 5 minutes).
+2. A method (`tools/list`, `ping`, `initialize`) or level `read`: `read`.
+3. Level `propose` and the person's **yes for this chat** (same person, client, app and chat, not ended, at least a minute left): `chat`. Its claims are `chat`, `app` (the app's own id) and `cex` (the end, at most 24 hours after `iat`); no fingerprint and no `stp`.
+4. Level `propose` and either an assistant of the AI app with `outside` false, or a trusted client: `freed`. 5. Everything else: `read`.
 
-1. A taken approval: **approved**.
-2. `tools/list`, `ping`, `initialize`, or level `read`: **read**.
-3. Level `propose` and either (kind `assistant` and `outside` false) or the client is **trusted** (owner's decision 2): **freed**.
-4. Everything else: **read**. An outside agent that is not trusted is never freed. A missing `outside` counts as true.
-
-`freed` still means only "the person freed this tool": the app's own per-person list decides, and the app never frees a Dangerous tool.
-
-**Trust switch** (per client): set only by that client's person, with the second factor (`PUT /api/mcp/clients/{id}/trusted`), with the warning "this agent may have read web pages or mails; trusted, it may use your freed tools without asking". Turning it off (`DELETE`, no second factor) takes effect at the next statement.
+`freed` and `chat` still mean only what the person allowed: the app's own gate decides, never frees a dangerous tool and never lets a chat's yes cover one (`approval_needed`).
 
 ## 5 The statement
 
-`typ: tool+jwt`, ES256, the sign-in centre's key (same JWKS). Claims: `iss` (the hub), `aud` (the stored origin of the app, never normalised, never taken from the request), `sub` (`users.oidc_sub`), `azp` (`ai`, the AI app's client id), `cli` `{id, name}`, `tool`, `args` (43 characters), `mode`, `stp` (only when true), `jti` (128 bit), `iat`, `exp` = `iat` + 30 s. JulOS never signs `approved` without a used request of the same person, never for a `sub` other than the client's bound person, never for an `aud` that is not an active link. `ReadHintAsync` refuses `tool+jwt`, so a statement cannot be used as an `id_token_hint`.
+`typ: tool+jwt`, ES256, the centre's key (same JWKS as the ID token). Claims: `iss`, `aud`, `sub`, `azp` (`ai`), `cli {id, name}`, `tool`, `args` (43 characters), `mode`, for `chat` also `chat`, `app`, `cex`, then `jti` (128 bit), `iat`, `exp` = `iat` + 30 s. **There is no `stp`:** a dangerous call needs no second factor, the press of Allow is the confirmation (base decision 575; a hub that still sends `stp` sends a JSON boolean, which the app ignores). `ToolSigner` checks the shape of every claim as the base's reader does, so JulOS never signs what the reader would refuse.
 
-## 6 Approval flow (with the owner's decisions)
+## 6 The person's side
 
-1. The agent calls a tool; the AI app gets a `read` statement and calls the app; the app answers `approval_needed` with a preview.
-2. The AI app posts the request. JulOS hashes the arguments itself, seals them (SecretBox, bound to the row), stores it `waiting`. **A waiting request never expires** (decision 4): it stays until Allow or Deny. The agent always waits for the person; the AI app keeps its call open (progress notices at most every 60 s, to be checked live: Claude Code moves a call to the background after 2 minutes).
-3. **Push**: only to the bound person, names and codes only (app, client, raw tool name, id, count). During the person's **quiet hours nothing is sent** (decision 3): the request is marked `held` and the minute worker sends one push for everything that waits when the quiet hours end. At most 10 a hour.
-4. **Allow** (`POST /api/mcp/approvals/{id}/approve` `{fingerprint}`): the fingerprint the sheet showed is echoed back. Checks in this order, all before anything is used up: own row (404 otherwise, the admin too), state `waiting`, fingerprint, the client still active and still at `propose`. Then, **only for a request marked dangerous** (decision 1): a fresh second factor is used up. The request becomes `approved` for 5 minutes, and `stp` is stored with it. The statement then carries `stp: true`.
-   - The mark "dangerous" comes from the AI app and is not trusted. If it relayed a dangerous tool as routine, the app refuses an approved Dangerous call without `stp`; the AI app asks again as dangerous and the person approves again with the second factor.
-5. **Deny** (`POST .../deny`, optional `stop`): no second factor, values wiped; `stop` also sets this client to `read` for this app and cancels its other open requests there.
-6. **The AI app uses the approval within 5 minutes**, or it expires and shows "Not run". After an unclear failure it never retries.
-7. **Agent gone** (decision 4): if the call ends first (agent stopped, chat closed, timeout) the AI app says `POST .../gone`; the sheet says so. **Allow on a gone request still runs exactly those values**: the AI app's worker (polls at most every 15 s, or the long poll) sees `approved`, fetches the values with `POST .../values` (once, own client, then wiped), asks for the approved statement with the same arguments, calls the app and reports `POST .../end`. The sheet and the bell show Done or Failed with the code. Asking again with the same values from a new call clears `gone`.
-8. **Minute worker:** `approved` past `usable_until` becomes `expired`; `used` without an end for 15 minutes becomes `failed` (`no_end`); the values of every finished request are wiped; a request whose client is gone is cancelled; held pushes go out.
+Pages (session; each person sees only their own rows, an administrator's included; another person's row is 404):
 
-Lowering a client's level (or blocking or deleting it) cancels its waiting and approved requests.
+- **`/approvals`** the open requests (waiting, allowed, running) and the finished ones; a row shows the AI app's title and the **raw tool name** beside it. Links to the two pages below.
+- **`/approvals/{id}`** the sheet: client, app, tool, danger, state, what the AI app said (title, reason, preview, relayed and unchecked), the values exactly as they will be sent, "may have read text from outside" for an agent, "the agent is not waiting any more" for a gone request, the result code of a finished one. Buttons carry the fingerprint the sheet showed (a changed request is refused, `tool.fingerprint`).
+  - **Waiting, routine:** *Only this time*, *For this chat* (only with a chat and a client that may still ask for writes), *Deny*, *Deny and stop access* (also puts the client back to `read` in this app and ends its other open requests and chat grants there).
+  - **Waiting, dangerous:** *Allow this dangerous request* (no second factor, never a chat button), *Deny*, *Deny and stop*.
+  - **Allowed, not used yet:** *Deny* and *Deny and stop*; the yes can be taken back until it is used or expires (5 minutes, "Not run").
+  - **What is shown is cleaned:** zero-width and bidi marks are removed, runs of white space collapse, the values are cut at 600 characters and the preview at 300 with a visible `… +N`, and *Show everything* opens the whole cleaned text. The fingerprint is made of the real bytes (`SheetText`).
+- **`/approvals/chats`** every yes for a chat: end one or all (no proof). Ended by: you, all, access lowered, access blocked, expired, chat ended, link of the app ended.
+- **`/approvals/clients`** per client its kind, state and level in each app (also in an app that is no target any more); a form for a level (`none`, `read`, `propose`); *Trust* / *Stop trusting*; **Stop access** (the client is refused with `client_blocked`, its open requests and chat grants end) and **Delete** (levels, grants and open requests end; the same client coming again is a new one with no right).
 
-## 7 Person routes
+Rights that **grow** ask for a fresh proof (passkey or code): a level up, trust. Rights that **shrink** do not: a level down, stop trusting, stop, delete, deny, ending a chat grant. Lowering a level from `propose` ends that client's open requests and chat grants in the app. Unlinking an app ends every level, open request and chat grant for it. **Allow of a dangerous request asks for no proof.**
 
-Behind the session and the origin check. Every route matches `user_id` to the session's user and answers 404 otherwise.
+Security history (names and ids, never a value): `tool.approve` (with `, dangerous` and `, chat` when so), `tool.deny`, `tool.chat.grant`, `tool.chat.end`, `tool.chat.end_all`, `tool.client.level`, `tool.client.trust`, `tool.client.untrust`, `tool.client.block`, `tool.client.delete`, `tool.ai.set`, `tool.ai.reset`.
 
-- `GET /api/mcp/approvals`, `GET /api/mcp/approvals/{id}`: the list has no values; the detail has the values as JSON text, the fingerprint, and what the app and the agent said (relayed, unchecked).
-- `PUT /api/mcp/clients/{id}/apps/{linkId}` `{level: none|read|propose}`: only for apps the person holds a role in; with the second factor (the generic rule for `PUT /api/mcp`).
-- `GET /api/mcp` also returns each client's kind, trust, levels and the apps the person may set levels for.
-- `StepUpPolicy`: exempt are Allow (it asks for the factor itself, dangerous only), Deny and `DELETE .../trusted`.
-- Security history: `tool.approve`, `tool.deny`, `mcp.client.app`, `mcp.client.trust`, `mcp.client.untrust` with names and ids, never a value.
+## 7 Data and the minute
 
-## 8 Data
+Tables (migrations `003_tools`, `005_chat_end`, `006_app_links`, `013_drop_tool_apps`): `tool_clients` (the AI app's client, unique by `via_client`, `active`, `trusted`, `kind`), `tool_client_apps` (level per app, no row is none), `tool_proposals` (state, `gone`, `values_taken`, `args_sealed` sealed with the server's key and bound to the row, `result_code`), `tool_chat_grants` (one open grant per person, client, app and chat, at most 24 hours), `tool_audit`. The columns `tool_proposals.stp` and `.notified` are no longer read or written. JulOS keeps the last 500 finished requests per person.
 
-`database/041_tool_statements.sql`: `ai_apps.scopes` may hold `statements`; `mcp_clients.kind` and `.trusted`; table `mcp_client_apps` (no row = none); table `tool_proposals` (state, `gone`, `stp`, `values_taken`, sealed `args_sealed`, `notified`, `usable_until`). `mcp_audit` is unchanged. JulOS keeps the last 500 finished requests per person; open ones are never pruned. JulOS does not store `jti`: the app's replay list enforces single use.
+A request waits until the person decides (it never expires while waiting). The worker of the minute (`SweepToolApprovals`): approved and unused for 5 minutes becomes `expired`; used without an end for 15 minutes becomes `failed` (`no_end`); a request whose client is gone is cancelled; the values of every finished request are wiped; a chat grant that ran out is marked ended.
 
-## 9 Stopgaps and limits
+## 8 Limits that stand
 
-- **Which app a statement is for:** only an app with a live link with the right `tools` and an id of its own; its origin is the `aud` and its client id the claim `app`. The owner writes neither (decision 106; the table `tool_apps` and `/centre/tools/apps/<id>` of decision 24 are gone).
-- **`ToolArgs`** is a marked copy of base's (agent rule C-14) with the exact-number refusal and a name-twice check; `ToolArgsTests` carries RFC 8785's and base's vectors, so a drift fails here and in base.
-- An app restart inside 30 s lets a captured statement be shown again (base's replay list is in memory; base's writes also record the use in their transaction). Told to base as a known limit.
-- A waiting request has no end of its own now (decision 4): the person can deny from the list. A request of an agent that is gone for good stays until denied; a cleanup rule for very old ones is open (see follow-ups).
-- **Connecting the AI app twice** (the base's "The centre" for signing in, "Another app" for `tools`): a connect changes only what it asks for (`AppLinkService.LinkAsync`: `keepSignIn`, `keepTools`, `keepNotify`), so the second does not revoke the first. Each connect still gives the app a **new key**, so the tools connect must be the last one (the AI app's docs say so).
-- A second person on the AI app: a client of the AI app belongs to the person named at first sight; another person naming it gets `person_mismatch`. The old tool door still gives its clients to the key's owner: aligning it comes before the AI app has a second person.
+- `ToolArguments` is a marked copy of the base's `ToolArgs` (the base's is `internal`): it adds the exact-number refusal and the name-twice check, and `ToolArgumentsTests` carries RFC 8785's vectors and the base's. It goes when the base opens its part.
+- The base's list of used statements is in memory: a captured **read** statement could be shown again within its 30 seconds after a restart; a write records its use in its own transaction.
+- An app that runs a base from before decision 575 still answers `step_up_needed` to an approved dangerous call without `stp`; it takes the new base to run it on the press.
+- The AI app's side (statements, long wait, `gone`, `values`, `end`, `chats/end`, no retry after an unclear failure) is in the AI app's repository.
 
-## 10 Follow-ups
+## 9 Tests
 
-- **Base:** refuse an `approved` call to a Dangerous tool without `stp`; refuse non-exact numbers at the gate; note the replay window after a restart; share `ToolArgs`.
-- **AI app:** everything in part 6 for the AI app's side (statements, long wait with progress, `gone`, the worker, `values`, `end`, no retry), kinds and the person of a client, `outside`.
-
-## 12 The pages for the person
-
-One standalone page, `wwwroot/approvals.html` (`approvals.js`, `approvals-logic.js`, `approvals.css`), built from **base's look kit** and nothing else of JulOS's look. The kit is a copy of base's `Base.Ui/Kit` in `wwwroot/kit/` (stopgap, agent rule C-14: never edit it there, change it in base and run `scripts/sync-kit.sh <base-repo>`); only this page links `kit/tokens.css` and `kit/kit.css`, the rest of JulOS is untouched (a test checks it). German and English (`ap.*` in `i18n/`, the language of the person's setting).
-
-- **List** (`#`, "Anfragen"): the open ones on top (waiting, allowed, running), the finished ones of today below, then earlier; tags wait, dangerous (soft red), Agent weg, allowed, done, failed, denied, expired, ended. Refreshes every 15 s, when the tab shows again and when a push arrives. A tap opens the sheet.
-- **Sheet** (`#<id>`, from the push and the list; `GET /api/mcp/approvals/{id}`): app and client, how long ago, the app's title (or the tool name in words), the raw tool name with its tag, the values exactly as they will be sent (text only), the app's preview line, the quiet lines ("May have read text from outside" unless the client is the AI app's own assistant; "The agent is not waiting any more. Allow still runs it." for a gone request), **Ablehnen** and **Erlauben**. Allow echoes the fingerprint the sheet showed. A request the server marks as needing the second factor shows **Mit Passkey** (a passkey through the existing step-up, `confirmWithPasskey`) with the code of the authenticator app as the other way (the only way where the browser has no passkeys). After Allow or Deny a result card ("Erlaubt", "Abgelehnt"); it never claims the action is done, because the AI app runs it afterwards (the list shows done or failed later). A request that is not waiting any more opens read-only. **Nothing the person approves is hidden without a mark:** zero-width and bidi marks are removed and runs of white space collapse (so padding cannot push a payload out of view); a value over 600 characters, a preview over 300 and more than 40 values are cut with a visible "… +N Zeichen" or "und N weitere Werte", and one "Alles zeigen" shows everything in a box that scrolls. The raw tool name always stands beside the app's title (sheet and list rows), because the title is the app's word and unchecked. While a sheet is open a new address or a message from the worker never swaps it: the sheet offers "Eine andere Anfrage wartet" with a button. Closing the sheet (Esc) during a passkey or code prompt cancels that decision before anything is sent. The service worker caches the page, its script, styles and the kit together.
-- **Agent rights** (`#rights`; `GET /api/mcp`, `PUT /api/mcp/clients/{id}/apps/{linkId}`, `PUT` and `DELETE .../trusted`): per agent and per app Aus / Lesen / Fragen, and the trust switch with the warning from part 4 in the second-factor sheet. Every change asks for the second factor (the generic rule), turning trust off does not. After a failed or cancelled change the page shows the server's state again.
-- **Bell** (`noticefeed.js`): one row for each waiting request, group "KI-Anfragen", title "<Client>", text "<title> in <app>", button "Prüfen" (opens the sheet in a new tab); a decided request is gone at the next load. It has no number at the server, so "Erledigt" on such a row only hides it until the next load.
-- **Not in this slice:** the "stop" variant of Deny (`stop` sets the client to Read for the app; the design has no control for it), the agent's `reason` text, and a link from the settings page (the bell, the push and `/approvals.html` are the ways in).
-
-## 11 Tests
-
-`ToolArgsTests`, `ToolStatementTokenTests`, `ToolModeRulesTests`, `ToolProposalStoreTests`, `ToolStatementDoorTests` (security tests named for what they refuse), `RouteSecurityTests` (the six key paths are listed); on the page side `tests/frontend/approvals.test.mjs` (values, tags, times, the push text, the bell row, the kit stays on this page).
+`ToolStatementTests`, `ToolProposalDoorTests`, `ToolApprovalTests` (allow, deny, dangerous without proof, again with another mark), `ToolChatGrantTests`, `ToolChatEndTests`, `ToolChatE2ETests` (a second host whose tool door takes the mode chat), `ToolClientTests` (stop, delete, the limit, the race, the AI app is no target), `SheetTextTests`, `ToolModeRulesTests`, `ToolArgumentsTests`, `ToolDoorTests` (the list of routes), `LinkedToolsTests` (a link ends with its levels).

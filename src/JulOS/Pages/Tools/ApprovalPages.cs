@@ -1,5 +1,6 @@
 using Base.Service;
 using Base.Ui;
+using JulOS.Hub;
 
 namespace JulOS.Tools;
 
@@ -20,12 +21,21 @@ public sealed class ApprovalsPage(ReadApprovals read) : Page
 
     private static readonly Column<Approval>[] Columns =
     [
-        new("approvals.col.tool", static (ref Html h, Approval a) => h.Text(a.Title ?? a.Tool)) { Link = static (ref Html h, Approval a) => h.SetUrl(Attr.Href, "/approvals/", a.Id), Wrap = true },
-        new("approvals.col.client", static (ref Html h, Approval a) => h.Text(a.Client)) { From = ColumnFrom.M },
+        new("approvals.col.tool", static (ref Html h, Approval a) => ToolCell(ref h, a)) { Link = static (ref Html h, Approval a) => h.SetUrl(Attr.Href, "/approvals/", a.Id), Wrap = true },
+        new("approvals.col.client", static (ref Html h, Approval a) => h.Text(SheetText.Show(a.Client))) { From = ColumnFrom.M },
         new("approvals.col.app", static (ref Html h, Approval a) => h.Text(a.App)) { From = ColumnFrom.M },
         new("approvals.col.state", static (ref Html h, Approval a) => Badge.Write(ref h, "approvals.state." + a.State, StateKind(a))),
         new("approvals.col.when", static (ref Html h, Approval a) => h.Text(h.When(a.CreatedAt))) { From = ColumnFrom.L, PhoneHide = true },
     ];
+
+    /// <summary>The title the AI app gave (its word, not checked) and, next to it, the raw tool name, which is what really runs.</summary>
+    private static void ToolCell(ref Html h, Approval a)
+    {
+        if (SheetText.Show(a.Title) is { Length: > 0 } title) { h.Text(title); h.Text(" "); }
+        h.Open(Tag.Code);
+        h.Text(a.Tool);
+        h.Close(Tag.Code);
+    }
 
     internal static string StateKind(Approval a) => a.State switch { "waiting" => "wait", "approved" or "used" => "ok", "denied" => "danger", _ => "" };
 
@@ -49,11 +59,10 @@ public sealed class ApprovalsPage(ReadApprovals read) : Page
 }
 
 /// <summary>
-/// One request: what the AI wants to do, the values exactly as they will be sent, and the buttons. Not dangerous: "Nur dieses Mal", "Für diesen Chat" (only when the request carries a chat, decision 22) and "Ablehnen". Dangerous: one button that asks for a passkey or a code
-/// (AUTH-15) and "Ablehnen", never a chat button. "Ablehnen und stoppen" also puts the client back to read in this app. Every button carries the fingerprint of the values the person saw: if they changed meanwhile the service refuses (<c>tool.fingerprint</c>).
+/// One request: what the AI wants to do, the values exactly as they will be sent, and the buttons. Not dangerous: "Nur dieses Mal", "Für diesen Chat" (only when the request carries a chat, decision 22) and "Ablehnen". Dangerous: one button "Erlauben" (no second factor: the press is the confirmation, decision 575 of the base) and "Ablehnen", never a chat button. "Ablehnen und stoppen" also puts the client back to read in this app. Every button carries the fingerprint of the values the person saw: if they changed meanwhile the service refuses (<c>tool.fingerprint</c>).
 /// </summary>
 [Page("/approvals/{id:guid}", Permissions.Session, MaxBody = 4096)]
-public sealed class ApprovalPage(ReadApprovalSheet read, ApproveToolCall once, ApproveDangerousToolCall dangerous, ApproveToolCallForChat forChat, DenyToolCall deny) : Page
+public sealed class ApprovalPage(ReadApprovalSheet read, ApproveToolCall once, ApproveToolCallForChat forChat, DenyToolCall deny) : Page
 {
     private ApprovalSheet _sheet = default!;
 
@@ -78,13 +87,21 @@ public sealed class ApprovalPage(ReadApprovalSheet read, ApproveToolCall once, A
                 var chat = await c.Run(forChat, choice);
                 return chat.Ok ? PageResult.Redirect("/approvals", "approvals.allowed_chat") : PageResult.Again(chat.Error!);
             case "once":
-                // a post is a page of its own, nothing was loaded: the services know the mark and refuse the wrong door. The routine door says "needs proof" for a dangerous request, and then the other door asks for it (a mark that changed never slips through)
                 var allowed = await c.Run(once, choice);
-                if (!allowed.Ok && allowed.Error!.Code == "tool.needs_proof") allowed = await c.Run(dangerous, choice);
                 return allowed.Ok ? PageResult.Redirect("/approvals", "approvals.allowed") : PageResult.Again(allowed.Error!);
             default:
                 return PageResult.Again(ToolErrors.Field("do", "tool.do"));
         }
+    }
+
+    private static void AddBlock(PageBody page, string titleKey, string? noteKey, string cleaned, int limit)
+    {
+        var (shown, hidden) = SheetText.Cut(cleaned, limit);
+        var parts = new List<IComponent>();
+        if (noteKey is not null) parts.Add(new Muted(noteKey));
+        parts.Add(new El(Tag.Pre, new Text(hidden == 0 ? shown : shown + SheetText.Mark(hidden))).Class("cat-code"));
+        page.Add(new Card(titleKey, [.. parts]));
+        if (hidden > 0) page.Add(new FoldCard("approvals.show_all", new El(Tag.Pre, new Text(cleaned)).Class("cat-code")));
     }
 
     public override void Define(PageBody page)
@@ -92,22 +109,28 @@ public sealed class ApprovalPage(ReadApprovalSheet read, ApproveToolCall once, A
         var a = _sheet.Approval;
         page.Title("approvals.sheet_title");
         var open = a.State == "waiting";
+        var approved = a.State == "approved";          // allowed, not used yet: it can still be denied
         var facts = new List<(string, IComponent)>
         {
-            ("approvals.col.client", new Text(a.Client)),
+            ("approvals.col.client", new Text(SheetText.Show(a.Client))),
             ("approvals.col.app", new Text(a.App)),
             ("approvals.tool", new El(Tag.Code, new Text(a.Tool))),
             ("approvals.danger", new Badge("approvals.danger." + a.Danger, a.Danger == "dangerous" ? "danger" : "")),
             ("approvals.col.state", new Badge("approvals.state." + a.State, ApprovalsPage.StateKind(a))),
             ("approvals.col.when", new Moment(a.CreatedAt)),
         };
-        if (a.UsableUntil is { } until && a.State == "approved") facts.Add(("approvals.usable_until", new Moment(until)));
-        var cards = new List<IComponent> { new El(Tag.P, new El(Tag.Strong, new Text(a.Title ?? a.Tool))), new Facts([.. facts]) };
-        if (_sheet.Reason is { Length: > 0 } reason) cards.Add(new El(Tag.P, new Text(reason)));
+        if (a.UsableUntil is { } until && approved) facts.Add(("approvals.usable_until", new Moment(until)));
+        if (a.ResultCode is { Length: > 0 } code) facts.Add(("approvals.result", new El(Tag.Code, new Text(SheetText.Show(code, 64)))));          // how it ended, as the app said it or as JulOS ended it
+        var cards = new List<IComponent> { new El(Tag.P, new El(Tag.Strong, new Text(SheetText.Show(a.Title ?? a.Tool)))), new Facts([.. facts]) };
+        if (_sheet.Reason is { Length: > 0 } reason) cards.Add(new El(Tag.P, new Text(SheetText.Show(reason))));
+        // an agent (an outside program) may have read text from outside, such as a web page or a mail, and be led by it; the AI app's own assistant is not told so
+        if (_sheet.Kind == ClientKind.Agent && (open || approved)) cards.Add(new Muted("approvals.outside_note"));
+        if (a.Gone && (open || approved)) cards.Add(new Notice("info", new T("approvals.gone_note")));
         page.Add(new Card("approvals.what", [.. cards]));
-        if (_sheet.Preview is { Length: > 0 } preview) page.Add(new Card("approvals.preview", new El(Tag.Pre, new Text(preview)).Class("cat-code")));
-        if (_sheet.Values is { } values) page.Add(new Card("approvals.values", new Muted("approvals.values_text"), new El(Tag.Pre, new Text(values)).Class("cat-code")));
-        if (!open)
+        // what the AI app sent is shown cleaned of zero-width and bidi marks and of runs of white space, and cut with a visible mark; the whole cleaned text is one tap away (TOOLS-02). The fingerprint of the buttons is made of the real bytes.
+        if (SheetText.Clean(_sheet.Preview) is { Length: > 0 } preview) AddBlock(page, "approvals.preview", null, preview, SheetText.PreviewLimit);
+        if (_sheet.Values is { } values) AddBlock(page, "approvals.values", "approvals.values_text", SheetText.Clean(values), SheetText.ValueLimit);
+        if (!open && !approved)
         {
             page.Add(new Notice("info", new T("approvals.not_waiting")));
             page.Action(new LinkButton("/approvals", "approvals.back", ButtonKind.Outline) { IconName = Ic.Left });
@@ -115,9 +138,17 @@ public sealed class ApprovalPage(ReadApprovalSheet read, ApproveToolCall once, A
         }
         const string id = "decision";
         var buttons = new List<IComponent>();
+        if (approved)
+        {
+            // allowed already: only taking it back is left (the service denies an approved request that was not used)
+            page.Add(new Card("approvals.decide", new Muted("approvals.approved_text"),
+                new Form($"/approvals/{a.Id}", [new HiddenField("fingerprint", _sheet.Fingerprint), new ProblemNotice(Form.Problem),
+                    new El(Tag.Div, new Button("approvals.deny", ButtonKind.Outline) { Name = "do", Value = "deny", IconName = Ic.X }, new Button("approvals.deny_stop", ButtonKind.Quiet) { Name = "do", Value = "stop", IconName = Ic.Lock }).Class("cluster")]) { Id = id }));
+            return;
+        }
         if (a.Danger == "dangerous")
         {
-            buttons.Add(new Button("approvals.allow_proof", ButtonKind.Danger) { Name = "do", Value = "once", IconName = Ic.Key });
+            buttons.Add(new Button("approvals.allow_dangerous", ButtonKind.Danger) { Name = "do", Value = "once", IconName = Ic.Check });
         }
         else
         {

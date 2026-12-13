@@ -26,6 +26,7 @@ public class ToolApprovalTests
         var first = await h.ProposeAsync();
         Assert.Equal(HttpStatusCode.Created, first.Status);
         Assert.Equal("waiting", first.Text("state"));
+        Assert.False(first.Body.TryGetProperty("notified", out _));          // the answer says nothing about the notice: the door cannot know what the notifier does (TOOLS-09)
         var again = await h.ProposeAsync();
         Assert.Equal(HttpStatusCode.OK, again.Status);
         Assert.Equal(first.Text("proposal"), again.Text("proposal"));
@@ -39,6 +40,54 @@ public class ToolApprovalTests
         Assert.Equal("waiting", state.Text("state"));
         await h.StatementAsync(client: ToolsHost.ClientB);          // makes the other client (it has no level)
         Assert.Equal(HttpStatusCode.NotFound, (await h.SendAsync(HttpMethod.Get, ToolPaths.Prefix + "/proposals/" + id, client: ToolsHost.ClientB)).Status);
+    }
+
+    [Fact]
+    public async Task Asking_again_as_dangerous_makes_the_waiting_request_dangerous_and_a_later_routine_ask_never_lowers_it()
+    {
+        await using var h = await ToolsHost.StartAsync();
+        await h.ClientAsync("propose");
+        var first = await h.ProposeAsync(danger: "routine");
+        var id = ToolsHost.ProposalOf(first);
+        Assert.Equal("routine", await h.Data.ScalarAsync<string>("select danger from tool_proposals where id = $1", id));
+        var again = await h.ProposeAsync(danger: "dangerous");
+        Assert.Equal(HttpStatusCode.OK, again.Status);
+        Assert.Equal(id, ToolsHost.ProposalOf(again));
+        Assert.Equal("dangerous", await h.Data.ScalarAsync<string>("select danger from tool_proposals where id = $1", id));
+        await h.ProposeAsync(danger: "routine");
+        Assert.Equal("dangerous", await h.Data.ScalarAsync<string>("select danger from tool_proposals where id = $1", id));
+        Assert.Equal(1, await h.Data.ScalarAsync<long>("select count(*) from tool_proposals"));
+    }
+
+    [Fact]
+    public async Task Asking_again_from_another_chat_moves_the_request_to_the_chat_that_waits_now()
+    {
+        await using var h = await ToolsHost.StartAsync();
+        await h.ClientAsync("propose");
+        var id = ToolsHost.ProposalOf(await h.ProposeAsync(chat: "chat-a"));
+        Assert.Equal(id, ToolsHost.ProposalOf(await h.ProposeAsync(chat: "chat-b")));
+        Assert.Equal("chat-b", await h.Data.ScalarAsync<string>("select chat from tool_proposals where id = $1", id));
+        var person = await h.PersonAsync(OldInstall.MemberId);
+        await person.PostAsync("/approvals/" + id, false, ("do", "chat"), ("fingerprint", await h.FingerprintOfAsync(id)));
+        Assert.Equal("chat-b", await h.Data.ScalarAsync<string>("select chat from tool_chat_grants"));          // the yes is for the chat that asked last, not the first
+    }
+
+    [Fact]
+    public async Task A_routine_yes_does_not_cover_the_same_values_asked_again_as_dangerous()
+    {
+        await using var h = await ToolsHost.StartAsync();
+        await h.ClientAsync("propose");
+        var (id, fingerprint) = await ProposedAsync(h);
+        var person = await h.PersonAsync(OldInstall.MemberId);
+        await person.PostAsync("/approvals/" + id, false, ("do", "once"), ("fingerprint", fingerprint));
+        Assert.Equal("approved", await h.Data.ScalarAsync<string>("select state from tool_proposals where id = $1", id));
+        var again = await h.ProposeAsync(danger: "dangerous");
+        Assert.Equal(HttpStatusCode.Created, again.Status);                                                  // a new request, not the old one
+        Assert.NotEqual(id, ToolsHost.ProposalOf(again));
+        Assert.Equal("cancelled", await h.Data.ScalarAsync<string>("select state from tool_proposals where id = $1", id));
+        Assert.Equal("danger_changed", await h.Data.ScalarAsync<string>("select result_code from tool_proposals where id = $1", id));
+        Assert.Equal("approval_not_usable", (await h.StatementAsync(proposal: id)).Code);
+        Assert.Equal("waiting", (await h.SendAsync(HttpMethod.Get, ToolPaths.Prefix + "/proposals/" + ToolsHost.ProposalOf(again))).Text("state"));
     }
 
     [Fact]
@@ -124,7 +173,56 @@ public class ToolApprovalTests
     }
 
     [Fact]
-    public async Task A_dangerous_request_is_allowed_with_a_fresh_proof_only_and_never_for_a_chat()
+    public async Task An_allowed_request_that_was_not_used_can_still_be_denied_from_its_sheet()
+    {
+        await using var h = await ToolsHost.StartAsync();
+        await h.ClientAsync("propose");
+        var (id, fingerprint) = await ProposedAsync(h);
+        var person = await h.PersonAsync(OldInstall.MemberId);
+        await person.PostAsync("/approvals/" + id, false, ("do", "once"), ("fingerprint", fingerprint));
+        var sheet = await person.HtmlAsync("/approvals/" + id);
+        Assert.Contains("value=\"deny\"", sheet);
+        Assert.DoesNotContain("value=\"once\"", sheet);                         // it is allowed already
+        Assert.Equal(HttpStatusCode.SeeOther, (await person.PostAsync("/approvals/" + id, false, ("do", "deny"), ("fingerprint", fingerprint))).Status);
+        Assert.Equal("denied", await h.Data.ScalarAsync<string>("select state from tool_proposals where id = $1", id));
+        Assert.Equal("approval_not_usable", (await h.StatementAsync(proposal: id)).Code);          // the yes is taken back
+        Assert.DoesNotContain("value=\"deny\"", await person.HtmlAsync("/approvals/" + id));       // a denied one is read-only
+    }
+
+    [Fact]
+    public async Task The_sheet_says_what_kind_asks_whether_the_agent_is_gone_and_how_it_ended_and_the_list_shows_the_raw_tool_name()
+    {
+        await using var h = await ToolsHost.StartAsync();
+        await h.ClientAsync("propose");
+        var (id, fingerprint) = await ProposedAsync(h);
+        var person = await h.PersonAsync(OldInstall.MemberId);
+        var sheet = await person.HtmlAsync("/approvals/" + id);
+        Assert.Contains("may have read text from outside", sheet);                                   // an agent
+        Assert.DoesNotContain("not waiting any more", sheet);
+        // the AI app's own assistant is not told so
+        await h.StatementAsync(client: ToolsHost.ClientB, kind: "assistant");
+        await h.SetLevelAsync("propose", ToolsHost.ClientB);
+        var (own, _) = await ProposedAsync(h, tool: "other_tool", client: ToolsHost.ClientB);
+        Assert.DoesNotContain("may have read text from outside", await person.HtmlAsync("/approvals/" + own));
+
+        // the agent stops waiting
+        Assert.Equal(HttpStatusCode.NoContent, (await h.SendAsync(HttpMethod.Post, ToolPaths.Prefix + "/proposals/" + id + "/gone", "{}")).Status);
+        Assert.Contains("not waiting any more", await person.HtmlAsync("/approvals/" + id));
+        // allowed, used and ended with a code
+        await person.PostAsync("/approvals/" + id, false, ("do", "once"), ("fingerprint", fingerprint));
+        Assert.Equal("approved", (await h.StatementAsync(proposal: id)).Text("mode"));
+        Assert.Equal(HttpStatusCode.NoContent, (await h.SendAsync(HttpMethod.Post, ToolPaths.Prefix + "/proposals/" + id + "/end", "{\"code\":\"app_refused\"}")).Status);
+        var ended = await person.HtmlAsync("/approvals/" + id);
+        Assert.Contains("Result code", ended);
+        Assert.Contains("<code>app_refused</code>", ended);
+        // the list: the title of the AI app and, beside it, the tool name that really runs
+        var list = await person.HtmlAsync("/approvals");
+        Assert.Contains("Add an entry", list);
+        Assert.Contains("<code>save_item</code>", list);
+    }
+
+    [Fact]
+    public async Task A_dangerous_request_is_allowed_by_the_button_alone_and_never_for_a_chat()
     {
         await using var h = await ToolsHost.StartAsync();
         await h.ClientAsync("propose");
@@ -133,23 +231,24 @@ public class ToolApprovalTests
         var sheet = await person.HtmlAsync("/approvals/" + id);
         Assert.Contains("value=\"once\"", sheet);
         Assert.DoesNotContain("value=\"chat\"", sheet);                           // a dangerous request has no chat button, even when it comes from a chat
+        Assert.DoesNotContain("passkey", sheet, StringComparison.OrdinalIgnoreCase);          // no second factor is announced
 
-        // the button "once" asks for the proof; without it nothing is allowed
-        var without = await person.PostAsync("/approvals/" + id, false, ("do", "once"), ("fingerprint", fingerprint));
-        Assert.NotEqual("/approvals", without.Location);
-        Assert.Equal("waiting", await h.Data.ScalarAsync<string>("select state from tool_proposals where id = $1", id));
         // the service refuses the chat for a dangerous request, whatever the form says
-        var chat = await person.PostAsync("/approvals/" + id, true, ("do", "chat"), ("fingerprint", fingerprint));
+        var chat = await person.PostAsync("/approvals/" + id, false, ("do", "chat"), ("fingerprint", fingerprint));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, chat.Status);
         Assert.Equal(0, await h.Data.ScalarAsync<long>("select count(*) from tool_chat_grants"));
         Assert.Equal("waiting", await h.Data.ScalarAsync<string>("select state from tool_proposals where id = $1", id));
 
-        var allowed = await person.PostAsync("/approvals/" + id, true, ("do", "once"), ("fingerprint", fingerprint));
+        // no proof of the last minutes was given (the post says so): the press is the confirmation
+        var allowed = await person.PostAsync("/approvals/" + id, false, ("do", "once"), ("fingerprint", fingerprint));
         Assert.Equal(HttpStatusCode.SeeOther, allowed.Status);
+        Assert.Equal("/approvals", allowed.Location);
+        Assert.Equal("approved", await h.Data.ScalarAsync<string>("select state from tool_proposals where id = $1", id));
         var statement = await h.StatementAsync(tool: "delete_item", proposal: id);
         Assert.Equal("approved", statement.Text("mode"));
-        Assert.True(ToolsHost.Claims(statement.Text("statement")!).GetProperty("stp").GetBoolean());         // the app's own door runs a dangerous tool only with the second factor
+        Assert.False(ToolsHost.Claims(statement.Text("statement")!).TryGetProperty("stp", out _));         // the statement no longer says stp
         Assert.Equal(0, await h.Data.ScalarAsync<long>("select count(*) from tool_chat_grants"));
+        Assert.Contains("dangerous", await h.Data.ScalarAsync<string>("select string_agg(detail, ' | ') from account_audit where event = 'tool.approve'"));
     }
 
     [Fact]

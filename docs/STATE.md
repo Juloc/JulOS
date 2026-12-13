@@ -22,7 +22,7 @@ Updated 2026-12-13 18:00. Older state: [history/STATE-2026-12-13.md](history/STA
 1. Full check with walkthrough on `dev` (devq); look at the changed pages at 375 px / wide, light / dark.
 2. AI suggestion cards (contract agreed with the AI chief: `POST /api/tools/v1/proposals` kind `card`, statement claim `via:"card"`, base decision 612 in dev.4).
 3. Base v2.0.1-dev.4 (planned ~20:00): sync; switch to the public `ToolArgs.Fingerprint` and delete `src/JulOS/Logic/Tools/ToolArguments.cs` + its test (**the last stopgap**); restore order fix (606); the phone-pill walkthrough fix (609).
-4. Rechner tag `v0.2.0-dev.1` (agent 0.17.0, all AP fixes; installer needs Python 3.9, process actions kernel 5.3+, helper unit `--agent-uid`; installer never run as root): ship `rechner-agent.py` in `AgentFiles` and the installer in one step.
+4. ~~Rechner agent `v0.2.0-dev.1`~~: not shipped, JulOS keeps its own agent 0.14.1 (decision 107, owner 13 Dec).
 5. Global search J1-J3 after base B1/B3 (base `docs/PLAN-SEARCH.md`).
 
 **No release until the stopgap is gone (owner, 13 Dec).** Dev pre-releases allowed. Owner questions open: none.

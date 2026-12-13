@@ -192,7 +192,7 @@ public class AccessTests
 
         // the owner is told once, with a link to the page of the request (night 13 Dec: "My apps" is gone)
         var sp = a.Host.Kit.App.Services;
-        var worker = new RequestNoticeWorker(sp.GetRequiredService<Base.Web.Notifications.Notifier>(), sp.GetRequiredService<Base.Ui.TextCatalog>(), a.Host.Data, Microsoft.Extensions.Logging.Abstractions.NullLogger<RequestNoticeWorker>.Instance);
+        var worker = new RequestNoticeWorker(sp.GetRequiredService<Microsoft.Extensions.DependencyInjection.IServiceScopeFactory>(), sp.GetRequiredService<ReadRequestNotices>(), sp.GetRequiredService<MarkRequestAnnounced>(), sp.GetRequiredService<Base.Web.Notifications.Notifier>(), sp.GetRequiredService<Base.Ui.TextCatalog>(), Microsoft.Extensions.Logging.Abstractions.NullLogger<RequestNoticeWorker>.Instance);
         await worker.RoundAsync(CancellationToken.None);
         await worker.RoundAsync(CancellationToken.None);
         Assert.Equal(1, await a.Host.CountAsync($"select count(*) from notifications where kind = 'access' and user_id = '{OldInstall.OwnerId}' and link like '/centre/apps/{AccessHost.SecondId}/requests/%' and body like '%hopeful%'"));

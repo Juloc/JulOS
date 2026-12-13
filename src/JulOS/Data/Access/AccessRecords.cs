@@ -27,3 +27,12 @@ public sealed record InviteMade(string Name, string Token, DateTimeOffset Expire
 
 /// <summary>An app as the rules of access read it: its roles, whether it is on, its mode and the default role the owner chose (null: none chosen).</summary>
 public sealed record AppAccess(Guid Id, string Name, string ClientId, string[] Roles, bool Enabled, string Registration, string? DefaultRole);
+
+/// <summary>The request of a person (<see cref="UserId"/>) to join an app (<see cref="AppId"/>).</summary>
+public sealed record AppRequestKey(Guid AppId, Guid UserId);
+
+/// <summary>A request to join an app that its owner was not told of yet: the app and the person (ids) and their names for the notice.</summary>
+public sealed record RequestNoticeRow(Guid AppId, Guid UserId, string AppName, string Person);
+
+/// <summary>What one round of the notice worker needs: the owner of the centre (null: nobody), their language, and up to <see cref="AccessStore.NoticeBatch"/> requests not announced yet, oldest first.</summary>
+public sealed record RequestNotices(Guid? Owner, string? OwnerLang, IReadOnlyList<RequestNoticeRow> Requests);

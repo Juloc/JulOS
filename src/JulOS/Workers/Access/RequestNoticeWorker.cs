@@ -1,18 +1,16 @@
+using Base.Core;
+using Base.Service;
 using Base.Ui;
-using Base.Accounts;
-using Base.Data;
 using Base.Web.Notifications;
-using JulOS.Hub;
-using Npgsql;
 
 namespace JulOS.Access;
 
 /// <summary>
 /// Tells the owner of the centre that a person asks to join an app (night 13 Dec: "My apps" is gone, so the waiting requests need their own way to the owner). Every few seconds it takes the requests that were not announced yet (<c>app_requests.notified</c>), sends ONE notice
 /// of the base's <see cref="Notifier"/> to the owner (the bell, the toast, the push) that links to the existing page of the request, and marks the row. It works from the committed rows, so a registration that rolled back is never announced. The kind is <c>access</c>, the key
-/// the pair of person and app, so a later notice of the same request replaces the first. A failure is logged and tried again in the next round; the request is on the app's page all the same.
+/// the pair of person and app, so a later notice of the same request replaces the first. A failure is logged and tried again in the next round; the request is on the app's page all the same. It has no SQL of its own: a service reads, a service marks (SVC-01).
 /// </summary>
-public sealed class RequestNoticeWorker(Notifier notifier, TextCatalog texts, NpgsqlDataSource db, ILogger<RequestNoticeWorker> log) : BackgroundService
+public sealed class RequestNoticeWorker(IServiceScopeFactory scopes, ReadRequestNotices read, MarkRequestAnnounced mark, Notifier notifier, TextCatalog texts, ILogger<RequestNoticeWorker> log) : BackgroundService
 {
     public const string Kind = "access";
     public static readonly TimeSpan Every = TimeSpan.FromSeconds(15);
@@ -32,20 +30,20 @@ public sealed class RequestNoticeWorker(Notifier notifier, TextCatalog texts, Np
         catch (OperationCanceledException) { }          // the stop of the host, also when it is disposed without a stop
     }
 
+    /// <summary>One round: the requests and the owner come from a service, the notice goes out through the base's <see cref="Notifier"/>, and a service marks each request after its notice. The services run the way a request runs them (<see cref="RequestScope"/>), so the framework's rules hold.</summary>
     public async Task RoundAsync(CancellationToken ct)
     {
-        var rows = await db.QueryAsync("select q.app_id, q.user_id, a.name, u.name from app_requests q join oidc_apps a on a.id = q.app_id join users u on u.id = q.user_id where not q.notified order by q.created_at limit 20",
-            r => (App: r.GetGuid(0), User: r.GetGuid(1), AppName: r.GetString(2), Name: r.GetString(3)), ct);
-        if (rows.Count == 0) return;
-        var owner = await db.ScalarAsync<Guid?>(IssuerOwner.IdSql, ct);
-        foreach (var row in rows)
+        await using var scope = scopes.CreateAsyncScope();
+        var run = scope.ServiceProvider.GetRequiredService<RequestScope>();
+        var round = await run.Run(read, default(None), ct);
+        if (!round.Ok) throw new InvalidOperationException(round.Error!.Code);
+        var notices = round.Value;
+        var set = notices.Owner is null ? null : texts.For(notices.OwnerLang);
+        foreach (var row in notices.Requests)
         {
-            if (owner is { } to)
-            {
-                var lang = await db.ScalarAsync<string?>("select value #>> '{}' from user_settings where user_id = $1 and key = 'lang'", ct, to);
-                await notifier.SendAsync(to, Draft(texts.For(lang), row.App, row.User, row.AppName, row.Name), ct);
-            }
-            await db.ExecAsync("update app_requests set notified = true where app_id = $1 and user_id = $2", ct, row.App, row.User);          // no owner: nobody to tell, the request still waits on the app's page
+            if (notices.Owner is { } to) await notifier.SendAsync(to, Draft(set!, row.AppId, row.UserId, row.AppName, row.Person), ct);
+            var marked = await run.Run(mark, new AppRequestKey(row.AppId, row.UserId), ct);          // no owner: nobody to tell, the request still waits on the app's page
+            if (!marked.Ok) throw new InvalidOperationException(marked.Error!.Code);
         }
     }
 

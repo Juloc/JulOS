@@ -5,6 +5,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 ## Unreleased
 
 - The name of an app at the AI app stays within 60 characters when a key is renewed or a name is numbered.
+- Renewing the key of an app with the AI right no longer removes the old AI entry before the change is saved; when saving fails, the old entry stays and the new one is removed again.
 
 ## Machines (step 6a+6b)
 

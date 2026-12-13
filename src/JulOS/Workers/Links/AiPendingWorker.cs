@@ -13,26 +13,30 @@ public sealed class AiPendingWorker(NpgsqlDataSource db, IAiEntries entries, ILo
         using var timer = new PeriodicTimer(Every);
         do
         {
-            try { if (await RetryAsync(stoppingToken) is > 0 and var left) log.LogInformation("Links: {Left} entries at the AI app are still to be removed.", left); }
+            try { if (await RetryAsync(MinAge, stoppingToken) is > 0 and var left) log.LogInformation("Links: {Left} entries at the AI app are still to be removed.", left); }
             catch (OperationCanceledException) { return; }
             catch (Exception e) { log.LogWarning(e, "Links: the entries at the AI app could not be tried."); }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false));
     }
 
-    /// <summary>Tries every pending entry once; what is removed leaves the list. Gives how many are still open. Each step has its own short transaction: the call to the AI app never runs inside one.</summary>
-    private async Task<int> RetryAsync(CancellationToken ct)
+    /// <summary>A row younger than this is left alone: it may belong to a grant that is still open (<see cref="AiEntryMarks"/>).</summary>
+    public static readonly TimeSpan MinAge = TimeSpan.FromMinutes(10);
+
+    /// <summary>Tries every pending entry older than <paramref name="minAge"/> once; what is removed leaves the list, and the entry that waited for its name is renamed then. Gives how many are still open. Each step has its own short transaction: the call to the AI app never runs inside one.</summary>
+    public async Task<int> RetryAsync(TimeSpan minAge, CancellationToken ct)
     {
-        List<Guid> all;
-        await using (var tx = await SqlTx.BeginAsync(db, ct)) all = await AiPending.OldestAsync(tx, ct);
+        List<PendingEntry> all;
+        await using (var tx = await SqlTx.BeginAsync(db, ct)) all = await AiPending.OldestAsync(tx, DateTimeOffset.UtcNow - minAge, ct);
         var left = 0;
-        foreach (var id in all)
+        foreach (var e in all)
         {
             try
             {
-                await entries.DeleteAsync(id, ct);
+                await entries.DeleteAsync(e.Id, ct);
+                if (e.RenameId is { } id && e.RenameTo is { } name) { try { await entries.RenameAsync(id, name, ct); } catch (AiEntryException) { /* the helper name stays */ } }
                 await using var tx = await SqlTx.BeginAsync(db, ct);
-                await AiPending.RemoveAsync(tx, id, ct);
+                await AiPending.RemoveAsync(tx, e.Id, ct);
                 await tx.CommitAsync(ct);
             }
             catch (AiEntryException) { left++; }

@@ -2,6 +2,10 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`. The old JulOS line ended at 0.37.0; its changelog is in git history (before the root move, decision 105).
 
+## Unreleased
+
+- Store: an uninstall that the docker app refuses no longer removes the app's entry at the AI app, and an uninstall takes back only the link of the app itself, not of another app at the same address.
+
 ## Machines (step 6a+6b)
 
 - The list of machines, the agent at its old paths, the hosts door `GET /api/hosts/v1`; the vault header is now `X-JulOS-Person`.

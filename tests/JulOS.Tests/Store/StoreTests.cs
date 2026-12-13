@@ -212,12 +212,43 @@ public class StoreTests
         await h.Links.InstallAsync(h.SentCode());
         h.Docker.Jobs.Values.Single().Outcome = "ok";
         await h.PollAsync();
+        Assert.Single(h.Links.Ai.Entries);
         h.Docker.RefuseUninstall = "not_installed";
         var refused = await h.PostAsync("/store/todo/uninstall");
         Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.Status);
         Assert.Contains("not installed by the docker app", refused.Html);
         Assert.Equal(1, await h.Links.CountAsync("select count(*) from connected_apps where origin = 'https://todo.example.com' and key_hash is not null and revoked_at is null"));
         Assert.Equal(0, await h.Links.CountAsync("select count(*) from store_installs where kind = 'uninstall'"));          // no row of a job that was never started
+        Assert.Single(h.Links.Ai.Entries);          // SD-01: the docker app is asked first, so the entry at the AI app (an outbound delete no rollback undoes) is still there
+    }
+
+    [Fact]
+    public async Task An_uninstall_asks_the_docker_app_before_it_takes_the_entry_at_the_AI_app_away()
+    {
+        await using var h = await StoreHost.StartAsync();
+        StoreHost.JobIdOf(await h.PostAsync(Todo, ("host", "todo.example.com"), ("reach", "home")));
+        await h.Links.InstallAsync(h.SentCode());
+        h.Docker.Jobs.Values.Single().Outcome = "ok";
+        await h.PollAsync();
+        var asked = false;
+        h.Docker.OnUninstall = () => asked = Assert.Single(h.Links.Ai.Entries) is not null;          // at the moment of the question the entry is still there
+        StoreHost.JobIdOf(await h.PostAsync("/store/todo/uninstall"));
+        Assert.True(asked);
+        Assert.Empty(h.Links.Ai.Entries);
+    }
+
+    [Fact]
+    public async Task An_uninstall_does_not_take_back_the_link_of_another_app_that_lives_at_the_old_address()
+    {
+        await using var h = await StoreHost.StartAsync();
+        StoreHost.JobIdOf(await h.PostAsync(Todo, ("host", "todo.example.com"), ("reach", "home")));
+        await h.Links.InstallAsync(h.SentCode());
+        h.Docker.Jobs.Values.Single().Outcome = "ok";
+        await h.PollAsync();
+        await h.Links.Centre.Data.ExecAsync("update app_links set app_id = 'other' where origin = 'https://todo.example.com'", CancellationToken.None);          // another app now answers at that address
+        StoreHost.JobIdOf(await h.PostAsync("/store/todo/uninstall"));
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from connected_apps where origin = 'https://todo.example.com' and key_hash is not null and revoked_at is null"));
+        Assert.Single(h.Links.Ai.Entries);
     }
 
     [Fact]

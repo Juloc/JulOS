@@ -39,6 +39,8 @@ internal sealed class FakeDockerApp : HttpMessageHandler
     public bool Reachable { get; set; } = true;
     public string? RefuseStart { get; set; }
     public string? RefuseUninstall { get; set; }
+    /// <summary>Called when a <c>POST /uninstalls</c> arrives (a test looks at what JulOS has done until then).</summary>
+    public Action? OnUninstall { get; set; }
     public string AcceptedKey { get; set; } = Key;
     public HashSet<string> Installed { get; } = [];
     /// <summary>The ids the catalog marks as system apps; <see cref="SendSystemField"/> false is an older docker app that sends no <c>system</c> at all.</summary>
@@ -94,6 +96,7 @@ internal sealed class FakeDockerApp : HttpMessageHandler
         }
         if (request.Method == HttpMethod.Post && path == "/uninstalls")
         {
+            OnUninstall?.Invoke();
             if (RefuseUninstall is { } code) return Error(HttpStatusCode.Conflict, code);
             var job = new Job(Guid.NewGuid().ToString("N"), "uninstall", body.GetProperty("app").GetString()!, false);
             Jobs[job.Id] = job;

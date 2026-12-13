@@ -13,7 +13,7 @@ namespace JulOS.Access;
 /// <item>An approval by the base's page: nothing. The roles are the owner's to give, on the page of the app (decision 29).</item>
 /// </list>
 /// </summary>
-public sealed class JoinHook(AccessStore store, AuditStore audit) : IRegistrationHook
+public sealed class JoinHook(AccessStore store, AppJoin join, AuditStore audit) : IRegistrationHook
 {
     /// <summary>One answer for every way a registration is not possible, so a visitor learns nothing of which app exists or how it is set (AUTH-08).</summary>
     private static readonly Error Closed = Error.NotFound("register.closed", "Registration is not open.");
@@ -21,9 +21,7 @@ public sealed class JoinHook(AccessStore store, AuditStore audit) : IRegistratio
     private static readonly Error NoApp = Error.Conflict("access.invite_no_app", "This invitation is not for an app.");
 
     public async ValueTask<Error?> CanRegisterAsync(string? hint, CancellationToken ct) =>
-        await store.FindByHintAsync(hint, ct) is { } app && Open(app) ? null : Closed;
-
-    private static bool Open(AppAccess app) => app.Enabled && RegistrationModes.Strangers(app.Registration) && RegistrationModes.DefaultRole(app.Roles, app.DefaultRole) is not null;
+        await store.FindByHintAsync(hint, ct) is { } app && AskRules.Open(app) ? null : Closed;
 
     public async ValueTask<Error?> JoinedAsync(SqlTx tx, PersonJoined joined, CancellationToken ct)
     {
@@ -55,18 +53,8 @@ public sealed class JoinHook(AccessStore store, AuditStore audit) : IRegistratio
     private async ValueTask<Error?> RegisteredAsync(SqlTx tx, PersonJoined joined, CancellationToken ct)
     {
         var app = joined.Hint is { Length: > 0 } hint && IssuerRules.LooksLikeClientId(hint) ? (await tx.QueryAsync($"{AccessStore.AppSql} where client_id = $1", AccessStore.ReadApp, ct, hint)).FirstOrDefault() : null;
-        if (app is null || !Open(app)) return Closed;
-        if (RegistrationModes.Of(app.Registration) == RegistrationMode.Open)
-        {
-            var role = RegistrationModes.DefaultRole(app.Roles, app.DefaultRole)!;
-            await AppRegistry.SetRoleAsync(tx, app.Id, joined.UserId, role, ct);
-            await audit.AddAsync(tx, joined.Name, "access.registered", null, $"{app.Name} = {role}", ct);
-        }
-        else
-        {
-            await AccessStore.AddRequestAsync(tx, joined.UserId, app.Id, ct);
-            await audit.AddAsync(tx, joined.Name, "access.requested", null, app.Name, ct);
-        }
+        if (app is null || !AskRules.Open(app)) return Closed;
+        await join.JoinAsync(tx, joined.UserId, joined.Name, app, ct);
         return null;
     }
 }

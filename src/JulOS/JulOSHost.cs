@@ -141,6 +141,7 @@ public static class JulOSHost
     {
         services.AddSingleton<AccessStore>();
         services.AddSingleton<AppInvites>();
+        services.AddSingleton<AppJoin>();
         services.AddSingleton<IRegistrationHook, JoinHook>();
     }
 

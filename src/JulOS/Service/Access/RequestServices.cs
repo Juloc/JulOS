@@ -31,9 +31,9 @@ public sealed class ApproveAppRequest(AuditStore audit) : Service<RequestDecisio
     }
 }
 
-/// <summary>The owner turns a request away: it is removed and the person gets nothing. They keep their account (the owner removes it among the people when they want to) and may ask again. Refusing takes nothing away from anybody, so no proof is asked. History: <c>access.refused</c>.</summary>
+/// <summary>The owner turns a request away: it is removed and the person gets nothing. They keep their account (the owner removes it among the people when they want to) and may ask again after 24 hours (<see cref="RequestAppAccess"/>; the time of the refusal is kept for that). Refusing takes nothing away from anybody, so no proof is asked. History: <c>access.refused</c>.</summary>
 [NoTool("the administration of the sign-in centre is not a tool (TOOL-04)")]
-public sealed class RefuseAppRequest(AuditStore audit) : Service<RequestDecision, None>
+public sealed class RefuseAppRequest(AuditStore audit, TimeProvider clock) : Service<RequestDecision, None>
 {
     public override ServiceInfo Info => new(Op.Write, HubPermissions.Centre, Area.Admin);
 
@@ -42,6 +42,7 @@ public sealed class RefuseAppRequest(AuditStore audit) : Service<RequestDecision
         if (!await AppRegistry.IsOwnerAsync(c.Tx, c.UserId, c.Ct)) return CentreErrors.OwnerOnly;
         var row = (await c.Tx.QueryAsync("select a.name, u.name from app_requests r join oidc_apps a on a.id = r.app_id join users u on u.id = r.user_id where r.app_id = $1 and r.user_id = $2", r => (App: r.GetString(0), User: r.GetString(1)), c.Ct, c.In.AppId, c.In.UserId)).FirstOrDefault();
         if (row.App is null || !await AccessStore.DropRequestAsync(c.Tx, c.In.UserId, c.In.AppId, c.Ct)) return AccessErrors.RequestMissing;
+        await AccessStore.RememberRefusalAsync(c.Tx, c.In.UserId, c.In.AppId, clock.GetUtcNow(), c.Ct);
         await audit.AddAsync(c.Tx, c.Caller.Name, "access.refused", c.Client.Address, $"{row.User}: {row.App}", c.Ct);
         return new None();
     }

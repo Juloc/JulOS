@@ -5,6 +5,14 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 ## Unreleased
 
 - The AI app reaches an app's tools only through the app's live link (decision 106): the table `tool_apps` and the owner's page `/centre/tools/apps/<id>` are gone; an app without a link shows "Not linked" in `/centre/tools`.
+- The size limit of an agent's answer (600,000) now counts bytes, not characters, and `docs/AGENT-DOOR.md` names the real limits (answer, and the whole message on the link).
+- The installer shows a wrong or expired pairing code in English, like every other answer of the agent's doors, instead of a mix of German and English.
+- Rename, pair and delete opened from a machine's page now return to that machine (cancel, close and save), not to the list.
+- A hand-made post to a machine's page with an unknown step now says it was not known instead of "Saved".
+- The page of a machine says "answered by the older single agent" only where that is true; a new agent that merely names the word is shown as "Not set up" for the other role.
+- An agent that is removed, or whose machine is deleted, while it connects no longer stays connected: the link checks its token again once it is registered.
+- Pairing an agent again now closes the open link of the old agent of that role (the other agent of the machine stays connected).
+- The consent for the rights `hosts` and `agent` now says what they give: the machines of every person of this JulOS, not only of the person who agrees (HAD-01).
 
 ## Machines (step 6a+6b)
 

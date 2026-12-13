@@ -4,7 +4,7 @@ JulOS keeps the list of the person's machines and the agent on each. A connected
 
 ## Getting the right
 
-The app connects to JulOS with the base's connect flow and asks for the scope `hosts`. The person agrees on the consent page; the app receives a key.
+The app connects to JulOS with the base's connect flow and asks for the scope `hosts`. An administrator of this JulOS agrees on the consent page; the app receives a key. The consent says that the right covers the machines of every person of this JulOS: the key is not bound to the person who agreed, and the app may name any active person in `X-JulOS-Person` (decision 42, the same trust as the right `signin`). Grant it only to an app you trust with every person's machine list.
 
 ## Asking
 
@@ -26,7 +26,7 @@ curl https://julos.example.com/api/hosts/v1 \
 ]}
 ```
 
-`agent` is `null` for a machine without an agent. `online` is true while the agent is connected to JulOS now. A machine can have two agents (the system service and the session agent, decision 93); `agent` then shows them as one: the version and platform of the system service, `online` when either is connected, `caps` the words of both, `kind` `desktop` when a session agent exists, `lastSeen` the later of the two. Use the agent door (`docs/AGENT-DOOR.md`) to reach them: it picks the right one by the path. At most 20 machines per person.
+`agent` is `null` for a machine without an agent. `online` is true while the agent is connected to JulOS now. A machine can have two agents (the system service and the session agent, decision 93); `agent` then shows them as one: the version and platform of the system service, `online` when either is connected, `caps` the words of both, `kind` `desktop` when a session agent exists, `lastSeen` the later of the two. `caps` are the words the agent reports about itself; they do not say what the routing allows: a new agent that says `host` while it is enrolled for the role `desktop` still gets no `/v1/host/` request (only a legacy agent is asked in the place of the other role). Use the agent door (`docs/AGENT-DOOR.md`) to reach them: it picks the right one by the path. At most 20 machines per person.
 
 ## Errors
 

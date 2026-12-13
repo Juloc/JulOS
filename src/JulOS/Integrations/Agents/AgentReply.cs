@@ -12,7 +12,7 @@ public sealed class AgentUnavailableException(string message, Exception? inner =
 
 public enum AgentFailure { Gone, Timeout, TooLarge }
 
-/// <summary>The largest answer of an agent that is taken (the limit of the agent API v1).</summary>
+/// <summary>The largest answer of an agent that is taken (the limit of the agent API v1): the JSON of its <c>body</c> as UTF-8 bytes, not characters. A whole message above <see cref="AgentLink.MaxTextBytes"/> ends the link instead.</summary>
 public static class AgentLimits
 {
     public const int MaxResponseBytes = 600_000;

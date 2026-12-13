@@ -9,8 +9,8 @@ public sealed record HostRow(Guid Id, string Name, string? Hostname, string? Os,
     public AgentRow? Agent => Agents.FirstOrDefault(a => a.Role == AgentRoute.Host) ?? Agents.FirstOrDefault();
 }
 
-/// <summary>What the person sees of an enrolled agent: the stored values, and the live ones while its link is open (<see cref="Online"/>).</summary>
-public sealed record AgentView(bool Online, string? Version, string? Platform, string Kind, IReadOnlyList<string> Caps, IReadOnlyList<string> Allow, DateTimeOffset? LastSeen, bool AutoUpdate, bool Outdated, bool CanUpdate, string Role = AgentRoute.Host);
+/// <summary>What the person sees of an enrolled agent: the stored values, and the live ones while its link is open (<see cref="Online"/>). <see cref="Legacy"/> is the row's flag (enrolled before the roles): only such an agent is asked in the place of the other role (<see cref="AgentRoute.Pick{T}"/>).</summary>
+public sealed record AgentView(bool Online, string? Version, string? Platform, string Kind, IReadOnlyList<string> Caps, IReadOnlyList<string> Allow, DateTimeOffset? LastSeen, bool AutoUpdate, bool Outdated, bool CanUpdate, string Role = AgentRoute.Host, bool Legacy = false);
 
 /// <summary>
 /// A machine as a person or an app sees it. <see cref="Agent"/> is the machine as ONE agent, the shape every list and the door for apps have always had: the values of the agent that answers the host requests (the host role, else the only other one), online when
@@ -34,6 +34,9 @@ public sealed record AgentEnrolled(string Token, Guid HostId, string Role);
 
 /// <summary>What the link door asks: the agent of a token (the token itself is never kept).</summary>
 public sealed record AgentTokenAsk(string Token);
+
+/// <summary>The agent a link was opened for: asked again, after the link registered, whether this token still belongs to it.</summary>
+public sealed record AgentStillAsk(string Token, Guid HostId, Guid UserId, string Role);
 
 /// <summary>A touch: what the agent said in its hello (or nothing, when its link ended).</summary>
 public sealed record AgentTouchAsk(Guid UserId, Guid HostId, string Role, AgentInfo Info);

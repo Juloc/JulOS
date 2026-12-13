@@ -66,7 +66,7 @@ public static class HostStore
     /// </summary>
     public static async ValueTask<bool> NewCodesAsync(SqlTx tx, Guid user, Guid host, IReadOnlyList<(string Role, string Hash)> codes, DateTimeOffset now, CancellationToken ct)
     {
-        if (codes.Count == 0 || codes.Any(c => !AgentCredentials.IsRole(c.Role))) return false;
+        if (codes.Count == 0 || codes.Any(c => !AgentRoute.IsRole(c.Role))) return false;
         if ((await tx.QueryAsync("select 1 from hosts where id = $1 and user_id = $2", r => r.GetInt32(0), ct, host, user)).Count == 0) return false;
         await tx.ExecAsync("delete from agent_codes where user_id = $1 and (host_id = $2 or expires_at < $3)", ct, user, host, now);
         foreach (var (role, hash) in codes)

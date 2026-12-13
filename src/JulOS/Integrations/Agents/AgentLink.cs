@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Collections.Concurrent;
 using System.Net.WebSockets;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 
@@ -44,16 +45,14 @@ public sealed class AgentLink
     public IReadOnlyList<string> Caps { get; private set; } = [];
     /// <summary>Aktionsarten, die der Agent lokal erlaubt (hello "allow", siehe <see cref="AgentLabels.Rights"/>); Stufe 3.</summary>
     public IReadOnlyList<string> Allow { get; private set; } = [];
-    public DateTimeOffset Since { get; }
 
-    public AgentLink(WebSocket ws, Guid hostId, Guid userId, string role, bool legacy, ILogger log, DateTimeOffset since)
+    public AgentLink(WebSocket ws, Guid hostId, Guid userId, string role, bool legacy, ILogger log)
     {
-        _ws = ws; HostId = hostId; UserId = userId; Role = role; Legacy = legacy; _log = log; Since = since;   // the clock comes from the caller's TimeProvider (CODE-05)
+        _ws = ws; HostId = hostId; UserId = userId; Role = role; Legacy = legacy; _log = log;
     }
 
-    private sealed class Pending(Action<AgentProgress>? onProgress = null)
+    private sealed class Pending
     {
-        public readonly Action<AgentProgress>? OnProgress = onProgress;
         public readonly TaskCompletionSource<AgentReply> Done = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
@@ -163,22 +162,9 @@ public sealed class AgentLink
                 if (!_pending.TryGetValue(id, out var p)) return;           // abgebrochen oder zu spaet
                 var status = root.GetProperty("status").GetInt32();
                 var json = root.TryGetProperty("body", out var b) ? b.GetRawText() : "{}";
-                if (json.Length > AgentLimits.MaxResponseBytes) { p.Done.TrySetException(new AgentUnavailableException("Antwort des Agenten zu groß.") { Failure = AgentFailure.TooLarge }); return; }
+                if (Encoding.UTF8.GetByteCount(json) > AgentLimits.MaxResponseBytes) { p.Done.TrySetException(new AgentUnavailableException("Antwort des Agenten zu groß.") { Failure = AgentFailure.TooLarge }); return; }
                 if (status is < 100 or > 599) throw new ProtocolViolation("Status ungültig");
                 p.Done.TrySetResult(new AgentReply(status, json));
-                return;
-            }
-            case "progress":
-            {
-                // Fortschritt einer langen Aktion (Stufe 3): nur zu einer offenen Anfrage, Text gekuerzt und bereinigt, Zaehler begrenzt
-                var id = root.GetProperty("id").GetInt32();
-                if (!_pending.TryGetValue(id, out var p) || p.OnProgress is not { } cb) return;
-                var text = root.TryGetProperty("text", out var tx) && tx.ValueKind == JsonValueKind.String ? AgentLabels.Printable(tx.GetString(), 160) : "";
-                int? done = root.TryGetProperty("done", out var dn) && dn.ValueKind == JsonValueKind.Number && dn.TryGetInt32(out var d) ? Math.Clamp(d, 0, 100000) : null;
-                int? total = root.TryGetProperty("total", out var tt) && tt.ValueKind == JsonValueKind.Number && tt.TryGetInt32(out var n) ? Math.Clamp(n, 0, 100000) : null;
-                string[]? lines = root.TryGetProperty("lines", out var ln) && ln.ValueKind == JsonValueKind.Array
-                    ? [.. ln.EnumerateArray().Take(20).Where(x => x.ValueKind == JsonValueKind.String).Select(x => AgentLabels.PrintableIndented(x.GetString(), 200))] : null;
-                try { cb(new AgentProgress(text, done, total, lines)); } catch (Exception e) when (e is not OutOfMemoryException) { _log.LogDebug("Fortschritt nicht verarbeitet ({Type})", e.GetType().Name); }
                 return;
             }
             default: return;                                                // Unbekanntes wird ueberlesen (neuere Agenten)
@@ -241,19 +227,19 @@ public sealed class AgentLink
 
     // ------------------------------------------------------------------ Anfragen
 
-    private (int Id, Pending Pending) Register(Action<AgentProgress>? onProgress = null)
+    private (int Id, Pending Pending) Register()
     {
         if (_pending.Count >= MaxPending) throw new AgentUnavailableException("Agent is overloaded.");
         var id = Interlocked.Increment(ref _nextId);
-        var p = new Pending(onProgress);
+        var p = new Pending();
         _pending[id] = p;
         return (id, p);
     }
 
-    /// <summary>Eine Anfrage der Agent-API v1; Pfad und Inhalt kommen vom Server, nie vom Browser frei. <paramref name="onProgress"/> bekommt die Fortschrittsmeldungen langer Aktionen.</summary>
-    public async Task<AgentReply> RequestAsync(HttpMethod method, string path, string? jsonBody, TimeSpan timeout, CancellationToken ct, Action<AgentProgress>? onProgress = null)
+    /// <summary>Eine Anfrage der Agent-API v1; Pfad und Inhalt kommen vom Server, nie vom Browser frei.</summary>
+    public async Task<AgentReply> RequestAsync(HttpMethod method, string path, string? jsonBody, TimeSpan timeout, CancellationToken ct)
     {
-        var (id, p) = Register(onProgress);
+        var (id, p) = Register();
         try
         {
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -290,10 +276,6 @@ public sealed class AgentLink
     }
 }
 
-/// <summary>Eine Fortschrittsmeldung des Agenten zu einer laufenden Aktion: Text (bereinigt), erledigt und gesamt (wenn bekannt).</summary>
-/// <summary>Fortschritt einer langen Aktion: letzte Zeile, Zaehler und die Ausgabezeilen seit der letzten Meldung (Live-Ansicht).</summary>
-public sealed record AgentProgress(string Text, int? Done, int? Total, string[]? Lines = null);
-
 /// <summary>Was ein Agent von sich meldet (reine Anzeigewerte, jeder darf fehlen).</summary>
 public sealed record AgentInfo(string? Version, string? Platform, string? Hostname = null, string? Os = null, IReadOnlyList<string>? Caps = null, IReadOnlyList<string>? Allow = null);
 
@@ -310,9 +292,6 @@ public static class AgentLabels
     /// <summary>Die Lese-Faehigkeiten der Host-Gruppe (je ein fester Pfad /v1/host/...).</summary>
     public static readonly string[] HostCaps = ["sysinfo", "updates", "services", "docker"];
 
-    /// <summary>Ab dieser Version meldet ein Desktop-Agent die Host-Faehigkeiten selbst (sonst "liefert noch keine Systemwerte": <see cref="HostSupport"/> sagt "update").</summary>
-    public static readonly Version MinDesktopHostVersion = new(0, 7, 0);
-
     /// <summary>
     /// Ergaenzt die gemeldeten Woerter fuer Agenten vor 0.7.0, damit die Oberflaeche einheitlich nach Woertern fragen kann: "host", sobald eine Lese-Faehigkeit da ist (ein Host-Agent 0.5/0.6),
     /// "desktop", wenn die Plattform keinen Host-Agenten ohne Desktop meint (ein alter Desktop-Agent meldet gar keine Woerter). Die Reihenfolge ist die von <see cref="Caps"/>.
@@ -325,63 +304,8 @@ public static class AgentLabels
         return [.. Caps.Where(set.Contains)];
     }
 
-    /// <summary>
-    /// Kann der Agent dieses Hosts die Host-Funktionen (Systemwerte, Updates, Aktionen)? "yes": er hat "host" gemeldet; "update": ein Desktop-Agent vor 0.7.0 (bringt sich per Selbst-Update auf den Stand, ohne dass dabei ein Recht entsteht);
-    /// "none": verbunden und neu genug, meldet aber nichts davon (kein Linux); "unknown": nicht verbunden, der Stand ist nicht bekannt. <paramref name="liveCaps"/> ist null, solange der Agent nicht verbunden ist.
-    /// </summary>
-    public static string HostSupport(string? platform, string? version, IReadOnlyCollection<string>? liveCaps)
-    {
-        if (liveCaps is not null && liveCaps.Contains("host")) return "yes";
-        var old = KindOf(platform) == "desktop" && AgentLinks.TryParseVersion(version) is { } v && v < MinDesktopHostVersion;
-        if (old) return "update";
-        return liveCaps is null ? "unknown" : "none";
-    }
-
     /// <summary>Die lokalen Rechte (Aktionsarten), die ein Agent melden darf (dieselben Woerter wie AgentControl.Rights).</summary>
     public static readonly string[] Rights = ["updates", "reboot", "services", "docker", "logs", "disks", "files-root"];
-
-    /// <summary>Anzeigetext des Agenten: nur druckbare Zeichen, hoechstens <paramref name="max"/> lang (Steuerzeichen und Umbrueche fallen weg).</summary>
-    public static string Printable(string? s, int max)
-    {
-        if (s is null) return "";
-        var sb = new System.Text.StringBuilder();
-        foreach (var rune in s.EnumerateRunes())
-        {
-            if (sb.Length >= max) break;
-            if (System.Text.Rune.GetUnicodeCategory(rune) is System.Globalization.UnicodeCategory.Control or System.Globalization.UnicodeCategory.Format or System.Globalization.UnicodeCategory.LineSeparator
-                or System.Globalization.UnicodeCategory.ParagraphSeparator or System.Globalization.UnicodeCategory.PrivateUse or System.Globalization.UnicodeCategory.Surrogate or System.Globalization.UnicodeCategory.OtherNotAssigned) continue;
-            sb.Append(rune.ToString());
-        }
-        return sb.ToString().Trim();
-    }
-
-    /// <summary>Eine Zeile der Ausgabe eines Programms: wie <see cref="Printable"/>, aber die Einrueckung am Anfang bleibt (apt rueckt Paketlisten ein).</summary>
-    public static string PrintableIndented(string? s, int max)
-    {
-        var lead = 0;
-        while (s is not null && lead < s.Length && lead < 8 && s[lead] == ' ') lead++;
-        var text = Printable(s, max);
-        return text.Length == 0 ? "" : new string(' ', lead) + text;
-    }
-
-    /// <summary>Ausgabe eines Programms auf dem Host (zum Beispiel apt): wie <see cref="Printable"/>, aber Zeilenumbrueche bleiben (CRLF wird LF, ein Tabulator ein Leerzeichen, nie mehr als eine Leerzeile hintereinander), damit der Dialog sie als Text mit Umbruch zeigen kann.</summary>
-    public static string PrintableLines(string? s, int max)
-    {
-        if (s is null) return "";
-        var sb = new System.Text.StringBuilder();
-        var newlines = 0;
-        foreach (var rune in s.Replace("\r\n", "\n").EnumerateRunes())
-        {
-            if (sb.Length >= max) break;
-            if (rune.Value == '\n') { if (++newlines <= 2) sb.Append('\n'); continue; }
-            newlines = 0;
-            if (rune.Value == '\t') { sb.Append(' '); continue; }
-            if (System.Text.Rune.GetUnicodeCategory(rune) is System.Globalization.UnicodeCategory.Control or System.Globalization.UnicodeCategory.Format or System.Globalization.UnicodeCategory.LineSeparator
-                or System.Globalization.UnicodeCategory.ParagraphSeparator or System.Globalization.UnicodeCategory.PrivateUse or System.Globalization.UnicodeCategory.Surrogate or System.Globalization.UnicodeCategory.OtherNotAssigned) continue;
-            sb.Append(rune.ToString());
-        }
-        return sb.ToString().Trim();
-    }
 
     /// <summary>Eine Liste von Woertern aus dem hello: nur aus <paramref name="allowed"/>, ohne Doppelte, in der Reihenfolge der Erlaubnisliste. Alles Falsche gibt eine leere Liste.</summary>
     internal static IReadOnlyList<string> Words(JsonElement root, string name, string[] allowed)

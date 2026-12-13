@@ -623,13 +623,14 @@ err.host.agent_missing = Mit diesem Rechner ist kein Agent gekoppelt.
 err.host.too_many = Du hast schon so viele Rechner, wie du haben darfst (20).
 err.host.not_connected = Der Agent ist gerade nicht verbunden.
 err.host.too_many_codes = Zu viele Versuche in kurzer Zeit. Bitte kurz warten.
+err.host.bad_step = Dieser Schritt ist nicht bekannt; es wurde nichts geändert.
 err.host.update.no_file = Auf diesem Server liegt keine Agent-Datei zum Aktualisieren.
 err.host.update.too_old = Dieser Agent ist zu alt, um sich selbst zu aktualisieren: neu koppeln.
 err.host.update.current = Der Agent ist aktuell.
 err.host.update.unreachable = Der Agent hat nicht geantwortet.
 err.host.update.refused = Der Agent hat die Aktualisierung abgelehnt.
-connect.scope.hosts = Deine Rechner sehen und ob ihre Agenten online sind (nur die Liste; die Rechner selbst erreicht die App damit nicht)
-connect.scope.agent = Anfragen an die Agenten auf deinen Rechnern senden (der Agent entscheidet selbst, was er erlaubt)
+connect.scope.hosts = Die Rechner aller Menschen dieses JulOS sehen und ob ihre Agenten online sind (nur die Liste; die Rechner selbst erreicht die App damit nicht)
+connect.scope.agent = Anfragen an die Agenten auf den Rechnern aller Menschen dieses JulOS senden (der Agent entscheidet selbst, was er erlaubt)
 
 desktop.open_app = Öffnen
 

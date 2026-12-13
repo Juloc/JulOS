@@ -2,8 +2,11 @@ using Base.Data;
 using System.Net;
 using System.Net.WebSockets;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using JulOS.Hosts;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace JulOS.Tests.Hosts;
 
@@ -119,5 +122,143 @@ public class AgentLinkTests
         Assert.Equal("welcome", first.GetProperty("t").GetString());
         var order = (await HostsHost.ReceiveAsync(ws))!.Value;
         Assert.Equal("update", order.GetProperty("t").GetString());
+    }
+
+    private static AgentLinks LinksOf(HostsHost h) => h.Kit.App.Services.GetRequiredService<AgentLinks>();
+
+    [Fact]
+    public async Task Pairing_a_role_again_closes_the_open_link_of_that_role_only_and_the_old_token_is_no_good()
+    {
+        await using var h = await HostsHost.StartAsync();
+        var host = await h.AddHostAsync(h.Alice.Id, "Test Desktop");
+        var hostToken = await h.AddAgentAsync(h.Alice.Id, host, role: AgentRoute.Host);
+        var deskToken = await h.AddAgentAsync(h.Alice.Id, host, role: AgentRoute.Desktop);
+        using var wsHost = await OpenAsync(h, hostToken);
+        using var wsDesk = await OpenAsync(h, deskToken);
+        var links = LinksOf(h);
+        await WaitAsync(() => Task.FromResult(links.Status(host, "host") is not null && links.Status(host, "desktop") is not null));
+
+        var enrolled = await h.EnrolAsync(await h.AddCodeAsync(h.Alice.Id, host, AgentRoute.Host));
+        Assert.Equal(HttpStatusCode.OK, enrolled.Status);
+
+        Assert.Null(await HostsHost.ReceiveAsync(wsHost));                          // the link of the old host token was closed by the server
+        Assert.Null(links.Status(host, "host"));
+        Assert.NotNull(links.Status(host, "desktop"));                              // the session agent was not touched
+        await Assert.ThrowsAnyAsync<Exception>(() => h.ConnectAsync(hostToken));
+        using var again = await OpenAsync(h, enrolled.Body.GetProperty("token").GetString()!);          // the new token works
+        await WaitAsync(() => Task.FromResult(links.Status(host, "host") is not null));
+    }
+
+    [Fact]
+    public async Task An_agent_removed_or_paired_again_while_its_hello_is_on_the_way_does_not_stay_connected()
+    {
+        await using var h = await HostsHost.StartAsync();
+        var links = LinksOf(h);
+
+        // removed after the token was checked and before the hello: nothing was registered yet, so the removal had nothing to close
+        var host = await h.AddHostAsync(h.Alice.Id, "Test Desktop");
+        var token = await h.AddAgentAsync(h.Alice.Id, host);
+        using (var ws = await h.ConnectAsync(token))
+        {
+            Assert.Equal(HttpStatusCode.SeeOther, (await h.PostAsync($"/hosts/{host}/agent/remove", h.Alice)).Status);
+            Assert.Equal("welcome", await HostsHost.HelloAsync(ws));
+            Assert.Null(await HostsHost.ReceiveAsync(ws));                          // closed by the server after the second look at the token
+            Assert.Null(links.Status(host, "host"));
+        }
+
+        // paired again in the same gap
+        var other = await h.AddHostAsync(h.Alice.Id, "Second");
+        var old = await h.AddAgentAsync(h.Alice.Id, other);
+        using (var ws = await h.ConnectAsync(old))
+        {
+            Assert.Equal(HttpStatusCode.OK, (await h.EnrolAsync(await h.AddCodeAsync(h.Alice.Id, other, AgentRoute.Host))).Status);
+            Assert.Equal("welcome", await HostsHost.HelloAsync(ws));
+            Assert.Null(await HostsHost.ReceiveAsync(ws));
+            Assert.Null(links.Status(other, "host"));
+        }
+
+        // the machine deleted in the gap
+        var gone = await h.AddHostAsync(h.Alice.Id, "Third");
+        var goneToken = await h.AddAgentAsync(h.Alice.Id, gone);
+        using (var ws = await h.ConnectAsync(goneToken))
+        {
+            Assert.Equal(HttpStatusCode.SeeOther, (await h.PostAsync($"/hosts/{gone}/delete", h.Alice)).Status);
+            Assert.Equal("welcome", await HostsHost.HelloAsync(ws));
+            Assert.Null(await HostsHost.ReceiveAsync(ws));
+            Assert.Null(links.Status(gone, "host"));
+        }
+    }
+
+    [Fact]
+    public async Task A_link_whose_token_is_no_longer_valid_is_taken_out_again_and_so_is_one_whose_check_fails()
+    {
+        var links = new AgentLinks(NullLogger<AgentLinks>.Instance);
+        var (host, user) = (Guid.NewGuid(), Guid.NewGuid());
+        foreach (var check in new Func<Task<bool>>[] { () => Task.FromResult(false), () => throw new InvalidOperationException("the database is not there") })
+        {
+            var socket = new FakeSocket();
+            await links.RunAsync(socket, host, user, "host", false, "0.9.0", _ => Task.CompletedTask, CancellationToken.None, stillValid: check);
+            Assert.Null(links.Status(host, "host"));
+            Assert.Equal(WebSocketState.Aborted, socket.State);
+        }
+        var good = new FakeSocket();
+        var run = links.RunAsync(good, host, user, "host", false, "0.9.0", _ => Task.CompletedTask, CancellationToken.None, stillValid: () => Task.FromResult(true));
+        await WaitAsync(() => Task.FromResult(links.Status(host, "host") is not null));
+        good.Abort();
+        await run;
+        Assert.Null(links.Status(host, "host"));
+    }
+
+    [Fact]
+    public async Task Links_that_register_at_the_same_moment_for_one_place_leave_exactly_one_open_and_close_all_others()
+    {
+        var links = new AgentLinks(NullLogger<AgentLinks>.Instance);
+        var (host, user) = (Guid.NewGuid(), Guid.NewGuid());
+        for (var round = 0; round < 25; round++)
+        {
+            var sockets = Enumerable.Range(0, 16).Select(_ => new FakeSocket()).ToList();
+            var go = new TaskCompletionSource();
+            var runs = sockets.Select(s => Task.Run(async () => { await go.Task; await links.RunAsync(s, host, user, "host", false, "0.9.0", _ => Task.CompletedTask, CancellationToken.None, stillValid: () => Task.FromResult(true)); })).ToList();
+            go.SetResult();
+            // every replaced link is closed by the server, so every run but one ends; one that was overwritten without being closed would run on
+            await WaitAsync(() => Task.FromResult(runs.Count(r => r.IsCompleted) == sockets.Count - 1));
+            var open = Assert.Single(sockets, s => s.State == WebSocketState.Open);
+            Assert.NotNull(links.Status(host, "host"));
+            open.Abort();
+            await Task.WhenAll(runs);
+            Assert.Null(links.Status(host, "host"));
+        }
+    }
+
+    /// <summary>A WebSocket of an agent that sends its hello at once and then waits until the server closes it.</summary>
+    private sealed class FakeSocket : WebSocket
+    {
+        private static readonly byte[] Hello = Encoding.UTF8.GetBytes("""{"t":"hello","agent":"0.9.0","platform":"linux","caps":["host"]}""");
+        private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _received;
+        private WebSocketState _state = WebSocketState.Open;
+
+        public override WebSocketCloseStatus? CloseStatus => null;
+        public override string? CloseStatusDescription => null;
+        public override WebSocketState State => _state;
+        public override string? SubProtocol => null;
+
+        public override void Abort() { _state = WebSocketState.Aborted; _closed.TrySetResult(); }
+        public override void Dispose() => Abort();
+        public override Task CloseAsync(WebSocketCloseStatus closeStatus, string? statusDescription, CancellationToken cancellationToken) { Abort(); return Task.CompletedTask; }
+        public override Task CloseOutputAsync(WebSocketCloseStatus closeStatus, string? statusDescription, CancellationToken cancellationToken) => Task.CompletedTask;
+        public override Task SendAsync(ArraySegment<byte> buffer, WebSocketMessageType messageType, bool endOfMessage, CancellationToken cancellationToken) => Task.CompletedTask;
+        public override ValueTask SendAsync(ReadOnlyMemory<byte> buffer, WebSocketMessageType messageType, bool endOfMessage, CancellationToken cancellationToken) => ValueTask.CompletedTask;
+
+        public override async Task<WebSocketReceiveResult> ReceiveAsync(ArraySegment<byte> buffer, CancellationToken cancellationToken)
+        {
+            if (Interlocked.Increment(ref _received) == 1)
+            {
+                Array.Copy(Hello, 0, buffer.Array!, buffer.Offset, Hello.Length);
+                return new WebSocketReceiveResult(Hello.Length, WebSocketMessageType.Text, true);
+            }
+            await _closed.Task.WaitAsync(cancellationToken);
+            return new WebSocketReceiveResult(0, WebSocketMessageType.Close, true);
+        }
     }
 }

@@ -37,6 +37,7 @@ public sealed class HostNewPage(AddHost add, MakeAgentCode make) : Page
 public sealed class HostRenamePage(ReadHost read, RenameHost rename) : Page
 {
     private HostView _host = default!;
+    private bool _fromHost;
 
     private static Guid IdOf(PageContext c) => c.RouteGuid("id") ?? Guid.Empty;
 
@@ -45,20 +46,22 @@ public sealed class HostRenamePage(ReadHost read, RenameHost rename) : Page
         var result = await c.Run(read, IdOf(c));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _host = result.Value;
+        _fromHost = HostFrom.Is(c);
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var result = await c.Run(rename, new HostRename(IdOf(c), form.Get("name")));
-        return result.Ok ? PageResult.Redirect("/hosts", "host.renamed") : PageResult.Again(result.Error!);
+        return result.Ok ? PageResult.Redirect(HostFrom.Back(IdOf(c), HostFrom.Is(c)), "host.renamed") : PageResult.Again(result.Error!);
     }
 
     public override void Define(PageBody page)
     {
         const string id = "host-rename-form";
-        page.Title("host.rename").AddDialog(new DialogCard("host.rename", "/hosts",
-            [new ProblemNotice(Form.Problem), new Form($"/hosts/{_host.Id}/rename", new FormControl("name", "host.name", Form, start: _host.Name).Hint("host.name_hint", ("max", HostRules.MaxName)).Hints("off").Required().Autofocus()) { Id = id }],
-            [], [new LinkButton("/hosts", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("common.save") { FormId = id, IconName = Ic.Check }]));
+        var back = HostFrom.Back(_host.Id, _fromHost);
+        page.Title("host.rename").AddDialog(new DialogCard("host.rename", back,
+            [new ProblemNotice(Form.Problem), new Form($"/hosts/{_host.Id}/rename{HostFrom.Query(_fromHost)}", new FormControl("name", "host.name", Form, start: _host.Name).Hint("host.name_hint", ("max", HostRules.MaxName)).Hints("off").Required().Autofocus()) { Id = id }],
+            [], [new LinkButton(back, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("common.save") { FormId = id, IconName = Ic.Check }]));
     }
 }
 
@@ -67,6 +70,7 @@ public sealed class HostRenamePage(ReadHost read, RenameHost rename) : Page
 public sealed class HostDeletePage(ReadHost read, DeleteHost delete) : Page
 {
     private HostView _host = default!;
+    private bool _fromHost;
 
     private static Guid IdOf(PageContext c) => c.RouteGuid("id") ?? Guid.Empty;
 
@@ -75,17 +79,18 @@ public sealed class HostDeletePage(ReadHost read, DeleteHost delete) : Page
         var result = await c.Run(read, IdOf(c));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _host = result.Value;
+        _fromHost = HostFrom.Is(c);
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        var result = await c.Run(delete, IdOf(c));
+        var result = await c.Run(delete, IdOf(c));          // the machine is gone afterwards: the list is the right place to land, from wherever the question was asked
         return result.Ok ? PageResult.Redirect("/hosts", "host.deleted") : PageResult.Again(result.Error!);
     }
 
     /// <summary>A confirm that names the machine in its title (Confirm.TitleValues), not a bin: deleting a machine ends the pairing of its agents, which cannot be undone well (decision of night 12 Dec).</summary>
     public override void Define(PageBody page) =>
-        page.Title("host.delete_title").AddDialog(new Confirm("host.delete_title", _host.Agent is null ? "host.delete_text_none" : "host.delete_text", null, null, "host.delete_go", $"/hosts/{_host.Id}/delete", "/hosts") { IconName = Ic.Trash, TitleValues = [("name", _host.Name)] });
+        page.Title("host.delete_title").AddDialog(new Confirm("host.delete_title", _host.Agent is null ? "host.delete_text_none" : "host.delete_text", null, null, "host.delete_go", $"/hosts/{_host.Id}/delete", HostFrom.Back(_host.Id, _fromHost)) { IconName = Ic.Trash, TitleValues = [("name", _host.Name)] });
 }
 
 /// <summary>The question before an agent is removed: its token stops at once and its link closes; the machine stays in the list and can be paired again.</summary>
@@ -113,4 +118,18 @@ public sealed class AgentRemovePage(ReadHost read, RemoveAgent remove) : Page
         page.Title("host.agent_remove_title").AddDialog(new ConfirmDialog("host.agent_remove_title",
             [new Muted(new El(Tag.Strong, new Text(_host.Name))), new Muted("host.agent_remove_text")],
             "host.agent_remove_go", $"/hosts/{_host.Id}/agent/remove", $"/hosts/{_host.Id}", problem: Form.Problem));
+}
+
+/// <summary>
+/// Where the dialogs of one machine (rename, pair, delete) return to: they open from the list (<c>/hosts</c>) and from the machine's own page, which links them with <c>?from=host</c>. The value is a fixed word, never an address, so nothing a request says can name a place to go to.
+/// </summary>
+internal static class HostFrom
+{
+    private const string Word = "host";
+
+    public static bool Is(PageContext c) => c.Query("from") == Word;
+
+    public static string Query(bool fromHost) => fromHost ? "?from=" + Word : "";
+
+    public static string Back(Guid id, bool fromHost) => fromHost ? $"/hosts/{id}" : "/hosts";
 }

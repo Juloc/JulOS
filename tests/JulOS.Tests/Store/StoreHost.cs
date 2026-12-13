@@ -31,6 +31,9 @@ internal sealed class FakeDockerApp : HttpMessageHandler
         public string? Outcome { get; set; }
         public string? Question { get; set; }
         public string? Address { get; set; }
+        public string[] Warnings { get; set; } = [];
+        public string? Detail { get; set; }
+        public string AddressState { get; set; } = "active";
     }
 
     public List<Seen> Requests { get; } = [];
@@ -39,6 +42,8 @@ internal sealed class FakeDockerApp : HttpMessageHandler
     public bool Reachable { get; set; } = true;
     public string? RefuseStart { get; set; }
     public string? RefuseUninstall { get; set; }
+    /// <summary>Called when a <c>POST /uninstalls</c> arrives (a test looks at what JulOS has done until then).</summary>
+    public Action? OnUninstall { get; set; }
     public string AcceptedKey { get; set; } = Key;
     public HashSet<string> Installed { get; } = [];
     /// <summary>The ids the catalog marks as system apps; <see cref="SendSystemField"/> false is an older docker app that sends no <c>system</c> at all.</summary>
@@ -94,6 +99,7 @@ internal sealed class FakeDockerApp : HttpMessageHandler
         }
         if (request.Method == HttpMethod.Post && path == "/uninstalls")
         {
+            OnUninstall?.Invoke();
             if (RefuseUninstall is { } code) return Error(HttpStatusCode.Conflict, code);
             var job = new Job(Guid.NewGuid().ToString("N"), "uninstall", body.GetProperty("app").GetString()!, false);
             Jobs[job.Id] = job;
@@ -106,8 +112,8 @@ internal sealed class FakeDockerApp : HttpMessageHandler
             return Json(HttpStatusCode.OK, new
             {
                 id = job.Id, kind = job.Kind, app = job.App, replace = job.Replace,
-                steps = new[] { new { key = "catalog", state = 2, detail = "" }, new { key = "stack", state = done ? 2 : 1, detail = "" }, new { key = "link", state = done ? 2 : 0, detail = "" } },
-                outcome = job.Outcome, address = job.Address, addressState = job.Address is null ? null : "active", kept = Array.Empty<string>(), warnings = Array.Empty<string>(),
+                steps = new[] { new { key = "catalog", state = 2, detail = "" }, new { key = "stack", state = done ? 2 : 1, detail = job.Detail ?? "" }, new { key = "link", state = done ? 2 : 0, detail = "" } },
+                outcome = job.Outcome, address = job.Address, addressState = job.Address is null ? null : job.AddressState, kept = Array.Empty<string>(), warnings = job.Warnings,
                 question = job.Question is null ? null : new { key = job.Question, host = "x.example.com", label = "X" },
                 answerHref = job.Question is null ? null : "/installs/" + job.Id + "/answer",
             });

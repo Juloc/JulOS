@@ -25,6 +25,9 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 - AI approvals: asking again with the same values as dangerous makes the waiting request dangerous (an allowed routine one is cancelled and asked again); asking from another chat moves the request to that chat.
 - Unlinking an app now ends every access level, open request and permission for a chat in it; a level can always be lowered; the badge "Link of the app ended" has its text.
 - The AI app is never a target of its own tool calls; a chat id is 1 to 64 characters everywhere, also for the end of a chat; the proposal door no longer answers `notified`.
+- Store: an uninstall that the docker app refuses no longer removes the app's entry at the AI app, and an uninstall takes back only the link of the app itself, not of another app at the same address.
+- Store: an install, reinstall or uninstall that the docker app keeps answering without an end now times out after three hours, so the app is no longer "busy" for good.
+- Store: an app keeps its "Linked" mark in the list after a reinstall.
 
 ## Machines (step 6a+6b)
 

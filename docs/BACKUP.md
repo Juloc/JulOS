@@ -74,7 +74,7 @@ when `secret.key.wrapped` lies beside the dump.
 4. the new key is written as `secret.key.new`, the restore commits, and the old key is kept as `secret.key.before-restore-<time>`
    next to the new `secret.key`. If the new key cannot be put in place after the commit, the command says so and ends with exit code 4 (see below).
 
-**A dump is restored with the version of JulOS that wrote it.** The migrations of a newer version also change rows that exist then (data steps); rows copied in afterwards do not get them. Restore with the old version, start the new one on the restored database and it migrates it. A dump of a newer version than the running one is refused.
+**A dump of an older version restores with any newer version.** The restore works in two halves inside the one transaction: it drops the target's schema and builds it again only up to the migrations the dump knew, copies the rows in, and then runs the migrations the dump did not know, so their data steps also run on the restored rows (base decision 606; decision 108 here). The schema of the target is replaced in any case (with `--force` also its rows); an error takes it all back, schema included. A dump of a newer version than the running one is refused (`newer_version`).
 
 A database that is not empty is replaced only with `--force`. The command prints a table of the rows per table and ends with `restore: ok`.
 Exit codes, one meaning each:

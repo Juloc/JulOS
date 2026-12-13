@@ -21,8 +21,9 @@ public sealed record DumpSummary(IReadOnlyDictionary<string, long> Rows, IReadOn
 
 /// <summary>
 /// A logical dump of the database as text, without <c>pg_dump</c> (the image has no client that fits the server's version). It is made of <c>COPY ... FROM stdin</c> blocks, one for each table of the current schema (the tables of the base and of JulOS, everything but the list of migrations), parents
-/// before children so the foreign keys hold, read from ONE snapshot (repeatable read, read only: the running server is not disturbed). The schema itself is not in it: the <see cref="Migrator"/> builds it, and the header names the migrations the dump knew (<c>set/NNN_name</c>), so a dump of
-/// an older version is restored with the version that wrote it (the migrations of a newer version put their data steps, not only column defaults, on rows that exist then; they do not run on rows copied in afterwards), and a dump of a newer version is refused. A restore is all or nothing: ONE transaction, taken back at any error, also for a cut-off or damaged file. The format is the new JulOS's own (the magic line says 2): ported from the old
+/// before children so the foreign keys hold, read from ONE snapshot (repeatable read, read only: the running server is not disturbed). The schema itself is not in it: the <see cref="Migrator"/> builds it, and the header names the migrations the dump knew (<c>set/NNN_name</c>).
+/// A restore builds the schema as the dump had it (<see cref="Migrator.RunUpToAsync"/>), copies the rows in, and only then runs the migrations the dump did not know (<see cref="Migrator.RunRemainingAsync"/>), so the data steps of newer scripts also run on the restored rows (base decision 606).
+/// A dump of a newer version is refused. A restore is all or nothing: ONE transaction, taken back at any error, also for a cut-off or damaged file. The format is the new JulOS's own (the magic line says 2): ported from the old
 /// JulOS's <c>DbDump</c> without its conversions of older hosts.
 /// </summary>
 public static partial class DbDump
@@ -63,8 +64,9 @@ public static partial class DbDump
     public delegate Task BeforeCommit(NpgsqlConnection conn, NpgsqlTransaction tx, CancellationToken ct);
 
     /// <summary>
-    /// Reads a dump into the database. Migrates first (an empty database gets its schema), then refuses a dump that names a migration this server does not know. When something is in the database already it stops, unless <paramref name="replace"/>: then everything is replaced.
-    /// All or nothing: one transaction, so any error (also a cut-off file) leaves the database as it was. <paramref name="beforeCommit"/> runs after the last row and the counters, still inside it.
+    /// Reads a dump into the database. A dump that names a migration this server does not know is refused (<c>newer_version</c>). When something is in the database already it stops, unless <paramref name="replace"/>: then everything is replaced.
+    /// Inside ONE transaction the schema of the target is dropped and built again only up to the dump's migrations, the rows are copied in, and the migrations the dump did not know run on them (their data steps see the restored rows).
+    /// All or nothing: any error (also a cut-off file) leaves the database as it was, schema included. <paramref name="beforeCommit"/> runs after the last row and the counters, still inside the transaction.
     /// </summary>
     public static async Task<DumpSummary> RestoreAsync(NpgsqlDataSource db, TextReader input, bool replace, IEnumerable<MigrationSet> sets, string migrationTable = Migrator.DefaultTable, BeforeCommit? beforeCommit = null, CancellationToken ct = default)
     {
@@ -81,22 +83,32 @@ public static partial class DbDump
             if (next.StartsWith(MigrationsLine, StringComparison.Ordinal)) dumpMigrations = next[MigrationsLine.Length..].Split(',', StringSplitOptions.RemoveEmptyEntries);
         if (dumpMigrations is null) throw new BackupException("not_a_dump", "The dump does not name its migrations (damaged?).");
 
-        await new Migrator(db, sets, migrationTable).RunAsync(ct);
-        await using var conn = await db.OpenConnectionAsync(ct);
-        var known = await ReadColumnAsync(conn, null, $"select id from {migrationTable}", ct);
-        var unknown = dumpMigrations.Except(known).ToList();
+        // this version's checksums stand in for the dump's: its header names the ids only, and an applied script is never edited (DATA-02)
+        var scripts = sets.SelectMany(s => s.Scripts).ToDictionary(m => m.Id, m => m.Checksum, StringComparer.Ordinal);
+        var unknown = dumpMigrations.Where(id => !scripts.ContainsKey(id)).ToList();
         if (unknown.Count > 0) throw new BackupException("newer_version", $"The dump comes from a newer version of JulOS (it knows {unknown[0]}). Update JulOS first.");
+        var migrator = new Migrator(db, sets, migrationTable);
 
+        await using var conn = await db.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
-        var tables = await TablesInOrderAsync(conn, tx, migrationTable, ct);
-        if (replace)
-        {
-            if (tables.Count > 0) await using (var wipe = conn.Cmd(tx, $"truncate table {string.Join(", ", tables)} cascade")) await wipe.ExecuteNonQueryAsync(ct);
-        }
-        else
-            foreach (var t in tables)
+        var existing = await TablesInOrderAsync(conn, tx, migrationTable, ct);
+        if (!replace)
+            foreach (var t in existing)
                 await using (var any = conn.Cmd(tx, $"select exists (select 1 from {t})"))
                     if ((bool)(await any.ExecuteScalarAsync(ct))!) throw new BackupException("not_empty", $"The database is not empty (table {t}). Only with --force is everything replaced.");
+        // The target may be newer than the dump (a started server has migrated it): the schema goes and is built again as the dump had it (base decision 606). Inside this transaction, so an error brings the old schema back.
+        bool hasList;
+        await using (var probe = conn.Cmd(tx, "select to_regclass($1) is not null", migrationTable)) hasList = (bool)(await probe.ExecuteScalarAsync(ct))!;
+        if (existing.Count > 0 || hasList)
+        {
+            string schema;
+            await using (var cur = conn.Cmd(tx, "select quote_ident(current_schema())")) schema = (string)(await cur.ExecuteScalarAsync(ct))!;
+            await using (var drop = conn.Cmd(tx, $"drop schema {schema} cascade")) await drop.ExecuteNonQueryAsync(ct);
+            await using (var make = conn.Cmd(tx, $"create schema {schema}")) await make.ExecuteNonQueryAsync(ct);
+        }
+        try { await migrator.RunUpToAsync(conn, tx, dumpMigrations.ToDictionary(id => id, id => scripts[id], StringComparer.Ordinal), ct); }
+        catch (InvalidOperationException e) { throw new BackupException("bad_dump", e.Message); }
+        var tables = await TablesInOrderAsync(conn, tx, migrationTable, ct);
 
         var columnsOf = new Dictionary<string, HashSet<string>>();
         foreach (var t in tables) columnsOf[t] = (await ColumnsAsync(conn, tx, t, ct)).ToHashSet();
@@ -123,9 +135,22 @@ public static partial class DbDump
         }
         if (!ended) throw new BackupException("cut_off", "The dump is cut off (its end is missing).");
 
-        // COPY writes the ids but does not touch the counters (bigserial, identity, a sequence of a default): without this the next new row fails with "duplicate key". Each counter goes to the largest value of its column,
-        // an empty table gets the first value again. The names come from the catalogue and are quoted.
-        await using (var seq = conn.Cmd(tx, """
+        await SetCountersAsync(conn, tx, ct);
+        // the migrations the dump did not know: their data steps run on the restored rows (base decision 606)
+        try { await migrator.RunRemainingAsync(conn, tx, ct); }
+        catch (InvalidOperationException e) { throw new BackupException("bad_dump", e.Message); }
+        await SetCountersAsync(conn, tx, ct);
+        var left = (await TablesInOrderAsync(conn, tx, migrationTable, ct)).ToHashSet();
+        foreach (var gone in rows.Keys.Where(t => !left.Contains(t)).ToList()) rows.Remove(gone);          // a table that a newer script dropped is not counted
+        if (beforeCommit is not null) await beforeCommit(conn, tx, ct);              // an exception here takes everything back: the transaction ends without a commit
+        await tx.CommitAsync(ct);
+        return new DumpSummary(rows, dumpMigrations);
+    }
+
+    /// <summary>COPY writes the ids but does not touch the counters (bigserial, identity, a sequence of a default): without this the next new row fails with "duplicate key". Each counter goes to the largest value of its column, an empty table gets the first value again. The names come from the catalogue and are quoted.</summary>
+    private static async Task SetCountersAsync(NpgsqlConnection conn, NpgsqlTransaction tx, CancellationToken ct)
+    {
+        await using var seq = conn.Cmd(tx, """
             do $$
             declare r record; m bigint;
             begin
@@ -141,10 +166,8 @@ public static partial class DbDump
                 perform setval(r.s::regclass, coalesce(m, 1), m is not null);
               end loop;
             end $$;
-            """)) await seq.ExecuteNonQueryAsync(ct);
-        if (beforeCommit is not null) await beforeCommit(conn, tx, ct);              // an exception here takes everything back: the transaction ends without a commit
-        await tx.CommitAsync(ct);
-        return new DumpSummary(rows, dumpMigrations);
+            """);
+        await seq.ExecuteNonQueryAsync(ct);
     }
 
     private static string Shorten(string s) => s.Length <= 60 ? s : s[..60] + "…";

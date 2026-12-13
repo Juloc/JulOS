@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text;
 using Base.Accounts;
 using Base.Data;
+using Base.Web;
 using JulOS.Backup;
 using JulOS.Tests.Import;
 using Npgsql;
@@ -84,7 +85,7 @@ public class BackupRestoreTests
         await File.WriteAllBytesAsync(cut, bytes[..(bytes.Length / 2)]);
         var r = await RestoreAsync(conn, dataDir, cut);
         Assert.NotEqual(0, r.Code);
-        Assert.Equal(0, await BackupHost.CountAsync(data, "users"));          // the schema may exist (the migrations ran), but no row
+        Assert.False(await BackupHost.HasTableAsync(data, "users"));          // the whole restore was taken back, the migrations with it
 
         var flipped = Path.Combine(work, "flipped.sql.gz");
         var copy = (byte[])bytes.Clone();
@@ -92,7 +93,7 @@ public class BackupRestoreTests
         await File.WriteAllBytesAsync(flipped, copy);
         r = await RestoreAsync(conn, dataDir, flipped);
         Assert.NotEqual(0, r.Code);
-        Assert.Equal(0, await BackupHost.CountAsync(data, "users"));
+        Assert.False(await BackupHost.HasTableAsync(data, "users"));
         Directory.Delete(work, true);
     }
 
@@ -110,7 +111,7 @@ public class BackupRestoreTests
         await using var _d = data;
         var r = await RestoreAsync(conn, NewDataDir(AppKit.Key), path);
         Assert.NotEqual(0, r.Code);
-        Assert.Equal(0, await BackupHost.CountAsync(data, "users"));
+        Assert.False(await BackupHost.HasTableAsync(data, "users"));
         Directory.Delete(work, true);
     }
 
@@ -223,7 +224,7 @@ public class BackupRestoreTests
         await using var _d2 = data2;
         var back = await RestoreAsync(conn2, NewDataDir(null), h.DumpPath(outcome), "--key", wrongKey);
         Assert.Equal(BackupCommand.ExitKeyDoesNotFit, back.Code);
-        Assert.Equal(0, await BackupHost.CountAsync(data2, "users"));
+        Assert.False(await BackupHost.HasTableAsync(data2, "users"));
         Assert.Equal(2, (await RestoreAsync(conn2, NewDataDir(null))).Code);
         Assert.Equal(1, (await RestoreAsync(conn2, NewDataDir(null), Path.Combine(dataDir, "missing.sql.gz"))).Code);
     }
@@ -244,6 +245,131 @@ public class BackupRestoreTests
         q.Parameters.AddWithValue(OldInstall.OwnerId);
         Assert.NotEqual("changed-after", (string)(await q.ExecuteScalarAsync())!);
         Assert.Empty(KeyLeftovers(dataDir));          // the key did not change
+    }
+
+    // ---- a dump of an older version: the schema as the dump had it, the rows, then the newer scripts (BIH-01, base decision 606) ----
+
+    private static readonly Guid DesktopHost = Guid.NewGuid();
+    private static readonly Guid HostHost = Guid.NewGuid();
+
+    /// <summary>The JulOS scripts up to 010 (the state before the data steps of 011 and 012), the base's sets whole.</summary>
+    private static IReadOnlyList<MigrationSet> SetsUpTo010 =>
+        [AccountsModule.Migrations, BaseApp.Migrations, new MigrationSet("julos", [.. JulOSHost.Migrations.Scripts.Where(m => string.CompareOrdinal(m.Id, "julos/010_backup") <= 0)])];
+
+    /// <summary>Writes a dump of a database that was migrated only up to 010 and holds two agents and a request to join: what a dump of that version looks like.</summary>
+    private static async Task<string> OlderDumpAsync(BackupHost h)
+    {
+        var (_, src, _) = await h.NewDatabaseAsync();
+        await using var _s = src;
+        await new Migrator(src, SetsUpTo010).RunAsync();
+        var user = Guid.NewGuid(); var app = Guid.NewGuid();
+        await src.ExecAsync("insert into users (id, name, password_hash, totp_secret) values ($1, 'older-person', 'x', 'x')", CancellationToken.None, user);
+        await src.ExecAsync("insert into oidc_apps (id, name, client_id, secret_hash, redirect_uris, roles) values ($1, 'Old app', 'old-app', 'x', $2, $3)", CancellationToken.None, app, new[] { "https://old.example.com/cb" }, new[] { "user" });
+        await src.ExecAsync("insert into app_requests (user_id, app_id) values ($1, $2)", CancellationToken.None, user, app);
+        foreach (var (host, platform) in new[] { (HostHost, "linux-host"), (DesktopHost, "linux") })
+        {
+            await src.ExecAsync("insert into hosts (id, user_id, name) values ($1, $2, $3)", CancellationToken.None, host, user, platform);
+            await src.ExecAsync("insert into agents (host_id, user_id, token_hash, platform) values ($1, $2, $3, $4)", CancellationToken.None, host, user, "hash-" + platform, platform);
+        }
+        var text = new StringWriter();
+        await DbDump.WriteAsync(src, text, DateTimeOffset.UtcNow);
+        var dump = text.ToString();
+        Assert.Contains("-- migrations ", dump);
+        Assert.DoesNotContain("julos/011_agent_roles", dump);          // it really is the older shape
+        return dump;
+    }
+
+    private static async Task<string> ScalarAsync(NpgsqlDataSource data, string sql, params object[] args)
+    {
+        await using var q = data.Cmd(sql, args);
+        return Convert.ToString(await q.ExecuteScalarAsync())!;
+    }
+
+    [Fact]
+    public async Task A_dump_of_an_older_version_restores_and_the_data_steps_of_the_newer_scripts_run_on_its_rows()
+    {
+        await using var h = await BackupHost.StartAsync();
+        var dump = await OlderDumpAsync(h);
+        var (_, target, _) = await h.NewDatabaseAsync();
+        await using var _t = target;
+        var summary = await DbDump.RestoreAsync(target, new StringReader(dump), replace: false, JulOSHost.AllMigrations);
+        // 011: every agent that existed is legacy, the role follows the platform; 012: the request that existed is not announced again
+        Assert.Equal("2", await ScalarAsync(target, "select count(*) from agents where legacy"));
+        Assert.Equal("host", await ScalarAsync(target, "select role from agents where host_id = $1", HostHost));
+        Assert.Equal("desktop", await ScalarAsync(target, "select role from agents where host_id = $1", DesktopHost));
+        Assert.Equal("True", await ScalarAsync(target, "select notified from app_requests"));
+        Assert.Equal(JulOSHost.AllMigrations.SelectMany(s => s.Scripts).Count().ToString(), await ScalarAsync(target, "select count(*) from schema_migrations"));
+        Assert.False(await BackupHost.HasTableAsync(target, "tool_apps"));          // 013 dropped it after the copy
+        Assert.DoesNotContain("tool_apps", summary.Rows.Keys);
+        Assert.Equal(2, summary.Rows["agents"]);
+    }
+
+    [Fact]
+    public async Task A_target_that_was_started_at_the_newest_state_is_rebuilt_to_the_dump_and_migrated_again_with_force()
+    {
+        await using var h = await BackupHost.StartAsync();
+        var dump = await OlderDumpAsync(h);
+        var (_, target, _) = await h.NewDatabaseAsync();
+        await using var _t = target;
+        await new Migrator(target, JulOSHost.AllMigrations).RunAsync();          // a server that started on an empty database
+        await DbDump.RestoreAsync(target, new StringReader(dump), replace: false, JulOSHost.AllMigrations);          // empty: no force needed
+        Assert.Equal("True", await ScalarAsync(target, "select notified from app_requests"));
+        await target.ExecAsync("insert into users (id, name, password_hash, totp_secret) values ($1, 'later-person', 'x', 'x')", CancellationToken.None, Guid.NewGuid());
+        var refused = await Assert.ThrowsAsync<BackupException>(() => DbDump.RestoreAsync(target, new StringReader(dump), replace: false, JulOSHost.AllMigrations));
+        Assert.Equal("not_empty", refused.Code);
+        await DbDump.RestoreAsync(target, new StringReader(dump), replace: true, JulOSHost.AllMigrations);
+        Assert.Equal("1", await ScalarAsync(target, "select count(*) from users where name = 'older-person'"));
+        Assert.Equal("0", await ScalarAsync(target, "select count(*) from users where name = 'later-person'"));
+        Assert.Equal("2", await ScalarAsync(target, "select count(*) from agents where legacy"));
+    }
+
+    [Fact]
+    public async Task A_dump_that_names_an_unknown_migration_is_refused_as_newer_and_the_target_stays_as_it_was()
+    {
+        await using var h = await BackupHost.StartAsync();
+        var dump = (await OlderDumpAsync(h)).Replace("-- migrations ", "-- migrations julos/099_from_the_future,");
+        var (_, empty, _) = await h.NewDatabaseAsync();
+        await using var _e = empty;
+        var e = await Assert.ThrowsAsync<BackupException>(() => DbDump.RestoreAsync(empty, new StringReader(dump), replace: false, JulOSHost.AllMigrations));
+        Assert.Equal("newer_version", e.Code);
+        Assert.False(await BackupHost.HasTableAsync(empty, "users"));
+        var (_, used, _) = await h.NewDatabaseAsync();
+        await using var _u = used;
+        await new Migrator(used, JulOSHost.AllMigrations).RunAsync();
+        await used.ExecAsync("insert into users (id, name, password_hash, totp_secret) values ($1, 'keeper', 'x', 'x')", CancellationToken.None, Guid.NewGuid());
+        e = await Assert.ThrowsAsync<BackupException>(() => DbDump.RestoreAsync(used, new StringReader(dump), replace: true, JulOSHost.AllMigrations));
+        Assert.Equal("newer_version", e.Code);
+        Assert.Equal("1", await ScalarAsync(used, "select count(*) from users where name = 'keeper'"));
+    }
+
+    [Fact]
+    public async Task A_restore_that_fails_in_the_middle_leaves_the_target_with_its_schema_and_rows_as_they_were()
+    {
+        await using var h = await BackupHost.StartAsync();
+        var dump = await OlderDumpAsync(h);
+        var (_, target, _) = await h.NewDatabaseAsync();
+        await using var _t = target;
+        await new Migrator(target, JulOSHost.AllMigrations).RunAsync();
+        await target.ExecAsync("insert into users (id, name, password_hash, totp_secret) values ($1, 'keeper', 'x', 'x')", CancellationToken.None, Guid.NewGuid());
+        var before = await ScalarAsync(target, "select string_agg(id, ',' order by id) from schema_migrations");
+
+        async Task AssertUntouchedAsync()
+        {
+            Assert.Equal("1", await ScalarAsync(target, "select count(*) from users where name = 'keeper'"));
+            Assert.Equal("0", await ScalarAsync(target, "select count(*) from users where name = 'older-person'"));
+            Assert.Equal(before, await ScalarAsync(target, "select string_agg(id, ',' order by id) from schema_migrations"));
+            Assert.False(await BackupHost.HasTableAsync(target, "tool_apps"));          // the schema is the newest one again, not the dump's
+        }
+
+        // cut off after some rows were copied
+        var cut = dump[..dump.LastIndexOf("-- end", StringComparison.Ordinal)];
+        var e = await Assert.ThrowsAsync<BackupException>(() => DbDump.RestoreAsync(target, new StringReader(cut), replace: true, JulOSHost.AllMigrations));
+        Assert.Equal("cut_off", e.Code);
+        await AssertUntouchedAsync();
+        // everything read and the newer scripts run, then the last check says no
+        await Assert.ThrowsAsync<InvalidOperationException>(() => DbDump.RestoreAsync(target, new StringReader(dump), replace: true, JulOSHost.AllMigrations,
+            beforeCommit: (_, _, _) => throw new InvalidOperationException("a sealed value does not open")));
+        await AssertUntouchedAsync();
     }
 
     [Fact]

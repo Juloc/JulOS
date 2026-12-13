@@ -8,8 +8,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
-- Base 2.0.0-dev.73: the PC desk shows the apps as icons on the wallpaper and a new desk pins the first four in the taskbar (user test #32); the settings show Persönlich, then Verwaltung (#30).
-
+- Base 2.0.0-dev.73: the PC desk shows the apps as icons on the wallpaper and a new desk pins the first four in the taskbar (user test #32). The apps of the desk: invite a person comes last, so a new taskbar pins AI approvals, machines, store and the centre.
 - Base 2.0.0-dev.72: the taskbar replaces the dock, windows of an app group under its icon.
 - On a PC every place of JulOS (machines, AI approvals, store, centre, settings, account) opens as a window of the desk; the address bar still takes you to the place, as a window on the desk. The phone keeps the pages.
 - "My apps" is gone: the apps are on the desk and in the start panel. "Invite a person" is an entry of the start panel.

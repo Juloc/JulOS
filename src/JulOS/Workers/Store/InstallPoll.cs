@@ -1,3 +1,4 @@
+using Base.Accounts;
 using Base.Data;
 using JulOS.Links;
 using Npgsql;
@@ -10,7 +11,7 @@ namespace JulOS.Store;
 /// </summary>
 public static class InstallPoll
 {
-    public static async Task<int> RunOnceAsync(NpgsqlDataSource db, DockerAppClient client, StoreSettings settings, TimeProvider clock, CancellationToken ct)
+    public static async Task<int> RunOnceAsync(NpgsqlDataSource db, DockerAppClient client, ConnectStore connect, StoreSettings settings, TimeProvider clock, CancellationToken ct)
     {
         List<RunningInstall> running;
         await using (var read = await SqlTx.BeginAsync(db, ct)) running = await StoreStore.RunningAsync(read, ct);
@@ -35,7 +36,12 @@ public static class InstallPoll
             if (job is null && gone is null) continue;
             await using var tx = await SqlTx.BeginAsync(db, ct);
             if (gone is not null) await StoreStore.GiveUpAsync(tx, row.Id, gone, now, ct);
-            else await StoreStore.SaveJobAsync(tx, row.Id, job!, now, ct);
+            else
+            {
+                await StoreStore.SaveJobAsync(tx, row.Id, job!, now, ct);
+                // the link goes only when the uninstall has succeeded, in the same transaction as its outcome (SD-06); a failed or timed-out one keeps it
+                if (row.Kind == "uninstall" && StoreRules.Succeeded(job!.Outcome)) await StoreStore.RevokeLinksAsync(tx, connect, row.App, row.Origin, ct);
+            }
             await tx.CommitAsync(ct);
             touched++;
         }

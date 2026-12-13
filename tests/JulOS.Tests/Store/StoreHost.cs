@@ -199,7 +199,7 @@ internal sealed class StoreHost : IAsyncDisposable
     public async Task<int> PollAsync()
     {
         var s = Links.Centre.Kit.App.Services;
-        return await InstallPoll.RunOnceAsync(s.GetRequiredService<NpgsqlDataSource>(), s.GetRequiredService<DockerAppClient>(), s.GetRequiredService<StoreSettings>(), s.GetRequiredService<TimeProvider>(), CancellationToken.None);
+        return await InstallPoll.RunOnceAsync(s.GetRequiredService<NpgsqlDataSource>(), s.GetRequiredService<DockerAppClient>(), s.GetRequiredService<Base.Accounts.ConnectStore>(), s.GetRequiredService<StoreSettings>(), s.GetRequiredService<TimeProvider>(), CancellationToken.None);
     }
 
     /// <summary>The origins a window of the desktop may frame (<see cref="JulOS.Links.AppOrigins"/>, the list step 5 gives the desktop).</summary>

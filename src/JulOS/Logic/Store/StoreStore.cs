@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Base.Accounts;
 using Base.Data;
 using Npgsql;
 
@@ -70,7 +71,7 @@ public static class StoreStore
 
     /// <summary>The installs that still run and have a job at the docker app (at most 20, the oldest first).</summary>
     public static ValueTask<List<RunningInstall>> RunningAsync(SqlTx tx, CancellationToken ct) =>
-        tx.QueryAsync("select id, remote_id, started_at from store_installs where state = 'running' and remote_id is not null order by started_at limit 20", r => new RunningInstall(r.GetGuid(0), r.GetString(1), r.Time(2)), ct);
+        tx.QueryAsync("select id, remote_id, started_at, kind, app, origin from store_installs where state = 'running' and remote_id is not null order by started_at limit 20", r => new RunningInstall(r.GetGuid(0), r.GetString(1), r.Time(2), r.GetString(3), r.GetString(4), r.TextOrNull(5)), ct);
 
     /// <summary>Writes what the job last said. An outcome ends the row (<c>done</c> when the app runs, <c>failed</c> otherwise).</summary>
     public static ValueTask<int> SaveJobAsync(SqlTx tx, Guid id, DockerJob job, DateTimeOffset now, CancellationToken ct)
@@ -83,10 +84,26 @@ public static class StoreStore
             """, ct, id, StepsJson(job.Steps), job.Warnings.ToArray(), job.Outcome, job.Address, job.AddressState, job.Question?.Key, job.AnswerHref, now, ended, StoreRules.Succeeded(job.Outcome));
     }
 
+    /// <summary>
+    /// Takes the link of THIS app back after its uninstall has succeeded (SD-06), inside the transaction that records the outcome: found by the address of its last install, when the link there is its own (or gave no id), else by the id the app gave when it linked (SD-03); the link of
+    /// another app at that address stays. Gives how many links were taken back.
+    /// </summary>
+    public static async ValueTask<int> RevokeLinksAsync(SqlTx tx, ConnectStore connect, string app, string? origin, CancellationToken ct)
+    {
+        var linked = await tx.QueryAsync("""
+            select a.id from connected_apps a join app_links l on l.connected_app_id = a.id
+            where a.key_hash is not null and a.revoked_at is null
+              and ((lower(a.origin) = lower($1) and (l.app_id is null or l.app_id = $2)) or ($1 is null and l.app_id = $2))
+            """, r => r.GetGuid(0), ct, origin, app);
+        foreach (var linkId in linked)
+            if (await connect.RevokeByIdAsync(tx, linkId, ct) is { } revoked) await connect.NotifyChangedAsync(tx, revoked, revoked.Scopes, [], ct);
+        return linked.Count;
+    }
+
     /// <summary>A job the docker app does not know (restarted, forgotten) or that never ended is over for the store: failed, with the reason as the outcome.</summary>
     public static ValueTask<int> GiveUpAsync(SqlTx tx, Guid id, string outcome, DateTimeOffset now, CancellationToken ct) =>
         tx.ExecAsync("update store_installs set state = 'failed', outcome = $2, finished_at = $3, polled_at = $3 where id = $1 and state = 'running'", ct, id, outcome, now);
 }
 
 /// <summary>An install the worker follows: its row, the job at the docker app and when it started.</summary>
-public sealed record RunningInstall(Guid Id, string Remote, DateTimeOffset Started);
+public sealed record RunningInstall(Guid Id, string Remote, DateTimeOffset Started, string Kind, string App, string? Origin);

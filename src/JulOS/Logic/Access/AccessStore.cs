@@ -40,6 +40,20 @@ public sealed class AccessStore(NpgsqlDataSource db, IssuerApps apps)
         await db.ExecAsync("insert into app_invites (user_id, app_id, role) select $1, a, r from unnest($2::uuid[], $3::text[]) as t(a, r) on conflict (user_id, app_id) do update set role = excluded.role", ct,
             userId, roles.Select(x => x.AppId).ToArray(), roles.Select(x => x.Role).ToArray());
 
+    /// <summary>
+    /// The facts of a person asking to come into an app named by its public client id ($1) for the person $2: the app, whether the person has a role in it (the owner has admin in every app), whether a request waits, when the last was turned away. One statement for the
+    /// page that shows the button and the service that carries the ask out, so they cannot differ (<see cref="AskRules.State"/> is the one rule).
+    /// </summary>
+    public static readonly string AskSql = $"""
+        select a.id, a.name, a.client_id, a.roles, a.enabled, a.registration, a.default_role,
+            exists (select 1 from oidc_roles r where r.app_id = a.id and r.user_id = $2) or coalesce(({IssuerOwner.IdSql}) = $2, false),
+            exists (select 1 from app_requests q where q.app_id = a.id and q.user_id = $2),
+            (select f.refused_at from app_request_refusals f where f.app_id = a.id and f.user_id = $2)
+        from oidc_apps a where a.client_id = $1
+        """;
+
+    public static AskFacts ReadAsk(NpgsqlDataReader r) => new(ReadApp(r), r.GetBoolean(7), r.GetBoolean(8), r.IsDBNull(9) ? null : r.GetFieldValue<DateTimeOffset>(9));
+
     private const string SettingSql = "insert into instance_settings (key, value) values ('people.registration', $1::jsonb) on conflict (key) do update set value = excluded.value, updated_at = now()";
 
     /// <summary>At the start: the setting of the base as the modes of the apps ask for it, whatever was stored (an administrator's own change on the installation page does not stay, decision 29), and the base's memory told.</summary>
@@ -62,6 +76,10 @@ public sealed class AccessStore(NpgsqlDataSource db, IssuerApps apps)
 
     public static async ValueTask<bool> AddRequestAsync(SqlTx tx, Guid userId, Guid appId, CancellationToken ct) =>
         await tx.ExecAsync("insert into app_requests (user_id, app_id) values ($1, $2) on conflict (user_id, app_id) do nothing", ct, userId, appId) == 1;
+
+    /// <summary>Writes when the owner turned a request away, so the person may ask again after <see cref="AskRules.AskAgainAfter"/> and not before.</summary>
+    public static async ValueTask RememberRefusalAsync(SqlTx tx, Guid userId, Guid appId, DateTimeOffset now, CancellationToken ct) =>
+        await tx.ExecAsync("insert into app_request_refusals (user_id, app_id, refused_at) values ($1, $2, $3) on conflict (user_id, app_id) do update set refused_at = excluded.refused_at", ct, userId, appId, now);
 
     /// <summary>Takes a request away (it is answered). Gives whether there was one.</summary>
     public static async ValueTask<bool> DropRequestAsync(SqlTx tx, Guid userId, Guid appId, CancellationToken ct) =>

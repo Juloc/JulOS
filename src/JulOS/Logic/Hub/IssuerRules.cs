@@ -132,6 +132,13 @@ public static partial class IssuerRules
 
     // ---- the way back ----
 
+    /// <summary>
+    /// Where the browser goes after a sign-out that an app asked for, or null (then the page "signed out" of the centre): only with a valid hint of an app that is ON, and only to an address that is entered for that app, compared exactly (else an open redirect). A blocked app
+    /// gets nothing here, as it gets nothing at the other doors. The one place both the door (<c>/oidc/end-session</c>) and the question page use.
+    /// </summary>
+    public static string? PostLogoutTarget(SignOutHint? hint, string? wanted) =>
+        hint is { App.Enabled: true } && wanted is not null && hint.App.PostLogoutUris.Contains(wanted, StringComparer.Ordinal) ? wanted : null;
+
     /// <summary>Appends fields to the address (the query of a registered address stays). Values are encoded; a null value is left out.</summary>
     public static string WithQuery(string uri, params (string Key, string? Value)[] fields)
     {

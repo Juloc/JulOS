@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- A signed-in person without a role in an app can ask for access: the page "No access" has a button "Zugang anfragen" (an app in the mode approval or open), shows "Anfrage wartet" while the owner has not answered, and a turned-away person may ask again after 24 hours.
 - The AI app reaches an app's tools only through the app's live link (decision 106): the table `tool_apps` and the owner's page `/centre/tools/apps/<id>` are gone; an app without a link shows "Not linked" in `/centre/tools`.
 - The size limit of an agent's answer (600,000) now counts bytes, not characters, and `docs/AGENT-DOOR.md` names the real limits (answer, and the whole message on the link).
 - The installer shows a wrong or expired pairing code in English, like every other answer of the agent's doors, instead of a mix of German and English.
@@ -13,6 +14,10 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 - An agent that is removed, or whose machine is deleted, while it connects no longer stays connected: the link checks its token again once it is registered.
 - Pairing an agent again now closes the open link of the old agent of that role (the other agent of the machine stays connected).
 - The consent for the rights `hosts` and `agent` now says what they give: the machines of every person of this JulOS, not only of the person who agrees (HAD-01).
+- Sign-in centre: one dead app no longer holds up the sign-out messages of the other apps.
+- Giving a person a role on the role page ends their waiting request for that app.
+- An invitation whose role the app dropped meanwhile is refused with a clear text ("out of date") instead of making a person without a role.
+- After a sign-out the browser is no longer sent to the post-logout address of a blocked app.
 
 ## Machines (step 6a+6b)
 

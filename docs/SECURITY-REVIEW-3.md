@@ -30,4 +30,4 @@ Run: all 167 tests against PostgreSQL 16, among them the new `AccessTests` (19) 
 ## Questions for the owner
 
 1. Is it right that a person who asked for access (mode approval) has an account at JulOS while they wait? The alternative needs the base to hold a person per app (finding 2); until then the owner can delete the account on the people page.
-2. Should refusing a request also remove the account that never got a role? Today the account stays and the person may ask again.
+2. Should refusing a request also remove the account that never got a role? Today the account stays and the person may ask again after 24 hours, with the button "Zugang anfragen" on the page "no access" (`RequestAppAccess`).

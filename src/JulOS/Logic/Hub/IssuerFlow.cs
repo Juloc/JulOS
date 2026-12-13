@@ -113,10 +113,21 @@ public sealed class IssuerFlow(NpgsqlDataSource db)
 
     public Task<int> EnqueueLogoutsAsync(Guid appId, Guid? userId, string reason, DateTimeOffset now, CancellationToken ct = default) => EnqueueLogoutsAsync(appId, null, userId, reason, now, ct);
 
+    /// <summary>
+    /// The entries that are due, at most <paramref name="limit"/>, taken FAIRLY: the oldest entry of every app first, then the second of every app, and so on (<c>row_number</c> over the app). An app with many due entries (a dead one) cannot fill the window and keep the entries of
+    /// the other apps out of it; one app alone still gets the whole window. Within an app the entries stay in the order of their ids.
+    /// </summary>
     public Task<List<LogoutJob>> DueLogoutsAsync(DateTimeOffset now, int limit, CancellationToken ct = default) =>
         db.QueryAsync(@"select l.id, l.app_id, a.name, a.client_id, a.backchannel_uri, l.sub, l.user_name, l.sid, l.reason, l.attempts, a.backchannel_private
-            from oidc_logouts l join oidc_apps a on a.id = l.app_id where l.done_at is null and l.next_at <= $1 order by l.id limit $2",
+            from (select d.*, row_number() over (partition by d.app_id order by d.id) as turn from oidc_logouts d where d.done_at is null and d.next_at <= $1) l
+            join oidc_apps a on a.id = l.app_id order by l.turn, l.id limit $2",
             r => new LogoutJob(r.GetInt64(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.TextOrNull(4), r.GetGuid(5), r.GetString(6), r.GetString(7), r.GetString(8), r.GetInt32(9), r.GetBoolean(10)), ct, now, limit);
+
+    /// <summary>
+    /// After an app was not reached: the other entries of that app that are due now wait until <paramref name="next"/> too, without counting a try (the failed entry has its own wait and count). So a dead app is tried once per wait and holds nothing else back. Gives how many moved.
+    /// </summary>
+    public Task<int> PushBackAppAsync(Guid appId, long exceptId, DateTimeOffset now, DateTimeOffset next, CancellationToken ct = default) =>
+        db.ExecAsync("update oidc_logouts set next_at = $4 where app_id = $1 and id <> $2 and done_at is null and next_at <= $3", ct, appId, exceptId, now, next);
 
     public Task FinishLogoutAsync(long id, string result, DateTimeOffset now, CancellationToken ct = default) =>
         db.ExecAsync("update oidc_logouts set done_at = $2, result = $3, attempts = attempts + 1 where id = $1", ct, id, now, result);

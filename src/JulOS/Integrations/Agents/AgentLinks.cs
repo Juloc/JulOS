@@ -51,6 +51,12 @@ public sealed class AgentLinks(ILogger<AgentLinks> log, TimeProvider time)
     /// <summary>What the link of this role says about itself, or null when it is not connected.</summary>
     public AgentLinkStatus? Status(Guid hostId, string role) => _links.TryGetValue((hostId, role), out var l) ? new AgentLinkStatus(role, l.Version, l.Platform, l.Hostname, l.Os, l.Since, l.Caps, l.Allow) : null;
 
+    /// <summary>Trennt den Agenten einer Rolle an einem Host (die Rolle wurde neu gekoppelt: ihr alter Token gilt nicht mehr). Der Agent der anderen Rolle bleibt.</summary>
+    public void Disconnect(Guid hostId, string role)
+    {
+        if (_links.TryRemove((hostId, role), out var l)) l.Disconnect();
+    }
+
     /// <summary>Trennt die Agenten eines Hosts, beide Rollen (Agent entfernt, Host geloescht).</summary>
     public void Disconnect(Guid hostId)
     {

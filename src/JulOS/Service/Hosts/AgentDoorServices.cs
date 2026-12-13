@@ -18,7 +18,7 @@ public static class AgentRefusals
 /// about itself is cleaned by <see cref="AgentLabels"/> before anything is stored. The token is in the answer ONCE and stored only as a hash.
 /// </summary>
 [NoTool("a door for agents, never a tool (TOOL-04)")]
-public sealed class RedeemAgentCode(TimeProvider clock) : Service<AgentEnrolAsk, DoorAnswer<AgentEnrolled>>
+public sealed class RedeemAgentCode(TimeProvider clock, AgentLinks links) : Service<AgentEnrolAsk, DoorAnswer<AgentEnrolled>>
 {
     public override ServiceInfo Info => ServiceInfo.Door(Op.Write);
 
@@ -27,9 +27,9 @@ public sealed class RedeemAgentCode(TimeProvider clock) : Service<AgentEnrolAsk,
         var a = c.In;
         if (!AgentCredentials.LooksLikeCode(a.Code)) return DoorAnswer<AgentEnrolled>.No(AgentRefusals.BadCode);
         var info = new AgentInfo(AgentLabels.Clean(a.Version), AgentLabels.Clean(a.Platform), AgentLabels.CleanText(a.Hostname), AgentLabels.CleanText(a.Os));
-        return await HostStore.RedeemAsync(c.Tx, a.Code!, info, clock.GetUtcNow(), c.Ct) is { } done
-            ? DoorAnswer<AgentEnrolled>.Yes(new AgentEnrolled(done.Token, done.HostId, done.Role))
-            : DoorAnswer<AgentEnrolled>.No(AgentRefusals.BadCode);
+        if (await HostStore.RedeemAsync(c.Tx, a.Code!, info, clock.GetUtcNow(), c.Ct) is not { } done) return DoorAnswer<AgentEnrolled>.No(AgentRefusals.BadCode);
+        links.Disconnect(done.HostId, done.Role);          // pairing again: the link of the old token of THIS role ends (the agent of the other role stays)
+        return DoorAnswer<AgentEnrolled>.Yes(new AgentEnrolled(done.Token, done.HostId, done.Role));
     }
 }
 

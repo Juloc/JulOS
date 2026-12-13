@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- Pairing an agent again now closes the open link of the old agent of that role (the other agent of the machine stays connected).
 - The consent for the rights `hosts` and `agent` now says what they give: the machines of every person of this JulOS, not only of the person who agrees (HAD-01).
 
 ## Machines (step 6a+6b)

@@ -124,6 +124,31 @@ public class AgentLinkTests
         Assert.Equal("update", order.GetProperty("t").GetString());
     }
 
+    private static AgentLinks LinksOf(HostsHost h) => h.Kit.App.Services.GetRequiredService<AgentLinks>();
+
+    [Fact]
+    public async Task Pairing_a_role_again_closes_the_open_link_of_that_role_only_and_the_old_token_is_no_good()
+    {
+        await using var h = await HostsHost.StartAsync();
+        var host = await h.AddHostAsync(h.Alice.Id, "Test Desktop");
+        var hostToken = await h.AddAgentAsync(h.Alice.Id, host, role: AgentRoute.Host);
+        var deskToken = await h.AddAgentAsync(h.Alice.Id, host, role: AgentRoute.Desktop);
+        using var wsHost = await OpenAsync(h, hostToken);
+        using var wsDesk = await OpenAsync(h, deskToken);
+        var links = LinksOf(h);
+        await WaitAsync(() => Task.FromResult(links.Status(host, "host") is not null && links.Status(host, "desktop") is not null));
+
+        var enrolled = await h.EnrolAsync(await h.AddCodeAsync(h.Alice.Id, host, AgentRoute.Host));
+        Assert.Equal(HttpStatusCode.OK, enrolled.Status);
+
+        Assert.Null(await HostsHost.ReceiveAsync(wsHost));                          // the link of the old host token was closed by the server
+        Assert.Null(links.Status(host, "host"));
+        Assert.NotNull(links.Status(host, "desktop"));                              // the session agent was not touched
+        await Assert.ThrowsAnyAsync<Exception>(() => h.ConnectAsync(hostToken));
+        using var again = await OpenAsync(h, enrolled.Body.GetProperty("token").GetString()!);          // the new token works
+        await WaitAsync(() => Task.FromResult(links.Status(host, "host") is not null));
+    }
+
     [Fact]
     public async Task Links_that_register_at_the_same_moment_for_one_place_leave_exactly_one_open_and_close_all_others()
     {

@@ -149,6 +149,7 @@ public static class JulOSHost
     private static void AddLinks(IServiceCollection services)
     {
         services.TryAddSingleton<IAiEntries, AiEntriesHttp>();
+        services.TryAddSingleton<AiEntryMarks>();
         services.AddHostedService<AiPendingWorker>();
     }
 

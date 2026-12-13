@@ -56,10 +56,7 @@ public sealed class DeskMemory
 
     public async Task LoadAsync(NpgsqlDataSource db, CancellationToken ct)
     {
-        var origins = ReadAppOrigins.Combine(
-            (await db.QueryAsync(ReadAppOrigins.LinkSql, r => r.GetString(0), ct))
-            .Concat(await db.QueryAsync(ReadAppOrigins.StoreSql, r => r.GetString(0), ct))
-            .Concat(await db.QueryAsync(ReadAppOrigins.SignInSql, r => r.GetString(0), ct)));
+        var origins = await AppOrigins.ReadAsync(db, ct);
         // an app opens at the address of its link, else at the origin of its first return address; an app with neither has no tile
         var rows = await db.QueryAsync("select a.id, a.name, l.origin, a.redirect_uris[1] from oidc_apps a left join app_links l on l.oidc_app_id = a.id where a.enabled order by lower(a.name), a.id",
             r => (Id: r.GetGuid(0), Name: r.GetString(1), Origin: r.IsDBNull(2) ? null : r.GetString(2), Redirect: r.IsDBNull(3) ? null : r.GetString(3)), ct);

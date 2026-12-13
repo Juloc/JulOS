@@ -35,7 +35,7 @@ public sealed record StatementAnswer(string Statement, string Mode, DateTimeOffs
 public sealed record ProposalMade(Guid Proposal, string State, bool Created, ProposalNotice? Notice = null);
 
 /// <summary>What the person is told when a request is made (never part of the answer to the AI app): whose it is and which client asks for which tool in which app. Only for a request that was just made.</summary>
-public sealed record ProposalNotice(Guid Person, string Client, string Tool, string App);
+public sealed record ProposalNotice(Guid Person, string Client, string Tool, string App, string? Lang = null);
 public sealed record ProposalState(string State, bool Gone, DateTimeOffset? DecidedAt, DateTimeOffset? UsableUntil, string? ResultCode);
 public sealed record ProposalValues(string Tool, string Arguments);
 public sealed record ProposalEnded(bool Done);

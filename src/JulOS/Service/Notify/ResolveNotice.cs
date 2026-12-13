@@ -30,7 +30,7 @@ public sealed class ResolveNotice : Service<NotifyAsk, DoorAnswer<NoticePlan>>
         var link = await c.Sql.QueryAsync("select oidc_app_id from app_links l join connected_apps a on a.id = l.connected_app_id where l.connected_app_id = $1 and a.revoked_at is null", r => r.IsDBNull(0) ? (Guid?)null : r.GetGuid(0), c.Ct, ask.AppId);
         if (link.Count == 0) return DoorAnswer<NoticePlan>.No(Disabled);
         if (link[0] is not { } oidc) return DoorAnswer<NoticePlan>.Yes(new NoticePlan(null, []));          // linked, but with no sign-in client: nobody has a role in it
-        static NoticeRecipient Read(Npgsql.NpgsqlDataReader r) => new(r.GetGuid(0), r.IsDBNull(1) ? r.GetGuid(0).ToString() : r.GetGuid(1).ToString());
+        static NoticeRecipient Read(Npgsql.NpgsqlDataReader r) => new(r.GetGuid(0), r.IsDBNull(1) ? null : r.GetGuid(1).ToString());
         IReadOnlyList<NoticeRecipient> people;
         if (ask.Message.Audience.Person is { } sub)
             people = Guid.TryParse(sub, out var s) ? await c.Sql.QueryAsync($"select u.id, p.sub {From} and p.sub = $2", Read, c.Ct, oidc, s) : [];

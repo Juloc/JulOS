@@ -72,7 +72,7 @@ internal static class NotifyDoors
         await Json(ctx, 200, w =>
         {
             w.WriteStartArray("results");
-            foreach (var r in outcome.Results) { w.WriteStartObject(); w.WriteString("person", r.Person); w.WriteString("delivered", r.Delivered); w.WriteEndObject(); }
+            foreach (var r in outcome.Results) { w.WriteStartObject(); if (r.Person is { } person) w.WriteString("person", person); w.WriteString("delivered", r.Delivered); w.WriteEndObject(); }
             w.WriteEndArray();
             if (outcome.Dropped is { } dropped) w.WriteString("dropped", dropped);
         });

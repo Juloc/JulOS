@@ -91,15 +91,22 @@ public static class LinkRules
         return new InstallRequest(origin, name, appId, scopes, redirect, post, roles);
     }
 
-    /// <summary>The name an app is entered under: its own, then with the address, then numbered (the names of the centre are unique).</summary>
+    /// <summary>The longest name the AI app takes (its AiRules.MaxNameLength); every name made for it stays within it.</summary>
+    public const int MaxEntryName = 60;
+
+    /// <summary>The name an app is entered under: its own, then with the address, then numbered (the names of the centre are unique). None is longer than <see cref="MaxEntryName"/>.</summary>
     public static IEnumerable<string> Names(string name, string origin)
     {
-        const int max = 60;
         var host = Uri.TryCreate(origin, UriKind.Absolute, out var u) ? u.Authority : origin;
-        var baseName = name.Length > max ? name[..max] : name;
+        var baseName = name.Length > MaxEntryName ? name[..MaxEntryName] : name;
         yield return baseName;
         var withHost = $"{baseName} ({host})";
-        yield return withHost.Length > max ? withHost[^max..] : withHost;
-        for (var i = 2; i < 20; i++) yield return $"{baseName} {i}";
+        yield return withHost.Length > MaxEntryName ? withHost[^MaxEntryName..] : withHost;
+        for (var i = 2; i < 20; i++) yield return WithSuffix(name, " " + i);
     }
+
+    /// <summary>The helper name of a renewed entry (the old one still holds the real name): the name cut so that it and " ~" and the token stay within <see cref="MaxEntryName"/>.</summary>
+    public static string RenewalName(string name, string token) => WithSuffix(name, " ~" + token);
+
+    private static string WithSuffix(string name, string suffix) => (name.Length + suffix.Length > MaxEntryName ? name[..(MaxEntryName - suffix.Length)] : name) + suffix;
 }

@@ -438,7 +438,7 @@ public class StoreTests
     }
 
     [Fact]
-    public async Task The_origins_of_the_apps_are_the_live_links_the_store_still_has_and_the_enabled_sign_in_clients_each_once_and_no_one_else_asks_in_vain()
+    public async Task The_origins_of_the_apps_are_the_live_links_the_store_still_has_and_the_enabled_sign_in_clients_each_once()
     {
         await using var h = await StoreHost.StartAsync();
         await h.Links.ConnectAsync("signin,tools");          // a link of the consent page: https://todo.example.com, with its sign-in client
@@ -450,9 +450,8 @@ public class StoreTests
         await h.Links.Centre.Data.ExecAsync("insert into store_installs (id, kind, app, label, origin, state, outcome, started_at) values ($1, 'install', 'broken', 'Broken', 'https://broken.example.com', 'done', 'failed', now()), ($2, 'install', 'gone', 'Gone', 'https://gone.example.com', 'done', 'ok', now() - interval '1 hour'), ($3, 'uninstall', 'gone', 'Gone', 'https://gone.example.com', 'done', 'ok', now())",
             CancellationToken.None, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
 
-        var origins = await h.OriginsAsync(h.Owner);
+        var origins = await h.OriginsAsync();
         Assert.Equal(["https://app.example.com", "https://cal.example.com", "https://todo.example.com"], origins);          // app.example.com: the enabled sign-in client of the test centre
-        Assert.Equal(origins, await h.OriginsAsync(h.Member));          // any signed-in person
     }
 
     // ---- one press: the button of the action is the confirmation (decision 465, AUTH-15, JulOS decision below) ----

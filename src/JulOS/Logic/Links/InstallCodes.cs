@@ -19,12 +19,12 @@ public static class InstallCodes
 
     /// <summary>
     /// Stores a code (its hash) for an origin. Unused older codes of that origin are removed, so only the newest one works, and so are codes long past their end. <paramref name="issuedBy"/> is the connected app (the store) that asked for it, null for the owner's own
-    /// (<paramref name="createdBy"/> then names him). <paramref name="byStore"/>: the owner started an install at the store of JulOS (the link it makes may be replaced by a later install of the store, decision 38). False: too many codes are open at once.
+    /// (<paramref name="createdBy"/> then names him). <paramref name="byStore"/>: the owner started an install at the store of JulOS (the link it makes may be replaced by a later install of the store, decision 38). False: too many codes are open at once (a code that ran out is not open).
     /// </summary>
     public static async ValueTask<bool> IssueAsync(SqlTx tx, string codeHash, InstallRequest request, Guid? issuedBy, Guid? createdBy, DateTimeOffset now, CancellationToken ct, bool byStore = false)
     {
         await tx.ExecAsync("delete from app_install_codes where (lower(origin) = lower($1) and used_at is null) or expires_at < $2", ct, request.Origin, now - LinkRules.CodeRetention);
-        if ((await tx.QueryAsync("select count(*)::int from app_install_codes where used_at is null", r => r.GetInt32(0), ct))[0] >= LinkRules.MaxOpenCodes) return false;
+        if ((await tx.QueryAsync("select count(*)::int from app_install_codes where used_at is null and expires_at > $1", r => r.GetInt32(0), ct, now))[0] >= LinkRules.MaxOpenCodes) return false;
         await tx.ExecAsync("""
             insert into app_install_codes (hash, origin, name, app_id, scopes, signin_redirect, signin_post_logout, signin_roles, replace, issued_by, created_by, created_at, expires_at, by_store)
             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)

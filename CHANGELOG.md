@@ -28,6 +28,12 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 - Store: an uninstall that the docker app refuses no longer removes the app's entry at the AI app, and an uninstall takes back only the link of the app itself, not of another app at the same address.
 - Store: an install, reinstall or uninstall that the docker app keeps answering without an end now times out after three hours, so the app is no longer "busy" for good.
 - Store: an app keeps its "Linked" mark in the list after a reinstall.
+- The name of an app at the AI app stays within 60 characters when a key is renewed or a name is numbered.
+- Renewing the key of an app with the AI right no longer removes the old AI entry before the change is saved; when saving fails, the old entry stays and the new one is removed again.
+- The install code form now offers all seven rights (vault, machines and agent were missing).
+- A message of an app with a dedupe key is dropped as a duplicate for the same person whatever way the app writes the person's id.
+- A message of an app to a role no longer names a person who has not signed in yet by an internal id (the answer leaves the person out).
+- Install codes that ran out no longer count against the limit of open codes.
 
 ## Machines (step 6a+6b)
 

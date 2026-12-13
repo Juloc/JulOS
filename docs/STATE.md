@@ -7,8 +7,8 @@ Updated 2026-12-13 18:00. Older state: [history/STATE-2026-12-13.md](history/STA
 
 ## Branches
 - `dev`: 1.0.0 + the decision-24 stopgap removed (`tool_apps` dropped, decision 106) + the reviews of 13 Dec (`docs/reviews/`, 69 confirmed findings, fix list `2026-12-13-FIXES.md`).
-- `bundle/review`: the six fix branches merged (store SD, links/notify LVN, hosts/agent door HAD, backup/import BIH, AI approvals TOOLS incl. no second factor for dangerous approvals (base decision 575), sign-in HA incl. the owner's button "Zugang anfragen") + merge fixes + `build.yml` from base's app template. Builds. **Quick check red at 17:30** (6 tests, 1 file rule); a builder fixes them on this branch (see its last commits). Goes to `dev` only after a green quick check, then one full check with walkthrough on devq.
-- `fix/review-{store,links,hosts,backup,tools,hub}`: the single slices, already inside `bundle/review`; delete after the bundle is in `dev`.
+- `dev` also holds the six fix slices of 13 Dec (store SD, links/notify LVN, hosts/agent door HAD, backup/import BIH, AI approvals TOOLS incl. no second factor for dangerous approvals (base decision 575), sign-in HA incl. the owner's button "Zugang anfragen"), merged from `bundle/review` at 17:55. Quick check green (build, file rules, page budgets, tests). **Not run: the full check with walkthrough** (no time before the move) and no browser look.
+- `fix/review-{store,links,hosts,backup,tools,hub}`: the single slices, in `dev` now; delete them (and `bundle/review`).
 - Older remote branches (`claude/*`, `agent/*`, `system-apps`, `two-agents`, ...) are from before the root move; not looked at today.
 
 ## Not done in the slices (follow-ups)
@@ -19,7 +19,7 @@ Updated 2026-12-13 18:00. Older state: [history/STATE-2026-12-13.md](history/STA
 - No browser look at 375 px / wide, light / dark of the changed pages (approvals, no-access page, backup, store, hosts).
 
 ## Next
-1. Bundle green → merge into `dev` → full check (devq) → dev pre-release only if another repo needs it.
+1. Full check with walkthrough on `dev` (devq); look at the changed pages at 375 px / wide, light / dark.
 2. AI suggestion cards (contract agreed with the AI chief: `POST /api/tools/v1/proposals` kind `card`, statement claim `via:"card"`, base decision 612 in dev.4).
 3. Base v2.0.1-dev.4 (planned ~20:00): sync; switch to the public `ToolArgs.Fingerprint` and delete `src/JulOS/Logic/Tools/ToolArguments.cs` + its test (**the last stopgap**); restore order fix (606); the phone-pill walkthrough fix (609).
 4. Rechner tag `v0.2.0-dev.1` (agent 0.17.0, all AP fixes; installer needs Python 3.9, process actions kernel 5.3+, helper unit `--agent-uid`; installer never run as root): ship `rechner-agent.py` in `AgentFiles` and the installer in one step.

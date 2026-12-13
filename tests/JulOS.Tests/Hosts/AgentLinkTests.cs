@@ -192,7 +192,7 @@ public class AgentLinkTests
     [Fact]
     public async Task A_link_whose_token_is_no_longer_valid_is_taken_out_again_and_so_is_one_whose_check_fails()
     {
-        var links = new AgentLinks(NullLogger<AgentLinks>.Instance, TimeProvider.System);
+        var links = new AgentLinks(NullLogger<AgentLinks>.Instance);
         var (host, user) = (Guid.NewGuid(), Guid.NewGuid());
         foreach (var check in new Func<Task<bool>>[] { () => Task.FromResult(false), () => throw new InvalidOperationException("the database is not there") })
         {
@@ -212,7 +212,7 @@ public class AgentLinkTests
     [Fact]
     public async Task Links_that_register_at_the_same_moment_for_one_place_leave_exactly_one_open_and_close_all_others()
     {
-        var links = new AgentLinks(NullLogger<AgentLinks>.Instance, TimeProvider.System);
+        var links = new AgentLinks(NullLogger<AgentLinks>.Instance);
         var (host, user) = (Guid.NewGuid(), Guid.NewGuid());
         for (var round = 0; round < 25; round++)
         {

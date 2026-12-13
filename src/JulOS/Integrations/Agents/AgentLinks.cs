@@ -8,7 +8,7 @@ namespace JulOS.Hosts;
 /// (Moved from the old JulOS.) Alle Agenten, die gerade mit dem Server verbunden sind, je Host und Rolle hoechstens einer (ein neuer ersetzt den alten; der Systemdienst "host" und die Sitzung "desktop" sind zwei).
 /// Gefunden wird ein Agent nur ueber die Kennung des Hosts und den Benutzer, dem er gehoert: wer die Kennung eines fremden Hosts kennt, bekommt nichts.
 /// </summary>
-public sealed class AgentLinks(ILogger<AgentLinks> log, TimeProvider time)
+public sealed class AgentLinks(ILogger<AgentLinks> log)
 {
     /// <summary>Aelter als diese Version spricht der Agent nicht mehr mit diesem Server.</summary>
     public static readonly Version MinAgentVersion = new(0, 3, 0);
@@ -49,10 +49,8 @@ public sealed class AgentLinks(ILogger<AgentLinks> log, TimeProvider time)
     /// <summary>All connected agents of this machine of this person, the host role first (for the update and the switch, which concern every agent of the machine).</summary>
     public IReadOnlyList<AgentLink> Of(Guid hostId, Guid userId) => [.. AgentRoute.Roles.Select(r => Get(hostId, userId, r)).OfType<AgentLink>()];
 
-    public bool IsOnline(Guid hostId) => AgentRoute.Roles.Any(r => _links.ContainsKey((hostId, r)));
-
     /// <summary>What the link of this role says about itself, or null when it is not connected.</summary>
-    public AgentLinkStatus? Status(Guid hostId, string role) => _links.TryGetValue((hostId, role), out var l) ? new AgentLinkStatus(role, l.Version, l.Platform, l.Hostname, l.Os, l.Since, l.Caps, l.Allow) : null;
+    public AgentLinkStatus? Status(Guid hostId, string role) => _links.TryGetValue((hostId, role), out var l) ? new AgentLinkStatus(role, l.Version, l.Platform, l.Hostname, l.Os, l.Caps, l.Allow) : null;
 
     /// <summary>Trennt den Agenten einer Rolle an einem Host (die Rolle wurde neu gekoppelt: ihr alter Token gilt nicht mehr). Der Agent der anderen Rolle bleibt.</summary>
     public void Disconnect(Guid hostId, string role)
@@ -98,7 +96,7 @@ public sealed class AgentLinks(ILogger<AgentLinks> log, TimeProvider time)
     /// </summary>
     public async Task RunAsync(WebSocket ws, Guid hostId, Guid userId, string role, bool legacy, string serverVersion, Func<AgentInfo, Task> touch, CancellationToken ct, Func<AgentLink, Task>? connected = null, Func<Task<bool>>? stillValid = null)
     {
-        var link = new AgentLink(ws, hostId, userId, role, legacy, log, time.GetUtcNow());
+        var link = new AgentLink(ws, hostId, userId, role, legacy, log);
         AgentHello? hello;
         try { hello = await link.HandshakeAsync(VersionOk, serverVersion, ct).ConfigureAwait(false); }
         catch (Exception e) when (e is OperationCanceledException or WebSocketException or IOException or ObjectDisposedException) { link.Disconnect(); return; }
@@ -139,4 +137,4 @@ public sealed class AgentLinks(ILogger<AgentLinks> log, TimeProvider time)
     }
 }
 
-public sealed record AgentLinkStatus(string Role, string? Version, string? Platform, string? Hostname, string? Os, DateTimeOffset Since, IReadOnlyList<string> Caps, IReadOnlyList<string> Allow);
+public sealed record AgentLinkStatus(string Role, string? Version, string? Platform, string? Hostname, string? Os, IReadOnlyList<string> Caps, IReadOnlyList<string> Allow);

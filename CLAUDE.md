@@ -1,6 +1,6 @@
 # JulOS: working rules
 
-> **The new JulOS, during the move onto the base.** This folder (`next/` of the JulOS repository) is the rebuild; [docs/ON-BASE.md](../docs/ON-BASE.md) at the repository root is the map and the owner's answers. The old JulOS in `../src` stays live (fixes only, listed in `../docs/PORT-LIST.md`) until the switch; at the switch this folder becomes the repository root. Until then the CI workflow and Dependabot are not here (see `docs/DECISIONS.md`).
+> **JulOS on the base.** This repository is the new JulOS (the former `next/` folder, moved to the root by decision 105). [docs/ON-BASE.md](docs/ON-BASE.md) is the map and holds the owner's answers; the scope is [docs/SCOPE.md](docs/SCOPE.md), new ideas go into [docs/IDEAS.md](docs/IDEAS.md), not into code. The old JulOS (last release 0.37.0) is in git history; its docs are in `docs/archive/`, its open fixes in [docs/PORT-LIST.md](docs/PORT-LIST.md).
 
 Built on the shared base of the app family. base version: **2.0.0** (the copy in `base/`).
 

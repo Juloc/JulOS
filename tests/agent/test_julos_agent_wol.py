@@ -1,4 +1,4 @@
-"""Wake-on-LAN through the host agent (word wol): targets only from the root-owned permission file. Run: python3 -I -m unittest discover -s next/tests/agent"""
+"""Wake-on-LAN through the host agent (word wol): targets only from the root-owned permission file. Run: python3 -I -m unittest discover -s tests/agent"""
 import os
 import sys
 import unittest

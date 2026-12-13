@@ -1,6 +1,6 @@
 # Port list: fixes of the old JulOS
 
-From step 2 of the move onto the base ([ON-BASE.md](ON-BASE.md)) the old JulOS (`src/`) gets **fixes only**, no new features. Every fix of the old code gets one line here, so it is not lost when the new JulOS (`next/`) replaces it. A line is closed when the fix is ported (yes) or when the new code makes it unnecessary (say why).
+From step 2 of the move onto the base ([ON-BASE.md](ON-BASE.md)) the old JulOS (`src/`) gets **fixes only**, no new features. Every fix of the old code gets one line here, so it is not lost when the new JulOS replaces it (done by the root move, decision 105: the old `src/` is gone from the tree, see git history before it). A line is closed when the fix is ported (yes) or when the new code makes it unnecessary (say why).
 
 | Date | Commit | What | Ported |
 |---|---|---|---|

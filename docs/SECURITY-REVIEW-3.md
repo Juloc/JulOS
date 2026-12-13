@@ -1,6 +1,6 @@
 # Security review of steps 3a to 3e (the accounts, the sign-in centre, the administration, the invitation and registration per app)
 
-Date 7 December 2026, on base 2.0.0-dev.17, by the build chat of slices 3d and 3e (the plan of `../docs/ON-BASE.md` asks for it at the end of 3e; the Opus review of the slices is the owner's chief chat's). Rules cited are those of `base/RULES.md`.
+Date 7 December 2026, on base 2.0.0-dev.17, by the build chat of slices 3d and 3e (the plan of `ON-BASE.md` asks for it at the end of 3e; the Opus review of the slices is the owner's chief chat's). Rules cited are those of `base/RULES.md`.
 
 ## What was checked, and how
 

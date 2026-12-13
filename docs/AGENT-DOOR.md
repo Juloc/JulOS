@@ -60,7 +60,7 @@ A machine with a desktop can have two agents (decision 93): the system service (
 
 ## Example: wake a machine
 
-An app such as the NAS app asks the system service of the server to send a Wake-on-LAN packet (the targets are lines `wol NAME MAC [BROADCAST]` in the agent's permission file, [HOST-AGENT.md](../../docs/HOST-AGENT.md#wake-on-lan-wol-agent-0141); the app only names one):
+An app such as the NAS app asks the system service of the server to send a Wake-on-LAN packet (the targets are lines `wol NAME MAC [BROADCAST]` in the agent's permission file, [HOST-AGENT.md](HOST-AGENT.md#wake-on-lan-wol-agent-0141); the app only names one):
 
 ```
 curl -X POST https://julos.example.com/api/agent/v1/hosts/00000000-0000-7000-8000-0000000000b1/request \

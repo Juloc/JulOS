@@ -1,38 +1,35 @@
-# Haelt Abhaengigkeiten aktuell: einmal im Monat, je Art ein Sammel-PR (Wunsch des Owners 2026-11-27: weniger PRs und Mails).
-# Sofortige Sicherheits-PRs gibt es nur, wenn im Repository "Dependabot alerts / security updates" eingeschaltet sind (derzeit aus);
-# die woechentliche Pruefung supply-chain.yml meldet bekannte Luecken in NuGet-Paketen unabhaengig davon.
-# Aktionen sind auf Commit-SHA gepinnt: Dependabot hebt den SHA und den Kommentar mit der Version an. Siehe docs/RELEASING.md "Updates und Sicherheit".
+# New versions arrive as pull requests once a month (base rule OPS-07): one grouped pull request per kind
+# (packages, actions, images). The app holds the .NET LTS line of its base, so a new major version is never proposed (moving to
+# a new line comes with the base); patches and minor versions are.
 version: 2
 updates:
   - package-ecosystem: nuget
     directory: /
-    schedule: { interval: monthly }
-    open-pull-requests-limit: 2
+    schedule:
+      interval: monthly
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
-      nuget:
+      packages:
         patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /
-    schedule: { interval: monthly }
-    open-pull-requests-limit: 1
+    schedule:
+      interval: monthly
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       actions:
         patterns: ["*"]
   - package-ecosystem: docker
     directory: /
-    schedule: { interval: monthly }
-    open-pull-requests-limit: 1
-    groups:
-      docker:
-        patterns: ["*"]
+    schedule:
+      interval: monthly
     ignore:
-      # Die .NET-Hauptversion hebt der Owner bewusst selbst an (nicht per Dependabot)
-      - dependency-name: "dotnet/*"
+      - dependency-name: "*"
         update-types: ["version-update:semver-major"]
-  - package-ecosystem: docker-compose
-    directory: /
-    schedule: { interval: monthly }
-    open-pull-requests-limit: 1
     groups:
-      compose:
+      images:
         patterns: ["*"]

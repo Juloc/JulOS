@@ -1,6 +1,6 @@
 # Changelog
 
-Versions follow SemVer. The version stands in `Directory.Build.props`.
+Versions follow SemVer. The version stands in `Directory.Build.props`. The old JulOS line ended at 0.37.0; its changelog is in git history (before the root move, decision 105).
 
 ## Machines (step 6a+6b)
 
@@ -8,6 +8,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- The new JulOS is the repository root; the old JulOS is removed from the tree (it stays in git history).
 - The progress page of an uninstall now says the app is removed, not that it is running with its address.
 - Host agent 0.14.1: `POST /v1/host/wol` sends a Wake-on-LAN packet to a target named in the root-owned permission file (word `wol`, lines `wol NAME MAC [BROADCAST]`).
 - Base 2.0.0 (the release): the stacked-area chart legend fix, card titles and `?nodesk=1`. The walkthrough still reports the phone pill without places; the fix comes with base 2.0.1.

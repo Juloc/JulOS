@@ -1,5 +1,5 @@
 """Two agents per machine (decision 93): the session agent (role desktop) never answers /v1/host/* and never opens the root helper; the service (role host)
-and an agent without a role (as 0.13) still do. Run: python3 -I -m unittest discover -s next/tests/agent  (base/tools/check.sh runs it)."""
+and an agent without a role (as 0.13) still do. Run: python3 -I -m unittest discover -s tests/agent  (base/tools/check.sh runs it)."""
 import http.server
 import importlib.util
 import json

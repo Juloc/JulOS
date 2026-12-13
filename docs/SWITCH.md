@@ -10,7 +10,7 @@ The old JulOS and its database are **never changed**. The new JulOS gets its own
 
 ## A. Preparation (no downtime, can be done days before)
 
-1. **Image.** On the dev machine, from `next/` at the commit of `dev` that is switched: `docker build -t julos-next:<short sha> next`, then `docker save julos-next:<short sha> | ssh <home server> docker load`. No public release is needed for it. A release (tag, GHCR image) comes later with its own yes.
+1. **Image.** On the dev machine, from the repository root at the commit of `dev` that is switched (before the root move: from `next/`): `docker build -t julos-next:<short sha> .`, then `docker save julos-next:<short sha> | ssh <home server> docker load`. No public release is needed for it. A release (tag, GHCR image) comes later with its own yes.
 2. **Database.** In the shared PostgreSQL (the `db` service of the JulOS stack, as the OS user `postgres` over the socket):
    - Create a role `julos_next` with a random password, and the database `julos_next` owned by it.
    - Allow the role in `pg_hba.conf` from the same fixed address the service `julos` has today, then reload.
@@ -69,5 +69,5 @@ Since 10 Dec the import changed (two agents per machine; every imported agent is
 
 - **Remote desktop, terminal and files.** These are separate apps now (remote, files). Until they are live, those features are gone.
 - **The 7 saved connections.** They stay in the old database and move into the vault with the remote app.
-- **The wallpaper.** It is not carried (see `next/docs/IMPORT-SETTINGS.md`).
+- **The wallpaper.** It is not carried (see `docs/IMPORT-SETTINGS.md`).
 - **Passkeys.** They work only once `site.address` is the old address. Until then, sign in with password and code.

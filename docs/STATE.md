@@ -4,6 +4,8 @@ Updated 2026-12-13. **Live since 13 Dec 13:07:** image `julos-next:dbc69754` (ba
 
 Root move (13 Dec, decision 105): the former `next/` is the repository root, the old JulOS is removed (history keeps it, its image 0.37.0 stays on GHCR), `.github/` is back (build, dependabot, release on a version tag publishes `ghcr.io/juloc/julos`). Paths in older notes below that start with `next/` now start at the root.
 
+**Next (13 Dec):** global search (base docs/PLAN-SEARCH.md, owner's answers in §7-§10): JulOS slices J1 (connect to each app as asker, client_id `desk-search`, read only), J2 (parallel desk search, groups per app), J3 (tool client with fixed read mode, in tool_audit). Build when base ships B1 (declaration) and B3 (SearchFanOut). Live still runs the local image `julos-next:dbc69754`; moving it to `ghcr.io/juloc/julos:1.0.0` is a small step.
+
 Earlier (12 Dec): The new JulOS lived in `next/` until the root move (decision 105) (base copy 2.0.0-dev.68), dev tag `v1.0.0-dev.1` (decision 95; not live yet). Details per step: [ON-BASE.md](ON-BASE.md); decisions: `docs/DECISIONS.md` (1-95). JulOS has its own chief chat since 12 Dec. Owner's order (12 Dec): desk + apps (base builds his Pixel/Windows wishes), remote + taskbar, store + system apps, files + server pages. In dev since the last live image: two agents per machine (93), system apps in the store (94, docker-app part A in its v0.2.0-dev.11), oidc and approval walkthrough fixes. Open: system apps part C (first-start guide: mockup, owner's yes, docker-app's core program), the base's two walkthrough faults (desk without script, phone pill).
 
 ## Done (on `dev`)

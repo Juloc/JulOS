@@ -13,6 +13,9 @@ public partial class BackupPageTests
 
     private const string Page = "/settings/backup";
 
+    /// <summary>Whether a hidden field <c>pending</c> carries this name of a recovery key (the confirmation is bound to the key that was shown).</summary>
+    private static bool Names(string token, string html) => Regex.IsMatch(html, @"name=""pending""[^>]*value=""" + token + @"""") || Regex.IsMatch(html, @"value=""" + token + @"""[^>]*name=""pending""");
+
     [Fact]
     public async Task Only_the_owner_of_the_centre_may_open_the_page_another_administrator_and_a_member_get_403()
     {
@@ -98,7 +101,9 @@ public partial class BackupPageTests
         await h.Runner.SyncKeyFilesAsync();
         Assert.False(File.Exists(Path.Combine(h.Dir, "secret.key.wrapped")));
 
-        var confirmed = await h.PostAsync(Page, owner, OldInstall.OwnerId, ("_form", "backup-key-confirm"));
+        var token = RecoveryStore.Token((await h.RecoveryStateAsync()).CreatedAt!.Value);
+        Assert.True(Names(token, (await h.GetAsync(Page, owner)).Html));          // the card's button names the key it confirms
+        var confirmed = await h.PostAsync(Page, owner, OldInstall.OwnerId, ("_form", "backup-key-confirm"), ("pending", token));
         Assert.Equal(HttpStatusCode.SeeOther, confirmed.Status);
         Assert.Equal("confirmed", (await h.RecoveryStateAsync()).State);
         Assert.True(File.Exists(Path.Combine(h.Dir, "secret.key.wrapped")));          // every backup carries it from now on
@@ -108,6 +113,47 @@ public partial class BackupPageTests
         Assert.DoesNotContain(audit, a => a.Contains(shown.Value) || a.Contains(AppKit.Key));
         Assert.Contains(audit, a => a.StartsWith("backup.recovery.new"));
         Assert.Contains(audit, a => a.StartsWith("backup.recovery.confirm"));
+    }
+
+    [Fact]
+    public async Task A_confirmation_names_the_key_that_was_shown_and_a_newer_key_is_never_confirmed_in_its_place()
+    {
+        await using var h = await BackupHost.StartAsync();
+        var owner = await h.Host.SessionOfAsync(OldInstall.OwnerId);
+        var first = await h.PostAsync(Page, owner, OldInstall.OwnerId, ("_form", "backup-key-new"));
+        var shownA = Key().Match(first.Html).Value;
+        var tokenA = RecoveryStore.Token((await h.RecoveryStateAsync()).CreatedAt!.Value);
+        Assert.True(Names(tokenA, first.Html));          // the dialog's form names the key it shows
+        h.Host.Clock.Advance(TimeSpan.FromMinutes(1));          // a second tab makes another key: it replaces the first one (the clock of the test stands still otherwise)
+        var second = await h.PostAsync(Page, owner, OldInstall.OwnerId, ("_form", "backup-key-new"));
+        var shownB = Key().Match(second.Html).Value;
+        Assert.NotEqual(shownA, shownB);
+        var tokenB = RecoveryStore.Token((await h.RecoveryStateAsync()).CreatedAt!.Value);
+        Assert.NotEqual(tokenA, tokenB);
+
+        // "I have saved it" of the first tab: refused with its own text, nothing is confirmed, the new key still waits
+        var stale = await h.PostAsync(Page, owner, OldInstall.OwnerId, ("_form", "backup-key-confirm"), ("pending", tokenA));
+        Assert.Equal(HttpStatusCode.OK, stale.Status);
+        Assert.Contains("A newer recovery key replaced the one you were shown", stale.Html);
+        Assert.Equal("pending", (await h.RecoveryStateAsync()).State);
+        Assert.Null(await h.Recovery.ConfirmedAsync());
+        // no name, a garbled name: the same
+        foreach (var bad in new[] { "", "abc", "-5", "99999999999999999999" })
+        {
+            var r = await h.PostAsync(Page, owner, OldInstall.OwnerId, ("_form", "backup-key-confirm"), ("pending", bad));
+            Assert.Equal(HttpStatusCode.OK, r.Status);
+            Assert.Null(await h.Recovery.ConfirmedAsync());
+        }
+
+        // the key that waits now is confirmed with its own name, and it is the second one that counts
+        var ok = await h.PostAsync(Page, owner, OldInstall.OwnerId, ("_form", "backup-key-confirm"), ("pending", tokenB));
+        Assert.Equal(HttpStatusCode.SeeOther, ok.Status);
+        var wrapped = (await h.Recovery.ConfirmedAsync())!;
+        Assert.NotNull(RecoveryKey.Unwrap(wrapped, RecoveryKey.Parse(shownB)!));
+        Assert.Null(RecoveryKey.Unwrap(wrapped, RecoveryKey.Parse(shownA)!));
+        // nothing waits any more: another confirmation says so
+        var none = await h.PostAsync(Page, owner, OldInstall.OwnerId, ("_form", "backup-key-confirm"), ("pending", tokenB));
+        Assert.Contains("No new recovery key waits", none.Html);
     }
 
     [Fact]
@@ -126,6 +172,102 @@ public partial class BackupPageTests
         await h.PostAsync(Page, owner, null, ("_form", "backup-keycopy"));
         Assert.False((await h.Settings.ReadAsync()).KeyCopy);
         Assert.False(File.Exists(Path.Combine(h.Dir, "secret.key")));          // off needs no proof and the plain copy is gone at once
+    }
+
+    private static string TempTarget()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "julos-target-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+
+    private static Task SettingsAsync(BackupHost h, string session, string copyPath) =>
+        h.PostAsync(Page, session, null, ("_form", "backup-settings"), ("enabled", "1"), ("time", "03:00"), ("keep_days", "14"), ("copy_path", copyPath));
+
+    [Fact]
+    public async Task The_plain_key_is_taken_from_a_second_target_the_owner_leaves_by_changing_or_clearing_its_folder()
+    {
+        await using var h = await BackupHost.StartAsync();
+        var owner = await h.Host.SessionOfAsync(OldInstall.OwnerId);
+        var a = TempTarget();
+        var b = TempTarget();
+        var c = TempTarget();
+        try
+        {
+            await h.Data.ExecAsync("insert into instance_settings (key, value) values ('backup.keyCopy', 'true'::jsonb)", CancellationToken.None);
+            Assert.Equal(HttpStatusCode.SeeOther, (await SettingsAsync(h, owner, a)).Status);
+            await h.BackupAsync();
+            Assert.True(File.Exists(Path.Combine(a, "secret.key")));
+            var dumpsAtA = Directory.GetFiles(a, "julos-db-*").Length;
+
+            // changed: the plain key is gone from A (its dumps stay), it is at B with the next run
+            Assert.Equal(HttpStatusCode.SeeOther, (await SettingsAsync(h, owner, b)).Status);
+            Assert.False(File.Exists(Path.Combine(a, "secret.key")));
+            Assert.Equal(dumpsAtA, Directory.GetFiles(a, "julos-db-*").Length);
+            await h.BackupAsync();
+            Assert.True(File.Exists(Path.Combine(b, "secret.key")));
+            var audit = await h.Data.QueryAsync("select event || ' ' || coalesce(detail, '') from account_audit where event = 'backup.forget'", r => r.GetString(0), CancellationToken.None);
+            Assert.Single(audit);
+            Assert.DoesNotContain(AppKit.Key, audit[0]);
+
+            // the same folder again, a slash more: nothing is taken from the folder that is the target
+            Assert.Equal(HttpStatusCode.SeeOther, (await SettingsAsync(h, owner, b + "/")).Status);
+            Assert.True(File.Exists(Path.Combine(b, "secret.key")));
+
+            // cleared: gone from B too, and a file of somebody else in it stays
+            await File.WriteAllTextAsync(Path.Combine(b, "notes.txt"), "mine");
+            Assert.Equal(HttpStatusCode.SeeOther, (await SettingsAsync(h, owner, "")).Status);
+            Assert.False(File.Exists(Path.Combine(b, "secret.key")));
+            Assert.True(File.Exists(Path.Combine(b, "notes.txt")));
+            Assert.Null((await h.Settings.ReadAsync()).CopyPath);
+
+            // a folder that cannot be reached any more: the settings are saved and the owner is told the key may still be there
+            Assert.Equal(HttpStatusCode.SeeOther, (await SettingsAsync(h, owner, c)).Status);
+            await h.BackupAsync();
+            Directory.Delete(c, true);
+            var gone = await SettingsAsync(h, owner, "");
+            Assert.Contains("may still lie there", gone.Html);
+            Assert.Null((await h.Settings.ReadAsync()).CopyPath);
+        }
+        finally { foreach (var d in new[] { a, b, c }) try { Directory.Delete(d, true); } catch (IOException) { } }
+    }
+
+    private static string RowOf(string html, string name)
+    {
+        var at = html.IndexOf(name, StringComparison.Ordinal);
+        Assert.True(at >= 0, name + " is not on the page");
+        return html[at..html.IndexOf("</tr>", at, StringComparison.Ordinal)];
+    }
+
+    [Fact]
+    public async Task A_visit_of_the_page_does_not_read_the_dumps_and_says_ok_only_for_what_the_restore_test_read()
+    {
+        await using var h = await BackupHost.StartAsync();
+        var owner = await h.Host.SessionOfAsync(OldInstall.OwnerId);
+        var o = await h.BackupAsync();
+        Assert.Contains("noted", RowOf((await h.GetAsync(Page, owner)).Html, o.File!));          // made, not read again
+
+        // the weekly test read the newest dump after it was made: ok
+        var (passed, code) = await h.Runner.RestoreTestAsync();
+        Assert.True(passed, code);
+        Assert.Matches(@">\s*ok\s*<", RowOf((await h.GetAsync(Page, owner)).Html, o.File!));
+
+        // a dump that no longer matches its checksum: a visit that read it would say "does not match"; it says what is recorded (the full comparison is the run's, the copy's, the test's and the restore's)
+        await using (var fs = new FileStream(h.DumpPath(o), FileMode.Append)) await fs.WriteAsync(new byte[] { 1, 2, 3 });
+        Assert.Matches(@">\s*ok\s*<", RowOf((await h.GetAsync(Page, owner)).Html, o.File!));
+        Assert.Equal("bad", await BackupFiles.ChecksumStateAsync(h.DumpPath(o)));
+
+        // an older dump is never ok by that test; no checksum file and a file that is none are told apart without reading the dump
+        var noFile = BackupRules.DumpName(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var garbage = BackupRules.DumpName(new DateTimeOffset(2026, 1, 2, 0, 0, 0, TimeSpan.Zero));
+        var plain = BackupRules.DumpName(new DateTimeOffset(2026, 1, 3, 0, 0, 0, TimeSpan.Zero));
+        foreach (var n in new[] { noFile, garbage, plain }) await File.WriteAllBytesAsync(Path.Combine(h.Dir, n), [1]);
+        await File.WriteAllTextAsync(BackupFiles.HashPath(Path.Combine(h.Dir, garbage)), "garbage");
+        await File.WriteAllTextAsync(BackupFiles.HashPath(Path.Combine(h.Dir, plain)), new string('a', 64) + "  " + plain + "\n");
+        var html = (await h.GetAsync(Page, owner)).Html;
+        Assert.Contains("missing", RowOf(html, noFile));
+        Assert.Contains("does not match", RowOf(html, garbage));
+        Assert.Contains("noted", RowOf(html, plain));
     }
 
     [Fact]

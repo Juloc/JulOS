@@ -34,6 +34,14 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 - A message of an app with a dedupe key is dropped as a duplicate for the same person whatever way the app writes the person's id.
 - A message of an app to a role no longer names a person who has not signed in yet by an internal id (the answer leaves the person out).
 - Install codes that ran out no longer count against the limit of open codes.
+- Backup: "I have saved it" confirms the recovery key that was shown, not a newer one made in another tab; the page names the date of the waiting key.
+- Backup: changing or clearing the second place takes the plain copy of the key from the place that was left, or says that it could not be reached.
+- Backup: the root folder written as `/.` is refused as a second place.
+- Backup: "Back up now" is finished and recorded even when the browser goes away.
+- Backup: the page no longer reads every dump on a visit; the checksum column says what is noted and `ok` only for what the restore test read.
+- Backup: trouble with the key files after a good dump keeps the dump and the retention and no longer makes a new dump every hour.
+- Backup: `backup restore` ends with exit code 4 when the database is restored but the key could not be put in place; code 3 means only that the key does not fit and nothing changed.
+- Import: a count that does not add up takes the whole import of the accounts back, so "nothing was written" is true.
 
 ## Machines (step 6a+6b)
 

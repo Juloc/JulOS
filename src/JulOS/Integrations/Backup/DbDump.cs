@@ -22,7 +22,7 @@ public sealed record DumpSummary(IReadOnlyDictionary<string, long> Rows, IReadOn
 /// <summary>
 /// A logical dump of the database as text, without <c>pg_dump</c> (the image has no client that fits the server's version). It is made of <c>COPY ... FROM stdin</c> blocks, one for each table of the current schema (the tables of the base and of JulOS, everything but the list of migrations), parents
 /// before children so the foreign keys hold, read from ONE snapshot (repeatable read, read only: the running server is not disturbed). The schema itself is not in it: the <see cref="Migrator"/> builds it, and the header names the migrations the dump knew (<c>set/NNN_name</c>), so a dump of
-/// an older version restores into a newer JulOS (new columns have defaults) and a dump of a newer version is refused. A restore is all or nothing: ONE transaction, taken back at any error, also for a cut-off or damaged file. The format is the new JulOS's own (the magic line says 2): ported from the old
+/// an older version is restored with the version that wrote it (the migrations of a newer version put their data steps, not only column defaults, on rows that exist then; they do not run on rows copied in afterwards), and a dump of a newer version is refused. A restore is all or nothing: ONE transaction, taken back at any error, also for a cut-off or damaged file. The format is the new JulOS's own (the magic line says 2): ported from the old
 /// JulOS's <c>DbDump</c> without its conversions of older hosts.
 /// </summary>
 public static partial class DbDump

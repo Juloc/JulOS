@@ -25,18 +25,38 @@ public sealed class RecoveryStore(NpgsqlDataSource db)
     /// <summary>The confirmed wrapped key, or null when there is none (a run of the backup writes <c>secret.key.wrapped</c> only with one).</summary>
     public async Task<byte[]?> ConfirmedAsync(CancellationToken ct = default) => (await db.QueryAsync("select wrapped from backup_recovery where wrapped is not null", r => r.GetFieldValue<byte[]>(0), ct)).FirstOrDefault();
 
-    /// <summary>A new recovery key's wrapped secret key, waiting for the person's yes. A pending one that was not confirmed is replaced.</summary>
+    /// <summary>The moment as the database keeps it (microseconds, UTC), so the one that is shown and the one that is stored are equal.</summary>
+    public static DateTimeOffset Stamp(DateTimeOffset moment) => new(moment.UtcTicks / 10 * 10, TimeSpan.Zero);
+
+    /// <summary>The text that names a pending key in a form (its creation moment, in ticks): the confirmation names the key the person was shown.</summary>
+    public static string Token(DateTimeOffset moment) => Stamp(moment).UtcTicks.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private static DateTimeOffset? FromToken(string? token) =>
+        long.TryParse(token?.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var ticks) && ticks >= 0 && ticks <= DateTimeOffset.MaxValue.UtcTicks ? new DateTimeOffset(ticks, TimeSpan.Zero) : null;
+
+    /// <summary>A new recovery key's wrapped secret key, waiting for the person's yes. A pending one that was not confirmed is replaced (its moment is the name of the key, <see cref="Token"/>).</summary>
     public static async ValueTask SetPendingAsync(SqlTx tx, byte[] wrapped, DateTimeOffset now, CancellationToken ct)
     {
+        now = Stamp(now);
         await tx.ExecAsync("""
             insert into backup_recovery (id, pending_wrapped, pending_created_at) values (true, $1, $2)
             on conflict (id) do update set pending_wrapped = $1, pending_created_at = $2
             """, ct, wrapped, now);
     }
 
-    /// <summary>"I have saved it": the pending key counts from now on. False when none waits.</summary>
-    public static async Task<bool> ConfirmAsync(SqlTx tx, DateTimeOffset now, CancellationToken ct) =>
-        await tx.ExecAsync("""
-            update backup_recovery set wrapped = pending_wrapped, created_at = pending_created_at, confirmed_at = $1, pending_wrapped = null, pending_created_at = null where pending_wrapped is not null
-            """, ct, now) == 1;
+    /// <summary>
+    /// "I have saved it": the pending key that was SHOWN counts from now on, the one named by <paramref name="token"/> (<see cref="Token"/>). <see cref="Confirmation.NoPending"/> when none waits, <see cref="Confirmation.Changed"/> when another one waits now
+    /// (a second "new key" replaced the shown one): then nothing changes and the person looks at the page again.
+    /// </summary>
+    public static async Task<Confirmation> ConfirmAsync(SqlTx tx, string? token, DateTimeOffset now, CancellationToken ct)
+    {
+        var shown = FromToken(token);
+        if (shown is not null && await tx.ExecAsync("""
+            update backup_recovery set wrapped = pending_wrapped, created_at = pending_created_at, confirmed_at = $1, pending_wrapped = null, pending_created_at = null where pending_wrapped is not null and pending_created_at = $2
+            """, ct, now, shown) == 1) return Confirmation.Done;
+        var waits = (await tx.QueryAsync("select true from backup_recovery where pending_wrapped is not null", static r => r.GetBoolean(0), ct)).Count > 0;
+        return waits ? Confirmation.Changed : Confirmation.NoPending;
+    }
+
+    public enum Confirmation { Done, NoPending, Changed }
 }

@@ -17,7 +17,7 @@ public sealed class ReadStore(DockerAppClient docker) : Service<None, StoreView>
     {
         var batch = c.Sql.Batch();
         var owner = batch.Add(StoreErrors.IsOwnerSql, r => r.GetBoolean(0), c.UserId);
-        var latest = batch.Add($"select id, app, state, kind, origin, linked from ({StoreStore.LatestSql}) x", r => new Latest(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetBoolean(5)));
+        var latest = batch.Add($"select id, app, state, kind, linked from ({StoreStore.LatestSql}) x", r => new Latest(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetBoolean(4)));
         var recent = batch.Add(StoreStore.RecentSql, StoreStore.Read);
         var config = batch.Add(StoreSettings.ConfigSql, StoreSettings.ReadRow);
         await batch.RunAsync(c.Ct);

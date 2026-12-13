@@ -529,7 +529,6 @@ form.error.store.protected = Only an app on the internet can be put behind the s
 form.error.store.origin = This is not an address: https://host or http://host:port, nothing after it.
 err.store.busy = A job of this app is still running. Wait for it.
 err.store.not_there = This install is not there (anymore).
-err.store.no_link = The store does not know where this app is linked.
 err.store.failed = The docker app could not do it.
 err.store.not_found = The docker app does not know this app.
 err.store.no_version = The docker app has no version of this app that may run now.

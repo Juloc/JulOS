@@ -529,7 +529,6 @@ form.error.store.protected = Nur eine App im Internet kann hinter die Anmeldung 
 form.error.store.origin = Das ist keine Adresse: https://host oder http://host:port, nichts dahinter.
 err.store.busy = Ein Auftrag dieser App läuft noch. Warte darauf.
 err.store.not_there = Diese Installation gibt es nicht (mehr).
-err.store.no_link = Der Store weiß nicht, wo diese App verbunden ist.
 err.store.failed = Die Docker-App konnte es nicht tun.
 err.store.not_found = Die Docker-App kennt diese App nicht.
 err.store.no_version = Die Docker-App hat keine Version dieser App, die jetzt laufen darf.

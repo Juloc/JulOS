@@ -44,11 +44,11 @@ public sealed class AgentLink
     public IReadOnlyList<string> Caps { get; private set; } = [];
     /// <summary>Aktionsarten, die der Agent lokal erlaubt (hello "allow", siehe <see cref="AgentLabels.Rights"/>); Stufe 3.</summary>
     public IReadOnlyList<string> Allow { get; private set; } = [];
-    public DateTimeOffset Since { get; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset Since { get; }
 
-    public AgentLink(WebSocket ws, Guid hostId, Guid userId, string role, bool legacy, ILogger log)
+    public AgentLink(WebSocket ws, Guid hostId, Guid userId, string role, bool legacy, ILogger log, DateTimeOffset since)
     {
-        _ws = ws; HostId = hostId; UserId = userId; Role = role; Legacy = legacy; _log = log;
+        _ws = ws; HostId = hostId; UserId = userId; Role = role; Legacy = legacy; _log = log; Since = since;   // the clock comes from the caller's TimeProvider (CODE-05)
     }
 
     private sealed class Pending(Action<AgentProgress>? onProgress = null)

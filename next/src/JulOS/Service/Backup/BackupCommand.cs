@@ -162,7 +162,7 @@ public static class BackupCommand
             var hadOld = File.Exists(keyPath);
             try
             {
-                if (hadOld) BackupFiles.WritePrivate(keyPath + ".before-restore-" + DateTimeOffset.UtcNow.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture), await File.ReadAllBytesAsync(keyPath));
+                if (hadOld) BackupFiles.WritePrivate(keyPath + ".before-restore-" + TimeProvider.System.GetUtcNow().ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture), await File.ReadAllBytesAsync(keyPath));
                 File.Move(newPath, keyPath, overwrite: true);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)

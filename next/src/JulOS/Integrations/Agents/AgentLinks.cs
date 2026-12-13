@@ -8,7 +8,7 @@ namespace JulOS.Hosts;
 /// (Moved from the old JulOS.) Alle Agenten, die gerade mit dem Server verbunden sind, je Host und Rolle hoechstens einer (ein neuer ersetzt den alten; der Systemdienst "host" und die Sitzung "desktop" sind zwei).
 /// Gefunden wird ein Agent nur ueber die Kennung des Hosts und den Benutzer, dem er gehoert: wer die Kennung eines fremden Hosts kennt, bekommt nichts.
 /// </summary>
-public sealed class AgentLinks(ILogger<AgentLinks> log)
+public sealed class AgentLinks(ILogger<AgentLinks> log, TimeProvider time)
 {
     /// <summary>Aelter als diese Version spricht der Agent nicht mehr mit diesem Server.</summary>
     public static readonly Version MinAgentVersion = new(0, 3, 0);
@@ -61,7 +61,7 @@ public sealed class AgentLinks(ILogger<AgentLinks> log)
     /// <summary>Nimmt eine aufgebaute WebSocket-Verbindung entgegen und bedient sie, bis sie endet. <paramref name="touch"/> merkt, was der Agent von sich meldet.</summary>
     public async Task RunAsync(WebSocket ws, Guid hostId, Guid userId, string role, bool legacy, string serverVersion, Func<AgentInfo, Task> touch, CancellationToken ct, Func<AgentLink, Task>? connected = null)
     {
-        var link = new AgentLink(ws, hostId, userId, role, legacy, log);
+        var link = new AgentLink(ws, hostId, userId, role, legacy, log, time.GetUtcNow());
         AgentHello? hello;
         try { hello = await link.HandshakeAsync(VersionOk, serverVersion, ct).ConfigureAwait(false); }
         catch (Exception e) when (e is OperationCanceledException or WebSocketException or IOException or ObjectDisposedException) { link.Disconnect(); return; }

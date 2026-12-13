@@ -24,6 +24,6 @@ public sealed class ImportConnections(NpgsqlDataSource target, string targetConn
         foreach (var (id, owner) in await target.QueryAsync("select id, user_id from hosts", r => (r.GetGuid(0), r.GetGuid(1)), ct)) hosts[id] = owner;
         var people = (await target.QueryAsync("select id from users", r => r.GetGuid(0), ct)).ToHashSet();
         var plan = ConnectionPlanner.Make(old, oldKey, hosts);
-        return await target.InTransactionAsync((conn, tx) => ConnectionWriter.WriteAsync(conn, tx, newKey, app, plan, people, DateTimeOffset.UtcNow, ct), ct);
+        return await target.InTransactionAsync((conn, tx) => ConnectionWriter.WriteAsync(conn, tx, newKey, app, plan, people, TimeProvider.System.GetUtcNow(), ct), ct);
     }
 }

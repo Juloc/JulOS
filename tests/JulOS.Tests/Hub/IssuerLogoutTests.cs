@@ -106,6 +106,34 @@ public class IssuerLogoutTests
     }
 
     [Fact]
+    public async Task A_blocked_app_gets_no_way_back_after_a_sign_out_its_hint_is_no_hint_and_the_page_ends_on_signed_out()
+    {
+        await using var host = await IssuerHost.StartAsync();
+        var session = await host.SessionOfAsync(OldInstall.MemberId);
+        var tokens = await host.SignInAsync(session);
+        await host.Data.ExecAsync("update oidc_apps set enabled = false where client_id = $1", CancellationToken.None, OldInstall.AppClientId);          // the owner blocked it after the token was issued
+
+        // the door does not end the session on a hint of a blocked app, and does not send the browser to the app: the question page
+        var to = await host.VisitAsync(EndUrl(tokens.IdToken), session);
+        Assert.StartsWith("/oidc/end-session/confirm?", to);
+        Assert.Equal(1, await SessionsOfAsync(host, OldInstall.MemberId));
+
+        // the person says yes: signed out, and the browser ends on the page of the centre, not at the post-logout address
+        using var page = await host.GetAsync(to, session);
+        var token = Regex.Match(await page.Content.ReadAsStringAsync(), "name=\"_token\" value=\"([^\"]+)\"").Groups[1].Value;
+        using var post = new HttpRequestMessage(HttpMethod.Post, to) { Content = new FormUrlEncodedContent([new("_token", token)]) };
+        post.Headers.Add("Cookie", Base.Service.Cookies.SessionName(new Base.Service.AppId(JulOSHost.AppIdValue), https: false) + "=" + session);
+        post.Headers.Add("Origin", "http://localhost");
+        post.Headers.Add("Sec-Fetch-Site", "same-origin");
+        using var done = await host.Client.SendAsync(post);
+        Assert.Equal(HttpStatusCode.SeeOther, done.StatusCode);
+        Assert.StartsWith("/oidc/signed-out", done.Headers.Location!.OriginalString);
+        Assert.DoesNotContain("app.example.com", done.Headers.Location.OriginalString);
+        Assert.Equal(0, await SessionsOfAsync(host, OldInstall.MemberId));
+        Assert.True(IssuerRules.PostLogoutTarget(null, OldInstall.AppLogoutReturn) is null);
+    }
+
+    [Fact]
     public async Task The_signed_out_page_answers_without_a_session_with_its_heading_and_offers_the_way_back_only_for_a_known_app()
     {
         await using var host = await IssuerHost.StartAsync();

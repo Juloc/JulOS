@@ -132,8 +132,7 @@ public sealed class IssuerEndSessionPage(ReadSignOut read, SignOutThroughApp sig
     {
         var look = await c.Run(read, new SignOutQuery(c.Query("id_token_hint"), c.Query("client_id")));
         var hint = look.Ok ? look.Value.Hint : null;
-        var wanted = c.Query("post_logout_redirect_uri");
-        var target = hint is not null && wanted is not null && hint.App.PostLogoutUris.Contains(wanted, StringComparer.Ordinal) ? wanted : null;
+        var target = IssuerRules.PostLogoutTarget(hint, c.Query("post_logout_redirect_uri"));
         var ended = await c.Run(signOut, hint?.App.Name);
         if (!ended.Ok) return PageResult.Fail(ended.Error!);
         if (target is not null && Base.Ui.GoOn.Allowed(target))

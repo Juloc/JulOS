@@ -173,6 +173,57 @@ public class ToolApprovalTests
     }
 
     [Fact]
+    public async Task An_allowed_request_that_was_not_used_can_still_be_denied_from_its_sheet()
+    {
+        await using var h = await ToolsHost.StartAsync();
+        await h.ClientAsync("propose");
+        var (id, fingerprint) = await ProposedAsync(h);
+        var person = await h.PersonAsync(OldInstall.MemberId);
+        await person.PostAsync("/approvals/" + id, false, ("do", "once"), ("fingerprint", fingerprint));
+        var sheet = await person.HtmlAsync("/approvals/" + id);
+        Assert.Contains("value=\"deny\"", sheet);
+        Assert.DoesNotContain("value=\"once\"", sheet);                         // it is allowed already
+        Assert.Contains("x", sheet);                                              // the values are still shown while the yes stands
+        Assert.Equal(HttpStatusCode.SeeOther, (await person.PostAsync("/approvals/" + id, false, ("do", "deny"), ("fingerprint", fingerprint))).Status);
+        Assert.Equal("denied", await h.Data.ScalarAsync<string>("select state from tool_proposals where id = $1", id));
+        Assert.Equal("approval_not_usable", (await h.StatementAsync(proposal: id)).Code);          // the yes is taken back
+        Assert.DoesNotContain("value=\"deny\"", await person.HtmlAsync("/approvals/" + id));       // a denied one is read-only
+    }
+
+    [Fact]
+    public async Task The_sheet_says_what_kind_asks_whether_the_agent_is_gone_and_how_it_ended_and_the_list_shows_the_raw_tool_name()
+    {
+        await using var h = await ToolsHost.StartAsync();
+        await h.ClientAsync("propose");
+        var (id, fingerprint) = await ProposedAsync(h);
+        var person = await h.PersonAsync(OldInstall.MemberId);
+        var sheet = await person.HtmlAsync("/approvals/" + id);
+        Assert.Contains("may have read text from outside", sheet);                                   // an agent
+        Assert.DoesNotContain("not waiting any more", sheet);
+        // the AI app's own assistant is not told so
+        await h.StatementAsync(client: ToolsHost.ClientB, kind: "assistant");
+        await h.SetLevelAsync("propose", ToolsHost.ClientB);
+        var (own, _) = await ProposedAsync(h, tool: "other_tool", client: ToolsHost.ClientB);
+        await h.ProposeAsync("other_tool", "{\"title\":\"x\"}", "routine", null, "assistant", null, ToolsHost.ClientB);
+        Assert.DoesNotContain("may have read text from outside", await person.HtmlAsync("/approvals/" + own));
+
+        // the agent stops waiting
+        Assert.Equal(HttpStatusCode.NoContent, (await h.SendAsync(HttpMethod.Post, ToolPaths.Prefix + "/proposals/" + id + "/gone", "{}")).Status);
+        Assert.Contains("not waiting any more", await person.HtmlAsync("/approvals/" + id));
+        // allowed, used and ended with a code
+        await person.PostAsync("/approvals/" + id, false, ("do", "once"), ("fingerprint", fingerprint));
+        Assert.Equal("approved", (await h.StatementAsync(proposal: id)).Text("mode") is "approved" ? "approved" : "other");
+        Assert.Equal(HttpStatusCode.NoContent, (await h.SendAsync(HttpMethod.Post, ToolPaths.Prefix + "/proposals/" + id + "/end", "{\"code\":\"app_refused\"}")).Status);
+        var ended = await person.HtmlAsync("/approvals/" + id);
+        Assert.Contains("Result code", ended);
+        Assert.Contains("<code>app_refused</code>", ended);
+        // the list: the title of the AI app and, beside it, the tool name that really runs
+        var list = await person.HtmlAsync("/approvals");
+        Assert.Contains("Add an entry", list);
+        Assert.Contains("<code>save_item</code>", list);
+    }
+
+    [Fact]
     public async Task A_dangerous_request_is_allowed_by_the_button_alone_and_never_for_a_chat()
     {
         await using var h = await ToolsHost.StartAsync();

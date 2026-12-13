@@ -32,7 +32,7 @@ public static class BackupCommand
 
     /// <param name="env">Reads a setting; a parameter so a test does not change the environment of the whole process.</param>
     /// <param name="readSecret">Asks for the recovery key without showing it (a terminal); null: the default, which hides the typing when there is a terminal and reads a line otherwise.</param>
-    /// <param name="paths">For a test: the folders; null: the folder of the image and the data folder of the settings.</param>
+    /// <param name="paths">For a test: the folders; null: the folder inside the data folder and the data folder of the settings.</param>
     public static async Task<int> RunAsync(string[] args, Func<string, string?> env, TextWriter output, TextWriter error, Func<string>? readSecret = null, BackupPaths? paths = null)
     {
         if (args.Length == 0 || args[0] is not ("create" or "restore")) { await error.WriteLineAsync(Usage); return 2; }
@@ -42,7 +42,7 @@ public static class BackupCommand
             await using var db = Database.Create(connection, env("BASE_DB_PASSWORD_FILE"));
             var dataDir = env("BASE_DATA") ?? "data";
             return args[0] == "create"
-                ? await CreateAsync(db, connection, env, dataDir, paths ?? new BackupPaths(BackupPaths.DefaultDir, dataDir), output, error)
+                ? await CreateAsync(db, connection, env, dataDir, paths ?? BackupPaths.For(dataDir), output, error)
                 : await RestoreAsync(db, args[1..], env, dataDir, output, error, readSecret ?? ReadSecret);
         }
         catch (Exception e) when (e is BackupException or InvalidOperationException or IOException or UnauthorizedAccessException or NpgsqlException)

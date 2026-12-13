@@ -4,7 +4,7 @@ using System.Text;
 namespace JulOS.Backup;
 
 /// <summary>
-/// The pure rules of the backup: the names of the files, the checksum line, the time of the next run, the paths a second target may have, and whether the folder is a mount (docs/BACKUP.md). No file is opened here.
+/// The pure rules of the backup: the names of the files, the checksum line, the time of the next run, the paths a second target may have (docs/BACKUP.md). No file is opened here.
 /// </summary>
 public static class BackupRules
 {
@@ -50,7 +50,7 @@ public static class BackupRules
     public static string FormatTime(TimeOnly t) => t.ToString("HH:mm", CultureInfo.InvariantCulture);
 
     /// <summary>
-    /// Why a path cannot be the second target, as a code (<c>backup.copy.*</c>), or null when it may be: absolute, no <c>..</c>, not the folder of the dumps, not the data folder of the server (it holds the key) and not inside the one or the other.
+    /// Why a path cannot be the second target, as a code (<c>backup.copy.*</c>), or null when it may be: absolute, no <c>..</c>, not the folder of the dumps or inside it, not the data folder of the server (it holds the key and the dumps) and not inside it or above it.
     /// Whether it exists and may be written is the folder's to say, at the time of use.
     /// </summary>
     public static string? CopyPathProblem(string? path, string backupDir, string dataDir)
@@ -58,7 +58,8 @@ public static class BackupRules
         if (string.IsNullOrWhiteSpace(path)) return null;
         if (!PathShapeOk(path)) return "copy_path";
         var full = Normal(path);
-        if (full == Normal(backupDir) || Inside(full, Normal(backupDir)) || Inside(Normal(backupDir), full)) return "copy_same";
+        // the folder of the dumps lies inside the data folder: it is asked first (its own code), then the data folder, which also covers a path above it
+        if (full == Normal(backupDir) || Inside(full, Normal(backupDir))) return "copy_same";
         if (full == Normal(dataDir) || Inside(full, Normal(dataDir)) || Inside(Normal(dataDir), full)) return "copy_data";
         return null;
     }
@@ -69,16 +70,4 @@ public static class BackupRules
     private static string Normal(string path) => Path.GetFullPath(path).TrimEnd('/');
 
     private static bool Inside(string path, string folder) => folder.Length > 0 && path.StartsWith(folder + "/", StringComparison.Ordinal);
-
-    /// <summary>Whether <paramref name="dir"/> is a mount point in the text of <c>/proc/self/mountinfo</c> (a folder of the host or a volume, not the layer of the container that is lost with it). The lines say the mount point in their fifth field, spaces as <c>\040</c>.</summary>
-    public static bool IsMountPoint(IEnumerable<string> mountInfo, string dir)
-    {
-        var want = Normal(dir);
-        foreach (var line in mountInfo)
-        {
-            var fields = line.Split(' ');
-            if (fields.Length > 4 && fields[4].Replace("\\040", " ").TrimEnd('/') == want) return true;
-        }
-        return false;
-    }
 }

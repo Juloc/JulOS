@@ -33,12 +33,11 @@ public class BackupRunnerTests
         Assert.Matches(@"^[0-9a-f]{64}  julos-db-\d{8}T\d{6}Z\.sql\.gz\n$", line);
         Assert.True((await h.Status.GetAsync()).LastOk);
 
-        Directory.Delete(h.Dir, true);          // the folder is gone (not mounted): a failure with a code, and still nothing is created
-        var failed = await h.Runner.RunAsync();
-        Assert.False(failed.Ok);
-        Assert.Equal("folder_missing", failed.Code);
-        Assert.False(Directory.Exists(h.Dir));
-        Assert.Equal("folder_missing", (await h.Status.GetAsync()).LastError);
+        Directory.Delete(h.Dir, true);          // the folder is gone: the server makes it again, private
+        var again = await h.Runner.RunAsync();
+        Assert.True(again.Ok);
+        Assert.True(Directory.Exists(h.Dir));
+        if (!OperatingSystem.IsWindows()) Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(h.Dir));
     }
 
     [Fact]
@@ -206,13 +205,13 @@ public class BackupRunnerTests
     }
 
     [Fact]
-    public async Task A_missing_folder_is_a_status_from_the_first_look_and_nothing_is_created()
+    public async Task A_missing_folder_is_made_by_the_first_look_and_no_failure_is_said()
     {
         await using var h = await BackupHost.StartAsync();
         Directory.Delete(h.Dir, true);
         var worker = new BackupWorker(h.Runner, h.Settings, h.Status, h.Host.Clock, Microsoft.Extensions.Logging.Abstractions.NullLogger<BackupWorker>.Instance);
         await worker.StepAsync(default);
-        Assert.Equal("folder_missing", (await h.Status.GetAsync()).LastError);
-        Assert.False(Directory.Exists(h.Dir));
+        Assert.Null((await h.Status.GetAsync()).LastError);
+        Assert.True(Directory.Exists(h.Dir));
     }
 }

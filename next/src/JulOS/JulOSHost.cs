@@ -177,7 +177,7 @@ public static class JulOSHost
     /// </summary>
     private static void AddBackup(IServiceCollection services)
     {
-        services.TryAddSingleton(sp => new BackupPaths(BackupPaths.DefaultDir, sp.GetRequiredService<IConfiguration>()["BASE_DATA"] ?? "data"));
+        services.TryAddSingleton(sp => BackupPaths.For(sp.GetRequiredService<IConfiguration>()["BASE_DATA"] ?? "data"));
         services.TryAddSingleton(sp => { var cfg = sp.GetRequiredService<IConfiguration>(); return new BackupKey(SecretBox.ResolveKey(cfg["BASE_SECRET_KEY"], cfg["BASE_DATA"] ?? "data")); });
         services.TryAddSingleton(sp => { var cfg = sp.GetRequiredService<IConfiguration>(); return new BackupDatabase(cfg["BASE_DB"] is { Length: > 0 } given ? given : BaseApp.DefaultConnection, cfg["BASE_DB_PASSWORD_FILE"]); });
         services.AddSingleton<BackupSettings>();

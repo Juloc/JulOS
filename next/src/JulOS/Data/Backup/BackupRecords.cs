@@ -3,12 +3,13 @@ namespace JulOS.Backup;
 // The records of the backup (docs/BACKUP.md, step 9a). Nothing here holds the recovery key; the secret key of the server lives only in <see cref="BackupKey"/>, which never prints it.
 
 /// <summary>
-/// Where the backup lives: <see cref="Dir"/> the folder of the dumps (a fixed path of the image, the owner mounts a folder of the host there; the server NEVER creates it) and <see cref="DataDir"/> the data folder of the server (the base's <c>BASE_DATA</c>, where
+/// Where the backup lives: <see cref="Dir"/> the folder of the dumps (<c>backup</c> inside the data folder, so inside the volume <c>data</c>: OPS-01 allows no other; the server makes it, private) and <see cref="DataDir"/> the data folder of the server (the base's <c>BASE_DATA</c>, where
 /// <c>secret.key</c> lives). A test registers its own before the host (<c>TryAddSingleton</c>), so no new setting from outside exists (OPS-03).
 /// </summary>
 public sealed record BackupPaths(string Dir, string DataDir)
 {
-    public const string DefaultDir = "/backup";
+    /// <summary>The paths for a data folder: the dumps go to <c>backup</c> inside it.</summary>
+    public static BackupPaths For(string dataDir) => new(Path.Combine(dataDir, "backup"), dataDir);
 }
 
 /// <summary>The connection of the server again (the base's <c>BASE_DB</c> and <c>BASE_DB_PASSWORD_FILE</c>): the weekly restore test opens a second data source with it whose search path is the throw-away schema.</summary>
@@ -64,7 +65,7 @@ public sealed record BackupOutcome(bool Ok, string? File, long Bytes, string? Co
 public sealed record DumpView(string Name, DateTimeOffset When, long Bytes, string Checksum);
 
 /// <summary>Everything the page of the backup shows.</summary>
-public sealed record BackupView(BackupConfig Config, BackupStatusRow Status, RecoveryState Recovery, IReadOnlyList<DumpView> Dumps, string Dir, bool FolderExists, bool Mounted);
+public sealed record BackupView(BackupConfig Config, BackupStatusRow Status, RecoveryState Recovery, IReadOnlyList<DumpView> Dumps, string Dir);
 
 /// <summary>The input of the settings form: the texts as the person typed them.</summary>
 public sealed record BackupSettingsInput(bool Enabled, string? Time, string? KeepDays, string? CopyPath);

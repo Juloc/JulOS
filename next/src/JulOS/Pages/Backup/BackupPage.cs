@@ -17,7 +17,7 @@ public sealed class BackupPage(ReadBackup read, SaveBackupSettings save, RunBack
 {
     public const string Address = "/settings/backup";
 
-    private BackupView _view = new(BackupConfig.Default, BackupStatusRow.Empty, new("none", null, null, false), [], BackupPaths.DefaultDir, false, false);
+    private BackupView _view = new(BackupConfig.Default, BackupStatusRow.Empty, new("none", null, null, false), [], BackupPaths.For("data").Dir);
     private RecoveryKeyShown? _shown;
 
     private static string Size(long bytes) => bytes switch
@@ -125,8 +125,7 @@ public sealed class BackupPage(ReadBackup read, SaveBackupSettings save, RunBack
         }
         var s = _view.Status;
         page.Add(new ProblemNotice(Form.Problem));
-        if (!_view.FolderExists) page.Add(new Notice("warn", new Say("backup.folder_missing", ("dir", _view.Dir))));
-        else if (!_view.Mounted) page.Add(new Notice("warn", new Say("backup.not_mounted", ("dir", _view.Dir))));
+        page.Add(new Notice("info", new Say("backup.same_disk", ("dir", _view.Dir))));
 
         // what the last runs said
         page.Add(new Card("backup.status",

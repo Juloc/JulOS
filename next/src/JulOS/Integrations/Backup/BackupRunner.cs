@@ -9,7 +9,7 @@ using Npgsql;
 namespace JulOS.Backup;
 
 /// <summary>
-/// The backup runs (docs/BACKUP.md): a dump of the database and its checksum into the folder (<c>/backup</c>), the key files beside it, the retention, the copy to the second target, and the weekly test that reads the newest dump back into a throw-away schema.
+/// The backup runs (docs/BACKUP.md): a dump of the database and its checksum into the folder (<c>backup</c> in the data folder), the key files beside it, the retention, the copy to the second target, and the weekly test that reads the newest dump back into a throw-away schema.
 /// One run at a time (a click of the owner and the daily run wait for each other). A failure is a status with a code, never an exception that stops the server; a failure of the second target or of the test never makes the local backup a failure.
 /// Ported from the old JulOS's <c>BackupService</c> (folder target only). No cryptography of its own: the key files use <see cref="RecoveryKey"/>, which is AES-GCM of .NET.
 /// </summary>
@@ -23,13 +23,14 @@ public sealed class BackupRunner(NpgsqlDataSource db, BackupPaths paths, BackupK
 
     // ---- the daily backup ----
 
-    /// <summary>One backup now. Gives the outcome; the status table says the same. The folder must exist and be writable (it is never created).</summary>
+    /// <summary>One backup now. Gives the outcome; the status table says the same. The folder is made when it is missing and must be writable.</summary>
     public async Task<BackupOutcome> RunAsync(CancellationToken ct = default)
     {
         await _gate.WaitAsync(ct);
         try
         {
             var cfg = await settings.ReadAsync(ct);
+            try { BackupFiles.EnsureFolder(paths.Dir); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* FolderProblem says it */ }
             if (BackupFiles.FolderProblem(paths.Dir) is { } problem) return await FailAsync(problem, paths.Dir, ct);
             var now = clock.GetUtcNow();
             var final = Path.Combine(paths.Dir, BackupRules.DumpName(now));
@@ -94,6 +95,7 @@ public sealed class BackupRunner(NpgsqlDataSource db, BackupPaths paths, BackupK
         try
         {
             var cfg = await settings.ReadAsync(ct);
+            try { BackupFiles.EnsureFolder(paths.Dir); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* FolderProblem says it */ }
             if (BackupFiles.FolderProblem(paths.Dir) is null) await WriteKeyFilesAsync(cfg, ct);
             await CopyKeyFilesOnlyAsync(cfg, ct);
         }

@@ -6,7 +6,7 @@ Proven beforehand by step 10 (docs/STATE.md): an old backup restores with the ol
 
 ## The idea
 
-The old JulOS and its database are **never changed**. The new JulOS gets its own database on the shared PostgreSQL (`julos_next`, its own role), its own data volume and its own backup volume. The import runs on the dev machine as in step 10; what comes to the home server is a backup of the **new** JulOS, which its own `backup restore` puts into the empty database. The stack's service `julos` then runs the new image with the new database and volumes, at the same network address, so Caddy needs no change. The way back is to put the service's four lines back.
+The old JulOS and its database are **never changed**. The new JulOS gets its own database on the shared PostgreSQL (`julos_next`, its own role), its own data volume (the backups lie in its folder `backup`). The import runs on the dev machine as in step 10; what comes to the home server is a backup of the **new** JulOS, which its own `backup restore` puts into the empty database. The stack's service `julos` then runs the new image with the new database and volumes, at the same network address, so Caddy needs no change. The way back is to put the service's four lines back.
 
 ## A. Preparation (no downtime, can be done days before)
 
@@ -15,7 +15,7 @@ The old JulOS and its database are **never changed**. The new JulOS gets its own
    - Create a role `julos_next` with a random password, and the database `julos_next` owned by it.
    - Allow the role in `pg_hba.conf` from the same fixed address the service `julos` has today, then reload.
    - The password goes into a file `pgpass` in the new data volume (one line, mode 0600, owned by the app's user 1654), exactly as the old service reads `/data/pgpass`.
-3. **Volumes.** Create `julos_next_data` and `julos_next_backup`, both owned by uid 1654. They are new; the old `julos_data` and `julos_backup` stay as they are.
+3. **Volumes.** Create `julos_next_data`, owned by uid 1654. It is new; the old `julos_data` and `julos_backup` stay as they are.
 
 ## A2. Rehearsal on a real copy, on the home server itself (before the switch)
 
@@ -39,13 +39,13 @@ Since 10 Dec the import changed (two agents per machine; every imported agent is
    - Run `backup create` with the new image.
    - Check the import's counts (every line adds up) and that the new backup's `.sha256` is right.
 4. **Bring it to the home server.**
-   - Copy the new dump and its `.sha256` into `julos_next_backup`.
+   - Copy the new dump and its `.sha256` into `backup/` inside `julos_next_data` (owner 1654, files 0600).
    - Copy the new `secret.key` into `julos_next_data`, mode 0600, owner 1654.
-   - Run the new image once: `backup restore /backup/<dump>` against `julos_next`. The key is already in place, so no key changes. It must end with `restore: ok` and "sealed values that open: N of N".
+   - Run the new image once: `backup restore /data/backup/<dump>` against `julos_next`. The key is already in place, so no key changes. It must end with `restore: ok` and "sealed values that open: N of N".
 5. **Change the service `julos` in the stack file**, nothing else:
    - `image:` becomes the new image.
    - The environment becomes `BASE_DB: Host=shared-db;Database=julos_next;Username=julos_next;Passfile=/data/pgpass`. `BASE_DATA` is `/data` in the image.
-   - The volumes become `julos_next_data:/data` and `julos_next_backup:/backup`.
+   - The volume becomes `julos_next_data:/data`; there is no backup volume (decision 104).
    - Networks, aliases and the fixed addresses stay.
    - Then `docker compose up -d julos`.
 6. **Checks.**
@@ -56,7 +56,7 @@ Since 10 Dec the import changed (two agents per machine; every imported agent is
 7. **Settings the owner sets once**, after the first sign-in with password and code (sessions are not carried):
    - `site.address`: the public address, which passkeys need. It is the same address as before, so imported passkeys keep working.
    - A new recovery key at `/settings/backup`, because the old one wrapped the old key.
-   - A second backup target (a mounted folder) if wanted.
+   - A second backup target (a mounted folder on another disk), because the backups lie on the same disk as the data.
 8. **Clean the dev machine.** Shred the old key copy, both dumps and the staging files, and remove the throwaway containers and volumes.
 
 ## C. The way back (any time in the 14 days)

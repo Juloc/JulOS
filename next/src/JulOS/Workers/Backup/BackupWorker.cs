@@ -36,10 +36,11 @@ public sealed class BackupWorker(BackupRunner runner, BackupSettings settings, B
         {
             var overdue = (BackupFiles.Dumps(runner.Paths.Dir).FirstOrDefault()?.When ?? DateTimeOffset.MinValue) < now.AddHours(-25);
             _schedule.Begin(now, overdue, cfg.Time);
+            try { BackupFiles.EnsureFolder(runner.Paths.Dir); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* FolderProblem says it */ }
             if (BackupFiles.FolderProblem(runner.Paths.Dir) is { } problem)
             {
                 await status.BackupFailedAsync(problem, runner.Paths.Dir, ct);
-                log.LogWarning("Backup is on but the folder does not do ({Problem}): nothing is saved until it is mounted and writable (docs/BACKUP.md).", problem);
+                log.LogWarning("Backup is on but the folder does not do ({Problem}): nothing is saved until the folder is writable (docs/BACKUP.md).", problem);
             }
             return;
         }

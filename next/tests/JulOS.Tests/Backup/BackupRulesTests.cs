@@ -73,23 +73,13 @@ public class BackupRulesTests
     [Fact]
     public void A_second_target_must_be_an_absolute_path_that_is_neither_the_backup_nor_the_data_folder()
     {
-        const string backup = "/backup", data = "/data";
+        const string backup = "/data/backup", data = "/data";
         Assert.Null(BackupRules.CopyPathProblem(null, backup, data));
         Assert.Null(BackupRules.CopyPathProblem("  ", backup, data));
         Assert.Null(BackupRules.CopyPathProblem("/mnt/second", backup, data));
         foreach (var bad in new[] { "relative", "/", "/mnt/../etc", "/mnt/x\ny", new string('a', 301) }) Assert.Equal("copy_path", BackupRules.CopyPathProblem(bad.StartsWith('a') ? "/" + bad : bad, backup, data));
-        foreach (var same in new[] { "/backup", "/backup/", "/backup/sub" }) Assert.Equal("copy_same", BackupRules.CopyPathProblem(same, backup, data));
-        foreach (var d in new[] { "/data", "/data/x" }) Assert.Equal("copy_data", BackupRules.CopyPathProblem(d, backup, data));
-    }
-
-    [Fact]
-    public void A_mount_point_is_found_in_the_mountinfo_text()
-    {
-        string[] info = ["36 25 0:32 / /backup rw,relatime - ext4 /dev/sda1 rw", "37 25 0:33 / /my\\040dir rw - tmpfs tmpfs rw", "38 25 0:34 / / rw - overlay overlay rw"];
-        Assert.True(BackupRules.IsMountPoint(info, "/backup"));
-        Assert.True(BackupRules.IsMountPoint(info, "/backup/"));
-        Assert.True(BackupRules.IsMountPoint(info, "/my dir"));
-        Assert.False(BackupRules.IsMountPoint(info, "/data"));
+        foreach (var same in new[] { "/data/backup", "/data/backup/", "/data/backup/sub" }) Assert.Equal("copy_same", BackupRules.CopyPathProblem(same, backup, data));
+        foreach (var d in new[] { "/data", "/data/x", "/data/backups" }) Assert.Equal("copy_data", BackupRules.CopyPathProblem(d, backup, data));
     }
 
     [Fact]

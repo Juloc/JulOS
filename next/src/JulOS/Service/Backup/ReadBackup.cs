@@ -34,7 +34,6 @@ public sealed class ReadBackup(BackupPaths paths) : Service<None, BackupView>
             dumps.Add(new DumpView(f.Name, f.When, f.Bytes, state));
         }
         if (_checked.Count > 500) _checked.Clear();
-        var exists = Directory.Exists(paths.Dir);
-        return new BackupView(BackupSettings.Parse(config.Items), status.Items.FirstOrDefault() ?? BackupStatusRow.Empty, RecoveryStore.Parse(recovery.Items), dumps, paths.Dir, exists, exists && BackupFiles.Mounted(paths.Dir));
+        return new BackupView(BackupSettings.Parse(config.Items), status.Items.FirstOrDefault() ?? BackupStatusRow.Empty, RecoveryStore.Parse(recovery.Items), dumps, paths.Dir);
     }
 }

@@ -4,8 +4,8 @@ using System.Text;
 namespace JulOS.Backup;
 
 /// <summary>
-/// The files of the backup folder (docs/BACKUP.md): every file the server writes there is private (0600) and is written under a temporary name and renamed at the end, so a run that is cut off never leaves something that looks like a dump. The server never creates the folder
-/// (the owner mounts it), and it touches only files with ITS names: a dump with a time in its name, the checksum of one, <c>secret.key</c> and <c>secret.key.wrapped</c>.
+/// The files of the backup folder (docs/BACKUP.md): every file the server writes there is private (0600) and is written under a temporary name and renamed at the end, so a run that is cut off never leaves something that looks like a dump. The server makes the folder itself
+/// (<see cref="EnsureFolder"/>, private), and it touches only files with ITS names: a dump with a time in its name, the checksum of one, <c>secret.key</c> and <c>secret.key.wrapped</c>.
 /// </summary>
 public static class BackupFiles
 {
@@ -37,7 +37,15 @@ public static class BackupFiles
         return Convert.ToHexStringLower(await SHA256.HashDataAsync(fs, ct));
     }
 
-    /// <summary>Why the folder does not do, as a code (<c>folder_missing</c>, <c>folder_not_writable</c>), or null. It never creates the folder; it writes and deletes a small test file.</summary>
+    /// <summary>Makes the backup folder (and the data folder above it) when it is not there, private (0700 where the system knows modes). A folder that exists is left as it is.</summary>
+    public static void EnsureFolder(string dir)
+    {
+        if (Directory.Exists(dir)) return;
+        if (OperatingSystem.IsWindows()) Directory.CreateDirectory(dir);
+        else Directory.CreateDirectory(dir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    }
+
+    /// <summary>Why the folder does not do, as a code (<c>folder_missing</c>, <c>folder_not_writable</c>), or null. It never creates the folder (see <see cref="EnsureFolder"/>); it writes and deletes a small test file.</summary>
     public static string? FolderProblem(string dir)
     {
         if (!Directory.Exists(dir)) return "folder_missing";
@@ -103,11 +111,4 @@ public static class BackupFiles
 
     /// <summary>The key as the file <c>secret.key</c> holds it: the Base64 text and a line break.</summary>
     public static byte[] KeyFileContent(BackupKey key) => Encoding.ASCII.GetBytes(key.Text + "\n");
-
-    /// <summary>Whether <paramref name="dir"/> is a mount point of the system (a folder of the host or a volume, not the layer of the container). Unknown (no <c>/proc</c>) counts as a mount: no false alarm.</summary>
-    public static bool Mounted(string dir)
-    {
-        try { return !File.Exists("/proc/self/mountinfo") || BackupRules.IsMountPoint(File.ReadLines("/proc/self/mountinfo"), dir); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return true; }
-    }
 }

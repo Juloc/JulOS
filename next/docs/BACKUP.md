@@ -19,21 +19,21 @@ For the owner. What is saved, where it goes, how to bring it back, and what you 
 
 ## Set up once
 
-1. **Mount the backup folder.** The container writes to `/backup` and never creates it (a created folder would hide a missing mount).
-   The Compose file of the repository mounts a volume for local runs; in production mount a folder of the host on `/backup`
-   (a written exception to OPS-01/OPS-02). The page warns when `/backup` is missing or is not a mount.
+1. **Nothing to mount.** The backups go to `backup` inside the data folder (`/data/backup` in the container, so inside the volume `data`; OPS-01 allows no other
+   volume). The server makes the folder itself, private. It lies on the same disk as the data, and the page says so: against a lost disk
+   only a second place on another disk helps (step 3).
 2. **Make the recovery key** on the page (a step that asks for your proof): 52 characters in groups of four. It is shown ONCE; save it
    (password manager, a printout in a safe place) or download the text file. Then press "Ich habe ihn gespeichert". Only now it counts:
    from then on every backup carries the file `secret.key.wrapped`, your secret key locked with the recovery key.
    The server does not keep the recovery key; if you lose it and the server, the backups cannot be opened (see below).
-3. Optional: **a second place** (an absolute path inside the container that is mounted from another disk), shown under Settings.
+3. Optional: **a second place** (an absolute path inside the container that is mounted from another disk; the one way to get a copy off the disk of the data), shown under Settings.
 
 ## Why the key matters
 
 Secrets in the database (authenticator secrets, signing keys, the vault, tokens) are sealed with the secret key (`secret.key` in the
 data folder). A dump holds them sealed. **A dump without the key is a pile of locked boxes.** So you need two things together:
 
-- the dump (in `/backup` or the second place), and
+- the dump (in `/data/backup` or the second place), and
 - the secret key: either the server's own `secret.key` (when you restore on the same installation), or **the recovery key plus
   `secret.key.wrapped`** (a new server).
 
@@ -46,7 +46,7 @@ and at the second place. Prefer the recovery key.
 Stop the server first (the command works against the database directly). Then, in the container:
 
 ```
-dotnet JulOS.dll backup restore /backup/julos-db-20261207T020005Z.sql.gz
+dotnet JulOS.dll backup restore /data/backup/julos-db-20261207T020005Z.sql.gz
 dotnet JulOS.dll backup restore FILE --recovery-key            # asks for the recovery key, typing hidden
 dotnet JulOS.dll backup restore FILE --recovery-key-file F     # the key in a text file
 dotnet JulOS.dll backup restore FILE --key F                   # the secret key itself, as a file
@@ -85,7 +85,7 @@ Check a dump yourself with `sha256sum -c FILE.sha256` in the folder.
 
 ## What to do when the page shows a problem
 
-- **Folder missing / not writable:** mount `/backup` and give it to the app's user. Nothing is saved until then.
+- **Folder not writable:** the server makes `data/backup` itself; give the data folder to the app's user. Nothing is saved until then.
 - **Second place failed:** the code says why (not there, not writable, copy did not match). The local backup is fine; the next run catches up.
 - **Restore test failed:** the backup may not come back as it should. Look at the code; run a backup now and look again; if it still fails, keep the older dumps and look at the log.
 - After a start with no fresh backup the first run is 2 minutes later; after a failure the next try is in an hour.

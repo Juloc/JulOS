@@ -99,7 +99,7 @@ public sealed class BackupPage(ReadBackup read, SaveBackupSettings save, RunBack
             }
             case "backup-key-confirm":
             {
-                var done = await c.Run(confirm, default);
+                var done = await c.Run(confirm, new ConfirmKeyInput(form.Get("pending")));
                 if (!done.Ok) return PageResult.Again(done.Error!);
                 await c.Run(syncKeys, default);
                 return PageResult.Redirect(Address, "backup.key_confirmed");
@@ -118,7 +118,7 @@ public sealed class BackupPage(ReadBackup read, SaveBackupSettings save, RunBack
                     new Notice("warn", new T("backup.key_once")),
                     new ShownOnceBox([shown.Text], "julos-recovery-key.txt", $"JulOS recovery key\n{shown.CreatedAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}\n\n{shown.Text}\n"),
                     new Muted("backup.key_made_text"),
-                    new Form(Address) { Id = "backup-key-confirm", Layout = "" },
+                    new Form(Address, new HiddenField("pending", RecoveryStore.Token(shown.CreatedAt))) { Id = "backup-key-confirm", Layout = "" },
                 ],
                 [], [new LinkButton(Address, "backup.key_later", ButtonKind.Quiet) { IconName = Ic.X }, new Button("backup.key_saved") { FormId = "backup-key-confirm", IconName = Ic.Check }]));
             return;
@@ -172,8 +172,8 @@ public sealed class BackupPage(ReadBackup read, SaveBackupSettings save, RunBack
                 buttons.Add(Make("backup.recovery_new_again", ButtonKind.Outline));
                 break;
             case "pending":
-                state = new Notice("warn", new T(r.Replacing ? "backup.recovery_pending_old" : "backup.recovery_pending"));
-                buttons.Add(new PostButton(Address, "backup.key_saved") { Kind = ButtonKind.Primary, Mini = false, IconName = Ic.Check, Fields = [(FormState.FormField, "backup-key-confirm")] });
+                state = new Notice("warn", new SayAt(r.Replacing ? "backup.recovery_pending_old" : "backup.recovery_pending", "date", r.CreatedAt ?? default));
+                buttons.Add(new PostButton(Address, "backup.key_saved") { Kind = ButtonKind.Primary, Mini = false, IconName = Ic.Check, Fields = [(FormState.FormField, "backup-key-confirm"), ("pending", RecoveryStore.Token(r.CreatedAt ?? default))] });
                 buttons.Add(Make("backup.recovery_new_again", ButtonKind.Outline));
                 break;
             default:

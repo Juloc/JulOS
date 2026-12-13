@@ -75,3 +75,6 @@ public sealed record KeyCopyInput(bool On);
 
 /// <summary>A new recovery key as it is shown ONCE: the text in groups of four.</summary>
 public sealed record RecoveryKeyShown(string Text, DateTimeOffset CreatedAt);
+/// <summary>"I have saved it": names the pending key the person was shown by its moment (<see cref="RecoveryStore.Token"/>), so a newer key is never confirmed in its place.</summary>
+public sealed record ConfirmKeyInput(string? Pending);
+

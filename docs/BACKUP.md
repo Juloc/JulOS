@@ -23,7 +23,8 @@ For the owner. What is saved, where it goes, how to bring it back, and what you 
    volume). The server makes the folder itself, private. It lies on the same disk as the data, and the page says so: against a lost disk
    only a second place on another disk helps (step 3).
 2. **Make the recovery key** on the page (a step that asks for your proof): 52 characters in groups of four. It is shown ONCE; save it
-   (password manager, a printout in a safe place) or download the text file. Then press "Ich habe ihn gespeichert". Only now it counts:
+   (password manager, a printout in a safe place) or download the text file. Then press "Ich habe ihn gespeichert". The button names the key that was shown: if another key was made
+   meanwhile (a second tab, a reload), the new one is **not** confirmed in its place, the page says so, and you look at the page again. Only a confirmed key counts:
    from then on every backup carries the file `secret.key.wrapped`, your secret key locked with the recovery key.
    The server does not keep the recovery key; if you lose it and the server, the backups cannot be opened (see below).
 3. Optional: **a second place** (an absolute path inside the container that is mounted from another disk; the one way to get a copy off the disk of the data), shown under Settings.

@@ -8,6 +8,7 @@ internal static class BackupErrors
 {
     public static readonly Error OwnerOnly = CentreErrors.OwnerOnly;
     public static readonly Error NoPending = Error.Conflict("backup.no_pending", "No new recovery key waits for its confirmation.");
+    public static readonly Error PendingChanged = Error.Conflict("backup.pending_changed", "A newer recovery key replaced the one you were shown.");
     public static readonly Error NoSecretKey = Error.Conflict("backup.no_key", "The server has no secret key to wrap.");
 
     /// <summary>The run of a backup that failed, by its code (<see cref="BackupOutcome.Code"/>): the text says what to do, the detail stays in the status.</summary>

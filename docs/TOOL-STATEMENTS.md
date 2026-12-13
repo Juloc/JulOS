@@ -89,6 +89,7 @@ Behind the session and the origin check. Every route matches `user_id` to the se
 
 ## 9 Stopgaps and limits
 
+- **Which app a statement is for:** only an app with a live link with the right `tools` and an id of its own; its origin is the `aud` and its client id the claim `app`. The owner writes neither (decision 106; the table `tool_apps` and `/centre/tools/apps/<id>` of decision 24 are gone).
 - **`ToolArgs`** is a marked copy of base's (agent rule C-14) with the exact-number refusal and a name-twice check; `ToolArgsTests` carries RFC 8785's and base's vectors, so a drift fails here and in base.
 - An app restart inside 30 s lets a captured statement be shown again (base's replay list is in memory; base's writes also record the use in their transaction). Told to base as a known limit.
 - A waiting request has no end of its own now (decision 4): the person can deny from the list. A request of an agent that is gone for good stays until denied; a cleanup rule for very old ones is open (see follow-ups).

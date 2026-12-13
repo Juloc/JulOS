@@ -7,9 +7,9 @@ insert into users (id, name, password_hash, totp_secret, totp_confirmed, roles, 
   ('00000000-0000-7000-8000-0000000000a3', 'omar', '', '', false, array['member'], 'invited');
 
 -- Two connected apps for the list of connected apps (CONTRACT-03; the page exists only when the start app runs with --connect-demo): one live, one taken back. Made-up names and addresses; the key hashes are filler no key hashes to.
-insert into connected_apps (id, origin, name, return_uri, scopes, key_hash, linked_at, revoked_at) values
-  ('00000000-0000-7000-8000-0000000000c1', 'https://calendar.example', 'Calendar', 'https://calendar.example/connect/return', array['demo.read'], 'seed-filler-hash-not-a-key-1', now() - interval '3 days', null),
-  ('00000000-0000-7000-8000-0000000000c2', 'https://notes.example', 'Notes', 'https://notes.example/connect/return', array['demo.read'], null, now() - interval '9 days', now() - interval '2 days');
+insert into connected_apps (id, origin, name, return_uri, scopes, key_hash, linked_at, revoked_at, client_id) values
+  ('00000000-0000-7000-8000-0000000000c1', 'https://calendar.example', 'Calendar', 'https://calendar.example/connect/return', array['demo.read', 'tools'], 'seed-filler-hash-not-a-key-1', now() - interval '3 days', null, 'calendar'),
+  ('00000000-0000-7000-8000-0000000000c2', 'https://notes.example', 'Notes', 'https://notes.example/connect/return', array['demo.read'], null, now() - interval '9 days', now() - interval '2 days', null);
 
 -- What this app is connected to (CONTRACT-03, the asking half; the page /settings/connect): the hub (with the sign-in client and the AI connection its connect made) and another app. Made-up names and addresses; no key (the hub's key is the hub's setting).
 insert into app_connections (id, origin, kind, name, base_url, key_sealed, scopes, app_id, signin_issuer, ai_base, linked_at) values
@@ -38,6 +38,8 @@ insert into oidc_apps (id, name, client_id, secret_hash, redirect_uris, post_log
   ('00000000-0000-7000-8000-0000000000f2', 'Family notes with a name long enough to wrap on a phone', '00000000000000000000000000000f02', 'seed-filler-hash-not-a-secret-2',
    array['https://notes.example/signin-callback', 'http://localhost:5000/signin-callback'], '{}', null, array['reader', 'writer', 'admin'], false, now() - interval '40 days', now() - interval '12 days');
 insert into oidc_roles (app_id, user_id, role) values ('00000000-0000-7000-8000-0000000000f1', '00000000-0000-7000-8000-0000000000a1', 'user');
+-- the live Calendar is linked to the app Calendar of the centre with the right tools: this is how the AI app reaches it (decision 32)
+insert into app_links (connected_app_id, oidc_app_id, app_id, origin, linked_at) values ('00000000-0000-7000-8000-0000000000c1', '00000000-0000-7000-8000-0000000000f1', 'calendar', 'https://calendar.example', now() - interval '3 days');
 insert into oidc_keys (id, kid, alg, public_key, private_sealed, created_at, retired_at) values
   ('00000000-0000-7000-8000-0000000000f3', 'seed-kid-retired', 'ES256', '\x00', null, now() - interval '90 days', now() - interval '60 days'),
   ('00000000-0000-7000-8000-0000000000f4', 'seed-kid-active', 'ES256', '\x00', null, now() - interval '60 days', null);
@@ -45,7 +47,6 @@ insert into oidc_keys (id, kid, alg, public_key, private_sealed, created_at, ret
 -- The AI approvals (step 4): the app Calendar is reachable for the AI app, two clients of the owner (an assistant at level "propose", an agent that may read), a waiting normal request that carries a chat, a waiting dangerous one, a finished one and a denied one, and permissions for a chat
 -- (one running, one that ended). The made-up fingerprints are filler (no value is sealed: the sheet then shows no values). Made-up names and addresses (SEC-06).
 insert into instance_settings (key, value) values ('tools.ai_origin', to_jsonb('https://ai.example.com'::text)) on conflict (key) do nothing;
-insert into tool_apps (app_id, origin, tool_app) values ('00000000-0000-7000-8000-0000000000f1', 'https://calendar.example', 'calendar');
 insert into tool_clients (id, user_id, name, via_client, kind, trusted, created_at, last_used_at)
 select t.id::uuid, u.id, t.name, t.via, t.kind, false, now() - interval '5 days', now() - interval '2 hours'
 from (values

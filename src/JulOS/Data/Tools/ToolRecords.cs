@@ -49,9 +49,6 @@ public sealed record ToolClient(Guid Id, Guid UserId, string Name, string ViaCli
     public ClientLevel LevelIn(Guid appId) => Apps.TryGetValue(appId, out var level) ? level : ClientLevel.None;
 }
 
-/// <summary>An app the AI app may reach: the registered app of the centre, the address a statement is for and the id the app has itself.</summary>
-public sealed record ToolApp(Guid AppId, string Name, string Origin, string ToolAppId);
-
 /// <summary>A request for the person's approval as the lists show it (no values, no preview).</summary>
 public sealed record Approval(Guid Id, string Client, string App, string Tool, string? Title, string Danger, string State, bool Gone, bool Stp, bool Chat, string? ResultCode, DateTimeOffset CreatedAt, DateTimeOffset? DecidedAt, DateTimeOffset? UsableUntil);
 
@@ -81,12 +78,11 @@ public sealed record ClientList(IReadOnlyList<ClientRow> Clients, IReadOnlyList<
 public sealed record ClientLevelInput(Guid ClientId, Guid AppId, string? Level);
 public sealed record ClientTrustInput(Guid ClientId);
 
-/// <summary>What the centre's page of the tools shows: the address of the AI app and, for each registered app, the address statements are for and its own id.</summary>
+/// <summary>What the centre's page of the tools shows: the address of the AI app and, for each registered app, the address statements are for and its own id (from its link).</summary>
 public sealed record ToolSetup(string? AiOrigin, IReadOnlyList<ToolSetupApp> Apps);
-/// <summary><see cref="Linked"/>: the address and the id come from the app's link (decision 32), the owner cannot change them here.</summary>
-public sealed record ToolSetupApp(Guid AppId, string Name, string? Origin, string? ToolAppId, string SuggestedOrigin, bool Linked = false);
+/// <summary>The address and the id come from the app's live link with the right <c>tools</c> (decision 32); both null: the app is not linked, so out of reach.</summary>
+public sealed record ToolSetupApp(Guid AppId, string Name, string? Origin, string? ToolAppId);
 public sealed record AiOriginInput(string? Origin);
-public sealed record ToolAppInput(Guid AppId, string? Origin, string? ToolApp);
 
 /// <summary>The chat to end all grants of, or one grant.</summary>
 public sealed record GrantEnd(Guid? Id);

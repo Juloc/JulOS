@@ -18,13 +18,13 @@ For the owner. What is saved, where it goes, how to bring it back, and what you 
   is opened with the server's key. The schema is always dropped. The result is on the page.
 - **The page** `Settings > Backup` (`/settings/backup`), for the owner of the centre only: the status of the last backup, the second place
   and the restore test, the list of dumps with their checksum state, "Back up now", the settings and the recovery key.
-
-## Set up once
   A visit never reads the dumps: the checksum column says `noted` (the checksum file is there; the dump was not read again), `missing`, `does not match`
   (the checksum file is none), and `ok` only for the newest dump that the weekly restore test read in full after it was made. The full comparison is done by
   the run, the copy to the second place, the restore test and the restore (or by hand, see below).
 - **"Back up now"** is finished and written to the history even when the browser goes away (a phone that sleeps, a proxy that gives up);
   only the stopping of the server cuts a run.
+
+## Set up once
 
 1. **Nothing to mount.** The backups go to `backup` inside the data folder (`/data/backup` in the container, so inside the volume `data`; OPS-01 allows no other
    volume). The server makes the folder itself, private. It lies on the same disk as the data, and the page says so: against a lost disk
@@ -72,12 +72,20 @@ when `secret.key.wrapped` lies beside the dump.
 3. the restore runs in ONE transaction; before it is committed every sealed value is opened with the key that is to apply. If one does not
    open the whole restore is taken back (exit 3) and **the database and the key file stay as they were**;
 4. the new key is written as `secret.key.new`, the restore commits, and the old key is kept as `secret.key.before-restore-<time>`
-   next to the new `secret.key`.
+   next to the new `secret.key`. If the new key cannot be put in place after the commit, the command says so and ends with exit code 4 (see below).
 
 **A dump is restored with the version of JulOS that wrote it.** The migrations of a newer version also change rows that exist then (data steps); rows copied in afterwards do not get them. Restore with the old version, start the new one on the restored database and it migrates it. A dump of a newer version than the running one is refused.
 
 A database that is not empty is replaced only with `--force`. The command prints a table of the rows per table and ends with `restore: ok`.
-Exit codes: 0 done, 1 refused or failed (nothing changed), 2 wrong call, 3 the key does not fit the dump.
+Exit codes, one meaning each:
+
+| Code | Meaning | State |
+|---|---|---|
+| 0 | done | the database is restored, the key is in place |
+| 1 | refused or failed | nothing changed |
+| 2 | wrong call | nothing changed |
+| 3 | the key does not fit the dump | taken back: the database and the key file are as they were |
+| 4 | the database IS restored, but the key could not be put in place | the key of the backup waits as `secret.key.new` in the data folder: rename it to `secret.key` by hand before the server starts; do not restore again |
 
 By hand (no JulOS needed): `gunzip -c FILE | less` is a text file of `COPY` blocks, one per table, readable with `psql`.
 Check a dump yourself with `sha256sum -c FILE.sha256` in the folder.

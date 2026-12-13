@@ -10,6 +10,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 - Backup: "Back up now" is finished and recorded even when the browser goes away.
 - Backup: the page no longer reads every dump on a visit; the checksum column says what is noted and `ok` only for what the restore test read.
 - Backup: trouble with the key files after a good dump keeps the dump and the retention and no longer makes a new dump every hour.
+- Backup: `backup restore` ends with exit code 4 when the database is restored but the key could not be put in place; code 3 means only that the key does not fit and nothing changed.
 
 ## Machines (step 6a+6b)
 

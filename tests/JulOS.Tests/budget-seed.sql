@@ -6,8 +6,12 @@ with apps as (
   insert into oidc_apps (name, client_id, secret_hash, redirect_uris, roles)
   select 'App number ' || g, md5('budget-app-' || g), 'seed-filler-hash-not-a-secret', array['https://app' || g || '.example.com/signin-callback'], array['admin', 'member'] from generate_series(1, 100) g
   returning id, name, client_id
-), tool_rows as (
-  insert into tool_apps (app_id, origin, tool_app) select a.id, 'https://' || a.client_id || '.example.com', 'app-' || substr(a.client_id, 1, 8) from apps a
+), linked as (
+  insert into connected_apps (id, origin, name, return_uri, scopes, key_hash, linked_at, client_id)
+  select gen_random_uuid(), 'https://' || a.client_id || '.example.com', a.name, 'https://' || a.client_id || '.example.com/connect/back', array['tools'], md5('budget-key-' || a.client_id), now(), 'app-' || substr(a.client_id, 1, 8) from apps a
+  returning id, origin, client_id
+), link_rows as (
+  insert into app_links (connected_app_id, oidc_app_id, app_id, origin) select l.id, a.id, l.client_id, l.origin from linked l join apps a on 'https://' || a.client_id || '.example.com' = l.origin
 ), clients as (
   insert into tool_clients (user_id, name, via_client, kind, trusted) select $1, 'Client ' || g, 'budget-client-' || g, case when g % 2 = 0 then 'assistant' else 'agent' end, g % 5 = 0 from generate_series(1, 50) g
   returning id, name

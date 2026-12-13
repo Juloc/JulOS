@@ -85,8 +85,8 @@ public class ToolChatE2ETests
     {
         await using var c = await Chain.StartAsync();
         var h = c.Hub;
-        // what the hub would never sign: an app id that is not the app's own is signed (the owner can set what he likes) and the base refuses it
-        await h.Data.ExecAsync("update tool_apps set tool_app = 'someone-else'");
+        // what the hub would never sign: an app id that is not the app's own is signed (the link says it, and a link's client id is only the app's claim) and the base refuses it
+        await h.Data.ExecAsync("update connected_apps set client_id = 'someone-else' where lower(origin) = lower($1)", IssuerHubClientTests.RpAddress);
         await h.ClientAsync("propose");
         var made = await h.ProposeAsync("save_item", "{\"title\":\"x\"}", "routine", Chat);
         var id = ToolsHost.ProposalOf(made);

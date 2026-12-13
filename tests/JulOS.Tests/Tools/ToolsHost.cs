@@ -15,7 +15,7 @@ namespace JulOS.Tests.Tools;
 
 /// <summary>
 /// The new JulOS as the door of the AI app's tool calls, in memory, on the made-up imported old install (<see cref="IssuerHost"/>): the AI app is connected with the scope tools (the base's connect: a row of <c>connected_apps</c> with a key), the setting says which app it is, and
-/// one registered app (<see cref="OldInstall.AppId"/>, where the member has the role editor) is made reachable with its address and its own id. The calls are real requests to the door with the key and the headers of a client; the clock is steered.
+/// one registered app (<see cref="OldInstall.AppId"/>, where the member has the role editor) is made reachable by a live link with the right tools that says its address and its own id. The calls are real requests to the door with the key and the headers of a client; the clock is steered.
 /// </summary>
 internal sealed class ToolsHost : IAsyncDisposable
 {
@@ -41,10 +41,10 @@ internal sealed class ToolsHost : IAsyncDisposable
     /// <summary>The address statements are for (the <c>app</c> of a call).</summary>
     public string AppAddress { get; private set; } = AppOrigin;
 
-    public static async Task<ToolsHost> StartAsync(bool connectAi = true) => await OverAsync(await IssuerHost.StartAsync(), OldInstall.AppId, AppOrigin, ToolApp, connectAi);
+    public static async Task<ToolsHost> StartAsync(bool connectAi = true, bool link = true) => await OverAsync(await IssuerHost.StartAsync(), OldInstall.AppId, AppOrigin, ToolApp, connectAi, link);
 
     /// <summary>The door over a centre that already exists (a world with a second host that is the app): the app's address is where statements are for, <paramref name="toolApp"/> its own id.</summary>
-    public static async Task<ToolsHost> OverAsync(IssuerHost centre, Guid appId, string appOrigin, string toolApp, bool connectAi = true, bool manual = true)
+    public static async Task<ToolsHost> OverAsync(IssuerHost centre, Guid appId, string appOrigin, string toolApp, bool connectAi = true, bool link = true)
     {
         var host = new ToolsHost { Centre = centre, AppId = appId, AppAddress = appOrigin };
         host.Key = ConnectRules.NewKey();
@@ -54,9 +54,22 @@ internal sealed class ToolsHost : IAsyncDisposable
                 Guid.NewGuid(), AiOrigin, AiOrigin + "/connect/back", new[] { "tools" }, ConnectRules.Hash(host.Key), OldInstall.IssuerAddress);
             await host.Data.ExecAsync("insert into instance_settings (key, value) values ('tools.ai_origin', to_jsonb($1::text))", AiOrigin);
         }
-        // manual: the owner wrote the address and the id by hand (the stopgap of decision 24); otherwise the app's link says them (decision 32)
-        if (manual) await host.Data.ExecAsync("insert into tool_apps (app_id, origin, tool_app) values ($1, $2, $3)", appId, appOrigin, toolApp);
+        // the app's link says its address and its id (decision 32); link false is for a world where the app is linked for real (LinkedToolsTests)
+        if (link) await host.LinkAsync(appId, appOrigin, toolApp);
         return host;
+    }
+
+    /// <summary>Links the app the way a connect does: a row of the base with a live key and the right <c>tools</c> (an origin that is connected already is taken over, as the base's connect replaces the key), and the row of JulOS beside it that says which app of the centre it is. Returns the id of the connected app.</summary>
+    public async Task<Guid> LinkAsync(Guid appId, string origin, string toolApp, string scopes = "tools")
+    {
+        var linked = await Data.ScalarAsync<Guid>("""
+            insert into connected_apps (id, origin, name, return_uri, scopes, key_hash, linked_at, revoked_at, client_id, base_url)
+            values ($1, $2, 'The app', $3, $4, $5, now(), null, $6, $7)
+            on conflict (lower(origin)) do update set scopes = excluded.scopes, key_hash = excluded.key_hash, linked_at = excluded.linked_at, revoked_at = null, client_id = excluded.client_id
+            returning id
+            """, Guid.NewGuid(), origin, origin + "/connect/back", scopes.Split(','), ConnectRules.Hash(ConnectRules.NewKey()), toolApp, OldInstall.IssuerAddress);
+        await Data.ExecAsync("insert into app_links (connected_app_id, oidc_app_id, app_id, origin) values ($1, $2, $3, $4) on conflict (connected_app_id) do update set oidc_app_id = excluded.oidc_app_id, app_id = excluded.app_id", linked, appId, toolApp, origin);
+        return linked;
     }
 
     // ---- the door ----

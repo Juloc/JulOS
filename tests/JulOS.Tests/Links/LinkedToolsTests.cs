@@ -6,7 +6,7 @@ using JulOS.Tests.Tools;
 namespace JulOS.Tests.Links;
 
 /// <summary>
-/// The tools of a linked app (step 4, S2, decision 32): its address and the id a chat statement names come from the link, so the owner enters nothing by hand; ending the link ends the yes for its chats. The row of <c>tool_apps</c> is only for an app nobody linked.
+/// The tools of a linked app (step 4, S2, decision 32): its address and the id a chat statement names come from the link, so the owner enters nothing by hand; ending the link ends the yes for its chats. An app with no live link with the right <c>tools</c> is no target at all (decision 106: no entry by hand).
 /// </summary>
 public class LinkedToolsTests
 {
@@ -17,8 +17,8 @@ public class LinkedToolsTests
         var answer = await h.ConnectAsync("signin,tools");
         var oidc = await h.ScalarAsync<Guid>("select oidc_app_id from app_links");
         await h.Centre.Data.ExecAsync("insert into oidc_roles (app_id, user_id, role) values ($1, $2, 'member')", CancellationToken.None, oidc, OldInstall.MemberId);
-        // no row of tool_apps: the link alone makes the app reachable for the AI app
-        var tools = await ToolsHost.OverAsync(h.Centre, oidc, LinksHost.TodoOrigin, "ignored", manual: false);
+        // the link alone makes the app reachable for the AI app
+        var tools = await ToolsHost.OverAsync(h.Centre, oidc, LinksHost.TodoOrigin, "ignored", link: false);
         return (tools, answer.GetProperty("key").GetString()!, oidc);
     }
 
@@ -27,7 +27,6 @@ public class LinkedToolsTests
     {
         await using var h = await LinksHost.StartAsync();
         var (t, _, _) = await LinkedAsync(h);
-        Assert.Equal(0, await t.Data.ScalarAsync<long>("select count(*) from tool_apps"));
 
         var client = await t.ClientAsync("propose");
         var made = await t.ProposeAsync("save_item", "{\"title\":\"x\"}", "routine", Chat);
@@ -63,17 +62,28 @@ public class LinkedToolsTests
     }
 
     [Fact]
-    public async Task The_owner_can_not_overwrite_what_a_link_says_but_still_writes_the_entry_of_an_app_nobody_linked()
+    public async Task An_app_with_no_live_link_with_the_right_tools_is_not_a_target_and_the_page_of_the_old_entry_is_gone()
     {
         await using var h = await LinksHost.StartAsync();
-        var (t, _, oidc) = await LinkedAsync(h);
-        var owner = await t.PersonAsync(OldInstall.OwnerId);
-        await owner.PostAsync($"/centre/tools/apps/{oidc}", true, ("origin", "https://elsewhere.example.com"), ("tool_app", "other"));
-        Assert.Equal(0, await t.Data.ScalarAsync<long>("select count(*) from tool_apps"));
+        var (t, key, oidc) = await LinkedAsync(h);
+        const string sql = "select count(*) from (" + JulOS.Tools.ToolStore.TargetsSql + ") g where g.app_id = $1";
+        Assert.Equal(1, await t.Data.ScalarAsync<long>(sql, oidc));
 
-        // the app of the old install is not linked: the stopgap of decision 24 stays for it
-        var done = await owner.PostAsync($"/centre/tools/apps/{OldInstall.AppId}", true, ("origin", ToolsHost.AppOrigin), ("tool_app", "todo2"));
-        Assert.Equal(HttpStatusCode.SeeOther, done.Status);
-        Assert.Equal(1, await t.Data.ScalarAsync<long>("select count(*) from tool_apps where app_id = $1", OldInstall.AppId));
+        // an app nobody linked (the app of the old install, with no key): no entry by hand can make it a target
+        Assert.Equal(0, await t.Data.ScalarAsync<long>(sql, OldInstall.AppId));
+        var owner = await t.PersonAsync(OldInstall.OwnerId);
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.PostAsync($"/centre/tools/apps/{oidc}", true, ("origin", "https://elsewhere.example.com"), ("tool_app", "other"))).Status);
+        Assert.Equal(0, await t.Data.ScalarAsync<long>("select count(*) from pg_class where relname = 'tool_apps'"));
+        Assert.Contains("Not linked", await owner.HtmlAsync("/centre/tools"));
+
+        // a link without the right tools is no target
+        await t.Data.ExecAsync("update connected_apps set scopes = array['signin'] where key_hash is not null and lower(origin) = lower($1)", LinksHost.TodoOrigin);
+        Assert.Equal(0, await t.Data.ScalarAsync<long>(sql, oidc));
+        await t.Data.ExecAsync("update connected_apps set scopes = array['signin', 'tools'] where lower(origin) = lower($1)", LinksHost.TodoOrigin);
+        Assert.Equal(1, await t.Data.ScalarAsync<long>(sql, oidc));
+
+        // a revoked link is no target (the key is taken back)
+        Assert.Equal(HttpStatusCode.NoContent, await h.UnlinkAsync(key));
+        Assert.Equal(0, await t.Data.ScalarAsync<long>(sql, oidc));
     }
 }

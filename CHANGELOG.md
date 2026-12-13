@@ -2,6 +2,10 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`. The old JulOS line ended at 0.37.0; its changelog is in git history (before the root move, decision 105).
 
+## Unreleased
+
+- The AI app reaches an app's tools only through the app's live link (decision 106): the table `tool_apps` and the owner's page `/centre/tools/apps/<id>` are gone; an app without a link shows "Not linked" in `/centre/tools`.
+
 ## Machines (step 6a+6b)
 
 - The list of machines, the agent at its old paths, the hosts door `GET /api/hosts/v1`; the vault header is now `X-JulOS-Person`.
@@ -48,7 +52,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 - App links and install codes (step 4, decisions 32 to 36). An app connects itself at `/connect` with the rights `tools`, `signin`, `notify` and `ai`; the answer of the exchange carries the sign-in client (`signin`: issuer, client id and secret) and, for `ai`, the key of its entry at the AI app; all of it is made inside the base's exchange, so a failure leaves nothing behind. Unlinking (or taking a right away) blocks the sign-in client and ends its sessions with a logout token, ends the yes for its chats and removes the entry at the AI app (a removal the AI app does not answer is retried every hour). `/centre/apps/<id>` shows where an app is linked from. Migration `006_app_links.sql`.
 - Install codes: the owner makes a code for an app's origin at `/centre/install` (with a proof): once, 30 minutes, one origin, shown once. A replay takes back only the link its own exchange made; a live link is replaced only by the store that installed it; JulOS's own address and the AI app's are refused.
-- **Change:** the tools of a linked app take their address and their `app` id from the link; `/centre/tools/apps/<id>` is read only for a linked app and stays only for an app nobody linked (decision 32 supersedes 24).
+- **Change:** the tools of a linked app take their address and their `app` id from the link; `/centre/tools/apps/<id>` is read only for a linked app and stays only for an app nobody linked (decision 32 supersedes 24; decision 106 removes the page).
 - The command `import-accounts`: carries the accounts of a restored old JulOS (people with their ids, password hashes, authenticator secrets re-sealed, recovery codes, passkeys, the sub the apps know them by, the security history, owner as administrator) into an empty new database in one transaction. Migration `001_person_sub.sql`.
 - The sign-in centre (OIDC issuer) of the old JulOS, on the same addresses: discovery, `/oidc/authorize`, `/oidc/token`, `/oidc/jwks`, `/oidc/userinfo`, `/oidc/end-session` and the back-channel logout; code flow with PKCE S256, ES256 ID tokens with the role of the person in the app, the sign-in and the confirmation as pages of the base. Migration `002_issuer.sql`. `import-accounts` now also carries the apps (client id and secret as they are), the roles per app, the signing keys (re-sealed with the new key) and the address of the centre.
 

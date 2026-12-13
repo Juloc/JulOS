@@ -31,7 +31,7 @@ public class ToolChatGrantTests
         var app = Guid.NewGuid();
         await h.Data.ExecAsync("insert into oidc_apps (id, name, client_id, secret_hash, redirect_uris, roles) values ($1, 'Notes', md5($1::text), 'seed-filler-hash-not-a-secret', $2, $3)", app, new[] { OtherApp + "/signin-callback" }, new[] { "editor" });
         await h.Data.ExecAsync("insert into oidc_roles (app_id, user_id, role) values ($1, $2, 'editor')", app, OldInstall.MemberId);
-        await h.Data.ExecAsync("insert into tool_apps (app_id, origin, tool_app) values ($1, $2, 'notes')", app, OtherApp);
+        await h.LinkAsync(app, OtherApp, "notes");
         await h.Data.ExecAsync("insert into tool_client_apps (client_id, app_id, level) select id, $1, 'propose' from tool_clients where via_client = $2", app, ToolsHost.ClientA);
     }
 

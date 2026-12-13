@@ -24,7 +24,7 @@ public class NotifyDoorTests
 
         public static async Task<Notices> StartAsync()
         {
-            var n = new Notices { Host = await ToolsHost.StartAsync(connectAi: false) };
+            var n = new Notices { Host = await ToolsHost.StartAsync(connectAi: false, link: false) };          // the test links its own apps below
             await n.Connect(n.LinkedApp, "https://app.example.com", n.Key, "notify");
             await n.Host.Data.ExecAsync("insert into app_links (connected_app_id, oidc_app_id, app_id, origin) values ($1, $2, 'todo', 'https://app.example.com')", n.LinkedApp, OldInstall.AppId);
             await n.Connect(Guid.NewGuid(), "https://other.example.com", n.KeyNoScope, "vault");

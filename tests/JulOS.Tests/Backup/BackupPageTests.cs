@@ -133,7 +133,7 @@ public partial class BackupPageTests
 
         // "I have saved it" of the first tab: refused with its own text, nothing is confirmed, the new key still waits
         var stale = await h.PostAsync(Page, owner, OldInstall.OwnerId, ("_form", "backup-key-confirm"), ("pending", tokenA));
-        Assert.Equal(HttpStatusCode.OK, stale.Status);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, stale.Status);
         Assert.Contains("A newer recovery key replaced the one you were shown", stale.Html);
         Assert.Equal("pending", (await h.RecoveryStateAsync()).State);
         Assert.Null(await h.Recovery.ConfirmedAsync());
@@ -141,7 +141,7 @@ public partial class BackupPageTests
         foreach (var bad in new[] { "", "abc", "-5", "99999999999999999999" })
         {
             var r = await h.PostAsync(Page, owner, OldInstall.OwnerId, ("_form", "backup-key-confirm"), ("pending", bad));
-            Assert.Equal(HttpStatusCode.OK, r.Status);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, r.Status);
             Assert.Null(await h.Recovery.ConfirmedAsync());
         }
 

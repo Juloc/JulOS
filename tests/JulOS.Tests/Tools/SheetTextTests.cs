@@ -66,8 +66,11 @@ public class SheetTextTests
         await using var h = await ToolsHost.StartAsync();
         await h.ClientAsync("propose");
         var tail = new string('z', 900);
-        var arguments = "{\"title\":\"ab\\u202Ecd\\u200Bef\"," + new string(' ', 4000) + "\"body\":\"" + tail + "\"}";
-        var made = await h.ProposeAsync("save_item", arguments);
+        // the marks are real characters in the body (not escapes), as an AI app that writes UTF-8 sends them
+        var arguments = "{\"title\":\"ab\u202Ecd\u200Bef\"," + new string(' ', 4000) + "\"body\":\"" + tail + "\"}";
+        var body = "{\"sub\":\"" + OldInstall.MemberSub + "\",\"app\":\"" + h.AppAddress + "\",\"kind\":\"agent\",\"tool\":\"save_item\",\"danger\":\"routine\",\"title\":\"Add an entry\",\"arguments\":" + arguments + "}";
+        var made = await h.SendAsync(HttpMethod.Post, ToolPaths.Proposals, body);
+        Assert.Equal(HttpStatusCode.Created, made.Status);
         var id = ToolsHost.ProposalOf(made);
         var person = await h.PersonAsync(OldInstall.MemberId);
         var sheet = await person.HtmlAsync("/approvals/" + id);

@@ -40,6 +40,21 @@ public class ToolChatEndTests
         Assert.Contains("Chat ended", await (await h.PersonAsync(OldInstall.MemberId)).HtmlAsync("/approvals/chats"));
     }
 
+    [Theory]
+    [InlineData("c")]
+    [InlineData("a-chat_of-some-length")]
+    [InlineData("0123456789012345678901234567890123456789012345678901234567890123")]
+    public async Task A_chat_id_of_any_length_the_statement_accepts_can_be_ended_too(string chat)
+    {
+        await using var h = await ToolsHost.StartAsync();
+        await h.ClientAsync("propose");
+        await GrantAsync(h, chat);
+        Assert.Equal("chat", (await h.StatementAsync(chat: chat)).Text("mode"));
+        Assert.Equal(HttpStatusCode.NoContent, (await h.SendAsync(HttpMethod.Post, ToolPaths.ChatEnd, "{\"chat\":\"" + chat + "\"}")).Status);
+        Assert.Equal("read", (await h.StatementAsync(chat: chat)).Text("mode"));
+        Assert.Equal(1, await h.Data.ScalarAsync<long>("select count(*) from tool_chat_grants where chat = $1 and ended_by = 'chat_end'", chat));
+    }
+
     [Fact]
     public async Task Nothing_to_end_is_still_204_and_a_second_end_is_a_no_op()
     {
@@ -55,9 +70,9 @@ public class ToolChatEndTests
 
     [Theory]
     [InlineData("{}")]
-    [InlineData("{\"chat\":\"short\"}")]
+    [InlineData("{\"chat\":\"\"}")]
     [InlineData("{\"chat\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa+\"}")]
-    [InlineData("{\"chat\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1\"}")]
+    [InlineData("{\"chat\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}")]
     [InlineData("{\"chat\":12}")]
     [InlineData("[]")]
     [InlineData("not json")]

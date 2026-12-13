@@ -25,8 +25,8 @@ public static partial class ToolRules
     public static bool IsTool(string? s) => s is not null && ToolShape().IsMatch(s);
     public static bool IsCode(string? s) => s is not null && CodeShape().IsMatch(s);
     public static bool IsClientId(string? s) => s is not null && ClientIdShape().IsMatch(s);
+    /// <summary>The one shape of a chat id, for the statement, the proposal and <c>chats/end</c> alike: 1 to 64 characters of A-Z a-z 0-9 _ - (the AI app's derived id is 32 of them, but the door does not depend on it; the table and the base's reader say 1 to 64).</summary>
     public static bool IsChat(string? s) => s is not null && ChatShape().IsMatch(s);
-    public static bool IsChatId(string? s) => s is { Length: 32 } && ChatShape().IsMatch(s);          // the derived id of the AI app: 32 characters of base64url
     public static bool IsDanger(string? s) => s is "routine" or "dangerous";
     public static bool IsKind(string? s) => s is "agent" or "assistant";
 

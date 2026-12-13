@@ -162,7 +162,7 @@ internal static class ToolDoors
         ctx.Response.StatusCode = 204;          // a second end is a no-op: the first counts
     }
 
-    /// <summary>The chat ended: its grants of this client end. 204 also when nothing matched; a chat that is not a derived id is 400 <c>bad_chat</c>.</summary>
+    /// <summary>The chat ended: its grants of this client end. 204 also when nothing matched; a chat that is not a chat id (1 to 64 characters) is 400 <c>bad_chat</c>.</summary>
     private static async Task ChatEnd(HttpContext ctx)
     {
         var (caller, refused) = await CallerAsync(ctx);

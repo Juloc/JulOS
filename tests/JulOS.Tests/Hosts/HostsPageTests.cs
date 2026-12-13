@@ -149,6 +149,18 @@ public class HostsPageTests
     }
 
     [Fact]
+    public async Task The_refusals_of_the_agent_doors_are_in_English_whatever_the_language_of_the_machine()
+    {
+        await using var h = await HostsHost.StartAsync();
+        var wrong = await h.EnrolAsync("AAAAA-BBBBB");
+        Assert.Equal(HttpStatusCode.BadRequest, wrong.Status);
+        Assert.Equal("The code is not valid or has expired.", wrong.Body.GetProperty("error").GetString());
+        Assert.Equal("The code is not valid or has expired.", (await h.EnrolAsync("nonsense")).Body.GetProperty("error").GetString());
+        Assert.Equal("Not signed in.", AgentRefusals.Unknown.Message);
+        Assert.Equal(("bad_code", "unauthorized"), (AgentRefusals.BadCode.Code, AgentRefusals.Unknown.Code));
+    }
+
+    [Fact]
     public async Task The_enrolment_counts_its_tries_by_the_address_key_of_the_base_so_a_new_address_in_the_same_prefix_or_a_mapped_one_is_no_fresh_count()
     {
         await using var h = await HostsHost.StartAsync();

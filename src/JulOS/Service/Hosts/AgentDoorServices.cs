@@ -7,9 +7,10 @@ namespace JulOS.Hosts;
 
 // The services behind the agent's doors (docs/HOSTS.md) and the door for apps (docs/HOSTS-DOOR.md). The proof of the agent is the code or the token, compared by its hash INSIDE the service; the own door under /api/agent-link only keeps the guard from asking an agent for a session.
 
+/// <summary>The refusals of the agent's doors. Their messages are read by the installer and the agent, not by a browser, and there is no language of the person at these doors: they are English like every other answer of the same doors (I18N-02: the code is stable, the message English).</summary>
 public static class AgentRefusals
 {
-    public static readonly DoorRefusal BadCode = new(400, "bad_code", "Der Code ist ungültig oder abgelaufen."), Unknown = new(401, "unauthorized", "Nicht angemeldet."),
+    public static readonly DoorRefusal BadCode = new(400, "bad_code", "The code is not valid or has expired."), Unknown = new(401, "unauthorized", "Not signed in."),
         NoPerson = new(404, "unknown_person", "No such person.");
 }
 

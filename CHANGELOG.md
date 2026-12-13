@@ -5,6 +5,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 ## Unreleased
 
 - Backup: "I have saved it" confirms the recovery key that was shown, not a newer one made in another tab; the page names the date of the waiting key.
+- Backup: changing or clearing the second place takes the plain copy of the key from the place that was left, or says that it could not be reached.
 
 ## Machines (step 6a+6b)
 

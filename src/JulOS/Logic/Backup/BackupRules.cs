@@ -64,6 +64,10 @@ public static class BackupRules
         return null;
     }
 
+    /// <summary>Whether two folders of a second target are the same folder (the stored form has no closing slash; a null or empty one is none).</summary>
+    public static bool SamePath(string? a, string? b) =>
+        !string.IsNullOrWhiteSpace(a) && !string.IsNullOrWhiteSpace(b) && Normal(a) == Normal(b);
+
     /// <summary>The form of a path of a second target: absolute, at most 300 characters, no control character, no <c>..</c>.</summary>
     public static bool PathShapeOk(string path) => path.Length is > 1 and <= 300 && !path.Any(char.IsControl) && path.StartsWith('/') && !path.Split('/').Contains("..");
 

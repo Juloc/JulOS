@@ -124,6 +124,36 @@ public sealed class BackupRunner(NpgsqlDataSource db, BackupPaths paths, BackupK
     private async Task CopyKeyFilesOnlyAsync(BackupConfig cfg, CancellationToken ct)
     {
         if (cfg.CopyPath is null) return;
+    /// <summary>
+    /// Takes the plain key (<c>secret.key</c>) away from a second target that is no longer the target (the owner changed the folder or cleared it). The dumps and everything else there stay. Called AFTER the new setting is stored, and it waits for a run that is
+    /// still going (which read the old setting), so nothing writes the key there again. True when the folder was reached and holds no plain key now; false when it could not be reached (the key may still lie there). The same folder as the target of now is left alone.
+    /// </summary>
+    public async Task<bool> ForgetKeyAtAsync(string oldPath, CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            var cfg = await settings.ReadAsync(ct);
+            if (BackupRules.SamePath(cfg.CopyPath, oldPath)) return true;          // it is the target again: the sync of the key files says what lies there
+            if (BackupRules.CopyPathProblem(oldPath, paths.Dir, paths.DataDir) is not null) return true;          // never ours (a path the rules refuse is not touched)
+            await _copyGate.WaitAsync(ct);
+            try
+            {
+                await using var target = new PathBackupTarget(oldPath);
+                await target.OpenAsync(ct);
+                if ((await target.ListAsync(ct)).Any(f => f.Name == BackupRules.KeyName)) await target.DeleteAsync(BackupRules.KeyName, ct);
+                return true;
+            }
+            catch (Exception e) when (e is BackupTargetException or IOException or UnauthorizedAccessException)
+            {
+                log.LogWarning("The old second target {Target} could not be reached: its plain key (if any) may still lie there: {Message}", oldPath, e.Message);
+                return false;
+            }
+            finally { _copyGate.Release(); }
+        }
+        finally { _gate.Release(); }
+    }
+
         await _copyGate.WaitAsync(ct);
         try
         {

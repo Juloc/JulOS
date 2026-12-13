@@ -40,7 +40,8 @@ data folder). A dump holds them sealed. **A dump without the key is a pile of lo
 
 The setting `backup.keyCopy` writes the key itself, plain, beside every dump. It is **weak**: whoever gets the folder gets the key
 to everything in the dumps. It is off by default; switching it on asks for your proof and is logged. Switching it off removes the plain copies in the folder
-and at the second place. Prefer the recovery key.
+and at the second place. Changing or clearing the second place takes the plain copy from the place that is left (only the file `secret.key`; the dumps stay).
+If that place cannot be reached at that moment the page says so after saving: the plain key may still lie there, remove `secret.key` by hand. Prefer the recovery key.
 
 ## Bring a backup back
 

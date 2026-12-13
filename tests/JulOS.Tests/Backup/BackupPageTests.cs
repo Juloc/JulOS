@@ -174,6 +174,64 @@ public partial class BackupPageTests
         Assert.False(File.Exists(Path.Combine(h.Dir, "secret.key")));          // off needs no proof and the plain copy is gone at once
     }
 
+    private static string TempTarget()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "julos-target-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+
+    private static Task SettingsAsync(BackupHost h, string session, string copyPath) =>
+        h.PostAsync(Page, session, null, ("_form", "backup-settings"), ("enabled", "1"), ("time", "03:00"), ("keep_days", "14"), ("copy_path", copyPath));
+
+    [Fact]
+    public async Task The_plain_key_is_taken_from_a_second_target_the_owner_leaves_by_changing_or_clearing_its_folder()
+    {
+        await using var h = await BackupHost.StartAsync();
+        var owner = await h.Host.SessionOfAsync(OldInstall.OwnerId);
+        var a = TempTarget();
+        var b = TempTarget();
+        var c = TempTarget();
+        try
+        {
+            await h.Data.ExecAsync("insert into instance_settings (key, value) values ('backup.keyCopy', 'true'::jsonb)", CancellationToken.None);
+            Assert.Equal(HttpStatusCode.SeeOther, (await SettingsAsync(h, owner, a)).Status);
+            await h.BackupAsync();
+            Assert.True(File.Exists(Path.Combine(a, "secret.key")));
+            var dumpsAtA = Directory.GetFiles(a, "julos-db-*").Length;
+
+            // changed: the plain key is gone from A (its dumps stay), it is at B with the next run
+            Assert.Equal(HttpStatusCode.SeeOther, (await SettingsAsync(h, owner, b)).Status);
+            Assert.False(File.Exists(Path.Combine(a, "secret.key")));
+            Assert.Equal(dumpsAtA, Directory.GetFiles(a, "julos-db-*").Length);
+            await h.BackupAsync();
+            Assert.True(File.Exists(Path.Combine(b, "secret.key")));
+            var audit = await h.Data.QueryAsync("select event || ' ' || coalesce(detail, '') from account_audit where event = 'backup.forget'", r => r.GetString(0), CancellationToken.None);
+            Assert.Single(audit);
+            Assert.DoesNotContain(AppKit.Key, audit[0]);
+
+            // the same folder again, a slash more: nothing is taken from the folder that is the target
+            Assert.Equal(HttpStatusCode.SeeOther, (await SettingsAsync(h, owner, b + "/")).Status);
+            Assert.True(File.Exists(Path.Combine(b, "secret.key")));
+
+            // cleared: gone from B too, and a file of somebody else in it stays
+            await File.WriteAllTextAsync(Path.Combine(b, "notes.txt"), "mine");
+            Assert.Equal(HttpStatusCode.SeeOther, (await SettingsAsync(h, owner, "")).Status);
+            Assert.False(File.Exists(Path.Combine(b, "secret.key")));
+            Assert.True(File.Exists(Path.Combine(b, "notes.txt")));
+            Assert.Null((await h.Settings.ReadAsync()).CopyPath);
+
+            // a folder that cannot be reached any more: the settings are saved and the owner is told the key may still be there
+            Assert.Equal(HttpStatusCode.SeeOther, (await SettingsAsync(h, owner, c)).Status);
+            await h.BackupAsync();
+            Directory.Delete(c, true);
+            var gone = await SettingsAsync(h, owner, "");
+            Assert.Contains("may still lie there", gone.Html);
+            Assert.Null((await h.Settings.ReadAsync()).CopyPath);
+        }
+        finally { foreach (var d in new[] { a, b, c }) try { Directory.Delete(d, true); } catch (IOException) { } }
+    }
+
     [Fact]
     public async Task The_settings_page_links_to_the_backup_for_the_owner_only()
     {

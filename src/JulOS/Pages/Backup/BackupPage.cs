@@ -13,7 +13,7 @@ namespace JulOS.Backup;
 /// A dangerous step (the plain copy, a new recovery key, its confirmation) asks for the proof and the post runs again after it (AUTH-15).
 /// </summary>
 [Page(BackupPage.Address, HubPermissions.Centre, MaxBody = 8192)]
-public sealed class BackupPage(ReadBackup read, SaveBackupSettings save, RunBackup run, SetKeyCopy keyCopy, NewRecoveryKey newKey, ConfirmRecoveryKey confirm, SyncBackupKeys syncKeys) : Page
+public sealed class BackupPage(ReadBackup read, SaveBackupSettings save, ForgetKeyCopy forget, RunBackup run, SetKeyCopy keyCopy, NewRecoveryKey newKey, ConfirmRecoveryKey confirm, SyncBackupKeys syncKeys) : Page
 {
     public const string Address = "/settings/backup";
 
@@ -76,7 +76,13 @@ public sealed class BackupPage(ReadBackup read, SaveBackupSettings save, RunBack
             case "backup-settings":
             {
                 var done = await c.Run(save, new BackupSettingsInput(form.Get("enabled") == "1", form.Get("time"), form.Get("keep_days"), form.Get("copy_path")));
-                return done.Ok ? PageResult.Redirect(Address, "backup.saved") : PageResult.Again(done.Error!);
+                if (!done.Ok) return PageResult.Again(done.Error!);
+                if (done.Value.LeftTarget is not null)
+                {
+                    var left = await c.Run(forget, new ForgetInput(done.Value.LeftTarget));          // the settings are stored: the plain key of the folder that was left is taken away
+                    if (!left.Ok) return PageResult.Again(left.Error!);          // not reached: said at once, the owner takes it away by hand
+                }
+                return PageResult.Redirect(Address, "backup.saved");
             }
             case "backup-run":
             {

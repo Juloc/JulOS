@@ -35,7 +35,7 @@ public class ImportAccountsTests
             return t;
         }
 
-        public ImportAccounts Importer(Action<string>? afterStep = null) => new(Data, Connection, Box) { AfterStep = afterStep };
+        public ImportAccounts Importer(Action<string>? afterStep = null, Func<ImportReport, ImportReport>? changeReport = null) => new(Data, Connection, Box) { AfterStep = afterStep, ChangeReport = changeReport };
 
         public async Task<long> CountAsync(string table) => (await Data.ScalarAsync<long>($"select count(*) from {table}", CancellationToken.None))!;
 
@@ -209,6 +209,25 @@ public class ImportAccountsTests
             // and the same import without the failure then works: nothing of the first try is in the way
             var report = await target.Importer().RunAsync(old.Connection, KeyFile(dir));
             Assert.Equal(3, report.Counts[0].New);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public async Task A_count_that_does_not_add_up_takes_the_whole_write_back_so_nothing_was_written_is_true()
+    {
+        await using var old = await OldInstall.CreateAsync(AppKit.Database());
+        await using var target = await Target.CreateAsync();
+        var dir = Scratch();
+        try
+        {
+            // the check is inside the transaction: the people, the codes and the history are all written when it throws, and all gone after
+            var bad = await Assert.ThrowsAsync<ImportException>(() => target.Importer(changeReport: r => r with { Counts = [.. r.Counts, new ImportCount("users", 5, 1, 1)] }).RunAsync(old.Connection, KeyFile(dir)));
+            Assert.Contains("do not add up", bad.Message);
+            foreach (var table in new[] { "users", "person_sub", "recovery_codes", "passkeys", "account_audit" }) Assert.Equal(0, await target.CountAsync(table));
+
+            // the same import with an honest report then works: nothing of the first try is in the way
+            Assert.Equal(3, (await target.Importer().RunAsync(old.Connection, KeyFile(dir))).Counts[0].New);
         }
         finally { Directory.Delete(dir, true); }
     }

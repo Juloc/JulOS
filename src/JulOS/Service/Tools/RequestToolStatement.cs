@@ -67,7 +67,7 @@ public sealed class RequestToolStatement(ToolSigner signer, TimeProvider clock) 
         var mode = ToolModeRules.Decide(isMethod, level, client.Kind, ask.Outside ?? true, client.Trusted, taken is not null, chatEnds is not null);
 
         // no stp: the person's press is the confirmation of a dangerous call too (decision 575 of the base, which ignores the claim)
-        var request = new ToolStatementRequest(ask.Sub!.Value, target.Origin, ToolRules.Azp, viaClient, client.Name, tool, fingerprint!, mode, false,
+        var request = new ToolStatementRequest(ask.Sub!.Value, target.Origin, ToolRules.Azp, viaClient, client.Name, tool, fingerprint!, mode,
             mode == ToolMode.Chat ? ask.Chat : null, mode == ToolMode.Chat ? target.ToolAppId : null, mode == ToolMode.Chat ? chatEnds : null);
         // an ERROR, not a refusal: the transaction is rolled back, so a statement that could not be signed leaves the approval unused
         if (signer.Check(request) is not null) return Unavailable.Error;

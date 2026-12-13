@@ -70,7 +70,7 @@ Security history (names and ids, never a value): `tool.approve` (with `, dangero
 
 ## 7 Data and the minute
 
-Tables (migrations `003_tools`, `005_chat_end`, `006_app_links`, `013_drop_tool_apps`): `tool_clients` (the AI app's client, unique by `via_client`, `active`, `trusted`, `kind`), `tool_client_apps` (level per app, no row is none), `tool_proposals` (state, `gone`, `values_taken`, `args_sealed` sealed with the server's key and bound to the row, `result_code`), `tool_chat_grants` (one open grant per person, client, app and chat, at most 24 hours), `tool_audit`. The columns `tool_proposals.stp` and `.notified` are no longer read or written. JulOS keeps the last 500 finished requests per person.
+Tables (migrations `003_tools`, `005_chat_end`, `006_app_links`, `013_drop_tool_apps`, `016_drop_proposal_columns`): `tool_clients` (the AI app's client, unique by `via_client`, `active`, `trusted`, `kind`), `tool_client_apps` (level per app, no row is none), `tool_proposals` (state, `gone`, `values_taken`, `args_sealed` sealed with the server's key and bound to the row, `result_code`), `tool_chat_grants` (one open grant per person, client, app and chat, at most 24 hours), `tool_audit`. The columns `tool_proposals.stp` and `.notified` are dropped (migration 016); the signer has no `stp` any more. JulOS keeps the last 500 finished requests per person.
 
 A request waits until the person decides (it never expires while waiting). The worker of the minute (`SweepToolApprovals`): approved and unused for 5 minutes becomes `expired`; used without an end for 15 minutes becomes `failed` (`no_end`); a request whose client is gone is cancelled; the values of every finished request are wiped; a chat grant that ran out is marked ended.
 

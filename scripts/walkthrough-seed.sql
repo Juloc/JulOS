@@ -56,8 +56,8 @@ from (values
 insert into tool_client_apps (client_id, app_id, level) values
   ('00000000-0000-7000-8000-000000000101', '00000000-0000-7000-8000-0000000000f1', 'propose'),
   ('00000000-0000-7000-8000-000000000102', '00000000-0000-7000-8000-0000000000f1', 'read');
-insert into tool_proposals (id, user_id, client_id, client_name, app_id, app_name, tool, title, danger, fingerprint, preview, reason, chat, state, stp, created_at, decided_at)
-select t.id::uuid, u.id, t.client::uuid, t.cname, '00000000-0000-7000-8000-0000000000f1', 'Calendar', t.tool, t.title, t.danger, t.fp, t.preview, t.reason, t.chat, t.state, false, now() - t.ago, case when t.state in ('done', 'denied') then now() - t.ago + interval '1 minute' end
+insert into tool_proposals (id, user_id, client_id, client_name, app_id, app_name, tool, title, danger, fingerprint, preview, reason, chat, state, created_at, decided_at)
+select t.id::uuid, u.id, t.client::uuid, t.cname, '00000000-0000-7000-8000-0000000000f1', 'Calendar', t.tool, t.title, t.danger, t.fp, t.preview, t.reason, t.chat, t.state, now() - t.ago, case when t.state in ('done', 'denied') then now() - t.ago + interval '1 minute' end
 from (values
   ('00000000-0000-7000-8000-000000000111', '00000000-0000-7000-8000-000000000101', 'Assistant in the browser, with a name long enough to wrap on a phone', 'add_event', 'Add a dentist visit on Friday at 10:00', 'routine', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', 'Adds one event to the calendar "Home".', 'You asked for a reminder of the dentist.', 'chatseed01', 'waiting', interval '5 minutes'),
   ('00000000-0000-7000-8000-000000000112', '00000000-0000-7000-8000-000000000101', 'Assistant in the browser, with a name long enough to wrap on a phone', 'delete_calendar', 'Delete the calendar "Old"', 'dangerous', 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB', 'Deletes the calendar "Old" and its 14 events.', null, 'chatseed01', 'waiting', interval '9 minutes'),

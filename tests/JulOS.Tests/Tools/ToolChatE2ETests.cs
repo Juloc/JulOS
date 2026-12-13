@@ -102,13 +102,12 @@ public class ToolChatE2ETests
         await using var scope = h.Centre.Kit.App.Services.CreateAsyncScope();
         var signer = scope.ServiceProvider.GetRequiredService<JulOS.Hub.ToolSigner>();
         var now = h.Clock.GetUtcNow();
-        var good = new JulOS.Hub.ToolStatementRequest(OldInstall.MemberSub, IssuerHubClientTests.RpAddress, "ai", "client-a-0001", "Claude Code", "save_item", ToolsHost.Fingerprint("{}"), JulOS.Hub.ToolMode.Chat, false, Chat, "julos", now.AddHours(1));
+        var good = new JulOS.Hub.ToolStatementRequest(OldInstall.MemberSub, IssuerHubClientTests.RpAddress, "ai", "client-a-0001", "Claude Code", "save_item", ToolsHost.Fingerprint("{}"), JulOS.Hub.ToolMode.Chat, Chat, "julos", now.AddHours(1));
         Assert.Null(signer.Check(good));
         Assert.NotNull(signer.Check(good with { ChatEnds = now.AddHours(24).AddMinutes(1) }));
         Assert.NotNull(signer.Check(good with { ChatEnds = now.AddMinutes(-1) }));
         Assert.NotNull(signer.Check(good with { Chat = null }));
         Assert.NotNull(signer.Check(good with { ForApp = null }));
-        Assert.NotNull(signer.Check(good with { Stp = true }));
         Assert.NotNull(signer.Check(good with { Mode = JulOS.Hub.ToolMode.Approved }));          // the chat's claims mean nothing in another mode
     }
 }

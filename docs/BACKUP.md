@@ -18,6 +18,11 @@ For the owner. What is saved, where it goes, how to bring it back, and what you 
   and the restore test, the list of dumps with their checksum state, "Back up now", the settings and the recovery key.
 
 ## Set up once
+  A visit never reads the dumps: the checksum column says `noted` (the checksum file is there; the dump was not read again), `missing`, `does not match`
+  (the checksum file is none), and `ok` only for the newest dump that the weekly restore test read in full after it was made. The full comparison is done by
+  the run, the copy to the second place, the restore test and the restore (or by hand, see below).
+- **"Back up now"** is finished and written to the history even when the browser goes away (a phone that sleeps, a proxy that gives up);
+  only the stopping of the server cuts a run.
 
 1. **Nothing to mount.** The backups go to `backup` inside the data folder (`/data/backup` in the container, so inside the volume `data`; OPS-01 allows no other
    volume). The server makes the folder itself, private. It lies on the same disk as the data, and the page says so: against a lost disk

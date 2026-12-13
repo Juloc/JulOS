@@ -1,18 +1,15 @@
 # State of JulOS (hand-over for a fresh chat)
 
-Updated 2026-12-13 23:00 (dev VM). Older state: [history/STATE-2026-12-13.md](history/STATE-2026-12-13.md).
+Updated 2026-12-13 23:15 (dev VM). Older state: [history/STATE-2026-12-13.md](history/STATE-2026-12-13.md).
 
 ## Live
 `ghcr.io/juloc/julos:1.0.0` (base 2.0.0) on the home server since 13 Dec 15:07, owner's yes. Backup before; the daily backup lands in `/data/backup`; way back `docker-compose.yml.bak-dbc69754` in the stack folder. The old 0.37 container still runs beside it (way back, SWITCH.md C). Not checked on live: a real sign-in and the desk in a browser (the owner looks). Deploys go through the coordinator.
 
 ## dev
-- 1.0.0 + decision 106 + the six review-fix slices + base **2.0.1-dev.4**, **no stopgap** (base's public `ToolArgs.Fingerprint`) + the restore in two halves (decision 108) + JulOS keeps its own agent (decision 107).
+- 1.0.0 + decision 106 + the six review-fix slices + base **2.0.1-dev.10** (since 13 Dec 23:10: desk snap, smooth motion, icons in any cell, base decisions 735-737), **no stopgap** (base's public `ToolArgs.Fingerprint`) + the restore in two halves (decision 108) + JulOS keeps its own agent (decision 107).
 - Evening 13 Dec: an uninstall takes the link back only when its job has succeeded (SD-06, decision 109); the AI app's **suggestion cards** (`kind: "card"` on `/api/tools/v1/proposals`, statement `via: "card"`, decision 110, `docs/TOOL-STATEMENTS.md` section 10) and the unused columns `tool_proposals.stp`/`.notified` dropped (migrations 016, 017). Each branch green on GitHub before the merge.
 - New `docs/VISION.md` and `docs/SCOPE.md`; rule 3 of CLAUDE.md follows C-14 (a missing part is built in base, no copies here).
 - Owner's rules of 13 Dec (core 2.3): the check blocks only on build, tests, security; full tests run on GitHub, never the full check.sh on the VM; the desk may use script freely.
-
-## In base, waiting for its merge
-- Branch `desk/zones` in base (built by this chief, decisions 729-731): Windows 11 snap (edges, corners, top, the picker under maximise), smooth window motion, desktop icons placed freely and kept per device. Green on GitHub, looked at in a browser (1440 light/dark, 375 unchanged). The base chief merges and tags; then JulOS syncs and looks at its own desk.
 
 ## Follow-ups (not done)
 - Cards: the person's on/off switch (Settings, Personal, AI) is not built: needs the owner's yes (a new UI element). The AI app must send `X-Tool-Client` for its assistant client with level `propose`. Not tried against the live AI app.
@@ -21,7 +18,7 @@ Updated 2026-12-13 23:00 (dev VM). Older state: [history/STATE-2026-12-13.md](hi
 - Icons: the owner rejected two mockups; a designer agent of the coordinator has the icon design now.
 
 ## Next
-1. Sync the base dev tag with `desk/zones`, look at JulOS's desk at 375 / wide, light / dark.
+1. Look at JulOS's own desk with base dev.10 (`docker compose up -d --build`): snap, motion, dragging an icon to a cell and reloading, at 375 / wide, light / dark. Not done on 13 Dec (the VM was at load 26); the base desk was looked at in base's catalogue.
 2. Global search J1-J3 after base B1/B3 (base `docs/PLAN-SEARCH.md`).
 3. The new icons once the owner picks a design.
 

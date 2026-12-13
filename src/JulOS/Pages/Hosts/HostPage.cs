@@ -33,17 +33,18 @@ public sealed class HostPage(ReadHost read, UpdateAgent update, SetAgentAutoUpda
                 var set = await c.Run(auto, new AgentAutoUpdate(id, form.Get("do") == "auto_on"));
                 return set.Ok ? PageResult.Redirect($"/hosts/{id}", "host.saved") : PageResult.Again(set.Error!);
             default:
-                return PageResult.Redirect($"/hosts/{id}", "host.saved");
+                return PageResult.Again(HostErrors.BadStep);          // nothing was done: no notice of success
         }
     }
 
     /// <summary>
-    /// The line of one role (decision 93): state, version, last seen and the words of the agent of that role. A role without an agent says so; when an old single agent answers for it (it has the word and says no role) the line says that instead.
+    /// The line of one role (decision 93): state, version, last seen and the words of the agent of that role. A role without an agent says so; when an old single agent answers for it the line says that instead. The condition is the routing's (<see cref="AgentRoute.Pick{T}"/>):
+    /// the other agent's row is legacy and its words hold the word of the role. A new agent that only says the word is not asked in its place.
     /// </summary>
     private IComponent RoleLine(string role)
     {
         if (_host.Agents.FirstOrDefault(x => x.Role == role) is not { } a)
-            return new T(_host.Agents.Any(x => x.Caps.Contains(role)) ? "host.role.by_old" : "host.role.none");
+            return new T(_host.Agents.Any(x => x.Legacy && x.Caps.Contains(role)) ? "host.role.by_old" : "host.role.none");
         var parts = new List<IComponent> { new T(a.Online ? "host.state.online" : "host.state.offline"), new Text(" · " + (a.Version ?? "?")) };
         if (a.LastSeen is { } at) { parts.Add(new Text(" · ")); parts.Add(new SayAt("host.seen_at", "date", at)); }
         parts.Add(new Text(" · " + (a.Caps.Count > 0 ? string.Join(", ", a.Caps) : "-")));
@@ -56,9 +57,9 @@ public sealed class HostPage(ReadHost read, UpdateAgent update, SetAgentAutoUpda
         page.TitleOf(_host.Name).Back("/hosts");
         // the steps stand in the head on a computer (InHeadWide); pair and rename open as dialogs over this page, delete asks first and names the machine (P2 to P4)
         page.Add(new ActionBar(null, null,
-            new LinkButton($"/hosts/{id}/pair", "host.pair", _host.Agent is null ? ButtonKind.Primary : ButtonKind.Outline) { IconName = Ic.Plus, Dialog = true },
-            new LinkButton($"/hosts/{id}/rename", "host.rename", ButtonKind.Outline) { IconName = Ic.Edit, Dialog = true },
-            new LinkButton($"/hosts/{id}/delete", "host.delete", ButtonKind.Quiet) { IconName = Ic.Trash, Dialog = true }) { Pill = true, InHeadWide = true });
+            new LinkButton($"/hosts/{id}/pair{HostFrom.Query(true)}", "host.pair", _host.Agent is null ? ButtonKind.Primary : ButtonKind.Outline) { IconName = Ic.Plus, Dialog = true },
+            new LinkButton($"/hosts/{id}/rename{HostFrom.Query(true)}", "host.rename", ButtonKind.Outline) { IconName = Ic.Edit, Dialog = true },
+            new LinkButton($"/hosts/{id}/delete{HostFrom.Query(true)}", "host.delete", ButtonKind.Quiet) { IconName = Ic.Trash, Dialog = true }) { Pill = true, InHeadWide = true });
         page.Add(new ProblemNotice(Form.Problem));
         var system = HostsPage.System(_host);
         if (_host.Agent is not { } a)

@@ -30,6 +30,12 @@ public sealed class IssuerKeys(NpgsqlDataSource db, SecretBox box, TimeProvider 
 
     private readonly SemaphoreSlim _gate = new(1, 1);
     private volatile Loaded? _cache;
+
+    /// <summary>The last set of keys that was read (never emptied by a reset of the cache): the next reload takes over every key of it whose row did not change, so a reload makes no new key object in the normal case (HA-08).</summary>
+    private Loaded? _last;
+
+    /// <summary>The key objects the last reload did not take over (a retired or removed key). They are not disposed at once, since a call that got the old set may still sign with one; the next reload, 30 seconds later at the least, disposes them.</summary>
+    private List<ECDsaSecurityKey> _dropped = [];
     private static readonly TimeSpan CacheFor = TimeSpan.FromSeconds(30);
 
     /// <summary>The active key is there but cannot be opened: the centre stands until the right key file is back or the administrator rotates on purpose.</summary>
@@ -114,8 +120,15 @@ public sealed class IssuerKeys(NpgsqlDataSource db, SecretBox box, TimeProvider 
         var all = new List<(Row, ECDsaSecurityKey)>();
         ECDsaSecurityKey? active = null;
         var unusable = false;
+        var before = _last;
         foreach (var row in rows)
         {
+            if (before is not null && Same(before, row) is { } kept)
+            {
+                all.Add((row, kept));
+                if (row.RetiredAt is null && row.Sealed is not null) active = kept;
+                continue;
+            }
             var ec = ECDsa.Create();
             if (row.RetiredAt is null && row.Sealed is not null)
             {
@@ -138,7 +151,26 @@ public sealed class IssuerKeys(NpgsqlDataSource db, SecretBox box, TimeProvider 
                 all.Add((row, new ECDsaSecurityKey(ec) { KeyId = row.Kid }));
             }
         }
-        return new Loaded(clock.GetUtcNow(), active, all, unusable);
+        var loaded = new Loaded(clock.GetUtcNow(), active, all, unusable);
+        // what the reload before dropped is out of every hand by now (the cache lives 30 seconds, a call a few milliseconds): dispose it; what this reload drops waits for the next one
+        foreach (var old in _dropped) old.ECDsa.Dispose();
+        _dropped = before is null ? [] : [.. before.All.Select(k => k.Key).Where(k => !all.Any(n => ReferenceEquals(n.Item2, k)))];
+        _last = loaded;
+        return loaded;
+    }
+
+    /// <summary>The key object of the last set for a row that has not changed (same row, same public and sealed bytes, same retirement), or null. The active key counts only when it was opened then.</summary>
+    private static ECDsaSecurityKey? Same(Loaded before, Row row)
+    {
+        foreach (var (old, key) in before.All)
+        {
+            if (old.Id != row.Id || old.Kid != row.Kid || old.RetiredAt != row.RetiredAt || old.CreatedAt != row.CreatedAt) continue;
+            if (!old.Public.AsSpan().SequenceEqual(row.Public)) return null;
+            if ((old.Sealed is null) != (row.Sealed is null) || (old.Sealed is not null && !old.Sealed.AsSpan().SequenceEqual(row.Sealed)) ) return null;
+            if (row.RetiredAt is null && row.Sealed is not null && !ReferenceEquals(before.Active, key)) return null;          // the active key that could not be opened is tried again
+            return key;
+        }
+        return null;
     }
 
     private async Task<string> InsertAsync(bool retireOld, CancellationToken ct)

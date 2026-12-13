@@ -4,7 +4,44 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- A signed-in person without a role in an app can ask for access: the page "No access" has a button "Zugang anfragen" (an app in the mode approval or open), shows "Anfrage wartet" while the owner has not answered, and a turned-away person may ask again after 24 hours.
 - The AI app reaches an app's tools only through the app's live link (decision 106): the table `tool_apps` and the owner's page `/centre/tools/apps/<id>` are gone; an app without a link shows "Not linked" in `/centre/tools`.
+- The size limit of an agent's answer (600,000) now counts bytes, not characters, and `docs/AGENT-DOOR.md` names the real limits (answer, and the whole message on the link).
+- The installer shows a wrong or expired pairing code in English, like every other answer of the agent's doors, instead of a mix of German and English.
+- Rename, pair and delete opened from a machine's page now return to that machine (cancel, close and save), not to the list.
+- A hand-made post to a machine's page with an unknown step now says it was not known instead of "Saved".
+- The page of a machine says "answered by the older single agent" only where that is true; a new agent that merely names the word is shown as "Not set up" for the other role.
+- An agent that is removed, or whose machine is deleted, while it connects no longer stays connected: the link checks its token again once it is registered.
+- Pairing an agent again now closes the open link of the old agent of that role (the other agent of the machine stays connected).
+- The consent for the rights `hosts` and `agent` now says what they give: the machines of every person of this JulOS, not only of the person who agrees (HAD-01).
+- Sign-in centre: one dead app no longer holds up the sign-out messages of the other apps.
+- Giving a person a role on the role page ends their waiting request for that app.
+- An invitation whose role the app dropped meanwhile is refused with a clear text ("out of date") instead of making a person without a role.
+- After a sign-out the browser is no longer sent to the post-logout address of a blocked app.
+- AI approvals: a dangerous request is allowed with the button alone, no passkey or code (base decision 575); it is still never allowed for a chat, and the statement carries no `stp`.
+- AI approvals: you can stop (block) and delete an access on "Accesses"; an old unused access no longer fills your limit of 50.
+- AI approvals: the sheet shows what the AI sent without zero-width or direction marks and without padding, cuts long texts with "... +N" and offers "Show everything"; the list shows the tool name beside the title; the sheet says whether the agent may have read outside text, whether it is still waiting and how it ended.
+- AI approvals: an allowed request that was not used yet can still be denied.
+- AI approvals: asking again with the same values as dangerous makes the waiting request dangerous (an allowed routine one is cancelled and asked again); asking from another chat moves the request to that chat.
+- Unlinking an app now ends every access level, open request and permission for a chat in it; a level can always be lowered; the badge "Link of the app ended" has its text.
+- The AI app is never a target of its own tool calls; a chat id is 1 to 64 characters everywhere, also for the end of a chat; the proposal door no longer answers `notified`.
+- Store: an uninstall that the docker app refuses no longer removes the app's entry at the AI app, and an uninstall takes back only the link of the app itself, not of another app at the same address.
+- Store: an install, reinstall or uninstall that the docker app keeps answering without an end now times out after three hours, so the app is no longer "busy" for good.
+- Store: an app keeps its "Linked" mark in the list after a reinstall.
+- The name of an app at the AI app stays within 60 characters when a key is renewed or a name is numbered.
+- Renewing the key of an app with the AI right no longer removes the old AI entry before the change is saved; when saving fails, the old entry stays and the new one is removed again.
+- The install code form now offers all seven rights (vault, machines and agent were missing).
+- A message of an app with a dedupe key is dropped as a duplicate for the same person whatever way the app writes the person's id.
+- A message of an app to a role no longer names a person who has not signed in yet by an internal id (the answer leaves the person out).
+- Install codes that ran out no longer count against the limit of open codes.
+- Backup: "I have saved it" confirms the recovery key that was shown, not a newer one made in another tab; the page names the date of the waiting key.
+- Backup: changing or clearing the second place takes the plain copy of the key from the place that was left, or says that it could not be reached.
+- Backup: the root folder written as `/.` is refused as a second place.
+- Backup: "Back up now" is finished and recorded even when the browser goes away.
+- Backup: the page no longer reads every dump on a visit; the checksum column says what is noted and `ok` only for what the restore test read.
+- Backup: trouble with the key files after a good dump keeps the dump and the retention and no longer makes a new dump every hour.
+- Backup: `backup restore` ends with exit code 4 when the database is restored but the key could not be put in place; code 3 means only that the key does not fit and nothing changed.
+- Import: a count that does not add up takes the whole import of the accounts back, so "nothing was written" is true.
 
 ## Machines (step 6a+6b)
 

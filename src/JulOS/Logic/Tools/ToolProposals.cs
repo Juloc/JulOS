@@ -8,9 +8,9 @@ namespace JulOS.Tools;
 
 /// <summary>A request in the database, with everything the door and the person's pages need but the values (they are sealed in the row and only <see cref="ToolProposals.ValuesAsync"/> opens them).</summary>
 public sealed record ProposalRow(Guid Id, Guid UserId, Guid? ClientId, string ClientName, Guid AppId, string AppName, string Tool, string? Title, string Danger, string Fingerprint, string? Preview, string? Reason, string? Chat,
-    string State, bool Gone, bool Stp, bool ValuesTaken, string? ResultCode, string? Notified, DateTimeOffset CreatedAt, DateTimeOffset? DecidedAt, DateTimeOffset? UsableUntil, DateTimeOffset? UsedAt)
+    string State, bool Gone, bool ValuesTaken, string? ResultCode, DateTimeOffset CreatedAt, DateTimeOffset? DecidedAt, DateTimeOffset? UsableUntil, DateTimeOffset? UsedAt)
 {
-    public Approval ToApproval() => new(Id, ClientName, AppName, Tool, Title, Danger, State, Gone, Stp, Chat is not null, ResultCode, CreatedAt, DecidedAt, UsableUntil);
+    public Approval ToApproval() => new(Id, ClientName, AppName, Tool, Title, Danger, State, Gone, Chat is not null, ResultCode, CreatedAt, DecidedAt, UsableUntil);
 }
 
 public enum ProposalAdd { Created, Existing, Limit }
@@ -30,18 +30,18 @@ public sealed class ToolProposals(SecretBox box)
     public static readonly TimeSpan UsableFor = TimeSpan.FromMinutes(5), NoEndAfter = TimeSpan.FromMinutes(15);
     public const int MaxArgumentsBytes = 8 * 1024, MaxPreview = 4096, MaxReason = 200, MaxTitle = 80;
 
-    public const string Columns = "id, user_id, client_id, client_name, app_id, app_name, tool, title, danger, fingerprint, preview, reason, chat, state, gone, stp, values_taken, result_code, notified, created_at, decided_at, usable_until, used_at";
+    public const string Columns = "id, user_id, client_id, client_name, app_id, app_name, tool, title, danger, fingerprint, preview, reason, chat, state, gone, values_taken, result_code, created_at, decided_at, usable_until, used_at";
 
     public static ProposalRow Read(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetGuid(1), r.IsDBNull(2) ? null : r.GetGuid(2), r.GetString(3), r.GetGuid(4), r.GetString(5), r.GetString(6), r.TextOrNull(7), r.GetString(8), r.GetString(9),
-        r.TextOrNull(10), r.TextOrNull(11), r.TextOrNull(12), r.GetString(13), r.GetBoolean(14), r.GetBoolean(15), r.GetBoolean(16), r.TextOrNull(17), r.TextOrNull(18), r.Time(19),
-        r.IsDBNull(20) ? null : r.Time(20), r.IsDBNull(21) ? null : r.Time(21), r.IsDBNull(22) ? null : r.Time(22));
+        r.TextOrNull(10), r.TextOrNull(11), r.TextOrNull(12), r.GetString(13), r.GetBoolean(14), r.GetBoolean(15), r.TextOrNull(16), r.Time(17),
+        r.IsDBNull(18) ? null : r.Time(18), r.IsDBNull(19) ? null : r.Time(19), r.IsDBNull(20) ? null : r.Time(20));
 
     private static string? Cut(string? s, int max) => s is null ? null : s.Length <= max ? s : s[..max];
 
     // ---- make ----
 
     /// <summary>
-    /// Stores a waiting request. The same values already waiting or approved for this client and app give <see cref="ProposalAdd.Existing"/> (the same row, no new push): the agent asked again, so it is waiting again and "gone" is cleared. The limits are counted and the
+    /// Stores a waiting request. The same values already waiting or approved for this client and app give <see cref="ProposalAdd.Existing"/> (the same row, no new push): the agent asked again, so it is waiting again and "gone" is cleared; a waiting row takes the stricter mark and the chat of the latest call, an approved routine row is cancelled when the ask says dangerous (a new request follows). The limits are counted and the
     /// row inserted under a lock of the person (<c>pg_advisory_xact_lock</c>), so two calls at once cannot both pass: under READ COMMITTED a count and an insert alone would let parallel calls each see room.
     /// </summary>
     public async ValueTask<(ProposalAdd Result, ProposalRow? Row)> AddAsync(SqlTx tx, Guid userId, Guid clientId, string clientName, Guid appId, string appName, string tool, string? title, string danger, string fingerprint,
@@ -49,7 +49,14 @@ public sealed class ToolProposals(SecretBox box)
     {
         var id = Guid.NewGuid();
         await tx.ExecAsync("select pg_advisory_xact_lock(hashtextextended($1::text, 0))", ct, userId);
-        var have = await tx.QueryAsync($"update tool_proposals set gone = false where client_id = $1 and app_id = $2 and tool = $3 and fingerprint = $4 and state in ('waiting', 'approved') returning {Columns}", Read, ct, clientId, appId, tool, fingerprint);
+        // the same values asked again as DANGEROUS while a routine yes already stands: that yes was given for a mark that is gone, so it ends and the person is asked again (a new request, a new notice)
+        if (danger == "dangerous")
+            await tx.ExecAsync("update tool_proposals set state = 'cancelled', result_code = 'danger_changed', args_sealed = null, decided_at = $5 where client_id = $1 and app_id = $2 and tool = $3 and fingerprint = $4 and state = 'approved' and danger <> 'dangerous'", ct, clientId, appId, tool, fingerprint, now);
+        // a request that waits is the same request asked again: it is waiting again ("gone" is cleared), and it takes the STRICTER mark (never a quiet downgrade from dangerous) and the chat of the latest call, because that is the chat that waits now
+        var have = await tx.QueryAsync($"""
+            update tool_proposals set gone = false, danger = case when $5 = 'dangerous' then 'dangerous' else danger end, chat = case when state = 'waiting' then $6 else chat end
+            where client_id = $1 and app_id = $2 and tool = $3 and fingerprint = $4 and state in ('waiting', 'approved') returning {Columns}
+            """, Read, ct, clientId, appId, tool, fingerprint, danger, chat);
         if (have.Count == 1) return (ProposalAdd.Existing, have[0]);
         var made = await tx.QueryAsync($"""
             insert into tool_proposals (id, user_id, client_id, client_name, app_id, app_name, tool, title, danger, fingerprint, args_sealed, preview, reason, chat, state, created_at)
@@ -87,14 +94,13 @@ public sealed class ToolProposals(SecretBox box)
     private static bool SameText(string a, string b) => CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(a), Encoding.UTF8.GetBytes(b));
 
     /// <summary>
-    /// Allow: a waiting request becomes approved, usable for 5 minutes, only when the fingerprint the sheet echoed is the stored one (fixed-time compare), the request is this person's and it still has a client. <paramref name="stp"/>: the Allow used a fresh second
-    /// factor. Null: not waiting (a second tap), not this person's, or another fingerprint.
+    /// Allow: a waiting request becomes approved, usable for 5 minutes, only when the fingerprint the sheet echoed is the stored one (fixed-time compare), the request is this person's and it still has a client. Null: not waiting (a second tap), not this person's, or another fingerprint.
     /// </summary>
-    public static async ValueTask<ProposalRow?> ApproveAsync(SqlTx tx, Guid userId, Guid id, string fingerprint, bool stp, DateTimeOffset now, CancellationToken ct)
+    public static async ValueTask<ProposalRow?> ApproveAsync(SqlTx tx, Guid userId, Guid id, string fingerprint, DateTimeOffset now, CancellationToken ct)
     {
         if (await GetAsync(tx, userId, id, ct) is not { State: "waiting", ClientId: not null } row || !SameText(row.Fingerprint, fingerprint)) return null;
-        return (await tx.QueryAsync($"update tool_proposals set state = 'approved', stp = $3, decided_at = $4, usable_until = $5 where id = $1 and user_id = $2 and state = 'waiting' and fingerprint = $6 and client_id is not null returning {Columns}",
-            Read, ct, id, userId, stp, now, now + UsableFor, row.Fingerprint)).FirstOrDefault();
+        return (await tx.QueryAsync($"update tool_proposals set state = 'approved', decided_at = $3, usable_until = $4 where id = $1 and user_id = $2 and state = 'waiting' and fingerprint = $5 and client_id is not null returning {Columns}",
+            Read, ct, id, userId, now, now + UsableFor, row.Fingerprint)).FirstOrDefault();
     }
 
     /// <summary>Deny: a waiting or approved (unused) request ends as denied and its values are wiped. Null: not this person's or not open.</summary>
@@ -104,6 +110,10 @@ public sealed class ToolProposals(SecretBox box)
     /// <summary>Cancels the waiting and approved requests of a client (all of them, or only for one app): the level was lowered, the client was blocked or the agent was told to stop. Values wiped. How many.</summary>
     public static async ValueTask<int> CancelOpenAsync(SqlTx tx, Guid clientId, Guid? appId, string code, DateTimeOffset now, CancellationToken ct) =>
         await tx.ExecAsync("update tool_proposals set state = 'cancelled', result_code = $3, args_sealed = null, decided_at = $4 where client_id = $1 and ($2::uuid is null or app_id = $2) and state in ('waiting', 'approved')", ct, clientId, appId, code, now);
+
+    /// <summary>Cancels the waiting and approved requests of every client for an app (the app was unlinked). Values wiped. How many.</summary>
+    public static async ValueTask<int> CancelOpenOfAppAsync(SqlTx tx, Guid appId, string code, DateTimeOffset now, CancellationToken ct) =>
+        await tx.ExecAsync("update tool_proposals set state = 'cancelled', result_code = $2, args_sealed = null, decided_at = $3 where app_id = $1 and state in ('waiting', 'approved')", ct, appId, code, now);
 
     // ---- the key door (one client) ----
 

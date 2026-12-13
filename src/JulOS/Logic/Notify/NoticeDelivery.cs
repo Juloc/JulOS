@@ -16,22 +16,24 @@ public sealed class NoticeDelivery(Notifier notifier, Hits hits, NotifyDedupe de
     public async Task<NoticeOutcome> DeliverAsync(NotifyAsk ask, NoticePlan plan, CancellationToken ct)
     {
         var m = ask.Message;
-        var audience = m.Audience.Person is { } p ? "person=" + p[..Math.Min(8, p.Length)] : "role=" + m.Audience.Role;
+        // the dedupe key holds the whole audience, the person in its one written form (any spelling of a sub is the same person); only the history line gets the short form
+        var audience = m.Audience.Person is { } p ? "person=" + (Guid.TryParse(p, out var sub) ? sub.ToString("D") : p) : "role=" + m.Audience.Role;
+        var shown = m.Audience.Person is not null ? audience[..Math.Min("person=".Length + 8, audience.Length)] : audience;
         var who = "app:" + ask.AppName;
         // the same key was delivered already: dropped, and it does not count against the limit
         if (m.Dedupe is { } d && dedupe.Seen(ask.AppId, audience, d))
         {
-            await Line(who, "dropped:duplicate", audience, ct);
+            await Line(who, "dropped:duplicate", shown, ct);
             return new NoticeOutcome("duplicate", false, []);
         }
         if (!hits.Allow("notify-app:" + ask.AppId.ToString("N"), NotifyRules.PerAppPerHour, NotifyRules.Hour))
         {
-            await Line(who, "dropped:app_limit", audience, ct);
+            await Line(who, "dropped:app_limit", shown, ct);
             return new NoticeOutcome(null, true, []);
         }
         if (plan.Recipients.Count == 0)
         {
-            await Line(who, "dropped:no_recipient", audience, ct);
+            await Line(who, "dropped:no_recipient", shown, ct);
             return new NoticeOutcome("no_recipient", false, []);
         }
         var link = NotifyRules.Join(ask.Origin, m.Href);
@@ -48,7 +50,7 @@ public sealed class NoticeDelivery(Notifier notifier, Hits hits, NotifyDedupe de
                 catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning("A message of an app could not be delivered ({Type})", e.GetType().Name); delivered = "failed"; }
             }
             results.Add(new NoticeResult(person.Sub, delivered));
-            await Line(who, delivered == "hub" ? "sent" : "dropped:" + delivered, audience, ct);
+            await Line(who, delivered == "hub" ? "sent" : "dropped:" + delivered, shown, ct);
         }
         // the key counts as delivered when at least one person got the message; at the limit or on a failure it stays free
         if (m.Dedupe is { } key && results.Any(r => r.Delivered == "hub")) dedupe.Record(ask.AppId, audience, key);

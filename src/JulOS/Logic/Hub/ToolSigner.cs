@@ -5,7 +5,7 @@ namespace JulOS.Hub;
 
 /// <summary>
 /// The signing of the hub's statement for one tool call and the check of its claims' SHAPE, as the base's reader will check them (so JulOS never signs what the reader would refuse, and never <c>stp</c> without <c>approved</c>). It reads nothing of a person: what may
-/// be signed is decided by the door (<c>RequestToolStatement</c>, decisions 22 to 27) and by the service <see cref="SignToolStatement"/> for a caller that decides itself. One class so the two cannot drift. The signing key is cached in the server's memory and its store
+/// be signed is decided by the door (<c>RequestToolStatement</c>, decisions 22 to 27), which is the only caller. The signing key is cached in the server's memory and its store
 /// owns its connections.
 /// </summary>
 public sealed partial class ToolSigner(IssuerCentre centre, IssuerKeys keys, TimeProvider clock)

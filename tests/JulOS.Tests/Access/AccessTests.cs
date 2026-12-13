@@ -44,6 +44,32 @@ public class AccessTests
     }
 
     [Fact]
+    public async Task An_invitation_whose_role_the_app_dropped_meanwhile_is_refused_and_makes_nobody_and_a_half_gone_one_gives_the_rest()
+    {
+        await using var a = await AccessHost.StartAsync();
+        var made = await a.OwnerPostAsync("/invite", ("name", "late"), (AccessHost.Field(AccessHost.SecondId), "viewer"));
+        var token = AccessHost.TokenOf(made);
+        await a.Host.Data.ExecAsync("update oidc_apps set roles = array['admin', 'member'] where id = $1", CancellationToken.None, AccessHost.SecondId);          // the owner dropped 'viewer'
+
+        var first = await a.PostAsync("/invite/" + token, null, null, ("password", AccessHost.Password));
+        var secret = System.Text.RegularExpressions.Regex.Match(first.Html, """<code class="secret grow">([^<]*)</code>""").Groups[1].Value.Replace(" ", "");
+        var code = Totp.Hotp(Base32.Decode(secret), a.Host.Clock.GetUtcNow().ToUnixTimeSeconds() / Totp.StepSeconds);
+        var done = await a.PostAsync("/invite/" + token, null, null, ("step", "2"), ("saved", "1"), ("totp", code));
+        Assert.NotEqual(HttpStatusCode.SeeOther, done.Status);
+        Assert.Contains("out of date", done.Html);
+        Assert.Equal("invited", await a.StateOfAsync("late"));                      // nobody is made without a place: the step is undone
+        Assert.Empty(await a.RolesOfAsync("late"));
+        Assert.Equal(1, await a.Host.CountAsync("select count(*) from app_invites"));
+
+        // two apps, one role gone: the other is given and the history keeps a line for the gone one
+        var both = AccessHost.TokenOf(await a.OwnerPostAsync("/invite", ("name", "half"), (AccessHost.Field(OldInstall.AppId), "editor"), (AccessHost.Field(AccessHost.SecondId), "member")));
+        await a.Host.Data.ExecAsync("update oidc_apps set roles = array['admin'] where id = $1", CancellationToken.None, AccessHost.SecondId);
+        await a.FinishInviteAsync(both);
+        Assert.Equal(["Test App=editor"], await a.RolesOfAsync("half"));
+        Assert.Equal(1, await a.Host.CountAsync("select count(*) from account_audit where event = 'access.invite_outdated' and user_name = 'half' and detail = 'Second App = member'"));
+    }
+
+    [Fact]
     public async Task The_invitation_of_the_owner_asks_for_a_proof_names_every_wrong_field_and_makes_nobody_without_one()
     {
         await using var a = await AccessHost.StartAsync();
@@ -192,7 +218,7 @@ public class AccessTests
 
         // the owner is told once, with a link to the page of the request (night 13 Dec: "My apps" is gone)
         var sp = a.Host.Kit.App.Services;
-        var worker = new RequestNoticeWorker(sp.GetRequiredService<Base.Web.Notifications.Notifier>(), sp.GetRequiredService<Base.Ui.TextCatalog>(), a.Host.Data, Microsoft.Extensions.Logging.Abstractions.NullLogger<RequestNoticeWorker>.Instance);
+        var worker = new RequestNoticeWorker(sp.GetRequiredService<Microsoft.Extensions.DependencyInjection.IServiceScopeFactory>(), sp.GetRequiredService<ReadRequestNotices>(), sp.GetRequiredService<MarkRequestAnnounced>(), sp.GetRequiredService<Base.Web.Notifications.Notifier>(), sp.GetRequiredService<Base.Ui.TextCatalog>(), Microsoft.Extensions.Logging.Abstractions.NullLogger<RequestNoticeWorker>.Instance);
         await worker.RoundAsync(CancellationToken.None);
         await worker.RoundAsync(CancellationToken.None);
         Assert.Equal(1, await a.Host.CountAsync($"select count(*) from notifications where kind = 'access' and user_id = '{OldInstall.OwnerId}' and link like '/centre/apps/{AccessHost.SecondId}/requests/%' and body like '%hopeful%'"));
@@ -222,6 +248,26 @@ public class AccessTests
         Assert.Equal(0, await a.Host.CountAsync("select count(*) from app_requests"));
         Assert.StartsWith("/oidc/no-access", await a.ToSecondAppAsync(second.Session!));
         Assert.Equal(HttpStatusCode.NotFound, (await a.GetAsync($"/centre/apps/{AccessHost.SecondId}/requests/{secondId}", a.Owner)).Status);      // answered: gone
+    }
+
+    [Fact]
+    public async Task A_role_given_on_the_role_page_ends_the_waiting_request_and_a_later_approval_finds_nothing_to_overwrite()
+    {
+        await using var a = await AccessHost.StartAsync();
+        await a.SetModeAsync(AccessHost.SecondId, "approval");
+        var guest = await a.Host.SessionOfAsync(OldInstall.GuestId);
+        Assert.Equal(HttpStatusCode.OK, (await a.PostAsync(NoAccess(AccessHost.SecondClient), guest, null)).Status);
+        Assert.Equal(1, await a.Host.CountAsync("select count(*) from app_requests"));
+
+        var given = await a.OwnerPostAsync($"/centre/apps/{AccessHost.SecondId}/roles/{OldInstall.GuestId}", ("role", "viewer"));
+        Assert.Equal(HttpStatusCode.SeeOther, given.Status);
+        Assert.Contains("Second App=viewer", await a.RolesOfAsync("test-guest"));
+        Assert.Equal(0, await a.Host.CountAsync("select count(*) from app_requests"));          // answered with the role
+
+        // the request page of the old request is gone, and nothing overwrites the role
+        Assert.Equal(HttpStatusCode.NotFound, (await a.GetAsync($"/centre/apps/{AccessHost.SecondId}/requests/{OldInstall.GuestId}", a.Owner)).Status);
+        Assert.Equal(HttpStatusCode.SeeOther, (await a.OwnerPostAsync($"/centre/apps/{AccessHost.SecondId}/requests/{OldInstall.GuestId}", ("role", "member"))).Status);          // goes back to the app page: no request
+        Assert.Contains("Second App=viewer", await a.RolesOfAsync("test-guest"));
     }
 
     [Fact]
@@ -291,6 +337,125 @@ public class AccessTests
         Assert.Equal("registering", await a.StateOfAsync("doomed"));                              // the step that confirms the person was undone with the hook's failure
         Assert.Empty(await a.RolesOfAsync("doomed"));
         Assert.Equal(0, await a.Host.CountAsync("select count(*) from account_audit where event = 'register.done' and user_name = 'doomed'"));
+    }
+
+    // ---- asking, as a person who has an account already (HA-02) ----
+
+    private static string NoAccess(string client) => $"/oidc/no-access?client_id={client}";
+
+    [Fact]
+    public async Task A_person_without_a_role_asks_for_access_on_the_page_no_access_once_and_the_page_says_it_waits()
+    {
+        await using var a = await AccessHost.StartAsync();
+        await a.SetModeAsync(AccessHost.SecondId, "approval");
+        var guest = await a.Host.SessionOfAsync(OldInstall.GuestId);
+
+        var before = await a.GetAsync(NoAccess(AccessHost.SecondClient), guest);
+        Assert.Equal(HttpStatusCode.Forbidden, before.Status);
+        Assert.Contains("Ask for access", before.Html);
+
+        var asked = await a.PostAsync(NoAccess(AccessHost.SecondClient), guest, null);
+        Assert.Equal(HttpStatusCode.OK, asked.Status);
+        Assert.Contains("Request sent, the owner decides.", asked.Html);
+        Assert.DoesNotContain("Ask for access", asked.Html);
+        Assert.Equal(1, await a.Host.CountAsync($"select count(*) from app_requests where user_id = '{OldInstall.GuestId}' and app_id = '{AccessHost.SecondId}' and not notified"));
+        Assert.Equal(1, await a.Host.CountAsync("select count(*) from account_audit where event = 'access.requested' and user_name = 'test-guest'"));
+        Assert.DoesNotContain(await a.RolesOfAsync("test-guest"), r => r.StartsWith("Second App", StringComparison.Ordinal));
+
+        var after = await a.GetAsync(NoAccess(AccessHost.SecondClient), guest);
+        Assert.Contains("Request waiting", after.Html);
+        Assert.DoesNotContain("Ask for access", after.Html);
+
+        // a second ask makes no second request; the owner sees the one on the page of the app
+        Assert.Equal(HttpStatusCode.Conflict, (await a.PostAsync(NoAccess(AccessHost.SecondClient), guest, null)).Status);
+        Assert.Equal(1, await a.Host.CountAsync("select count(*) from app_requests"));
+        Assert.Contains("test-guest", (await a.GetAsync($"/centre/apps/{AccessHost.SecondId}", a.Owner)).Html);
+    }
+
+    [Fact]
+    public async Task Asking_is_limited_per_person_and_hour()
+    {
+        await using var a = await AccessHost.StartAsync();
+        await a.SetModeAsync(AccessHost.SecondId, "approval");
+        var guest = await a.Host.SessionOfAsync(OldInstall.GuestId);
+        for (var i = 0; i < AskRules.PerHour; i++) await a.PostAsync(NoAccess(AccessHost.SecondClient), guest, null);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await a.PostAsync(NoAccess(AccessHost.SecondClient), guest, null)).Status);
+        Assert.Equal(1, await a.Host.CountAsync("select count(*) from app_requests"));
+        a.Host.Clock.Advance(TimeSpan.FromMinutes(61));
+        Assert.Equal(HttpStatusCode.Conflict, (await a.PostAsync(NoAccess(AccessHost.SecondClient), await a.Host.SessionOfAsync(OldInstall.GuestId), null)).Status);          // asked again: waiting, no limit any more
+    }
+
+    [Fact]
+    public async Task A_request_that_was_turned_away_may_be_made_again_only_after_24_hours()
+    {
+        await using var a = await AccessHost.StartAsync();
+        await a.SetModeAsync(AccessHost.SecondId, "approval");
+        var guest = await a.Host.SessionOfAsync(OldInstall.GuestId);
+        Assert.Equal(HttpStatusCode.OK, (await a.PostAsync(NoAccess(AccessHost.SecondClient), guest, null)).Status);
+        Assert.Equal(HttpStatusCode.SeeOther, (await a.OwnerPostAsync($"/centre/apps/{AccessHost.SecondId}/requests/{OldInstall.GuestId}/refuse")).Status);
+        Assert.Equal(0, await a.Host.CountAsync("select count(*) from app_requests"));
+
+        var soon = await a.GetAsync(NoAccess(AccessHost.SecondClient), guest);
+        Assert.DoesNotContain("Ask for access", soon.Html);
+        Assert.Contains("after 24 hours", soon.Html);
+        Assert.Equal(HttpStatusCode.Conflict, (await a.PostAsync(NoAccess(AccessHost.SecondClient), guest, null)).Status);
+        a.Host.Clock.Advance(TimeSpan.FromHours(23));
+        Assert.Equal(HttpStatusCode.Conflict, (await a.PostAsync(NoAccess(AccessHost.SecondClient), await a.Host.SessionOfAsync(OldInstall.GuestId), null)).Status);
+        Assert.Equal(0, await a.Host.CountAsync("select count(*) from app_requests"));
+
+        a.Host.Clock.Advance(TimeSpan.FromHours(2));
+        var later = await a.Host.SessionOfAsync(OldInstall.GuestId);
+        Assert.Contains("Ask for access", (await a.GetAsync(NoAccess(AccessHost.SecondClient), later)).Html);
+        Assert.Equal(HttpStatusCode.OK, (await a.PostAsync(NoAccess(AccessHost.SecondClient), later, null)).Status);
+        Assert.Equal(1, await a.Host.CountAsync("select count(*) from app_requests"));
+    }
+
+    [Fact]
+    public async Task In_mode_open_asking_gives_the_default_role_at_once()
+    {
+        await using var a = await AccessHost.StartAsync();
+        await a.SetModeAsync(AccessHost.SecondId, "open", "member");
+        var guest = await a.Host.SessionOfAsync(OldInstall.GuestId);
+        var done = await a.PostAsync(NoAccess(AccessHost.SecondClient), guest, null);
+        Assert.Equal(HttpStatusCode.OK, done.Status);
+        Assert.Contains("You now have access", done.Html);
+        Assert.Contains("Second App=member", await a.RolesOfAsync("test-guest"));
+        Assert.Equal(0, await a.Host.CountAsync("select count(*) from app_requests"));
+        Assert.Equal(1, await a.Host.CountAsync("select count(*) from account_audit where event = 'access.registered' and user_name = 'test-guest'"));
+        Assert.StartsWith(AccessHost.SecondReturn + "?code=", await a.ToSecondAppAsync(guest));
+    }
+
+    [Fact]
+    public async Task Asking_is_refused_for_a_closed_or_blocked_app_a_person_who_is_in_and_a_person_who_is_not_active()
+    {
+        await using var a = await AccessHost.StartAsync();
+        var guest = await a.Host.SessionOfAsync(OldInstall.GuestId);
+
+        // mode one and two take nobody who asks: no button, and a post (made by hand) does nothing
+        foreach (var mode in new[] { "invite", "members" })
+        {
+            await a.SetModeAsync(AccessHost.SecondId, mode);
+            Assert.DoesNotContain("Ask for access", (await a.GetAsync(NoAccess(AccessHost.SecondClient), guest)).Html);
+            Assert.Equal(HttpStatusCode.NotFound, (await a.PostAsync(NoAccess(AccessHost.SecondClient), guest, null)).Status);
+        }
+        // a blocked app, an unknown one and a text that is no client id
+        await a.SetModeAsync(AccessHost.SecondId, "open");
+        await a.OwnerPostAsync($"/centre/apps/{AccessHost.SecondId}/block");
+        Assert.Equal(HttpStatusCode.NotFound, (await a.PostAsync(NoAccess(AccessHost.SecondClient), guest, null)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await a.PostAsync(NoAccess("cccccccccccccccccccccccccccccccc"), guest, null)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await a.PostAsync(NoAccess("nonsense"), guest, null)).Status);
+
+        // a person who has a role in the app asks for nothing (and gets no second role), the owner neither
+        await a.SetModeAsync(OldInstall.AppId, "approval");
+        Assert.Equal(HttpStatusCode.NotFound, (await a.PostAsync(NoAccess(First), a.Member, null)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await a.PostAsync(NoAccess(First), a.Owner, null)).Status);
+
+        // a person who is not active asks for nothing (their session may still be read as one)
+        await a.Host.Data.ExecAsync("update users set state = 'blocked' where id = $1", CancellationToken.None, OldInstall.GuestId);
+        Assert.NotEqual(HttpStatusCode.OK, (await a.PostAsync(NoAccess(First), guest, null)).Status);
+        Assert.Equal(0, await a.Host.CountAsync("select count(*) from app_requests"));
+        Assert.DoesNotContain(await a.RolesOfAsync("test-guest"), r => !r.StartsWith("Blocked App", StringComparison.Ordinal));          // what the made-up install gave them, nothing more
+        Assert.Equal(0, await a.Host.CountAsync("select count(*) from account_audit where event in ('access.requested', 'access.registered')"));
     }
 
     // ---- the setting of the base follows the apps ----

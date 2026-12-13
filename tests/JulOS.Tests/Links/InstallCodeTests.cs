@@ -18,6 +18,38 @@ public class InstallCodeTests
     private static string Str(JsonElement e, params string[] path) { foreach (var p in path) e = e.GetProperty(p); return e.GetString()!; }
 
     [Fact]
+    public async Task Only_codes_that_are_still_open_count_against_the_limit()
+    {
+        await using var h = await LinksHost.StartAsync();
+        var now = h.Centre.Clock.GetUtcNow();
+        // twenty codes that were never used and ran out ten minutes ago (still within the time they are kept)
+        for (var i = 0; i < JulOS.Links.LinkRules.MaxOpenCodes; i++)
+            await h.Centre.Data.ExecAsync("insert into app_install_codes (hash, origin, scopes, replace, created_at, expires_at) values ($1, $2, $3, false, $4, $5)", CancellationToken.None,
+                "expired-" + i, $"https://expired{i}.example.com", new[] { "signin" }, now - TimeSpan.FromMinutes(40), now - TimeSpan.FromMinutes(10));
+        await h.NewCodeAsync();          // a code can be made (the helper checks the answer is 200): none of the twenty is open any more
+
+        // twenty codes that are open do fill it
+        await h.Centre.Data.ExecAsync("update app_install_codes set expires_at = $1 where hash like 'expired-%'", CancellationToken.None, now + TimeSpan.FromMinutes(10));
+        var refused = await h.IssueAsync(LinksHost.CodeForm());          // a form that is right in itself: only the limit refuses it
+        Assert.Contains("let some run out", refused.Html);
+    }
+
+    [Fact]
+    public async Task The_form_offers_all_seven_rights_and_a_code_carries_the_three_that_were_missing()
+    {
+        await using var h = await LinksHost.StartAsync();
+        var page = await h.GetAsync("/centre/install", h.Owner);
+        Assert.Equal(HttpStatusCode.OK, page.Status);
+        foreach (var s in JulOS.Links.LinkRules.Offered) Assert.Contains($"name=\"scope_{s}\"", page.Html);
+
+        await h.NewCodeAsync(LinksHost.CodeForm(scopes: "signin,vault,hosts,agent"));
+        var scopes = await h.ScalarAsync<string[]>("select scopes from app_install_codes");
+        Assert.Contains("vault", scopes);
+        Assert.Contains("hosts", scopes);
+        Assert.Contains("agent", scopes);
+    }
+
+    [Fact]
     public async Task A_code_links_the_app_once_and_gives_its_client_and_its_key()
     {
         await using var h = await LinksHost.StartAsync();

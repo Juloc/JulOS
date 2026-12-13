@@ -9,7 +9,7 @@ namespace JulOS.Tools;
 /// rights that shrink do not. The page reads the list once and decides the direction from the level it shows (the services refuse the wrong direction anyway: <c>tool.not_wider</c>, <c>tool.not_narrower</c>).
 /// </summary>
 [Page("/approvals/clients", Permissions.Session, MaxBody = 4096)]
-public sealed class ToolClientsPage(ReadToolClients read, SetClientLevel widen, LowerClientLevel narrow, TrustClient trust, UntrustClient untrust) : Page
+public sealed class ToolClientsPage(ReadToolClients read, SetClientLevel widen, LowerClientLevel narrow, TrustClient trust, UntrustClient untrust, BlockToolClient block, DeleteToolClient delete) : Page
 {
     private IReadOnlyList<ClientRow> _clients = [];
     private IReadOnlyList<ClientAppChoice> _apps = [];
@@ -33,6 +33,12 @@ public sealed class ToolClientsPage(ReadToolClients read, SetClientLevel widen, 
             case "untrust":
                 var u = await c.Run(untrust, new ClientTrustInput(client));
                 return u.Ok ? PageResult.Redirect("/approvals/clients", "approvals.untrusted") : PageResult.Again(u.Error!);
+            case "block":
+                var b = await c.Run(block, new ClientTrustInput(client));
+                return b.Ok ? PageResult.Redirect("/approvals/clients", "approvals.client_stopped") : PageResult.Again(b.Error!);
+            case "delete":
+                var d = await c.Run(delete, new ClientTrustInput(client));
+                return d.Ok ? PageResult.Redirect("/approvals/clients", "approvals.client_deleted") : PageResult.Again(d.Error!);
             case "level":
                 if (!Guid.TryParse(form.Get("app"), out var app) || Levels.Parse(form.Get("level")) is null) return PageResult.Again(ToolErrors.Field("level", "tool.level"));
                 // a post is a page of its own, nothing was loaded: the narrowing service is tried first (no proof) and says "not narrower" when the level goes up, and then the widening one asks for the proof
@@ -61,11 +67,14 @@ public sealed class ToolClientsPage(ReadToolClients read, SetClientLevel widen, 
                     ("approvals.client.last", k.LastUsedAt is { } last ? new Moment(last) : new Muted("approvals.client.never"))),
             };
             // what it may do where: the levels as they are; changing one is the form below (a button for each app of each client would grow with both lists)
-            foreach (var a in k.Apps) rows.Add(new El(Tag.P, new El(Tag.Strong, new Text(a.AppName + " ")), new Badge("approvals.level." + Levels.Word(a.Level), a.Level == ClientLevel.Propose ? "wait" : "")));
-            rows.Add(new El(Tag.Div, new PostButton("/approvals/clients", k.Trusted ? "approvals.untrust" : "approvals.trust")
-            {
-                Kind = ButtonKind.Outline, IconName = k.Trusted ? Ic.Minus : Ic.Shield, Fields = [("do", k.Trusted ? "untrust" : "trust"), ("client", k.Id.ToString())],
-            }).Class("cluster"));
+            foreach (var a in k.Apps) rows.Add(new El(Tag.P, new El(Tag.Strong, new Text(a.AppName + " ")), new Badge("approvals.level." + ToolStore.Word(a.Level), a.Level == ClientLevel.Propose ? "wait" : "")));
+            // one small form for the three steps (PERF-04: a form of its own for each button made this page 119 kB with 50 clients); the buttons are the small ones of a list and say which step they post.
+            // Stopping and deleting only take rights away: no proof, as for a lowered level
+            var buttons = new List<IComponent>();
+            if (k.Active) buttons.Add(Step(k.Trusted ? "untrust" : "trust", k.Trusted ? "approvals.untrust" : "approvals.trust", "outline", k.Trusted ? Ic.Minus : Ic.Shield));
+            if (k.Active) buttons.Add(Step("block", "approvals.client_stop", "outline", Ic.Lock));
+            buttons.Add(Step("delete", "approvals.client_delete", "dgo", Ic.Trash));
+            rows.Add(new Form("/approvals/clients", new HiddenField("client", k.Id.ToString()), new El(Tag.Div, [.. buttons]).Class("cluster")) { Layout = "" });
             page.Add(new Card(null, [.. rows]));
         }
         // one form for all: choose a client, an app and what it may do (a long list of apps would otherwise be repeated for every client)
@@ -80,4 +89,8 @@ public sealed class ToolClientsPage(ReadToolClients read, SetClientLevel widen, 
                 new FormSelect("level", "approvals.level_level", Form, levels),
                 new Button("common.save") { IconName = Ic.Check }) { Id = id }));
     }
+
+    /// <summary>A small button of a client's form: it posts its step in the field "do" (the look is the base's own button classes, as <see cref="PostButton"/> writes them).</summary>
+    private static El Step(string step, string labelKey, string look, string icon) =>
+        new El(Tag.Button, new Icon(icon), new T(labelKey)).Class("btn").Class(look).Class("sm").Set(Attr.Type, "submit").Set(Attr.NameOf, "do").Set(Attr.Value, step);
 }

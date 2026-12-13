@@ -64,10 +64,16 @@ public static class BackupRules
         return null;
     }
 
+    /// <summary>Whether two folders of a second target are the same folder (the stored form has no closing slash; a null or empty one is none).</summary>
+    public static bool SamePath(string? a, string? b) =>
+        !string.IsNullOrWhiteSpace(a) && !string.IsNullOrWhiteSpace(b) && Normal(a) == Normal(b);
+
     /// <summary>The form of a path of a second target: absolute, at most 300 characters, no control character, no <c>..</c>.</summary>
     public static bool PathShapeOk(string path) => path.Length is > 1 and <= 300 && !path.Any(char.IsControl) && path.StartsWith('/') && !path.Split('/').Contains("..");
 
-    private static string Normal(string path) => Path.GetFullPath(path).TrimEnd('/');
+    /// <summary>The full path without a closing slash; the root stays <c>/</c> (it must not become the empty text that lies inside nothing: <c>/.</c> is the root).</summary>
+    private static string Normal(string path) { var full = Path.GetFullPath(path); return full.Length > 1 ? full.TrimEnd('/') : full; }
 
-    private static bool Inside(string path, string folder) => folder.Length > 0 && path.StartsWith(folder + "/", StringComparison.Ordinal);
+    /// <summary>Whether <paramref name="path"/> lies below <paramref name="folder"/>; the root folder holds everything but itself.</summary>
+    private static bool Inside(string path, string folder) => folder == "/" ? path.Length > 1 && path[0] == '/' : folder.Length > 0 && path.StartsWith(folder + "/", StringComparison.Ordinal);
 }

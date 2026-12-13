@@ -4,7 +4,7 @@ An app (files, remote, calculator ...) can send a request to the agent on a pers
 
 ## Getting the right
 
-Ask for the scope `agent` in the connect flow. The person sees: "Send requests to the agents on your machines (the agent decides for itself what it allows)". Find the machine ids with the hosts door (`docs/HOSTS-DOOR.md`, scope `hosts`).
+Ask for the scope `agent` in the connect flow. An administrator of this JulOS grants the right (the connect pages are for the administration, `BasePermissions.Settings`), and the consent says so: "Send requests to the agents on the machines of every person of this JulOS (the agent decides for itself what it allows)". The key is not bound to the person who agreed: the app names the person in `X-JulOS-Person` and may name any active person (decision 42, the same trust as the right `signin`). Grant it only to an app you trust with every person's machines. Find the machine ids with the hosts door (`docs/HOSTS-DOOR.md`, scope `hosts`).
 
 ## Asking
 
@@ -51,8 +51,12 @@ HTTP 200 whenever the agent answered, whatever its own status was:
 | 413 | | the request body is over 256 KiB |
 | 429 | `busy` | 8 requests to this machine are already running (retry later; they are never queued) |
 | 429 | `rate_limited` | more than 120 requests a minute with this key |
-| 502 | `agent_bad_answer` | the agent's answer was too large (600 kB) |
+| 502 | `agent_bad_answer` | the agent's answer was too large: its `body` is over 600,000 bytes (UTF-8 bytes, not characters: a two-byte letter counts twice) |
 | 504 | `agent_timeout` | the agent did not answer within `timeout` |
+
+## Size of an answer
+
+The answer's `body` may be 600,000 bytes of JSON text (UTF-8); more is `agent_bad_answer` and the link stays open. The whole message the agent sends on the link, `res` frame included, may be 1,000,000 bytes: an agent that sends more than that closes its own link (the protocol breaks), so this request and every other one running on that machine's link fail with `agent_offline` until the agent connects again. An agent that keeps its bodies below 600,000 bytes never meets either.
 
 ## Which agent answers
 

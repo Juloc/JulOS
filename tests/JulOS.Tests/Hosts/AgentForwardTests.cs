@@ -267,6 +267,34 @@ public class AgentForwardTests
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await w.H.Kit.Client.SendAsync(big)).StatusCode);
     }
 
+    /// <summary>The agent's answer written by hand, with the letters as they are (UTF-8, two bytes each), so the size on the link is the size of the text and not of an escaped form.</summary>
+    private static async Task SendAnswerAsync(WebSocket ws, int id, string body) =>
+        await ws.SendAsync(Encoding.UTF8.GetBytes("{\"t\":\"res\",\"id\":" + id + ",\"status\":200,\"body\":" + body + "}"), WebSocketMessageType.Text, true, CancellationToken.None);
+
+    [Fact]
+    public async Task The_limit_of_an_answer_counts_bytes_so_a_body_of_two_byte_letters_is_too_large_at_half_the_characters()
+    {
+        await using var w = await World.StartAsync();
+        using var agent = await FakeAgent.ConnectAsync(w, _ => null);
+        // {"s":"..."} is eight bytes around the letters; "ä" is two bytes in UTF-8 and one character
+        async Task<(HttpStatusCode Status, JsonElement Body, string? RetryAfter)> Ask(int letters)
+        {
+            var before = agent.Seen().Count(f => f.GetProperty("t").GetString() == "req");
+            var post = w.PostAsync(AgentForwardTests.Ask());
+            await WaitAsync(() => agent.Seen().Count(f => f.GetProperty("t").GetString() == "req") == before + 1);
+            var id = agent.Seen().Last(f => f.GetProperty("t").GetString() == "req").GetProperty("id").GetInt32();
+            await SendAnswerAsync(agent.Ws, id, "{\"s\":\"" + new string('ä', letters) + "\"}");
+            return await post;
+        }
+        var fits = await Ask(299_996);          // exactly 600,000 bytes: 299,996 characters of text
+        Assert.Equal(HttpStatusCode.OK, fits.Status);
+        var tooBig = await Ask(299_997);          // 600,002 bytes, still far below 600,000 characters
+        Assert.Equal((HttpStatusCode.BadGateway, "agent_bad_answer"), (tooBig.Status, Code(tooBig)));
+        var wide = await Ask(400_000);          // 800 kB on the link: over the limit of the answer, under the limit of the message
+        Assert.Equal((HttpStatusCode.BadGateway, "agent_bad_answer"), (wide.Status, Code(wide)));
+        Assert.Equal(HttpStatusCode.OK, (await Ask(10)).Status);          // the link is still there
+    }
+
     [Fact]
     public async Task An_agent_that_does_not_answer_in_time_is_a_504()
     {

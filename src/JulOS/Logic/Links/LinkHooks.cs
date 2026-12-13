@@ -59,28 +59,41 @@ public sealed class LinkHooks(JulOS.Desktop.DeskMemory desk)
         }
         var remote = link?.AiRemoteId;
         var entries = Get<IAiEntries>();
-        if (app.Scopes.Contains(LinkRules.Ai))
+        Guid? made = null;          // an entry made at the AI app by THIS grant: a rollback cannot take it back, so it is guarded (LVN-01)
+        try
         {
-            var aiBase = await entries.BaseAsync(ct) ?? throw new InvalidOperationException("The AI app is not connected to JulOS, so no entry can be made for the app.");
-            if (g.KeyMade || remote is null)
+            if (app.Scopes.Contains(LinkRules.Ai))
             {
-                // a new entry first (a failure leaves the old one), then the old one goes; a name taken by the old one is given back to the new one
-                var old = remote;
-                var made = await entries.CreateAsync(old is null ? LinkRules.Names(app.Name, app.Origin) : [$"{app.Name} ·neu{Guid.NewGuid().ToString("N")[..6]}"], ct);
-                try
+                var aiBase = await entries.BaseAsync(ct) ?? throw new InvalidOperationException("The AI app is not connected to JulOS, so no entry can be made for the app.");
+                if (g.KeyMade || remote is null)
                 {
-                    if (old is { } gone) { await RemoveEntryAsync(tx, gone, ct); try { await entries.RenameAsync(made.Id, app.Name, ct); } catch (AiEntryException) { /* the helper name stays */ } }
-                    remote = made.Id;
-                    answer["ai"] = new JsonObject { ["base"] = made.Base, ["key"] = made.Key };
+                    // a new entry first (a failure leaves the old one). The old one is not removed here: it goes to the pending list inside this transaction, so it is removed only when the grant committed (and the new entry is renamed then);
+                    // the new one is marked apart before anything else can fail, and the mark is deleted inside this transaction
+                    var old = remote;
+                    var entry = await entries.CreateAsync(old is null ? LinkRules.Names(app.Name, app.Origin) : [LinkRules.RenewalName(app.Name, Guid.NewGuid().ToString("N")[..6])], ct);
+                    made = entry.Id;
+                    await Get<AiEntryMarks>().MarkAsync(entry.Id, CancellationToken.None);
+                    if (old is { } gone) await AiPending.AddAsync(tx, gone, ct, entry.Id, app.Name);
+                    remote = entry.Id;
+                    answer["ai"] = new JsonObject { ["base"] = entry.Base, ["key"] = entry.Key };
                 }
-                catch { try { await entries.DeleteAsync(made.Id, CancellationToken.None); } catch (AiEntryException) { /* nothing more to do: it is a leftover of a failed try */ } throw; }
+                else answer["ai"] = new JsonObject { ["base"] = aiBase, ["keyKept"] = true };
             }
-            else answer["ai"] = new JsonObject { ["base"] = aiBase, ["keyKept"] = true };
-        }
-        else if (remote is { } leftOver) { await RemoveEntryAsync(tx, leftOver, ct); remote = null; }
+            else if (remote is { } leftOver) { await AiPending.AddAsync(tx, leftOver, ct); remote = null; }          // removed after the commit: the link and the entry cannot part
 
-        var generation = await LinkStore.SaveAsync(tx, app, oidc, code?.IssuedBy, remote, now, ct, code?.ByStore ?? false);
-        if (code is not null) await InstallCodes.NoteLinkAsync(tx, code.Hash, app.Id, generation, ct);
+            var generation = await LinkStore.SaveAsync(tx, app, oidc, code?.IssuedBy, remote, now, ct, code?.ByStore ?? false);
+            if (code is not null) await InstallCodes.NoteLinkAsync(tx, code.Hash, app.Id, generation, ct);
+            if (made is { } mine) await AiPending.RemoveAsync(tx, mine, ct);          // the mark goes with the commit; without a commit it stays and the worker removes the entry
+        }
+        catch
+        {
+            if (made is { } orphan)
+            {
+                try { await entries.DeleteAsync(orphan, CancellationToken.None); await Get<AiEntryMarks>().ClearAsync(orphan, CancellationToken.None); }
+                catch (Exception e) when (e is AiEntryException or NpgsqlException) { /* the mark stays: the worker removes the entry */ }
+            }
+            throw;
+        }
         return answer.Count == 0 ? null : answer;
     }
 
@@ -121,7 +134,7 @@ public sealed class LinkHooks(JulOS.Desktop.DeskMemory desk)
         if (row.UsedAt is not null)
         {
             // a replay: the one who shows the code again proves it by its origin; it takes back what THIS code made, while that is still the link of this generation, and never a newer one (the generation of the link counts up with every connect and install)
-            if (sameOrigin && row.ConnectedAppId is { } made && row.LinkGeneration is { } gen && await LinkStore.FindAsync(tx, made, ct) is { } link && link.Generation == gen && await RevokeAsync(tx, made, now, ct))
+            if (sameOrigin && row.ConnectedAppId is { } made && row.LinkGeneration is { } gen && await LinkStore.FindAsync(tx, made, ct) is { } link && link.Generation == gen && await RevokeAsync(tx, made, ct))
                 return ConnectInstallResult.Refused(true, "replayed");
             return ConnectInstallResult.Refused(true, "used");
         }
@@ -134,9 +147,9 @@ public sealed class LinkHooks(JulOS.Desktop.DeskMemory desk)
         var req = row.Request;
         var centre = await IssuerAddress.ReadAsync(tx, ct);
         var ai = await Get<ToolSettings>().AiOriginAsync(ct);
-        var site = await tx.QueryAsync("select value #>> '{}' from instance_settings where key = 'site.address'", r => r.GetString(0), ct);
+        var site = await SiteAddress.ReadAsync(tx, ct);
         // the checks of the issue are made again: the world may have changed in the 30 minutes (an install can never take over JulOS, the AI app or this installation's own address)
-        if (LinkRules.OwnOrigin(req.Origin, centre, ai, site.FirstOrDefault())) return ConnectInstallResult.Refused(true, "own");
+        if (LinkRules.OwnOrigin(req.Origin, centre, ai, site)) return ConnectInstallResult.Refused(true, "own");
         if (call.Existing is { } existing)
         {
             var existingLink = await LinkStore.FindAsync(tx, existing.Id, ct);
@@ -162,9 +175,9 @@ public sealed class LinkHooks(JulOS.Desktop.DeskMemory desk)
         (await tx.QueryAsync("select 1 from connected_apps where id = $1 and key_hash is not null and revoked_at is null", r => r.GetInt32(0), ct, appId)).Count == 1;
 
     /// <summary>Takes the key of a link back inside the exchange (a replayed code) and ends what the link stood for, as every other end does. False: there was nothing live.</summary>
-    private async ValueTask<bool> RevokeAsync(SqlTx tx, Guid connectedAppId, DateTimeOffset now, CancellationToken ct)
+    private async ValueTask<bool> RevokeAsync(SqlTx tx, Guid connectedAppId, CancellationToken ct)
     {
-        var app = (await tx.QueryAsync($"update connected_apps set key_hash = null, revoked_at = $2 where id = $1 and key_hash is not null and revoked_at is null returning {ConnectStore.Columns}", ConnectStore.Read, ct, connectedAppId, now)).FirstOrDefault();
+        var app = await Get<ConnectStore>().RevokeByIdAsync(tx, connectedAppId, ct);          // the base's own step (the lock of the origin, the time), then what the link stood for
         if (app is null) return false;
         await ChangedAsync(tx, app, app.Scopes, [], ct);
         return true;

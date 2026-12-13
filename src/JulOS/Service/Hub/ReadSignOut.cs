@@ -4,7 +4,7 @@ using Base.Service;
 namespace JulOS.Hub;
 
 /// <summary>
-/// Reads what a request to end the session says (<c>/oidc/end-session</c>; moved from <c>OidcService.ReadHintAsync</c> and <c>BackLinkAsync</c>). The <c>id_token_hint</c> counts only when WE signed it, for an app we know (a broken token is just no hint). The link "back to the app"
+/// Reads what a request to end the session says (<c>/oidc/end-session</c>; moved from <c>OidcService.ReadHintAsync</c> and <c>BackLinkAsync</c>). The <c>id_token_hint</c> counts only when WE signed it, for an app we know that is on (a broken token, or the token of a blocked app, is just no hint: the question page asks and the browser ends on the page "signed out"). The link "back to the app"
 /// after the sign-out without a valid hint is offered only when the app (<c>client_id</c>) is active and has EXACTLY ONE address entered for after the sign-out; it is always the entered address, never something from the request, and the client id is public, so the link
 /// tells nothing secret. Public: the app sends the browser here with no session of ours. Execute: see <see cref="ReadDiscovery"/>.
 /// </summary>
@@ -24,7 +24,7 @@ public sealed class ReadSignOut(IssuerCentre centre, IssuerApps apps, IssuerKeys
                 if (await centre.StateAsync(c.Ct) is { Ready: true, Issuer: { } issuer })
                 {
                     var jwt = await IssuerTokens.ReadHintAsync(c.In.IdTokenHint, issuer, await keys.ValidationKeysAsync(c.Ct));
-                    if (jwt is not null && IssuerTokens.Audience(jwt) is { } clientId && IssuerTokens.Claim(jwt, "sub") is { } sub && await apps.FindByClientIdAsync(clientId, c.Ct) is { } app)
+                    if (jwt is not null && IssuerTokens.Audience(jwt) is { } clientId && IssuerTokens.Claim(jwt, "sub") is { } sub && await apps.FindByClientIdAsync(clientId, c.Ct) is { Enabled: true } app)
                         hint = new SignOutHint(app, sub, IssuerTokens.Claim(jwt, "sid"));
                 }
             }

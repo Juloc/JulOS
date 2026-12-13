@@ -27,3 +27,20 @@ public sealed record InviteMade(string Name, string Token, DateTimeOffset Expire
 
 /// <summary>An app as the rules of access read it: its roles, whether it is on, its mode and the default role the owner chose (null: none chosen).</summary>
 public sealed record AppAccess(Guid Id, string Name, string ClientId, string[] Roles, bool Enabled, string Registration, string? DefaultRole);
+
+/// <summary>What is known of a person and an app when the person asks to come in (see <see cref="AccessStore.AskSql"/>): the app, whether the person has a role in it (the owner has one in every app), whether a request of theirs waits and when the owner last turned one away.</summary>
+public sealed record AskFacts(AppAccess App, bool HasRole, bool Waiting, DateTimeOffset? RefusedAt);
+
+/// <summary>Where a person stands who has no role in an app (<see cref="AskRules.State"/>): the app is not open to asking (or the person is in already), the person may ask, the request waits, or it was turned away less than 24 hours ago.</summary>
+public enum AskState { Closed, CanAsk, Waiting, Refused }
+
+/// <summary>What asking did: the role was given at once (mode open) or the request waits for the owner (mode approval).</summary>
+public enum AskResult { Joined, Waiting }
+/// <summary>The request of a person (<see cref="UserId"/>) to join an app (<see cref="AppId"/>).</summary>
+public sealed record AppRequestKey(Guid AppId, Guid UserId);
+
+/// <summary>A request to join an app that its owner was not told of yet: the app and the person (ids) and their names for the notice.</summary>
+public sealed record RequestNoticeRow(Guid AppId, Guid UserId, string AppName, string Person);
+
+/// <summary>What one round of the notice worker needs: the owner of the centre (null: nobody), their language, and up to <see cref="AccessStore.NoticeBatch"/> requests not announced yet, oldest first.</summary>
+public sealed record RequestNotices(Guid? Owner, string? OwnerLang, IReadOnlyList<RequestNoticeRow> Requests);

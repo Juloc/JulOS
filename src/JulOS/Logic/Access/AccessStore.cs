@@ -22,6 +22,17 @@ public sealed class AccessStore(NpgsqlDataSource db, IssuerApps apps)
 
     public static ChoiceRow ReadChoice(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetFieldValue<string[]>(2), r.GetString(3), r.TextOrNull(4), r.GetBoolean(5));
 
+    /// <summary>How many requests one round of the notice worker takes.</summary>
+    public const int NoticeBatch = 20;
+
+    /// <summary>The requests the owner was not told of yet (<c>app_requests.notified</c>), oldest first, at most <see cref="NoticeBatch"/>.</summary>
+    public const string UnannouncedSql = "select q.app_id, q.user_id, a.name, u.name from app_requests q join oidc_apps a on a.id = q.app_id join users u on u.id = q.user_id where not q.notified order by q.created_at limit 20";
+
+    public static RequestNoticeRow ReadUnannounced(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3));
+
+    /// <summary>The language of the owner of the centre (the setting <c>lang</c> of the person <see cref="IssuerOwner.IdSql"/> names), or no row.</summary>
+    public static readonly string OwnerLangSql = $"select value #>> '{{}}' from user_settings where user_id = ({IssuerOwner.IdSql}) and key = 'lang'";
+
     /// <summary>The app a registration page names (<c>/register?for=&lt;client id&gt;</c>), or null: no hint, one that is no client id, or no such app. Not asked inside a transaction.</summary>
     public async Task<AppAccess?> FindByHintAsync(string? hint, CancellationToken ct) =>
         IssuerRules.LooksLikeClientId(hint) ? await db.FirstAsync($"{AppSql} where client_id = $1", ReadApp, ct, hint!) : null;
@@ -39,6 +50,20 @@ public sealed class AccessStore(NpgsqlDataSource db, IssuerApps apps)
     public async Task SaveInviteAsync(Guid userId, IReadOnlyList<(Guid AppId, string Role)> roles, CancellationToken ct) =>
         await db.ExecAsync("insert into app_invites (user_id, app_id, role) select $1, a, r from unnest($2::uuid[], $3::text[]) as t(a, r) on conflict (user_id, app_id) do update set role = excluded.role", ct,
             userId, roles.Select(x => x.AppId).ToArray(), roles.Select(x => x.Role).ToArray());
+
+    /// <summary>
+    /// The facts of a person asking to come into an app named by its public client id ($1) for the person $2: the app, whether the person has a role in it (the owner has admin in every app), whether a request waits, when the last was turned away. One statement for the
+    /// page that shows the button and the service that carries the ask out, so they cannot differ (<see cref="AskRules.State"/> is the one rule).
+    /// </summary>
+    public static readonly string AskSql = $"""
+        select a.id, a.name, a.client_id, a.roles, a.enabled, a.registration, a.default_role,
+            exists (select 1 from oidc_roles r where r.app_id = a.id and r.user_id = $2) or coalesce(({IssuerOwner.IdSql}) = $2, false),
+            exists (select 1 from app_requests q where q.app_id = a.id and q.user_id = $2),
+            (select f.refused_at from app_request_refusals f where f.app_id = a.id and f.user_id = $2)
+        from oidc_apps a where a.client_id = $1
+        """;
+
+    public static AskFacts ReadAsk(NpgsqlDataReader r) => new(ReadApp(r), r.GetBoolean(7), r.GetBoolean(8), r.IsDBNull(9) ? null : r.GetFieldValue<DateTimeOffset>(9));
 
     private const string SettingSql = "insert into instance_settings (key, value) values ('people.registration', $1::jsonb) on conflict (key) do update set value = excluded.value, updated_at = now()";
 
@@ -62,6 +87,13 @@ public sealed class AccessStore(NpgsqlDataSource db, IssuerApps apps)
 
     public static async ValueTask<bool> AddRequestAsync(SqlTx tx, Guid userId, Guid appId, CancellationToken ct) =>
         await tx.ExecAsync("insert into app_requests (user_id, app_id) values ($1, $2) on conflict (user_id, app_id) do nothing", ct, userId, appId) == 1;
+
+    /// <summary>Writes when the owner turned a request away, so the person may ask again after <see cref="AskRules.AskAgainAfter"/> and not before.</summary>
+    public static async ValueTask RememberRefusalAsync(SqlTx tx, Guid userId, Guid appId, DateTimeOffset now, CancellationToken ct) =>
+        await tx.ExecAsync("insert into app_request_refusals (user_id, app_id, refused_at) values ($1, $2, $3) on conflict (user_id, app_id) do update set refused_at = excluded.refused_at", ct, userId, appId, now);
+    /// <summary>The owner was told of the request (or there is nobody to tell: it waits on the app's page all the same): it is not announced again. The row is named by the person who asked and the app. Gives whether there was one.</summary>
+    public static async ValueTask<bool> MarkAnnouncedAsync(SqlTx tx, Guid userId, Guid appId, CancellationToken ct) =>
+        await tx.ExecAsync("update app_requests set notified = true where user_id = $1 and app_id = $2", ct, userId, appId) == 1;
 
     /// <summary>Takes a request away (it is answered). Gives whether there was one.</summary>
     public static async ValueTask<bool> DropRequestAsync(SqlTx tx, Guid userId, Guid appId, CancellationToken ct) =>

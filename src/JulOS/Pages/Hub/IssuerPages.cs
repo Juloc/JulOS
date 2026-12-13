@@ -3,6 +3,7 @@ using Base.Service;
 using Base.Ui;
 using Base.Web;
 using Base.Web.Door;
+using JulOS.Access;
 
 namespace JulOS.Hub;
 
@@ -30,26 +31,59 @@ public sealed class IssuerProblemPage(BaseAppOptions options) : Page
 }
 
 /// <summary>
-/// "No access": the person is signed in but has no role in this app. No code is issued and nothing is sent to the app. The app is named by its public client id; an unknown one is named by no name at all.
+/// "No access": the person is signed in but has no role in this app. No code is issued and nothing is sent to the app. The app is named by its public client id; an unknown one is named by no name at all. In an app that lets people ask (mode approval or open) the page has
+/// one button "Zugang anfragen" (<see cref="RequestAppAccess"/>): in approval the request waits for the owner and the page says so, in open the role is given at once. A request that waits or was turned away less than 24 hours ago shows no button but its note.
 /// </summary>
-// Budget: the name of the app is read by an Execute service of the centre, which owns its connection (PERF-02).
+// Budget: the name of the app and the state of the ask are read by services of the centre (the name by an Execute service, which owns its connection, PERF-02); the ask itself is the post.
 [Budget(Calls = 3, Trips = 3)]
-[Page(IssuerPaths.NoAccess, Permissions.Session)]
-public sealed class IssuerNoAccessPage(ReadAppName readName, BaseAppOptions options) : Page
+[Page(IssuerPaths.NoAccess, Permissions.Session, MaxBody = 4096)]
+public sealed class IssuerNoAccessPage(ReadAppName readName, ReadAskState readAsk, RequestAppAccess ask, BaseAppOptions options) : Page
 {
     private string? _app;
+    private AskState _state = AskState.Closed;
+    private AskResult? _sent;
+    private Error? _problem;
+    private string _here = IssuerPaths.NoAccess;
 
     public override async ValueTask Load(PageContext c)
     {
+        _here = c.Here;
         var name = await c.Run(readName, c.Query("client_id"));
-        if (name.Ok) _app = name.Value;
+        if (name.Ok)
+        {
+            _app = name.Value;
+            var state = await c.Run(readAsk, c.Query("client_id"));
+            if (state.Ok) _state = state.Value;
+        }
         c.Respond(StatusCodes.Status403Forbidden);
+    }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var done = await c.Run(ask, c.Query("client_id"));
+        if (done.Ok) _sent = done.Value;
+        else
+        {
+            // a request that waits or was turned away is shown by its note; any other answer (closed, too many asks) is the problem of the card
+            if (done.Error!.Code == AskErrors.Waiting.Code) _state = AskState.Waiting;
+            else if (done.Error.Code == AskErrors.Refused.Code) _state = AskState.Refused;
+            else { _problem = done.Error; _state = done.Error.Code == AskErrors.Closed.Code ? AskState.Closed : _state; }
+        }
+        return PageResult.Render(done.Ok ? StatusCodes.Status200OK : done.Error!.Status);
     }
 
     public override void Define(PageBody page)
     {
         page.Door().Title("oidc.noaccess.title");
-        page.Add(new AuthCard(AppMark.Of(options), "oidc.noaccess.title", null, null, 0, 0, new Notice("warn", _app is null ? new T("oidc.noaccess.text_unknown") : new Say("oidc.noaccess.text", ("app", _app))), new El(Tag.Div, new LinkButton("/", "oidc.to_julos", ButtonKind.Primary) { Wide = true }).Class("auth-form")));
+        var body = new List<IComponent> { new Notice("warn", _app is null ? new T("oidc.noaccess.text_unknown") : new Say("oidc.noaccess.text", ("app", _app))) };
+        if (_sent == AskResult.Waiting) body.Add(new Notice("info", new T("access.ask_sent")));
+        else if (_sent == AskResult.Joined) body.Add(new Notice("info", new T("access.ask_joined")));
+        else if (_state == AskState.Waiting) body.Add(new Notice("info", new T("access.ask_waiting")));
+        else if (_state == AskState.Refused) body.Add(new Notice("warn", new T("access.ask_refused")));
+        var actions = new List<IComponent>();
+        if (_sent is null && _state == AskState.CanAsk) actions.Add(new Form(_here, new El(Tag.Div, new Button("access.ask_go", ButtonKind.Primary) { IconName = Ic.Check, Wide = true }).Class("form-actions")));
+        actions.Add(new LinkButton("/", "oidc.to_julos", _sent is null && _state == AskState.CanAsk ? ButtonKind.Quiet : ButtonKind.Primary) { Wide = true });
+        page.Add(new AuthCard(AppMark.Of(options), "oidc.noaccess.title", null, _problem, 0, 0, [.. body, new El(Tag.Div, [.. actions]).Class("auth-form")]));
     }
 }
 
@@ -98,8 +132,7 @@ public sealed class IssuerEndSessionPage(ReadSignOut read, SignOutThroughApp sig
     {
         var look = await c.Run(read, new SignOutQuery(c.Query("id_token_hint"), c.Query("client_id")));
         var hint = look.Ok ? look.Value.Hint : null;
-        var wanted = c.Query("post_logout_redirect_uri");
-        var target = hint is not null && wanted is not null && hint.App.PostLogoutUris.Contains(wanted, StringComparer.Ordinal) ? wanted : null;
+        var target = IssuerRules.PostLogoutTarget(hint, c.Query("post_logout_redirect_uri"));
         var ended = await c.Run(signOut, hint?.App.Name);
         if (!ended.Ok) return PageResult.Fail(ended.Error!);
         if (target is not null && Base.Ui.GoOn.Allowed(target))

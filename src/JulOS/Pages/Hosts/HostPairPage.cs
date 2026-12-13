@@ -12,6 +12,7 @@ public sealed class HostPairPage(ReadHost read, MakeAgentCode make) : Page
 {
     private HostView _host = default!;
     private AgentCodeMade? _made;
+    private bool _fromHost;
 
     private static Guid IdOf(PageContext c) => c.RouteGuid("id") ?? Guid.Empty;
 
@@ -20,6 +21,7 @@ public sealed class HostPairPage(ReadHost read, MakeAgentCode make) : Page
         var result = await c.Run(read, IdOf(c));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _host = result.Value;
+        _fromHost = HostFrom.Is(c);
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -35,7 +37,7 @@ public sealed class HostPairPage(ReadHost read, MakeAgentCode make) : Page
         if (_made is { } made) { Result(page, made); return; }
         page.Title("host.pair").AddDialog(new ConfirmDialog("host.pair",
             [new Muted(new El(Tag.Strong, new Text(_host.Name))), new Muted(_host.Agent is null ? "host.pair_text" : "host.pair_again_text")],
-            "host.pair_go", $"/hosts/{_host.Id}/pair", "/hosts", danger: false, icon: Ic.Plus, problem: Form.Problem));
+            "host.pair_go", $"/hosts/{_host.Id}/pair{HostFrom.Query(_fromHost)}", HostFrom.Back(_host.Id, _fromHost), danger: false, icon: Ic.Plus, problem: Form.Problem));
     }
 
     /// <summary>The dialog that shows the codes and the command once; also the answer of "Add machine" (one step, user test 2026-12-12, #19).</summary>

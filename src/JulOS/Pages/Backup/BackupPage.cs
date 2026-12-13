@@ -13,7 +13,7 @@ namespace JulOS.Backup;
 /// A dangerous step (the plain copy, a new recovery key, its confirmation) asks for the proof and the post runs again after it (AUTH-15).
 /// </summary>
 [Page(BackupPage.Address, HubPermissions.Centre, MaxBody = 8192)]
-public sealed class BackupPage(ReadBackup read, SaveBackupSettings save, RunBackup run, SetKeyCopy keyCopy, NewRecoveryKey newKey, ConfirmRecoveryKey confirm, SyncBackupKeys syncKeys) : Page
+public sealed class BackupPage(ReadBackup read, SaveBackupSettings save, ForgetKeyCopy forget, RunBackup run, SetKeyCopy keyCopy, NewRecoveryKey newKey, ConfirmRecoveryKey confirm, SyncBackupKeys syncKeys) : Page
 {
     public const string Address = "/settings/backup";
 
@@ -57,7 +57,7 @@ public sealed class BackupPage(ReadBackup read, SaveBackupSettings save, RunBack
         new("backup.col.name", static (ref Html h, DumpView d) => h.Text(d.Name)) { Wrap = true },
         new("backup.col.when", static (ref Html h, DumpView d) => h.Moment(d.When)) { From = ColumnFrom.M, PhoneHide = true },
         new("backup.col.size", static (ref Html h, DumpView d) => h.Text(Size(d.Bytes))),
-        new("backup.col.checksum", static (ref Html h, DumpView d) => Badge.Write(ref h, "backup.checksum." + d.Checksum, d.Checksum == "ok" ? "ok" : d.Checksum == "bad" ? "danger" : "wait")),
+        new("backup.col.checksum", static (ref Html h, DumpView d) => Badge.Write(ref h, "backup.checksum." + d.Checksum, d.Checksum == "ok" ? "ok" : d.Checksum == "bad" ? "danger" : d.Checksum == "recorded" ? "" : "wait")),
     ];
 
     // ---- the page ----
@@ -76,7 +76,13 @@ public sealed class BackupPage(ReadBackup read, SaveBackupSettings save, RunBack
             case "backup-settings":
             {
                 var done = await c.Run(save, new BackupSettingsInput(form.Get("enabled") == "1", form.Get("time"), form.Get("keep_days"), form.Get("copy_path")));
-                return done.Ok ? PageResult.Redirect(Address, "backup.saved") : PageResult.Again(done.Error!);
+                if (!done.Ok) return PageResult.Again(done.Error!);
+                if (done.Value.LeftTarget is not null)
+                {
+                    var left = await c.Run(forget, new ForgetInput(done.Value.LeftTarget));          // the settings are stored: the plain key of the folder that was left is taken away
+                    if (!left.Ok) return PageResult.Again(left.Error!);          // not reached: said at once, the owner takes it away by hand
+                }
+                return PageResult.Redirect(Address, "backup.saved");
             }
             case "backup-run":
             {
@@ -99,7 +105,7 @@ public sealed class BackupPage(ReadBackup read, SaveBackupSettings save, RunBack
             }
             case "backup-key-confirm":
             {
-                var done = await c.Run(confirm, default);
+                var done = await c.Run(confirm, new ConfirmKeyInput(form.Get("pending")));
                 if (!done.Ok) return PageResult.Again(done.Error!);
                 await c.Run(syncKeys, default);
                 return PageResult.Redirect(Address, "backup.key_confirmed");
@@ -118,7 +124,7 @@ public sealed class BackupPage(ReadBackup read, SaveBackupSettings save, RunBack
                     new Notice("warn", new T("backup.key_once")),
                     new ShownOnceBox([shown.Text], "julos-recovery-key.txt", $"JulOS recovery key\n{shown.CreatedAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}\n\n{shown.Text}\n"),
                     new Muted("backup.key_made_text"),
-                    new Form(Address) { Id = "backup-key-confirm", Layout = "" },
+                    new Form(Address, new HiddenField("pending", RecoveryStore.Token(shown.CreatedAt))) { Id = "backup-key-confirm", Layout = "" },
                 ],
                 [], [new LinkButton(Address, "backup.key_later", ButtonKind.Quiet) { IconName = Ic.X }, new Button("backup.key_saved") { FormId = "backup-key-confirm", IconName = Ic.Check }]));
             return;
@@ -172,8 +178,8 @@ public sealed class BackupPage(ReadBackup read, SaveBackupSettings save, RunBack
                 buttons.Add(Make("backup.recovery_new_again", ButtonKind.Outline));
                 break;
             case "pending":
-                state = new Notice("warn", new T(r.Replacing ? "backup.recovery_pending_old" : "backup.recovery_pending"));
-                buttons.Add(new PostButton(Address, "backup.key_saved") { Kind = ButtonKind.Primary, Mini = false, IconName = Ic.Check, Fields = [(FormState.FormField, "backup-key-confirm")] });
+                state = new Notice("warn", new SayAt(r.Replacing ? "backup.recovery_pending_old" : "backup.recovery_pending", "date", r.CreatedAt ?? default));
+                buttons.Add(new PostButton(Address, "backup.key_saved") { Kind = ButtonKind.Primary, Mini = false, IconName = Ic.Check, Fields = [(FormState.FormField, "backup-key-confirm"), ("pending", RecoveryStore.Token(r.CreatedAt ?? default))] });
                 buttons.Add(Make("backup.recovery_new_again", ButtonKind.Outline));
                 break;
             default:

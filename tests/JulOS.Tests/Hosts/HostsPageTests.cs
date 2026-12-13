@@ -149,6 +149,87 @@ public class HostsPageTests
     }
 
     [Fact]
+    public async Task The_refusals_of_the_agent_doors_are_in_English_whatever_the_language_of_the_machine()
+    {
+        await using var h = await HostsHost.StartAsync();
+        var wrong = await h.EnrolAsync("AAAAA-BBBBB");
+        Assert.Equal(HttpStatusCode.BadRequest, wrong.Status);
+        Assert.Equal("The code is not valid or has expired.", wrong.Body.GetProperty("error").GetString());
+        Assert.Equal("The code is not valid or has expired.", (await h.EnrolAsync("nonsense")).Body.GetProperty("error").GetString());
+        Assert.Equal("Not signed in.", AgentRefusals.Unknown.Message);
+        Assert.Equal(("bad_code", "unauthorized"), (AgentRefusals.BadCode.Code, AgentRefusals.Unknown.Code));
+    }
+
+    [Fact]
+    public async Task The_enrolment_counts_its_tries_by_the_address_key_of_the_base_so_a_new_address_in_the_same_prefix_or_a_mapped_one_is_no_fresh_count()
+    {
+        await using var h = await HostsHost.StartAsync();
+        for (var i = 1; i <= 10; i++) Assert.Equal(HttpStatusCode.BadRequest, (await h.EnrolAsync("AAAAA-BBBBB", from: $"2001:db8:1:2::{i:x}")).Status);          // ten addresses of one /64
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await h.EnrolAsync("AAAAA-BBBBB", from: "2001:db8:1:2::ff")).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await h.EnrolAsync("AAAAA-BBBBB", from: "2001:db8:1:3::1")).Status);          // another prefix is another caller
+        for (var i = 0; i < 10; i++) Assert.Equal(HttpStatusCode.BadRequest, (await h.EnrolAsync("AAAAA-BBBBB", from: "192.0.2.7")).Status);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await h.EnrolAsync("AAAAA-BBBBB", from: "::ffff:192.0.2.7")).Status);          // the same IPv4 address, written the other way
+    }
+
+    [Fact]
+    public async Task The_dialogs_opened_from_the_page_of_a_machine_return_to_it_and_those_opened_from_the_list_return_to_the_list()
+    {
+        await using var h = await HostsHost.StartAsync();
+        var host = await h.AddHostAsync(h.Alice.Id, "Test Desktop");
+        await h.AddAgentAsync(h.Alice.Id, host);
+        var page = (await h.GetAsync($"/hosts/{host}", h.Alice)).Html;
+        foreach (var step in new[] { "pair", "rename", "delete" }) Assert.Contains($"/hosts/{host}/{step}?from=host", page);
+        Assert.DoesNotContain("from=host", (await h.GetAsync("/hosts", h.Alice)).Html);          // the list links them plainly
+
+        // rename: saved from the machine's page it lands there, from the list on the list; a foreign word is no address
+        var form = (await h.GetAsync($"/hosts/{host}/rename?from=host", h.Alice)).Html;
+        Assert.Contains($"/hosts/{host}/rename?from=host", form);
+        Assert.Contains($"href=\"/hosts/{host}\"", form);
+        Assert.Equal($"/hosts/{host}", (await h.PostAsync($"/hosts/{host}/rename?from=host", h.Alice, ("name", "First"))).Location);
+        Assert.Equal("/hosts", (await h.PostAsync($"/hosts/{host}/rename", h.Alice, ("name", "Second"))).Location);
+        Assert.Equal("/hosts", (await h.PostAsync($"/hosts/{host}/rename?from=https://evil.example.com", h.Alice, ("name", "Third"))).Location);
+
+        // pair and delete: the way back of the question
+        var pair = (await h.GetAsync($"/hosts/{host}/pair?from=host", h.Alice)).Html;
+        Assert.Contains($"/hosts/{host}/pair?from=host", pair);
+        Assert.Contains($"href=\"/hosts/{host}\"", pair);
+        Assert.Contains($"href=\"/hosts/{host}\"", (await h.GetAsync($"/hosts/{host}/delete?from=host", h.Alice)).Html);
+        // deleting ends at the list in every case: the machine is gone
+        Assert.Equal("/hosts", (await h.PostAsync($"/hosts/{host}/delete?from=host", h.Alice)).Location);
+    }
+
+    [Fact]
+    public async Task A_post_with_a_missing_or_unknown_step_is_refused_and_says_nothing_was_saved()
+    {
+        await using var h = await HostsHost.StartAsync();
+        var host = await h.AddHostAsync(h.Alice.Id, "Test Desktop");
+        await h.AddAgentAsync(h.Alice.Id, host);
+        foreach (var post in new[] { await h.PostAsync($"/hosts/{host}", h.Alice), await h.PostAsync($"/hosts/{host}", h.Alice, ("do", "nothing")) })
+        {
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, post.Status);
+            Assert.Null(post.Location);
+            Assert.Contains("This step is not known", post.Html);
+            Assert.DoesNotContain("Saved", post.Html);
+        }
+        Assert.Equal(HttpStatusCode.NotFound, (await h.PostAsync($"/hosts/{Guid.NewGuid()}", h.Alice, ("do", "nothing"))).Status);          // still only the person's own machine
+    }
+
+    [Fact]
+    public async Task The_role_line_says_answered_by_the_older_agent_only_for_a_legacy_row_and_not_for_a_new_agent_that_only_says_the_word()
+    {
+        await using var h = await HostsHost.StartAsync();
+        var fresh = await h.AddHostAsync(h.Alice.Id, "Fresh");
+        await h.AddAgentAsync(h.Alice.Id, fresh, "0.14.0", "linux-x11", "desktop", legacy: false);
+        var old = await h.AddHostAsync(h.Alice.Id, "Old");
+        await h.AddAgentAsync(h.Alice.Id, old, "0.13.0", "linux-x11", "desktop", legacy: true);
+        await h.Kit.Data.ExecAsync("update agents set caps = '{desktop,host,sysinfo}'", CancellationToken.None);          // both say they can answer the host requests
+        var newPage = (await h.GetAsync($"/hosts/{fresh}", h.Alice)).Html;
+        Assert.DoesNotContain("older single agent", newPage);          // the routing refuses it: the host line is not set up
+        Assert.Contains("Not set up", newPage);
+        Assert.Contains("older single agent", (await h.GetAsync($"/hosts/{old}", h.Alice)).Html);
+    }
+
+    [Fact]
     public async Task The_page_of_a_machine_shows_the_agent_and_its_steps_and_the_switch_is_kept_per_person()
     {
         await using var h = await HostsHost.StartAsync();

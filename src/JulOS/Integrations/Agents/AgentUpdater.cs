@@ -1,10 +1,9 @@
 using System.Collections.Concurrent;
-using System.Text.Json;
 
 namespace JulOS.Hosts;
 
-/// <summary>What an update came to: the status, the new version on success, else a code for the person (<c>host.update.*</c>, I18N-02) and, when the agent itself said why, its short cleaned text.</summary>
-public sealed record UpdateOutcome(int Status, string? Version, string? Code, string? AgentSaid = null)
+/// <summary>What an update came to: the status, the new version on success, else a code for the person (<c>host.update.*</c>, I18N-02).</summary>
+public sealed record UpdateOutcome(int Status, string? Version, string? Code)
 {
     public bool Ok => Status == 200;
 }
@@ -33,22 +32,8 @@ public sealed class AgentUpdater(AgentRelease release, ILogger<AgentUpdater> log
             log.LogInformation("Agent update {Host}: {From} to {To} ordered, the agent restarts", link.HostId, link.Version ?? "?", latest.Version);
             return new UpdateOutcome(200, latest.Version, null);
         }
-        var why = ErrorText(reply.Json);
         log.LogWarning("Agent update {Host}: refused by the agent ({Status})", link.HostId, reply.Status);
-        return new UpdateOutcome(reply.Status == 409 ? 409 : 502, null, "refused", why);
-    }
-
-    /// <summary>The "error" text of an agent's answer, short and without control characters (the agent is not the server: values it shows are not taken blind).</summary>
-    private static string? ErrorText(string json)
-    {
-        try
-        {
-            using var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty("error", out var e) || e.ValueKind != JsonValueKind.String) return null;
-            var text = new string(e.GetString()!.Where(c => !char.IsControl(c)).Take(120).ToArray()).Trim();
-            return text.Length == 0 ? null : text;
-        }
-        catch (JsonException) { return null; }
+        return new UpdateOutcome(reply.Status == 409 ? 409 : 502, null, "refused");
     }
 
     /// <summary>At connect: when the switch is on and the agent is behind, it is updated (at most every <see cref="AutoCooldown"/> per host).</summary>

@@ -197,6 +197,38 @@ public class BackupRestoreTests
     }
 
     [Fact]
+    public async Task A_restore_whose_key_cannot_be_put_in_place_after_the_commit_has_its_own_exit_code_and_the_other_codes_keep_their_meaning()
+    {
+        await using var h = await BackupHost.StartAsync();
+        var outcome = await h.BackupAsync();
+        var (conn, data, _) = await h.NewDatabaseAsync();
+        await using var _d = data;
+        // no key file in the data folder (a new server) and a FOLDER where secret.key is to go: the restore commits, then the key cannot be renamed into place
+        var dataDir = NewDataDir(null);
+        Directory.CreateDirectory(Path.Combine(dataDir, "secret.key"));
+        var keyFile = Path.Combine(NewDataDir(null), "dump.key");
+        await File.WriteAllTextAsync(keyFile, AppKit.Key);
+        var r = await RestoreAsync(conn, dataDir, h.DumpPath(outcome), "--key", keyFile);
+        Assert.Equal(BackupCommand.ExitKeyNotInPlace, r.Code);
+        Assert.Equal(4, BackupCommand.ExitKeyNotInPlace);
+        Assert.NotEqual(BackupCommand.ExitKeyDoesNotFit, r.Code);
+        Assert.Contains("ATTENTION", r.Err);
+        Assert.Equal(await BackupHost.CountAsync(h.Data, "users"), await BackupHost.CountAsync(data, "users"));          // the database IS restored
+        Assert.Equal(AppKit.Key + "\n", await File.ReadAllTextAsync(Path.Combine(dataDir, "secret.key.new")));          // the key waits where the text says
+
+        // the other codes: 3 only where everything was taken back, 2 a wrong call, 1 refused
+        var wrongKey = Path.Combine(NewDataDir(null), "other.key");
+        await File.WriteAllTextAsync(wrongKey, OtherKey);
+        var (conn2, data2, _) = await h.NewDatabaseAsync();
+        await using var _d2 = data2;
+        var back = await RestoreAsync(conn2, NewDataDir(null), h.DumpPath(outcome), "--key", wrongKey);
+        Assert.Equal(BackupCommand.ExitKeyDoesNotFit, back.Code);
+        Assert.Equal(0, await BackupHost.CountAsync(data2, "users"));
+        Assert.Equal(2, (await RestoreAsync(conn2, NewDataDir(null))).Code);
+        Assert.Equal(1, (await RestoreAsync(conn2, NewDataDir(null), Path.Combine(dataDir, "missing.sql.gz"))).Code);
+    }
+
+    [Fact]
     public async Task A_restore_of_the_same_installation_uses_its_own_key_and_replaces_with_force()
     {
         await using var h = await BackupHost.StartAsync();

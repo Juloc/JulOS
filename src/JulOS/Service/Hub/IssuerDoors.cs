@@ -315,9 +315,8 @@ internal static class IssuerDoors
         var look = await scope.Run(ctx.RequestServices.GetRequiredService<ReadSignOut>(), new SignOutQuery(One(q, "id_token_hint"), clientId), ctx.RequestAborted);
         if (!look.Ok) { await ProblemAsync(ctx, "bad_request"); return; }
         var hint = look.Value.Hint;
-        // back to the app only with a valid hint and an EXACTLY registered address (else an open redirect)
-        var wanted = One(q, "post_logout_redirect_uri");
-        var target = hint is not null && wanted is not null && hint.App.PostLogoutUris.Contains(wanted, StringComparer.Ordinal) ? wanted : null;
+        // back to the app only with a valid hint of an app that is on and an EXACTLY registered address (else an open redirect)
+        var target = IssuerRules.PostLogoutTarget(hint, One(q, "post_logout_redirect_uri"));
         Task Done(Caller? who) => target is not null ? GoAsync(ctx, who, IssuerRules.WithQuery(target, ("state", IssuerRules.OpaqueOk(One(q, "state")) ? One(q, "state") : null)))
             : GoAsync(ctx, who, IssuerPaths.SignedOut + (clientId is null ? "" : "?client_id=" + Uri.EscapeDataString(clientId)));
 

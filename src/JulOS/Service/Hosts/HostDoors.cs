@@ -36,7 +36,8 @@ internal static class HostDoors
         app.MapPost(HostPaths.ForwardPattern, ctx => Forward(ctx)).ExcludeFromDescription();
     }
 
-    private static string Ip(HttpContext ctx) => ctx.Connection.RemoteIpAddress?.ToString() ?? "?";
+    /// <summary>The address the tries are counted by: the base's key (an IPv4 address inside IPv6 folded, an IPv6 one cut to its /64), the same one <c>ConnectedApps</c> counts its tries by (SEC-07), so a caller cannot get a fresh count by changing the low bits of its address.</summary>
+    private static string Ip(HttpContext ctx) => ctx.RequestServices.GetRequiredService<IClientReader>().Read(ctx).Address;
 
     private static RequestScope Scope(HttpContext ctx)
     {
@@ -106,12 +107,19 @@ internal static class HostDoors
         var updater = ctx.RequestServices.GetRequiredService<AgentUpdater>();
         var scopes = ctx.RequestServices.GetRequiredService<IServiceScopeFactory>();
         var touch = ctx.RequestServices.GetRequiredService<TouchAgent>();
+        var still = ctx.RequestServices.GetRequiredService<StillAgent>();
+        var ask = new AgentStillAsk(AgentCredentials.FromHeader(ctx.Request.Headers.Authorization), agent.HostId, agent.UserId, agent.Role);
         using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
         await links.RunAsync(ws, agent.HostId, agent.UserId, agent.Role, agent.Legacy, ctx.RequestServices.GetRequiredService<AppInfo>().Version, async info =>
         {
             await using var s = scopes.CreateAsyncScope();          // a run of its own: the request's scope is not for use from a link that runs for hours
             await s.ServiceProvider.GetRequiredService<RequestScope>().Run(touch, new AgentTouchAsk(agent.UserId, agent.HostId, agent.Role, info), CancellationToken.None);
-        }, ctx.RequestAborted, link => updater.OnConnectedAsync(link, agent.AutoUpdate));
+        }, ctx.RequestAborted, link => updater.OnConnectedAsync(link, agent.AutoUpdate), async () =>
+        {
+            await using var s = scopes.CreateAsyncScope();
+            var again = await s.ServiceProvider.GetRequiredService<RequestScope>().Run(still, ask, CancellationToken.None);
+            return again.Ok && again.Value;
+        });
     }
 
     /// <summary>The files the installer and the agent download (old <c>/agent-files/&lt;name&gt;</c>): only the names of <see cref="AgentRelease.Files"/> and the sums file, nothing else of the folder.</summary>

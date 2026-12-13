@@ -8,7 +8,7 @@ namespace JulOS.Import;
 
 /// <summary>
 /// The operation "import the accounts of a restored old JulOS" (step 3a of docs/ON-BASE.md). It is run by the command <c>import-accounts</c> (<see cref="ImportCommand"/>), not by a person at a page, so it has no
-/// caller and no permission: the person who may run it is the one who may start the container. It reads and plans first, writes nothing before every check passed, then writes in ONE transaction.
+/// caller and no permission: the person who may run it is the one who may start the container. It reads and plans first, writes nothing before every check passed, then writes in ONE transaction, and the check that the counts add up is made in that transaction too.
 /// </summary>
 /// <param name="target">The new JulOS database (the write data source of the app).</param>
 /// <param name="targetConnection">Its connection string, only to refuse a staging copy that is the same database.</param>
@@ -17,6 +17,9 @@ public sealed class ImportAccounts(NpgsqlDataSource target, string targetConnect
 {
     /// <summary>A test sets this to throw in the middle of the write.</summary>
     public Action<string>? AfterStep { get; init; }
+
+    /// <summary>A test changes the report of the write here (a count that does not add up) to prove that the check takes the write back; null in the app.</summary>
+    public Func<ImportReport, ImportReport>? ChangeReport { get; init; }
 
     /// <summary>The rules of the new JulOS's settings (the same list the host registers): every carried value goes through them. A test may give its own.</summary>
     public SettingRules Rules { get; init; } = SettingsMap.RulesOf(JulOSHost.Options);
@@ -30,8 +33,14 @@ public sealed class ImportAccounts(NpgsqlDataSource target, string targetConnect
         var plan = AccountPlanner.Make(old, oldKey, newKey, Rules);          // a wrong key, no owner, nobody to carry: stops here, nothing written
 
         await Migrate(ct);
-        var report = await target.InTransactionAsync((conn, tx) => new AccountWriter(newKey, AfterStep).WriteAsync(conn, tx, old, plan, ct), ct);
-        if (report.Counts.FirstOrDefault(c => !c.Matches) is { } bad) throw new ImportException($"{bad.Table}: old {bad.Old}, new {bad.New}, left out {bad.Skipped}: the counts do not add up.");
+        // the counts are checked INSIDE the transaction: a count that does not add up takes everything back, so "nothing was written" is true when the command says it
+        var report = await target.InTransactionAsync(async (conn, tx) =>
+        {
+            var written = await new AccountWriter(newKey, AfterStep).WriteAsync(conn, tx, old, plan, ct);
+            if (ChangeReport is not null) written = ChangeReport(written);
+            if (written.Counts.FirstOrDefault(c => !c.Matches) is { } bad) throw new ImportException($"{bad.Table}: old {bad.Old}, new {bad.New}, left out {bad.Skipped}: the counts do not add up.");
+            return written;
+        }, ct);
         return report;
     }
 

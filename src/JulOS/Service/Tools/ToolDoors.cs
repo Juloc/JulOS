@@ -144,8 +144,9 @@ internal static class ToolDoors
         if (!result.Ok) { await Fail(ctx, result.Error!); return; }
         if (result.Value.Refusal is { } no) { await Fail(ctx, no); return; }
         var p = result.Value.Value!;
-        await ctx.RequestServices.GetRequiredService<JulOS.Notify.ApprovalNotices>().SendAsync(p, ctx.RequestAborted);          // after the commit: the service has returned (step 5b)
-        await Json(ctx, p.Created ? 201 : 200, w => { w.WriteString("proposal", p.Proposal.ToString()); w.WriteString("state", p.State); w.WriteString("notified", p.Notified); });
+        // the person is told after the commit, by the notice service (step 5b); what it does with quiet hours and limits is the base notifier's, so the answer says nothing about it (TOOLS-09: the field "notified" was always "none")
+        await ctx.RequestServices.GetRequiredService<JulOS.Notify.ApprovalNotices>().SendAsync(p, ctx.RequestAborted);
+        await Json(ctx, p.Created ? 201 : 200, w => { w.WriteString("proposal", p.Proposal.ToString()); w.WriteString("state", p.State); });
     }
 
     // ---- the routes of one request (own client only) ----
@@ -162,7 +163,7 @@ internal static class ToolDoors
         ctx.Response.StatusCode = 204;          // a second end is a no-op: the first counts
     }
 
-    /// <summary>The chat ended: its grants of this client end. 204 also when nothing matched; a chat that is not a derived id is 400 <c>bad_chat</c>.</summary>
+    /// <summary>The chat ended: its grants of this client end. 204 also when nothing matched; a chat that is not a chat id (1 to 64 characters) is 400 <c>bad_chat</c>.</summary>
     private static async Task ChatEnd(HttpContext ctx)
     {
         var (caller, refused) = await CallerAsync(ctx);

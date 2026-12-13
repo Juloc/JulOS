@@ -136,18 +136,21 @@ public static class JulOSHost
         services.AddHostedService<IssuerLogoutWorker>();
     }
 
-    /// <summary>The way people come into an app (decisions 28 and 29): the rules over the rows, the invitation to apps and the hook of the base that writes the roles when a person joins.</summary>
+    /// <summary>The way people come into an app (decisions 28 and 29): the rules over the rows, the invitation to apps, the hook of the base that writes the roles when a person joins and the worker that tells the owner of a request.</summary>
     private static void AddAccess(IServiceCollection services)
     {
         services.AddSingleton<AccessStore>();
         services.AddSingleton<AppInvites>();
+        services.AddSingleton<AppJoin>();
         services.AddSingleton<IRegistrationHook, JoinHook>();
+        services.AddHostedService<RequestNoticeWorker>();          // the owner is told of a request to join an app
     }
 
     /// <summary>The app links (decisions 32 to 36): the entries at the AI app (a test registers its own stand-in first) and the worker that removes what could not be removed at once.</summary>
     private static void AddLinks(IServiceCollection services)
     {
         services.TryAddSingleton<IAiEntries, AiEntriesHttp>();
+        services.TryAddSingleton<AiEntryMarks>();
         services.AddHostedService<AiPendingWorker>();
     }
 
@@ -193,7 +196,6 @@ public static class JulOSHost
         services.AddSingleton<ToolSettings>();
         services.AddSingleton<ToolProposals>();
         services.AddHostedService<ToolSweepWorker>();
-        services.AddHostedService<JulOS.Access.RequestNoticeWorker>();
     }
 
     /// <summary>Brings the schema up to date, writes the setup code to the log while there is no account, then starts.</summary>

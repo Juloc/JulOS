@@ -59,9 +59,15 @@ public sealed record BackupOutcome(bool Ok, string? File, long Bytes, string? Co
 {
     public static BackupOutcome Done(string file, long bytes) => new(true, file, bytes, null, null);
     public static BackupOutcome Failed(string code, string? detail = null) => new(false, null, 0, code, detail);
+
+    /// <summary>The dump is written and recorded, only the key files beside it could not be (<c>key_files</c>): a failure to tell the owner of, but no reason for another dump (<see cref="DumpWritten"/>).</summary>
+    public static BackupOutcome KeyFilesFailed(string file, long bytes, string? detail) => new(false, file, bytes, "key_files", detail);
+
+    /// <summary>A dump exists from this run, whatever else failed.</summary>
+    public bool DumpWritten => File is not null;
 }
 
-/// <summary>A dump as the page lists it. <see cref="Checksum"/>: <c>ok</c>, <c>missing</c> (no .sha256 beside it) or <c>bad</c> (it does not match).</summary>
+/// <summary>A dump as the page lists it. <see cref="Checksum"/>: <c>ok</c> (read in full by the weekly restore test after it was made), <c>recorded</c> (a checksum file beside it, the dump not read now), <c>missing</c> (no .sha256 beside it) or <c>bad</c> (the checksum file is none).</summary>
 public sealed record DumpView(string Name, DateTimeOffset When, long Bytes, string Checksum);
 
 /// <summary>Everything the page of the backup shows.</summary>
@@ -70,8 +76,17 @@ public sealed record BackupView(BackupConfig Config, BackupStatusRow Status, Rec
 /// <summary>The input of the settings form: the texts as the person typed them.</summary>
 public sealed record BackupSettingsInput(bool Enabled, string? Time, string? KeepDays, string? CopyPath);
 
+/// <summary>What the settings save leaves to do after it: the second target the owner left (changed or cleared), where a plain copy of the key may lie; null when the target did not change (<see cref="BackupRunner.ForgetKeyAtAsync"/>).</summary>
+public sealed record BackupSaved(string? LeftTarget);
+
+/// <summary>The second target that was left, as the page got it from <see cref="BackupSaved"/>.</summary>
+public sealed record ForgetInput(string? Target);
+
 /// <summary>The switch of the plain copy of the key.</summary>
 public sealed record KeyCopyInput(bool On);
+
+/// <summary>"I have saved it": names the pending key the person was shown by its moment (<see cref="RecoveryStore.Token"/>), so a newer key is never confirmed in its place.</summary>
+public sealed record ConfirmKeyInput(string? Pending);
 
 /// <summary>A new recovery key as it is shown ONCE: the text in groups of four.</summary>
 public sealed record RecoveryKeyShown(string Text, DateTimeOffset CreatedAt);

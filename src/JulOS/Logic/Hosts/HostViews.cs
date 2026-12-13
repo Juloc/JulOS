@@ -16,7 +16,7 @@ public static class HostViews
     {
         var version = live?.Version ?? a.Version;
         var platform = live?.Platform ?? a.Platform;
-        return new AgentView(live is not null, version, platform, HostRules.Kind(platform), live?.Caps ?? a.Caps, live?.Allow ?? a.Allow, a.LastSeen, a.AutoUpdate, HostRules.Outdated(version, latest), AgentLinks.CanUpdate(version), a.Role);
+        return new AgentView(live is not null, version, platform, HostRules.Kind(platform), live?.Caps ?? a.Caps, live?.Allow ?? a.Allow, a.LastSeen, a.AutoUpdate, HostRules.Outdated(version, latest), AgentLinks.CanUpdate(version), a.Role, a.Legacy);
     }
 
     /// <summary>The agents as one: the first one's values, online when any is, every word, the latest sighting, outdated when any is behind (and updatable when every one that is behind can be).</summary>

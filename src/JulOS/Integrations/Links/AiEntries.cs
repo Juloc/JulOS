@@ -84,9 +84,21 @@ public sealed class AiEntriesHttp(AppConnections connections, ToolSettings setti
                 if (code == 409) continue;          // the name is taken there: the next one
                 if (code is 401 or 403) throw new AiEntryException("The AI app refuses the key of JulOS.");
                 if (code != 201) throw new AiEntryException($"The AI app refused the entry ({code}).");
-                using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
-                var id = doc.RootElement.TryGetProperty("id", out var i) && i.TryGetGuid(out var g) ? g : throw new AiEntryException("The answer of the AI app is not what was expected.");
-                var key = doc.RootElement.TryGetProperty("key", out var k) && k.GetString() is { Length: > 0 } kk ? kk : throw new AiEntryException("The answer of the AI app has no key.");
+                Guid id;
+                string? key;
+                try
+                {
+                    using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+                    id = doc.RootElement.TryGetProperty("id", out var i) && i.TryGetGuid(out var g) ? g : throw new AiEntryException("The answer of the AI app is not what was expected.");
+                    key = doc.RootElement.TryGetProperty("key", out var k) && k.GetString() is { Length: > 0 } kk ? kk : null;
+                }
+                catch (Exception e) when (e is JsonException or InvalidOperationException) { throw new AiEntryException("The answer of the AI app is not what was expected."); }
+                if (key is null)
+                {
+                    // the entry exists but nobody can hold its key: it is removed again (a failure here is the leftover the next hour's worker cannot know; the AI app's own list shows it)
+                    try { await DeleteAsync(id, CancellationToken.None); } catch (AiEntryException) { /* the entry stays at the AI app */ }
+                    throw new AiEntryException("The answer of the AI app has no key.");
+                }
                 return new AiEntry(id, key, c.Base);
             }
         }

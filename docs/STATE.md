@@ -6,6 +6,8 @@ Root move (13 Dec, decision 105): the former `next/` is the repository root, the
 
 **Next (13 Dec):** global search (base docs/PLAN-SEARCH.md, owner's answers in §7-§10): JulOS slices J1 (connect to each app as asker, client_id `desk-search`, read only), J2 (parallel desk search, groups per app), J3 (tool client with fixed read mode, in tool_audit). Build when base ships B1 (declaration) and B3 (SearchFanOut). Live runs `ghcr.io/juloc/julos:1.0.0` since 13 Dec 15:07 (backup before, way back `docker-compose.yml.bak-dbc69754`; the daily backup now lands in `/data/backup`).
 
+**No release until the stopgaps are gone (owner, 13 Dec):** (1) the copy of base's internal ToolArgs in `src/JulOS/Logic/Tools/ToolArguments.cs`, asked of the base chief as a public part; (2) the decision-24 fallback (`tool_apps`), being removed on `fix/drop-tool-apps`. Dev pre-releases stay allowed.
+
 Earlier (12 Dec): The new JulOS lived in `next/` until the root move (decision 105) (base copy 2.0.0-dev.68), dev tag `v1.0.0-dev.1` (decision 95; not live yet). Details per step: [ON-BASE.md](ON-BASE.md); decisions: `docs/DECISIONS.md` (1-95). JulOS has its own chief chat since 12 Dec. Owner's order (12 Dec): desk + apps (base builds his Pixel/Windows wishes), remote + taskbar, store + system apps, files + server pages. In dev since the last live image: two agents per machine (93), system apps in the store (94, docker-app part A in its v0.2.0-dev.11), oidc and approval walkthrough fixes. Open: system apps part C (first-start guide: mockup, owner's yes, docker-app's core program), the base's two walkthrough faults (desk without script, phone pill).
 
 ## Done (on `dev`)

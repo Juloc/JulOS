@@ -44,7 +44,7 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
             page.Add(new El(Tag.Div, new LinkButton($"/store/{v.App}/reinstall", "store.reinstall", ButtonKind.Primary) { IconName = Ic.Refresh }, new LinkButton($"/store/{v.App}/uninstall", "store.uninstall", ButtonKind.Outline) { IconName = Ic.Trash }).Class("cluster"));
             return;
         }
-        if (v.Blocked is { } blocked) { page.Add(new Notice("danger", new T("store.blocked_text"), new Text(" "), new Text(blocked))); return; }
+        if (v.Blocked is not null) { page.Add(new Notice("danger", new T("store.blocked_text"))); return; }
         if (v.Problem is { } problem) page.Add(new Notice("warn", new T(StoreRules.ProblemKey(problem))));
         if (v.Database && !v.DatabaseConfigured) page.Add(new Notice("warn", new T("store.database_off")));
         if (v.ExceptionCount > 0) page.Add(new Notice("info", new Say("store.exceptions", ("count", v.ExceptionCount.ToString(System.Globalization.CultureInfo.InvariantCulture)))));

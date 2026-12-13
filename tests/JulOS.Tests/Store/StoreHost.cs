@@ -31,6 +31,9 @@ internal sealed class FakeDockerApp : HttpMessageHandler
         public string? Outcome { get; set; }
         public string? Question { get; set; }
         public string? Address { get; set; }
+        public string[] Warnings { get; set; } = [];
+        public string? Detail { get; set; }
+        public string AddressState { get; set; } = "active";
     }
 
     public List<Seen> Requests { get; } = [];
@@ -109,8 +112,8 @@ internal sealed class FakeDockerApp : HttpMessageHandler
             return Json(HttpStatusCode.OK, new
             {
                 id = job.Id, kind = job.Kind, app = job.App, replace = job.Replace,
-                steps = new[] { new { key = "catalog", state = 2, detail = "" }, new { key = "stack", state = done ? 2 : 1, detail = "" }, new { key = "link", state = done ? 2 : 0, detail = "" } },
-                outcome = job.Outcome, address = job.Address, addressState = job.Address is null ? null : "active", kept = Array.Empty<string>(), warnings = Array.Empty<string>(),
+                steps = new[] { new { key = "catalog", state = 2, detail = "" }, new { key = "stack", state = done ? 2 : 1, detail = job.Detail ?? "" }, new { key = "link", state = done ? 2 : 0, detail = "" } },
+                outcome = job.Outcome, address = job.Address, addressState = job.Address is null ? null : job.AddressState, kept = Array.Empty<string>(), warnings = job.Warnings,
                 question = job.Question is null ? null : new { key = job.Question, host = "x.example.com", label = "X" },
                 answerHref = job.Question is null ? null : "/installs/" + job.Id + "/answer",
             });

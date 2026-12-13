@@ -308,6 +308,61 @@ public class StoreTests
         Assert.True(Marks((await h.GetAsync("/store")).Html) < before);
     }
 
+    [Theory]
+    [InlineData("active", "active")]
+    [InlineData("cert_pending", "pending")]
+    [InlineData("asked", "pending")]
+    [InlineData("refused:rate_limited", "refused")]
+    [InlineData("whatever the server says", null)]
+    [InlineData(null, null)]
+    public void An_address_state_is_one_of_our_words_or_nothing(string? state, string? word) => Assert.Equal(word, StoreRules.AddressWord(state));
+
+    [Fact]
+    public async Task The_progress_page_names_the_kind_and_the_address_state_in_our_words_and_shows_no_text_of_the_docker_app()
+    {
+        await using var h = await StoreHost.StartAsync();
+        var id = StoreHost.JobIdOf(await h.PostAsync(Todo, ("host", "todo.example.com"), ("reach", "home")));
+        var job = h.Docker.Jobs.Values.Single();
+        (job.Outcome, job.Address, job.AddressState) = ("ok", "https://todo.example.com", "cert_pending");
+        job.Warnings = ["Free words of the outside server"];
+        job.Detail = "Free detail of the outside server";
+        await h.PollAsync();
+        var page = (await h.GetAsync("/store/installs/" + id)).Html;
+        Assert.Contains("Install: Todo", page);
+        Assert.Contains("Waiting for the certificate", page);
+        Assert.DoesNotContain("cert_pending", page);
+        Assert.DoesNotContain("Free words of the outside server", page);
+        Assert.DoesNotContain("Free detail of the outside server", page);
+        Assert.Contains("1 warning(s)", page);
+        var blocked = (await h.GetAsync("/store/old/install")).Html;          // the reason of a blocked app is the docker app's own words
+        Assert.Contains("does not install this app now", blocked);
+        Assert.DoesNotContain("vetoed", blocked);
+    }
+
+    [Fact]
+    public async Task A_failed_uninstall_and_a_failed_reinstall_are_not_said_to_be_taken_back_by_the_docker_app()
+    {
+        await using var h = await StoreHost.StartAsync();
+        StoreHost.JobIdOf(await h.PostAsync(Todo, ("host", "todo.example.com"), ("reach", "home")));
+        await h.Links.InstallAsync(h.SentCode());
+        h.Docker.Jobs.Values.Single().Outcome = "ok";
+        await h.PollAsync();
+        h.Docker.Installed.Add("todo");
+        var again = StoreHost.JobIdOf(await h.PostAsync("/store/todo/reinstall"));
+        h.Docker.Jobs.Values.Last().Outcome = "failed";
+        await h.PollAsync();
+        var reinstall = (await h.GetAsync("/store/installs/" + again)).Html;
+        Assert.Contains("stays linked to JulOS", reinstall);
+        Assert.DoesNotContain("took the app back", reinstall);
+
+        var gone = StoreHost.JobIdOf(await h.PostAsync("/store/todo/uninstall"));
+        h.Docker.Jobs.Values.Last().Outcome = "failed";
+        await h.PollAsync();
+        var uninstall = (await h.GetAsync("/store/installs/" + gone)).Html;
+        Assert.Contains("link to JulOS was taken back", uninstall);
+        Assert.DoesNotContain("took the app back", uninstall);
+    }
+
     [Fact]
     public async Task Only_the_owner_gets_in_and_a_visit_never_changes_anything()
     {

@@ -51,5 +51,14 @@ public static partial class StoreRules
     /// <summary>Whether an app is a system app: the docker app's own mark when its list has one, else the fallback list of ids.</summary>
     public static bool IsSystem(string app, bool? marked) => marked ?? SystemIds.Contains(app);
 
+    /// <summary>The state of an address the docker app reports, as one of our words (<c>active</c>, <c>pending</c>, <c>refused</c>); null for anything else (its own codes: <c>active</c>, <c>cert_pending</c>, <c>asked</c>, <c>refused:&lt;reason&gt;</c>), so no raw code reaches a page.</summary>
+    public static string? AddressWord(string? state) => state switch
+    {
+        "active" => "active",
+        "cert_pending" or "asked" => "pending",
+        { } s when s.StartsWith("refused", StringComparison.Ordinal) => "refused",
+        _ => null,
+    };
+
     public static string Code(string? code) => code is not null && KnownCodes.Contains(code) ? code : "failed";
 }

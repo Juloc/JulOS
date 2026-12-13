@@ -232,6 +232,44 @@ public partial class BackupPageTests
         finally { foreach (var d in new[] { a, b, c }) try { Directory.Delete(d, true); } catch (IOException) { } }
     }
 
+    private static string RowOf(string html, string name)
+    {
+        var at = html.IndexOf(name, StringComparison.Ordinal);
+        Assert.True(at >= 0, name + " is not on the page");
+        return html[at..html.IndexOf("</tr>", at, StringComparison.Ordinal)];
+    }
+
+    [Fact]
+    public async Task A_visit_of_the_page_does_not_read_the_dumps_and_says_ok_only_for_what_the_restore_test_read()
+    {
+        await using var h = await BackupHost.StartAsync();
+        var owner = await h.Host.SessionOfAsync(OldInstall.OwnerId);
+        var o = await h.BackupAsync();
+        Assert.Contains("noted", RowOf((await h.GetAsync(Page, owner)).Html, o.File!));          // made, not read again
+
+        // the weekly test read the newest dump after it was made: ok
+        var (passed, code) = await h.Runner.RestoreTestAsync();
+        Assert.True(passed, code);
+        Assert.Matches(@">\s*ok\s*<", RowOf((await h.GetAsync(Page, owner)).Html, o.File!));
+
+        // a dump that no longer matches its checksum: a visit that read it would say "does not match"; it says what is recorded (the full comparison is the run's, the copy's, the test's and the restore's)
+        await using (var fs = new FileStream(h.DumpPath(o), FileMode.Append)) await fs.WriteAsync(new byte[] { 1, 2, 3 });
+        Assert.Matches(@">\s*ok\s*<", RowOf((await h.GetAsync(Page, owner)).Html, o.File!));
+        Assert.Equal("bad", await BackupFiles.ChecksumStateAsync(h.DumpPath(o)));
+
+        // an older dump is never ok by that test; no checksum file and a file that is none are told apart without reading the dump
+        var noFile = BackupRules.DumpName(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var garbage = BackupRules.DumpName(new DateTimeOffset(2026, 1, 2, 0, 0, 0, TimeSpan.Zero));
+        var plain = BackupRules.DumpName(new DateTimeOffset(2026, 1, 3, 0, 0, 0, TimeSpan.Zero));
+        foreach (var n in new[] { noFile, garbage, plain }) await File.WriteAllBytesAsync(Path.Combine(h.Dir, n), [1]);
+        await File.WriteAllTextAsync(BackupFiles.HashPath(Path.Combine(h.Dir, garbage)), "garbage");
+        await File.WriteAllTextAsync(BackupFiles.HashPath(Path.Combine(h.Dir, plain)), new string('a', 64) + "  " + plain + "\n");
+        var html = (await h.GetAsync(Page, owner)).Html;
+        Assert.Contains("missing", RowOf(html, noFile));
+        Assert.Contains("does not match", RowOf(html, garbage));
+        Assert.Contains("noted", RowOf(html, plain));
+    }
+
     [Fact]
     public async Task The_settings_page_links_to_the_backup_for_the_owner_only()
     {

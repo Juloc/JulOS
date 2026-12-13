@@ -8,6 +8,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 - Backup: changing or clearing the second place takes the plain copy of the key from the place that was left, or says that it could not be reached.
 - Backup: the root folder written as `/.` is refused as a second place.
 - Backup: "Back up now" is finished and recorded even when the browser goes away.
+- Backup: the page no longer reads every dump on a visit; the checksum column says what is noted and `ok` only for what the restore test read.
 
 ## Machines (step 6a+6b)
 

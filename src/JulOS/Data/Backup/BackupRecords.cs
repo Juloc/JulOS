@@ -59,9 +59,15 @@ public sealed record BackupOutcome(bool Ok, string? File, long Bytes, string? Co
 {
     public static BackupOutcome Done(string file, long bytes) => new(true, file, bytes, null, null);
     public static BackupOutcome Failed(string code, string? detail = null) => new(false, null, 0, code, detail);
+
+    /// <summary>The dump is written and recorded, only the key files beside it could not be (<c>key_files</c>): a failure to tell the owner of, but no reason for another dump (<see cref="DumpWritten"/>).</summary>
+    public static BackupOutcome KeyFilesFailed(string file, long bytes, string? detail) => new(false, file, bytes, "key_files", detail);
+
+    /// <summary>A dump exists from this run, whatever else failed.</summary>
+    public bool DumpWritten => File is not null;
 }
 
-/// <summary>A dump as the page lists it. <see cref="Checksum"/>: <c>ok</c>, <c>missing</c> (no .sha256 beside it) or <c>bad</c> (it does not match).</summary>
+/// <summary>A dump as the page lists it. <see cref="Checksum"/>: <c>ok</c> (read in full by the weekly restore test after it was made), <c>recorded</c> (a checksum file beside it, the dump not read now), <c>missing</c> (no .sha256 beside it) or <c>bad</c> (the checksum file is none).</summary>
 public sealed record DumpView(string Name, DateTimeOffset When, long Bytes, string Checksum);
 
 /// <summary>Everything the page of the backup shows.</summary>

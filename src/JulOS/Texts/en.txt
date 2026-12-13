@@ -697,6 +697,7 @@ backup.col.when = Made
 backup.col.size = Size
 backup.col.checksum = Checksum
 backup.checksum.ok = ok
+backup.checksum.recorded = noted
 backup.checksum.missing = missing
 backup.checksum.bad = does not match
 backup.saved = Saved.

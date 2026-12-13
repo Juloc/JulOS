@@ -57,7 +57,7 @@ public sealed class BackupPage(ReadBackup read, SaveBackupSettings save, ForgetK
         new("backup.col.name", static (ref Html h, DumpView d) => h.Text(d.Name)) { Wrap = true },
         new("backup.col.when", static (ref Html h, DumpView d) => h.Moment(d.When)) { From = ColumnFrom.M, PhoneHide = true },
         new("backup.col.size", static (ref Html h, DumpView d) => h.Text(Size(d.Bytes))),
-        new("backup.col.checksum", static (ref Html h, DumpView d) => Badge.Write(ref h, "backup.checksum." + d.Checksum, d.Checksum == "ok" ? "ok" : d.Checksum == "bad" ? "danger" : "wait")),
+        new("backup.col.checksum", static (ref Html h, DumpView d) => Badge.Write(ref h, "backup.checksum." + d.Checksum, d.Checksum == "ok" ? "ok" : d.Checksum == "bad" ? "danger" : d.Checksum == "recorded" ? "" : "wait")),
     ];
 
     // ---- the page ----

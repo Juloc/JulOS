@@ -96,7 +96,19 @@ public static class BackupFiles
         return removed;
     }
 
-    /// <summary>The state of the checksum of a dump for the page: <c>ok</c>, <c>missing</c> (no file beside it) or <c>bad</c> (the file does not match, or cannot be read).</summary>
+    /// <summary>
+    /// The state of the checksum of a dump WITHOUT reading the dump (a visit of the page must not read every dump: they are hundreds of MB each, PERF-01): <c>missing</c> (no file beside it), <c>bad</c> (the file is not a checksum or cannot be read) or <c>recorded</c>
+    /// (a checksum was written when the dump was made; whether the dump still matches is for <see cref="ChecksumStateAsync"/>, which the copy to the second target, the restore test and the restore run).
+    /// </summary>
+    public static string RecordedState(string dumpPath)
+    {
+        var hashFile = HashPath(dumpPath);
+        if (!File.Exists(hashFile)) return "missing";
+        try { return BackupRules.ParseHash(File.ReadAllBytes(hashFile)).Length > 0 ? "recorded" : "bad"; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return "bad"; }
+    }
+
+    /// <summary>The state of the checksum of a dump, read in full: <c>ok</c>, <c>missing</c> (no file beside it) or <c>bad</c> (the file does not match, or cannot be read).</summary>
     public static async Task<string> ChecksumStateAsync(string dumpPath, CancellationToken ct = default)
     {
         var hashFile = HashPath(dumpPath);

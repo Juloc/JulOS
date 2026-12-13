@@ -697,6 +697,7 @@ backup.col.when = Gemacht
 backup.col.size = Größe
 backup.col.checksum = Prüfsumme
 backup.checksum.ok = stimmt
+backup.checksum.recorded = vermerkt
 backup.checksum.missing = fehlt
 backup.checksum.bad = stimmt nicht
 backup.saved = Gespeichert.

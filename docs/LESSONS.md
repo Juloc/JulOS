@@ -1,6 +1,6 @@
 # Lessons
 
-Mishaps that happened once and must not happen again (rule C-19). Three lines each: what happened, why, what prevents it now.
+Mishaps that happened once and must not happen again (rule C-19, DOC-06). Three lines each: what happened, why, what prevents it now. Read this and `base/LESSONS.md` before work. Nothing private (SEC-06).
 
 ## 2026-12-01: a read-only reviewer switched the main checkout
 
@@ -29,3 +29,10 @@ Mishaps that happened once and must not happen again (rule C-19). Three lines ea
 - **2026-12-11, `pkill -f` killed its own shell.** `pkill -f "StartApp.dll"` and `pkill -f "tools/check.sh"` matched the command line of the shell that ran them, so the command itself died (exit 144).
 - **Why:** `-f` matches every process whose full command line contains the pattern, the calling shell included.
 - **Now:** stop a process by its PID (`pgrep -f ... | grep -v $$`, or remember the PID when starting it), never `pkill -f` with a pattern that is also in the command.
+
+## A post is a page of its own: nothing was loaded for it (step 4)
+
+- What happened: the sheet of an approval chose the dangerous or the routine Allow from the data its `Load` had read, and the level page chose the direction of a change the same way; the first post crashed with a null reference, found by the first test.
+- Why: `PageRunner` makes a new page object for a post and runs `Post` WITHOUT `Load` (`Load` runs only to show the page again after a failed post).
+- Now: a `Post` reads nothing from fields that `Load` sets. When the service knows (the danger of a request, the level a client has), the post asks the service and follows its refusal code (`tool.needs_proof`, `tool.not_narrower`). A test posts every form of the page.
+- Night 13 Dec: a builder's last commit was pushed without a build because devq had no slot, and a trailing comment swallowed code (CentrePage). Why: "unverified, re-run it" was reported as done. Now: a builder commits nothing it has not at least built (`dotnet build`, seconds, no devq slot needed).

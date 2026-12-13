@@ -172,7 +172,7 @@ public class ToolApprovalTests
     }
 
     [Fact]
-    public async Task A_dangerous_request_is_allowed_with_a_fresh_proof_only_and_never_for_a_chat()
+    public async Task A_dangerous_request_is_allowed_by_the_button_alone_and_never_for_a_chat()
     {
         await using var h = await ToolsHost.StartAsync();
         await h.ClientAsync("propose");
@@ -181,23 +181,24 @@ public class ToolApprovalTests
         var sheet = await person.HtmlAsync("/approvals/" + id);
         Assert.Contains("value=\"once\"", sheet);
         Assert.DoesNotContain("value=\"chat\"", sheet);                           // a dangerous request has no chat button, even when it comes from a chat
+        Assert.DoesNotContain("passkey", sheet, StringComparison.OrdinalIgnoreCase);          // no second factor is announced
 
-        // the button "once" asks for the proof; without it nothing is allowed
-        var without = await person.PostAsync("/approvals/" + id, false, ("do", "once"), ("fingerprint", fingerprint));
-        Assert.NotEqual("/approvals", without.Location);
-        Assert.Equal("waiting", await h.Data.ScalarAsync<string>("select state from tool_proposals where id = $1", id));
         // the service refuses the chat for a dangerous request, whatever the form says
-        var chat = await person.PostAsync("/approvals/" + id, true, ("do", "chat"), ("fingerprint", fingerprint));
+        var chat = await person.PostAsync("/approvals/" + id, false, ("do", "chat"), ("fingerprint", fingerprint));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, chat.Status);
         Assert.Equal(0, await h.Data.ScalarAsync<long>("select count(*) from tool_chat_grants"));
         Assert.Equal("waiting", await h.Data.ScalarAsync<string>("select state from tool_proposals where id = $1", id));
 
-        var allowed = await person.PostAsync("/approvals/" + id, true, ("do", "once"), ("fingerprint", fingerprint));
+        // no proof of the last minutes was given (the post says so): the press is the confirmation
+        var allowed = await person.PostAsync("/approvals/" + id, false, ("do", "once"), ("fingerprint", fingerprint));
         Assert.Equal(HttpStatusCode.SeeOther, allowed.Status);
+        Assert.Equal("/approvals", allowed.Location);
+        Assert.Equal("approved", await h.Data.ScalarAsync<string>("select state from tool_proposals where id = $1", id));
         var statement = await h.StatementAsync(tool: "delete_item", proposal: id);
         Assert.Equal("approved", statement.Text("mode"));
-        Assert.True(ToolsHost.Claims(statement.Text("statement")!).GetProperty("stp").GetBoolean());         // the app's own door runs a dangerous tool only with the second factor
+        Assert.False(ToolsHost.Claims(statement.Text("statement")!).TryGetProperty("stp", out _));         // the statement no longer says stp
         Assert.Equal(0, await h.Data.ScalarAsync<long>("select count(*) from tool_chat_grants"));
+        Assert.Contains("dangerous", await h.Data.ScalarAsync<string>("select string_agg(detail, ' | ') from account_audit where event = 'tool.approve'"));
     }
 
     [Fact]

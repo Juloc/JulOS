@@ -49,8 +49,7 @@ public static partial class ToolRules
     public const string Azp = "ai";
 
     /// <summary>
-    /// The words of a danger for the person: a request marked dangerous asks for the second factor. The mark comes from the AI app and is not trusted (the app's own door refuses an approved dangerous call without <c>stp</c>), but it is the only thing a chat's yes
-    /// is NEVER given on: <see cref="CanChat"/>.
+    /// The mark of a danger: a request marked dangerous is never given a chat's yes (<see cref="CanChat"/>) and shows in red. The mark comes from the AI app and is not trusted; the app's own gate knows which tool is dangerous and never frees it or covers it by a chat.
     /// </summary>
     public static bool CanChat(string danger, string? chat, bool clientCanPropose) => danger == "routine" && chat is not null && clientCanPropose;
 }

@@ -6,7 +6,7 @@ using JulOS.Hub;
 
 namespace JulOS.Tools;
 
-// The person's side of the approvals (moved from the old McpApprovalEndpoints, decisions 22 to 27): the lists, the sheet of one request, Allow (once, for a dangerous one with a fresh proof, for this chat), Deny. Every service names the person (user_id of the row) and
+// The person's side of the approvals (moved from the old McpApprovalEndpoints, decisions 22 to 27): the lists, the sheet of one request, Allow (once, for this chat), Deny. Every service names the person (user_id of the row) and
 // answers "not there" for another person's row, an administrator's included. The history of security shows names and ids (tool.approve, tool.deny, tool.chat.grant), never a value.
 
 /// <summary>Both lists of the person in ONE batch: the open requests (waiting, approved, used) and the finished ones, and how many permissions for a chat run. No values.</summary>
@@ -53,7 +53,7 @@ public sealed class ReadApprovalSheet(ToolProposals proposals) : Service<Guid, A
 /// <summary>The checks every Allow shares, in the old order, and the change itself (inside the transaction of the service that calls it).</summary>
 internal static class Allowing
 {
-    public static async ValueTask<Result<ProposalRow>> ApproveAsync(Call<ApprovalChoice> c, string danger, bool forChat, AuditStore audit, TimeProvider clock)
+    public static async ValueTask<Result<ProposalRow>> ApproveAsync(Call<ApprovalChoice> c, bool forChat, AuditStore audit, TimeProvider clock)
     {
         var (tx, ct, now) = (c.Tx, c.Ct, clock.GetUtcNow());
         if (c.In.Fingerprint is not { Length: 43 }) return ToolErrors.Field("fingerprint", "tool.fingerprint");
@@ -63,17 +63,18 @@ internal static class Allowing
         // the client must still be there, active, and at level propose for this app: a lowered level or a blocked client ends the request, so a late Allow runs nothing
         if (p.ClientId is not { } clientId || await ToolStore.ClientOfAsync(tx, c.UserId, clientId, ct) is not { Active: true } client) return ToolErrors.ClientInactive;
         if (client.LevelIn(p.AppId) != ClientLevel.Propose) return ToolErrors.LevelChanged;
-        // the mark "dangerous" is the AI app's word and not trusted, but it decides which door the person goes through: a dangerous request asks for a fresh proof, a routine one does not
-        if (danger == "routine" && p.Danger == "dangerous") return ToolErrors.NeedsProof;
-        if (danger == "dangerous" && p.Danger != "dangerous") return ToolErrors.NoProofNeeded;
+        // the button is the confirmation, for a dangerous request too (decision 575 of the base): no second factor. A dangerous request is still never allowed for a chat (the next check)
         if (forChat && !ToolRules.CanChat(p.Danger, p.Chat, true)) return ToolErrors.NoChat;
-        if (await ToolProposals.ApproveAsync(tx, c.UserId, c.In.Id, c.In.Fingerprint, p.Danger == "dangerous", now, ct) is not { } approved) return ToolErrors.NotWaiting;
-        await audit.AddAsync(tx, c.Caller.Name, "tool.approve", c.Client.Address, $"{approved.Id}, {approved.AppName}, {approved.Tool}{(approved.Stp ? ", second factor" : "")}{(forChat ? ", chat" : "")}", ct);
+        if (await ToolProposals.ApproveAsync(tx, c.UserId, c.In.Id, c.In.Fingerprint, now, ct) is not { } approved) return ToolErrors.NotWaiting;
+        await audit.AddAsync(tx, c.Caller.Name, "tool.approve", c.Client.Address, $"{approved.Id}, {approved.AppName}, {approved.Tool}{(approved.Danger == "dangerous" ? ", dangerous" : "")}{(forChat ? ", chat" : "")}", ct);
         return approved;
     }
 }
 
-/// <summary>Allow once: a routine request becomes approved for exactly these values, to be used within 5 minutes. A dangerous one is allowed by <see cref="ApproveDangerousToolCall"/>.</summary>
+/// <summary>
+/// Allow once: a request, routine or dangerous, becomes approved for exactly these values, to be used within 5 minutes. The button is the confirmation: a dangerous request asks for no second factor (decision 575 of the base; the app's own door runs an approved
+/// dangerous call on the person's press). A dangerous request is never freed and never covered by a chat's yes (<see cref="ApproveToolCallForChat"/> refuses it).
+/// </summary>
 [NoTool("the approval of a tool call is the person's own step, never a tool (TOOL-04)")]
 public sealed class ApproveToolCall(AuditStore audit, TimeProvider clock) : Service<ApprovalChoice, Approval>
 {
@@ -81,25 +82,7 @@ public sealed class ApproveToolCall(AuditStore audit, TimeProvider clock) : Serv
 
     protected override async ValueTask<Result<Approval>> Run(Call<ApprovalChoice> c)
     {
-        var r = await Allowing.ApproveAsync(c, "routine", false, audit, clock);
-        return r.Ok ? r.Value.ToApproval() : r.Error!;
-    }
-}
-
-/// <summary>
-/// Allow a dangerous request, once: asks for a fresh second factor (a passkey or a code) that is USED UP by this Allow (AUTH-15, <see cref="ServiceInfo.SpendsProof"/>): the statement then carries <c>stp</c> and the app's own door runs the dangerous tool. A request that is
-/// not marked dangerous is refused here (<c>tool.no_proof_needed</c>), so the proof is never spent on a routine one.
-/// </summary>
-[NoTool("the approval of a tool call is the person's own step, never a tool (TOOL-04)")]
-public sealed class ApproveDangerousToolCall(AuditStore audit, TimeProvider clock) : Service<ApprovalChoice, Approval>
-{
-    public const string Purpose = "tool.approve";
-
-    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { StepUp = Purpose, SpendsProof = true };
-
-    protected override async ValueTask<Result<Approval>> Run(Call<ApprovalChoice> c)
-    {
-        var r = await Allowing.ApproveAsync(c, "dangerous", false, audit, clock);
+        var r = await Allowing.ApproveAsync(c, false, audit, clock);
         return r.Ok ? r.Value.ToApproval() : r.Error!;
     }
 }
@@ -116,7 +99,7 @@ public sealed class ApproveToolCallForChat(AuditStore audit, TimeProvider clock)
 
     protected override async ValueTask<Result<Approval>> Run(Call<ApprovalChoice> c)
     {
-        var r = await Allowing.ApproveAsync(c, "routine", true, audit, clock);
+        var r = await Allowing.ApproveAsync(c, true, audit, clock);
         if (!r.Ok) return r.Error!;
         var p = r.Value;
         var ends = await ChatGrants.GrantAsync(c.Tx, c.UserId, p.ClientId!.Value, p.AppId, p.Chat!, clock.GetUtcNow(), c.Ct);

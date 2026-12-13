@@ -11,8 +11,6 @@ internal static class ToolErrors
     public static readonly Error FingerprintChanged = Error.Conflict("tool.fingerprint", "The values changed since you looked at them.");
     public static readonly Error ClientInactive = Error.Conflict("tool.client_inactive", "The access is gone or blocked.");
     public static readonly Error LevelChanged = Error.Conflict("tool.level_changed", "The access may not ask for writes in this app any more.");
-    public static readonly Error NeedsProof = Error.Conflict("tool.needs_proof", "This request is dangerous: it is allowed with a passkey or a code.");
-    public static readonly Error NoProofNeeded = Error.Conflict("tool.no_proof_needed", "This request is not dangerous.");
     public static readonly Error NoChat = Error.Conflict("tool.no_chat", "This request has no chat, or it is dangerous: it cannot be allowed for a chat.");
     public static readonly Error ClientMissing = Error.NotFound("tool.client_missing", "This access is not there.");
     public static readonly Error AppMissing = Error.NotFound("tool.app_missing", "This app is not there, or you have no role in it.");

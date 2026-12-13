@@ -49,11 +49,10 @@ public sealed class ApprovalsPage(ReadApprovals read) : Page
 }
 
 /// <summary>
-/// One request: what the AI wants to do, the values exactly as they will be sent, and the buttons. Not dangerous: "Nur dieses Mal", "Für diesen Chat" (only when the request carries a chat, decision 22) and "Ablehnen". Dangerous: one button that asks for a passkey or a code
-/// (AUTH-15) and "Ablehnen", never a chat button. "Ablehnen und stoppen" also puts the client back to read in this app. Every button carries the fingerprint of the values the person saw: if they changed meanwhile the service refuses (<c>tool.fingerprint</c>).
+/// One request: what the AI wants to do, the values exactly as they will be sent, and the buttons. Not dangerous: "Nur dieses Mal", "Für diesen Chat" (only when the request carries a chat, decision 22) and "Ablehnen". Dangerous: one button "Erlauben" (no second factor: the press is the confirmation, decision 575 of the base) and "Ablehnen", never a chat button. "Ablehnen und stoppen" also puts the client back to read in this app. Every button carries the fingerprint of the values the person saw: if they changed meanwhile the service refuses (<c>tool.fingerprint</c>).
 /// </summary>
 [Page("/approvals/{id:guid}", Permissions.Session, MaxBody = 4096)]
-public sealed class ApprovalPage(ReadApprovalSheet read, ApproveToolCall once, ApproveDangerousToolCall dangerous, ApproveToolCallForChat forChat, DenyToolCall deny) : Page
+public sealed class ApprovalPage(ReadApprovalSheet read, ApproveToolCall once, ApproveToolCallForChat forChat, DenyToolCall deny) : Page
 {
     private ApprovalSheet _sheet = default!;
 
@@ -78,9 +77,7 @@ public sealed class ApprovalPage(ReadApprovalSheet read, ApproveToolCall once, A
                 var chat = await c.Run(forChat, choice);
                 return chat.Ok ? PageResult.Redirect("/approvals", "approvals.allowed_chat") : PageResult.Again(chat.Error!);
             case "once":
-                // a post is a page of its own, nothing was loaded: the services know the mark and refuse the wrong door. The routine door says "needs proof" for a dangerous request, and then the other door asks for it (a mark that changed never slips through)
                 var allowed = await c.Run(once, choice);
-                if (!allowed.Ok && allowed.Error!.Code == "tool.needs_proof") allowed = await c.Run(dangerous, choice);
                 return allowed.Ok ? PageResult.Redirect("/approvals", "approvals.allowed") : PageResult.Again(allowed.Error!);
             default:
                 return PageResult.Again(ToolErrors.Field("do", "tool.do"));
@@ -117,7 +114,7 @@ public sealed class ApprovalPage(ReadApprovalSheet read, ApproveToolCall once, A
         var buttons = new List<IComponent>();
         if (a.Danger == "dangerous")
         {
-            buttons.Add(new Button("approvals.allow_proof", ButtonKind.Danger) { Name = "do", Value = "once", IconName = Ic.Key });
+            buttons.Add(new Button("approvals.allow_dangerous", ButtonKind.Danger) { Name = "do", Value = "once", IconName = Ic.Check });
         }
         else
         {

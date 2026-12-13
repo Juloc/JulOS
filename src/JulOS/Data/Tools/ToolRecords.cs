@@ -50,7 +50,7 @@ public sealed record ToolClient(Guid Id, Guid UserId, string Name, string ViaCli
 }
 
 /// <summary>A request for the person's approval as the lists show it (no values, no preview).</summary>
-public sealed record Approval(Guid Id, string Client, string App, string Tool, string? Title, string Danger, string State, bool Gone, bool Stp, bool Chat, string? ResultCode, DateTimeOffset CreatedAt, DateTimeOffset? DecidedAt, DateTimeOffset? UsableUntil);
+public sealed record Approval(Guid Id, string Client, string App, string Tool, string? Title, string Danger, string State, bool Gone, bool Chat, string? ResultCode, DateTimeOffset CreatedAt, DateTimeOffset? DecidedAt, DateTimeOffset? UsableUntil);
 
 /// <summary>The sheet of one request: the values exactly as they will be sent (shown as text only), what the app and the agent said (relayed, unchecked), the fingerprint the buttons echo and what the person may choose.</summary>
 public sealed record ApprovalSheet(Approval Approval, string Fingerprint, string? Values, string? Preview, string? Reason, ClientKind Kind, bool CanChat);

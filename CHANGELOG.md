@@ -5,6 +5,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 ## Unreleased
 
 - Store: an uninstall that the docker app refuses no longer removes the app's entry at the AI app, and an uninstall takes back only the link of the app itself, not of another app at the same address.
+- Store: an install, reinstall or uninstall that the docker app keeps answering without an end now times out after three hours, so the app is no longer "busy" for good.
+- Store: an app keeps its "Linked" mark in the list after a reinstall.
 
 ## Machines (step 6a+6b)
 

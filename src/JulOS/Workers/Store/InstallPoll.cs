@@ -30,11 +30,12 @@ public static class InstallPoll
             try { job = session is null ? throw new DockerAppException(closed ?? "docker_off") : await session.JobAsync(row.Remote, ct); }
             catch (DockerAppException e) when (e.Code == "not_found") { gone = "lost"; }
             catch (DockerAppException) { /* not reachable now: the row stays as it is */ }
-            if (gone is null && job is null && now - row.Started > StoreStore.GiveUpAfter) gone = "timeout";
+            // a job that never ended is over after GiveUpAfter, whether the docker app could be asked or keeps answering without an outcome (SD-07)
+            if (gone is null && job?.Outcome is null && now - row.Started > StoreStore.GiveUpAfter) gone = "timeout";
             if (job is null && gone is null) continue;
             await using var tx = await SqlTx.BeginAsync(db, ct);
-            if (job is not null) await StoreStore.SaveJobAsync(tx, row.Id, job, now, ct);
-            else await StoreStore.GiveUpAsync(tx, row.Id, gone!, now, ct);
+            if (gone is not null) await StoreStore.GiveUpAsync(tx, row.Id, gone, now, ct);
+            else await StoreStore.SaveJobAsync(tx, row.Id, job!, now, ct);
             await tx.CommitAsync(ct);
             touched++;
         }

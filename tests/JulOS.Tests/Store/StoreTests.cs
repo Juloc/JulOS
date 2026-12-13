@@ -119,6 +119,21 @@ public class StoreTests
     }
 
     [Fact]
+    public async Task A_job_that_the_docker_app_keeps_answering_without_an_outcome_times_out_and_frees_the_app()
+    {
+        await using var h = await StoreHost.StartAsync();
+        var slow = StoreHost.JobIdOf(await h.PostAsync(Todo, ("host", "todo.example.com"), ("reach", "home")));
+        h.Links.Centre.Clock.Advance(TimeSpan.FromHours(2));
+        await h.PollAsync();
+        Assert.Equal("running", await h.Links.ScalarAsync<string>("select state from store_installs where id = $1", slow));          // inside the limit it goes on
+        h.Links.Centre.Clock.Advance(TimeSpan.FromHours(2));
+        await h.PollAsync();
+        Assert.Equal("failed", await h.Links.ScalarAsync<string>("select state from store_installs where id = $1", slow));
+        Assert.Equal("timeout", await h.Links.ScalarAsync<string>("select outcome from store_installs where id = $1", slow));
+        Assert.DoesNotContain("still running", (await h.PostAsync(Todo, ("host", "todo.example.com"), ("reach", "home"))).Html);          // the app is no longer busy
+    }
+
+    [Fact]
     public async Task A_refusal_of_the_docker_app_leaves_no_code_and_no_row_and_is_said_in_words()
     {
         await using var h = await StoreHost.StartAsync();

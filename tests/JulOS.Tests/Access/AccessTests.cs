@@ -44,6 +44,32 @@ public class AccessTests
     }
 
     [Fact]
+    public async Task An_invitation_whose_role_the_app_dropped_meanwhile_is_refused_and_makes_nobody_and_a_half_gone_one_gives_the_rest()
+    {
+        await using var a = await AccessHost.StartAsync();
+        var made = await a.OwnerPostAsync("/invite", ("name", "late"), (AccessHost.Field(AccessHost.SecondId), "viewer"));
+        var token = AccessHost.TokenOf(made);
+        await a.Host.Data.ExecAsync("update oidc_apps set roles = array['admin', 'member'] where id = $1", CancellationToken.None, AccessHost.SecondId);          // the owner dropped 'viewer'
+
+        var first = await a.PostAsync("/invite/" + token, null, null, ("password", AccessHost.Password));
+        var secret = System.Text.RegularExpressions.Regex.Match(first.Html, """<code class="secret grow">([^<]*)</code>""").Groups[1].Value.Replace(" ", "");
+        var code = Totp.Hotp(Base32.Decode(secret), a.Host.Clock.GetUtcNow().ToUnixTimeSeconds() / Totp.StepSeconds);
+        var done = await a.PostAsync("/invite/" + token, null, null, ("step", "2"), ("saved", "1"), ("totp", code));
+        Assert.NotEqual(HttpStatusCode.SeeOther, done.Status);
+        Assert.Contains("out of date", done.Html);
+        Assert.Equal("invited", await a.StateOfAsync("late"));                      // nobody is made without a place: the step is undone
+        Assert.Empty(await a.RolesOfAsync("late"));
+        Assert.Equal(1, await a.Host.CountAsync("select count(*) from app_invites"));
+
+        // two apps, one role gone: the other is given and the history keeps a line for the gone one
+        var both = AccessHost.TokenOf(await a.OwnerPostAsync("/invite", ("name", "half"), (AccessHost.Field(OldInstall.AppId), "editor"), (AccessHost.Field(AccessHost.SecondId), "member")));
+        await a.Host.Data.ExecAsync("update oidc_apps set roles = array['admin'] where id = $1", CancellationToken.None, AccessHost.SecondId);
+        await a.FinishInviteAsync(both);
+        Assert.Equal(["Test App=editor"], await a.RolesOfAsync("half"));
+        Assert.Equal(1, await a.Host.CountAsync("select count(*) from account_audit where event = 'access.invite_outdated' and user_name = 'half' and detail = 'Second App = member'"));
+    }
+
+    [Fact]
     public async Task The_invitation_of_the_owner_asks_for_a_proof_names_every_wrong_field_and_makes_nobody_without_one()
     {
         await using var a = await AccessHost.StartAsync();

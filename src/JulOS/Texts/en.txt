@@ -342,6 +342,7 @@ err.access.ask_closed = You cannot ask for access here.
 err.access.ask_waiting = Your request is waiting. The owner decides.
 err.access.ask_refused = The owner turned your last request away. You may ask again after 24 hours.
 err.access.invite_no_app = This invitation is not for an app. Ask for a new one.
+err.access.invite_outdated = This invitation is out of date: the roles it was made for do not exist any more. Ask for a new one.
 err.access.invite_not_yours = This invitation is not yours to make.
 stepup.for.oidc.registration = Opening an app lets people in. Confirm that it is you before it is saved.
 stepup.for.oidc.invite = An invitation gives a role in apps. Confirm that it is you before the link is made.

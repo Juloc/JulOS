@@ -342,6 +342,7 @@ err.access.ask_closed = Hier kannst du keinen Zugang anfragen.
 err.access.ask_waiting = Deine Anfrage wartet. Der Besitzer entscheidet.
 err.access.ask_refused = Der Besitzer hat deine letzte Anfrage abgewiesen. Du darfst nach 24 Stunden noch einmal anfragen.
 err.access.invite_no_app = Diese Einladung gilt für keine App. Bitte um eine neue.
+err.access.invite_outdated = Diese Einladung ist veraltet: Die Rollen, für die sie gemacht wurde, gibt es nicht mehr. Bitte um eine neue.
 err.access.invite_not_yours = Diese Einladung kannst du nicht machen.
 stepup.for.oidc.registration = Eine geöffnete App lässt Personen herein. Bestätige, dass du es bist, bevor es gespeichert wird.
 stepup.for.oidc.invite = Eine Einladung gibt Rollen in Apps. Bestätige, dass du es bist, bevor der Link erzeugt wird.

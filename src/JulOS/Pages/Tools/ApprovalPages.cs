@@ -20,8 +20,8 @@ public sealed class ApprovalsPage(ReadApprovals read) : Page
 
     private static readonly Column<Approval>[] Columns =
     [
-        new("approvals.col.tool", static (ref Html h, Approval a) => h.Text(a.Title ?? a.Tool)) { Link = static (ref Html h, Approval a) => h.SetUrl(Attr.Href, "/approvals/", a.Id), Wrap = true },
-        new("approvals.col.client", static (ref Html h, Approval a) => h.Text(a.Client)) { From = ColumnFrom.M },
+        new("approvals.col.tool", static (ref Html h, Approval a) => h.Text(SheetText.Show(a.Title ?? a.Tool))) { Link = static (ref Html h, Approval a) => h.SetUrl(Attr.Href, "/approvals/", a.Id), Wrap = true },
+        new("approvals.col.client", static (ref Html h, Approval a) => h.Text(SheetText.Show(a.Client))) { From = ColumnFrom.M },
         new("approvals.col.app", static (ref Html h, Approval a) => h.Text(a.App)) { From = ColumnFrom.M },
         new("approvals.col.state", static (ref Html h, Approval a) => Badge.Write(ref h, "approvals.state." + a.State, StateKind(a))),
         new("approvals.col.when", static (ref Html h, Approval a) => h.Text(h.When(a.CreatedAt))) { From = ColumnFrom.L, PhoneHide = true },
@@ -84,6 +84,16 @@ public sealed class ApprovalPage(ReadApprovalSheet read, ApproveToolCall once, A
         }
     }
 
+    private static void AddBlock(PageBody page, string titleKey, string? noteKey, string cleaned, int limit)
+    {
+        var (shown, hidden) = SheetText.Cut(cleaned, limit);
+        var parts = new List<IComponent>();
+        if (noteKey is not null) parts.Add(new Muted(noteKey));
+        parts.Add(new El(Tag.Pre, new Text(hidden == 0 ? shown : shown + SheetText.Mark(hidden))).Class("cat-code"));
+        page.Add(new Card(titleKey, [.. parts]));
+        if (hidden > 0) page.Add(new FoldCard("approvals.show_all", new El(Tag.Pre, new Text(cleaned)).Class("cat-code")));
+    }
+
     public override void Define(PageBody page)
     {
         var a = _sheet.Approval;
@@ -91,7 +101,7 @@ public sealed class ApprovalPage(ReadApprovalSheet read, ApproveToolCall once, A
         var open = a.State == "waiting";
         var facts = new List<(string, IComponent)>
         {
-            ("approvals.col.client", new Text(a.Client)),
+            ("approvals.col.client", new Text(SheetText.Show(a.Client))),
             ("approvals.col.app", new Text(a.App)),
             ("approvals.tool", new El(Tag.Code, new Text(a.Tool))),
             ("approvals.danger", new Badge("approvals.danger." + a.Danger, a.Danger == "dangerous" ? "danger" : "")),
@@ -99,11 +109,12 @@ public sealed class ApprovalPage(ReadApprovalSheet read, ApproveToolCall once, A
             ("approvals.col.when", new Moment(a.CreatedAt)),
         };
         if (a.UsableUntil is { } until && a.State == "approved") facts.Add(("approvals.usable_until", new Moment(until)));
-        var cards = new List<IComponent> { new El(Tag.P, new El(Tag.Strong, new Text(a.Title ?? a.Tool))), new Facts([.. facts]) };
-        if (_sheet.Reason is { Length: > 0 } reason) cards.Add(new El(Tag.P, new Text(reason)));
+        var cards = new List<IComponent> { new El(Tag.P, new El(Tag.Strong, new Text(SheetText.Show(a.Title ?? a.Tool)))), new Facts([.. facts]) };
+        if (_sheet.Reason is { Length: > 0 } reason) cards.Add(new El(Tag.P, new Text(SheetText.Show(reason))));
         page.Add(new Card("approvals.what", [.. cards]));
-        if (_sheet.Preview is { Length: > 0 } preview) page.Add(new Card("approvals.preview", new El(Tag.Pre, new Text(preview)).Class("cat-code")));
-        if (_sheet.Values is { } values) page.Add(new Card("approvals.values", new Muted("approvals.values_text"), new El(Tag.Pre, new Text(values)).Class("cat-code")));
+        // what the AI app sent is shown cleaned of zero-width and bidi marks and of runs of white space, and cut with a visible mark; the whole cleaned text is one tap away (TOOLS-02). The fingerprint of the buttons is made of the real bytes.
+        if (SheetText.Clean(_sheet.Preview) is { Length: > 0 } preview) AddBlock(page, "approvals.preview", null, preview, SheetText.PreviewLimit);
+        if (_sheet.Values is { } values) AddBlock(page, "approvals.values", "approvals.values_text", SheetText.Clean(values), SheetText.ValueLimit);
         if (!open)
         {
             page.Add(new Notice("info", new T("approvals.not_waiting")));

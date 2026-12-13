@@ -172,6 +172,7 @@ approvals.danger.dangerous = Gefährlich
 approvals.usable_until = Nutzbar bis
 approvals.preview = Was sie tun wird
 approvals.values = Die Werte
+approvals.show_all = Alles zeigen
 approvals.values_text = Genau diese Werte werden gesendet. Ändern sie sich, wirst du noch einmal gefragt.
 approvals.not_waiting = Diese Anfrage wartet nicht mehr auf dich.
 approvals.back = Zurück

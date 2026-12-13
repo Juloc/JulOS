@@ -45,7 +45,7 @@ public sealed class InstallProgressPage(ReadInstall read) : Page
         if (row.State == "running" && _view.AnswerUrl is { } answer)
             page.Add(new Notice("warn", new T("store.asks." + (row.Question == "address" ? "address" : "exceptions")), new Text(" "), new LinkButton(answer, "store.answer", ButtonKind.Primary) { IconName = Ic.External, NewTab = true }));
         else if (row.State == "running") page.Add(new Notice("info", new T("store.running_text")));
-        else if (row.State == "done") page.Add(new Notice("ok", new T("store.done." + (StoreRules.Succeeded(row.Outcome) ? row.Outcome : "ok"))));
+        else if (row.State == "done") page.Add(new Notice("ok", new T(row.Kind == "uninstall" ? "store.done.removed" : "store.done." + (StoreRules.Succeeded(row.Outcome) ? row.Outcome : "ok"))));
         else page.Add(new Notice("danger", new T("store.failed." + (row.Outcome is "lost" or "timeout" or "not_confirmed" ? row.Outcome : "other"))));
 
         var facts = new List<(string, IComponent)> { ("store.col.what", new T("store.kind." + row.Kind)), ("store.col.state", new Badge("store.job." + row.State, row.State == "done" ? "ok" : row.State == "failed" ? "danger" : "wait")) };

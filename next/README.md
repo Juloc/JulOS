@@ -3,7 +3,7 @@
 **JulOS is the home of your self-hosted apps: one desktop in the browser, one sign-in for every app, and your machines at a glance.**
 It runs on your own server, so nothing leaves your home.
 
-<img src="docs/screenshots/hosts-wide-light.png" alt="JulOS in a browser: the list of machines with the state and version of each agent">
+<img src="docs/screenshots/desk-wide-light.png" alt="The JulOS desk in a browser: the apps as icons on the wall and the taskbar at the bottom">
 
 ## What it does
 

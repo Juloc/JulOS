@@ -42,6 +42,54 @@ public class ToolApprovalTests
     }
 
     [Fact]
+    public async Task Asking_again_as_dangerous_makes_the_waiting_request_dangerous_and_a_later_routine_ask_never_lowers_it()
+    {
+        await using var h = await ToolsHost.StartAsync();
+        await h.ClientAsync("propose");
+        var first = await h.ProposeAsync(danger: "routine");
+        var id = ToolsHost.ProposalOf(first);
+        Assert.Equal("routine", await h.Data.ScalarAsync<string>("select danger from tool_proposals where id = $1", id));
+        var again = await h.ProposeAsync(danger: "dangerous");
+        Assert.Equal(HttpStatusCode.OK, again.Status);
+        Assert.Equal(id, ToolsHost.ProposalOf(again));
+        Assert.Equal("dangerous", await h.Data.ScalarAsync<string>("select danger from tool_proposals where id = $1", id));
+        await h.ProposeAsync(danger: "routine");
+        Assert.Equal("dangerous", await h.Data.ScalarAsync<string>("select danger from tool_proposals where id = $1", id));
+        Assert.Equal(1, await h.Data.ScalarAsync<long>("select count(*) from tool_proposals"));
+    }
+
+    [Fact]
+    public async Task Asking_again_from_another_chat_moves_the_request_to_the_chat_that_waits_now()
+    {
+        await using var h = await ToolsHost.StartAsync();
+        await h.ClientAsync("propose");
+        var id = ToolsHost.ProposalOf(await h.ProposeAsync(chat: "chat-a"));
+        Assert.Equal(id, ToolsHost.ProposalOf(await h.ProposeAsync(chat: "chat-b")));
+        Assert.Equal("chat-b", await h.Data.ScalarAsync<string>("select chat from tool_proposals where id = $1", id));
+        var person = await h.PersonAsync(OldInstall.MemberId);
+        await person.PostAsync("/approvals/" + id, false, ("do", "chat"), ("fingerprint", await h.FingerprintOfAsync(id)));
+        Assert.Equal("chat-b", await h.Data.ScalarAsync<string>("select chat from tool_chat_grants"));          // the yes is for the chat that asked last, not the first
+    }
+
+    [Fact]
+    public async Task A_routine_yes_does_not_cover_the_same_values_asked_again_as_dangerous()
+    {
+        await using var h = await ToolsHost.StartAsync();
+        await h.ClientAsync("propose");
+        var (id, fingerprint) = await ProposedAsync(h);
+        var person = await h.PersonAsync(OldInstall.MemberId);
+        await person.PostAsync("/approvals/" + id, false, ("do", "once"), ("fingerprint", fingerprint));
+        Assert.Equal("approved", await h.Data.ScalarAsync<string>("select state from tool_proposals where id = $1", id));
+        var again = await h.ProposeAsync(danger: "dangerous");
+        Assert.Equal(HttpStatusCode.Created, again.Status);                                                  // a new request, not the old one
+        Assert.NotEqual(id, ToolsHost.ProposalOf(again));
+        Assert.Equal("cancelled", await h.Data.ScalarAsync<string>("select state from tool_proposals where id = $1", id));
+        Assert.Equal("danger_changed", await h.Data.ScalarAsync<string>("select result_code from tool_proposals where id = $1", id));
+        Assert.Equal("approval_not_usable", (await h.StatementAsync(proposal: id)).Code);
+        Assert.Equal("waiting", (await h.SendAsync(HttpMethod.Get, ToolPaths.Prefix + "/proposals/" + ToolsHost.ProposalOf(again))).Text("state"));
+    }
+
+    [Fact]
     public async Task A_client_that_may_only_read_cannot_ask_and_the_values_are_never_in_the_list()
     {
         await using var h = await ToolsHost.StartAsync();

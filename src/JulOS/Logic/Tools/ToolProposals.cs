@@ -41,7 +41,7 @@ public sealed class ToolProposals(SecretBox box)
     // ---- make ----
 
     /// <summary>
-    /// Stores a waiting request. The same values already waiting or approved for this client and app give <see cref="ProposalAdd.Existing"/> (the same row, no new push): the agent asked again, so it is waiting again and "gone" is cleared. The limits are counted and the
+    /// Stores a waiting request. The same values already waiting or approved for this client and app give <see cref="ProposalAdd.Existing"/> (the same row, no new push): the agent asked again, so it is waiting again and "gone" is cleared; a waiting row takes the stricter mark and the chat of the latest call, an approved routine row is cancelled when the ask says dangerous (a new request follows). The limits are counted and the
     /// row inserted under a lock of the person (<c>pg_advisory_xact_lock</c>), so two calls at once cannot both pass: under READ COMMITTED a count and an insert alone would let parallel calls each see room.
     /// </summary>
     public async ValueTask<(ProposalAdd Result, ProposalRow? Row)> AddAsync(SqlTx tx, Guid userId, Guid clientId, string clientName, Guid appId, string appName, string tool, string? title, string danger, string fingerprint,
@@ -49,7 +49,14 @@ public sealed class ToolProposals(SecretBox box)
     {
         var id = Guid.NewGuid();
         await tx.ExecAsync("select pg_advisory_xact_lock(hashtextextended($1::text, 0))", ct, userId);
-        var have = await tx.QueryAsync($"update tool_proposals set gone = false where client_id = $1 and app_id = $2 and tool = $3 and fingerprint = $4 and state in ('waiting', 'approved') returning {Columns}", Read, ct, clientId, appId, tool, fingerprint);
+        // the same values asked again as DANGEROUS while a routine yes already stands: that yes was given for a mark that is gone, so it ends and the person is asked again (a new request, a new notice)
+        if (danger == "dangerous")
+            await tx.ExecAsync("update tool_proposals set state = 'cancelled', result_code = 'danger_changed', args_sealed = null, decided_at = $5 where client_id = $1 and app_id = $2 and tool = $3 and fingerprint = $4 and state = 'approved' and danger <> 'dangerous'", ct, clientId, appId, tool, fingerprint, now);
+        // a request that waits is the same request asked again: it is waiting again ("gone" is cleared), and it takes the STRICTER mark (never a quiet downgrade from dangerous) and the chat of the latest call, because that is the chat that waits now
+        var have = await tx.QueryAsync($"""
+            update tool_proposals set gone = false, danger = case when $5 = 'dangerous' then 'dangerous' else danger end, chat = case when state = 'waiting' then $6 else chat end
+            where client_id = $1 and app_id = $2 and tool = $3 and fingerprint = $4 and state in ('waiting', 'approved') returning {Columns}
+            """, Read, ct, clientId, appId, tool, fingerprint, danger, chat);
         if (have.Count == 1) return (ProposalAdd.Existing, have[0]);
         var made = await tx.QueryAsync($"""
             insert into tool_proposals (id, user_id, client_id, client_name, app_id, app_name, tool, title, danger, fingerprint, args_sealed, preview, reason, chat, state, created_at)

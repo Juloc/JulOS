@@ -66,7 +66,7 @@ public sealed class LinkHooks(JulOS.Desktop.DeskMemory desk)
             {
                 // a new entry first (a failure leaves the old one), then the old one goes; a name taken by the old one is given back to the new one
                 var old = remote;
-                var made = await entries.CreateAsync(old is null ? LinkRules.Names(app.Name, app.Origin) : [$"{app.Name} ·neu{Guid.NewGuid().ToString("N")[..6]}"], ct);
+                var made = await entries.CreateAsync(old is null ? LinkRules.Names(app.Name, app.Origin) : [LinkRules.RenewalName(app.Name, Guid.NewGuid().ToString("N")[..6])], ct);
                 try
                 {
                     if (old is { } gone) { await RemoveEntryAsync(tx, gone, ct); try { await entries.RenameAsync(made.Id, app.Name, ct); } catch (AiEntryException) { /* the helper name stays */ } }

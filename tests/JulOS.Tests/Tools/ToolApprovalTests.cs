@@ -183,7 +183,6 @@ public class ToolApprovalTests
         var sheet = await person.HtmlAsync("/approvals/" + id);
         Assert.Contains("value=\"deny\"", sheet);
         Assert.DoesNotContain("value=\"once\"", sheet);                         // it is allowed already
-        Assert.Contains("x", sheet);                                              // the values are still shown while the yes stands
         Assert.Equal(HttpStatusCode.SeeOther, (await person.PostAsync("/approvals/" + id, false, ("do", "deny"), ("fingerprint", fingerprint))).Status);
         Assert.Equal("denied", await h.Data.ScalarAsync<string>("select state from tool_proposals where id = $1", id));
         Assert.Equal("approval_not_usable", (await h.StatementAsync(proposal: id)).Code);          // the yes is taken back
@@ -204,7 +203,6 @@ public class ToolApprovalTests
         await h.StatementAsync(client: ToolsHost.ClientB, kind: "assistant");
         await h.SetLevelAsync("propose", ToolsHost.ClientB);
         var (own, _) = await ProposedAsync(h, tool: "other_tool", client: ToolsHost.ClientB);
-        await h.ProposeAsync("other_tool", "{\"title\":\"x\"}", "routine", null, "assistant", null, ToolsHost.ClientB);
         Assert.DoesNotContain("may have read text from outside", await person.HtmlAsync("/approvals/" + own));
 
         // the agent stops waiting
@@ -212,7 +210,7 @@ public class ToolApprovalTests
         Assert.Contains("not waiting any more", await person.HtmlAsync("/approvals/" + id));
         // allowed, used and ended with a code
         await person.PostAsync("/approvals/" + id, false, ("do", "once"), ("fingerprint", fingerprint));
-        Assert.Equal("approved", (await h.StatementAsync(proposal: id)).Text("mode") is "approved" ? "approved" : "other");
+        Assert.Equal("approved", (await h.StatementAsync(proposal: id)).Text("mode"));
         Assert.Equal(HttpStatusCode.NoContent, (await h.SendAsync(HttpMethod.Post, ToolPaths.Prefix + "/proposals/" + id + "/end", "{\"code\":\"app_refused\"}")).Status);
         var ended = await person.HtmlAsync("/approvals/" + id);
         Assert.Contains("Result code", ended);

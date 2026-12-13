@@ -50,4 +50,33 @@ public class IssuerDoorsTests
         Assert.Equal((true, true), await BothAsync($"update sessions set last_seen = now() - interval '{Base.Accounts.SessionStore.IdleDays - 1} days' where id = '{{id}}'"));
         Assert.Equal((false, false), await BothAsync("update users set state = 'blocked' where id = '" + OldInstall.GuestId + "'", OldInstall.GuestId));
     }
+
+    [Fact]
+    public async Task A_reload_of_the_key_cache_keeps_the_key_objects_of_unchanged_rows_and_disposes_the_ones_it_dropped_a_reload_later()
+    {
+        await using var host = await IssuerHost.StartAsync();
+        var keys = host.Kit.App.Services.GetRequiredService<IssuerKeys>();
+        var first = await keys.ValidationKeysAsync();
+        var active = await keys.ActiveAsync();
+        Assert.NotEmpty(first);
+
+        host.Clock.Advance(TimeSpan.FromMinutes(2));          // the cache of 30 seconds is stale: the next question reads the rows again
+        var again = await keys.ValidationKeysAsync();
+        Assert.Equal(first.Count, again.Count);
+        for (var i = 0; i < first.Count; i++) Assert.Same(first[i], again[i]);          // nothing was made new, nothing thrown away
+        Assert.Same(active, await keys.ActiveAsync());
+
+        // a rotation retires the active key: its row changed, so it is a new object, and the old one is disposed one reload later (a call that still holds it may sign)
+        await keys.RotateAsync();
+        var rotated = await keys.ActiveAsync();
+        Assert.NotSame(active, rotated);
+        var old = (Microsoft.IdentityModel.Tokens.ECDsaSecurityKey)active;
+        _ = old.ECDsa.ExportParameters(false);          // still usable straight after
+        host.Clock.Advance(TimeSpan.FromMinutes(2));
+        await keys.ValidationKeysAsync();
+        host.Clock.Advance(TimeSpan.FromMinutes(2));
+        await keys.ValidationKeysAsync();
+        Assert.Throws<ObjectDisposedException>(() => old.ECDsa.ExportParameters(false));
+        _ = ((Microsoft.IdentityModel.Tokens.ECDsaSecurityKey)rotated).ECDsa.ExportParameters(false);          // the live one is never touched
+    }
 }

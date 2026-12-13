@@ -28,9 +28,14 @@ internal static class ProposalDoor
 /// <summary>
 /// <c>POST /api/tools/v1/proposals</c>: an agent asks the person to approve a write. The request waits until the person answers; it never expires while waiting. The values are hashed and sealed here (the AI app keeps none), the danger is the AI app's word (not trusted: it chooses the words of the sheet and the
 /// "for this chat" button, nothing else; the app's own gate knows which tool is dangerous), a critical tool is never proposed. <c>chat</c> (the derived id of the chat of the call, none for the worker) is kept with the request so the person can say yes for the whole chat.
+/// <para>
+/// <c>kind: "card"</c> with <c>card: {id, confirmedAt}</c> (decision 110) is the press of a suggestion card in the AI app: after the same checks as any request (the client's level in the app is the person's right to the tool), a fresh press (at most 60 seconds old, <c>400 card_stale</c>)
+/// and a card id this client has not used before (<c>409 card_used</c>), the request is approved at once and the statement for it says <c>via "card"</c> (answer state <c>approved</c>, history line <c>tool.card</c>). A request marked dangerous, and the 31st press of a person
+/// in an hour, are NOT approved: they wait for the person's own approval like any request (answer state <c>waiting</c>), and the card id is spent all the same.
+/// </para>
 /// </summary>
 [NoTool("a door of the sign-in centre for the AI app, never a tool (TOOL-04)")]
-public sealed class ProposeToolCall(ToolProposals proposals, TimeProvider clock) : Service<ProposeAsk, DoorAnswer<ProposalMade>>
+public sealed class ProposeToolCall(ToolProposals proposals, AuditStore audit, TimeProvider clock) : Service<ProposeAsk, DoorAnswer<ProposalMade>>
 {
     public override ServiceInfo Info => ServiceInfo.Door(Op.Write);
 
@@ -44,11 +49,15 @@ public sealed class ProposeToolCall(ToolProposals proposals, TimeProvider clock)
         if (ask.Danger == "critical") return No(new DoorRefusal(400, "critical_refused", "A critical tool is never run on an approval."));
         if (!ToolRules.IsDanger(ask.Danger)) return No(new DoorRefusal(400, "bad_request", "danger must be routine or dangerous."));
         if (ask.Chat is not null && !ToolRules.IsChat(ask.Chat)) return No(new DoorRefusal(400, "bad_request", "chat is not 1 to 64 characters of A-Z a-z 0-9 _ -."));
+        var isCard = ask.Kind == "card";
+        if (isCard ? ask.Card is not { Id: { } cardId, ConfirmedAt: not null } || !ToolCards.IsId(cardId) : ask.Card is not null)
+            return No(new DoorRefusal(400, "bad_request", "kind card needs card.id (1 to 64 characters of A-Z a-z 0-9 _ -) and card.confirmedAt (a time), and only kind card carries a card."));
         var (fingerprint, json, badArgs) = RequestToolStatement.Hash(ask.Arguments);
         if (badArgs is not null) return No(badArgs);
         if (Encoding.UTF8.GetByteCount(json!) > ToolProposals.MaxArgumentsBytes) return No(new DoorRefusal(400, "bad_args", "The arguments are larger than 8 KB."));
 
-        var (call, refused) = await ToolCallers.ResolveAsync(c.Tx, ask.Caller, ask.Sub, ask.App, ask.Kind, ct);
+        // a card press comes from the AI app's own assistant: a client made by it is of that kind
+        var (call, refused) = await ToolCallers.ResolveAsync(c.Tx, ask.Caller, ask.Sub, ask.App, isCard ? "assistant" : ask.Kind, ct);
         if (refused is not null) return No(refused);
         var (target, client) = (call!.Target, call.Client);
         var tool = ask.Tool!;
@@ -57,11 +66,38 @@ public sealed class ProposeToolCall(ToolProposals proposals, TimeProvider clock)
             await ToolStore.AuditAsync(c.Tx, client.UserId, client.Name, tool, target.AppName, "not_permitted", ct);
             return No(new DoorRefusal(403, "not_permitted", "This client may not ask for writes in this app."));
         }
-        var (result, row) = await proposals.AddAsync(c.Tx, target.UserId, client.Id, client.Name, target.AppId, target.AppName, tool, ask.Title, ask.Danger!, fingerprint!, json!, ask.Preview, ask.Reason, ask.Chat, clock.GetUtcNow(), ct);
+        var now = clock.GetUtcNow();
+        if (isCard)
+        {
+            // after the right to the tool (nothing is stored for a client that may not ask); then the freshness; then the id, once; the person's lock makes the count of the hour and the insert one step
+            if (!ToolCards.Fresh(ask.Card!.ConfirmedAt!.Value, now))
+            {
+                await ToolStore.AuditAsync(c.Tx, client.UserId, client.Name, tool, target.AppName, "propose:card_stale", ct);
+                return No(new DoorRefusal(400, "card_stale", "The press is older than 60 seconds or in the future."));
+            }
+            await ToolCards.LockAsync(c.Tx, target.UserId, ct);
+            if (!await ToolCards.TakeIdAsync(c.Tx, client.Id, ask.Card.Id!, target.UserId, now, ct))
+            {
+                await ToolStore.AuditAsync(c.Tx, client.UserId, client.Name, tool, target.AppName, "propose:card_used", ct);
+                return No(new DoorRefusal(409, "card_used", "This card was used before."));
+            }
+        }
+        var (result, row) = await proposals.AddAsync(c.Tx, target.UserId, client.Id, client.Name, target.AppId, target.AppName, tool, ask.Title, ask.Danger!, fingerprint!, json!, ask.Preview, ask.Reason, ask.Chat, now, ct);
         if (result == ProposalAdd.Limit)
         {
+            if (isCard) await ToolCards.ForgetAsync(c.Tx, client.Id, ask.Card!.Id!, ct);          // no request was made: the same card may be tried again
             await ToolStore.AuditAsync(c.Tx, client.UserId, client.Name, tool, target.AppName, "propose:limit", ct);
             return No(new DoorRefusal(429, "too_many_waiting", "Too many requests are waiting for the person.", 60));
+        }
+        // the press is the person's yes: a NEW request of a routine tool, inside the person's 30 an hour, is approved at once; anything else waits as a normal request (the base refuses via card for a dangerous tool anyway)
+        if (isCard && result == ProposalAdd.Created && ask.Danger != "dangerous" && await ToolCards.ApprovedLastHourAsync(c.Tx, target.UserId, now, ct) < ToolCards.MaxPerHour
+            && await ToolProposals.ApproveByCardAsync(c.Tx, target.UserId, row!.Id, now, ct) is { } approved)
+        {
+            await ToolCards.MarkImmediateAsync(c.Tx, client.Id, ask.Card!.Id!, ct);
+            await ToolStore.AuditAsync(c.Tx, client.UserId, client.Name, tool, target.AppName, "propose:card", ct);
+            var name = (await c.Tx.QueryAsync("select name from users where id = $1", r => r.GetString(0), ct, target.UserId)).First();
+            await audit.AddAsync(c.Tx, name, "tool.card", null, $"{approved.Id}, {approved.AppName}, {approved.Tool}", ct);
+            return DoorAnswer<ProposalMade>.Yes(new ProposalMade(approved.Id, approved.State, true));
         }
         if (result == ProposalAdd.Created) await ToolStore.AuditAsync(c.Tx, client.UserId, client.Name, tool, target.AppName, "propose:waiting", ct);
         // the person is told after this write has committed (the door does it, step 5b); the request stays on /approvals either way

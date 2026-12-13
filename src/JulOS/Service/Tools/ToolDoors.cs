@@ -133,13 +133,22 @@ internal static class ToolDoors
 
     // ---- POST proposals ----
 
+    /// <summary>The <c>card</c> object of a press: <c>id</c> and <c>confirmedAt</c> (an ISO 8601 time with its offset). Null when there is no object; a field that is not what it should be is null in it (the service refuses).</summary>
+    private static CardAsk? CardOf(JsonElement? body)
+    {
+        if (Raw(body, "card") is not { ValueKind: JsonValueKind.Object } card) return null;
+        var at = Text(card, "confirmedAt");
+        DateTimeOffset? when = at is { Length: <= 40 } && DateTimeOffset.TryParse(at, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out var t) ? t : null;
+        return new CardAsk(Text(card, "id"), when);
+    }
+
     private static async Task Propose(HttpContext ctx)
     {
         var (caller, refused) = await CallerAsync(ctx);
         if (refused is not null) { await Fail(ctx, refused); return; }
         var (body, bad) = await ReadBodyAsync(ctx, ToolRules.BodyCap, true);
         if (bad is not null) { await Fail(ctx, bad); return; }
-        var ask = new ProposeAsk(caller!, GuidOf(body, "sub"), Text(body, "app"), Text(body, "kind"), Text(body, "tool"), Text(body, "title"), Text(body, "danger"), Raw(body, "arguments"), Text(body, "preview"), Text(body, "reason"), Text(body, "chat"));
+        var ask = new ProposeAsk(caller!, GuidOf(body, "sub"), Text(body, "app"), Text(body, "kind"), Text(body, "tool"), Text(body, "title"), Text(body, "danger"), Raw(body, "arguments"), Text(body, "preview"), Text(body, "reason"), Text(body, "chat"), CardOf(body));
         var result = await Scope(ctx).Run(ctx.RequestServices.GetRequiredService<ProposeToolCall>(), ask, ctx.RequestAborted);
         if (!result.Ok) { await Fail(ctx, result.Error!); return; }
         if (result.Value.Refusal is { } no) { await Fail(ctx, no); return; }

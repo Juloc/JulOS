@@ -27,6 +27,7 @@ public sealed partial class ToolSigner(IssuerCentre centre, IssuerKeys keys, Tim
         if (!ToolShape().IsMatch(input.Tool ?? "")) v.Fail("tool", Validator.NotValid);
         if (!ArgsShape().IsMatch(input.Args ?? "")) v.Fail("args", Validator.NotValid);
         if (!Enum.IsDefined(input.Mode)) v.Fail("mode", Validator.NotValid);
+        if (input.Card && input.Mode != ToolMode.Approved) v.Fail("via", Validator.NotValid);
         // the mode chat names the chat, the app the yes is for and its end (at most 24 hours: the base's reader refuses more), and nothing else may carry them
         if (input.Mode == ToolMode.Chat)
         {
@@ -45,7 +46,7 @@ public sealed partial class ToolSigner(IssuerCentre centre, IssuerKeys keys, Tim
         try { key = await keys.ActiveAsync(ct); }
         catch (IssuerKeysUnusableException) { return Unavailable.Error; }
         var now = clock.GetUtcNow();
-        var claims = new ToolStatementClaims(issuer, r.Audience, r.Sub.ToString(), r.Azp, r.ClientId, r.ClientName, r.Tool, r.Args, ToolModeRules.Word(r.Mode), IssuerRules.NewJti(), now, r.Chat, r.ForApp, r.ChatEnds);
+        var claims = new ToolStatementClaims(issuer, r.Audience, r.Sub.ToString(), r.Azp, r.ClientId, r.ClientName, r.Tool, r.Args, ToolModeRules.Word(r.Mode), IssuerRules.NewJti(), now, r.Chat, r.ForApp, r.ChatEnds, r.Card);
         return new ToolStatement(IssuerTokens.CreateToolStatement(claims, key), r.Mode, now + IssuerTokens.ToolStatementLifetime);
     }
 }

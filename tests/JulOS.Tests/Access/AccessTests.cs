@@ -251,6 +251,26 @@ public class AccessTests
     }
 
     [Fact]
+    public async Task A_role_given_on_the_role_page_ends_the_waiting_request_and_a_later_approval_finds_nothing_to_overwrite()
+    {
+        await using var a = await AccessHost.StartAsync();
+        await a.SetModeAsync(AccessHost.SecondId, "approval");
+        var guest = await a.Host.SessionOfAsync(OldInstall.GuestId);
+        Assert.Equal(HttpStatusCode.OK, (await a.PostAsync(NoAccess(AccessHost.SecondClient), guest, null)).Status);
+        Assert.Equal(1, await a.Host.CountAsync("select count(*) from app_requests"));
+
+        var given = await a.OwnerPostAsync($"/centre/apps/{AccessHost.SecondId}/roles/{OldInstall.GuestId}", ("role", "viewer"));
+        Assert.Equal(HttpStatusCode.SeeOther, given.Status);
+        Assert.Contains("Second App=viewer", await a.RolesOfAsync("test-guest"));
+        Assert.Equal(0, await a.Host.CountAsync("select count(*) from app_requests"));          // answered with the role
+
+        // the request page of the old request is gone, and nothing overwrites the role
+        Assert.Equal(HttpStatusCode.NotFound, (await a.GetAsync($"/centre/apps/{AccessHost.SecondId}/requests/{OldInstall.GuestId}", a.Owner)).Status);
+        Assert.Equal(HttpStatusCode.SeeOther, (await a.OwnerPostAsync($"/centre/apps/{AccessHost.SecondId}/requests/{OldInstall.GuestId}", ("role", "member"))).Status);          // goes back to the app page: no request
+        Assert.Contains("Second App=viewer", await a.RolesOfAsync("test-guest"));
+    }
+
+    [Fact]
     public async Task Nobody_but_the_owner_answers_a_request()
     {
         await using var a = await AccessHost.StartAsync();

@@ -6,7 +6,7 @@ namespace JulOS.Hub;
 
 /// <summary>
 /// Gives, changes or takes away the role of a person in an app (moved from <c>PUT</c> and <c>DELETE /api/security/oidc/apps/{id}/roles/{userId}</c>); a role of null means "no access". The role must be one the app offers; the owner is given nothing (they have admin in every app); another
-/// administrator of JulOS is a person like any other here (decision 18). A change applies with the next sign-in in the app, so the person's sessions in it end (the logout tokens are queued in the same transaction). The owner alone, with a step-up; the history gets
+/// administrator of JulOS is a person like any other here (decision 18). A change applies with the next sign-in in the app, so the person's sessions in it end (the logout tokens are queued in the same transaction). A role given ends the person's waiting request for the app (the same transaction). The owner alone, with a step-up; the history gets
 /// <c>oidc.role.set</c> or <c>oidc.role.remove</c>.
 /// </summary>
 [NoTool("the administration of the sign-in centre is not a tool (TOOL-04)")]
@@ -27,6 +27,8 @@ public sealed class SetAppRole(AuditStore audit, TimeProvider clock) : Service<A
         var person = (await c.Tx.QueryAsync(AppRegistry.PeopleSql, AppRegistry.ReadPerson, c.Ct)).FirstOrDefault(p => p.Id == c.In.UserId);
         if (person is null) return CentreErrors.PersonMissing;
         if (person.Owner) return CentreErrors.OwnerHasAdmin;
+        // a role given here answers the person's waiting request for this app (else the request stays on the page of the app and a later "let in" would overwrite this role)
+        if (c.In.Role is not null) await JulOS.Access.AccessStore.DropRequestAsync(c.Tx, c.In.UserId, c.In.AppId, c.Ct);
         if (!await AppRegistry.SetRoleAsync(c.Tx, c.In.AppId, c.In.UserId, c.In.Role, c.Ct)) return new None();
         await AppRegistry.EndSessionsAsync(c.Tx, c.In.AppId, c.In.UserId, c.In.Role is null ? "role_removed" : "role_changed", clock.GetUtcNow(), c.Ct);
         await audit.AddAsync(c.Tx, c.Caller.Name, c.In.Role is null ? "oidc.role.remove" : "oidc.role.set", c.Client.Address, c.In.Role is null ? $"{app.Name}: {person.Name}" : $"{app.Name}: {person.Name} = {c.In.Role}", c.Ct);

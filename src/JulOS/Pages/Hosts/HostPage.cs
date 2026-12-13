@@ -38,12 +38,13 @@ public sealed class HostPage(ReadHost read, UpdateAgent update, SetAgentAutoUpda
     }
 
     /// <summary>
-    /// The line of one role (decision 93): state, version, last seen and the words of the agent of that role. A role without an agent says so; when an old single agent answers for it (it has the word and says no role) the line says that instead.
+    /// The line of one role (decision 93): state, version, last seen and the words of the agent of that role. A role without an agent says so; when an old single agent answers for it the line says that instead. The condition is the routing's (<see cref="AgentRoute.Pick{T}"/>):
+    /// the other agent's row is legacy and its words hold the word of the role. A new agent that only says the word is not asked in its place.
     /// </summary>
     private IComponent RoleLine(string role)
     {
         if (_host.Agents.FirstOrDefault(x => x.Role == role) is not { } a)
-            return new T(_host.Agents.Any(x => x.Caps.Contains(role)) ? "host.role.by_old" : "host.role.none");
+            return new T(_host.Agents.Any(x => x.Legacy && x.Caps.Contains(role)) ? "host.role.by_old" : "host.role.none");
         var parts = new List<IComponent> { new T(a.Online ? "host.state.online" : "host.state.offline"), new Text(" · " + (a.Version ?? "?")) };
         if (a.LastSeen is { } at) { parts.Add(new Text(" · ")); parts.Add(new SayAt("host.seen_at", "date", at)); }
         parts.Add(new Text(" · " + (a.Caps.Count > 0 ? string.Join(", ", a.Caps) : "-")));

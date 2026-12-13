@@ -9,8 +9,8 @@ public sealed record HostRow(Guid Id, string Name, string? Hostname, string? Os,
     public AgentRow? Agent => Agents.FirstOrDefault(a => a.Role == AgentRoute.Host) ?? Agents.FirstOrDefault();
 }
 
-/// <summary>What the person sees of an enrolled agent: the stored values, and the live ones while its link is open (<see cref="Online"/>).</summary>
-public sealed record AgentView(bool Online, string? Version, string? Platform, string Kind, IReadOnlyList<string> Caps, IReadOnlyList<string> Allow, DateTimeOffset? LastSeen, bool AutoUpdate, bool Outdated, bool CanUpdate, string Role = AgentRoute.Host);
+/// <summary>What the person sees of an enrolled agent: the stored values, and the live ones while its link is open (<see cref="Online"/>). <see cref="Legacy"/> is the row's flag (enrolled before the roles): only such an agent is asked in the place of the other role (<see cref="AgentRoute.Pick{T}"/>).</summary>
+public sealed record AgentView(bool Online, string? Version, string? Platform, string Kind, IReadOnlyList<string> Caps, IReadOnlyList<string> Allow, DateTimeOffset? LastSeen, bool AutoUpdate, bool Outdated, bool CanUpdate, string Role = AgentRoute.Host, bool Legacy = false);
 
 /// <summary>
 /// A machine as a person or an app sees it. <see cref="Agent"/> is the machine as ONE agent, the shape every list and the door for apps have always had: the values of the agent that answers the host requests (the host role, else the only other one), online when

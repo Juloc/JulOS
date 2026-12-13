@@ -160,6 +160,21 @@ public class HostsPageTests
     }
 
     [Fact]
+    public async Task The_role_line_says_answered_by_the_older_agent_only_for_a_legacy_row_and_not_for_a_new_agent_that_only_says_the_word()
+    {
+        await using var h = await HostsHost.StartAsync();
+        var fresh = await h.AddHostAsync(h.Alice.Id, "Fresh");
+        await h.AddAgentAsync(h.Alice.Id, fresh, "0.14.0", "linux-x11", "desktop", legacy: false);
+        var old = await h.AddHostAsync(h.Alice.Id, "Old");
+        await h.AddAgentAsync(h.Alice.Id, old, "0.13.0", "linux-x11", "desktop", legacy: true);
+        await h.Kit.Data.ExecAsync("update agents set caps = '{desktop,host,sysinfo}'", CancellationToken.None);          // both say they can answer the host requests
+        var newPage = (await h.GetAsync($"/hosts/{fresh}", h.Alice)).Html;
+        Assert.DoesNotContain("older single agent", newPage);          // the routing refuses it: the host line is not set up
+        Assert.Contains("Not set up", newPage);
+        Assert.Contains("older single agent", (await h.GetAsync($"/hosts/{old}", h.Alice)).Html);
+    }
+
+    [Fact]
     public async Task The_page_of_a_machine_shows_the_agent_and_its_steps_and_the_switch_is_kept_per_person()
     {
         await using var h = await HostsHost.StartAsync();

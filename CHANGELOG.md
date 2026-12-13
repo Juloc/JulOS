@@ -5,6 +5,13 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 ## Unreleased
 
 - The AI app reaches an app's tools only through the app's live link (decision 106): the table `tool_apps` and the owner's page `/centre/tools/apps/<id>` are gone; an app without a link shows "Not linked" in `/centre/tools`.
+- AI approvals: a dangerous request is allowed with the button alone, no passkey or code (base decision 575); it is still never allowed for a chat, and the statement carries no `stp`.
+- AI approvals: you can stop (block) and delete an access on "Accesses"; an old unused access no longer fills your limit of 50.
+- AI approvals: the sheet shows what the AI sent without zero-width or direction marks and without padding, cuts long texts with "... +N" and offers "Show everything"; the list shows the tool name beside the title; the sheet says whether the agent may have read outside text, whether it is still waiting and how it ended.
+- AI approvals: an allowed request that was not used yet can still be denied.
+- AI approvals: asking again with the same values as dangerous makes the waiting request dangerous (an allowed routine one is cancelled and asked again); asking from another chat moves the request to that chat.
+- Unlinking an app now ends every access level, open request and permission for a chat in it; a level can always be lowered; the badge "Link of the app ended" has its text.
+- The AI app is never a target of its own tool calls; a chat id is 1 to 64 characters everywhere, also for the end of a chat; the proposal door no longer answers `notified`.
 
 ## Machines (step 6a+6b)
 

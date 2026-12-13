@@ -149,6 +149,17 @@ public class HostsPageTests
     }
 
     [Fact]
+    public async Task The_enrolment_counts_its_tries_by_the_address_key_of_the_base_so_a_new_address_in_the_same_prefix_or_a_mapped_one_is_no_fresh_count()
+    {
+        await using var h = await HostsHost.StartAsync();
+        for (var i = 1; i <= 10; i++) Assert.Equal(HttpStatusCode.BadRequest, (await h.EnrolAsync("AAAAA-BBBBB", from: $"2001:db8:1:2::{i:x}")).Status);          // ten addresses of one /64
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await h.EnrolAsync("AAAAA-BBBBB", from: "2001:db8:1:2::ff")).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await h.EnrolAsync("AAAAA-BBBBB", from: "2001:db8:1:3::1")).Status);          // another prefix is another caller
+        for (var i = 0; i < 10; i++) Assert.Equal(HttpStatusCode.BadRequest, (await h.EnrolAsync("AAAAA-BBBBB", from: "192.0.2.7")).Status);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await h.EnrolAsync("AAAAA-BBBBB", from: "::ffff:192.0.2.7")).Status);          // the same IPv4 address, written the other way
+    }
+
+    [Fact]
     public async Task The_page_of_a_machine_shows_the_agent_and_its_steps_and_the_switch_is_kept_per_person()
     {
         await using var h = await HostsHost.StartAsync();

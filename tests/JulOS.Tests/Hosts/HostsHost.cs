@@ -21,6 +21,18 @@ internal sealed class HostsHost : IAsyncDisposable
 {
     public const string ShippedVersion = "0.9.0";
 
+    /// <summary>A request that carries this header comes from that address (the test server knows none; without the header every request has the one made-up address of <see cref="AppKit"/>).</summary>
+    public const string RemoteHeader = "X-Test-Remote";
+
+    private sealed class RemoteFilter : Microsoft.AspNetCore.Hosting.IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            app.Use((ctx, n) => { if (ctx.Request.Headers[RemoteHeader].ToString() is { Length: > 0 } ip) ctx.Connection.RemoteIpAddress = IPAddress.Parse(ip); return n(ctx); });
+            next(app);
+        };
+    }
+
     public AppKit Kit { get; private set; } = null!;
     public ManualTime Clock { get; } = new(DateTimeOffset.Parse("2026-12-07T10:00:00Z"));
     public (Guid Id, string Token) Alice { get; private set; }
@@ -36,7 +48,7 @@ internal sealed class HostsHost : IAsyncDisposable
         Directory.CreateDirectory(h.Files);
         await File.WriteAllTextAsync(Path.Combine(h.Files, "julos-agent.py"), $"# a made-up agent\nAGENT_VERSION = \"{ShippedVersion}\"\n");
         await File.WriteAllTextAsync(Path.Combine(h.Files, "install-agent.sh"), "#!/bin/sh\necho made-up installer\n");
-        h.Kit = await AppKit.StartAsync(background: false, clock: h.Clock, services: s => s.AddSingleton(new AgentRelease(h.Files)));
+        h.Kit = await AppKit.StartAsync(background: false, clock: h.Clock, services: s => { s.AddSingleton(new AgentRelease(h.Files)); s.AddTransient<Microsoft.AspNetCore.Hosting.IStartupFilter, RemoteFilter>(); });
         h.Alice = await h.Kit.AddPersonAsync("test-alice", "member");
         h.Bob = await h.Kit.AddPersonAsync("test-bob", "member");
         return h;
@@ -92,9 +104,10 @@ internal sealed class HostsHost : IAsyncDisposable
     }
 
     /// <summary>An agent's own request at the enrolment door: no cookie, no Origin, no header of a browser.</summary>
-    public async Task<(HttpStatusCode Status, JsonElement Body)> EnrolAsync(string code, string version = "0.7.1", string platform = "linux")
+    public async Task<(HttpStatusCode Status, JsonElement Body)> EnrolAsync(string code, string version = "0.7.1", string platform = "linux", string? from = null)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, HostPaths.Enroll) { Content = new StringContent(JsonSerializer.Serialize(new { code, version, platform, hostname = "test-machine", os = "Test OS" }), Encoding.UTF8, "application/json") };
+        if (from is not null) request.Headers.Add(RemoteHeader, from);
         using var response = await Kit.Client.SendAsync(request);
         var raw = await response.Content.ReadAsStringAsync();
         return (response.StatusCode, raw.Length > 0 ? JsonDocument.Parse(raw).RootElement.Clone() : default);

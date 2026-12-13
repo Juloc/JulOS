@@ -34,8 +34,8 @@ public sealed class ReadStore(DockerAppClient docker) : Service<None, StoreView>
             apps = [.. catalog.Apps.Select(a =>
             {
                 var last = latest.Items.FirstOrDefault(l => l.App == a.Id);
-                // "linked" is the link of the last INSTALL: an uninstall that ran after it took the app away
-                return new StoreApp(a.Id, a.Label, a.Version, a.Installed, last is not null && last.Kind == "install" && last.Linked, a.Reach, a.Protected, a.ExceptionCount, a.Blocked, a.Database, last?.Id, last?.State, StoreRules.IsSystem(a.Id, a.System));
+                // "linked" is the link at the address of the newest row: only an uninstall that ran after the install took the app away (a reinstall keeps the link)
+                return new StoreApp(a.Id, a.Label, a.Version, a.Installed, last is not null && last.Kind != "uninstall" && last.Linked, a.Reach, a.Protected, a.ExceptionCount, a.Blocked, a.Database, last?.Id, last?.State, StoreRules.IsSystem(a.Id, a.System));
             })];
         }
         catch (DockerAppException e) { problem = e.Code; }

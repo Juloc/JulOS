@@ -272,6 +272,28 @@ public class StoreTests
     }
 
     [Fact]
+    public async Task An_app_keeps_its_linked_mark_in_the_list_after_a_reinstall_and_loses_it_after_an_uninstall()
+    {
+        await using var h = await StoreHost.StartAsync();
+        StoreHost.JobIdOf(await h.PostAsync(Todo, ("host", "todo.example.com"), ("reach", "home")));
+        await h.Links.InstallAsync(h.SentCode());
+        h.Docker.Jobs.Values.Single().Outcome = "ok";
+        await h.PollAsync();
+        h.Docker.Installed.Add("todo");
+        static int Marks(string html) => System.Text.RegularExpressions.Regex.Matches(html, "Linked").Count;
+        var before = Marks((await h.GetAsync("/store")).Html);
+        Assert.True(before > 0);
+
+        StoreHost.JobIdOf(await h.PostAsync("/store/todo/reinstall"));
+        Assert.Equal(before, Marks((await h.GetAsync("/store")).Html));          // SD-02: the newest row is a reinstall, the link is untouched
+
+        h.Docker.Jobs.Values.Last().Outcome = "ok";
+        await h.PollAsync();
+        StoreHost.JobIdOf(await h.PostAsync("/store/todo/uninstall"));
+        Assert.True(Marks((await h.GetAsync("/store")).Html) < before);
+    }
+
+    [Fact]
     public async Task Only_the_owner_gets_in_and_a_visit_never_changes_anything()
     {
         await using var h = await StoreHost.StartAsync();

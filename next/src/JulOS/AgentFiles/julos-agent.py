@@ -648,8 +648,9 @@ def parse_permissions(text):
     out = set()
     for line in text.splitlines():
         word = line.split("#", 1)[0].strip().lower()
-        if word in CONTROL_RIGHTS or word.split(" ")[0] == "wol":      # "wol" allein oder eine Zeile "wol NAME MAC [BROADCAST]" (Ziele: parse_wol_targets)
-            out.add("wol" if word.split(" ")[0] == "wol" else word)
+        first = word.split()[0] if word else ""
+        if word in CONTROL_RIGHTS or first == "wol":      # "wol" allein oder eine Zeile "wol NAME MAC [BROADCAST]", auch mit Tabs (Ziele: parse_wol_targets)
+            out.add("wol" if first == "wol" else word)
     return out
 
 

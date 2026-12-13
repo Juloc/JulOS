@@ -155,6 +155,20 @@ public class NotifyDoorTests
     }
 
     [Fact]
+    public async Task The_dedupe_key_is_made_from_the_whole_person_in_one_written_form()
+    {
+        await using var n = await Notices.StartAsync();
+        var sub = OldInstall.MemberSub.ToString("D");
+        Assert.Equal(["hub"], (await n.SendAsync(Notices.Message(new { person = sub }, dedupe: "list-5"))).Delivered);
+        // the same person written in upper case or with braces is the same key: dropped
+        Assert.Equal("duplicate", (await n.SendAsync(Notices.Message(new { person = sub.ToUpperInvariant() }, dedupe: "list-5"))).Dropped);
+        Assert.Equal("duplicate", (await n.SendAsync(Notices.Message(new { person = "{" + sub + "}" }, dedupe: "list-5"))).Dropped);
+        Assert.Equal(1, await n.CountAsync(OldInstall.MemberId));
+        // the history line holds the short form of the one written form
+        Assert.Equal(3, await n.Host.Data.ScalarAsync<long>("select count(*) from account_audit where event = 'app.notify' and detail like '% person=' || $1", sub[..8]));
+    }
+
+    [Fact]
     public async Task A_person_gets_five_messages_an_hour_from_one_app_and_the_sixth_is_at_the_limit()
     {
         await using var n = await Notices.StartAsync();

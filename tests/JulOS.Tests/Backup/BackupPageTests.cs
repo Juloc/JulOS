@@ -234,7 +234,7 @@ public partial class BackupPageTests
 
     private static string RowOf(string html, string name)
     {
-        var at = html.IndexOf(name, StringComparison.Ordinal);
+        var at = html.LastIndexOf(name, StringComparison.Ordinal);          // the last: the line of the last backup above the table names the newest dump too
         Assert.True(at >= 0, name + " is not on the page");
         return html[at..html.IndexOf("</tr>", at, StringComparison.Ordinal)];
     }

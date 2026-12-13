@@ -156,7 +156,7 @@ public class StoreTests
     public async Task A_blocked_app_and_the_address_of_JulOS_itself_can_not_be_installed()
     {
         await using var h = await StoreHost.StartAsync();
-        Assert.Contains("vetoed", (await h.GetAsync("/store/old/install")).Html);
+        Assert.Contains("does not install this app now", (await h.GetAsync("/store/old/install")).Html);          // store.blocked_text: the docker app's own reason is not printed (SD-05)
         Assert.Contains("This address belongs to JulOS", (await h.PostAsync(Todo, ("host", "julos.example.com"), ("reach", "home"))).Html);
         Assert.Contains("This address belongs to JulOS", (await h.PostAsync(Todo, ("host", "docker.example.com"), ("reach", "home"))).Html);
         Assert.Equal(0, await h.Links.CountAsync("select count(*) from app_install_codes"));

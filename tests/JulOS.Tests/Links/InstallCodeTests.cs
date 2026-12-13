@@ -30,7 +30,7 @@ public class InstallCodeTests
 
         // twenty codes that are open do fill it
         await h.Centre.Data.ExecAsync("update app_install_codes set expires_at = $1 where hash like 'expired-%'", CancellationToken.None, now + TimeSpan.FromMinutes(10));
-        var refused = await h.IssueAsync(LinksHost.CodeForm(origin: "https://another.example.com"));
+        var refused = await h.IssueAsync(LinksHost.CodeForm());          // a form that is right in itself: only the limit refuses it
         Assert.Contains("let some run out", refused.Html);
     }
 

@@ -55,8 +55,9 @@ public class ToolClientTests
     [Fact]
     public async Task A_level_in_an_app_that_is_no_target_any_more_is_shown_and_can_be_lowered_but_not_raised()
     {
-        await using var h = await ToolsHost.StartAsync(link: false);          // the app has no live link: it is no target
+        await using var h = await ToolsHost.StartAsync();          // a client can only be made through an app that is a target ...
         var client = await h.ClientAsync("propose");
+        await h.Data.ExecAsync("delete from app_links");           // ... and then the app loses its live link (a row left over, as a level can outlive its target): it is no target
         Assert.Equal(0, await h.Data.ScalarAsync<long>("select count(*) from (" + ToolStore.TargetsSql + ") g"));
         var person = await h.PersonAsync(OldInstall.MemberId);
         var page = await person.HtmlAsync("/approvals/clients");

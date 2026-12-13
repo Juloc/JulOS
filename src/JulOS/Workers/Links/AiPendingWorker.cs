@@ -4,7 +4,7 @@ using Npgsql;
 namespace JulOS.Links;
 
 /// <summary>Every hour: tries again to remove the entries at the AI app that could not be removed when a link ended (<see cref="AiPending"/>). A failure of a round does not stop the worker; nothing is told to a person, the list is the record.</summary>
-public sealed class AiPendingWorker(NpgsqlDataSource db, IAiEntries entries, ILogger<AiPendingWorker> log) : BackgroundService
+public sealed class AiPendingWorker(NpgsqlDataSource db, IAiEntries entries, TimeProvider time, ILogger<AiPendingWorker> log) : BackgroundService
 {
     public static readonly TimeSpan Every = TimeSpan.FromHours(1);
 
@@ -27,7 +27,7 @@ public sealed class AiPendingWorker(NpgsqlDataSource db, IAiEntries entries, ILo
     public async Task<int> RetryAsync(TimeSpan minAge, CancellationToken ct)
     {
         List<PendingEntry> all;
-        await using (var tx = await SqlTx.BeginAsync(db, ct)) all = await AiPending.OldestAsync(tx, DateTimeOffset.UtcNow - minAge, ct);
+        await using (var tx = await SqlTx.BeginAsync(db, ct)) all = await AiPending.OldestAsync(tx, time.GetUtcNow() - minAge, ct);
         var left = 0;
         foreach (var e in all)
         {

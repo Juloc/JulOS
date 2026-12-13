@@ -9,7 +9,7 @@ namespace JulOS.Tests.Links;
 /// <summary>An app that renews its key gets a new entry at the AI app; what the AI app holds must follow what the database holds, also when the grant does not commit (LVN-01).</summary>
 public sealed class LinkRenewalTests
 {
-    private static AiPendingWorker Worker(LinksHost h) => new(h.Centre.Data, h.Ai, NullLogger<AiPendingWorker>.Instance);
+    private static AiPendingWorker Worker(LinksHost h) => new(h.Centre.Data, h.Ai, TimeProvider.System, NullLogger<AiPendingWorker>.Instance);
 
     private static async Task<HttpStatusCode> ReconnectAsync(LinksHost h)
     {

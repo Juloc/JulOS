@@ -4,7 +4,7 @@ JulOS keeps the list of the person's machines and the agent on each. A connected
 
 ## Getting the right
 
-The app connects to JulOS with the base's connect flow and asks for the scope `hosts`. The person agrees on the consent page; the app receives a key.
+The app connects to JulOS with the base's connect flow and asks for the scope `hosts`. An administrator of this JulOS agrees on the consent page; the app receives a key. The consent says that the right covers the machines of every person of this JulOS: the key is not bound to the person who agreed, and the app may name any active person in `X-JulOS-Person` (decision 42, the same trust as the right `signin`). Grant it only to an app you trust with every person's machine list.
 
 ## Asking
 

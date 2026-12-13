@@ -2,6 +2,10 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`. The old JulOS line ended at 0.37.0; its changelog is in git history (before the root move, decision 105).
 
+## Unreleased
+
+- The consent for the rights `hosts` and `agent` now says what they give: the machines of every person of this JulOS, not only of the person who agrees (HAD-01).
+
 ## Machines (step 6a+6b)
 
 - The list of machines, the agent at its old paths, the hosts door `GET /api/hosts/v1`; the vault header is now `X-JulOS-Person`.

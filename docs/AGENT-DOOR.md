@@ -4,7 +4,7 @@ An app (files, remote, calculator ...) can send a request to the agent on a pers
 
 ## Getting the right
 
-Ask for the scope `agent` in the connect flow. The person sees: "Send requests to the agents on your machines (the agent decides for itself what it allows)". Find the machine ids with the hosts door (`docs/HOSTS-DOOR.md`, scope `hosts`).
+Ask for the scope `agent` in the connect flow. An administrator of this JulOS grants the right (the connect pages are for the administration, `BasePermissions.Settings`), and the consent says so: "Send requests to the agents on the machines of every person of this JulOS (the agent decides for itself what it allows)". The key is not bound to the person who agreed: the app names the person in `X-JulOS-Person` and may name any active person (decision 42, the same trust as the right `signin`). Grant it only to an app you trust with every person's machines. Find the machine ids with the hosts door (`docs/HOSTS-DOOR.md`, scope `hosts`).
 
 ## Asking
 

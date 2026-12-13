@@ -8,7 +8,7 @@ namespace JulOS.Tools;
 
 /// <summary>A request in the database, with everything the door and the person's pages need but the values (they are sealed in the row and only <see cref="ToolProposals.ValuesAsync"/> opens them).</summary>
 public sealed record ProposalRow(Guid Id, Guid UserId, Guid? ClientId, string ClientName, Guid AppId, string AppName, string Tool, string? Title, string Danger, string Fingerprint, string? Preview, string? Reason, string? Chat,
-    string State, bool Gone, bool ValuesTaken, string? ResultCode, string? Notified, DateTimeOffset CreatedAt, DateTimeOffset? DecidedAt, DateTimeOffset? UsableUntil, DateTimeOffset? UsedAt)
+    string State, bool Gone, bool ValuesTaken, string? ResultCode, DateTimeOffset CreatedAt, DateTimeOffset? DecidedAt, DateTimeOffset? UsableUntil, DateTimeOffset? UsedAt)
 {
     public Approval ToApproval() => new(Id, ClientName, AppName, Tool, Title, Danger, State, Gone, Chat is not null, ResultCode, CreatedAt, DecidedAt, UsableUntil);
 }
@@ -30,11 +30,11 @@ public sealed class ToolProposals(SecretBox box)
     public static readonly TimeSpan UsableFor = TimeSpan.FromMinutes(5), NoEndAfter = TimeSpan.FromMinutes(15);
     public const int MaxArgumentsBytes = 8 * 1024, MaxPreview = 4096, MaxReason = 200, MaxTitle = 80;
 
-    public const string Columns = "id, user_id, client_id, client_name, app_id, app_name, tool, title, danger, fingerprint, preview, reason, chat, state, gone, values_taken, result_code, notified, created_at, decided_at, usable_until, used_at";
+    public const string Columns = "id, user_id, client_id, client_name, app_id, app_name, tool, title, danger, fingerprint, preview, reason, chat, state, gone, values_taken, result_code, created_at, decided_at, usable_until, used_at";
 
     public static ProposalRow Read(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetGuid(1), r.IsDBNull(2) ? null : r.GetGuid(2), r.GetString(3), r.GetGuid(4), r.GetString(5), r.GetString(6), r.TextOrNull(7), r.GetString(8), r.GetString(9),
-        r.TextOrNull(10), r.TextOrNull(11), r.TextOrNull(12), r.GetString(13), r.GetBoolean(14), r.GetBoolean(15), r.TextOrNull(16), r.TextOrNull(17), r.Time(18),
-        r.IsDBNull(19) ? null : r.Time(19), r.IsDBNull(20) ? null : r.Time(20), r.IsDBNull(21) ? null : r.Time(21));
+        r.TextOrNull(10), r.TextOrNull(11), r.TextOrNull(12), r.GetString(13), r.GetBoolean(14), r.GetBoolean(15), r.TextOrNull(16), r.Time(17),
+        r.IsDBNull(18) ? null : r.Time(18), r.IsDBNull(19) ? null : r.Time(19), r.IsDBNull(20) ? null : r.Time(20));
 
     private static string? Cut(string? s, int max) => s is null ? null : s.Length <= max ? s : s[..max];
 

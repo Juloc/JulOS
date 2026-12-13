@@ -32,7 +32,7 @@ public sealed record DoorAnswer<T>(T? Value, DoorRefusal? Refusal) where T : cla
 }
 
 public sealed record StatementAnswer(string Statement, string Mode, DateTimeOffset ExpiresAt);
-public sealed record ProposalMade(Guid Proposal, string State, string Notified, bool Created, ProposalNotice? Notice = null);
+public sealed record ProposalMade(Guid Proposal, string State, bool Created, ProposalNotice? Notice = null);
 
 /// <summary>What the person is told when a request is made (never part of the answer to the AI app): whose it is and which client asks for which tool in which app. Only for a request that was just made.</summary>
 public sealed record ProposalNotice(Guid Person, string Client, string Tool, string App);

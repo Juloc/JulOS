@@ -66,7 +66,7 @@ public sealed class ProposeToolCall(ToolProposals proposals, TimeProvider clock)
         if (result == ProposalAdd.Created) await ToolStore.AuditAsync(c.Tx, client.UserId, client.Name, tool, target.AppName, "propose:waiting", ct);
         // the person is told after this write has committed (the door does it, step 5b); the request stays on /approvals either way
         var created = result == ProposalAdd.Created;
-        return DoorAnswer<ProposalMade>.Yes(new ProposalMade(row!.Id, row.State, row.Notified ?? "none", created, created ? new ProposalNotice(target.UserId, client.Name, tool, target.AppName) : null));
+        return DoorAnswer<ProposalMade>.Yes(new ProposalMade(row!.Id, row.State, created, created ? new ProposalNotice(target.UserId, client.Name, tool, target.AppName) : null));
     }
 }
 

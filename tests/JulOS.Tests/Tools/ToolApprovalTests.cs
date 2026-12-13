@@ -26,6 +26,7 @@ public class ToolApprovalTests
         var first = await h.ProposeAsync();
         Assert.Equal(HttpStatusCode.Created, first.Status);
         Assert.Equal("waiting", first.Text("state"));
+        Assert.False(first.Body.TryGetProperty("notified", out _));          // the answer says nothing about the notice: the door cannot know what the notifier does (TOOLS-09)
         var again = await h.ProposeAsync();
         Assert.Equal(HttpStatusCode.OK, again.Status);
         Assert.Equal(first.Text("proposal"), again.Text("proposal"));

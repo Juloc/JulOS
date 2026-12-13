@@ -144,8 +144,9 @@ internal static class ToolDoors
         if (!result.Ok) { await Fail(ctx, result.Error!); return; }
         if (result.Value.Refusal is { } no) { await Fail(ctx, no); return; }
         var p = result.Value.Value!;
-        await ctx.RequestServices.GetRequiredService<JulOS.Notify.ApprovalNotices>().SendAsync(p, ctx.RequestAborted);          // after the commit: the service has returned (step 5b)
-        await Json(ctx, p.Created ? 201 : 200, w => { w.WriteString("proposal", p.Proposal.ToString()); w.WriteString("state", p.State); w.WriteString("notified", p.Notified); });
+        // the person is told after the commit, by the notice service (step 5b); what it does with quiet hours and limits is the base notifier's, so the answer says nothing about it (TOOLS-09: the field "notified" was always "none")
+        await ctx.RequestServices.GetRequiredService<JulOS.Notify.ApprovalNotices>().SendAsync(p, ctx.RequestAborted);
+        await Json(ctx, p.Created ? 201 : 200, w => { w.WriteString("proposal", p.Proposal.ToString()); w.WriteString("state", p.State); });
     }
 
     // ---- the routes of one request (own client only) ----

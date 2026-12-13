@@ -132,13 +132,13 @@ public class IssuerHubClientTests
         Assert.False(await w.RpAliveAsync(session!));
     }
 
-    /// <summary>The centre signs a statement for one call (<see cref="SignToolStatement"/>), as the door of statements will once the tools come (step 4).</summary>
+    /// <summary>The centre signs a statement for one call (<see cref="ToolSigner"/>, the signing of the door of statements).</summary>
     private static async Task<string> SignStatementAsync(IssuerHost centre, Guid sub, string tool, string args, ToolMode mode = ToolMode.Read, string audience = RpAddress, bool stp = false)
     {
-        await using var scope = centre.Kit.App.Services.CreateAsyncScope();
-        var requests = scope.ServiceProvider.GetRequiredService<RequestScope>();
-        requests.MarkDoorPassed();
-        var result = await requests.Run(scope.ServiceProvider.GetRequiredService<SignToolStatement>(), new ToolStatementRequest(sub, audience, "ai", "claude-code", "Claude Code", tool, args, mode, stp), CancellationToken.None);
+        var signer = centre.Kit.App.Services.GetRequiredService<ToolSigner>();
+        var request = new ToolStatementRequest(sub, audience, "ai", "claude-code", "Claude Code", tool, args, mode, stp);
+        Assert.Null(signer.Check(request));
+        var result = await signer.SignAsync(request, CancellationToken.None);
         Assert.True(result.Ok, result.Error?.Code);
         return result.Value.Jwt;
     }
@@ -182,16 +182,10 @@ public class IssuerHubClientTests
     public async Task The_centre_never_signs_what_the_reader_would_refuse()
     {
         await using var w = await World.CreateAsync();
-        await using var scope = w.Centre.Kit.App.Services.CreateAsyncScope();
-        var requests = scope.ServiceProvider.GetRequiredService<RequestScope>();
-        requests.MarkDoorPassed();
-        var sign = scope.ServiceProvider.GetRequiredService<SignToolStatement>();
+        var signer = w.Centre.Kit.App.Services.GetRequiredService<ToolSigner>();
         var good = new ToolStatementRequest(OldInstall.MemberSub, RpAddress, "ai", "claude-code", "Claude Code", "save_item", Fingerprint("{}"), ToolMode.Approved, true);
-        Assert.True((await requests.Run(sign, good, CancellationToken.None)).Ok);
+        Assert.Null(signer.Check(good));
         foreach (var bad in new[] { good with { Mode = ToolMode.Read }, good with { Args = "short" }, good with { Tool = "has space" }, good with { Audience = "http://insecure.example.com" }, good with { Sub = Guid.Empty }, good with { Mode = (ToolMode)9 } })
-            Assert.False((await requests.Run(sign, bad, CancellationToken.None)).Ok);
-        // without the door's check nothing is signed at all
-        await using var other = w.Centre.Kit.App.Services.CreateAsyncScope();
-        Assert.False((await other.ServiceProvider.GetRequiredService<RequestScope>().Run(sign, good, CancellationToken.None)).Ok);
+            Assert.NotNull(signer.Check(bad));
     }
 }

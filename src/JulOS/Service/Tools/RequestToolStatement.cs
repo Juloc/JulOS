@@ -47,7 +47,6 @@ public sealed class RequestToolStatement(ToolSigner signer, TimeProvider clock) 
         var viaClient = ask.Caller.ClientId;
         var tool = ask.Tool!;
         async ValueTask<DoorAnswer<StatementAnswer>> Refuse(string code, DoorRefusal refusal) { await ToolStore.AuditAsync(c.Tx, client.UserId, client.Name, tool, target.AppName, code, ct); return No(refusal); }
-        if (!client.Active) return await Refuse("client_blocked", new(403, "client_blocked", "This access is blocked."));
         var level = client.LevelIn(target.AppId);
         if (level == ClientLevel.None) return await Refuse("not_permitted", new(403, "not_permitted", "This client may not use this app."));
 

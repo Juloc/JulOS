@@ -61,7 +61,7 @@ public sealed class ToolClientsPage(ReadToolClients read, SetClientLevel widen, 
                     ("approvals.client.last", k.LastUsedAt is { } last ? new Moment(last) : new Muted("approvals.client.never"))),
             };
             // what it may do where: the levels as they are; changing one is the form below (a button for each app of each client would grow with both lists)
-            foreach (var a in k.Apps) rows.Add(new El(Tag.P, new El(Tag.Strong, new Text(a.AppName + " ")), new Badge("approvals.level." + Levels.Word(a.Level), a.Level == ClientLevel.Propose ? "wait" : "")));
+            foreach (var a in k.Apps) rows.Add(new El(Tag.P, new El(Tag.Strong, new Text(a.AppName + " ")), new Badge("approvals.level." + ToolStore.Word(a.Level), a.Level == ClientLevel.Propose ? "wait" : "")));
             rows.Add(new El(Tag.Div, new PostButton("/approvals/clients", k.Trusted ? "approvals.untrust" : "approvals.trust")
             {
                 Kind = ButtonKind.Outline, IconName = k.Trusted ? Ic.Minus : Ic.Shield, Fields = [("do", k.Trusted ? "untrust" : "trust"), ("client", k.Id.ToString())],

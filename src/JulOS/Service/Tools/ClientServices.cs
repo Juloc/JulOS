@@ -35,8 +35,6 @@ public sealed class ReadToolClients : Service<None, ClientList>
 
 internal static class Levels
 {
-    public static string Word(ClientLevel level) => level switch { ClientLevel.Propose => "propose", ClientLevel.Read => "read", _ => "none" };
-
     public static ClientLevel? Parse(string? level) => level switch { "none" => ClientLevel.None, "read" => ClientLevel.Read, "propose" => ClientLevel.Propose, _ => null };
 
     /// <summary>The checks and the change of a level; <paramref name="wider"/> says which direction this service is for.</summary>

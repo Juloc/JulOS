@@ -32,7 +32,7 @@ public sealed class IssueInstallCode(AuditStore audit, TimeProvider clock, ToolS
         if (!await AppRegistry.IsOwnerAsync(c.Tx, c.UserId, c.Ct)) return CentreErrors.OwnerOnly;
         var request = LinkRules.CleanInstall(c.In, new Validator());
         var centre = await IssuerAddress.ReadAsync(c.Tx, c.Ct);
-        var site = (await c.Tx.QueryAsync("select value #>> '{}' from instance_settings where key = 'site.address'", r => r.GetString(0), c.Ct)).FirstOrDefault();
+        var site = await SiteAddress.ReadAsync(c.Tx, c.Ct);
         if (LinkRules.OwnOrigin(request.Origin, centre, await tools.AiOriginAsync(c.Ct), site)) return CentreErrors.Field("origin", "link.own");
         if (request.WantsSignIn && centre is null) return LinkErrors.CentreOff;
         if (request.Scopes.Contains(LinkRules.Ai) && await ai.BaseAsync(c.Ct) is null) return LinkErrors.AiOff;

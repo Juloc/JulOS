@@ -134,7 +134,7 @@ public sealed class LinkHooks(JulOS.Desktop.DeskMemory desk)
         if (row.UsedAt is not null)
         {
             // a replay: the one who shows the code again proves it by its origin; it takes back what THIS code made, while that is still the link of this generation, and never a newer one (the generation of the link counts up with every connect and install)
-            if (sameOrigin && row.ConnectedAppId is { } made && row.LinkGeneration is { } gen && await LinkStore.FindAsync(tx, made, ct) is { } link && link.Generation == gen && await RevokeAsync(tx, made, now, ct))
+            if (sameOrigin && row.ConnectedAppId is { } made && row.LinkGeneration is { } gen && await LinkStore.FindAsync(tx, made, ct) is { } link && link.Generation == gen && await RevokeAsync(tx, made, ct))
                 return ConnectInstallResult.Refused(true, "replayed");
             return ConnectInstallResult.Refused(true, "used");
         }
@@ -147,9 +147,9 @@ public sealed class LinkHooks(JulOS.Desktop.DeskMemory desk)
         var req = row.Request;
         var centre = await IssuerAddress.ReadAsync(tx, ct);
         var ai = await Get<ToolSettings>().AiOriginAsync(ct);
-        var site = await tx.QueryAsync("select value #>> '{}' from instance_settings where key = 'site.address'", r => r.GetString(0), ct);
+        var site = await SiteAddress.ReadAsync(tx, ct);
         // the checks of the issue are made again: the world may have changed in the 30 minutes (an install can never take over JulOS, the AI app or this installation's own address)
-        if (LinkRules.OwnOrigin(req.Origin, centre, ai, site.FirstOrDefault())) return ConnectInstallResult.Refused(true, "own");
+        if (LinkRules.OwnOrigin(req.Origin, centre, ai, site)) return ConnectInstallResult.Refused(true, "own");
         if (call.Existing is { } existing)
         {
             var existingLink = await LinkStore.FindAsync(tx, existing.Id, ct);
@@ -175,9 +175,9 @@ public sealed class LinkHooks(JulOS.Desktop.DeskMemory desk)
         (await tx.QueryAsync("select 1 from connected_apps where id = $1 and key_hash is not null and revoked_at is null", r => r.GetInt32(0), ct, appId)).Count == 1;
 
     /// <summary>Takes the key of a link back inside the exchange (a replayed code) and ends what the link stood for, as every other end does. False: there was nothing live.</summary>
-    private async ValueTask<bool> RevokeAsync(SqlTx tx, Guid connectedAppId, DateTimeOffset now, CancellationToken ct)
+    private async ValueTask<bool> RevokeAsync(SqlTx tx, Guid connectedAppId, CancellationToken ct)
     {
-        var app = (await tx.QueryAsync($"update connected_apps set key_hash = null, revoked_at = $2 where id = $1 and key_hash is not null and revoked_at is null returning {ConnectStore.Columns}", ConnectStore.Read, ct, connectedAppId, now)).FirstOrDefault();
+        var app = await Get<ConnectStore>().RevokeByIdAsync(tx, connectedAppId, ct);          // the base's own step (the lock of the origin, the time), then what the link stood for
         if (app is null) return false;
         await ChangedAsync(tx, app, app.Scopes, [], ct);
         return true;

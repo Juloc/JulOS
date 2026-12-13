@@ -8,6 +8,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 - Renewing the key of an app with the AI right no longer removes the old AI entry before the change is saved; when saving fails, the old entry stays and the new one is removed again.
 - The install code form now offers all seven rights (vault, machines and agent were missing).
 - A message of an app with a dedupe key is dropped as a duplicate for the same person whatever way the app writes the person's id.
+- A message of an app to a role no longer names a person who has not signed in yet by an internal id (the answer leaves the person out).
 
 ## Machines (step 6a+6b)
 

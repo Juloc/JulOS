@@ -122,6 +122,20 @@ public class NotifyDoorTests
     }
 
     [Fact]
+    public async Task A_role_answers_a_person_without_a_sub_without_a_person_and_never_with_the_internal_id()
+    {
+        await using var n = await Notices.StartAsync();
+        var first = await n.SendAsync(Notices.Message(new { role = "editor" }));
+        Assert.Equal(OldInstall.MemberSub.ToString(), first.Body.GetProperty("results")[0].GetProperty("person").GetString());
+        await n.Host.Data.ExecAsync("delete from person_sub where user_id = $1", OldInstall.MemberId);          // not signed in through the centre yet
+        var sent = await n.SendAsync(Notices.Message(new { role = "editor" }, title: "Again"));
+        Assert.Equal(["hub"], sent.Delivered);
+        var result = sent.Body.GetProperty("results")[0];
+        Assert.False(result.TryGetProperty("person", out _), sent.Body.GetRawText());
+        Assert.DoesNotContain(OldInstall.MemberId.ToString(), sent.Body.GetRawText());
+    }
+
+    [Fact]
     public async Task An_app_that_is_not_linked_a_body_that_is_too_big_and_a_wrong_message_are_refused()
     {
         await using var n = await Notices.StartAsync();
@@ -165,7 +179,7 @@ public class NotifyDoorTests
         Assert.Equal("duplicate", (await n.SendAsync(Notices.Message(new { person = "{" + sub + "}" }, dedupe: "list-5"))).Dropped);
         Assert.Equal(1, await n.CountAsync(OldInstall.MemberId));
         // the history line holds the short form of the one written form
-        Assert.Equal(3, await n.Host.Data.ScalarAsync<long>("select count(*) from account_audit where event = 'app.notify' and detail like '% person=' || $1", sub[..8]));
+        Assert.Equal(3, await n.Host.Data.ScalarAsync<long>("select count(*) from account_audit where event = 'app.notify' and detail like '% person=' || $1::text", sub[..8]));
     }
 
     [Fact]

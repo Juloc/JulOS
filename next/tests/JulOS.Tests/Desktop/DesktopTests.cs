@@ -82,16 +82,6 @@ public class DesktopTests
         Assert.NotEqual(HttpStatusCode.SeeOther, wrong.Status);
     }
 
-    [Fact]
-    public async Task My_apps_is_a_page_of_its_own_with_the_menu_around_it()
-    {
-        await using var a = await StartAsync();
-        var page = await a.GetAsync("/apps", a.Member);
-        Assert.Equal(HttpStatusCode.OK, page.Status);
-        Assert.Contains("Test App", page.Html);
-        Assert.Contains("href=\"/apps\"", page.Html);
-    }
-
     // ---- the widgets of the linked apps (5c) ----
 
     private const string Widgets = """[{"id":"open","name":{"en":"Open tasks","de":"Offene Aufgaben"},"sizes":["1x1","2x1"],"path":"/widgets/open"},{"id":"evil","name":{"en":"Evil"},"sizes":["1x1"],"path":"/admin/secret"}]""";

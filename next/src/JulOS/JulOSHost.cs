@@ -68,7 +68,6 @@ public static class JulOSHost
             new("/approvals", "nav.approvals", "bot", Permissions.Session),                  // step 4: what the AI asks to do, for everybody who is signed in
             new("/hosts", "nav.hosts", "monitor", Permissions.Session),                          // the machines ("Rechner"): the hosts pages are for everybody who is signed in (user test 2026-12-12, #3)
             new("/store", "nav.store", "grid", HubPermissions.Centre, Check: owner.IsOwner),                  // step 4, S4: the store for the owner of the centre (the pages check the owner again: a 403 for anybody else)
-            new("/apps", "nav.apps", "grid", Permissions.Session),                              // step 5: what the start page showed (my apps, the requests that wait, the invitation)
             new("/centre", "nav.centre", "shield", HubPermissions.Centre, Check: owner.IsOwner),          // step 3c: for the owner of the centre; the menu shows it to him alone, another administrator who opens it gets a 403 (decision 18)
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
             // the backup is a settings area of the owner (UI-12, night 12 Dec): the base adds Appearance, Account, AI and the installation around it

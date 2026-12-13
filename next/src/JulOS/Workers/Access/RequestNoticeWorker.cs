@@ -29,7 +29,7 @@ public sealed class RequestNoticeWorker(Notifier notifier, TextCatalog texts, Np
         while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false));
     }
 
-    internal async Task RoundAsync(CancellationToken ct)
+    public async Task RoundAsync(CancellationToken ct)
     {
         var rows = await db.QueryAsync("select q.app_id, q.user_id, a.name, u.name from app_requests q join oidc_apps a on a.id = q.app_id join users u on u.id = q.user_id where not q.notified order by q.created_at limit 20",
             r => (App: r.GetGuid(0), User: r.GetGuid(1), AppName: r.GetString(2), Name: r.GetString(3)), ct);

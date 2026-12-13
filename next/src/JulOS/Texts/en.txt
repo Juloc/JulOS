@@ -297,10 +297,6 @@ approvals.level_text = Choose the access, the app and what it may do there.
 approvals.level_client = Access
 approvals.level_app = App
 approvals.level_level = May do
-access.my_apps = Your apps
-access.my_apps_empty = No app yet
-access.my_apps_empty_text = You have no role in any app yet. Somebody who administers an app can invite you to it.
-access.waiting = Your request for {app} waits for the owner of JulOS.
 access.card = Who comes in
 access.title = How people come into the app
 access.text = Who may come into {app}, and how. A person always gets an account at JulOS and a role in this app only.
@@ -643,8 +639,6 @@ err.host.update.refused = The agent refused the update.
 connect.scope.hosts = See your machines and whether their agents are online (the list only; it cannot reach the machines)
 connect.scope.agent = Send requests to the agents on your machines (the agent decides for itself what it allows)
 
-nav.apps = My apps
-apps.title = My apps
 desktop.open_app = Open
 
 notice.approval.title = An AI asks for your approval

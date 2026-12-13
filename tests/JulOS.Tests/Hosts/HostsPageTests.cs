@@ -160,6 +160,33 @@ public class HostsPageTests
     }
 
     [Fact]
+    public async Task The_dialogs_opened_from_the_page_of_a_machine_return_to_it_and_those_opened_from_the_list_return_to_the_list()
+    {
+        await using var h = await HostsHost.StartAsync();
+        var host = await h.AddHostAsync(h.Alice.Id, "Test Desktop");
+        await h.AddAgentAsync(h.Alice.Id, host);
+        var page = (await h.GetAsync($"/hosts/{host}", h.Alice)).Html;
+        foreach (var step in new[] { "pair", "rename", "delete" }) Assert.Contains($"/hosts/{host}/{step}?from=host", page);
+        Assert.DoesNotContain("from=host", (await h.GetAsync("/hosts", h.Alice)).Html);          // the list links them plainly
+
+        // rename: saved from the machine's page it lands there, from the list on the list; a foreign word is no address
+        var form = (await h.GetAsync($"/hosts/{host}/rename?from=host", h.Alice)).Html;
+        Assert.Contains($"/hosts/{host}/rename?from=host", form);
+        Assert.Contains($"href=\"/hosts/{host}\"", form);
+        Assert.Equal($"/hosts/{host}", (await h.PostAsync($"/hosts/{host}/rename?from=host", h.Alice, ("name", "First"))).Location);
+        Assert.Equal("/hosts", (await h.PostAsync($"/hosts/{host}/rename", h.Alice, ("name", "Second"))).Location);
+        Assert.Equal("/hosts", (await h.PostAsync($"/hosts/{host}/rename?from=https://evil.example.com", h.Alice, ("name", "Third"))).Location);
+
+        // pair and delete: the way back of the question
+        var pair = (await h.GetAsync($"/hosts/{host}/pair?from=host", h.Alice)).Html;
+        Assert.Contains($"/hosts/{host}/pair?from=host", pair);
+        Assert.Contains($"href=\"/hosts/{host}\"", pair);
+        Assert.Contains($"href=\"/hosts/{host}\"", (await h.GetAsync($"/hosts/{host}/delete?from=host", h.Alice)).Html);
+        // deleting ends at the list in every case: the machine is gone
+        Assert.Equal("/hosts", (await h.PostAsync($"/hosts/{host}/delete?from=host", h.Alice)).Location);
+    }
+
+    [Fact]
     public async Task A_post_with_a_missing_or_unknown_step_is_refused_and_says_nothing_was_saved()
     {
         await using var h = await HostsHost.StartAsync();

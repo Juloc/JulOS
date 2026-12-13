@@ -188,9 +188,14 @@ public class AccessTests
         Assert.Equal(1, await a.Host.CountAsync("select count(*) from app_requests"));
         Assert.Empty(await a.RolesOfAsync("hopeful"));
         Assert.StartsWith("/oidc/no-access", await a.ToSecondAppAsync(session));            // waiting is no access
-        var start = await a.GetAsync("/apps", session);
-        Assert.Contains("waits for the owner", start.Html);
         Assert.Equal(HttpStatusCode.Forbidden, (await a.GetAsync("/centre", session)).Status);
+
+        // the owner is told once, with a link to the page of the request (night 13 Dec: "My apps" is gone)
+        var sp = a.Host.Kit.App.Services;
+        var worker = new RequestNoticeWorker(sp.GetRequiredService<Base.Web.Notifications.Notifier>(), sp.GetRequiredService<Base.Ui.TextCatalog>(), a.Host.Data, Microsoft.Extensions.Logging.Abstractions.NullLogger<RequestNoticeWorker>.Instance);
+        await worker.RoundAsync(CancellationToken.None);
+        await worker.RoundAsync(CancellationToken.None);
+        Assert.Equal(1, await a.Host.CountAsync($"select count(*) from notifications where kind = 'access' and user_id = '{OldInstall.OwnerId}' and link like '/centre/apps/{AccessHost.SecondId}/requests/%' and body like '%hopeful%'"));
 
         // the owner sees the request on the page of the app and answers it
         var id = await a.Host.Data.ScalarAsync<Guid>("select id from users where name = 'hopeful'", CancellationToken.None);
@@ -344,22 +349,22 @@ public class AccessTests
     public async Task A_person_sees_only_the_apps_they_have_a_role_in_and_the_centre_is_shown_to_the_owner_alone()
     {
         await using var a = await AccessHost.StartAsync();
-        var member = await a.GetAsync("/apps", a.Member);
+        // "My apps" is gone (night 13 Dec): the desk lists the apps a person has a role in, also without script (base decision 505)
+        var member = await a.GetAsync("/", a.Member);
         Assert.Contains("Test App", member.Html);
         Assert.DoesNotContain("Second App", member.Html);
         Assert.DoesNotContain("Blocked App", member.Html);
-        var owner = await a.GetAsync("/apps", a.Owner);
+        var owner = await a.GetAsync("/", a.Owner);
         Assert.Contains("Test App", owner.Html);
-        Assert.Contains("Second App", owner.Html);                                // admin in every app that is on
+        // "Second App" has no address, so the desk has no tile for it (DeskMemory: only apps that open)
         Assert.DoesNotContain("Blocked App", owner.Html);
 
         var second = await a.Host.Kit.AddPersonAsync("second-admin", "admin");
         Assert.Contains("href=\"/centre\"", owner.Html);
-        var other = await a.GetAsync("/apps", second.Token);
+        var other = await a.GetAsync("/", second.Token);
         Assert.DoesNotContain("href=\"/centre\"", other.Html);                    // another administrator holds the permission but not the place
         Assert.Equal(HttpStatusCode.Forbidden, (await a.GetAsync("/centre", second.Token)).Status);           // and the page still says no by itself
-
-        Assert.Contains("No app yet", (await a.GetAsync("/apps", second.Token)).Html);
+        Assert.DoesNotContain("Test App", other.Html);                               // no role in any app, no app on the desk
     }
 
     [Fact]

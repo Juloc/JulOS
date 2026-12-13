@@ -8,6 +8,10 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Base 2.0.0-dev.72: the taskbar replaces the dock, windows of an app group under its icon.
+- On a PC every place of JulOS (machines, AI approvals, store, centre, settings, account) opens as a window of the desk; the address bar still takes you to the place, as a window on the desk. The phone keeps the pages.
+- "My apps" is gone: the apps are on the desk and in the start panel. "Invite a person" is an entry of the start panel.
+- The owner gets a notice (bell, toast, push) when somebody asks to join an app, linking to the request.
 - Settings are the base's one page inside the menu: Personal (appearance, account, AI), then Administration (the backup for the owner, installation, connections); no second "Einstellungen" (UI-12).
 - Machines: a row opens the machine; pair, rename and delete are in the row menu and, on the machine's page, in the head; rename and pair open as dialogs; delete asks "Delete {name}?" (#20).
 - The centre: the page of an app has its steps in the head, and its small forms open as dialogs.

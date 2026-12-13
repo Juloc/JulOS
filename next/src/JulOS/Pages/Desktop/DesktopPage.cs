@@ -19,6 +19,7 @@ public sealed class DesktopPage(ReadDesk readDesk, ChangeDesk changeDesk, DeskMe
     private IReadOnlyList<WidgetEntry> _widgets = [];
     private string? _query;
     private bool _pick;
+    private string? _open;
 
     public override async ValueTask Load(PageContext c)
     {
@@ -28,6 +29,7 @@ public sealed class DesktopPage(ReadDesk readDesk, ChangeDesk changeDesk, DeskMe
         _apps = memory.AppsFor(c.Caller!);
         _query = c.Query("q");
         _pick = c.Query("widgets") == "1";
+        _open = c.Query("open");        // a visit to /hosts from the address bar comes back as /?open=/hosts (decisions 502 and 503 of the base)
         // the widgets of this server, and those the apps with a tile tell in their /api/about, only for an app whose address a window may frame (the frame is their one way in, SHELL-04)
         _widgets = [.. WidgetCatalog.Own(options, c), .. about.Entries(_apps, frames.Origins(), c.Caller!.Language == "de" ? "de" : "en")];
     }
@@ -58,6 +60,8 @@ public sealed class DesktopPage(ReadDesk readDesk, ChangeDesk changeDesk, DeskMe
             Windows = windows,
             WidgetCatalog = _widgets,
             WidgetsOpen = _pick,
+            Places = new AppEntry("julos", "JulOS", DeskPlaces.IconHref, "/", Symbol: "home"),        // JulOS's own pages open as windows of the desk (the owner's rule: no ordinary page but the sign-in)
+            Open = _open,
         });
     }
 }

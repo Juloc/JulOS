@@ -25,13 +25,5 @@ public sealed record InviteInput(string? Name, IReadOnlyList<(Guid AppId, string
 /// <summary>An invitation was made: the link's token (shown once by the page), the name and when it ends.</summary>
 public sealed record InviteMade(string Name, string Token, DateTimeOffset ExpiresAt);
 
-/// <summary>An app a person has a role in, for the start page; a request that waits, for the same.</summary>
-public sealed record MyApp(Guid AppId, string Name, string Role);
-
-public sealed record MyRequest(Guid AppId, string Name);
-
-/// <summary>What the start page shows of the person: their apps, their requests that wait, and whether they may invite anybody (the page shows the link then).</summary>
-public sealed record StartView(IReadOnlyList<MyApp> Apps, IReadOnlyList<MyRequest> Requests, bool CanInvite);
-
 /// <summary>An app as the rules of access read it: its roles, whether it is on, its mode and the default role the owner chose (null: none chosen).</summary>
 public sealed record AppAccess(Guid Id, string Name, string ClientId, string[] Roles, bool Enabled, string Registration, string? DefaultRole);

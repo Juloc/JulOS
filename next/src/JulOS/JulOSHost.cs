@@ -50,7 +50,7 @@ public static class JulOSHost
         // the apps that connect to JulOS (decisions 32 to 36): tools, signin, notify and ai; the hooks make the sign-in client and the entry at the AI app inside the base's grant, and take them away again when a right ends; an install code of the owner (or of the store) links an app at its first start
         Connect = links.Options(),
         // the desktop at / (step 5, decision 62): the origins a window may show and the apps of the search come from memory, never from a request
-        Desk = new DeskOptions { AppOrigins = desk.Origins, Apps = desk.AppsFor, AppIcons = desk.IconFor, FramesOwnSignIn = true },
+        Desk = new DeskOptions { AppOrigins = desk.Origins, Apps = desk.AppsFor, AppIcons = desk.IconFor, FramesOwnSignIn = true, OwnPlaces = true },
         Doors = [new ApiDoor(JulOS.Tools.ToolPaths.Prefix, ToolDoors.Check, ToolRules.BodyCap), new ApiDoor(JulOS.Vault.VaultPaths.Prefix, JulOS.Vault.VaultDoors.Check, JulOS.Vault.VaultRules.BodyCap),
             // the agents (the same paths as before: installed agents have them built in, decision 47) and the machines for connected apps with the right hosts (decision 56)
             new ApiDoor(HostPaths.AgentPrefix, HostDoors.CheckAgent, 4096), new ApiDoor(HostPaths.AppPrefix, HostDoors.CheckApp, 4096),
@@ -68,7 +68,6 @@ public static class JulOSHost
             new("/approvals", "nav.approvals", "bot", Permissions.Session),                  // step 4: what the AI asks to do, for everybody who is signed in
             new("/hosts", "nav.hosts", "monitor", Permissions.Session),                          // the machines ("Rechner"): the hosts pages are for everybody who is signed in (user test 2026-12-12, #3)
             new("/store", "nav.store", "grid", HubPermissions.Centre, Check: owner.IsOwner),                  // step 4, S4: the store for the owner of the centre (the pages check the owner again: a 403 for anybody else)
-            new("/apps", "nav.apps", "grid", Permissions.Session),                              // step 5: what the start page showed (my apps, the requests that wait, the invitation)
             new("/centre", "nav.centre", "shield", HubPermissions.Centre, Check: owner.IsOwner),          // step 3c: for the owner of the centre; the menu shows it to him alone, another administrator who opens it gets a 403 (decision 18)
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
             // the backup is a settings area of the owner (UI-12, night 12 Dec): the base adds Appearance, Account, AI and the installation around it
@@ -194,6 +193,7 @@ public static class JulOSHost
         services.AddSingleton<ToolSettings>();
         services.AddSingleton<ToolProposals>();
         services.AddHostedService<ToolSweepWorker>();
+        services.AddHostedService<JulOS.Access.RequestNoticeWorker>();
     }
 
     /// <summary>Brings the schema up to date, writes the setup code to the log while there is no account, then starts.</summary>

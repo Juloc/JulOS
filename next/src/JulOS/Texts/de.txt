@@ -297,10 +297,6 @@ approvals.level_text = Wähle den Zugang, die App und was er dort darf.
 approvals.level_client = Zugang
 approvals.level_app = App
 approvals.level_level = Darf
-access.my_apps = Deine Apps
-access.my_apps_empty = Noch keine App
-access.my_apps_empty_text = Du hast noch keine Rolle in einer App. Wer eine App verwaltet, kann dich dazu einladen.
-access.waiting = Deine Anfrage für {app} wartet auf den Besitzer von JulOS.
 access.card = Wer hereinkommt
 access.title = Wie Personen in die App kommen
 access.text = Wer in {app} hineinkommt und wie. Eine Person bekommt immer ein Konto bei JulOS und eine Rolle nur in dieser App.
@@ -643,12 +639,12 @@ err.host.update.refused = Der Agent hat die Aktualisierung abgelehnt.
 connect.scope.hosts = Deine Rechner sehen und ob ihre Agenten online sind (nur die Liste; die Rechner selbst erreicht die App damit nicht)
 connect.scope.agent = Anfragen an die Agenten auf deinen Rechnern senden (der Agent entscheidet selbst, was er erlaubt)
 
-nav.apps = Meine Apps
-apps.title = Meine Apps
 desktop.open_app = Öffnen
 
 notice.approval.title = Eine KI bittet um deine Freigabe
 notice.approval.body = {client} möchte {tool} in {app} ausführen.
+notice.access.title = Jemand bittet um Zugang zu einer App
+notice.access.body = {person} bittet um Zugang zu {app}.
 # the backup (step 9a, docs/BACKUP.md)
 settings.backup = Datensicherung
 settings.sub.backup = Die tägliche Sicherung, ihr zweites Ziel und der Wiederherstellungsschlüssel

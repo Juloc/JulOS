@@ -7,12 +7,12 @@ using JulOS.Hub;
 namespace JulOS.Store;
 
 /// <summary>
-/// The owner takes an app of the store away (decision 39): its link is taken back (the key is revoked; the hook of the link blocks its sign-in client, ends its sessions and the yes for its chats and removes its entry at the AI app, as every end of a link does) and the docker app
-/// is asked to uninstall it (<c>POST /uninstalls</c>); a row of the job is kept. Refused for a system app before the docker app is asked (decision 94; the docker app's own refusal <c>system_app</c> is the second lock, same code). The docker app is asked FIRST: when it refuses, nothing was revoked and nothing was sent to the AI app (the removal of an entry there is an outbound call that a rollback cannot take back). The link is found by the address of the last install here, when the link at that address is this app's own (or gave no id), or, for an app the store did not install, by the id the app gave when it linked; the link of another app at that address stays. A
+/// The owner takes an app of the store away (decision 39): the docker app is asked to uninstall it (<c>POST /uninstalls</c>) and a row of the job is kept. The link is taken back only when the job has SUCCEEDED, by the poll in the transaction that records the outcome
+/// (<see cref="StoreStore.RevokeLinksAsync"/>, SD-06; the hook of the link blocks its sign-in client, ends its sessions and the yes for its chats and removes its entry at the AI app, as every end of a link does); a failed or timed-out uninstall keeps the link. Refused for a system app before the docker app is asked (decision 94; the docker app's own refusal <c>system_app</c> is the second lock, same code). The link is found by the address of the last install here, when the link at that address is this app's own (or gave no id), or, for an app the store did not install, by the id the app gave when it linked; the link of another app at that address stays. A
 /// dangerous step (AUTH-15, the proof is used up). History: <c>store.uninstall</c>. The owner alone. Gives the id of the row.
 /// </summary>
 [NoTool("the store is the administration of the owner, not a tool (TOOL-04)")]
-public sealed class UninstallApp(AuditStore audit, TimeProvider clock, ConnectStore connect, DockerAppClient docker) : Service<AppInput, Guid>
+public sealed class UninstallApp(AuditStore audit, TimeProvider clock, DockerAppClient docker) : Service<AppInput, Guid>
 {
     public const string Purpose = "store.uninstall";
 
@@ -28,21 +28,13 @@ public sealed class UninstallApp(AuditStore audit, TimeProvider clock, ConnectSt
         var origin = await StoreStore.LastOriginAsync(c.Tx, c.In.App, c.Ct);
         try
         {
-            // the docker app first (SD-01): the end of a link reaches the AI app over HTTP and no rollback takes that back, so nothing is revoked before the docker app has accepted the job
+            // the docker app first (SD-01); the link is NOT touched here (SD-06): the poll takes it back when the job has succeeded
             var config = StoreSettings.Parse(await c.Tx.QueryAsync(StoreSettings.ConfigSql, StoreSettings.ReadRow, c.Ct));
             var job = await (await docker.OpenAsync(config, c.Ct)).UninstallAsync(c.In.App, c.Ct);
-            // the link of THIS app only (SD-03): by the address of its last install, when the link there is its own (or gave no id), else by the id the app gave when it linked
-            var linked = await c.Tx.QueryAsync("""
-                select a.id from connected_apps a join app_links l on l.connected_app_id = a.id
-                where a.key_hash is not null and a.revoked_at is null
-                  and ((lower(a.origin) = lower($1) and (l.app_id is null or l.app_id = $2)) or ($1 is null and l.app_id = $2))
-                """, r => r.GetGuid(0), c.Ct, origin, c.In.App);
-            foreach (var linkId in linked)
-                if (await connect.RevokeByIdAsync(c.Tx, linkId, c.Ct) is { } app) await connect.NotifyChangedAsync(c.Tx, app, app.Scopes, [], c.Ct);
             var label = (await c.Tx.QueryAsync("select label from store_installs where app = $1 order by started_at desc limit 1", r => r.GetString(0), c.Ct, c.In.App)).FirstOrDefault() ?? c.In.App;
             var id = Ids.New();
             await StoreStore.AddAsync(c.Tx, id, "uninstall", c.In.App, label, null, origin, null, false, job, c.UserId, clock.GetUtcNow(), c.Ct);
-            await audit.AddAsync(c.Tx, c.Caller.Name, "store.uninstall", c.Client.Address, $"{label}{(origin is null ? "" : " (" + origin + ")")}, links taken back: {linked.Count}", c.Ct);
+            await audit.AddAsync(c.Tx, c.Caller.Name, "store.uninstall", c.Client.Address, $"{label}{(origin is null ? "" : " (" + origin + ")")}, link kept until the job has succeeded", c.Ct);
             return id;
         }
         catch (DockerAppException e) { return StoreErrors.From(e); }

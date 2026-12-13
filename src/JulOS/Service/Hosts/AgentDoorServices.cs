@@ -28,7 +28,7 @@ public sealed class RedeemAgentCode(TimeProvider clock, AgentLinks links) : Serv
         if (!AgentCredentials.LooksLikeCode(a.Code)) return DoorAnswer<AgentEnrolled>.No(AgentRefusals.BadCode);
         var info = new AgentInfo(AgentLabels.Clean(a.Version), AgentLabels.Clean(a.Platform), AgentLabels.CleanText(a.Hostname), AgentLabels.CleanText(a.Os));
         if (await HostStore.RedeemAsync(c.Tx, a.Code!, info, clock.GetUtcNow(), c.Ct) is not { } done) return DoorAnswer<AgentEnrolled>.No(AgentRefusals.BadCode);
-        links.Disconnect(done.HostId, done.Role);          // pairing again: the link of the old token of THIS role ends (the agent of the other role stays)
+        links.Disconnect(done.HostId, done.Role);          // pairing again: the link of the old token of THIS role ends (the agent of the other role stays); a link that is still being set up is caught by StillAgent
         return DoorAnswer<AgentEnrolled>.Yes(new AgentEnrolled(done.Token, done.HostId, done.Role));
     }
 }
@@ -44,6 +44,18 @@ public sealed class FindAgent : Service<AgentTokenAsk, DoorAnswer<AgentRow>>
         if (string.IsNullOrEmpty(c.In.Token) || c.In.Token.Length > AgentCredentials.MaxTokenLength) return DoorAnswer<AgentRow>.No(AgentRefusals.Unknown);
         return await HostStore.FindByTokenAsync(c.Sql, c.In.Token, c.Ct) is { } agent ? DoorAnswer<AgentRow>.Yes(agent) : DoorAnswer<AgentRow>.No(AgentRefusals.Unknown);
     }
+}
+
+/// <summary>
+/// Whether the token of a link that just registered still belongs to the same agent (host, person and role): asked once after the link is entered in <see cref="AgentLinks"/>, because the token was checked before the hello, which may take seconds,
+/// and the agent can be removed or paired again meanwhile. A service of the server itself: the link runs outside the request that opened it. One read, the token compared by its hash.
+/// </summary>
+public sealed class StillAgent : Service<AgentStillAsk, bool>
+{
+    public override ServiceInfo Info => ServiceInfo.System(Op.Read);
+
+    protected override async ValueTask<Result<bool>> Run(Call<AgentStillAsk> c) =>
+        await HostStore.FindByTokenAsync(c.Sql, c.In.Token, c.Ct) is { } now && now.HostId == c.In.HostId && now.UserId == c.In.UserId && now.Role == c.In.Role;
 }
 
 /// <summary>

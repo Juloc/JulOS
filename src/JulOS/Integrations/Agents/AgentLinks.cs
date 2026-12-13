@@ -41,7 +41,10 @@ public sealed class AgentLinks(ILogger<AgentLinks> log, TimeProvider time)
     /// Found by host AND person, so it is that person's agent or none. A desktop role link never gets a <c>/v1/host/*</c> request.
     /// </summary>
     public AgentLink? For(Guid hostId, Guid userId, string path, IReadOnlyCollection<string> enrolledRoles) =>
-        AgentRoute.Pick(path, Get(hostId, userId, AgentRoute.Host), Get(hostId, userId, AgentRoute.Desktop), enrolledRoles, l => l.Caps, l => l.Legacy);
+        AgentRoute.Pick(path, Enrolled(hostId, userId, AgentRoute.Host, enrolledRoles), Enrolled(hostId, userId, AgentRoute.Desktop, enrolledRoles), enrolledRoles, l => l.Caps, l => l.Legacy);
+
+    /// <summary>The link of this role only when the machine still has an agent of that role enrolled: a link of a role whose token is gone is never asked.</summary>
+    private AgentLink? Enrolled(Guid hostId, Guid userId, string role, IReadOnlyCollection<string> enrolledRoles) => enrolledRoles.Contains(role) ? Get(hostId, userId, role) : null;
 
     /// <summary>All connected agents of this machine of this person, the host role first (for the update and the switch, which concern every agent of the machine).</summary>
     public IReadOnlyList<AgentLink> Of(Guid hostId, Guid userId) => [.. AgentRoute.Roles.Select(r => Get(hostId, userId, r)).OfType<AgentLink>()];
@@ -77,8 +80,23 @@ public sealed class AgentLinks(ILogger<AgentLinks> log, TimeProvider time)
         }
     }
 
-    /// <summary>Nimmt eine aufgebaute WebSocket-Verbindung entgegen und bedient sie, bis sie endet. <paramref name="touch"/> merkt, was der Agent von sich meldet.</summary>
-    public async Task RunAsync(WebSocket ws, Guid hostId, Guid userId, string role, bool legacy, string serverVersion, Func<AgentInfo, Task> touch, CancellationToken ct, Func<AgentLink, Task>? connected = null)
+    /// <summary>Wer die Pruefung nicht beantworten kann (Datenbank nicht erreichbar), gilt als nicht gueltig: ein Link ohne bestaetigten Token bleibt nicht stehen, der Agent verbindet sich neu.</summary>
+    private async Task<bool> StillValidAsync(Func<Task<bool>> stillValid, Guid hostId)
+    {
+        try { return await stillValid().ConfigureAwait(false); }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            log.LogWarning("Agent-Link {Host}: Token konnte nicht erneut geprueft werden ({Type})", hostId, e.GetType().Name);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Nimmt eine aufgebaute WebSocket-Verbindung entgegen und bedient sie, bis sie endet. <paramref name="touch"/> merkt, was der Agent von sich meldet.
+    /// <paramref name="stillValid"/> fragt, nachdem die Verbindung eingetragen ist, ob der Token noch gilt (er wurde vor dem Hello einmal geprueft; der Hello darf bis zu <see cref="AgentLink.HelloTimeout"/> dauern, und in dieser Zeit kann der Agent entfernt oder neu gekoppelt worden sein):
+    /// gilt er nicht mehr (oder laesst sich das nicht feststellen), wird die Verbindung wieder entfernt und getrennt.
+    /// </summary>
+    public async Task RunAsync(WebSocket ws, Guid hostId, Guid userId, string role, bool legacy, string serverVersion, Func<AgentInfo, Task> touch, CancellationToken ct, Func<AgentLink, Task>? connected = null, Func<Task<bool>>? stillValid = null)
     {
         var link = new AgentLink(ws, hostId, userId, role, legacy, log, time.GetUtcNow());
         AgentHello? hello;
@@ -95,6 +113,13 @@ public sealed class AgentLinks(ILogger<AgentLinks> log, TimeProvider time)
         var key = (hostId, role);
         Replace(key, link);
         log.LogInformation("Agent-Link {Host}: verbunden (Rolle {Role}, Agent {Version}, {Platform})", hostId, role, hello.Version ?? "?", hello.Info.Platform ?? "?");
+        if (stillValid is not null && !await StillValidAsync(stillValid, hostId).ConfigureAwait(false))
+        {
+            _links.TryRemove(new KeyValuePair<(Guid Host, string Role), AgentLink>(key, link));
+            link.Disconnect();
+            log.LogInformation("Agent-Link {Host}: Token nicht mehr gueltig (Rolle {Role}), getrennt", hostId, role);
+            return;
+        }
         await touch(hello.Info).ConfigureAwait(false);
         if (connected is not null)
             _ = Task.Run(async () =>

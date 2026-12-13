@@ -35,6 +35,9 @@ public sealed record AgentEnrolled(string Token, Guid HostId, string Role);
 /// <summary>What the link door asks: the agent of a token (the token itself is never kept).</summary>
 public sealed record AgentTokenAsk(string Token);
 
+/// <summary>The agent a link was opened for: asked again, after the link registered, whether this token still belongs to it.</summary>
+public sealed record AgentStillAsk(string Token, Guid HostId, Guid UserId, string Role);
+
 /// <summary>A touch: what the agent said in its hello (or nothing, when its link ended).</summary>
 public sealed record AgentTouchAsk(Guid UserId, Guid HostId, string Role, AgentInfo Info);
 

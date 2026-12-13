@@ -28,4 +28,4 @@ Updated 2026-12-13 18:00. Older state: [history/STATE-2026-12-13.md](history/STA
 **No release until the stopgap is gone (owner, 13 Dec).** Dev pre-releases allowed. Owner questions open: none.
 
 ## Only on the dev PC (not on GitHub)
-Nothing of the repository. Outside it: the walkthrough pictures (`~/.local/share/base-walkthrough/julos/`), check logs (`~/.cache/base-check/`), the scratch scripts of this chat. Access used: ssh to the server (key on the PC) and `gh` login (names only).
+Two old local branches from before the root move, `claude/integr-m0` (1 commit) and `claude/mcp-stufe-2-d721bf` (8 commits): not pushed, their commits carry a private author address (C-06); likely superseded, look before deleting. Outside the repository: the walkthrough pictures (`~/.local/share/base-walkthrough/julos/`), check logs (`~/.cache/base-check/`), the scratch scripts of this chat. Access used: ssh to the server (key on the PC) and `gh` login (names only).

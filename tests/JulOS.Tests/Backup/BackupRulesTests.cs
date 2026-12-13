@@ -83,6 +83,17 @@ public class BackupRulesTests
     }
 
     [Fact]
+    public void The_root_folder_is_refused_as_a_second_target_however_it_is_written()
+    {
+        // the root lies above the data folder (the dumps, the key and the plain copy would go into the root of the container); a way to write it that passes the shape check must not pass the guard (BIH-04)
+        foreach (var root in new[] { "/.", "/./", "//", "///", "/./.", "/data/..x/.." }) Assert.NotNull(BackupRules.CopyPathProblem(root, "/data/backup", "/data"));
+        foreach (var root in new[] { "/.", "/./", "//", "/./." }) Assert.Equal("copy_data", BackupRules.CopyPathProblem(root, "/data/backup", "/data"));
+        // a folder next to the data folder is still fine, and the data folder is not taken for a root
+        Assert.Null(BackupRules.CopyPathProblem("/mnt/second/", "/data/backup", "/data"));
+        Assert.Null(BackupRules.CopyPathProblem("/mnt/.", "/data/backup", "/data"));
+    }
+
+    [Fact]
     public void The_recovery_key_is_52_characters_in_groups_of_four_and_reads_back_with_slips_of_spacing()
     {
         var key = RecoveryKey.New();

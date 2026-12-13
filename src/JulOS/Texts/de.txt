@@ -275,6 +275,7 @@ stepup.for.tool.level = Mehr Rechte für eine KI ändern, worum sie bitten darf.
 stepup.for.tool.trust = Ein vertrauter Agent darf freigegebene Werkzeuge ohne Nachfrage nutzen. Bestätige, dass du es bist, bevor es gespeichert wird.
 stepup.for.tool.ai = Die KI-App bestimmt, wer Werkzeugaufrufe verlangen darf. Bestätige, dass du es bist, bevor sie geändert wird.
 history.tool.approve = KI-Anfrage erlaubt
+history.tool.card = Bestätigt in der KI-App
 history.tool.deny = KI-Anfrage abgelehnt
 history.tool.chat.grant = Freigabe für einen Chat gegeben
 history.tool.chat.end = Freigabe für einen Chat beendet

@@ -133,10 +133,10 @@ public class IssuerHubClientTests
     }
 
     /// <summary>The centre signs a statement for one call (<see cref="ToolSigner"/>, the signing of the door of statements).</summary>
-    private static async Task<string> SignStatementAsync(IssuerHost centre, Guid sub, string tool, string args, ToolMode mode = ToolMode.Read, string audience = RpAddress, bool stp = false)
+    private static async Task<string> SignStatementAsync(IssuerHost centre, Guid sub, string tool, string args, ToolMode mode = ToolMode.Read, string audience = RpAddress)
     {
         var signer = centre.Kit.App.Services.GetRequiredService<ToolSigner>();
-        var request = new ToolStatementRequest(sub, audience, "ai", "claude-code", "Claude Code", tool, args, mode, stp);
+        var request = new ToolStatementRequest(sub, audience, "ai", "claude-code", "Claude Code", tool, args, mode);
         Assert.Null(signer.Check(request));
         var result = await signer.SignAsync(request, CancellationToken.None);
         Assert.True(result.Ok, result.Error?.Code);
@@ -183,9 +183,10 @@ public class IssuerHubClientTests
     {
         await using var w = await World.CreateAsync();
         var signer = w.Centre.Kit.App.Services.GetRequiredService<ToolSigner>();
-        var good = new ToolStatementRequest(OldInstall.MemberSub, RpAddress, "ai", "claude-code", "Claude Code", "save_item", Fingerprint("{}"), ToolMode.Approved, true);
+        var good = new ToolStatementRequest(OldInstall.MemberSub, RpAddress, "ai", "claude-code", "Claude Code", "save_item", Fingerprint("{}"), ToolMode.Approved);
         Assert.Null(signer.Check(good));
-        foreach (var bad in new[] { good with { Mode = ToolMode.Read }, good with { Args = "short" }, good with { Tool = "has space" }, good with { Audience = "http://insecure.example.com" }, good with { Sub = Guid.Empty }, good with { Mode = (ToolMode)9 } })
+        Assert.Null(signer.Check(good with { Card = true }));          // via card only on an approved statement
+        foreach (var bad in new[] { good with { Mode = ToolMode.Read, Card = true }, good with { Mode = ToolMode.Chat, Card = true }, good with { Args = "short" }, good with { Tool = "has space" }, good with { Audience = "http://insecure.example.com" }, good with { Sub = Guid.Empty }, good with { Mode = (ToolMode)9 } })
             Assert.NotNull(signer.Check(bad));
     }
 }

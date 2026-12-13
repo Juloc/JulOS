@@ -25,7 +25,7 @@ All under `/api/tools/v1`, JSON, errors `{"error":{"code","message"}}`. Bodies: 
 | Route | Body | Answer |
 |---|---|---|
 | `POST /statement` | `{sub, app, kind: "agent"\|"assistant", tool, arguments, outside?, proposal?, chat?}` | `200 {statement, mode, expiresAt}` |
-| `POST /proposals` | `{sub, app, kind, tool, title?, danger: "routine"\|"dangerous", arguments, preview?, reason?, chat?}` | `201 {proposal, state: "waiting"}`; the same values already open: `200`, same id |
+| `POST /proposals` | `{sub, app, kind, tool, title?, danger: "routine"\|"dangerous", arguments, preview?, reason?, chat?}`; for the press of a card `kind: "card"` and `card: {id, confirmedAt}` (part 10) | `201 {proposal, state: "waiting"}` (a card: `"approved"` or `"waiting"`); the same values already open: `200`, same id |
 | `GET /proposals/{id}?wait=0..25` | – | `200 {state, gone, decidedAt?, usableUntil?, resultCode?}`, never values; long poll, 20 open waits per key |
 | `POST /proposals/{id}/gone` | – | `204`: the agent stopped waiting |
 | `POST /proposals/{id}/values` | – | `200 {tool, arguments}`: the approved values of a "gone" request, once |
@@ -66,11 +66,11 @@ Pages (session; each person sees only their own rows, an administrator's include
 
 Rights that **grow** ask for a fresh proof (passkey or code): a level up, trust. Rights that **shrink** do not: a level down, stop trusting, stop, delete, deny, ending a chat grant. Lowering a level from `propose` ends that client's open requests and chat grants in the app. Unlinking an app ends every level, open request and chat grant for it. **Allow of a dangerous request asks for no proof.**
 
-Security history (names and ids, never a value): `tool.approve` (with `, dangerous` and `, chat` when so), `tool.deny`, `tool.chat.grant`, `tool.chat.end`, `tool.chat.end_all`, `tool.client.level`, `tool.client.trust`, `tool.client.untrust`, `tool.client.block`, `tool.client.delete`, `tool.ai.set`, `tool.ai.reset`.
+Security history (names and ids, never a value): `tool.approve` (with `, dangerous` and `, chat` when so), `tool.deny`, `tool.chat.grant`, `tool.chat.end`, `tool.chat.end_all`, `tool.client.level`, `tool.client.trust`, `tool.client.untrust`, `tool.client.block`, `tool.client.delete`, `tool.card` (a yes from a suggestion card, part 10), `tool.ai.set`, `tool.ai.reset`.
 
 ## 7 Data and the minute
 
-Tables (migrations `003_tools`, `005_chat_end`, `006_app_links`, `013_drop_tool_apps`): `tool_clients` (the AI app's client, unique by `via_client`, `active`, `trusted`, `kind`), `tool_client_apps` (level per app, no row is none), `tool_proposals` (state, `gone`, `values_taken`, `args_sealed` sealed with the server's key and bound to the row, `result_code`), `tool_chat_grants` (one open grant per person, client, app and chat, at most 24 hours), `tool_audit`. The columns `tool_proposals.stp` and `.notified` are no longer read or written. JulOS keeps the last 500 finished requests per person.
+Tables (migrations `003_tools`, `005_chat_end`, `006_app_links`, `013_drop_tool_apps`, `016_drop_proposal_columns`, `017_tool_cards`): `tool_clients` (the AI app's client, unique by `via_client`, `active`, `trusted`, `kind`), `tool_client_apps` (level per app, no row is none), `tool_proposals` (state, `gone`, `values_taken`, `args_sealed` sealed with the server's key and bound to the row, `result_code`), `tool_chat_grants` (one open grant per person, client, app and chat, at most 24 hours), `tool_audit`. The columns `tool_proposals.stp` and `.notified` are dropped (migration 016); the signer has no `stp` any more. JulOS keeps the last 500 finished requests per person.
 
 A request waits until the person decides (it never expires while waiting). The worker of the minute (`SweepToolApprovals`): approved and unused for 5 minutes becomes `expired`; used without an end for 15 minutes becomes `failed` (`no_end`); a request whose client is gone is cancelled; the values of every finished request are wiped; a chat grant that ran out is marked ended.
 
@@ -83,4 +83,15 @@ A request waits until the person decides (it never expires while waiting). The w
 
 ## 9 Tests
 
-`ToolStatementTests`, `ToolProposalDoorTests`, `ToolApprovalTests` (allow, deny, dangerous without proof, again with another mark), `ToolChatGrantTests`, `ToolChatEndTests`, `ToolChatE2ETests` (a second host whose tool door takes the mode chat), `ToolClientTests` (stop, delete, the limit, the race, the AI app is no target), `SheetTextTests`, `ToolModeRulesTests`, `ToolDoorTests` (the list of routes), `LinkedToolsTests` (a link ends with its levels).
+`ToolStatementTests`, `ToolProposalDoorTests`, `ToolCardTests` (the press of a card, part 10), `ToolApprovalTests` (allow, deny, dangerous without proof, again with another mark), `ToolChatGrantTests`, `ToolChatEndTests`, `ToolChatE2ETests` (a second host whose tool door takes the mode chat), `ToolClientTests` (stop, delete, the limit, the race, the AI app is no target), `SheetTextTests`, `ToolModeRulesTests`, `ToolDoorTests` (the list of routes), `LinkedToolsTests` (a link ends with its levels).
+
+## 10 The press of a suggestion card (decision 110)
+
+The AI app shows a suggestion as a card; the person's press on it comes to JulOS as a proposal of kind `card` and is approved at once, so no second click on the sheet is needed. `POST /proposals` with `kind: "card"` (the client of the AI app's own assistant), the usual fields (`sub`, `app`, `tool`, `arguments`, `danger`, `title`, `preview`) and `card: {id, confirmedAt}` (`id` 1 to 64 of `A-Za-z0-9_-`, `confirmedAt` an ISO 8601 time). A card in any other kind, or a card with a wrong field, is 400 `bad_request`.
+
+- **Refusals, in order** (after the checks of any proposal, which include the client's level `propose` in the app = the person's right to the tool): 403 `not_permitted` (nothing stored); 400 `card_stale` (older than 60 seconds, or more than 5 seconds in the future; the id is not spent); 409 `card_used` (this client used the id before); 429 `too_many_waiting` (the id is given back).
+- **`approved`:** a new request of a routine tool, while the person has had fewer than 30 presses approved at once in the last hour, is stored, approved for 5 minutes and marked `card`. The values are sealed and fingerprinted as for any proposal. The AI app then asks for the statement with `proposal: <id>` as always: it is a normal `approved` statement with the extra claim **`via: "card"`**, taken once, for exactly these values. The base's gate refuses `via: "card"` for a dangerous tool (base decision 612), so the danger mark the AI app sends is not what protects the person. No notice is sent (the person has just pressed); the history line `tool.card` ("Bestätigt in der KI-App" / "Confirmed in the AI app", the id, the app and the tool) says it.
+- **`waiting`** (the answer is the normal one, the person approves on `/approvals`): the request is marked dangerous, the person is over 30 presses in the hour, or the same values are already open. A card id is spent by it all the same. The statement of such a request has no `via`.
+- **One person's:** the proposal belongs to the person of `sub` and of the client (403 `person_mismatch` for another person's client); the statement, the sheet and the state of a card are as private as those of any request.
+- **Tables:** `tool_cards (client_id, card_id)` primary key, the person, the time and `immediate` (the count of the hour); rows are kept two days. `tool_proposals.card`. A card-approved request does not count toward the 10 new requests per client per hour.
+- **Not built:** the person's own switch for cards (Settings, Personal, AI; the plan has it on by default). It needs the owner's yes; until then every person is covered by the rules above.

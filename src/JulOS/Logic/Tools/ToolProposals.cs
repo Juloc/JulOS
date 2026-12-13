@@ -8,7 +8,7 @@ namespace JulOS.Tools;
 
 /// <summary>A request in the database, with everything the door and the person's pages need but the values (they are sealed in the row and only <see cref="ToolProposals.ValuesAsync"/> opens them).</summary>
 public sealed record ProposalRow(Guid Id, Guid UserId, Guid? ClientId, string ClientName, Guid AppId, string AppName, string Tool, string? Title, string Danger, string Fingerprint, string? Preview, string? Reason, string? Chat,
-    string State, bool Gone, bool ValuesTaken, string? ResultCode, DateTimeOffset CreatedAt, DateTimeOffset? DecidedAt, DateTimeOffset? UsableUntil, DateTimeOffset? UsedAt)
+    string State, bool Gone, bool ValuesTaken, string? ResultCode, DateTimeOffset CreatedAt, DateTimeOffset? DecidedAt, DateTimeOffset? UsableUntil, DateTimeOffset? UsedAt, bool Card = false)
 {
     public Approval ToApproval() => new(Id, ClientName, AppName, Tool, Title, Danger, State, Gone, Chat is not null, ResultCode, CreatedAt, DecidedAt, UsableUntil);
 }
@@ -30,11 +30,11 @@ public sealed class ToolProposals(SecretBox box)
     public static readonly TimeSpan UsableFor = TimeSpan.FromMinutes(5), NoEndAfter = TimeSpan.FromMinutes(15);
     public const int MaxArgumentsBytes = 8 * 1024, MaxPreview = 4096, MaxReason = 200, MaxTitle = 80;
 
-    public const string Columns = "id, user_id, client_id, client_name, app_id, app_name, tool, title, danger, fingerprint, preview, reason, chat, state, gone, values_taken, result_code, created_at, decided_at, usable_until, used_at";
+    public const string Columns = "id, user_id, client_id, client_name, app_id, app_name, tool, title, danger, fingerprint, preview, reason, chat, state, gone, values_taken, result_code, created_at, decided_at, usable_until, used_at, card";
 
     public static ProposalRow Read(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetGuid(1), r.IsDBNull(2) ? null : r.GetGuid(2), r.GetString(3), r.GetGuid(4), r.GetString(5), r.GetString(6), r.TextOrNull(7), r.GetString(8), r.GetString(9),
         r.TextOrNull(10), r.TextOrNull(11), r.TextOrNull(12), r.GetString(13), r.GetBoolean(14), r.GetBoolean(15), r.TextOrNull(16), r.Time(17),
-        r.IsDBNull(18) ? null : r.Time(18), r.IsDBNull(19) ? null : r.Time(19), r.IsDBNull(20) ? null : r.Time(20));
+        r.IsDBNull(18) ? null : r.Time(18), r.IsDBNull(19) ? null : r.Time(19), r.IsDBNull(20) ? null : r.Time(20), r.GetBoolean(21));
 
     private static string? Cut(string? s, int max) => s is null ? null : s.Length <= max ? s : s[..max];
 
@@ -63,7 +63,7 @@ public sealed class ToolProposals(SecretBox box)
             select $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'waiting', $15
             where (select count(*) from tool_proposals where client_id = $3 and state = 'waiting') < $16
               and (select count(*) from tool_proposals where user_id = $2 and state = 'waiting') < $17
-              and (select count(*) from tool_proposals where client_id = $3 and created_at > $18) < $19
+              and (select count(*) from tool_proposals where client_id = $3 and created_at > $18 and not card) < $19
             returning {Columns}
             """, Read, ct, id, userId, clientId, Cut(clientName, 60)!, appId, Cut(appName, 80)!, tool, Cut(title, MaxTitle), danger, fingerprint, box.Encrypt(argumentsJson, id), Cut(preview, MaxPreview), Cut(reason, MaxReason), chat, now,
             MaxWaitingPerClient, MaxWaitingPerPerson, now - TimeSpan.FromHours(1), MaxNewPerClientPerHour);
@@ -102,6 +102,14 @@ public sealed class ToolProposals(SecretBox box)
         return (await tx.QueryAsync($"update tool_proposals set state = 'approved', decided_at = $3, usable_until = $4 where id = $1 and user_id = $2 and state = 'waiting' and fingerprint = $5 and client_id is not null returning {Columns}",
             Read, ct, id, userId, now, now + UsableFor, row.Fingerprint)).FirstOrDefault();
     }
+
+    /// <summary>
+    /// The yes of a suggestion card (decision 110): a waiting request of this person becomes approved at once, usable for 5 minutes, marked <c>card</c> (its statement says via "card"). It is the same request the same call stored a moment ago, so no fingerprint is echoed.
+    /// Null: not waiting, not this person's, or no client any more. A request approved this way no longer counts toward the new requests per hour (the person's own limit of card presses does).
+    /// </summary>
+    public static async ValueTask<ProposalRow?> ApproveByCardAsync(SqlTx tx, Guid userId, Guid id, DateTimeOffset now, CancellationToken ct) =>
+        (await tx.QueryAsync($"update tool_proposals set state = 'approved', decided_at = $3, usable_until = $4, card = true where id = $1 and user_id = $2 and state = 'waiting' and client_id is not null returning {Columns}",
+            Read, ct, id, userId, now, now + UsableFor)).FirstOrDefault();
 
     /// <summary>Deny: a waiting or approved (unused) request ends as denied and its values are wiped. Null: not this person's or not open.</summary>
     public static async ValueTask<ProposalRow?> DenyAsync(SqlTx tx, Guid userId, Guid id, DateTimeOffset now, CancellationToken ct) =>

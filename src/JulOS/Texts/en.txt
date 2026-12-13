@@ -275,6 +275,7 @@ stepup.for.tool.level = More rights for an AI change what it may ask for. Confir
 stepup.for.tool.trust = A trusted agent may use freed tools without asking. Confirm that it is you before it is saved.
 stepup.for.tool.ai = The AI app decides who may ask for tool calls. Confirm that it is you before it is changed.
 history.tool.approve = AI request allowed
+history.tool.card = Confirmed in the AI app
 history.tool.deny = AI request denied
 history.tool.chat.grant = Permission for a chat given
 history.tool.chat.end = Permission for a chat ended

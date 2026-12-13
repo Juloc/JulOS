@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- A hand-made post to a machine's page with an unknown step now says it was not known instead of "Saved".
 - The page of a machine says "answered by the older single agent" only where that is true; a new agent that merely names the word is shown as "Not set up" for the other role.
 - An agent that is removed, or whose machine is deleted, while it connects no longer stays connected: the link checks its token again once it is registered.
 - Pairing an agent again now closes the open link of the old agent of that role (the other agent of the machine stays connected).

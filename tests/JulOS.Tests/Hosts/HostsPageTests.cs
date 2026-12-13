@@ -160,6 +160,22 @@ public class HostsPageTests
     }
 
     [Fact]
+    public async Task A_post_with_a_missing_or_unknown_step_is_refused_and_says_nothing_was_saved()
+    {
+        await using var h = await HostsHost.StartAsync();
+        var host = await h.AddHostAsync(h.Alice.Id, "Test Desktop");
+        await h.AddAgentAsync(h.Alice.Id, host);
+        foreach (var post in new[] { await h.PostAsync($"/hosts/{host}", h.Alice), await h.PostAsync($"/hosts/{host}", h.Alice, ("do", "nothing")) })
+        {
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, post.Status);
+            Assert.Null(post.Location);
+            Assert.Contains("This step is not known", post.Html);
+            Assert.DoesNotContain("Saved", post.Html);
+        }
+        Assert.Equal(HttpStatusCode.NotFound, (await h.PostAsync($"/hosts/{Guid.NewGuid()}", h.Alice, ("do", "nothing"))).Status);          // still only the person's own machine
+    }
+
+    [Fact]
     public async Task The_role_line_says_answered_by_the_older_agent_only_for_a_legacy_row_and_not_for_a_new_agent_that_only_says_the_word()
     {
         await using var h = await HostsHost.StartAsync();

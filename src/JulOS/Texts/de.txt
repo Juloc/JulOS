@@ -632,6 +632,7 @@ err.host.agent_missing = Mit diesem Rechner ist kein Agent gekoppelt.
 err.host.too_many = Du hast schon so viele Rechner, wie du haben darfst (20).
 err.host.not_connected = Der Agent ist gerade nicht verbunden.
 err.host.too_many_codes = Zu viele Versuche in kurzer Zeit. Bitte kurz warten.
+err.host.bad_step = Dieser Schritt ist nicht bekannt; es wurde nichts geändert.
 err.host.update.no_file = Auf diesem Server liegt keine Agent-Datei zum Aktualisieren.
 err.host.update.too_old = Dieser Agent ist zu alt, um sich selbst zu aktualisieren: neu koppeln.
 err.host.update.current = Der Agent ist aktuell.

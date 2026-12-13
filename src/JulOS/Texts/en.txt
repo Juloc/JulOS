@@ -632,6 +632,7 @@ err.host.agent_missing = No agent is paired with this machine.
 err.host.too_many = You have as many machines as you may have (20).
 err.host.not_connected = The agent is not connected right now.
 err.host.too_many_codes = Too many tries in a short time. Please wait a moment.
+err.host.bad_step = This step is not known; nothing was changed.
 err.host.update.no_file = This server has no agent file to update from.
 err.host.update.too_old = This agent is too old to update itself: pair it again.
 err.host.update.current = The agent is up to date.

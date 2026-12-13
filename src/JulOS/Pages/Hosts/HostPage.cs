@@ -33,7 +33,7 @@ public sealed class HostPage(ReadHost read, UpdateAgent update, SetAgentAutoUpda
                 var set = await c.Run(auto, new AgentAutoUpdate(id, form.Get("do") == "auto_on"));
                 return set.Ok ? PageResult.Redirect($"/hosts/{id}", "host.saved") : PageResult.Again(set.Error!);
             default:
-                return PageResult.Redirect($"/hosts/{id}", "host.saved");
+                return PageResult.Again(HostErrors.BadStep);          // nothing was done: no notice of success
         }
     }
 

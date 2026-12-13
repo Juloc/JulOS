@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Collections.Concurrent;
 using System.Net.WebSockets;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 
@@ -161,7 +162,7 @@ public sealed class AgentLink
                 if (!_pending.TryGetValue(id, out var p)) return;           // abgebrochen oder zu spaet
                 var status = root.GetProperty("status").GetInt32();
                 var json = root.TryGetProperty("body", out var b) ? b.GetRawText() : "{}";
-                if (json.Length > AgentLimits.MaxResponseBytes) { p.Done.TrySetException(new AgentUnavailableException("Antwort des Agenten zu groß.") { Failure = AgentFailure.TooLarge }); return; }
+                if (Encoding.UTF8.GetByteCount(json) > AgentLimits.MaxResponseBytes) { p.Done.TrySetException(new AgentUnavailableException("Antwort des Agenten zu groß.") { Failure = AgentFailure.TooLarge }); return; }
                 if (status is < 100 or > 599) throw new ProtocolViolation("Status ungültig");
                 p.Done.TrySetResult(new AgentReply(status, json));
                 return;

@@ -51,8 +51,12 @@ HTTP 200 whenever the agent answered, whatever its own status was:
 | 413 | | the request body is over 256 KiB |
 | 429 | `busy` | 8 requests to this machine are already running (retry later; they are never queued) |
 | 429 | `rate_limited` | more than 120 requests a minute with this key |
-| 502 | `agent_bad_answer` | the agent's answer was too large (600 kB) |
+| 502 | `agent_bad_answer` | the agent's answer was too large: its `body` is over 600,000 bytes (UTF-8 bytes, not characters: a two-byte letter counts twice) |
 | 504 | `agent_timeout` | the agent did not answer within `timeout` |
+
+## Size of an answer
+
+The answer's `body` may be 600,000 bytes of JSON text (UTF-8); more is `agent_bad_answer` and the link stays open. The whole message the agent sends on the link, `res` frame included, may be 1,000,000 bytes: an agent that sends more than that closes its own link (the protocol breaks), so this request and every other one running on that machine's link fail with `agent_offline` until the agent connects again. An agent that keeps its bodies below 600,000 bytes never meets either.
 
 ## Which agent answers
 

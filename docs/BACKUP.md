@@ -65,6 +65,8 @@ when `secret.key.wrapped` lies beside the dump.
 4. the new key is written as `secret.key.new`, the restore commits, and the old key is kept as `secret.key.before-restore-<time>`
    next to the new `secret.key`.
 
+**A dump is restored with the version of JulOS that wrote it.** The migrations of a newer version also change rows that exist then (data steps); rows copied in afterwards do not get them. Restore with the old version, start the new one on the restored database and it migrates it. A dump of a newer version than the running one is refused.
+
 A database that is not empty is replaced only with `--force`. The command prints a table of the rows per table and ends with `restore: ok`.
 Exit codes: 0 done, 1 refused or failed (nothing changed), 2 wrong call, 3 the key does not fit the dump.
 

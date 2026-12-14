@@ -56,7 +56,9 @@ public static class JulOSHost
             new ApiDoor(HostPaths.AgentPrefix, HostDoors.CheckAgent, 4096), new ApiDoor(HostPaths.AppPrefix, HostDoors.CheckApp, 4096),
             new ApiDoor(HostPaths.ForwardPrefix, HostDoors.CheckForward, AgentForwardRules.BodyCap),
             // the messages of connected apps (CONTRACT-04, decision 65): the key of an app with the right notify
-            new ApiDoor(NotifyPaths.Path, NotifyDoors.Check, NotifyPaths.BodyCap)],
+            new ApiDoor(NotifyPaths.Path, NotifyDoors.Check, NotifyPaths.BodyCap),
+            // the AI app hands over its key for apps.manage (decision 113): the key of the app that holds aihost, at the address that is tools.ai_origin
+            new ApiDoor(AiPaths.Prefix, AiDoors.Check, AiPaths.BodyCap) { Refuse = AiDoors.Refuse }],
         // the sign-in centre's endpoints that are no pages, in the base's ONE list (SEC-03, decision 400 of the base): a test compares it with what the host maps. The tool doors lie under an own door (Doors above, SEC-07), which is its own declaration
         RawDoors = [.. IssuerPaths.RawDoors, .. HostPaths.FileDoors],
         // the person's own tab of the AI area (decision 111): the switch for suggestion cards
@@ -120,6 +122,7 @@ public static class JulOSHost
         app.MapVaultDoors();           // the vault under /api/vault/v1 (VaultPaths.RawDoors)
         app.MapHostDoors();            // the agent's enrolment, link and files, and the machines for apps (HostPaths)
         app.MapNotifyDoors();          // the messages of apps under /api/apps/notify (NotifyPaths.RawDoors)
+        app.MapAiDoors();              // the AI app's handover of its key under /api/ai/v1 (AiPaths.RawDoors)
         app.MapToolDoors();            // the AI app's statements and approvals under /api/tools/v1 (ToolPaths.RawDoors)
         return app;
     }

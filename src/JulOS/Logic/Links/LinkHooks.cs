@@ -81,6 +81,9 @@ public sealed class LinkHooks(JulOS.Desktop.DeskMemory desk)
             }
             else if (remote is { } leftOver) { await AiPending.AddAsync(tx, leftOver, ct); remote = null; }          // removed after the commit: the link and the entry cannot part
 
+            // the install of the AI app by the store makes it THE AI app, in this very transaction (decision 113): only a code of the store carries the right, and a consent never makes it
+            if (g.Via == ConnectGrant.Install && code is { ByStore: true } && app.Scopes.Contains(LinkRules.AiHost)) await SetAiOriginAsync(tx, app, ct);
+
             var generation = await LinkStore.SaveAsync(tx, app, oidc, code?.IssuedBy, remote, now, ct, code?.ByStore ?? false);
             if (code is not null) await InstallCodes.NoteLinkAsync(tx, code.Hash, app.Id, generation, ct);
             if (made is { } mine) await AiPending.RemoveAsync(tx, mine, ct);          // the mark goes with the commit; without a commit it stays and the worker removes the entry
@@ -95,6 +98,14 @@ public sealed class LinkHooks(JulOS.Desktop.DeskMemory desk)
             throw;
         }
         return answer.Count == 0 ? null : answer;
+    }
+
+    /// <summary>Sets the instance setting <c>tools.ai_origin</c> to the address of the app (the form <see cref="ToolSettings.Rule"/> keeps) and writes the history line; the line names the address, never a key.</summary>
+    private async ValueTask SetAiOriginAsync(SqlTx tx, ConnectedApp app, CancellationToken ct)
+    {
+        var origin = ToolRules.OriginOf(app.Origin) ?? throw new InvalidOperationException("The address of the AI app is not an origin.");
+        await tx.ExecAsync("insert into instance_settings (key, value) values ($1, to_jsonb($2::text)) on conflict (key) do update set value = excluded.value, updated_at = now()", ct, ToolSettings.AiKey, origin);
+        await Get<AuditStore>().AddAsync(tx, "(connect)", ToolSettings.AiKey, null, origin + ", by the store install", ct);
     }
 
     // ---- what a right that ended stood for ----
@@ -149,7 +160,10 @@ public sealed class LinkHooks(JulOS.Desktop.DeskMemory desk)
         var ai = await Get<ToolSettings>().AiOriginAsync(ct);
         var site = await SiteAddress.ReadAsync(tx, ct);
         // the checks of the issue are made again: the world may have changed in the 30 minutes (an install can never take over JulOS, the AI app or this installation's own address)
-        if (LinkRules.OwnOrigin(req.Origin, centre, ai, site)) return ConnectInstallResult.Refused(true, "own");
+        // the AI app's own install by the store may sit at the address that is the AI app's already (a second install of it); the right is the store's alone: a code of the owner's hand never carries it
+        var aiHost = req.Scopes.Contains(LinkRules.AiHost);
+        if (aiHost && !row.ByStore) return ConnectInstallResult.Refused(true, "aihost");
+        if (LinkRules.OwnOrigin(req.Origin, centre, ai, site, aiHost)) return ConnectInstallResult.Refused(true, "own");
         if (call.Existing is { } existing)
         {
             var existingLink = await LinkStore.FindAsync(tx, existing.Id, ct);

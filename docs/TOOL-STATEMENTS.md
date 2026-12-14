@@ -13,8 +13,9 @@ A write by an outside agent runs only after the person pressed Allow for exactly
 
 ## 2 Who may ask, and which app is a target
 
-- **Only the AI app.** Its address is the setting `tools.ai_origin` (the owner sets it on `/centre/tools`, with a step-up). The door answers 401 to everybody until it is set. Only the connect key of the app at that address, with the scope `tools`, comes in (`ToolDoors.Check`: key by `Authorization: Bearer`, no cookie, no origin check). Wrong keys are counted per address by the base.
+- **Only the AI app.** Its address is the setting `tools.ai_origin`. **One-click (decision 113):** when the owner installs the AI app (catalog id `ai`) in the store, JulOS sets it itself, in the transaction of the install: the install code of the store for `ai` carries the right `aihost` ("this app is the AI app of JulOS", with `signin`, `tools`, `notify`; never `ai`, which would make an entry at itself), and only a code of the store may carry it (a code the owner makes by hand drops it, an install request with it whose code is not the store's is refused, a consent grant of it sets nothing). The history says `tools.ai_origin`, the address and "by the store install"; a second install of the AI app at its own address is not refused as "own". The owner can still set or clear it by hand on `/centre/tools` (with a step-up). The door answers 401 to everybody until it is set. Only the connect key of the app at that address, with the scope `tools`, comes in (`ToolDoors.Check`: key by `Authorization: Bearer`, no cookie, no origin check). Wrong keys are counted per address by the base. While an AI app is set, the discovery document names `julos_ai_azp` (`ai`, the `azp` of every statement): an app's base tool door pins it for a call that carries the statement alone, without the AI app's key at the app (decision 113).
 - **Every call names a client:** `X-Tool-Client` (1 to 64 of `A-Za-z0-9_-`) and `X-Tool-Client-Name` (URL-encoded, 1 to 60 printable characters), else 400 `bad_client`. Limits: 120 calls a minute per client and 600 per key (429 `rate_limited`).
+- **The handover (decision 113).** After its install the AI app hands JulOS the key for its right `apps.manage` at `POST /api/ai/v1/handover` (part 3), so the entries for the other apps need no hand step either. **The list of the targets** is `GET /api/tools/v1/apps` (part 3).
 - **A target is an app of the centre** that is enabled and has a **live link with the right `tools` and an id of its own** (`ToolStore.TargetsSql`): the link says the origin (the `aud`) and the id (the claim `app` of a chat statement). The owner writes neither. **The AI app itself is never a target.**
 - **The person** is found by `sub` (`person_sub`), must be active and hold a role in that app (the owner of the centre is admin in every app). An unknown app, an unknown person, a missing role and the AI app itself give the same `404 not_found`, and make nothing.
 
@@ -37,6 +38,17 @@ All under `/api/tools/v1`, JSON, errors `{"error":{"code","message"}}`. Bodies: 
 - **`proposals`:** the client must have level `propose` (403 `not_permitted`), `critical` is refused (400 `critical_refused`). Limits: 5 waiting per client, 20 per person, 10 new per client per hour (429 `too_many_waiting`). The same values (client, app, tool, fingerprint) asked again while one is open give the same row, "gone" cleared; a waiting row takes the **stricter** `danger` and the `chat` of the latest call; an approved routine row is **cancelled** when the ask says dangerous, and a new request waits. The person is told after the write is committed (bell, toast, push, kind `approval`, names only); the answer does not say whether that worked.
 - **`values`:** only while the request is approved and gone, inside its 5 minutes, once; the values are wiped in the same step (409 `values_not_available` otherwise).
 - **History:** one line per call in `tool_audit` (client, tool, app name, `stmt:<mode>` or the refusal code), the last 2000 per person. Never a value.
+
+### The handover of the AI app's key (decision 113)
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /api/ai/v1/handover` | `{key}`: 20 to 200 printable characters (ASCII `!` to `~`), at most 2 KB | `204`; sending again replaces the key |
+| `GET /api/tools/v1/apps` | – | `200 {"apps":[{"app","name","origin"}]}`: `app` is the id the app has itself (the claim `app`, the link's `client_id`), at most 200, by name; the AI app itself is not in it |
+
+- **The handover is an own door** (`AiPaths`, `AiDoors`, service `HandOverAiKey`, no cookie, no origin): the bearer is the connect key of the app that holds the scope `aihost`, whose address is `tools.ai_origin` and whose link is `by_store`. A wrong key, a key without `aihost` and an app at another address: 401 `unauthorized` (wrong keys are counted by the base). A link that is not the store's: 403 `not_store_install`. A body that is not `{"key": ...}` of that shape: 400 `bad_request`; over 2 KB: 413. Errors are `{"error":{"code","message"}}`.
+- **What JulOS does with it:** saves it with the base's `AppConnectionStore.SaveAsync` (kind `app`, the address of the AI app, the name of its link, scope `apps.manage`; the base seals it), which is what the entries at the AI app (`IAiEntries`) read. History: `ai.handover` with the address; the key stands in no log, no line and no answer.
+- **The list of the apps** uses the same check as every door of this part (`ToolDoors.Check`: the key of the AI app with the scope `tools`), needs no client headers and reads `ToolStore.TargetsSql`, the same list the statement door resolves a call against.
 
 ## 4 The mode (`ToolModeRules.Decide`, pure, a test for every cell)
 
@@ -83,7 +95,7 @@ A request waits until the person decides (it never expires while waiting). The w
 
 ## 9 Tests
 
-`ToolStatementTests`, `ToolProposalDoorTests`, `ToolCardTests` (the press of a card, part 10), `ToolApprovalTests` (allow, deny, dangerous without proof, again with another mark), `ToolChatGrantTests`, `ToolChatEndTests`, `ToolChatE2ETests` (a second host whose tool door takes the mode chat), `ToolClientTests` (stop, delete, the limit, the race, the AI app is no target), `SheetTextTests`, `ToolModeRulesTests`, `ToolDoorTests` (the list of routes), `LinkedToolsTests` (a link ends with its levels).
+`ToolStatementTests`, `ToolAppsDoorTests` (the list of the targets), `AiHandoverTests` and `AiOneClickTests` (the handover door and the one-click install of the AI app), `ToolProposalDoorTests`, `ToolCardTests` (the press of a card, part 10), `ToolApprovalTests` (allow, deny, dangerous without proof, again with another mark), `ToolChatGrantTests`, `ToolChatEndTests`, `ToolChatE2ETests` (a second host whose tool door takes the mode chat), `ToolClientTests` (stop, delete, the limit, the race, the AI app is no target), `SheetTextTests`, `ToolModeRulesTests`, `ToolDoorTests` (the list of routes), `LinkedToolsTests` (a link ends with its levels).
 
 ## 10 The press of a suggestion card (decision 110)
 

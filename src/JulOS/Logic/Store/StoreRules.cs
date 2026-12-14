@@ -28,9 +28,18 @@ public static partial class StoreRules
     /// <summary>The words the owner sees for the end of a job: the codes of its outcome that mean the app is running.</summary>
     public static bool Succeeded(string? outcome) => outcome is "ok" or "ok_no_address" or "ok_address_pending" or "address_failed";
 
-    /// <summary>The rights an install of the store gives: sign-in, the tools of the AI app and the notices; the AI only when the AI app is connected (the install code asks for an entry there, which fails otherwise). The sign-in addresses are those every app on the base has (<see cref="HubPaths"/>).</summary>
+    /// <summary>The catalog id of the AI app (decision 113): its install by the store makes it THE AI app of JulOS.</summary>
+    public const string AiApp = "ai";
+
+    /// <summary>Whether an install of this app carries the right <see cref="LinkRules.AiHost"/> (only the AI app does).</summary>
+    public static bool IsAiApp(string app) => app == AiApp;
+
+    /// <summary>
+    /// The rights an install of the store gives: sign-in, the tools of the AI app and the notices; the AI only when the AI app is connected (the install code asks for an entry there, which fails otherwise). The AI app itself gets <c>aihost</c> instead of <c>ai</c>
+    /// (decision 113: it is the AI app, so it gets no entry at itself, and the right makes it THE AI app and lets it hand JulOS its key). The sign-in addresses are those every app on the base has (<see cref="HubPaths"/>).
+    /// </summary>
     public static InstallCodeInput CodeFor(string app, string label, string origin, bool aiOn) => new(origin, label, app,
-        [LinkRules.SignIn, LinkRules.Tools, LinkRules.Notify, .. aiOn ? [LinkRules.Ai] : Array.Empty<string>()],
+        IsAiApp(app) ? [LinkRules.SignIn, LinkRules.Tools, LinkRules.Notify, LinkRules.AiHost] : [LinkRules.SignIn, LinkRules.Tools, LinkRules.Notify, .. aiOn ? [LinkRules.Ai] : Array.Empty<string>()],
         origin + HubPaths.Callback, origin + HubPaths.SignedOut, "admin,member");
 
     /// <summary>A code of the docker app that the owner can read in his own language (<c>err.store.&lt;code&gt;</c>); every other one is <c>store.failed</c>, so a text of an outside server never reaches a page.</summary>

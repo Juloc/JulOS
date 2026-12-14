@@ -664,6 +664,7 @@ err.host.update.unreachable = Der Agent hat nicht geantwortet.
 err.host.update.refused = Der Agent hat die Aktualisierung abgelehnt.
 connect.scope.hosts = Die Rechner aller Menschen dieses JulOS sehen und ob ihre Agenten online sind (nur die Liste; die Rechner selbst erreicht die App damit nicht)
 connect.scope.agent = Anfragen an die Agenten auf den Rechnern aller Menschen dieses JulOS senden (der Agent entscheidet selbst, was er erlaubt)
+connect.scope.aihost = Diese App zur KI-App von JulOS machen (sie darf JulOS einen Schlüssel übergeben, um Einträge für die anderen Apps zu machen, und Aussagen für die Werkzeuge der verbundenen Apps anfordern)
 
 desktop.open_app = Öffnen
 

@@ -20,5 +20,11 @@ public sealed record InstallCodeMade(string Code, string Origin, DateTimeOffset 
 /// <summary>What the install exchange found for a code (a row of <c>app_install_codes</c>).</summary>
 public sealed record InstallCodeRow(string Hash, InstallRequest Request, Guid? IssuedBy, DateTimeOffset ExpiresAt, DateTimeOffset? UsedAt, Guid? ConnectedAppId, long? LinkGeneration, bool ByStore = false);
 
+/// <summary>The AI app hands JulOS its key (<c>POST /api/ai/v1/handover</c>): the connected app that passed the check of the door, and the key as the body had it (null when the field is missing or not text). The key goes into one sealed row and nowhere else.</summary>
+public sealed record HandoverAsk(Guid AppId, string? Key);
+
+/// <summary>The handover was saved (nothing to say: the answer is 204).</summary>
+public sealed record HandoverDone;
+
 /// <summary>The answer of the AI app to the creation of an entry: its id, the key (once) and the address the app calls it by.</summary>
 public sealed record AiEntry(Guid Id, string Key, string Base);

@@ -10,7 +10,7 @@ namespace JulOS.Links;
 /// </summary>
 public static class LinkRules
 {
-    public const string Ai = "ai", SignIn = "signin", Tools = "tools", Notify = "notify", Vault = "vault", Hosts = "hosts", Agent = "agent";
+    public const string Ai = "ai", SignIn = "signin", Tools = "tools", Notify = "notify", Vault = "vault", Hosts = "hosts", Agent = "agent", AiHost = "aihost";
 
     /// <summary>The rights JulOS grants to a connected app, each with the text of the consent page (the texts of JulOS: <c>connect.scope.signin</c> and <c>connect.scope.ai</c>; the other two are the base's).</summary>
     public static IReadOnlyList<ConnectScope> Scopes { get; } =
@@ -22,10 +22,17 @@ public static class LinkRules
         new(Vault, "connect.scope.vault"),
         new(Hosts, "connect.scope.hosts"),
         new(Agent, "connect.scope.agent"),
+        new(AiHost, "connect.scope.aihost"),
     ];
 
     /// <summary>The rights an install code can ask for, in a fixed order.</summary>
     public static readonly string[] Offered = [Ai, SignIn, Tools, Notify, Vault, Hosts, Agent];
+
+    /// <summary>
+    /// The right "this app is the AI app of JulOS" (decision 113): only an install code of the store carries it (the owner's own code and a request that is not the store's never do), and only the grant of such an install makes the app THE AI app
+    /// (<c>tools.ai_origin</c>) and opens the door of the handover. A grant on the consent page may hold the word, but it makes nothing.
+    /// </summary>
+    public static readonly string[] StoreOnly = [AiHost];
 
     public const string CodePrefix = "jos_inst_";
     public static readonly TimeSpan CodeLifetime = TimeSpan.FromMinutes(30);
@@ -43,8 +50,8 @@ public static class LinkRules
     /// <summary>The hash a code is stored by (256 bits of randomness, so a fast hash is enough).</summary>
     public static string Hash(string code) => ConnectRules.Hash(code);
 
-    /// <summary>The wanted rights cut to what is offered, in a fixed order.</summary>
-    public static string[] Cap(IEnumerable<string> want) => [.. Offered.Where(want.Contains)];
+    /// <summary>The wanted rights cut to what is offered, in a fixed order. <paramref name="byStore"/>: the code is the store's, so the rights of <see cref="StoreOnly"/> stay; otherwise they are dropped.</summary>
+    public static string[] Cap(IEnumerable<string> want, bool byStore = false) => [.. (byStore ? [.. Offered, .. StoreOnly] : Offered).Where(want.Contains)];
 
     /// <summary>
     /// The granter's own check of what a request carries (<see cref="ConnectOptions.CheckExtras"/>, a consent's and an install's alike): a right <c>signin</c> needs the return address and the roles (the base checked their form); without <c>signin</c> the
@@ -53,15 +60,18 @@ public static class LinkRules
     public static string? CheckExtras(IReadOnlyList<string> want, IReadOnlyDictionary<string, string> extras) =>
         want.Contains(SignIn) && !(extras.ContainsKey(ConnectExtra.SigninRedirect.Name) && extras.ContainsKey(ConnectExtra.SigninRoles.Name)) ? "signin needs signin_redirect and signin_roles." : null;
 
-    /// <summary>The address of JulOS itself or of the AI app: an install can never take these over (the AI app's link holds the right to ask for statements, its address is the owner's to say, JulOS's own is the centre).</summary>
-    public static bool OwnOrigin(string origin, string? issuer, string? aiOrigin, string? siteAddress) =>
-        new[] { issuer, aiOrigin, siteAddress }.Any(own => own is not null && ConnectRules.OriginOf(own) is { } o && string.Equals(o, origin, StringComparison.OrdinalIgnoreCase));
+    /// <summary>
+    /// The address of JulOS itself or of the AI app: an install can never take these over (the AI app's link holds the right to ask for statements, its address is the owner's to say, JulOS's own is the centre). The one exception is the install of the AI app
+    /// itself by the store (<paramref name="aiHost"/>: the request carries <see cref="AiHost"/> and is the store's): its own address is not "own" to it, so it can be installed again at the same address.
+    /// </summary>
+    public static bool OwnOrigin(string origin, string? issuer, string? aiOrigin, string? siteAddress, bool aiHost = false) =>
+        new[] { issuer, aiHost ? null : aiOrigin, siteAddress }.Any(own => own is not null && ConnectRules.OriginOf(own) is { } o && string.Equals(o, origin, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Checks the form of an install code (every wrong field is named at once, FORM-02) and gives the request cut to what JulOS offers. The origin is an origin and nothing else (https, or http to this machine), the name as an app may give itself, the id the app's own (the
     /// claim <c>app</c> of a chat statement, needed for the right <c>tools</c>), the sign-in addresses on the app's origin, the roles a short list. The back-channel address and the private network are not settable here: the owner sets them afterwards on the page of the app.
     /// </summary>
-    public static InstallRequest CleanInstall(InstallCodeInput input, Validator v)
+    public static InstallRequest CleanInstall(InstallCodeInput input, Validator v, bool byStore = false)
     {
         var origin = ConnectRules.OriginOf(input.Origin?.Trim());
         if (origin is null || input.Origin!.Trim().TrimEnd('/') != origin || ConnectRules.UriProblem(origin) is not null || ConnectRules.IssProblem(origin) is not null) { v.Fail("origin", "link.origin"); origin ??= ""; }
@@ -69,7 +79,7 @@ public static class LinkRules
         if (name is not null && ConnectRules.NameProblem(name) is not null) v.Fail("name", "link.name");
         var appId = string.IsNullOrWhiteSpace(input.AppId) ? null : input.AppId.Trim();
         if (appId is not null && !ConnectRules.ClientIdOk(appId)) v.Fail("app_id", "link.app_id");
-        var scopes = Cap(input.Scopes);
+        var scopes = Cap(input.Scopes, byStore);
         if (scopes.Length == 0) v.Fail("scopes", "link.scopes");
         if (scopes.Contains(Tools) && appId is null) v.Fail("app_id", "link.app_id_tools");
         if (scopes.Contains(Notify) && !scopes.Contains(SignIn)) v.Fail("scopes", "link.notify_signin");

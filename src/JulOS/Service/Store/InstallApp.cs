@@ -40,7 +40,8 @@ public sealed class InstallApp(AuditStore audit, TimeProvider clock, ConnectStor
         var origin = StoreRules.OriginOf(c.In.Host!);
         var site = (await c.Tx.QueryAsync("select value #>> '{}' from instance_settings where key = 'site.address'", r => r.GetString(0), c.Ct)).FirstOrDefault();
         // JulOS, the AI app, this installation and the docker app itself are never "installed" (an install code for the docker app's own address would link something else in its place)
-        if (LinkRules.OwnOrigin(origin, centre, await tools.AiOriginAsync(c.Ct), site) || string.Equals(config.DockerOrigin, origin, StringComparison.OrdinalIgnoreCase)) return StoreErrors.Field("host", "link.own");
+        // the install of the AI app itself may sit at the address that is the AI app's already (decision 113: a second install of it); every other app may not
+        if (LinkRules.OwnOrigin(origin, centre, await tools.AiOriginAsync(c.Ct), site, StoreRules.IsAiApp(c.In.App)) || string.Equals(config.DockerOrigin, origin, StringComparison.OrdinalIgnoreCase)) return StoreErrors.Field("host", "link.own");
         if (await StoreStore.RunningAsync(c.Tx, c.In.App, c.Ct)) return StoreErrors.Busy;
 
         // an address that is linked already is not taken over by accident: a link the store made is replaced (by a code that says so); any other is taken back only when the owner ticked the box (the same take-back as Settings > Connected apps, in this transaction, audited the same)
@@ -65,7 +66,7 @@ public sealed class InstallApp(AuditStore audit, TimeProvider clock, ConnectStor
             var catalog = await session.AppsAsync(c.Ct);
             if (catalog.Apps.FirstOrDefault(a => a.Id == c.In.App) is not { } entry) return StoreErrors.From(new DockerAppException("not_found"));
             var name = ConnectRules.NameProblem(entry.Label) is null ? entry.Label : entry.Id;
-            var request = LinkRules.CleanInstall(StoreRules.CodeFor(entry.Id, name, origin, await ai.BaseAsync(c.Ct) is not null), new Validator()) with { Replace = replace };
+            var request = LinkRules.CleanInstall(StoreRules.CodeFor(entry.Id, name, origin, await ai.BaseAsync(c.Ct) is not null), new Validator(), byStore: true) with { Replace = replace };
             var code = LinkRules.NewCode();
             if (!await InstallCodes.IssueAsync(c.Tx, LinkRules.Hash(code), request, null, c.UserId, clock.GetUtcNow(), c.Ct, byStore: true)) return LinkErrors.TooMany;
 

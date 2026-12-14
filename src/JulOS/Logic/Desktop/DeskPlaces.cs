@@ -1,4 +1,6 @@
 using Base.Core;
+using Base.Service;
+using Base.Ui;
 
 namespace JulOS.Desktop;
 
@@ -20,4 +22,19 @@ public static class DeskPlaces
         new("julos.settings", new Localized("Settings", "Einstellungen"), "/settings", "appearance language colour", Symbol: "sliders"),
         new("julos.invite", new Localized("Invite a person", "Person einladen"), "/invite", "invite person link access", Symbol: "plus", NeedsRole: true),
     ];
+
+    /// <summary>Whether <paramref name="href"/> is a path of one of JulOS's own places the person has a tile for (<paramref name="tiles"/> is the list the page shows): the path of a tile or one below it on a path boundary ("/store" and "/store/settings", not "/storex"). A query or a fragment ends the path. Pure.</summary>
+    public static bool IsOwnPlace(IEnumerable<AppEntry> tiles, string? href)
+    {
+        if (!RequestChecks.IsLocalPath(href)) return false;
+        var path = href!;
+        var end = path.AsSpan().IndexOfAny('?', '#');
+        if (end >= 0) path = path[..end];
+        foreach (var place in All)
+        {
+            if (!tiles.Any(t => t.Id == place.Id)) continue;
+            if (path == place.Href || path.StartsWith(place.Href + "/", StringComparison.Ordinal)) return true;
+        }
+        return false;
+    }
 }

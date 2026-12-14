@@ -44,8 +44,15 @@ public sealed class DesktopPage(ReadDesk readDesk, ChangeDesk changeDesk, DeskMe
     {
         var origins = frames.Origins();
         var windows = new List<DeskWin>();
+        var places = new AppEntry("julos", "JulOS", DeskPlaces.IconHref, "/", Symbol: "home");
         foreach (var w in _desk.Windows)
         {
+            // a window of JulOS's own pages comes back only at a path of a tile the person has (or below it): a layout cannot make the desk show a place they may not open or an address JulOS did not choose (SEC-02)
+            if (w.App == places.Id)
+            {
+                if (DeskPlaces.IsOwnPlace(_apps, w.Href)) windows.Add(new DeskWin(places, w, new El(Tag.Div, new LinkButton(w.Href, "desktop.open_app", ButtonKind.Outline) { IconName = Ic.External }).Class("d-demo")) { Live = true });
+                continue;
+            }
             // the app comes from the person's own tiles and the address from JulOS: a layout that names another address shows nothing
             if (_apps.FirstOrDefault(a => a.Id == w.App) is not { } app || !app.Href.StartsWith("https://", StringComparison.Ordinal) && !app.Href.StartsWith("http://", StringComparison.Ordinal)) continue;
             var placed = w with { Href = app.Href };
@@ -60,7 +67,7 @@ public sealed class DesktopPage(ReadDesk readDesk, ChangeDesk changeDesk, DeskMe
             Windows = windows,
             WidgetCatalog = _widgets,
             WidgetsOpen = _pick,
-            Places = new AppEntry("julos", "JulOS", DeskPlaces.IconHref, "/", Symbol: "home"),        // JulOS's own pages open as windows of the desk (the owner's rule: no ordinary page but the sign-in)
+            Places = places,        // JulOS's own pages open as windows of the desk (the owner's rule: no ordinary page but the sign-in)
             Open = _open,
         });
     }

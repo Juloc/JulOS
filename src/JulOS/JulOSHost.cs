@@ -43,7 +43,7 @@ public static class JulOSHost
     {
         Migrations = [Migrations],
         // the sign-in centre (docs/ON-BASE.md steps 3b and 3c): its address and its owner, instance settings (OPS-03)
-        Settings = [IssuerSettings.Rule, IssuerOwner.Rule, ToolSettings.Rule, StoreSettings.DockerRule, StoreSettings.InnerRule, .. BackupSettings.Rules],
+        Settings = [IssuerSettings.Rule, IssuerOwner.Rule, ToolSettings.Rule, ToolCards.Rule, StoreSettings.DockerRule, StoreSettings.InnerRule, .. BackupSettings.Rules],
         // the door of the AI app's tool calls (decisions 22 to 27): the AI app connects to JulOS with the scope tools (the base's connect, CONTRACT-03) and its key opens the own door /api/tools/v1 (SEC-07)
         // how people come into an app (decisions 28 and 29, AUTH-11 of the base): a person who comes in by themselves is a member of JulOS with a role in ONE app; the hook writes it in the transaction. The roles of the apps are the centre's, the owner's alone
         Registration = new RegistrationOptions { Role = "member" },
@@ -59,6 +59,8 @@ public static class JulOSHost
             new ApiDoor(NotifyPaths.Path, NotifyDoors.Check, NotifyPaths.BodyCap)],
         // the sign-in centre's endpoints that are no pages, in the base's ONE list (SEC-03, decision 400 of the base): a test compares it with what the host maps. The tool doors lie under an own door (Doors above, SEC-07), which is its own declaration
         RawDoors = [.. IssuerPaths.RawDoors, .. HostPaths.FileDoors],
+        // the person's own tab of the AI area (decision 111): the switch for suggestion cards
+        AiTab = new AiAppTab(CardChoicePage.Address, "aicards.tab", Ic.Bot),
         Description = new Localized("The home of all apps: desktop, machines, remote access, sign-in.", "Das Zuhause aller Apps: Desktop, Rechner, Fernzugriff, Anmeldung."),
         Icon = "bookmark",
         // the menu: the start page, and the settings at the foot (and in the person menu). The first four are the phone's pill (the owner's priorities, night 12 Dec): Start, AI approvals, Machines, Store; the rest sits under "More"

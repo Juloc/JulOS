@@ -30,7 +30,7 @@ internal static class ProposalDoor
 /// "for this chat" button, nothing else; the app's own gate knows which tool is dangerous), a critical tool is never proposed. <c>chat</c> (the derived id of the chat of the call, none for the worker) is kept with the request so the person can say yes for the whole chat.
 /// <para>
 /// <c>kind: "card"</c> with <c>card: {id, confirmedAt}</c> (decision 110) is the press of a suggestion card in the AI app: after the same checks as any request (the client's level in the app is the person's right to the tool), a fresh press (at most 60 seconds old, <c>400 card_stale</c>)
-/// and a card id this client has not used before (<c>409 card_used</c>), the request is approved at once and the statement for it says <c>via "card"</c> (answer state <c>approved</c>, history line <c>tool.card</c>). A request marked dangerous, and the 31st press of a person
+/// and a card id this client has not used before (<c>409 card_used</c>), the request is approved at once and the statement for it says <c>via "card"</c> (answer state <c>approved</c>, history line <c>tool.card</c>). A request marked dangerous, a person who switched cards off (decision 111) and the 31st press of a person
 /// in an hour, are NOT approved: they wait for the person's own approval like any request (answer state <c>waiting</c>), and the card id is spent all the same.
 /// </para>
 /// </summary>
@@ -90,7 +90,8 @@ public sealed class ProposeToolCall(ToolProposals proposals, AuditStore audit, T
             return No(new DoorRefusal(429, "too_many_waiting", "Too many requests are waiting for the person.", 60));
         }
         // the press is the person's yes: a NEW request of a routine tool, inside the person's 30 an hour, is approved at once; anything else waits as a normal request (the base refuses via card for a dangerous tool anyway)
-        if (isCard && result == ProposalAdd.Created && ask.Danger != "dangerous" && await ToolCards.ApprovedLastHourAsync(c.Tx, target.UserId, now, ct) < ToolCards.MaxPerHour
+        // decision 111: a person who switched cards off (Settings, AI) gives no yes by a press: their card waits like any request (the id is spent, the statement has no via)
+        if (isCard && result == ProposalAdd.Created && ask.Danger != "dangerous" && await ToolCards.EnabledForAsync(c.Tx, target.UserId, ct) && await ToolCards.ApprovedLastHourAsync(c.Tx, target.UserId, now, ct) < ToolCards.MaxPerHour
             && await ToolProposals.ApproveByCardAsync(c.Tx, target.UserId, row!.Id, now, ct) is { } approved)
         {
             await ToolCards.MarkImmediateAsync(c.Tx, client.Id, ask.Card!.Id!, ct);

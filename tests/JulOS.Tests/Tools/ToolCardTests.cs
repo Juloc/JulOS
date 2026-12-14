@@ -209,6 +209,81 @@ public class ToolCardTests
         Assert.Equal(0, await CountAsync(h, "tool_cards"));
     }
 
+    [Fact]
+    public async Task A_person_who_switched_cards_off_gets_a_waiting_request_without_via_and_the_id_is_spent()
+    {
+        await using var h = await ToolsHost.StartAsync();
+        await h.ClientAsync("propose");
+        var member = await h.PersonAsync(OldInstall.MemberId);
+        var off = await member.PostAsync(CardPage, false);          // an unchecked switch posts no field
+        Assert.Equal(HttpStatusCode.SeeOther, off.Status);
+        Assert.Equal("false", await h.Data.ScalarAsync<string>("select value::text from user_settings where user_id = $1 and key = 'tools.cards'", OldInstall.MemberId));
+
+        var made = await CardAsync(h, "card-0001");
+        Assert.Equal(HttpStatusCode.Created, made.Status);
+        Assert.Equal("waiting", made.Text("state"));
+        var id = ToolsHost.ProposalOf(made);
+        Assert.False(await h.Data.ScalarAsync<bool>("select card from tool_proposals where id = $1", id));
+        Assert.Equal(0, await CountAsync(h, "account_audit where event = 'tool.card'"));
+        Assert.Equal("card_used", (await CardAsync(h, "card-0001", arguments: "{\"title\":\"y\"}")).Code);
+        // nothing runs before the person's own Allow; the statement then has no via
+        Assert.Equal("approval_not_usable", (await h.StatementAsync(proposal: id)).Code);
+        await member.PostAsync("/approvals/" + id, false, ("do", "once"), ("fingerprint", await h.FingerprintOfAsync(id)));
+        var claims = ToolsHost.Claims((await h.StatementAsync(proposal: id)).Text("statement")!);
+        Assert.False(claims.TryGetProperty("via", out _));
+
+        // switched on again: the next press is approved at once, as before
+        Assert.Equal(HttpStatusCode.SeeOther, (await member.PostAsync(CardPage, false, ("cards", "1"))).Status);
+        Assert.Equal("approved", (await CardAsync(h, "card-0002", arguments: "{\"title\":\"z\"}")).Text("state"));
+    }
+
+    [Fact]
+    public async Task Cards_are_approved_at_once_when_the_switch_is_on_or_was_never_set()
+    {
+        await using var h = await ToolsHost.StartAsync();
+        await h.ClientAsync("propose");
+        Assert.Equal(0, await CountAsync(h, "user_settings where key = 'tools.cards'"));
+        Assert.Equal("approved", (await CardAsync(h, "card-0001")).Text("state"));
+        var member = await h.PersonAsync(OldInstall.MemberId);
+        await member.PostAsync(CardPage, false, ("cards", "1"));
+        Assert.Equal("true", await h.Data.ScalarAsync<string>("select value::text from user_settings where user_id = $1 and key = 'tools.cards'", OldInstall.MemberId));
+        Assert.Equal("approved", (await CardAsync(h, "card-0002", arguments: "{\"title\":\"y\"}")).Text("state"));
+    }
+
+    [Fact]
+    public async Task The_switch_is_the_persons_own_one_persons_off_does_not_touch_another_and_save_changes_only_the_callers_row()
+    {
+        await using var h = await ToolsHost.StartAsync();
+        await h.ClientAsync("propose");
+        // the owner of the centre switches cards off; the member's cards stay on
+        var owner = await h.PersonAsync(OldInstall.OwnerId);
+        Assert.Equal(HttpStatusCode.SeeOther, (await owner.PostAsync(CardPage, false)).Status);
+        Assert.Equal(1, await CountAsync(h, "user_settings where key = 'tools.cards'"));
+        Assert.Equal(OldInstall.OwnerId, await h.Data.ScalarAsync<Guid>("select user_id from user_settings where key = 'tools.cards'"));
+        Assert.Equal("approved", (await CardAsync(h, "card-0001")).Text("state"));
+        // and the owner's own client is covered by the owner's switch
+        await h.ClientAsync("propose", ToolsHost.ClientB);
+        await h.Data.ExecAsync("update tool_clients set user_id = $1 where via_client = $2", OldInstall.OwnerId, ToolsHost.ClientB);
+        Assert.Equal("waiting", (await CardAsync(h, "card-0001", sub: OldInstall.OwnerSub, client: ToolsHost.ClientB)).Text("state"));
+        // a form cannot name another person: the field is the switch, nothing else
+        await (await h.PersonAsync(OldInstall.MemberId)).PostAsync(CardPage, false, ("cards", "1"), ("user_id", OldInstall.OwnerId.ToString()), ("key", "lang"));
+        Assert.Equal("false", await h.Data.ScalarAsync<string>("select value::text from user_settings where user_id = $1 and key = 'tools.cards'", OldInstall.OwnerId));
+        Assert.Equal(0, await CountAsync(h, "user_settings where key = 'lang'"));
+    }
+
+    [Fact]
+    public async Task The_page_shows_the_switch_and_the_link_to_the_base_page()
+    {
+        await using var h = await ToolsHost.StartAsync();
+        var member = await h.PersonAsync(OldInstall.MemberId);
+        var html = await member.HtmlAsync(CardPage);
+        Assert.Contains("Confirm AI suggestion cards at once", html);
+        Assert.Contains("name=\"cards\"", html);
+        Assert.Contains("href=\"/settings/ai\"", html);
+    }
+
+    private const string CardPage = "/settings/ai-julos";
+
     private static string TextFile(string lang)
     {
         var dir = AppContext.BaseDirectory;

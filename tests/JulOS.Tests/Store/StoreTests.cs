@@ -178,8 +178,10 @@ public class StoreTests
     {
         await using var h = await StoreHost.StartAsync();
         await h.Links.ConnectAsync("signin,tools");          // on the consent page, for https://todo.example.com
-        Assert.Contains("linked already", (await h.PostAsync(Todo, ("host", "todo.example.com"), ("reach", "home"))).Html);
+        var refused = await h.PostAsync(Todo, ("host", "todo.example.com"), ("reach", "home"));
+        Assert.Contains("Replace the existing link", refused.Html);          // the box appears with the field problem
         Assert.Equal(0, await h.Links.CountAsync("select count(*) from app_install_codes"));
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from connected_apps where origin = 'https://todo.example.com' and key_hash is not null and revoked_at is null"));          // the link is untouched
 
         // an app the store installed: a second install for the same address replaces its link (the code says so)
         h.Docker.Catalog.Add(("calendar", "Calendar", "1.0.0", false, "home", 0, null));
@@ -193,6 +195,19 @@ public class StoreTests
         Assert.Equal(1, await h.Links.CountAsync("select count(*) from app_install_codes where hash = $1 and replace and by_store", JulOS.Links.LinkRules.Hash(second)));
         Assert.Equal(HttpStatusCode.OK, (await h.Links.InstallAsync(second, "https://cal.example.com")).Status);
         Assert.Equal(2L, await h.Links.ScalarAsync<long>("select generation from app_links where origin = 'https://cal.example.com'"));
+    }
+
+    [Fact]
+    public async Task With_the_box_ticked_the_install_takes_a_foreign_link_back_itself_and_goes_on()
+    {
+        await using var h = await StoreHost.StartAsync();
+        await h.Links.ConnectAsync("signin,tools");          // on the consent page, for https://todo.example.com
+        var job = StoreHost.JobIdOf(await h.PostAsync(Todo, ("host", "todo.example.com"), ("reach", "home"), ("replace_link", "1")));
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from store_installs where id = $1", job));
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from connected_apps where origin = 'https://todo.example.com' and key_hash is null and revoked_at is not null"));
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from account_audit where event = 'connect.revoke'"));
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from app_install_codes where by_store and not replace"));
+        Assert.Equal(HttpStatusCode.OK, (await h.Links.InstallAsync(h.SentCode(), "https://todo.example.com")).Status);
     }
 
     [Fact]

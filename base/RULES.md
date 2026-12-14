@@ -184,7 +184,7 @@ The levels: **MUST** (security, with its test), **GUIDE** (the normal way), **wi
 - **UI-09 (GUIDE)** A page has its title and at most three text sizes; monospace only for addresses and technical values, never mixed into a line of normal text. *Why:* few sizes keep a page quiet.
 - **UI-10 (GUIDE)** On a computer the menu is the text side menu on the left; on a phone it is the pill at the bottom with the names under the icons. *Why:* the owner, 8 December 2026.
 - **UI-11 (GUIDE)** Small sub-parts are tabs at the top of the page, not entries of the menu. *Why:* the owner, 8 December 2026.
-- **UI-12 (GUIDE)** The settings are one page with a title ("Settings") inside the app's own shell: the app's menu stays where it is. *Why:* the owner, 12 December 2026, after the family sheet (the settings in the normal menu, A23); it replaces the rule of 8 December that swapped the menu for the areas.
+- **UI-12 (GUIDE)** The settings are one page with a title ("Settings") that lists the areas; on a wide screen the side menu swaps under the settings to "‹ app name" back to the app, the settings page and the areas by group, while a phone keeps the app's frame and the list of areas (decision 745). *Why:* the owner, 14 December 2026: on a PC the areas were not reachable from the menu; the one page of 12 December stays for the phone.
 - **UI-13 (GUIDE)** There is one way back at one fixed place: on a computer at the very top of the menu, on a phone at the left of the top bar with the title beside it; never a second arrow beside the page title. *Why:* the owner, 8 December 2026.
 - **UI-14 (GUIDE)** The person at the foot of the side menu on a computer opens a small menu with Account, Look (light, dark, auto) and Sign out; the settings are their own place of the menu. *Why:* the owner, 12 December 2026 (as on the desk); it replaces "the person button opens the settings".
 - **UI-15 (GUIDE)** The areas of the settings have a fixed order: the app's own first, then System (people, connections, installation), at the bottom Me (account, appearance, AI). *Why:* a person finds the same area in the same place in every app.
@@ -197,11 +197,12 @@ The levels: **MUST** (security, with its test), **GUIDE** (the normal way), **wi
 - **UI-22 (GUIDE)** A click on a row opens the item's own page: all its facts at the top and its actions in one row, the way back top left; a link to it always works. *Why:* the owner, 12 December 2026 (P2 of the family sheet); it replaces the rule of 8 December that opened a panel.
 - **UI-23 (GUIDE)** On a phone an entry has two lines (the name, then the most important fact), the switch at the right and the rest in a panel from below; words are never broken in the middle. *Why:* a phone has no room for columns.
 - **UI-24 (GUIDE)** Cards in one row have the same height and are filled; no loose text or button stands between cards. *Why:* half-empty cards look unfinished (UI-03).
-- **UI-25 (GUIDE)** The action pill sticks to the bottom: the main action, save and the actions for the selection. *Why:* the owner, 8 December 2026.
-- **UI-26 (GUIDE)** There is one save per area, in the pill, not a big button in every card. *Why:* a person cannot tell which button saves what.
+- **UI-25 (GUIDE)** The page's actions stand in the top bar (UI-30), not in a pill at the bottom; the bottom pill holds only the places. *Why:* the owner, 8 December 2026, replaced on 14 December 2026 ("Ja, base für alle").
+- **UI-26 (GUIDE)** There is one save per area, in the top bar, not a big button in every card. *Why:* a person cannot tell which button saves what.
 - **UI-27 (GUIDE)** Settings are one column at most about 720 px wide, the label above the field, the hint below, all on one edge (UI-05). *Why:* a long line of a form is hard to follow.
-- **UI-28 (GUIDE)** The pill never covers content: the page keeps room at the bottom as high as the pill. *Why:* the last row must be reachable.
+- **UI-28 (GUIDE)** Nothing covers content: the page keeps room at the bottom as high as the pill, and no action floats over it on a phone. *Why:* the last row must be reachable.
 - **UI-29 (GUIDE)** No chart without data: a short sentence stands instead of an empty line. *Why:* an empty chart looks broken.
+- **UI-30 (GUIDE)** The top bar holds the page's actions "the Google way": title, at most ONE main action (an icon on a phone, a button with text on a computer), "⋮" for the others, then the profile (a phone: also the page's search as an icon that opens the field; a sub page: the way back first, on a computer too); at most three buttons on the right of a phone; while rows are chosen the bar turns into the selection bar (clear, "n selected", the actions as icons, the rest behind "⋮"). An app writes `new ActionBar(...)` and the frame places it. *Why:* the owner, 14 December 2026 ("Ja, base für alle"): nothing floats over the content any more.
 
 ## DOC: the README
 

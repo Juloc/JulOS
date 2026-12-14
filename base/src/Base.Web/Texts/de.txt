@@ -351,6 +351,9 @@ form.error.install.zone_bad = Das ist keine Zeitzone dieses Systems (zum Beispie
 
 # Anmeldung über die Zentrale (1.0 Schritt 6b; der Wortlaut von 0.x: ui/i18n)
 auth.hub = Mit {name} anmelden
+auth.window_title = Angemeldet
+auth.window_line = Du kannst dieses Fenster schließen: Die App geht in ihrem eigenen weiter.
+auth.window_go = Zurück zur App
 auth.or = oder
 err.hub.unreachable = Die Zentrale ist nicht erreichbar. Das eigene Formular geht weiter.
 err.hub.metadata = Die Beschreibung der Zentrale passt nicht (Aussteller, Adressen oder Schlüssel).
@@ -1201,3 +1204,7 @@ catalog.wake.s_signal = Startsignal gesendet
 catalog.wake.s_answers = Der Server antwortet
 catalog.wake.s_share = Freigabe bereit
 err.wake_unreachable = Der Server antwortet nicht. Strom und Netzwerk prüfen, oder später nochmal.
+err.connect.no_hub = Diese App ist mit keinem Hub verbunden.
+err.connect.address = Diese App hat keine eigene Adresse eingestellt, ein Schlüssel kann sie nicht nennen.
+err.connect.scope = Ein Schlüssel kann nur Rechte tragen, die diese App anbietet.
+err.connect.own_origin = Die Adresse oder der Name des Schlüssels ist nicht gültig.

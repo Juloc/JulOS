@@ -51,6 +51,7 @@ public static class AccountsModule
         services.TryAddSingleton(ConnectOptions.Off);       // an app that offers connect (BaseAppOptions.Connect) registers its options before this call (CONTRACT-03)
         services.AddSingleton<ConnectStore>();
         services.AddSingleton<ConnectedApps>();
+        services.AddSingleton<HubGrantKeys>();       // the key an app hands to the hub it is linked to, from its own code (decision 752)
         services.AddSingleton<AppConnectionStore>();       // the asking half: the connects this app started and what they made (CONTRACT-03)
         services.AddSingleton<AppConnections>();
         services.AddSingleton<OutsideStore>();            // outside accounts: the clients, the flows, the connections and the queue of tokens to revoke (decision 367)

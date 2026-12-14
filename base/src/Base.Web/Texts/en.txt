@@ -351,6 +351,9 @@ form.error.install.zone_bad = This is not a time zone of this system (for exampl
 
 # Sign in through the hub (1.0 step 6b; the wording of 0.x: ui/i18n)
 auth.hub = Sign in with {name}
+auth.window_title = Signed in
+auth.window_line = You can close this window: the app goes on in its own.
+auth.window_go = Back to the app
 auth.or = or
 err.hub.unreachable = The centre cannot be reached. The own form still works.
 err.hub.metadata = The description of the centre does not fit (issuer, addresses or keys).
@@ -1201,3 +1204,7 @@ catalog.wake.s_signal = Start signal sent
 catalog.wake.s_answers = The server answers
 catalog.wake.s_share = The share is ready
 err.wake_unreachable = The server does not answer. Check power and network, or try again later.
+err.connect.no_hub = This app is not linked to a hub.
+err.connect.address = This app has no address of its own set, so a key cannot name it.
+err.connect.scope = A key can only hold rights this app declares.
+err.connect.own_origin = The address or the name of the key is not valid.

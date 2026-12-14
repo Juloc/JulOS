@@ -101,8 +101,9 @@ internal sealed class SignInPage(ReadDoorState doorState, SignIn signIn, ReadHub
         page.Door().Title("auth.title").Add(WithGoOn(card));
     }
 
-    private Form HubButton(string? next) =>
-        new(HubPaths.Begin, [.. next is null ? [] : new IComponent[] { new HiddenField("next", next) }, new Button("auth.hub", ButtonKind.Neutral) { Wide = true, IconName = Ic.Globe, Words = [("name", _hub)] }]) { Layout = "auth-form" };
+    // in an installed app the script opens the hub's flow in a window of its own (decision 749); without script and in a browser tab the form posts in place
+    private HubWindow HubButton(string? next) =>
+        new(new Form(HubPaths.Begin, [.. next is null ? [] : new IComponent[] { new HiddenField("next", next) }, new Button("auth.hub", ButtonKind.Neutral) { Wide = true, IconName = Ic.Globe, Words = [("name", _hub)] }]) { Layout = "auth-form" });
 
     private IComponent WithGoOn(IComponent card) =>
         _goOn is null ? card : new El(Tag.Div, card, new El(Tag.P, new Say("auth.go_on", ("host", _goOn))).Class("auth-after")).Class("auth-wrap");

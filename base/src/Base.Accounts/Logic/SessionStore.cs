@@ -19,6 +19,8 @@ public static class SessionTokens
 /// Nothing lives in memory and nothing depends on a key made at start: an update or a restart signs nobody out.
 /// Idle 30 days, at most 180 days. Every 12 hours the session gets a new cookie; the old one stays valid for 10 minutes,
 /// so requests already on their way and a lost answer do not sign anybody out.
+/// The renewal happens only on a top-level page load (decision 750): every other request (a stream, a door, a frame, a fetch, a post) reads the session with <c>rotate: false</c>, because the new cookie rides on the answer, and
+/// an answer that is not the page itself may never reach the browser (a stream that reconnects, a frame torn down, a phone that falls asleep). Such a request still moves <c>last_seen</c>, so the idle time goes on.
 /// </summary>
 public sealed class SessionStore(NpgsqlDataSource db)
 {

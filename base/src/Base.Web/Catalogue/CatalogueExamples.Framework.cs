@@ -162,6 +162,14 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Forms", "Hub sign-in in its own window", "The hub's sign-in form of an installed app (decision 749): in an app on the home screen a press opens the hub's flow in a window of its own, whose way back ends on the small page of HubWindowDone; that page tells the app's window and closes, and the app goes on signed in. In a browser tab, in a frame and without script the form posts in place. HubWindowDone is shown only on that page, never here, because it closes its window.", typeof(HubWindow), typeof(HubWindowDone))]
+    private static IComponent HubWindowExample()
+    {
+        // show
+        return new HubWindow(new Form(Here, [new Button("catalog.btn.primary", ButtonKind.Primary)]));
+        // end
+    }
+
     [Example("Forms", "Start by script", "A form that is pressed for the person once the page is there (decision 463): the sign-in page of an app linked to the hub, where the hub's button is the only way in. Without script the button waits for a press. A page that must not start again writes the form without the part. Paused here, so this page does not leave.", typeof(AutoStart))]
     private static IComponent AutoStartExample()
     {

@@ -4,6 +4,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- Base 2.0.1-dev.22: a session is renewed only on a top-level page load, so nobody is signed out by a lost renewal; the tool doors of the apps accept JulOS's statement alone (the AI one-click); the page's actions stand in the top bar.
+- A silent sign-in (prompt=none) from an app on another site is bounced once through JulOS's own page, so a signed-in person is recognised (decision 114).
 - The AI app installs with one click from the store: JulOS makes it its AI app by itself, the AI app hands JulOS its key, and it finds every linked app's tools without a connect of its own (decision 113).
 - Base 2.0.1-dev.13: a new version of JulOS arrives by itself at the next page load; the note "A new version is ready" is gone.
 - A signed-in person without a role in an app can ask for access: the page "No access" has a button "Zugang anfragen" (an app in the mode approval or open), shows "Anfrage wartet" while the owner has not answered, and a turned-away person may ask again after 24 hours.

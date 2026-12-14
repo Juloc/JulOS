@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Base.Data;
+using Base.Web.Settings;
 
 namespace JulOS.Tools;
 
@@ -17,6 +18,22 @@ public static partial class ToolCards
     public const int MaxPerHour = 30;
     /// <summary>Rows older than this are removed (the freshness check alone makes an old id useless).</summary>
     public static readonly TimeSpan Keep = TimeSpan.FromDays(2);
+
+    /// <summary>
+    /// The person's switch "confirm AI suggestion cards at once" (decision 111): the setting of the person (OPS-03), on when it was never set. Off: the press of a card is no yes, the request waits on /approvals like any other.
+    /// </summary>
+    public const string SettingKey = "tools.cards";
+
+    public static SettingRule Rule => SettingRule.Bool(SettingKey, SettingScope.Person);
+
+    /// <summary>Whether the person's cards are approved at once (decision 111): the row of the person, read in the caller's transaction; no row means on. Only an explicit false turns it off.</summary>
+    public static async ValueTask<bool> EnabledForAsync(SqlTx tx, Guid userId, CancellationToken ct) =>
+        (await tx.QueryAsync(EnabledSql, r => r.GetString(0), ct, userId, SettingKey)).FirstOrDefault() != "false";
+
+    /// <summary>The same read for a service that only reads (it has no transaction); the answer is the stored JSON, <see cref="IsOn"/> says what it means.</summary>
+    public const string EnabledSql = "select value::text from user_settings where user_id = $1 and key = $2";
+
+    public static bool IsOn(string? stored) => stored != "false";
 
     public static bool IsId(string? s) => s is not null && IdShape().IsMatch(s);
 

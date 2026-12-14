@@ -9,12 +9,13 @@ Updated 2026-12-14 08:25 (dev VM). Older state: [history/STATE-2026-12-13.md](hi
 - 1.0.0 + decision 106 + the six review-fix slices + base **2.0.1-dev.10** (since 13 Dec 23:10: desk snap, smooth motion, icons in any cell, base decisions 735-737), **no stopgap** (base's public `ToolArgs.Fingerprint`) + the restore in two halves (decision 108) + JulOS keeps its own agent (decision 107).
 - Evening 13 Dec: an uninstall takes the link back only when its job has succeeded (SD-06, decision 109); the AI app's **suggestion cards** (`kind: "card"` on `/api/tools/v1/proposals`, statement `via: "card"`, decision 110, `docs/TOOL-STATEMENTS.md` section 10) and the unused columns `tool_proposals.stp`/`.notified` dropped (migrations 016, 017). Each branch green on GitHub before the merge.
 - A desk window of JulOS's own pages (app id `julos`) the person left open comes back after a reload, only at the path of a tile they have or below it (SEC-02; `DeskPlaces.IsOwnPlace`, 14 Dec).
+- Cards: each person's switch "KI-Vorschlagskarten sofort bestätigen" (setting `tools.cards`, on by default, page `/settings/ai-julos`, decision 111): off = the press waits under the approvals. Tests green; not looked at in a browser yet.
 - Looked at 14 Dec on a local container with base dev.10: at 1440 light and dark, windows open, snap to an edge and a corner, the snap picker under maximise, an icon dragged to a cell; the icon cell, a snapped window and its state survive a reload. At 375 light and dark: the home grid with dock and search; a tap opens the page. Not checked: the window motion by eye (a still picture cannot show it); the browser pane refuses a service worker (`/sw.js` answers 200), the walkthrough on GitHub has no such error.
 - New `docs/VISION.md` and `docs/SCOPE.md`; rule 3 of CLAUDE.md follows C-14 (a missing part is built in base, no copies here).
 - Owner's rules of 13 Dec (core 2.3): the check blocks only on build, tests, security; full tests run on GitHub, never the full check.sh on the VM; the desk may use script freely.
 
 ## Follow-ups (not done)
-- Cards: the person's on/off switch (Settings, Personal, AI) is not built: needs the owner's yes (a new UI element). The AI app must send `X-Tool-Client` for its assistant client with level `propose`. Not tried against the live AI app.
+- Cards: the AI app must send `X-Tool-Client` for its assistant client with level `propose`. Not tried against the live AI app.
 - HAD-03: close the agent link after the commit (base `SqlTx.AfterCommit`).
 - Restore: the dump header carries migration ids only; `drop schema` does not keep grants.
 - Icons: the owner rejected two mockups; a designer agent of the coordinator has the icon design now.

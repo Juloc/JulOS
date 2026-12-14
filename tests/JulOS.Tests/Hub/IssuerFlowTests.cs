@@ -85,6 +85,16 @@ public class IssuerFlowTests
         Assert.Equal("login_required", q["error"]);
         Assert.Equal("state-1", q["state"]);
         Assert.Equal(OldInstall.IssuerAddress, q["iss"]);
+
+        // prompt=none from another site is bounced once too (the cookie may have been withheld), and only the second request says login_required, with the state
+        using var cross = new HttpRequestMessage(HttpMethod.Get, host.AuthorizeUrl(extra: "&prompt=none"));
+        cross.Headers.Add("Sec-Fetch-Site", "cross-site");
+        var silentBounce = IssuerHost.Target(await (await host.Client.SendAsync(cross)).Content.ReadAsStringAsync());
+        Assert.Contains("_bounced=1", silentBounce);
+        var after = IssuerHost.Target(await (await host.Client.GetAsync(silentBounce)).Content.ReadAsStringAsync());
+        Assert.StartsWith(OldInstall.AppReturn + "?", after);
+        Assert.Equal("login_required", IssuerHost.Query(after)["error"]);
+        Assert.Equal("state-1", IssuerHost.Query(after)["state"]);
     }
 
     [Fact]

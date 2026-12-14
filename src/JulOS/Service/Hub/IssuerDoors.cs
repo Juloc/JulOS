@@ -202,8 +202,9 @@ internal static class IssuerDoors
         var caller = await CallerAsync(ctx, scope);
         if (caller is null)
         {
-            if (v.Silent) { await GoAsync(ctx, null, ErrorTo(v.RedirectUri, "login_required", "No session at JulOS.", v.State, v.Issuer)); return; }
+            // the bounce comes first, also for prompt=none (decision 114): a visit from another site arrives without the SameSite=Strict cookie, and the second request, from our own page, carries it, so a signed-in person is never told "login_required" by mistake
             if (ShouldBounce(request)) { await GoAsync(ctx, null, Here(request, dropMark: false) + (request.QueryString.HasValue ? "&" : "?") + PageAttribute.BounceMark + "=1"); return; }
+            if (v.Silent) { await GoAsync(ctx, null, ErrorTo(v.RedirectUri, "login_required", "No session at JulOS.", v.State, v.Issuer)); return; }
             // the person signs in on the page of the base and comes back to this very request (without the mark)
             await GoAsync(ctx, null, "/sign-in?next=" + Uri.EscapeDataString(Here(request, dropMark: true)));
             return;

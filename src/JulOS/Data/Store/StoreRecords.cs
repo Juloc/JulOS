@@ -47,7 +47,7 @@ public sealed record ProposeInput(string App);
 public sealed record ProposalView(string App, string Label, string Host, string Domain, string Reach, bool Protected, string? Problem, bool Installed, string? Blocked, int ExceptionCount, bool Database, bool DatabaseConfigured, bool AiOn, bool Open = true, bool System = false);
 
 /// <summary>The owner's confirmation of one install: the app, the address (edited or not) and how it is reached.</summary>
-public sealed record InstallInput(string App, string? Host, string? Reach, bool Protected);
+public sealed record InstallInput(string App, string? Host, string? Reach, bool Protected, bool ReplaceLink = false);
 
 public sealed record AppInput(string App);
 

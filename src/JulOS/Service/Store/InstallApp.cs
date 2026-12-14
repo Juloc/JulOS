@@ -15,7 +15,7 @@ namespace JulOS.Store;
 /// and used up. The history gets <c>store.install</c> with the app, the address and how it is reached: never the code. The owner of the centre alone. Gives the id of the row.
 /// </summary>
 [NoTool("the store is the administration of the owner, not a tool (TOOL-04)")]
-public sealed class InstallApp(AuditStore audit, TimeProvider clock, ToolSettings tools, IAiEntries ai, DockerAppClient docker) : Service<InstallInput, Guid>
+public sealed class InstallApp(AuditStore audit, TimeProvider clock, ConnectStore connect, ToolSettings tools, IAiEntries ai, DockerAppClient docker) : Service<InstallInput, Guid>
 {
     public const string Purpose = "store.install";
 
@@ -43,12 +43,21 @@ public sealed class InstallApp(AuditStore audit, TimeProvider clock, ToolSetting
         if (LinkRules.OwnOrigin(origin, centre, await tools.AiOriginAsync(c.Ct), site) || string.Equals(config.DockerOrigin, origin, StringComparison.OrdinalIgnoreCase)) return StoreErrors.Field("host", "link.own");
         if (await StoreStore.RunningAsync(c.Tx, c.In.App, c.Ct)) return StoreErrors.Busy;
 
-        // an address that is linked already is not taken over by accident: only a link the store made is replaced (by a code that says so), any other the owner unlinks first
+        // an address that is linked already is not taken over by accident: a link the store made is replaced (by a code that says so); any other is taken back only when the owner ticked the box (the same take-back as Settings > Connected apps, in this transaction, audited the same)
         var live = await c.Tx.QueryAsync("""
-            select coalesce(l.by_store, false) from connected_apps a left join app_links l on l.connected_app_id = a.id
+            select a.id, a.name, coalesce(l.by_store, false) from connected_apps a left join app_links l on l.connected_app_id = a.id
             where lower(a.origin) = lower($1) and a.key_hash is not null and a.revoked_at is null
-            """, r => r.GetBoolean(0), c.Ct, origin);
-        if (live.Count > 0 && !live[0]) return LinkErrors.AlreadyLinked;
+            """, r => (Id: r.GetGuid(0), Name: r.GetString(1), ByStore: r.GetBoolean(2)), c.Ct, origin);
+        var replace = live.Count > 0;
+        if (live.Count > 0 && !live[0].ByStore)
+        {
+            // the name of the linked app travels in the message, the page names it beside the box
+            if (!c.In.ReplaceLink) return new Error(ErrorKind.Invalid, "invalid", live[0].Name, new Dictionary<string, string> { ["replace_link"] = "store.link_exists" });
+            if (await connect.RevokeByIdAsync(c.Tx, live[0].Id, c.Ct) is not { } old) return LinkErrors.AlreadyLinked;
+            await audit.AddAsync(c.Tx, c.Caller.Name, "connect.revoke", c.Client.Address, $"{old.Name} ({old.Origin}), by the store install", c.Ct);
+            await connect.NotifyChangedAsync(c.Tx, old, old.Scopes, [], c.Ct);
+            replace = false;
+        }
 
         try
         {
@@ -56,7 +65,7 @@ public sealed class InstallApp(AuditStore audit, TimeProvider clock, ToolSetting
             var catalog = await session.AppsAsync(c.Ct);
             if (catalog.Apps.FirstOrDefault(a => a.Id == c.In.App) is not { } entry) return StoreErrors.From(new DockerAppException("not_found"));
             var name = ConnectRules.NameProblem(entry.Label) is null ? entry.Label : entry.Id;
-            var request = LinkRules.CleanInstall(StoreRules.CodeFor(entry.Id, name, origin, await ai.BaseAsync(c.Ct) is not null), new Validator()) with { Replace = live.Count > 0 };
+            var request = LinkRules.CleanInstall(StoreRules.CodeFor(entry.Id, name, origin, await ai.BaseAsync(c.Ct) is not null), new Validator()) with { Replace = replace };
             var code = LinkRules.NewCode();
             if (!await InstallCodes.IssueAsync(c.Tx, LinkRules.Hash(code), request, null, c.UserId, clock.GetUtcNow(), c.Ct, byStore: true)) return LinkErrors.TooMany;
 

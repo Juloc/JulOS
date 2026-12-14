@@ -15,6 +15,7 @@ namespace JulOS.Store;
 public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Page
 {
     private ProposalView _view = null!;
+    private string? _linked;          // the app that is linked at the address (the refusal of the post: the page is shown again by this same object)
 
     private static string AppOf(PageContext c) => c.Route("app") ?? "";
 
@@ -27,7 +28,8 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        var result = await c.Run(install, new InstallInput(AppOf(c), form.Get("host")?.Trim().ToLowerInvariant(), form.Get("reach"), form.Get("protected") == "1"));
+        var result = await c.Run(install, new InstallInput(AppOf(c), form.Get("host")?.Trim().ToLowerInvariant(), form.Get("reach"), form.Get("protected") == "1", form.Get("replace_link") == "1"));
+        if (!result.Ok && result.Error!.Fields?.ContainsKey("replace_link") == true) _linked = result.Error.Message;
         return result.Ok ? PageResult.Redirect("/store/installs/" + result.Value.ToString("D")) : PageResult.Again(result.Error!);
     }
 
@@ -49,13 +51,17 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
         if (v.Database && !v.DatabaseConfigured) page.Add(new Notice("warn", new T("store.database_off")));
         if (v.ExceptionCount > 0) page.Add(new Notice("info", new Say("store.exceptions", ("count", v.ExceptionCount.ToString(System.Globalization.CultureInfo.InvariantCulture)))));
         const string id = "install-form";
+        // an address that is linked to an app of another way (the answer of a refused post): the box that allows the store to take that link back
+        var linked = _linked;
         page.Add(new Card("store.confirm",
             new ProblemNotice(Form.Problem),
+            linked is null ? new Text("") : new Notice("warn", new Say("store.link_exists", ("name", linked))),
             new Form($"/store/{v.App}/install",
                 new FormControl("host", "store.host", Form, maxLength: 253, start: v.Host).Hint(v.Problem is null ? "store.host_hint" : "store.host_hint_own").Hints("off").Raw().Required(),
                 new FormSegmented("reach", "store.reach", Form, [new Choice(StoreRules.Home, "store.reach.home"), new Choice(StoreRules.Internet, "store.reach.internet")], v.Reach),
                 new FormCheck("protected", "store.protected", Form, start: v.Protected),
-                new Muted(new T("store.protected_hint"))) { Id = id, Confirms = InstallApp.Purpose },
+                new Muted(new T("store.protected_hint")),
+                linked is null ? new Text("") : new FormCheck("replace_link", "store.replace_link", Form)) { Id = id, Confirms = InstallApp.Purpose },
             new Muted(new T(v.AiOn ? "store.gives_ai" : "store.gives")),
             new El(Tag.Div, new Button("store.install") { FormId = id, IconName = Ic.Plus }, new LinkButton("/store", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }).Class("cluster")));
     }

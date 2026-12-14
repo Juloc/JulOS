@@ -4,6 +4,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Machines (step 6a+6b)
 
+- Store: an install over a link the store did not make asks for a tick ("Replace the existing link") and then takes the old link back itself; the text of the docker app's code `protected` now says what it means.
+
 - The list of machines, the agent at its old paths, the hosts door `GET /api/hosts/v1`; the vault header is now `X-JulOS-Person`.
 
 ## 1.0.0 (2026-12-13)

@@ -3,7 +3,7 @@
 Updated 2026-12-15 01:00 (dev VM). Older state: [history/STATE-2026-12-13.md](history/STATE-2026-12-13.md).
 
 ## Live
-`ghcr.io/juloc/julos:1.0.1-dev.2` (base 2.0.1-dev.13; the AI one-click side, decision 113) on the home server since 14 Dec night, deployed by the coordinator (healthy, no errors in the log); way back: `docker-compose.yml.bak-1.0.1-dev.1`. Before: 1.0.1-dev.1 (store fixes, decision 112), 1.0.0 (base 2.0.0) since 13 Dec 15:07, owner's yes; the daily backup lands in `/data/backup`. The old 0.37 container still runs beside it (way back, SWITCH.md C).
+`ghcr.io/juloc/julos:1.0.1-dev.3` (base 2.0.1-dev.22; session fix, silent bounce, decision 114) on the home server since 15 Dec night, deployed by the coordinator (healthy, no errors in the log); way back: `docker-compose.yml.bak-1.0.1-dev.2`. Before: 1.0.1-dev.2 (the AI one-click side, decision 113), 1.0.1-dev.1 (store fixes, decision 112), 1.0.0 (base 2.0.0) since 13 Dec 15:07, owner's yes; the daily backup lands in `/data/backup`. The old 0.37 container still runs beside it (way back, SWITCH.md C).
 
 ## dev
 - 1.0.0 + decision 106 + the six review-fix slices + base **2.0.1-dev.10** (since 13 Dec 23:10: desk snap, smooth motion, icons in any cell, base decisions 735-737), **no stopgap** (base's public `ToolArgs.Fingerprint`) + the restore in two halves (decision 108) + JulOS keeps its own agent (decision 107).

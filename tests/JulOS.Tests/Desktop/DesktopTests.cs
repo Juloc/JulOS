@@ -1,3 +1,4 @@
+using Base.Data;
 using System.Net;
 using System.Text.Json;
 using Base.Ui;
@@ -80,6 +81,76 @@ public class DesktopTests
         Assert.Equal(1, await a.Host.CountAsync("select count(*) from user_settings where user_id = $1 and key = 'desk.pinned'", OldInstall.MemberId));
         var wrong = await a.PostAsync("/", a.Member, null, ("kind", "nonsense"));
         Assert.NotEqual(HttpStatusCode.SeeOther, wrong.Status);
+    }
+
+    // ---- the windows of JulOS's own pages (SEC-02) ----
+
+    private const string Device = "AAAAAAAAAAAAAAAAAAAAAA";
+
+    /// <summary>Stores a layout of one device for the person (the settings key of the base's desk) and reads the desk with that device's cookie.</summary>
+    private static async Task<string> DeskWithAsync(AccessHost a, Guid user, string session, string href, string app = "julos")
+    {
+        var layout = JsonSerializer.Serialize(new[] { new { device = Device, windows = new[] { new { app, href, x = 0.1, y = 0.1, w = 0.5, h = 0.5, state = "tr" } } } });
+        await a.Host.Data.ExecAsync("insert into user_settings (user_id, key, value) values ($1, 'desk.windows', $2::jsonb) on conflict (user_id, key) do update set value = excluded.value", CancellationToken.None, user, layout);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/");
+        var id = new Base.Service.AppId(JulOSHost.AppIdValue);
+        request.Headers.Add("Cookie", Base.Service.Cookies.SessionName(id, https: false) + "=" + session + "; " + Base.Service.DeviceMark.CookieName(id, https: false) + "=" + Device);
+        request.Headers.Add("Accept-Language", "en");
+        using var response = await a.Host.Client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await response.Content.ReadAsStringAsync();
+    }
+
+    private static int Windows(string html) => System.Text.RegularExpressions.Regex.Matches(html, "class=\"d-demo\"").Count;
+
+    [Theory]
+    [InlineData("/approvals")]
+    [InlineData("/approvals/sub")]
+    public async Task A_window_of_an_own_place_the_person_left_open_comes_back_in_the_desk(string href)
+    {
+        await using var a = await StartAsync();
+        Assert.Equal(1, Windows(await DeskWithAsync(a, OldInstall.MemberId, a.Member, href)));
+    }
+
+    [Fact]
+    public async Task The_owner_gets_the_window_of_the_store_back()
+    {
+        await using var a = await StartAsync();
+        var html = await DeskWithAsync(a, OldInstall.OwnerId, a.Owner, "/store");
+        Assert.Equal(1, Windows(html));
+    }
+
+    [Theory]
+    [InlineData("//evil.example/x")]
+    [InlineData("https://evil.example")]
+    [InlineData("/nothing")]
+    [InlineData("/approvalsx")]
+    public async Task A_stored_window_of_JulOS_at_an_address_no_own_tile_holds_shows_nothing(string href)
+    {
+        await using var a = await StartAsync();
+        var html = await DeskWithAsync(a, OldInstall.MemberId, a.Member, href);
+        Assert.Equal(0, Windows(html));
+        Assert.DoesNotContain("evil.example", html);
+    }
+
+    [Fact]
+    public async Task A_person_who_is_not_the_owner_is_not_given_a_window_of_an_owner_only_place()
+    {
+        await using var a = await StartAsync();
+        Assert.Equal(0, Windows(await DeskWithAsync(a, OldInstall.MemberId, a.Member, "/centre")));
+    }
+
+    [Fact]
+    public void An_own_place_is_a_tile_path_or_one_below_it_on_a_path_boundary()
+    {
+        var tiles = new[] { new AppEntry("julos.store", "Store", "/icon.svg", "/store") };
+        Assert.True(JulOS.Desktop.DeskPlaces.IsOwnPlace(tiles, "/store"));
+        Assert.True(JulOS.Desktop.DeskPlaces.IsOwnPlace(tiles, "/store/settings"));
+        Assert.True(JulOS.Desktop.DeskPlaces.IsOwnPlace(tiles, "/store?x=1"));
+        Assert.False(JulOS.Desktop.DeskPlaces.IsOwnPlace(tiles, "/storex"));
+        Assert.False(JulOS.Desktop.DeskPlaces.IsOwnPlace(tiles, "/centre"));
+        Assert.False(JulOS.Desktop.DeskPlaces.IsOwnPlace(tiles, "//store"));
+        Assert.False(JulOS.Desktop.DeskPlaces.IsOwnPlace(tiles, null));
     }
 
     // ---- the widgets of the linked apps (5c) ----

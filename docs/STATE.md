@@ -8,6 +8,7 @@ Updated 2026-12-13 23:15 (dev VM). Older state: [history/STATE-2026-12-13.md](hi
 ## dev
 - 1.0.0 + decision 106 + the six review-fix slices + base **2.0.1-dev.10** (since 13 Dec 23:10: desk snap, smooth motion, icons in any cell, base decisions 735-737), **no stopgap** (base's public `ToolArgs.Fingerprint`) + the restore in two halves (decision 108) + JulOS keeps its own agent (decision 107).
 - Evening 13 Dec: an uninstall takes the link back only when its job has succeeded (SD-06, decision 109); the AI app's **suggestion cards** (`kind: "card"` on `/api/tools/v1/proposals`, statement `via: "card"`, decision 110, `docs/TOOL-STATEMENTS.md` section 10) and the unused columns `tool_proposals.stp`/`.notified` dropped (migrations 016, 017). Each branch green on GitHub before the merge.
+- A desk window of JulOS's own pages (app id `julos`) the person left open comes back after a reload, only at the path of a tile they have or below it (SEC-02; `DeskPlaces.IsOwnPlace`, branch fix/desk-own-windows).
 - New `docs/VISION.md` and `docs/SCOPE.md`; rule 3 of CLAUDE.md follows C-14 (a missing part is built in base, no copies here).
 - Owner's rules of 13 Dec (core 2.3): the check blocks only on build, tests, security; full tests run on GitHub, never the full check.sh on the VM; the desk may use script freely.
 

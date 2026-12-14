@@ -1,6 +1,6 @@
 # State of JulOS (hand-over for a fresh chat)
 
-Updated 2026-12-14 23:59 (dev VM). Older state: [history/STATE-2026-12-13.md](history/STATE-2026-12-13.md).
+Updated 2026-12-15 01:00 (dev VM). Older state: [history/STATE-2026-12-13.md](history/STATE-2026-12-13.md).
 
 ## Live
 `ghcr.io/juloc/julos:1.0.1-dev.2` (base 2.0.1-dev.13; the AI one-click side, decision 113) on the home server since 14 Dec night, deployed by the coordinator (healthy, no errors in the log); way back: `docker-compose.yml.bak-1.0.1-dev.1`. Before: 1.0.1-dev.1 (store fixes, decision 112), 1.0.0 (base 2.0.0) since 13 Dec 15:07, owner's yes; the daily backup lands in `/data/backup`. The old 0.37 container still runs beside it (way back, SWITCH.md C).
@@ -12,7 +12,7 @@ Updated 2026-12-14 23:59 (dev VM). Older state: [history/STATE-2026-12-13.md](hi
 - Cards: each person's switch "KI-Vorschlagskarten sofort bestätigen" (setting `tools.cards`, on by default, page `/settings/ai-julos`, decision 111): off = the press waits under the approvals. Looked at 14 Dec at 1440 light and 375 dark: the tab "JulOS" first in the AI area, the switch saves.
 - Looked at 14 Dec on a local container with base dev.10: at 1440 light and dark, windows open, snap to an edge and a corner, the snap picker under maximise, an icon dragged to a cell; the icon cell, a snapped window and its state survive a reload. At 375 light and dark: the home grid with dock and search; a tap opens the page. Not checked: the window motion by eye (a still picture cannot show it); the browser pane refuses a service worker (`/sw.js` answers 200), the walkthrough on GitHub has no such error.
 - **1.0.1-dev.2 (14 Dec night): the AI app installs with one click** (decision 113, contract with the AI chief): the store's code for catalog id `ai` carries `aihost` (never `ai`) and its grant sets `tools.ai_origin`; `POST /api/ai/v1/handover` takes the AI app's `apps.manage` key (sealed connection); `GET /api/tools/v1/apps` lists the tool targets; discovery names `julos_ai_azp`. Green on GitHub (run 49404415877). Not tried against the real AI app; the AI side waits for a base tag (statement-only calls at the apps' tool doors, base chief).
-- Base fix sent to the base chief (branch `fix/session-rotate-lost`): a session renews only on a top-level page load (the notifications stream rotated without writing the cookie, which signs a person out 10 minutes later). JulOS gets it with the next base sync.
+- **1.0.1-dev.3 (15 Dec night):** base **2.0.1-dev.22** (a session renews only on a top-level page load, base decision 750, found here; the apps' tool doors take JulOS's statement alone with `azp` pinned to `julos_ai_azp`, 751-753; actions in the top bar, 748) and a prompt=none authorize from another site is bounced once before `login_required` (decision 114, for base's coming silent hub sign-in). Green on GitHub (run 49415179208).
 - New `docs/VISION.md` and `docs/SCOPE.md`; rule 3 of CLAUDE.md follows C-14 (a missing part is built in base, no copies here).
 - Owner's rules of 13 Dec (core 2.3): the check blocks only on build, tests, security; full tests run on GitHub, never the full check.sh on the VM; the desk may use script freely.
 

@@ -12,6 +12,9 @@ public static class ToolPaths
     public const string Statement = Prefix + "/statement", Proposals = Prefix + "/proposals";
     public const string Proposal = Proposals + "/{id:guid}", ProposalEnd = Proposal + "/end", ProposalGone = Proposal + "/gone", ProposalValues = Proposal + "/values", ChatEnd = Prefix + "/chats/end";
 
+    /// <summary>The apps the AI app may name (decision 113): the list the owner needed a hand step for before.</summary>
+    public const string Apps = Prefix + "/apps";
+
     /// <summary>The endpoints of the door, ALL of them (SEC-03), each answering by the bearer key of the AI app (<see cref="DoorProof.Bearer"/>: the connect key with the scope <c>tools</c> of the app whose address is the setting <see cref="ToolSettings.AiKey"/>).</summary>
     public static readonly IReadOnlyList<RawDoor> RawDoors =
     [
@@ -22,5 +25,6 @@ public static class ToolPaths
         new("POST", ProposalGone, DoorProof.Bearer),
         new("POST", ProposalValues, DoorProof.Bearer),
         new("POST", ChatEnd, DoorProof.Bearer),
+        new("GET", Apps, DoorProof.Bearer),
     ];
 }

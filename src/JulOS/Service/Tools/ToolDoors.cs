@@ -38,6 +38,7 @@ internal static class ToolDoors
         app.MapPost(ToolPaths.ProposalGone, ctx => Own(ctx, ctx.RequestServices.GetRequiredService<MarkProposalGone>(), ToolRules.SmallBodyCap, false)).ExcludeFromDescription();
         app.MapPost(ToolPaths.ProposalValues, ctx => Values(ctx)).ExcludeFromDescription();
         app.MapPost(ToolPaths.ChatEnd, ctx => ChatEnd(ctx)).ExcludeFromDescription();
+        app.MapGet(ToolPaths.Apps, ctx => Apps(ctx)).ExcludeFromDescription();
     }
 
     // ---- the pieces every door shares ----
@@ -182,6 +183,19 @@ internal static class ToolDoors
         var result = await Scope(ctx).Run(ctx.RequestServices.GetRequiredService<EndChatByAi>(), new ChatEndAsk(caller!, Text(body, "chat")), ctx.RequestAborted);
         if (!result.Ok) { await (result.Error!.Kind == ErrorKind.Invalid ? Fail(ctx, new DoorRefusal(400, "bad_chat", result.Error.Message)) : Fail(ctx, result.Error!)); return; }
         ctx.Response.StatusCode = 204;
+    }
+
+    /// <summary>The apps the AI app may name: <c>{"apps":[{"app","name","origin"}]}</c>, at most <see cref="ListToolApps.Max"/>, by name. The key is the AI app's (<see cref="Check"/>); no client headers are needed, the list is the same for every client.</summary>
+    private static async Task Apps(HttpContext ctx)
+    {
+        var result = await Scope(ctx).Run(ctx.RequestServices.GetRequiredService<ListToolApps>(), new None(), ctx.RequestAborted);
+        if (!result.Ok) { await Fail(ctx, result.Error!); return; }
+        await Json(ctx, 200, w =>
+        {
+            w.WriteStartArray("apps");
+            foreach (var a in result.Value.Apps) { w.WriteStartObject(); w.WriteString("app", a.App); w.WriteString("name", a.Name); w.WriteString("origin", a.Origin); w.WriteEndObject(); }
+            w.WriteEndArray();
+        });
     }
 
     private static async Task Values(HttpContext ctx)

@@ -36,6 +36,12 @@ public sealed record DoorAnswer<T>(T? Value, DoorRefusal? Refusal) where T : cla
     public static DoorAnswer<T> No(DoorRefusal refusal) => new(null, refusal);
 }
 
+/// <summary>An app the AI app may name (<c>GET /api/tools/v1/apps</c>): the id the app has itself (<see cref="App"/>, the claim <c>app</c> of a statement), its name in the centre and its address.</summary>
+public sealed record ToolAppEntry(string App, string Name, string Origin);
+
+/// <summary>The answer of the list of the apps the AI app may name.</summary>
+public sealed record ToolApps(IReadOnlyList<ToolAppEntry> Apps);
+
 public sealed record StatementAnswer(string Statement, string Mode, DateTimeOffset ExpiresAt);
 public sealed record ProposalMade(Guid Proposal, string State, bool Created, ProposalNotice? Notice = null);
 

@@ -118,7 +118,8 @@ internal static class IssuerDoors
         if (!Within(ctx, "oidc-discovery", 120)) return TooMany();
         var r = await Scope(ctx).Run(ctx.RequestServices.GetRequiredService<ReadDiscovery>(), default, ctx.RequestAborted);
         if (!r.Ok) return NotSetUp();
-        var iss = r.Value;
+        var iss = r.Value.Issuer;
+        var aiAzp = r.Value.AiAzp;
         return Write(w =>
         {
             w.WriteString("issuer", iss);
@@ -129,6 +130,8 @@ internal static class IssuerDoors
             w.WriteString("end_session_endpoint", iss + IssuerPaths.EndSession);
             // only the display name, for the button "Sign in with ..." of the apps (they read it without a session). No version, no host: /api/about stays behind the session.
             w.WriteString("julos_display_name", "JulOS");
+            // the azp of the AI app's statements while an AI app is set (decision 113): an app's tool door pins it for a call that carries the statement alone; no AI app, no field
+            if (aiAzp is not null) w.WriteString("julos_ai_azp", aiAzp);
             static void List(Utf8JsonWriter w, string name, params string[] values) { w.WriteStartArray(name); foreach (var v in values) w.WriteStringValue(v); w.WriteEndArray(); }
             List(w, "response_types_supported", "code");
             List(w, "response_modes_supported", "query");

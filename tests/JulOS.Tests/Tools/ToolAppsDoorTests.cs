@@ -73,4 +73,15 @@ public class ToolAppsDoorTests
         await h.Data.ExecAsync("update connected_apps set scopes = $2 where lower(origin) = lower($1)", ToolsHost.AiOrigin, new[] { "aihost" });
         Assert.Equal(HttpStatusCode.Unauthorized, (await h.SendAsync(HttpMethod.Get, ToolPaths.Apps, client: null)).Status);
     }
+
+    [Fact]
+    public async Task The_discovery_names_the_azp_of_the_AI_apps_statements_only_while_an_AI_app_is_set()
+    {
+        await using var h = await ToolsHost.StartAsync();
+        using (var set = System.Text.Json.JsonDocument.Parse(await h.Client.GetStringAsync("/.well-known/openid-configuration")))
+            Assert.Equal(ToolRules.Azp, set.RootElement.GetProperty("julos_ai_azp").GetString());
+        await h.Data.ExecAsync("delete from instance_settings where key = 'tools.ai_origin'");
+        using var unset = System.Text.Json.JsonDocument.Parse(await h.Client.GetStringAsync("/.well-known/openid-configuration"));
+        Assert.False(unset.RootElement.TryGetProperty("julos_ai_azp", out _));
+    }
 }

@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- Base 2.0.1-dev.13: a new version of JulOS arrives by itself at the next page load; the note "A new version is ready" is gone.
 - A signed-in person without a role in an app can ask for access: the page "No access" has a button "Zugang anfragen" (an app in the mode approval or open), shows "Anfrage wartet" while the owner has not answered, and a turned-away person may ask again after 24 hours.
 - The AI app reaches an app's tools only through the app's live link (decision 106): the table `tool_apps` and the owner's page `/centre/tools/apps/<id>` are gone; an app without a link shows "Not linked" in `/centre/tools`.
 - The size limit of an agent's answer (600,000) now counts bytes, not characters, and `docs/AGENT-DOOR.md` names the real limits (answer, and the whole message on the link).

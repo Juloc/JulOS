@@ -41,13 +41,14 @@ public sealed class OcrOptions
 
 public static class OcrServices
 {
-    /// <summary>Registers <see cref="IOcr"/> as a singleton (OCR-01). An app opts in with a project reference to Base.Ocr and this call.</summary>
+    /// <summary>Registers <see cref="IOcr"/> and <see cref="PdfRender"/> as singletons (OCR-01). An app opts in with a project reference to Base.Ocr and this call.</summary>
     public static IServiceCollection AddBaseOcr(this IServiceCollection services, Action<OcrOptions>? configure = null)
     {
         var options = new OcrOptions();
         configure?.Invoke(options);
         services.AddSingleton(options);
         services.AddSingleton<IOcr, OcrReader>();
+        services.AddSingleton<PdfRender>();
         return services;
     }
 }

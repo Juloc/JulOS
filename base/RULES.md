@@ -121,7 +121,7 @@ The levels: **MUST** (security, with its test), **GUIDE** (the normal way), **wi
 
 ## OCR: reading text from pictures and PDFs
 
-- **OCR-01 (GUIDE)** *An optional module, `Base.Ocr` (decision 564, the owner's yes of 13 December 2026).* `Base.Ocr` reads the text of a picture (png, jpeg, gif, webp) or a PDF for an app that references it: `IOcr.ReadAsync(path, mediaType, ct)` answers a `Result<OcrResult>` with lines (`OcrLine`: text, box (more in the history). *Why:* an image decoder, a PDF parser and a neural net run on bytes a stranger chose and use memory by the hundred megapixels; each is allowed only behind fixed limits, one at a time, off the request, and only in the apps that need it.
+- **OCR-01 (GUIDE)** *An optional module, `Base.Ocr` (decision 564, the owner's yes of 13 December 2026).* `Base.Ocr` reads the text of a picture (png, jpeg, gif, webp) or a PDF for an app that references it: `IOcr.ReadAsync(path, mediaType, ct)` answers a `Result<OcrResult>` with lines (`OcrLine`: text, box (more in the history). `PdfRender.RenderPageAsync(path, pageIndex, width, ct)` draws one page as a small WebP (width 64 to 1600, drawn into a box of width by four times the width, so a very tall page comes out narrower and never as a huge picture) behind the same limits: the pages counted from the bytes before PDFium opens the file, one render at a time, cancelled after 20 seconds, `ocr_no_such_page` or `ocr_unreadable` as the refusal. *Why:* an image decoder, a PDF parser and a neural net run on bytes a stranger chose and use memory by the hundred megapixels; each is allowed only behind fixed limits, one at a time, off the request, and only in the apps that need it.
 
 ## FORM: forms
 

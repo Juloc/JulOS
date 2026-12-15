@@ -25,7 +25,7 @@ public sealed class ProposeInstall(DockerAppClient docker, IAiEntries ai, JulOS.
         var ownerRow = batch.Add(StoreErrors.IsOwnerSql, r => r.GetBoolean(0), c.UserId);
         var configRow = batch.Add(StoreSettings.ConfigSql, StoreSettings.ReadRow);
         var live = batch.Add(StoreStore.LiveLinksSql, r => (App: r.GetString(0), Origin: r.GetString(1)));
-        var lastHost = batch.Add("select host from store_installs where app = $1 and kind in ('install', 'connect') and host is not null order by started_at desc limit 1", r => r.GetString(0), c.In.App);
+        var lastHost = batch.Add("select host from store_installs where app = $1 and kind in ('install', 'connect') and state = 'done' and host is not null order by started_at desc limit 1", r => r.GetString(0), c.In.App);
         await batch.RunAsync(c.Ct);
         if (!ownerRow.Items.Single()) return CentreErrors.OwnerOnly;
         var config = StoreSettings.Parse(configRow.Items);

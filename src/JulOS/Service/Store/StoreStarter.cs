@@ -39,8 +39,8 @@ public sealed class StoreStarter(AuditStore audit, TimeProvider clock, ConnectSt
         var centre = config.Issuer;
         if (centre is null || ConnectRules.OriginOf(centre) is not { } hub) return LinkErrors.CentreOff;
         if (await StoreStore.RunningAsync(c.Tx, c.In.App, c.Ct)) return StoreErrors.Busy;
-        // a connect gives a link to an app that has none: one that a live link names by its id has it already
-        if (connectMode && (await c.Tx.QueryAsync(StoreStore.LiveLinksSql, r => r.GetString(0), c.Ct)).Contains(c.In.App)) return StoreErrors.AlreadyLinked;
+        // a connect gives a link to an app that has none at the place it runs: one that a live link names by its id AT the address of its stack has it already (a link at another origin is moved, below)
+        var liveLinks = connectMode ? await c.Tx.QueryAsync(StoreStore.LiveLinksSql, r => (App: r.GetString(0), Origin: r.GetString(1)), c.Ct) : [];
 
         try
         {
@@ -48,6 +48,7 @@ public sealed class StoreStarter(AuditStore audit, TimeProvider clock, ConnectSt
             var catalog = await session.AppsAsync(c.Ct);
             if (catalog.Apps.FirstOrDefault(a => a.Id == c.In.App) is not { } entry) return StoreErrors.From(new DockerAppException("not_found"));
             if (connectMode && !entry.Installed) return StoreErrors.From(new DockerAppException("not_installed"));
+            if (connectMode && StoreRules.LinkedAtStack(entry.Id, liveLinks, entry.Address is { } stack ? StoreRules.OriginOf(stack) : null)) return StoreErrors.AlreadyLinked;
 
             // the address: typed by the owner, or (the tile's tap) the app's own for a connect, else the proposal of the docker app and Caddy
             var (host, reach, isProtected) = (c.In.Host, c.In.Reach, c.In.Protected);
@@ -60,7 +61,8 @@ public sealed class StoreStarter(AuditStore audit, TimeProvider clock, ConnectSt
                 else
                 {
                     var proposal = await session.ProposalAsync(c.In.App, c.Ct);          // a refusal of Caddy comes out as its own code, the page shows it and the form to type an address
-                    (host, reach, isProtected) = (proposal.Host, proposal.Reach, proposal.Protected);
+                    // a connect never takes the deduped proposal (ai-2): the plain name of the app under the store's domain; the docker app repoints a dead route of the same app there, or refuses with host_taken
+                    (host, reach, isProtected) = (connectMode ? StoreRules.PlainHost(entry.Id, proposal.Host, proposal.Domain) ?? proposal.Host : proposal.Host, proposal.Reach, proposal.Protected);
                 }
                 if (isProtected && reach != StoreRules.Internet) isProtected = false;
             }

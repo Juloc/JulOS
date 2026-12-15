@@ -33,6 +33,13 @@ public static class LinkStore
             returning generation
             """, r => r.GetInt64(0), ct, app.Id, oidcAppId, app.ClientId, app.Origin, installedBy, aiRemoteId, now, byStore))[0];
 
+    /// <summary>The other live links that name the same app by its id (the app moved to another address: its new link replaces them). Only the id the store's own code gave counts; the new link itself is <paramref name="keep"/>.</summary>
+    public static ValueTask<List<(Guid Id, string Name, string Origin)>> OthersOfAppAsync(SqlTx tx, string appId, Guid keep, CancellationToken ct) =>
+        tx.QueryAsync("""
+            select a.id, a.name, a.origin from connected_apps a join app_links l on l.connected_app_id = a.id
+            where l.app_id = $1 and a.id <> $2 and a.key_hash is not null and a.revoked_at is null order by a.linked_at
+            """, r => (r.GetGuid(0), r.GetString(1), r.GetString(2)), ct, appId, keep);
+
     public static ValueTask<int> ClearAiAsync(SqlTx tx, Guid connectedAppId, CancellationToken ct) =>
         tx.ExecAsync("update app_links set ai_remote_id = null where connected_app_id = $1", ct, connectedAppId);
 

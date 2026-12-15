@@ -87,7 +87,7 @@ public static partial class StoreRules
     public static readonly IReadOnlySet<string> KnownCodes = new HashSet<string>(StringComparer.Ordinal)
     {
         "not_found", "system_app", "no_version", "exists", "not_installed", "protected", "invalid", "invalid_link", "no_backup_dir", "install_busy", "db_not_configured", "catalog_unavailable",
-        "caddy_not_connected", "caddy_unreachable", "caddy_unauthorized", "caddy_rate_limited", "caddy_bad_answer", "caddy_failed", "caddy_refused",
+        "caddy_not_connected", "caddy_unreachable", "caddy_unauthorized", "caddy_rate_limited", "caddy_bad_answer", "caddy_failed", "caddy_refused", "host_taken", "link_no_place",
         "docker_off", "docker_not_connected", "docker_unreachable", "docker_unauthorized", "docker_bad_answer",
     };
 
@@ -127,6 +127,24 @@ public static partial class StoreRules
         }
         return HostOk(a) ? a : null;
     }
+
+    /// <summary>
+    /// The plain name an app gets under the store's domain when a connect finds no address of its own: <c>&lt;app id&gt;.&lt;domain&gt;</c>, never the docker app's deduped proposal (<c>ai-2</c>: a connect that invents such a name links the app at an address it never had). The domain is the proposal's
+    /// <c>domain</c>, else what stands after the first label of its host. Null when no usable name comes out (the caller then keeps the proposal's host).
+    /// </summary>
+    public static string? PlainHost(string app, string proposalHost, string? domain)
+    {
+        var rest = HostOk(domain) ? domain : proposalHost.Contains('.') ? proposalHost[(proposalHost.IndexOf('.') + 1)..] : null;
+        var plain = rest is null ? null : app + "." + rest;
+        return HostOk(plain) ? plain : null;
+    }
+
+    /// <summary>
+    /// Whether an app is linked at the place it runs (docs/STORE-LINK.md "Re-link at the right address"): a live link that names it by its id AND, when the stack says where it is (<paramref name="stackOrigin"/>), sits at that origin. A link at another origin (the app moved from
+    /// <c>ai-2</c> to <c>ai</c>) does not count: the tile shows Connect again.
+    /// </summary>
+    public static bool LinkedAtStack(string app, IEnumerable<(string App, string Origin)> live, string? stackOrigin) =>
+        live.Any(l => l.App == app && (stackOrigin is null || string.Equals(l.Origin, stackOrigin, StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>
     /// The address a running app is reached at, for the link of a connect (docs/STORE-LINK.md): the address its stack says it has (<paramref name="stackAddress"/>, the docker app's <c>address</c>: it links the app there), else the host of its last install or connect here, else the

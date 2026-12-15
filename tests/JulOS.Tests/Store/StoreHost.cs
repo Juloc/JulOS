@@ -53,6 +53,8 @@ internal sealed class FakeDockerApp : HttpMessageHandler
     public bool SendSystemField { get; set; } = true;
     /// <summary>The address (an https origin) an installed stack has of its own: sent as <c>address</c> in the list, for an installed app only.</summary>
     public Dictionary<string, string> Addresses { get; } = [];
+    /// <summary>The host Caddy proposes for an app when it is not the plain <c>&lt;id&gt;.example.com</c> (the docker app dedupes a taken name: <c>ai-2</c>).</summary>
+    public Dictionary<string, string> ProposalHosts { get; } = [];
 
     /// <summary>The catalog: id, label, version, whether it needs a database, whether Caddy's default is "internet", the number of exceptions it names and a fixed reason that blocks it.</summary>
     public List<(string Id, string Label, string Version, bool Database, string Reach, int Exceptions, string? Blocked)> Catalog { get; } =
@@ -102,7 +104,7 @@ internal sealed class FakeDockerApp : HttpMessageHandler
             var app = Catalog.FirstOrDefault(a => a.Id == path["/proposal/".Length..]);
             if (app.Id is null) return Error(HttpStatusCode.NotFound, "not_found");
             if (!CaddyConnected) return Error(HttpStatusCode.Conflict, "caddy_not_connected");
-            return Json(HttpStatusCode.OK, new { host = app.Id + ".example.com", label = app.Label, domain = "example.com", reach = app.Reach, @protected = false });
+            return Json(HttpStatusCode.OK, new { host = ProposalHosts.GetValueOrDefault(app.Id) ?? app.Id + ".example.com", label = app.Label, domain = "example.com", reach = app.Reach, @protected = false });
         }
         if (request.Method == HttpMethod.Post && path == "/installs")
         {

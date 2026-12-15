@@ -1,4 +1,5 @@
 using Base.Core;
+using Base.Data;
 using Base.Service;
 using JulOS.Hub;
 using JulOS.Tools;
@@ -29,7 +30,7 @@ public sealed class ReadStore(DockerAppClient docker, JulOS.Desktop.DeskMemory d
     {
         var batch = c.Sql.Batch();
         var owner = batch.Add(StoreErrors.IsOwnerSql, r => r.GetBoolean(0), c.UserId);
-        var latest = batch.Add($"select id, app, state, kind, linked from ({StoreStore.LatestSql}) x", r => new Latest(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetBoolean(4)));
+        var latest = batch.Add($"select id, app, state, kind, linked, origin from ({StoreStore.LatestSql}) x", r => new Latest(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetBoolean(4), r.TextOrNull(5)));
         var live = batch.Add(StoreStore.LiveLinksSql, r => (App: r.GetString(0), Origin: r.GetString(1)));
         var opens = batch.Add(StoreStore.OpenSql, r => (App: r.GetString(0), Origin: r.GetString(1)));
         var recent = batch.Add(StoreStore.RecentSql, StoreStore.Read);
@@ -48,9 +49,14 @@ public sealed class ReadStore(DockerAppClient docker, JulOS.Desktop.DeskMemory d
             apps = [.. catalog.Apps.Select(a =>
             {
                 var last = latest.Items.FirstOrDefault(l => l.App == a.Id);
-                // "linked" is a live link: the one at the address of the newest row of the store (only an uninstall that ran after the install took the app away; a reinstall keeps the link) or one that names this app by its id (an app the store did not install)
-                var byId = live.Items.FirstOrDefault(l => l.App == a.Id);
-                var linked = last is not null && last.Kind != "uninstall" && last.Linked || a.Installed && byId.Origin is not null;
+                // "linked" is a live link: the one at the address of the newest row of the store (only an uninstall that ran after the install took the app away; a reinstall keeps the link) or one that names this app by its id (an app the store did not install).
+                // When the docker app says where the stack runs (its address) only a link AT that address counts: an app linked at ai-2 whose stack now answers at ai shows Connect again (docs/STORE-LINK.md)
+                var stack = a.Address is { } stackHost ? StoreRules.OriginOf(stackHost) : null;
+                var mine = live.Items.Where(l => l.App == a.Id).ToList();
+                var byId = mine.FirstOrDefault(l => stack is null || string.Equals(l.Origin, stack, StringComparison.OrdinalIgnoreCase));
+                if (byId.Origin is null && stack is null) byId = mine.FirstOrDefault();
+                var rowLinked = last is not null && last.Kind != "uninstall" && last.Linked && (!a.Installed || stack is null || string.Equals(last.Origin, stack, StringComparison.OrdinalIgnoreCase));
+                var linked = rowLinked || a.Installed && byId.Origin is not null;
                 return new StoreApp(a.Id, a.Label, a.Version, a.Installed, linked, a.Reach, a.Protected, a.ExceptionCount, a.Blocked, a.Database, last?.Id, last?.State, StoreRules.IsSystem(a.Id, a.System), a.Summary, a.Symbol,
                     OpenAt(a, last, byId.Origin, opens.Items.FirstOrDefault(o => o.App == a.Id).Origin, settings.DockerOrigin), a.Leftover && !a.Installed, StoreRules.RightsFor(a.Id, false, a.HubScopes));
             })];
@@ -61,4 +67,4 @@ public sealed class ReadStore(DockerAppClient docker, JulOS.Desktop.DeskMemory d
 }
 
 /// <summary>The newest row of an app of the store's installs, with whether its origin is linked now.</summary>
-internal sealed record Latest(Guid Id, string App, string State, string Kind, bool Linked);
+internal sealed record Latest(Guid Id, string App, string State, string Kind, bool Linked, string? Origin = null);

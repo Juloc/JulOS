@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- Store: Connect never makes up an address like "ai-2": without a known address it asks for the app's plain name under your domain, and tells you in words when that name is used by something else ("host_taken"). An app that is linked at an old address while it now runs at another shows Connect again, and the new link replaces the old one (the AI app's address follows).
 - Base 2.0.1-dev.35: a newly installed app appears by itself at the end of your desktop and phone home screen, also when you arranged them before; an icon you remove stays removed.
 - Store: an app that runs but is not linked to JulOS gets **Connect** on its tile: one tap links it where it is (its data and version stay, it restarts once). An app that is not installed, a system app too, gets **Install**; what the docker app found of an app that does not run shows "Found, not running" and Install. Install and Connect start at once and ask nothing (decision 118); only reinstall and uninstall still ask.
 - Store: the tile says what the app will get from JulOS (the strong rights marked), and the page of the job lists the rights its code carried.

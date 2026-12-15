@@ -276,6 +276,121 @@ public class StoreConnectTests
     }
 
     [Fact]
+    public void The_plain_host_of_an_app_is_its_id_under_the_domain_of_the_proposal_never_the_deduped_name()
+    {
+        Assert.Equal("todo.example.com", StoreRules.PlainHost("todo", "todo-2.example.com", "example.com"));
+        Assert.Equal("todo.example.com", StoreRules.PlainHost("todo", "todo-2.example.com", null));          // no domain: what stands after the first label
+        Assert.Equal("todo.home.example.com", StoreRules.PlainHost("todo", "todo-2.home.example.com", ""));
+        Assert.Null(StoreRules.PlainHost("todo", "localhost", null));          // nothing usable: the caller keeps the proposal
+    }
+
+    [Fact]
+    public async Task A_connect_without_a_known_address_sends_the_plain_name_not_the_deduped_proposal()
+    {
+        await using var h = await RunningAsync();
+        h.Docker.ProposalHosts["todo"] = "todo-2.example.com";          // the plain name is used by something else at the docker app: it repoints a dead route or refuses with host_taken
+        Assert.Contains("todo.example.com", (await h.GetAsync(TodoConnect)).Html);          // the page shows the name the tap will send
+        StoreHost.JobIdOf((await h.TapAsync(TodoConnect)).Answer);
+        Assert.Equal("todo.example.com", h.Docker.Requests.Last(r => r.Method == HttpMethod.Post).Body.GetProperty("host").GetString());
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from app_install_codes where origin = 'https://todo.example.com' and by_store"));
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from app_install_codes where origin = 'https://todo-2.example.com'"));
+    }
+
+    [Fact]
+    public async Task A_known_address_is_sent_as_it_is_even_when_the_proposal_is_another()
+    {
+        await using var h = await RunningAsync();
+        h.Docker.ProposalHosts["todo"] = "todo-2.example.com";
+        h.Docker.Addresses["todo"] = "https://stack-todo.example.com";
+        StoreHost.JobIdOf((await h.TapAsync(TodoConnect)).Answer);
+        Assert.Equal("stack-todo.example.com", h.Docker.Requests.Last(r => r.Method == HttpMethod.Post).Body.GetProperty("host").GetString());          // the docker app answers invalid for a different host of a stack that has one
+        Assert.DoesNotContain(h.Docker.Requests, r => r.Path.Contains("/proposal/", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task The_codes_host_taken_and_link_no_place_have_words_in_both_languages_as_a_refusal_and_as_the_end_of_a_job()
+    {
+        Assert.Equal("host_taken", StoreRules.Code("host_taken"));
+        Assert.Equal("link_no_place", StoreRules.Code("link_no_place"));
+        await using var h = await RunningAsync();
+        h.Docker.RefuseStart = "host_taken";
+        Assert.Contains("used by something else", (await h.PostAsync(TodoConnect, ("host", "todo.example.com"), ("reach", "home"))).Html);
+        h.Docker.RefuseStart = "link_no_place";
+        Assert.Contains("data folder was not found", (await h.PostAsync(TodoConnect, ("host", "todo.example.com"), ("reach", "home"))).Html);
+        h.Docker.RefuseStart = null;
+
+        // a job that ends failed with the code: the page of the job says it, with the address
+        var job = StoreHost.JobIdOf(await h.PostAsync(TodoConnect, ("host", "todo.example.com"), ("reach", "home")));
+        h.Docker.Jobs.Values.Single().Outcome = "host_taken";
+        await h.PollAsync();
+        var failed = (await h.GetAsync("/store/installs/" + job)).Html;
+        Assert.Contains("The address todo.example.com is used by something else", failed);
+
+        // both languages have both words (the same keys, I18N-01)
+        var texts = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "JulOS", "Texts");
+        foreach (var lang in new[] { "de", "en" })
+        {
+            var file = File.ReadAllLines(Path.Combine(texts, lang + ".txt"));
+            foreach (var key in new[] { "err.store.host_taken", "err.store.link_no_place", "store.failed.host_taken", "store.failed.link_no_place" })
+                Assert.Contains(file, l => l.StartsWith(key + " = ", StringComparison.Ordinal) && l.Length > key.Length + 8);
+        }
+    }
+
+    // ---- re-link at the right address (the app moved from ai-2 to ai) ----
+
+    [Fact]
+    public async Task An_app_linked_at_another_address_than_its_stack_shows_Connect_and_the_new_link_ends_the_old_one_and_moves_the_AI_origin()
+    {
+        await using var h = await StoreHost.StartAsync();
+        h.Docker.Catalog.Add(("ai", "AI app", "1.0.0", true, "home", 0, null));
+        h.Docker.Installed.Add("ai");
+        h.Docker.SystemApps.Add("ai");
+        const string Old = "https://ai-2.example.com", New = "https://ai.example.com";
+        StoreHost.JobIdOf(await h.PostAsync("/store/ai/install", ("host", "ai-2.example.com"), ("reach", "home")));
+        Assert.Equal(HttpStatusCode.OK, (await h.Links.InstallAsync(h.SentCode(), Old)).Status);          // linked at ai-2: the AI app, its origin
+        h.Docker.Jobs.Values.Last().Outcome = "ok";
+        await h.PollAsync();
+        Assert.Equal(Old, await h.Links.ScalarAsync<string>("select value #>> '{}' from instance_settings where key = 'tools.ai_origin'"));
+        Assert.Equal(0, FormCount((await h.GetAsync("/store")).Html, "/store/ai/connect"));          // stack unknown: linked is linked
+
+        h.Docker.Addresses["ai"] = New;          // the docker app moved the route: its address is ai now
+        Assert.Equal(1, FormCount((await h.GetAsync("/store")).Html, "/store/ai/connect"));          // the link at ai-2 does not count any more
+        StoreHost.JobIdOf((await h.TapAsync("/store/ai/connect")).Answer);
+        Assert.Equal("ai.example.com", h.Docker.Requests.Last(r => r.Method == HttpMethod.Post).Body.GetProperty("host").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await h.Links.InstallAsync(h.SentCode(), New)).Status);
+
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from app_links l join connected_apps a on a.id = l.connected_app_id where l.app_id = 'ai' and a.key_hash is not null and a.revoked_at is null"));
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from connected_apps where origin = $1 and key_hash is not null and revoked_at is null", New));
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from connected_apps where origin = $1 and key_hash is not null and revoked_at is null", Old));
+        Assert.Equal(New, await h.Links.ScalarAsync<string>("select value #>> '{}' from instance_settings where key = 'tools.ai_origin'"));
+        // the old origin's sign-in client is blocked
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from oidc_apps o join app_links l on l.oidc_app_id = o.id where l.origin = $1 and o.enabled", Old));
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from account_audit where event = 'connect.revoke' and detail like '%replaced by the store%' and detail not like '%jos_inst_%'"));
+        Assert.Equal(0, FormCount((await h.GetAsync("/store")).Html, "/store/ai/connect"));          // linked at the place it runs: no Connect
+    }
+
+    [Fact]
+    public async Task A_link_at_the_stack_address_is_linked_and_a_connect_for_it_is_refused()
+    {
+        await using var h = await RunningAsync();
+        await h.Links.ConnectAsync("signin,tools");          // https://todo.example.com
+        h.Docker.Addresses["todo"] = "https://todo.example.com";
+        Assert.Equal(0, FormCount((await h.GetAsync("/store")).Html, "/store/todo/connect"));
+        var again = await h.PostAsync(TodoConnect, ("host", "todo.example.com"), ("reach", "home"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, again.Status);
+        h.Docker.Addresses["todo"] = "https://other-todo.example.com";          // the stack is elsewhere: the old link is at the wrong place, Connect is allowed
+        Assert.Equal(1, FormCount((await h.GetAsync("/store")).Html, "/store/todo/connect"));
+        StoreHost.JobIdOf((await h.TapAsync(TodoConnect)).Answer);
+    }
+
+    [Fact]
+    public async Task A_member_cannot_connect_the_app_again()
+    {
+        await using var h = await RunningAsync();
+        Assert.Equal(HttpStatusCode.Forbidden, (await h.Links.PostAsync(TodoConnect, h.Member, OldInstall.MemberId, ("host", "todo.example.com"), ("reach", "home"))).Status);
+    }
+
+    [Fact]
     public async Task A_tap_without_an_address_and_without_Caddy_leads_to_the_page_of_the_app_with_the_reason_and_makes_nothing()
     {
         await using var h = await StoreHost.StartAsync();

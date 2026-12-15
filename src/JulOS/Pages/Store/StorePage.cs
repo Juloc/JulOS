@@ -34,16 +34,13 @@ public sealed class StorePage(ReadStore read) : Page
     private static ListRow Tile(StoreApp a) =>
         new(new TileLead(a), new El(Tag.A, new Text(a.Label)).Set(Attr.Href, "/store/" + a.Id + "/install"), a.Summary is null ? null : new Summary(a.Summary), State(a)) { Extra = Button(a) };
 
-    /// <summary>The symbol of the app in the round lead of a tile when the icon set has it, else the first letter of its name (KIT-04: only kit symbols, never a picture from another origin, SEC-02).</summary>
+    /// <summary>The symbol of the app in the round lead of a tile when the icon set has it, else the kit's grid symbol (KIT-04: only kit symbols, never a picture from another origin, SEC-02).</summary>
     private sealed class TileLead(StoreApp app) : IComponent
     {
         public void Write(ref Html h)
         {
-            if (app.Symbol is { } symbol && IconSprite.Has(symbol)) { new Lead(symbol).Write(ref h); return; }
-            h.Open(Tag.Span); h.Class("dot"u8); h.Set(Attr.AriaHidden, "true");
-            var rune = app.Label.EnumerateRunes().FirstOrDefault(System.Text.Rune.IsLetterOrDigit);
-            h.Text(rune.Value == 0 ? "\u00b7" : System.Text.Rune.ToUpperInvariant(rune).ToString());
-            h.Close(Tag.Span);
+            // no markup of our own for the letter (C-14): until the base has a tile lead that takes its AppIcon, an app without a known symbol shows the kit's grid symbol
+            new Lead(app.Symbol is { } symbol && IconSprite.Has(symbol) ? symbol : Ic.Grid).Write(ref h);
         }
     }
 

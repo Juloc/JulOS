@@ -81,7 +81,9 @@ public sealed class StoreStarter(AuditStore audit, TimeProvider clock, ConnectSt
             if (live.Count > 0 && !live[0].ByStore)
             {
                 // the name of the linked app travels in the message, the page names it beside the box
-                if (!c.In.ReplaceLink) return new Error(ErrorKind.Invalid, "invalid", live[0].Name, new Dictionary<string, string> { ["replace_link"] = "store.link_exists" });
+                // the address the docker app says this very stack runs at (its "address") serves this app and nothing else: a link there made another way (by hand before the store, decision 120) is replaced by the owner's tap; any other address keeps the tick
+                var atStack = connectMode && entry.Address is { } stackAddress && StoreRules.OriginOf(stackAddress) is { } stackOrigin && string.Equals(stackOrigin, origin, StringComparison.OrdinalIgnoreCase);
+                if (!c.In.ReplaceLink && !atStack) return new Error(ErrorKind.Invalid, "invalid", live[0].Name, new Dictionary<string, string> { ["replace_link"] = "store.link_exists" });
                 if (await connect.RevokeByIdAsync(c.Tx, live[0].Id, c.Ct) is not { } old) return LinkErrors.AlreadyLinked;
                 await audit.AddAsync(c.Tx, c.Caller.Name, "connect.revoke", c.Client.Address, $"{old.Name} ({old.Origin}), by the store {(connectMode ? "connect" : "install")}", c.Ct);
                 await connect.NotifyChangedAsync(c.Tx, old, old.Scopes, [], c.Ct);

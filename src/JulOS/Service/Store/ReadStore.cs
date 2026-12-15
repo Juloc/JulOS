@@ -1,6 +1,7 @@
 using Base.Core;
 using Base.Service;
 using JulOS.Hub;
+using JulOS.Tools;
 
 namespace JulOS.Store;
 
@@ -18,6 +19,7 @@ public sealed class ReadStore(DockerAppClient docker) : Service<None, StoreView>
         var batch = c.Sql.Batch();
         var owner = batch.Add(StoreErrors.IsOwnerSql, r => r.GetBoolean(0), c.UserId);
         var latest = batch.Add($"select id, app, state, kind, linked from ({StoreStore.LatestSql}) x", r => new Latest(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetBoolean(4)));
+        var opens = batch.Add(StoreStore.OpenSql, r => (App: r.GetString(0), Origin: r.GetString(1)));
         var recent = batch.Add(StoreStore.RecentSql, StoreStore.Read);
         var config = batch.Add(StoreSettings.ConfigSql, StoreSettings.ReadRow);
         await batch.RunAsync(c.Ct);
@@ -35,7 +37,9 @@ public sealed class ReadStore(DockerAppClient docker) : Service<None, StoreView>
             {
                 var last = latest.Items.FirstOrDefault(l => l.App == a.Id);
                 // "linked" is the link at the address of the newest row: only an uninstall that ran after the install took the app away (a reinstall keeps the link)
-                return new StoreApp(a.Id, a.Label, a.Version, a.Installed, last is not null && last.Kind != "uninstall" && last.Linked, a.Reach, a.Protected, a.ExceptionCount, a.Blocked, a.Database, last?.Id, last?.State, StoreRules.IsSystem(a.Id, a.System));
+                return new StoreApp(a.Id, a.Label, a.Version, a.Installed, last is not null && last.Kind != "uninstall" && last.Linked, a.Reach, a.Protected, a.ExceptionCount, a.Blocked, a.Database, last?.Id, last?.State, StoreRules.IsSystem(a.Id, a.System), a.Summary, a.Symbol,
+                    // the address to open: only for an app that is installed and was not taken away after, from the store's own install row (http or https only)
+                    a.Installed && last is not null && last.Kind != "uninstall" && opens.Items.FirstOrDefault(o => o.App == a.Id) is { } open ? ToolRules.OriginOf(open.Origin) : null);
             })];
         }
         catch (DockerAppException e) { problem = e.Code; }

@@ -334,6 +334,54 @@ public class StoreTests
         Assert.True(Marks((await h.GetAsync("/store")).Html) < before);
     }
 
+    [Fact]
+    public async Task The_catalog_summary_and_symbol_are_read_tolerantly()
+    {
+        await using var h = await StoreHost.StartAsync();
+        h.Docker.Extras["todo"] = new() { ["summary"] = new { de = "Aufgaben im Blick", en = "Tasks at a glance" }, ["symbol"] = "check" };
+        h.Docker.Extras["notes"] = new() { ["summary"] = new { de = new string('x', 121), en = "Short notes" }, ["symbol"] = "Not A Symbol" };          // too long de falls back to en; a bad symbol is none
+        h.Docker.Extras["old"] = new() { ["summary"] = 5, ["symbol"] = 7 };          // wrong types: nothing, no failure
+        var html = (await h.GetAsync("/store")).Html;
+        Assert.Contains("Tasks at a glance", html);
+        Assert.Contains("Short notes", html);
+        Assert.DoesNotContain(new string('x', 121), html);
+        Assert.DoesNotContain("Not A Symbol", html);
+        Assert.Contains("Old thing", html);          // the app is still listed
+        h.Docker.Extras["todo"] = new() { ["summary"] = new { de = "", en = new string('y', 121) } };          // no language usable: no summary at all
+        Assert.DoesNotContain("yyyy", (await h.GetAsync("/store")).Html);
+    }
+
+    [Fact]
+    public async Task The_store_page_is_tiles_with_one_button_each_Open_for_an_installed_app_Install_for_an_available_one_none_for_a_system_app()
+    {
+        await using var h = await StoreHost.StartAsync();
+        h.Docker.Extras["todo"] = new() { ["summary"] = new { en = "Tasks at a glance" } };
+        h.Docker.SystemApps.Add("notes");
+        StoreHost.JobIdOf(await h.PostAsync(Todo, ("host", "todo.example.com"), ("reach", "home")));
+        await h.Links.InstallAsync(h.SentCode());
+        h.Docker.Jobs.Values.Single().Outcome = "ok";
+        await h.PollAsync();
+        h.Docker.Installed.Add("todo");
+        var html = (await h.GetAsync("/store")).Html;
+        Assert.Contains("v-tiles", html);
+        Assert.Contains("Tasks at a glance", html);
+        Assert.Contains("href=\"https://todo.example.com\"", html);          // Open: the origin of the install
+        Assert.Contains("noopener", html);
+        Assert.Contains("History", html);
+        // the name leads to the app's page, the button of an available app goes there too; a system app, a blocked one and an installed one have only the name
+        static int Links(string page, string app) => System.Text.RegularExpressions.Regex.Matches(page, "href=\"/store/" + app + "/install\"").Count;
+        Assert.Equal(1, Links(html, "notes"));
+        Assert.Equal(1, Links(html, "old"));
+        Assert.Equal(1, Links(html, "todo"));
+        h.Docker.SystemApps.Clear();
+        Assert.Equal(2, Links((await h.GetAsync("/store")).Html, "notes"));          // available: name and Install
+
+        // taken away: no Open for the app any more
+        h.Docker.Installed.Remove("todo");
+        Assert.DoesNotContain("href=\"https://todo.example.com\"", (await h.GetAsync("/store")).Html);
+    }
+
+
     [Theory]
     [InlineData("active", "active")]
     [InlineData("cert_pending", "pending")]
@@ -628,7 +676,7 @@ public class StoreTests
             Assert.Contains("System", list);
             Assert.DoesNotContain("/store/caddy/uninstall", list);
             Assert.DoesNotContain("/store/caddy/reinstall", list);
-            Assert.Contains("/store/todo/uninstall", list);        // a plain app keeps its buttons
+            Assert.Contains("/store/todo/uninstall", (await h.GetAsync("/store/todo/install")).Html);        // a plain app keeps its buttons on its own page (decision 116)
             var page = (await h.GetAsync("/store/caddy/install")).Html;
             Assert.DoesNotContain("/store/caddy/uninstall", page);
             Assert.DoesNotContain("/store/caddy/reinstall", page);

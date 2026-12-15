@@ -58,6 +58,17 @@ internal sealed class FakeDockerApp : HttpMessageHandler
         ("old", "Old thing", "0.1.0", false, "home", 0, "vetoed"),
     ];
 
+    /// <summary>Extra members of an app of the catalog by id (<c>summary</c>, <c>symbol</c>, as the docker app may send them: the value goes out as it is, so a test can send a wrong one).</summary>
+    public Dictionary<string, Dictionary<string, object?>> Extras { get; } = [];
+
+    private Dictionary<string, object?> AppJson((string Id, string Label, string Version, bool Database, string Reach, int Exceptions, string? Blocked) a)
+    {
+        var o = new Dictionary<string, object?> { ["id"] = a.Id, ["label"] = a.Label, ["version"] = a.Version, ["installed"] = Installed.Contains(a.Id), ["database"] = a.Database, ["reach"] = a.Reach, ["protected"] = false, ["exceptionCount"] = a.Exceptions, ["blocked"] = a.Blocked };
+        if (SendSystemField) o["system"] = SystemApps.Contains(a.Id);
+        if (Extras.TryGetValue(a.Id, out var extra)) foreach (var (k, v) in extra) o[k] = v;
+        return o;
+    }
+
     private static HttpResponseMessage Json(HttpStatusCode status, object body) =>
         new(status) { Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json") };
 
@@ -78,7 +89,7 @@ internal sealed class FakeDockerApp : HttpMessageHandler
         if (request.Method == HttpMethod.Get && path == "/apps")
             return Json(HttpStatusCode.OK, new
             {
-                apps = Catalog.Select(a => SendSystemField ? (object)new { id = a.Id, label = a.Label, version = a.Version, installed = Installed.Contains(a.Id), database = a.Database, reach = a.Reach, @protected = false, exceptionCount = a.Exceptions, blocked = a.Blocked, system = SystemApps.Contains(a.Id) } : new { id = a.Id, label = a.Label, version = a.Version, installed = Installed.Contains(a.Id), database = a.Database, reach = a.Reach, @protected = false, exceptionCount = a.Exceptions, blocked = a.Blocked }),
+                apps = Catalog.Select(a => AppJson(a)),
                 state = "ok", caddyConnected = CaddyConnected, databaseConfigured = true,
             });
         if (request.Method == HttpMethod.Get && path.StartsWith("/proposal/", StringComparison.Ordinal))

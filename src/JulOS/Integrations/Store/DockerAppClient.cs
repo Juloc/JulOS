@@ -79,8 +79,21 @@ public sealed class DockerSession(AppConnection connection, StoreConfig config, 
     private static DockerApp App(JsonElement a)
     {
         var id = Text(a, "id")!;
-        return new DockerApp(id, Text(a, "label") is { Length: > 0 } label ? label : id, Text(a, "version"), Bool(a, "installed"), Bool(a, "database"), Text(a, "reach") is StoreRules.Internet ? StoreRules.Internet : StoreRules.Home, Bool(a, "protected"), Int(a, "exceptionCount"), Text(a, "blocked"), OptBool(a, "system"));
+        return new DockerApp(id, Text(a, "label") is { Length: > 0 } label ? label : id, Text(a, "version"), Bool(a, "installed"), Bool(a, "database"), Text(a, "reach") is StoreRules.Internet ? StoreRules.Internet : StoreRules.Home, Bool(a, "protected"), Int(a, "exceptionCount"), Text(a, "blocked"), OptBool(a, "system"), Summary(a), Symbol(a));
     }
+
+    /// <summary>The optional <c>summary</c> <c>{"de","en"}</c>: a language that is not a string of 1 to 120 characters counts as missing; none left gives null (never a failure).</summary>
+    internal static AppSummary? Summary(JsonElement a)
+    {
+        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty("summary", out var s) || s.ValueKind != JsonValueKind.Object) return null;
+        var (de, en) = (Sentence(s, "de"), Sentence(s, "en"));
+        return de is null && en is null ? null : new AppSummary(de, en);
+    }
+
+    private static string? Sentence(JsonElement s, string name) => Text(s, name)?.Trim() is { Length: >= 1 and <= 120 } t ? t : null;
+
+    /// <summary>The optional <c>symbol</c> (a kit icon name, <c>^[a-z][a-z0-9-]{0,31}$</c>); anything else is null. It may be unknown to the sprite: the page falls back then.</summary>
+    internal static string? Symbol(JsonElement a) => Text(a, "symbol") is { } t && StoreRules.SymbolOk(t) ? t : null;
 
     public async Task<DockerProposal> ProposalAsync(string app, CancellationToken ct)
     {

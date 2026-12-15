@@ -61,6 +61,8 @@ public static class JulOSHost
             new ApiDoor(AiPaths.Prefix, AiDoors.Check, AiPaths.BodyCap) { Refuse = AiDoors.Refuse }],
         // the sign-in centre's endpoints that are no pages, in the base's ONE list (SEC-03, decision 400 of the base): a test compares it with what the host maps. The tool doors lie under an own door (Doors above, SEC-07), which is its own declaration
         RawDoors = [.. IssuerPaths.RawDoors, .. HostPaths.FileDoors],
+        // the window an app in a cross-site frame of the desk opens to sign in runs authorize, the sign-in page and the page that moves on: none of them may cut its opener (decision 759 of the base)
+        OpenerPaths = [IssuerPaths.Authorize],
         // the person's own tab of the AI area (decision 111): the switch for suggestion cards
         AiTab = new AiAppTab(CardChoicePage.Address, "aicards.tab", Ic.Bot),
         Description = new Localized("The home of all apps: desktop, machines, remote access, sign-in.", "Das Zuhause aller Apps: Desktop, Rechner, Fernzugriff, Anmeldung."),

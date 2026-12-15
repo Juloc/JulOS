@@ -174,6 +174,8 @@ internal static class IssuerDoors
         ctx.Response.Headers.CacheControl = "no-store";
         // an app that runs in a window of the desk signs in INSIDE that frame: the authorize answers (the page that moves on, a problem) may be framed by JulOS itself, and only by it (SEC-01, decision 89);
         // they hold no button, so a frame cannot click anything here. The sign-in page a visit without a session goes on to stays never framed.
+        // the window an app in a cross-site frame of the desk opens passes this door and must keep its opener (decision 759, BaseAppOptions.OpenerPaths); its answers hold no button
+        SecurityHeaders.KeepOpener(ctx);
         SecurityHeaders.Apply(ctx, "'self'");
         ctx.Response.Headers.Remove("X-Frame-Options");          // set to DENY by the first pass of the headers; frame-ancestors speaks alone now
         var request = ctx.Request;

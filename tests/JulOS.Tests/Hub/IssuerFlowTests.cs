@@ -63,6 +63,29 @@ public class IssuerFlowTests
     }
 
     [Fact]
+    public async Task The_window_a_cross_site_frame_opens_keeps_its_opener_on_authorize_and_the_sign_in_that_returns_there_and_no_other_page_does()
+    {
+        // decision 759 of the base: a popup that passes one document with COOP same-origin loses window.opener for good
+        await using var host = await IssuerHost.StartAsync();
+        static string Coop(HttpResponseMessage r) => string.Join(",", r.Headers.GetValues("Cross-Origin-Opener-Policy"));
+        using var authorize = await host.Client.GetAsync(host.AuthorizeUrl());
+        Assert.Equal("unsafe-none", Coop(authorize));
+        // a visit from another site is bounced once through authorize itself (decision 114), and that answer keeps the opener too
+        var bounce = IssuerHost.Target(await authorize.Content.ReadAsStringAsync());
+        Assert.Contains("_bounced=1", bounce);
+        using var again = await host.Client.GetAsync(bounce);
+        Assert.Equal("unsafe-none", Coop(again));
+        var signIn = IssuerHost.Target(await again.Content.ReadAsStringAsync());
+        Assert.StartsWith("/sign-in?next=", signIn);
+        using var page = await host.Client.GetAsync(signIn);
+        Assert.Equal("unsafe-none", Coop(page));
+        using var other = await host.Client.GetAsync("/sign-in?next=%2Fcentre");
+        Assert.Equal("same-origin", Coop(other));
+        using var problem = await host.Client.GetAsync("/oidc/problem?c=bad_request");
+        Assert.Equal("same-origin", Coop(problem));
+    }
+
+    [Fact]
     public async Task Without_a_session_the_person_is_sent_to_the_sign_in_of_the_base_and_back_to_this_very_request()
     {
         await using var host = await IssuerHost.StartAsync();

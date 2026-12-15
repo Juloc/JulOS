@@ -36,8 +36,52 @@ class BHubWindow extends HTMLElement {
   }
 }
 
+// <b-hubframe>: the sign-in through the hub for an app in a frame of ANOTHER site's desk (decision 759). A press opens the flow in a window of its own (a window needs the press); that window ends on /sign-in/window?frame=1
+// and posts a one-time code to THIS frame, to its own origin only; the frame then posts the code to /sign-in/frame, which makes the frame's own session. Without script, or when the window is blocked, the form posts in place.
+const FRAME_TYPE = 'base-hub-frame';
+class BHubFrame extends HTMLElement {
+  connectedCallback() {
+    const begin = this.querySelector('form'), trade = this.querySelectorAll('form')[1];
+    if (!begin || !trade) return;
+    begin.addEventListener('submit', (e) => {
+      let field = begin.querySelector('input[name="next"]');
+      const next = local(field ? field.value : '/');
+      const win = window.open('about:blank', 'base-hub-frame-signin');
+      if (!win) return;                        // blocked: the form posts in place
+      e.preventDefault();
+      if (!field) { field = document.createElement('input'); field.type = 'hidden'; field.name = 'next'; begin.append(field); }
+      field.value = DONE + '?frame=1&next=' + encodeURIComponent(next);
+      begin.target = 'base-hub-frame-signin';
+      begin.submit();
+      field.value = next;
+      begin.removeAttribute('target');
+      const listen = (m) => {
+        // only our own origin, only the window we opened, only the one message
+        if (m.origin !== location.origin || m.source !== win || !m.data || m.data.type !== FRAME_TYPE || typeof m.data.code !== 'string') return;
+        window.removeEventListener('message', listen);
+        trade.querySelector('input[name="code"]').value = m.data.code;
+        trade.querySelector('input[name="next"]').value = local(m.data.next || next);
+        trade.submit();
+      };
+      window.addEventListener('message', listen);
+    });
+  }
+}
+
 class BHubDone extends HTMLElement {
   connectedCallback() {
+    if (this.dataset.frame === '1') {
+      // the window of a frame (decision 759): the code goes to the window that opened this one, to its own origin and to nobody else; no opener, no other way
+      const opener = window.opener;
+      if (this.dataset.code && opener && !opener.closed) {
+        opener.postMessage({ type: FRAME_TYPE, code: this.dataset.code, next: local(this.dataset.next) }, location.origin);
+        setTimeout(() => window.close(), 300);
+      } else {
+        const lost = this.querySelector('p');
+        if (lost) lost.hidden = false;
+      }
+      return;
+    }
     try { const ch = new BroadcastChannel(CHANNEL); ch.postMessage(local(this.dataset.next)); ch.close(); } catch { /* the app's window looks again when the person comes back to it */ }
     // the browser closes only a window a script opened (the app's); any other stays, and the page's link goes on
     setTimeout(() => window.close(), 300);
@@ -46,3 +90,4 @@ class BHubDone extends HTMLElement {
 
 customElements.define('b-hubwindow', BHubWindow);
 customElements.define('b-hubdone', BHubDone);
+customElements.define('b-hubframe', BHubFrame);

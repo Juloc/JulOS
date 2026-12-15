@@ -170,6 +170,14 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Forms", "Hub sign-in in a frame of another site", "The hub's button of an app in a frame of another site's desk (decision 759): the press opens a window with the normal top-level flow, which posts a one-time code back to this frame (its own origin only); the second form trades the code for the frame's own session. Without script the first form posts in place.", typeof(HubFrame))]
+    private static IComponent HubFrameExample()
+    {
+        // show
+        return new HubFrame(new Form(Here, [new Button("catalog.btn.primary", ButtonKind.Primary)]), null);
+        // end
+    }
+
     [Example("Forms", "Start by script", "A form that is pressed for the person once the page is there (decision 463): the sign-in page of an app linked to the hub, where the hub's button is the only way in. Without script the button waits for a press. A page that must not start again writes the form without the part. Paused here, so this page does not leave.", typeof(AutoStart))]
     private static IComponent AutoStartExample()
     {

@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- Base 2.0.1-dev.25: an app in a window of the desk signs in silently, or with one tap in a small window, and a person who signed out of an app is not signed back in by itself; JulOS's sign-in keeps that window connected to the app (decision 115).
 - Base 2.0.1-dev.22: a session is renewed only on a top-level page load, so nobody is signed out by a lost renewal; the tool doors of the apps accept JulOS's statement alone (the AI one-click); the page's actions stand in the top bar.
 - A silent sign-in (prompt=none) from an app on another site is bounced once through JulOS's own page, so a signed-in person is recognised (decision 114).
 - The AI app installs with one click from the store: JulOS makes it its AI app by itself, the AI app hands JulOS its key, and it finds every linked app's tools without a connect of its own (decision 113).

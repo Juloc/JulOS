@@ -11,11 +11,15 @@ namespace JulOS.Store;
 public static partial class StoreRules
 {
     [GeneratedRegex("^[a-z0-9][a-z0-9-]{0,59}$")] private static partial Regex AppShape();
+    [GeneratedRegex("^[a-z][a-z0-9-]{0,31}$")] private static partial Regex SymbolShape();
     [GeneratedRegex("^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$")] private static partial Regex HostShape();
 
     public const string Home = "home", Internet = "internet";
 
     public static bool AppOk(string? app) => app is not null && AppShape().IsMatch(app);
+
+    /// <summary>The form of a symbol the docker app names: a kit icon name (the sprite may not know it, the page then falls back to the first letter).</summary>
+    public static bool SymbolOk(string? symbol) => symbol is not null && SymbolShape().IsMatch(symbol);
 
     /// <summary>A full host name, lower case: at least two labels, no port, no path (the docker app makes the route for exactly this name).</summary>
     public static bool HostOk(string? host) => host is not null && HostShape().IsMatch(host);

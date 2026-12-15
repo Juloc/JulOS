@@ -63,6 +63,12 @@ public static class StoreStore
         from store_installs i order by i.app, i.started_at desc
         """;
 
+    /// <summary>
+    /// Where an installed app is opened: the origin the owner confirmed at the last install or reinstall that succeeded here (the one the link and the desk's origins also come from, see <c>AppOrigins.StoreSql</c>). Never from a request;
+    /// the reader checks it is http or https (<c>ToolRules.OriginOf</c>).
+    /// </summary>
+    public const string OpenSql = "select distinct on (app) app, origin from store_installs where kind <> 'uninstall' and state = 'done' and origin is not null order by app, started_at desc";
+
     public const string RecentSql = $"select {Columns} from store_installs order by started_at desc limit 8";
 
     // ---- the worker ----

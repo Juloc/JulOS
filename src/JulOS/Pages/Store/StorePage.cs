@@ -13,22 +13,44 @@ public sealed class StorePage(ReadStore read) : Page
 {
     private StoreView _view = new(null, null, "docker_off", null, false, false, [], []);
 
-    private static readonly Column<StoreApp>[] Apps =
-    [
-        new("store.col.app", static (ref Html h, StoreApp a) => h.Text(a.Label)) { Link = static (ref Html h, StoreApp a) => h.SetUrl(Attr.Href, "/store/", a.Id, "/install"), Wrap = true },
-        new("store.col.version", static (ref Html h, StoreApp a) => h.Text(a.Version ?? "")) { From = ColumnFrom.M, PhoneHide = true },
-        new("store.col.state", static (ref Html h, StoreApp a) => State(ref h, a)),
-        new("store.col.reach", static (ref Html h, StoreApp a) => h.T(a.Reach == StoreRules.Internet ? "store.reach.internet" : "store.reach.home")) { From = ColumnFrom.L, PhoneHide = true },
-    ];
+    /// <summary>The state of an app as one badge of its tile: the one thing that is going on with it (a running job, a block, the system mark, the link, the install, else "available").</summary>
+    private static Badge State(StoreApp a) =>
+        a.LastState == "running" ? new Badge("store.state.running", "wait")
+        : a.Blocked is not null && !a.Installed ? new Badge("store.state.blocked", "danger")
+        : a.System ? new Badge("store.state.system", "")
+        : a.Linked ? new Badge("store.state.linked", "ok")
+        : a.Installed ? new Badge("store.state.installed", "")
+        : new Badge("store.state.available", "");
 
-    private static void State(ref Html h, StoreApp a)
+    /// <summary>The one button of a tile: Progress while a job runs, Open (a new tab, the origin of the install) for an installed app whose address is known, Install for an available one; none for a system app or one that cannot be installed now.</summary>
+    private static IReadOnlyList<IComponent>? Button(StoreApp a)
     {
-        if (a.System) Badge.Write(ref h, "store.state.system", "");
-        if (a.LastState == "running") Badge.Write(ref h, "store.state.running", "wait");
-        else if (a.Blocked is not null && !a.Installed) Badge.Write(ref h, "store.state.blocked", "danger");
-        else if (a.Linked) Badge.Write(ref h, "store.state.linked", "ok");
-        else if (a.Installed) Badge.Write(ref h, "store.state.installed", "");
-        else Badge.Write(ref h, "store.state.available", "");
+        if (a.System) return null;
+        if (a.LastState == "running" && a.LastInstall is { } job) return [new LinkButton("/store/installs/" + job.ToString("D"), "store.progress", ButtonKind.Outline) { IconName = Ic.Clock, Mini = true }];
+        if (a.Installed) return a.OpenAt is { } at ? [new LinkButton(at, "store.open", ButtonKind.Primary) { NewTab = true, Mini = true }] : null;
+        return a.Blocked is null ? [new LinkButton("/store/" + a.Id + "/install", "store.install", ButtonKind.Primary) { IconName = Ic.Plus, Mini = true }] : null;
+    }
+
+    private static ListRow Tile(StoreApp a) =>
+        new(new TileLead(a), new El(Tag.A, new Text(a.Label)).Set(Attr.Href, "/store/" + a.Id + "/install"), a.Summary is null ? null : new Summary(a.Summary), State(a)) { Extra = Button(a) };
+
+    /// <summary>The symbol of the app in the round lead of a tile when the icon set has it, else the first letter of its name (KIT-04: only kit symbols, never a picture from another origin, SEC-02).</summary>
+    private sealed class TileLead(StoreApp app) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            if (app.Symbol is { } symbol && IconSprite.Has(symbol)) { new Lead(symbol).Write(ref h); return; }
+            h.Open(Tag.Span); h.Class("dot"u8); h.Set(Attr.AriaHidden, "true");
+            var rune = app.Label.EnumerateRunes().FirstOrDefault(System.Text.Rune.IsLetterOrDigit);
+            h.Text(rune.Value == 0 ? "\u00b7" : System.Text.Rune.ToUpperInvariant(rune).ToString());
+            h.Close(Tag.Span);
+        }
+    }
+
+    /// <summary>The sentence about the app in the language of the page, the other language when that one is missing.</summary>
+    private sealed class Summary(AppSummary summary) : IComponent
+    {
+        public void Write(ref Html h) { if (summary.For(h.Texts.Language) is { } text) h.Text(text); }
     }
 
     private static readonly Column<InstallRow>[] Recent =
@@ -64,21 +86,9 @@ public sealed class StorePage(ReadStore read) : Page
         else
         {
             if (!_view.CaddyConnected) page.Add(new Notice("info", new T("store.caddy_off")));
-            page.Add(new Card("store.apps", new Table<StoreApp>(_view.Apps, Apps, "store.apps_empty")
-            {
-                LabelKey = "store.apps",
-                Actions = static (ref Html h, StoreApp a) =>
-                {
-                    if (a.LastState == "running" && a.LastInstall is { } job) RowAction.Link(ref h, "/store/installs/", job, "", "store.progress", Ic.Clock, RowKind.Main);
-                    else if (!a.Installed) { if (a.Blocked is null) RowAction.Link(ref h, "/store/", a.Id, "/install", "store.install", Ic.Plus, RowKind.Main); }
-                    else if (!a.System)
-                    {
-                        RowAction.Link(ref h, "/store/", a.Id, "/reinstall", "store.reinstall", Ic.Refresh, RowKind.Quiet);
-                        RowAction.Link(ref h, "/store/", a.Id, "/uninstall", "store.uninstall", Ic.Trash, RowKind.Danger);
-                    }
-                },
-            }) { Flush = true });
+            // one tile per app (decision 116): its symbol, the name that leads to the app's page, one sentence, the state and one button
+            page.Add(_view.Apps.Count == 0 ? new Card("store.apps", new Muted(new T("store.apps_empty"))) : new RowList(_view.Apps.Select(a => (IComponent)Tile(a))) { Variant = ListVariant.Tiles });
         }
-        if (_view.Recent.Count > 0) page.Add(new Card("store.recent", new Table<InstallRow>(_view.Recent, Recent, "store.recent_empty") { LabelKey = "store.recent" }) { Flush = true });
+        if (_view.Recent.Count > 0) page.Add(new FoldCard("store.history", new Table<InstallRow>(_view.Recent, Recent, "store.recent_empty") { LabelKey = "store.recent" }) { Values = new Text(_view.Recent.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)) });
     }
 }

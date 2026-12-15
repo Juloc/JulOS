@@ -47,7 +47,6 @@ public sealed class InstallProgressPage(ReadInstall read) : Page
         page.Title("store.job_title");
         page.Add(new El(Tag.P, new Say("store.job_sub." + row.Kind, ("app", row.Label))).Class("page-sub"));
         page.Action(new LinkButton("/store", "approvals.back", ButtonKind.Outline) { IconName = Ic.Left });
-        if (row.State == "running") page.Action(new LinkButton("/store/installs/" + row.Id.ToString("D"), "store.refresh", ButtonKind.Outline) { IconName = Ic.Refresh });
         if (row.State == "running" && _view.AnswerUrl is { } answer)
             page.Add(new Notice("warn", new T("store.asks." + (row.Question == "address" ? "address" : "exceptions")), new Text(" "), new LinkButton(answer, "store.answer", ButtonKind.Primary) { IconName = Ic.External, NewTab = true }));
         else if (row.State == "running") page.Add(new Notice("info", new T("store.running_text")));
@@ -64,6 +63,7 @@ public sealed class InstallProgressPage(ReadInstall read) : Page
         }
         if (row.Kind == "install" && row.State == "done") facts.Add(("store.link", new T(_view.Linked ? "store.link.live" : "store.link.waiting")));
         facts.Add(("store.col.when", new Moment(row.StartedAt)));
+        page.Add(InstallJob.Region(row));          // the live progress on top (decision 679); the facts and the steps below stay as they were
         page.Add(new Card("store.job", new Facts([.. facts])));
         page.Add(new Card("store.steps", new Table<DockerStep>(row.Steps, Steps, "store.steps_empty") { LabelKey = "store.steps" }) { Flush = true });
         if (row.Warnings.Count > 0) page.Add(new Card("store.warnings", new El(Tag.P, new Say("store.warnings_count", ("count", row.Warnings.Count.ToString(System.Globalization.CultureInfo.InvariantCulture))))));          // the words are the docker app's own: read there (I18N-01)

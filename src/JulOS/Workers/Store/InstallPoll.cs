@@ -11,7 +11,7 @@ namespace JulOS.Store;
 /// </summary>
 public static class InstallPoll
 {
-    public static async Task<int> RunOnceAsync(NpgsqlDataSource db, DockerAppClient client, ConnectStore connect, StoreSettings settings, TimeProvider clock, CancellationToken ct)
+    public static async Task<int> RunOnceAsync(NpgsqlDataSource db, DockerAppClient client, ConnectStore connect, StoreSettings settings, TimeProvider clock, CancellationToken ct, Base.Web.LiveHub? hub = null)
     {
         List<RunningInstall> running;
         await using (var read = await SqlTx.BeginAsync(db, ct)) running = await StoreStore.RunningAsync(read, ct);
@@ -43,6 +43,7 @@ public static class InstallPoll
                 if (row.Kind == "uninstall" && StoreRules.Succeeded(job!.Outcome)) await StoreStore.RevokeLinksAsync(tx, connect, row.App, row.Origin, ct);
             }
             await tx.CommitAsync(ct);
+            hub?.PublishRegion(InstallJob.Topic, InstallJob.RegionName);          // the progress panel asks its part again (a round that changed nothing costs the panel one equal answer)
             touched++;
         }
         await using (var purge = await SqlTx.BeginAsync(db, ct))

@@ -412,6 +412,23 @@ public class StoreTests
     }
 
     [Fact]
+    public async Task The_progress_panel_part_says_the_step_and_n_of_m_while_it_runs_data_job_done_when_it_ended_and_is_the_owners_alone()
+    {
+        await using var h = await StoreHost.StartAsync();
+        var id = StoreHost.JobIdOf(await h.PostAsync(Todo, ("host", "todo.example.com"), ("reach", "home")));
+        await h.PollAsync();
+        var running = await h.GetAsync("/store/installs/panel?id=" + id);
+        Assert.Equal(HttpStatusCode.OK, running.Status);
+        Assert.Contains("data-job=\"running\"", running.Html);
+        Assert.Contains("Stack: step 1 of 3", running.Html);
+        Assert.Contains("data-job=\"running\"", (await h.GetAsync("/store/installs/" + id)).Html);          // the page carries the same panel
+        h.Docker.Jobs.Values.Single().Outcome = "ok";
+        await h.PollAsync();
+        Assert.Contains("data-job=\"done\"", (await h.GetAsync("/store/installs/panel?id=" + id)).Html);
+        Assert.Equal(HttpStatusCode.Forbidden, (await h.GetAsync("/store/installs/panel?id=" + id, h.Member)).Status);
+    }
+
+    [Fact]
     public async Task Only_the_owner_gets_in_and_a_visit_never_changes_anything()
     {
         await using var h = await StoreHost.StartAsync();

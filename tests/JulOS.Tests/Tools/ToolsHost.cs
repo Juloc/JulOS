@@ -144,7 +144,7 @@ internal sealed class ToolsHost : IAsyncDisposable
 
     // ---- the person's side: the pages, with a session and, for a dangerous step, the proof of the last minutes as the confirm page writes it ----
 
-    public sealed class Person(ToolsHost host, string session, Guid userId)
+    public sealed class Person(ToolsHost host, string session)
     {
         public Task<HttpResponseMessage> GetAsync(string path)
         {
@@ -155,9 +155,17 @@ internal sealed class ToolsHost : IAsyncDisposable
 
         public async Task<string> HtmlAsync(string path) { using var r = await GetAsync(path); return await r.Content.ReadAsStringAsync(); }
 
-        public async Task<(HttpStatusCode Status, string Html, string? Location)> PostAsync(string path, bool proof, params (string, string)[] fields)
+        /// <summary>A post as the page's form sends it; with <paramref name="confirm"/> the person also presses "Really?" when the step asks it (AUTH-15, decision 762).</summary>
+        public async Task<(HttpStatusCode Status, string Html, string? Location)> PostAsync(string path, bool confirm, params (string, string)[] fields)
         {
-            if (proof) await host.Data.ExecAsync("update sessions set confirmed_at = $2 where user_id = $1", userId, host.Clock.GetUtcNow());
+            var answer = await SendAsync(path, fields);
+            if (!confirm || !ReallyKit.IsReally(answer.Status, answer.Html)) return answer;
+            var (action, question) = ReallyKit.Question(answer.Html);
+            return await SendAsync(action, question);
+        }
+
+        private async Task<(HttpStatusCode Status, string Html, string? Location)> SendAsync(string path, (string, string)[] fields)
+        {
             using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = new FormUrlEncodedContent(fields.Select(f => new KeyValuePair<string, string>(f.Item1, f.Item2))) };
             request.Headers.Add("Cookie", Cookies.SessionName(new AppId(JulOSHost.AppIdValue), https: false) + "=" + session);
             request.Headers.Add("Origin", "http://localhost");
@@ -168,7 +176,7 @@ internal sealed class ToolsHost : IAsyncDisposable
         }
     }
 
-    public async Task<Person> PersonAsync(Guid userId) => new(this, await Centre.SessionOfAsync(userId), userId);
+    public async Task<Person> PersonAsync(Guid userId) => new(this, await Centre.SessionOfAsync(userId));
 
     /// <summary>The id of the proposal a call made, from the answer of the door.</summary>
     public static Guid ProposalOf(Answer a) => Guid.Parse(a.Text("proposal")!);

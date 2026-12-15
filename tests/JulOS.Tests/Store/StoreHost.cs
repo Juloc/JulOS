@@ -135,7 +135,7 @@ internal sealed class FakeDockerApp : HttpMessageHandler
 
 /// <summary>
 /// The new JulOS with the store (docs/ON-BASE.md step 4, S4) on the links' host: the docker app is <see cref="FakeDockerApp"/> behind the store's own HTTP seam, JulOS is connected to it with a key of the scope <c>install</c> (a row of <c>app_connections</c> as the base's connect
-/// writes it) and the setting names it. What the owner does is what a browser sends (the pages and their posts, with the proof a step asks for).
+/// writes it) and the setting names it. What the owner does is what a browser sends (the pages and their posts, with the press a step asks for).
 /// </summary>
 internal sealed class StoreHost : IAsyncDisposable
 {
@@ -168,16 +168,15 @@ internal sealed class StoreHost : IAsyncDisposable
 
     public Task<LinksHost.R> GetAsync(string path, string? session = null) => Links.GetAsync(path, session ?? Owner);
 
-    /// <summary>The owner's post of a page's form with the proof (the confirmation of the person is written into their sessions first, as the confirm page would).</summary>
+    /// <summary>The owner's post of a page's form, with the press of "Really?" when the step asks it (decision 762).</summary>
     public Task<LinksHost.R> PostAsync(string path, params (string, string)[] fields) => Links.PostAsync(path, Owner, OldInstall.OwnerId, fields);
 
     /// <summary>
-    /// A press of the button as the browser sends it (decision 465, AUTH-15): no proof stands (the confirmation of the owner is long ago), the page is read, its form carries the form token and the purpose
+    /// A press of the button as the browser sends it (decision 465, AUTH-15): the page is read, its form carries the form token and the purpose
     /// (<c>_confirms</c>), and exactly those fields are posted back with the person's own, without the header of a script. The purpose the page carries is given back for the test to check.
     /// </summary>
     public async Task<(LinksHost.R Answer, string? Purpose)> PressAsync(string path, params (string, string)[] fields)
     {
-        await Links.Centre.Data.ExecAsync("update sessions set confirmed_at = $2 where user_id = $1", CancellationToken.None, OldInstall.OwnerId, Links.Centre.Clock.GetUtcNow() - TimeSpan.FromMinutes(10));
         var page = await GetAsync(path);
         Assert.Equal(HttpStatusCode.OK, page.Status);
         string? Hidden(string name) => System.Text.RegularExpressions.Regex.Match(page.Html, "<input[^>]*name=\"" + name + "\"[^>]*value=\"([^\"]*)\"") is { Success: true } m ? Decode(m.Groups[1].Value) : null;

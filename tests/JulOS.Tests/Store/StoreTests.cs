@@ -495,12 +495,12 @@ public class StoreTests
     }
 
     [Fact]
-    public async Task The_step_up_is_asked_before_an_install_and_an_install_without_it_makes_nothing()
+    public async Task Really_is_asked_before_an_install_and_a_post_without_the_press_makes_nothing()
     {
         await using var h = await StoreHost.StartAsync();
-        var post = await h.Links.PostAsync(Todo, h.Owner, null, ("host", "todo.example.com"), ("reach", "home"));          // no proof
-        Assert.NotEqual(HttpStatusCode.OK, post.Status);
-        Assert.Contains("/confirm", post.Location ?? post.Html);
+        var post = await h.Links.PostAsync(Todo, h.Owner, null, ("host", "todo.example.com"), ("reach", "home"));          // no press (no _confirms)
+        Assert.True(ReallyKit.IsReally(post.Status, post.Html));
+        Assert.Equal(InstallApp.Purpose, ReallyKit.PurposeOf(post.Html));
         Assert.Equal(0, await h.Links.CountAsync("select count(*) from app_install_codes"));
         Assert.DoesNotContain(h.Docker.Requests, r => r.Method == HttpMethod.Post);
     }
@@ -578,7 +578,7 @@ public class StoreTests
         await using var h = await StoreHost.StartAsync();
         var (answer, purpose) = await h.PressAsync(Todo, ("host", "todo.example.com"), ("reach", "home"));
         Assert.Equal(InstallApp.Purpose, purpose);
-        StoreHost.JobIdOf(answer);          // a redirect to the job, not to /confirm
+        StoreHost.JobIdOf(answer);          // a redirect to the job, no second question
         Assert.Contains(h.Docker.Requests, r => r.Method == HttpMethod.Post && r.Path.EndsWith("/installs", StringComparison.Ordinal));
         Assert.Equal(1, await PressesAsync(h, InstallApp.Purpose));
     }

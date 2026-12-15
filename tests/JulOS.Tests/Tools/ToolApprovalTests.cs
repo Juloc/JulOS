@@ -239,7 +239,7 @@ public class ToolApprovalTests
         Assert.Equal(0, await h.Data.ScalarAsync<long>("select count(*) from tool_chat_grants"));
         Assert.Equal("waiting", await h.Data.ScalarAsync<string>("select state from tool_proposals where id = $1", id));
 
-        // no proof of the last minutes was given (the post says so): the press is the confirmation
+        // the approval is no step-up: the press of the button is the confirmation
         var allowed = await person.PostAsync("/approvals/" + id, false, ("do", "once"), ("fingerprint", fingerprint));
         Assert.Equal(HttpStatusCode.SeeOther, allowed.Status);
         Assert.Equal("/approvals", allowed.Location);
@@ -266,14 +266,14 @@ public class ToolApprovalTests
     }
 
     [Fact]
-    public async Task A_level_up_asks_for_a_proof_and_a_level_down_does_not_and_ends_what_waited()
+    public async Task A_level_up_asks_Really_and_a_level_down_does_not_and_ends_what_waited()
     {
         await using var h = await ToolsHost.StartAsync();
         var client = await h.ClientAsync("read");
         var person = await h.PersonAsync(OldInstall.MemberId);
         var up = new[] { ("do", "level"), ("client", client.ToString()), ("app", h.AppId.ToString()), ("level", "propose") };
         await person.PostAsync("/approvals/clients", false, up);
-        Assert.Equal("read", await h.Data.ScalarAsync<string>("select level from tool_client_apps"));          // no proof: not widened
+        Assert.Equal("read", await h.Data.ScalarAsync<string>("select level from tool_client_apps"));          // no press: not widened
         Assert.Equal(HttpStatusCode.SeeOther, (await person.PostAsync("/approvals/clients", true, up)).Status);
         Assert.Equal("propose", await h.Data.ScalarAsync<string>("select level from tool_client_apps"));
 
@@ -281,9 +281,9 @@ public class ToolApprovalTests
         var down = await person.PostAsync("/approvals/clients", false, ("do", "level"), ("client", client.ToString()), ("app", h.AppId.ToString()), ("level", "read"));
         Assert.Equal(HttpStatusCode.SeeOther, down.Status);
         Assert.Equal("cancelled", await h.Data.ScalarAsync<string>("select state from tool_proposals where id = $1", id));
-        // trust is more rights: a proof (the one of the level up above stands for a few minutes, so the window is let pass first)
-        h.Clock.Advance(TimeSpan.FromHours(1));
-        await person.PostAsync("/approvals/clients", false, ("do", "trust"), ("client", client.ToString()));
+        // trust is more rights: "Really?" as well
+        var trustAsked = await person.PostAsync("/approvals/clients", false, ("do", "trust"), ("client", client.ToString()));
+        Assert.True(ReallyKit.IsReally(trustAsked.Status, trustAsked.Html));
         Assert.False(await h.Data.ScalarAsync<bool>("select trusted from tool_clients"));
         await person.PostAsync("/approvals/clients", true, ("do", "trust"), ("client", client.ToString()));
         Assert.True(await h.Data.ScalarAsync<bool>("select trusted from tool_clients"));

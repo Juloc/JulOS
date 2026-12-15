@@ -47,7 +47,7 @@ public sealed record InstallRow(Guid Id, string Kind, string App, string Label, 
 
 /// <summary>An app of the list: the catalog's entry and what JulOS knows of it (its last install here, and whether the app is linked now).</summary>
 public sealed record StoreApp(string Id, string Label, string? Version, bool Installed, bool Linked, string Reach, bool Protected, int ExceptionCount, string? Blocked, bool Database, Guid? LastInstall, string? LastState, bool System = false,
-    AppSummary? Summary = null, string? Symbol = null, string? OpenAt = null, bool Leftover = false, IReadOnlyList<string>? Rights = null);
+    AppSummary? Summary = null, string? Symbol = null, string? OpenAt = null, bool Leftover = false, IReadOnlyList<string>? Rights = null, IReadOnlyList<string>? Grant = null);
 
 /// <summary>The store's page: what is set, whether the docker app answers, its catalog and the installs of the last days. <see cref="Problem"/> is a code of the connection (<c>docker_off</c>, <c>docker_not_connected</c>, <c>docker_unreachable</c>, ...).</summary>
 public sealed record StoreView(string? DockerOrigin, string? HubInner, string? Problem, string? State, bool CaddyConnected, bool DatabaseConfigured, IReadOnlyList<StoreApp> Apps, IReadOnlyList<InstallRow> Recent);
@@ -67,3 +67,15 @@ public sealed record AppInput(string App);
 
 /// <summary>What the settings page of the store sends: the address of the docker app and, when apps reach JulOS under another address from inside their network, that one.</summary>
 public sealed record StoreSettingsInput(string? DockerOrigin, string? HubInner);
+
+/// <summary>The docker app asks for an install code (<c>POST /api/store/v1/link-code</c>): the connected app that passed the check of the door and what the body said (null for a missing or wrong field; the service checks them).</summary>
+public sealed record DoorCodeAsk(Guid KeyId, string? App, string? Origin, string? Label);
+
+/// <summary>The code, once, with what the docker app hands the app (<see cref="Hub"/> the address of the centre, <see cref="Inner"/> the inner address when the setting names one) and the strong rights it did NOT carry (<see cref="Pending"/>: the owner's tap grants them in the store).</summary>
+public sealed record DoorCodeDone(string Hub, string Code, string? Inner, IReadOnlyList<string> Pending);
+
+/// <summary>The docker app asks whether an origin is linked (<c>GET /api/store/v1/link-state</c>).</summary>
+public sealed record LinkStateAsk(Guid KeyId, string? Origin);
+
+/// <summary>Whether the origin is linked now: its app id and the rights its key holds when it is.</summary>
+public sealed record LinkStateDone(bool Linked, string? App, IReadOnlyList<string> Scopes);

@@ -112,6 +112,27 @@ public sealed class ConnectPage(ProposeInstall propose, ConnectApp connect) : Pa
     }
 }
 
+/// <summary>
+/// The owner's one tap on "Grant" at a tile (decision 119): the strong rights the app declares and its live link does not hold yet are added to the link (<see cref="GrantRights"/>). The tile's form posts here and the page goes back to the store; a GET only says what the tap does and leads back. The owner of the centre alone.
+/// </summary>
+[Page("/store/{app}/grant", HubPermissions.Centre, MaxBody = 4096)]
+public sealed class GrantPage(GrantRights grant) : Page
+{
+    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var result = await c.Run(grant, new AppInput(c.Route("app") ?? ""));
+        return result.Ok ? PageResult.Redirect("/store") : PageResult.Again(result.Error!);
+    }
+
+    public override void Define(PageBody page)
+    {
+        page.Title("store.grant_title").Sub("store.grant_sub").Action(new LinkButton("/store", "approvals.back", ButtonKind.Outline) { IconName = Ic.Left });
+        page.Add(new Notice("info", new T("store.grant_text")));
+    }
+}
+
 /// <summary>The question before the docker app rolls out the next version of an installed app (DIALOG-01, decision 39): the stack, the database and the volumes stay, the app stays linked. A dangerous step (AUTH-15). The owner alone.</summary>
 [Page("/store/{app}/reinstall", HubPermissions.Centre, MaxBody = 4096)]
 public sealed class ReinstallPage(ReadStoreApp read, Reinstall reinstall) : Page

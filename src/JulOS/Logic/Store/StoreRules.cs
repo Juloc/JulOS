@@ -72,6 +72,20 @@ public static partial class StoreRules
     /// <summary>A right that gives an app much: the owner sees it marked on the page that asks him (the machines, the agents, the vault, the AI app's own right).</summary>
     public static bool IsStrong(string scope) => scope is LinkRules.Agent or LinkRules.Hosts or LinkRules.Vault or LinkRules.AiHost;
 
+    /// <summary>
+    /// The rights the docker app's door (decision 119) puts in a code and the ones it leaves to the owner's tap: <see cref="RightsFor"/> split at <see cref="IsStrong"/>. The code carries the plain rights (sign-in, tools, notices, the AI's entry); a strong one the app declares (agents, machines,
+    /// vault) and, for the AI app, its own role <c>aihost</c> come back as <c>Pending</c>, and the store's tile offers one tap to grant them (<see cref="Missing"/>).
+    /// </summary>
+    public static (string[] Granted, string[] Pending) DoorRights(string app, bool aiOn, IEnumerable<string>? declared)
+    {
+        var all = RightsFor(app, aiOn, declared);
+        return ([.. all.Where(r => !IsStrong(r))], [.. all.Where(IsStrong)]);
+    }
+
+    /// <summary>The strong rights an app declares (<see cref="RightsFor"/>) that its live link does not hold: what the tile's one tap grants. Order as declared.</summary>
+    public static string[] Missing(string app, IEnumerable<string>? declared, IEnumerable<string> linkScopes) =>
+        [.. RightsFor(app, false, declared).Where(r => IsStrong(r) && !linkScopes.Contains(r))];
+
     /// <summary>The install code an install or a connect of the store asks for: <see cref="RightsFor"/> for the address of the app. The sign-in addresses are those every app on the base has (<see cref="HubPaths"/>).</summary>
     public static InstallCodeInput CodeFor(string app, string label, string origin, bool aiOn, IEnumerable<string>? declared = null, string? roles = null) => new(origin, label, app, RightsFor(app, aiOn, declared),
         origin + HubPaths.Callback, origin + HubPaths.SignedOut, roles ?? DefaultRoles);

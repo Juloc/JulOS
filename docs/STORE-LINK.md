@@ -70,3 +70,18 @@ A connect code behaves like an install code of the store (`by_store`): with the 
 ## What was not checked
 
 Against the real docker app (0.2.1-dev.12): the stand-in follows the contract as written to JulOS; the restart of a real app after Connect and its first link with the code were not run, and neither was a connect for an app whose stack address differs from the store's row.
+
+## The door of the docker app's MCP tools (decision 119)
+
+Own door `/api/store/v1` (SEC-07: no cookie, no Origin, body at most 2 KB), `Data/Store/StorePaths.cs`, `Service/Store/StoreDoors.cs` (raw door) and `DoorCodes.cs` (the services `IssueDoorCode`, `ReadLinkState`). The bearer is the connect key of a **live link that holds the right `install`** and whose address is the setting `store.dockerapp_origin` at that moment (checked again inside the service); anything else is `401 unauthorized`. Wrong keys are counted by the base. The right `install` is offered to that address alone (`LinkRules.InstallAllowed`): the consent page shows it with a strong text, and a grant at any other address is undone (no key); a code with it for another address is refused at the exchange; the store's codes never carry it.
+
+| | |
+|---|---|
+| `POST /api/store/v1/link-code` | body `{"app": "<catalog id>", "origin": "https://<host>", "label": "<name>"?}`; answer `200 {"hub", "code", "inner", "pending": [...]}` (`inner` null when the setting `store.hub_inner` is not set) |
+| `GET /api/store/v1/link-state?origin=https://<host>` | answer `{"linked": bool, "app": "<id>"\|null, "scopes": [...]}`; an origin JulOS does not know, or whose key ended, is `linked: false` |
+
+**Errors** (`{"error":{"code","message"}}`): `401 unauthorized`, `413 request_too_large`, `400 bad_request` (no object, no app id, a label that is no name), `400 bad_origin` (not an https origin with a full host name, no port, path or user), `404 not_in_catalog` (docker app's catalog has no such app, or an app JulOS never links in place: julos, docker-app, caddy), `409 own_origin` (JulOS's, the AI app's, the site's or the docker app's address), `409 taken_origin` (a live link is there; only a link that THIS key installed for the SAME app is renewed, with a code that says `replace`), `409`/`503 install_off` (the centre has no address, or the docker app's catalog cannot be read), `429 too_many` (30 calls an hour per key, or too many open codes).
+
+**The rights rule with pending.** The code carries `StoreRules.DoorRights(...).Granted`: the plain rights of `RightsFor` (sign-in, tools, notices, `ai` when the AI app is connected). The strong ones (`IsStrong`: agent, hosts, vault, and `aihost` for the app `ai`) are NOT in the code; they are answered as `pending`. They come only with the owner's tap: on the tile of the linked app **"Not given yet: ... [Grant]"** (`StoreRules.Missing`, `GrantRights`, page `/store/<app>/grant`): the declared strong rights the live link does not hold are added to it (`LinkStore.WidenAsync`; same key, no reconnect), one history line `store.grant`; for the AI app `aihost` also sets `tools.ai_origin`. The AI app's own address is `own_origin` at this door (its code has no `aihost`, so it is no exception). The code is the store's kind (`by_store`, issued by the key, 30 minutes, once; a newer code for the address takes the older's place). History: one line `store.door.code` per call that passed the shape checks (key, app, address, rights, pending or the refusal), never the code.
+
+**Not checked:** against the real docker app and its MCP tools; the consent page was shown only by its text, not looked at in a browser.

@@ -1,0 +1,103 @@
+using Base.Accounts;
+using Base.Core;
+using Base.Data;
+using Base.Service;
+using JulOS.Links;
+using JulOS.Tools;
+
+namespace JulOS.Store;
+
+/// <summary>
+/// The docker app's MCP tools ask for an install code (<see cref="StorePaths.LinkCode"/>, decision 119, docs/STORE-LINK.md). JulOS reads the docker app's catalog itself: the app must be in it (<c>not_in_catalog</c>); the address is checked by the store's own rules: https and a full host name
+/// (<c>bad_origin</c>), never JulOS's, the AI app's, the site's or the docker app's own (<c>own_origin</c>), never the live address of another link (<c>taken_origin</c>; a link this very key installed for the same app is replaced). The code is the store's kind (<c>by_store</c>, 30 minutes,
+/// once, a newer one for the address takes the older's place) and carries the PLAIN rights only (<see cref="StoreRules.DoorRights"/>): the strong ones the app declares, and the AI app's own role, are NOT in it and are answered as <c>pending</c>, to be granted by the owner's tap in the store.
+/// At most <see cref="StorePaths.CodesPerHour"/> calls an hour for one key (<c>too_many</c>). Every call is a line of the history (<c>store.door.code</c>, the key, the app, the address and the outcome; never the code). Written for the docker app's key alone: the door's check passed a moment ago and is
+/// made again here. No answer of the catalog is <c>install_off</c>.
+/// </summary>
+[NoTool("a door of the sign-in centre for the docker app, never a tool (TOOL-04)")]
+public sealed class IssueDoorCode(AuditStore audit, TimeProvider clock, ToolSettings tools, IAiEntries ai, DockerAppClient docker) : Service<DoorCodeAsk, DoorAnswer<DoorCodeDone>>
+{
+    public const string Event = "store.door.code";
+
+    public override ServiceInfo Info => ServiceInfo.Door(Op.Write) with { Secret = true };
+
+    internal static DoorAnswer<DoorCodeDone> No(int status, string code, string message, int? retry = null) => DoorAnswer<DoorCodeDone>.No(new DoorRefusal(status, code, message, retry));
+
+    protected override async ValueTask<Result<DoorAnswer<DoorCodeDone>>> Run(Call<DoorCodeAsk> c)
+    {
+        var now = clock.GetUtcNow();
+        var config = StoreSettings.Parse(await c.Tx.QueryAsync(StoreSettings.ConfigSql, StoreSettings.ReadRow, c.Ct));
+        var key = (await c.Tx.QueryAsync("select origin, name, scopes from connected_apps where id = $1 and key_hash is not null and revoked_at is null", r => (Origin: r.GetString(0), Name: r.GetString(1), Scopes: r.GetFieldValue<string[]>(2)), c.Ct, c.In.KeyId)).FirstOrDefault();
+        if (key.Origin is null || !key.Scopes.Contains(LinkRules.Install) || !LinkRules.InstallAllowed(key.Origin, config.DockerOrigin)) return No(401, "unauthorized", "The key is not valid.");
+
+        // the shape of the body first; nothing of a wrong body goes into the history
+        var host = StoreRules.AddressHost(c.In.Origin);
+        var origin = host is null ? null : StoreRules.OriginOf(host);
+        if (!StoreRules.AppOk(c.In.App)) return No(400, "bad_request", "app is missing or not an app id.");
+        if (c.In.Label is { } l && ConnectRules.NameProblem(l) is not null) return No(400, "bad_request", "label is not a name an app may give itself.");
+        if (origin is null || c.In.Origin!.Trim().TrimEnd('/').ToLowerInvariant() != origin) return No(400, "bad_origin", "origin is missing or not an https origin with a full host name.");
+        var app = c.In.App!;
+
+        async ValueTask<DoorAnswer<DoorCodeDone>> Refuse(int status, string code, string message, int? retry = null)
+        {
+            await audit.AddAsync(c.Tx, key.Name, Event, c.Client.Address, $"key={c.In.KeyId:N} app={app} origin={origin} refused={code}", c.Ct);
+            return No(status, code, message, retry);
+        }
+
+        // the limit is the count of the lines of this key in the last hour
+        var used = (await c.Tx.QueryAsync("select count(*)::int from account_audit where event = $1 and at > $2 and detail like $3", r => r.GetInt32(0), c.Ct, Event, now - TimeSpan.FromHours(1), $"key={c.In.KeyId:N} %"))[0];
+        if (used >= StorePaths.CodesPerHour) return No(429, "too_many", "Too many codes, slow down.", 60);
+        if (config.Issuer is not { } centre || ConnectRules.OriginOf(centre) is not { } hub) return await Refuse(409, "install_off", "The sign-in centre of JulOS has no address yet.");
+
+        DockerApp? entry;
+        try { entry = (await (await docker.OpenAsync(config, c.Ct)).AppsAsync(c.Ct)).Apps.FirstOrDefault(a => a.Id == app); }
+        catch (DockerAppException) { return await Refuse(503, "install_off", "JulOS cannot read the catalog of the docker app."); }
+        if (entry is null || !StoreRules.Connectable(app)) return await Refuse(404, "not_in_catalog", "The catalog does not have an app JulOS links by this id.");
+
+        var site = (await c.Tx.QueryAsync("select value #>> '{}' from instance_settings where key = 'site.address'", r => r.GetString(0), c.Ct)).FirstOrDefault();
+        // the code carries no aihost (it is pending), so the AI app's own address is no exception here: the same test as the exchange will make
+        if (LinkRules.OwnOrigin(origin, centre, await tools.AiOriginAsync(c.Ct), site) || string.Equals(config.DockerOrigin, origin, StringComparison.OrdinalIgnoreCase)) return await Refuse(409, "own_origin", "That address is JulOS's own, the AI app's or the docker app's.");
+
+        var live = await c.Tx.QueryAsync("""
+            select a.id, l.app_id, l.installed_by from connected_apps a left join app_links l on l.connected_app_id = a.id
+            where lower(a.origin) = lower($1) and a.key_hash is not null and a.revoked_at is null
+            """, r => (Id: r.GetGuid(0), App: r.TextOrNull(1), By: r.IsDBNull(2) ? (Guid?)null : r.GetGuid(2)), c.Ct, origin);
+        var replace = false;
+        if (live.Count > 0)
+        {
+            if (live[0].App != app || live[0].By != c.In.KeyId) return await Refuse(409, "taken_origin", "That address is linked already.");
+            replace = true;          // the same app, installed through this door: a new code may renew its link
+        }
+
+        var (granted, pending) = StoreRules.DoorRights(app, await ai.BaseAsync(c.Ct) is not null, entry.HubScopes);
+        var name = c.In.Label ?? (ConnectRules.NameProblem(entry.Label) is null ? entry.Label : entry.Id);
+        var v = new Validator();
+        var request = LinkRules.CleanInstall(StoreRules.CodeFor(app, name, origin, false, entry.HubScopes) with { Scopes = granted }, v, byStore: true) with { Replace = replace };
+        if (v.Error is not null) return await Refuse(400, "bad_origin", "The address cannot be linked.");
+        var code = LinkRules.NewCode();
+        if (!await InstallCodes.IssueAsync(c.Tx, LinkRules.Hash(code), request, c.In.KeyId, null, now, c.Ct, byStore: true)) return await Refuse(429, "too_many", "Too many install codes are open.", 60);
+        await audit.AddAsync(c.Tx, key.Name, Event, c.Client.Address, $"key={c.In.KeyId:N} app={app} origin={origin} rights={string.Join(',', request.Scopes)} pending={string.Join(',', pending)}", c.Ct);
+        return DoorAnswer<DoorCodeDone>.Yes(new DoorCodeDone(hub, code, config.HubInner, pending));
+    }
+}
+
+/// <summary>
+/// The docker app asks whether an origin is linked (<see cref="StorePaths.LinkState"/>, decision 119): the app id of the live link JulOS holds at that address and the rights its key has. An address JulOS does not know, or one whose key ended, is <c>linked: false</c> (nothing else
+/// is said about it). The origin must be an https origin as the store makes them (<c>bad_origin</c> otherwise). Only the docker app's key comes in; nothing else is read or written.
+/// </summary>
+[NoTool("a door of the sign-in centre for the docker app, never a tool (TOOL-04)")]
+public sealed class ReadLinkState : Service<LinkStateAsk, DoorAnswer<LinkStateDone>>
+{
+    public override ServiceInfo Info => ServiceInfo.Door(Op.Read);
+
+    protected override async ValueTask<Result<DoorAnswer<LinkStateDone>>> Run(Call<LinkStateAsk> c)
+    {
+        var host = StoreRules.AddressHost(c.In.Origin);
+        if (host is null || c.In.Origin!.Trim().TrimEnd('/').ToLowerInvariant() != StoreRules.OriginOf(host)) return DoorAnswer<LinkStateDone>.No(new DoorRefusal(400, "bad_origin", "origin is missing or not an https origin with a full host name."));
+        var found = await c.Sql.QueryAsync("""
+            select l.app_id, a.scopes from connected_apps a left join app_links l on l.connected_app_id = a.id
+            where lower(a.origin) = lower($1) and a.key_hash is not null and a.revoked_at is null
+            """, r => (App: r.TextOrNull(0), Scopes: r.GetFieldValue<string[]>(1)), c.Ct, StoreRules.OriginOf(host));
+        return DoorAnswer<LinkStateDone>.Yes(found.Count == 0 ? new LinkStateDone(false, null, []) : new LinkStateDone(true, found[0].App, found[0].Scopes));
+    }
+}

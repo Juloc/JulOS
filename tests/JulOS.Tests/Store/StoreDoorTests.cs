@@ -1,0 +1,406 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using Base.Accounts;
+using Base.Data;
+using JulOS.Links;
+using JulOS.Store;
+using JulOS.Tests.Import;
+using JulOS.Tests.Links;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace JulOS.Tests.Store;
+
+/// <summary>
+/// The door of the docker app's MCP tools (decision 119): <c>POST /api/store/v1/link-code</c> and <c>GET /api/store/v1/link-state</c>. Only the key of a live link that holds <c>install</c> at the address that is <c>store.dockerapp_origin</c> comes in; the code carries the plain rights
+/// and the strong ones are answered as pending; the right <c>install</c> is given to that address alone. Every address, key and code here is made up (SEC-06).
+/// </summary>
+public class StoreDoorTests
+{
+    private const string Code = StorePaths.LinkCode, State = StorePaths.LinkState;
+
+    private sealed record Answer(HttpStatusCode Status, string Raw, JsonElement Json)
+    {
+        public string? ErrorCode => Json.ValueKind == JsonValueKind.Object && Json.TryGetProperty("error", out var e) ? e.GetProperty("code").GetString() : null;
+    }
+
+    /// <summary>A live link of an app with these rights at this address, with a key of its own (a row as the base's connect writes it).</summary>
+    private static async Task<string> KeyAsync(StoreHost h, string origin = StoreHost.DockerOrigin, string scopes = "install")
+    {
+        var key = ConnectRules.NewKey();
+        await h.Links.Centre.Data.ExecAsync("insert into connected_apps (id, origin, name, return_uri, scopes, key_hash, linked_at, client_id, base_url) values ($1, $2, 'Docker', $3, $4, $5, now(), 'docker-app', $6)",
+            CancellationToken.None, Guid.NewGuid(), origin, origin + "/connect/back", scopes.Split(','), ConnectRules.Hash(key), OldInstall.IssuerAddress);
+        return key;
+    }
+
+    private static async Task<Answer> SendAsync(StoreHost h, HttpMethod method, string path, string? body, string? key)
+    {
+        using var request = new HttpRequestMessage(method, path);
+        if (body is not null) request.Content = new StringContent(body, Encoding.UTF8, "application/json");
+        if (key is not null) request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + key);
+        using var response = await h.Links.Centre.Client.SendAsync(request);
+        var raw = await response.Content.ReadAsStringAsync();
+        return new(response.StatusCode, raw, raw.Length > 0 && raw[0] == '{' ? JsonDocument.Parse(raw).RootElement.Clone() : default);
+    }
+
+    private static Task<Answer> CodeAsync(StoreHost h, string key, string app = "todo", string origin = "https://todo.example.com", string? extra = null) =>
+        SendAsync(h, HttpMethod.Post, Code, $"{{\"app\":\"{app}\",\"origin\":\"{origin}\"{extra}}}", key);
+
+    private static string CodeOf(Answer a) => a.Json.GetProperty("code").GetString()!;
+
+    private static async Task<StoreHost> HostAsync()
+    {
+        var h = await StoreHost.StartAsync();
+        h.Docker.Catalog.Add(("ai", "AI app", "1.0.0", true, "home", 0, null));
+        return h;
+    }
+
+    // ---- who comes in ----
+
+    [Fact]
+    public async Task The_door_refuses_no_key_a_wrong_key_a_key_without_install_a_key_of_another_address_and_a_revoked_one()
+    {
+        await using var h = await HostAsync();
+        var good = await KeyAsync(h);
+        Assert.Equal(HttpStatusCode.OK, (await CodeAsync(h, good)).Status);
+        foreach (var key in new string?[] { null, "cak_not-a-key-of-anybody", await KeyAsync(h, "https://other.example.com", "tools"), await KeyAsync(h, "https://elsewhere.example.com", "install") })
+        {
+            var no = await CodeAsync(h, key!);
+            Assert.Equal(HttpStatusCode.Unauthorized, no.Status);
+            Assert.Equal("unauthorized", no.ErrorCode);          // a key with the right at an address that is not the docker app's: no
+            Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(h, HttpMethod.Get, State + "?origin=https://todo.example.com", null, key)).Status);
+        }
+        // the address of the docker app is the setting NOW: another one makes the old key worthless
+        await h.Links.Centre.Data.ExecAsync("update instance_settings set value = to_jsonb('https://moved.example.com'::text) where key = 'store.dockerapp_origin'", CancellationToken.None);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await CodeAsync(h, good)).Status);
+        await h.Links.Centre.Data.ExecAsync("update instance_settings set value = to_jsonb($1::text) where key = 'store.dockerapp_origin'", CancellationToken.None, StoreHost.DockerOrigin);
+        Assert.Equal(HttpStatusCode.OK, (await CodeAsync(h, good)).Status);
+        await h.Links.Centre.Data.ExecAsync("update connected_apps set key_hash = null, revoked_at = now() where origin = $1", CancellationToken.None, StoreHost.DockerOrigin);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await CodeAsync(h, good)).Status);
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from app_install_codes where origin = 'https://todo.example.com'"));          // none of the refusals made a code beside the one
+    }
+
+    [Fact]
+    public async Task A_body_over_2_KB_and_a_body_that_is_no_object_are_refused_before_anything_is_made()
+    {
+        await using var h = await HostAsync();
+        var key = await KeyAsync(h);
+        var large = await SendAsync(h, HttpMethod.Post, Code, "{\"app\":\"todo\",\"origin\":\"https://todo.example.com\",\"label\":\"" + new string('x', StorePaths.BodyCap) + "\"}", key);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, large.Status);
+        Assert.Equal("request_too_large", large.ErrorCode);
+        Assert.Equal("bad_request", (await SendAsync(h, HttpMethod.Post, Code, "[1]", key)).ErrorCode);
+        Assert.Equal("bad_request", (await SendAsync(h, HttpMethod.Post, Code, "not json", key)).ErrorCode);
+        Assert.Equal("bad_request", (await SendAsync(h, HttpMethod.Post, Code, "{\"origin\":\"https://todo.example.com\"}", key)).ErrorCode);          // no app
+        Assert.Equal("bad_request", (await CodeAsync(h, key, extra: ",\"label\":5")).ErrorCode);
+        Assert.Equal("bad_request", (await CodeAsync(h, key, app: "Not An App")).ErrorCode);
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from app_install_codes"));
+    }
+
+    // ---- the checks of the code ----
+
+    [Fact]
+    public async Task An_app_that_is_not_in_the_catalog_or_that_JulOS_never_links_in_place_is_not_in_catalog()
+    {
+        await using var h = await HostAsync();
+        var key = await KeyAsync(h);
+        foreach (var app in new[] { "nothing-like-it", "docker-app", "caddy", "julos" })
+        {
+            var no = await CodeAsync(h, key, app);
+            Assert.Equal((HttpStatusCode.NotFound, "not_in_catalog"), (no.Status, no.ErrorCode));
+        }
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from app_install_codes"));
+        h.Docker.Reachable = false;
+        Assert.Equal((HttpStatusCode.ServiceUnavailable, "install_off"), ((await CodeAsync(h, key)).Status, (await CodeAsync(h, key)).ErrorCode));          // the docker app does not answer
+    }
+
+    [Fact]
+    public async Task A_bad_address_JulOS_own_one_the_AI_apps_the_docker_apps_and_a_taken_one_are_refused_by_the_stores_rules()
+    {
+        await using var h = await HostAsync();
+        var key = await KeyAsync(h);
+        foreach (var bad in new[] { "http://todo.example.com", "https://todo.example.com/path", "https://todo.example.com:8443", "https://localhost", "todo", "https://user@todo.example.com", "" })
+            Assert.Equal("bad_origin", (await CodeAsync(h, key, origin: bad)).ErrorCode);
+        Assert.Equal("bad_origin", (await SendAsync(h, HttpMethod.Post, Code, "{\"app\":\"todo\",\"origin\":5}", key)).ErrorCode);
+
+        await h.Links.Centre.Data.ExecAsync("insert into instance_settings (key, value) values ('tools.ai_origin', to_jsonb('https://ai.example.com'::text))", CancellationToken.None);
+        foreach (var own in new[] { OldInstall.IssuerAddress, StoreHost.DockerOrigin, "https://ai.example.com" })
+        {
+            foreach (var app in new[] { "todo", "ai" })          // not even the AI app takes the address of the AI app through this door: its code has no aihost
+            {
+                var no = await CodeAsync(h, key, app, own);
+                Assert.Equal((HttpStatusCode.Conflict, "own_origin"), (no.Status, no.ErrorCode));
+            }
+        }
+
+        await h.Links.ConnectAsync("signin,tools");          // https://todo.example.com is linked on the consent page
+        var taken = await CodeAsync(h, key);
+        Assert.Equal((HttpStatusCode.Conflict, "taken_origin"), (taken.Status, taken.ErrorCode));
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from app_install_codes"));
+    }
+
+    // ---- the code and its rights ----
+
+    [Fact]
+    public async Task The_code_carries_the_plain_rights_and_the_strong_ones_come_back_as_pending_and_are_in_no_code()
+    {
+        await using var h = await HostAsync();
+        h.Docker.Extras["todo"] = new() { ["hubScopes"] = new[] { "agent", "vault", "hosts", "notify", "aihost", "bogus" } };
+        var answer = await CodeAsync(h, await KeyAsync(h));
+        Assert.Equal(HttpStatusCode.OK, answer.Status);
+        Assert.Equal(OldInstall.IssuerAddress, answer.Json.GetProperty("hub").GetString());
+        Assert.Equal(JsonValueKind.Null, answer.Json.GetProperty("inner").ValueKind);          // no inner address set
+        Assert.Equal(["agent", "hosts", "vault"], answer.Json.GetProperty("pending").EnumerateArray().Select(p => p.GetString()!).Order());
+        var scopes = await h.Links.ScalarAsync<string[]>("select scopes from app_install_codes where hash = $1", LinkRules.Hash(CodeOf(answer)));
+        Assert.Equal(["ai", "notify", "signin", "tools"], scopes.Order());          // aihost is for the AI app alone (and pending there); bogus is dropped
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from app_install_codes where hash = $1 and by_store and origin = 'https://todo.example.com' and signin_roles = 'admin,member' and issued_by is not null", LinkRules.Hash(CodeOf(answer))));
+
+        // the app links itself with it: it holds the plain rights and nothing strong
+        var (status, body) = await h.Links.InstallAsync(CodeOf(answer));
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal(["ai", "notify", "signin", "tools"], body.GetProperty("scopes").EnumerateArray().Select(s => s.GetString()!).Order());
+    }
+
+    [Fact]
+    public async Task The_AI_app_gets_aihost_only_as_pending_and_no_other_app_gets_it_at_all()
+    {
+        await using var h = await HostAsync();
+        var key = await KeyAsync(h);
+        var ai = await CodeAsync(h, key, "ai", "https://ai.example.com");
+        Assert.Equal(["aihost"], ai.Json.GetProperty("pending").EnumerateArray().Select(p => p.GetString()));
+        Assert.Equal(["notify", "signin", "tools"], (await h.Links.ScalarAsync<string[]>("select scopes from app_install_codes where hash = $1", LinkRules.Hash(CodeOf(ai)))).Order());
+        Assert.Equal(HttpStatusCode.OK, (await h.Links.InstallAsync(CodeOf(ai), "https://ai.example.com")).Status);
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from instance_settings where key = 'tools.ai_origin'"));          // linked, but not THE AI app: that is the owner's tap
+        h.Docker.Extras["notes"] = new() { ["hubScopes"] = new[] { "aihost" } };
+        var notes = await CodeAsync(h, key, "notes", "https://notes.example.com");
+        Assert.Empty(notes.Json.GetProperty("pending").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task A_code_works_once_and_a_newer_one_for_the_address_replaces_the_older()
+    {
+        await using var h = await HostAsync();
+        var key = await KeyAsync(h);
+        var first = CodeOf(await CodeAsync(h, key));
+        var second = CodeOf(await CodeAsync(h, key));
+        Assert.NotEqual(first, second);
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from app_install_codes where origin = 'https://todo.example.com' and used_at is null"));          // one open code for the address
+        Assert.NotEqual(HttpStatusCode.OK, (await h.Links.InstallAsync(first)).Status);          // the older one is gone
+        Assert.Equal(HttpStatusCode.OK, (await h.Links.InstallAsync(second)).Status);
+        // the same app installed through this door may get a new code (it renews the link); another app may not take its address
+        var again = await CodeAsync(h, key);
+        Assert.Equal(HttpStatusCode.OK, again.Status);
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from app_install_codes where hash = $1 and replace", LinkRules.Hash(CodeOf(again))));
+        Assert.Equal("taken_origin", (await CodeAsync(h, key, "notes")).ErrorCode);
+        // once: showing the spent code again is no way in (the base takes back what it made)
+        Assert.NotEqual(HttpStatusCode.OK, (await h.Links.InstallAsync(second)).Status);
+    }
+
+    [Fact]
+    public async Task The_label_names_the_app_and_a_call_is_one_line_of_the_history_without_the_code()
+    {
+        await using var h = await HostAsync();
+        var key = await KeyAsync(h);
+        var made = await CodeAsync(h, key, extra: ",\"label\":\"My todo list\"");
+        Assert.Equal("My todo list", await h.Links.ScalarAsync<string>("select name from app_install_codes where hash = $1", LinkRules.Hash(CodeOf(made))));
+        Assert.Equal(HttpStatusCode.OK, (await CodeAsync(h, key, "ai", "https://ai.example.com")).Status);
+        Assert.Equal((HttpStatusCode.NotFound, "not_in_catalog"), ((await CodeAsync(h, key, "nothing-like-it")).Status, "not_in_catalog"));
+        var lines = await h.Links.Centre.Data.QueryAsync("select detail from account_audit where event = 'store.door.code' order by id", r => r.GetString(0), CancellationToken.None);
+        Assert.Equal(3, lines.Count);          // one per call that passed the shape checks, the refusals too
+        Assert.Contains(lines, l => l.Contains("app=todo origin=https://todo.example.com rights=ai,signin,tools,notify") || l.Contains("rights=signin,tools,notify,ai"));
+        Assert.Contains(lines, l => l.Contains("refused=not_in_catalog"));
+        var all = string.Join('\n', await h.Links.Centre.Data.QueryAsync("select coalesce(detail, '') || ' ' || event from account_audit", r => r.GetString(0), CancellationToken.None));
+        Assert.DoesNotContain("jos_inst_", all);
+        Assert.DoesNotContain(key, all);
+    }
+
+    [Fact]
+    public async Task One_key_may_call_30_times_an_hour_and_the_31st_is_too_many()
+    {
+        await using var h = await HostAsync();
+        var key = await KeyAsync(h);
+        for (var i = 0; i < StorePaths.CodesPerHour; i++) Assert.Equal(HttpStatusCode.OK, (await CodeAsync(h, key)).Status);
+        var no = await CodeAsync(h, key);
+        Assert.Equal((HttpStatusCode.TooManyRequests, "too_many"), (no.Status, no.ErrorCode));
+        var other = await KeyAsync(h, "https://elsewhere.example.com");          // another key, another count (it is no docker key here: only the count is by key, so use the same address after the first one ended)
+        Assert.Equal(HttpStatusCode.Unauthorized, (await CodeAsync(h, other)).Status);
+    }
+
+    // ---- link-state ----
+
+    [Fact]
+    public async Task The_link_state_says_linked_with_the_app_and_its_rights_and_for_an_unknown_or_ended_origin_only_false()
+    {
+        await using var h = await HostAsync();
+        var key = await KeyAsync(h);
+        var unknown = await SendAsync(h, HttpMethod.Get, State + "?origin=https://todo.example.com", null, key);
+        Assert.Equal(HttpStatusCode.OK, unknown.Status);
+        Assert.False(unknown.Json.GetProperty("linked").GetBoolean());
+        Assert.Empty(unknown.Json.GetProperty("scopes").EnumerateArray());
+
+        await h.Links.ConnectAsync("signin,tools");
+        var linked = await SendAsync(h, HttpMethod.Get, State + "?origin=https://TODO.example.com/", null, key);
+        Assert.True(linked.Json.GetProperty("linked").GetBoolean());
+        Assert.Equal("todo", linked.Json.GetProperty("app").GetString());
+        Assert.Equal(["signin", "tools"], linked.Json.GetProperty("scopes").EnumerateArray().Select(s => s.GetString()!).Order());
+
+        await h.Links.Centre.Data.ExecAsync("update connected_apps set key_hash = null, revoked_at = now() where origin = 'https://todo.example.com'", CancellationToken.None);
+        var ended = await SendAsync(h, HttpMethod.Get, State + "?origin=https://todo.example.com", null, key);
+        Assert.False(ended.Json.GetProperty("linked").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, ended.Json.GetProperty("app").ValueKind);
+
+        Assert.Equal("bad_origin", (await SendAsync(h, HttpMethod.Get, State, null, key)).ErrorCode);
+        Assert.Equal("bad_origin", (await SendAsync(h, HttpMethod.Get, State + "?origin=http://todo.example.com", null, key)).ErrorCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(h, HttpMethod.Get, State + "?origin=https://todo.example.com", null, null)).Status);
+    }
+
+    [Fact]
+    public async Task The_list_of_the_door_is_what_the_host_maps_under_the_prefix()
+    {
+        await using var h = await HostAsync();
+        var mapped = h.Links.Centre.Kit.App.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
+            .Where(e => e.RoutePattern.RawText is { } t && t.StartsWith(StorePaths.Prefix))
+            .SelectMany(e => (e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? ["*"]).Select(m => (m, e.RoutePattern.RawText!))).OrderBy(d => d.Item2).ThenBy(d => d.m).ToList();
+        Assert.Equal(StorePaths.RawDoors.Select(d => (d.Method, d.Path)).OrderBy(d => d.Path).ThenBy(d => d.Method).ToList(), mapped);
+        Assert.All(StorePaths.RawDoors, d => Assert.Equal(Base.Web.DoorProof.Bearer, d.Proof));
+    }
+
+    // ---- the right install belongs to the docker app's address alone ----
+
+    [Fact]
+    public void The_right_install_is_cut_from_every_code_except_for_the_address_of_the_docker_app()
+    {
+        Assert.Equal(["signin"], LinkRules.Cap(["signin", "install"]));
+        Assert.Equal(["signin"], LinkRules.Cap(["signin", "install"], true));
+        Assert.Equal(["signin"], LinkRules.Cap(["signin", "install"], true, "https://todo.example.com", StoreHost.DockerOrigin));
+        Assert.Equal(["signin", "install"], LinkRules.Cap(["install", "signin"], true, "https://docker.example.com", StoreHost.DockerOrigin));
+        Assert.Equal(["signin"], LinkRules.Cap(["install", "signin"], true, "https://docker.example.com", null));          // no docker app set: nobody
+        Assert.DoesNotContain(LinkRules.Install, LinkRules.Offered);
+        Assert.DoesNotContain(LinkRules.Install, StoreRules.RightsFor("docker-app", true, ["install", "vault"]));          // the store never gives it
+        Assert.DoesNotContain(LinkRules.Install, LinkRules.CleanInstall(StoreRules.CodeFor("todo", "Todo", "https://todo.example.com", true, ["install"]), new Base.Core.Validator(), true, StoreHost.DockerOrigin).Scopes);
+    }
+
+    [Fact]
+    public async Task A_code_with_install_for_any_other_address_is_refused_at_the_exchange_and_for_the_docker_address_it_makes_the_key()
+    {
+        await using var h = await HostAsync();
+        var issuer = await h.Links.StoreAppAsync();
+        // rows as only a fault or an attacker with the database could write (the form never makes them)
+        var other = await h.Links.StoreCodeAsync(issuer, false, "https://todo.example.com", "tools,install");
+        var (status, _) = await h.Links.InstallAsync(other);
+        Assert.NotEqual(HttpStatusCode.OK, status);
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from connected_apps where origin = 'https://todo.example.com'"));
+        var own = await h.Links.StoreCodeAsync(issuer, false, StoreHost.DockerOrigin, "tools,install");
+        Assert.Equal(HttpStatusCode.OK, (await h.Links.InstallAsync(own, StoreHost.DockerOrigin)).Status);
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from connected_apps where origin = $1 and 'install' = any(scopes)", StoreHost.DockerOrigin));
+    }
+
+    [Fact]
+    public async Task The_consent_page_gives_install_to_the_docker_address_alone()
+    {
+        await using var h = await HostAsync();
+        // any other address: the owner may tick it, the grant is undone and no key is made
+        var p = LinksHost.Pkce.New();
+        var url = LinksHost.ConnectUrl(p, "tools,install");
+        var (_, code) = await h.Links.AllowAsync(url, h.Owner, OldInstall.OwnerId, "tools", "install");
+        Assert.NotNull(code);
+        Assert.NotEqual(HttpStatusCode.OK, (await h.Links.ExchangeAsync(code!, p)).Status);
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from connected_apps where origin = $1", LinksHost.TodoOrigin));
+
+        // the docker app's own address: the same way makes the key with the right
+        var q = LinksHost.Pkce.New();
+        var ret = StoreHost.DockerOrigin + "/connect/back";
+        var dockerUrl = LinksHost.ConnectUrl(q, "tools,install", app: "Docker", ret: ret, clientId: "docker-app", signin: false);
+        var (_, dockerCode) = await h.Links.AllowAsync(dockerUrl, h.Owner, OldInstall.OwnerId, "tools", "install");
+        Assert.NotNull(dockerCode);
+        var (status, body) = await h.Links.ExchangeAsync(dockerCode!, q, ret);
+        Assert.Equal(HttpStatusCode.OK, status);
+        var key = body.GetProperty("key").GetString()!;
+        Assert.Equal(HttpStatusCode.OK, (await CodeAsync(h, key)).Status);          // and that key opens the door
+        // text of the consent page: the right is shown with its own strong words
+        Assert.Contains("docker app", (await h.Links.GetAsync(LinksHost.ConnectUrl(LinksHost.Pkce.New(), "tools,install", app: "Docker", ret: ret, clientId: "docker-app", signin: false), h.Owner)).Html);
+    }
+
+    // ---- the owner's tap on Grant (pending strong rights) ----
+
+    private static int FormCount(string html, string action) => System.Text.RegularExpressions.Regex.Matches(html, "action=\"" + System.Text.RegularExpressions.Regex.Escape(action) + "\"").Count;
+
+    [Fact]
+    public async Task One_tap_on_Grant_adds_the_strong_rights_the_app_declares_to_its_live_link_with_the_same_key_and_a_member_gets_403()
+    {
+        await using var h = await HostAsync();
+        h.Docker.Installed.Add("todo");
+        h.Docker.Extras["todo"] = new() { ["hubScopes"] = new[] { "vault", "agent" } };
+        var door = await KeyAsync(h);
+        Assert.Equal(HttpStatusCode.OK, (await h.Links.InstallAsync(CodeOf(await CodeAsync(h, door)))).Status);
+        var before = await h.Links.ScalarAsync<string>("select key_hash from connected_apps where origin = 'https://todo.example.com'");
+
+        var tiles = (await h.GetAsync("/store")).Html;
+        Assert.Equal(1, FormCount(tiles, "/store/todo/grant"));
+        Assert.Contains("Not given yet:", tiles);
+        Assert.Contains(">Vault<", tiles);
+        Assert.Contains(">Agents<", tiles);
+
+        var member = await h.Links.PostAsync("/store/todo/grant", h.Member, OldInstall.MemberId);
+        Assert.Equal(HttpStatusCode.Forbidden, member.Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await h.GetAsync("/store/todo/grant", h.Member)).Status);
+        Assert.False(await h.Links.ScalarAsync<bool>("select 'vault' = any(scopes) from connected_apps where origin = 'https://todo.example.com'"));
+
+        var (answer, _) = await h.TapAsync("/store/todo/grant");          // no "Really?", no address, no rights in the post: the page's own form
+        Assert.Equal(HttpStatusCode.SeeOther, answer.Status);
+        Assert.Equal(["agent", "ai", "notify", "signin", "tools", "vault"], (await h.Links.ScalarAsync<string[]>("select scopes from connected_apps where origin = 'https://todo.example.com'")).Order());
+        Assert.Equal(before, await h.Links.ScalarAsync<string>("select key_hash from connected_apps where origin = 'https://todo.example.com'"));          // the key stays
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from account_audit where event = 'store.grant' and detail like '%todo%rights=vault,agent%'"));
+        Assert.Equal(0, FormCount((await h.GetAsync("/store")).Html, "/store/todo/grant"));          // nothing is missing now
+    }
+
+    [Fact]
+    public async Task Grant_adds_only_what_the_catalog_declares_and_an_app_with_no_live_link_is_refused()
+    {
+        await using var h = await HostAsync();
+        h.Docker.Installed.UnionWith(["todo", "notes"]);
+        h.Docker.Extras["todo"] = new() { ["hubScopes"] = new[] { "vault" } };
+        Assert.Equal(HttpStatusCode.OK, (await h.Links.InstallAsync(CodeOf(await CodeAsync(h, await KeyAsync(h))))).Status);
+        // a field of the post names nothing: the service takes the app and nothing else
+        var posted = await h.PostAsync("/store/todo/grant", ("scope", "hosts"), ("scopes", "agent,hosts"));
+        Assert.Equal(HttpStatusCode.SeeOther, posted.Status);
+        Assert.Equal(["ai", "notify", "signin", "tools", "vault"], (await h.Links.ScalarAsync<string[]>("select scopes from connected_apps where origin = 'https://todo.example.com'")).Order());
+        // notes has no link
+        var none = await h.PostAsync("/store/notes/grant");
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, none.Status);
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from account_audit where event = 'store.grant' and detail like 'notes%'"));
+    }
+
+    [Fact]
+    public async Task Granting_aihost_to_the_AI_app_makes_it_the_AI_app_and_the_rights_follow_the_stack_address_when_two_links_exist()
+    {
+        await using var h = await HostAsync();
+        h.Docker.Installed.Add("ai");
+        h.Docker.SystemApps.Add("ai");
+        Assert.Equal(HttpStatusCode.OK, (await h.Links.InstallAsync(CodeOf(await CodeAsync(h, await KeyAsync(h), "ai", "https://ai.example.com")), "https://ai.example.com")).Status);
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from instance_settings where key = 'tools.ai_origin'"));
+        var tiles = (await h.GetAsync("/store")).Html;
+        Assert.Equal(1, FormCount(tiles, "/store/ai/grant"));
+        Assert.Contains("AI app role", tiles);
+
+        Assert.Equal(HttpStatusCode.SeeOther, (await h.TapAsync("/store/ai/grant")).Answer.Status);
+        Assert.Equal(["aihost", "notify", "signin", "tools"], (await h.Links.ScalarAsync<string[]>("select scopes from connected_apps where origin = 'https://ai.example.com'")).Order());
+        Assert.Equal("https://ai.example.com", await h.Links.ScalarAsync<string>("select value #>> '{}' from instance_settings where key = 'tools.ai_origin'"));
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from account_audit where event = 'tools.ai_origin' and detail like '%by the owner''s grant in the store%'"));
+        Assert.Equal(0, FormCount((await h.GetAsync("/store")).Html, "/store/ai/grant"));
+    }
+
+    [Fact]
+    public async Task The_missing_strong_rights_are_the_declared_strong_ones_the_link_does_not_hold_in_the_declared_order()
+    {
+        Assert.Equal(["agent", "vault"], StoreRules.Missing("todo", ["agent", "vault", "ai", "bogus"], ["signin"]));
+        Assert.Equal(["vault"], StoreRules.Missing("todo", ["agent", "vault"], ["agent"]));
+        Assert.Empty(StoreRules.Missing("todo", ["agent"], ["agent", "tools"]));
+        Assert.Empty(StoreRules.Missing("todo", null, []));
+        Assert.Equal(["aihost"], StoreRules.Missing("ai", null, ["signin"]));          // the AI app's own role is always declared
+        Assert.Empty(StoreRules.Missing("todo", ["aihost"], []));          // for any other app it is not
+        var (granted, pending) = StoreRules.DoorRights("ai", true, ["vault"]);
+        Assert.Equal(["signin", "tools", "notify"], granted);
+        Assert.Equal(["aihost", "vault"], pending.Order());
+    }
+}

@@ -108,7 +108,7 @@ public static class SecurityHeaders
     /// <summary>Where the middleware keeps the allowed frame ancestor for the rest of the request, so the pages and files that apply the headers again keep it (they know nothing of the hub).</summary>
     public const string FrameKey = "base.frame-ancestor";
 
-    /// <param name="frameAncestor">The origin of the connected hub when the app may be shown in its window (<see cref="BaseAppOptions.Embeddable"/>), else null: no framing at all. When a middleware gave one earlier in this request, a later call without one keeps it.</param>
+    /// <param name="frameAncestor">The origin of the connected hub when the app may be shown in its window (<c>BaseAppOptions.Embeddable</c>, on by default), else null: no framing at all. When a middleware gave one earlier in this request, a later call without one keeps it.</param>
     public static void Apply(HttpContext ctx, string? frameAncestor = null)
     {
         if (frameAncestor is not null) ctx.Items[FrameKey] = frameAncestor;

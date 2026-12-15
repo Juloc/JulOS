@@ -4,6 +4,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- The store tiles show each app's own icon, or the first letter of its name, instead of one grid symbol for all.
+- Base 2.0.1-dev.35: a newly installed app appears by itself at the end of your desktop and phone home screen, also when you arranged them before; an icon you remove stays removed.
 - Store: an app that runs but is not linked to JulOS gets **Connect** on its tile: one tap links it where it is (its data and version stay, it restarts once). An app that is not installed, a system app too, gets **Install**; what the docker app found of an app that does not run shows "Found, not running" and Install. Install and Connect start at once and ask nothing (decision 118); only reinstall and uninstall still ask.
 - Store: the tile says what the app will get from JulOS (the strong rights marked), and the page of the job lists the rights its code carried.
 - Store: an app is shown as linked whoever linked it, and **Open** works for an app that was not installed from the store.

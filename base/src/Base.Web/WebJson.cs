@@ -9,5 +9,6 @@ namespace Base.Web;
 [JsonSerializable(typeof(Health))]
 [JsonSerializable(typeof(About))]
 [JsonSerializable(typeof(EmbedInfo))]
+[JsonSerializable(typeof(ConnectInfo))]
 [JsonSerializable(typeof(Base.Web.Desk.WidgetAbout))]
 internal sealed partial class WebJson : JsonSerializerContext;

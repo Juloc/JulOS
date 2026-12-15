@@ -31,7 +31,7 @@ public sealed class ReadStore(DockerAppClient docker, JulOS.Desktop.DeskMemory d
         var batch = c.Sql.Batch();
         var owner = batch.Add(StoreErrors.IsOwnerSql, r => r.GetBoolean(0), c.UserId);
         var latest = batch.Add($"select id, app, state, kind, linked, origin from ({StoreStore.LatestSql}) x", r => new Latest(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetBoolean(4), r.TextOrNull(5)));
-        var live = batch.Add(StoreStore.LiveLinksSql, r => (App: r.GetString(0), Origin: r.GetString(1), Scopes: r.GetFieldValue<string[]>(2)));
+        var live = batch.Add(StoreStore.LiveLinksSql, r => (App: r.GetString(0), Origin: r.GetString(1), Scopes: r.GetFieldValue<string[]>(2), Id: r.GetGuid(3), ByStore: r.GetBoolean(4)));
         var opens = batch.Add(StoreStore.OpenSql, r => (App: r.GetString(0), Origin: r.GetString(1)));
         var recent = batch.Add(StoreStore.RecentSql, StoreStore.Read);
         var config = batch.Add(StoreSettings.ConfigSql, StoreSettings.ReadRow);
@@ -59,7 +59,7 @@ public sealed class ReadStore(DockerAppClient docker, JulOS.Desktop.DeskMemory d
                 var linked = rowLinked || a.Installed && byId.Origin is not null;
                 return new StoreApp(a.Id, a.Label, a.Version, a.Installed, linked, a.Reach, a.Protected, a.ExceptionCount, a.Blocked, a.Database, last?.Id, last?.State, StoreRules.IsSystem(a.Id, a.System), a.Summary, a.Symbol,
                     OpenAt(a, last, byId.Origin, opens.Items.FirstOrDefault(o => o.App == a.Id).Origin, settings.DockerOrigin), a.Leftover && !a.Installed, StoreRules.RightsFor(a.Id, false, a.HubScopes),
-                    Grant: a.Installed && byId.Origin is not null ? StoreRules.Missing(a.Id, a.HubScopes, byId.Scopes) : null);          // the strong rights the app declares and its live link does not hold: the owner's one tap grants them
+                    Grant: a.Installed && StoreRules.GrantLink(mine, stack) is { } grantLink ? StoreRules.Missing(a.Id, a.HubScopes, grantLink.Scopes) : null);          // the strong rights the app declares and its link at the stack address does not hold: the owner's one tap grants them (no stack address, no tap)
             })];
         }
         catch (DockerAppException e) { problem = e.Code; }

@@ -53,6 +53,7 @@ public static class LinkStore
     /// (<c>ConnectedApps</c>), so a right added here is a right the app has at once, with no new key and no reconnect. The change is told to the hook of the base like every change of rights (<see cref="ConnectStore.NotifyChangedAsync"/>; nothing is taken away by it). Gives the rights now held, or null when
     /// there is no live link with this id.
     /// </summary>
+    // TODO(L4): JulOS must not write connected_apps (a table of the base). Replace this with the base's ConnectStore.WidenAsync / service WidenConnect (base 2.0.1-dev.37) once that base is merged; then this method goes.
     public static async ValueTask<string[]?> WidenAsync(SqlTx tx, ConnectStore connect, Guid connectedAppId, IEnumerable<string> add, CancellationToken ct)
     {
         var now = (await tx.QueryAsync("select scopes from connected_apps where id = $1 and key_hash is not null and revoked_at is null for update", r => r.GetFieldValue<string[]>(0), ct, connectedAppId)).FirstOrDefault();

@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- Store: Grant works only on a link the store made at the address the app runs at; the docker app's door refuses a code for an app that is linked at another address (`app_linked_elsewhere`).
 - Store: a linked app whose strong rights (agents, machines, vault) its link does not hold yet shows "Not given yet" and one tap **Grant** on its tile; the AI app's own role is granted the same way.
 - The docker app's tools can ask JulOS for an install code of an app and see whether an address is linked (a new door with its own right "install", only for the docker app's address). The code carries the plain rights; strong ones wait for your tap on the tile.
 - The store tiles show each app's own icon, or the first letter of its name, instead of one grid symbol for all.

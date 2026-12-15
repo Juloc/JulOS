@@ -123,7 +123,7 @@ public static partial class StoreRules
     public static readonly IReadOnlySet<string> KnownCodes = new HashSet<string>(StringComparer.Ordinal)
     {
         "not_found", "system_app", "no_version", "exists", "not_installed", "protected", "invalid", "invalid_link", "no_backup_dir", "install_busy", "db_not_configured", "catalog_unavailable",
-        "caddy_not_connected", "caddy_unreachable", "caddy_unauthorized", "caddy_rate_limited", "caddy_bad_answer", "caddy_failed", "caddy_refused", "host_taken", "link_no_place",
+        "caddy_not_connected", "caddy_unreachable", "caddy_unauthorized", "caddy_rate_limited", "caddy_bad_answer", "caddy_failed", "caddy_refused", "host_taken", "link_no_place", "no_stack_address", "app_linked_elsewhere",
         "docker_off", "docker_not_connected", "docker_unreachable", "docker_unauthorized", "docker_bad_answer",
     };
 
@@ -181,6 +181,13 @@ public static partial class StoreRules
     /// </summary>
     public static bool LinkedAtStack(string app, IEnumerable<(string App, string Origin)> live, string? stackOrigin) =>
         live.Any(l => l.App == app && (stackOrigin is null || string.Equals(l.Origin, stackOrigin, StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>
+    /// The one link a strong grant may widen (decision 119): a link the STORE made (<c>by_store</c>) at the address the app's stack runs at. With no stack address (the docker app does not say where the app runs) there is none: a link somebody planted at an address of their choice must never
+    /// be the one a tap gives strong rights to. Null when there is no such link.
+    /// </summary>
+    public static (string App, string Origin, string[] Scopes, Guid Id, bool ByStore)? GrantLink(IEnumerable<(string App, string Origin, string[] Scopes, Guid Id, bool ByStore)> mine, string? stackOrigin) =>
+        stackOrigin is null ? null : mine.Where(l => l.ByStore && string.Equals(l.Origin, stackOrigin, StringComparison.OrdinalIgnoreCase)).Select(l => ((string App, string Origin, string[] Scopes, Guid Id, bool ByStore)?)l).FirstOrDefault();
 
     /// <summary>
     /// The address a running app is reached at, for the link of a connect (docs/STORE-LINK.md): the address its stack says it has (<paramref name="stackAddress"/>, the docker app's <c>address</c>: it links the app there), else the host of its last install or connect here, else the

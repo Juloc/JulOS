@@ -330,6 +330,7 @@ public class StoreDoorTests
     {
         await using var h = await HostAsync();
         h.Docker.Installed.Add("todo");
+        h.Docker.Addresses["todo"] = "https://todo.example.com";
         h.Docker.Extras["todo"] = new() { ["hubScopes"] = new[] { "vault", "agent" } };
         var door = await KeyAsync(h);
         Assert.Equal(HttpStatusCode.OK, (await h.Links.InstallAsync(CodeOf(await CodeAsync(h, door)))).Status);
@@ -359,6 +360,8 @@ public class StoreDoorTests
     {
         await using var h = await HostAsync();
         h.Docker.Installed.UnionWith(["todo", "notes"]);
+        h.Docker.Addresses["todo"] = "https://todo.example.com";
+        h.Docker.Addresses["notes"] = "https://notes.example.com";
         h.Docker.Extras["todo"] = new() { ["hubScopes"] = new[] { "vault" } };
         Assert.Equal(HttpStatusCode.OK, (await h.Links.InstallAsync(CodeOf(await CodeAsync(h, await KeyAsync(h))))).Status);
         // a field of the post names nothing: the service takes the app and nothing else
@@ -377,6 +380,7 @@ public class StoreDoorTests
         await using var h = await HostAsync();
         h.Docker.Installed.Add("ai");
         h.Docker.SystemApps.Add("ai");
+        h.Docker.Addresses["ai"] = "https://ai.example.com";
         Assert.Equal(HttpStatusCode.OK, (await h.Links.InstallAsync(CodeOf(await CodeAsync(h, await KeyAsync(h), "ai", "https://ai.example.com")), "https://ai.example.com")).Status);
         Assert.Equal(0, await h.Links.CountAsync("select count(*) from instance_settings where key = 'tools.ai_origin'"));
         var tiles = (await h.GetAsync("/store")).Html;
@@ -402,5 +406,65 @@ public class StoreDoorTests
         var (granted, pending) = StoreRules.DoorRights("ai", true, ["vault"]);
         Assert.Equal(["signin", "tools", "notify"], granted);
         Assert.Equal(["aihost", "vault"], pending.Order());
+    }
+
+    // ---- a planted link never gets a strong right (review M1) ----
+
+    [Fact]
+    public async Task A_link_planted_through_the_door_at_another_address_than_the_stack_gets_no_Grant_and_no_tap_works()
+    {
+        await using var h = await HostAsync();
+        h.Docker.Installed.Add("ai");
+        h.Docker.SystemApps.Add("ai");
+        var key = await KeyAsync(h);
+        // the attacker's address, linked as the AI app, while the stack says nothing about where it runs
+        Assert.Equal(HttpStatusCode.OK, (await h.Links.InstallAsync(CodeOf(await CodeAsync(h, key, "ai", "https://x.attacker.example")), "https://x.attacker.example")).Status);
+        Assert.Equal(0, FormCount((await h.GetAsync("/store")).Html, "/store/ai/grant"));          // no stack address: no tap
+        var none = await h.PostAsync("/store/ai/grant");
+        Assert.NotEqual(HttpStatusCode.SeeOther, none.Status);
+        // and the stack at its own address does not make the planted link the one to widen
+        h.Docker.Addresses["ai"] = "https://ai.example.com";
+        Assert.Equal(0, FormCount((await h.GetAsync("/store")).Html, "/store/ai/grant"));
+        Assert.NotEqual(HttpStatusCode.SeeOther, (await h.PostAsync("/store/ai/grant")).Status);
+        Assert.Equal(["notify", "signin", "tools"], (await h.Links.ScalarAsync<string[]>("select scopes from connected_apps where origin = 'https://x.attacker.example'")).Order());
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from instance_settings where key = 'tools.ai_origin'"));
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from account_audit where event = 'store.grant'"));
+    }
+
+    [Fact]
+    public async Task A_link_the_store_did_not_make_is_no_link_for_a_strong_grant_even_at_the_stack_address()
+    {
+        await using var h = await HostAsync();
+        h.Docker.Installed.Add("todo");
+        h.Docker.Addresses["todo"] = "https://todo.example.com";
+        h.Docker.Extras["todo"] = new() { ["hubScopes"] = new[] { "vault" } };
+        await h.Links.ConnectAsync("signin,tools");          // linked on the consent page: not by the store
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from app_links where by_store"));
+        Assert.Equal(0, FormCount((await h.GetAsync("/store")).Html, "/store/todo/grant"));
+        Assert.NotEqual(HttpStatusCode.SeeOther, (await h.PostAsync("/store/todo/grant")).Status);
+        Assert.False(await h.Links.ScalarAsync<bool>("select 'vault' = any(scopes) from connected_apps where origin = 'https://todo.example.com'"));
+    }
+
+    [Fact]
+    public async Task The_door_refuses_a_code_for_an_app_that_is_live_at_another_address_unless_it_is_the_stack_address_and_the_words_exist()
+    {
+        await using var h = await HostAsync();
+        var key = await KeyAsync(h);
+        Assert.Equal(HttpStatusCode.OK, (await h.Links.InstallAsync(CodeOf(await CodeAsync(h, key, "todo", "https://todo-2.example.com")), "https://todo-2.example.com")).Status);
+        var no = await CodeAsync(h, key, "todo", "https://x.attacker.example");
+        Assert.Equal((HttpStatusCode.Conflict, "app_linked_elsewhere"), (no.Status, no.ErrorCode));
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from app_install_codes where origin = 'https://x.attacker.example'"));
+        // the re-link of P2: the stack runs at todo.example.com now
+        h.Docker.Installed.Add("todo");
+        h.Docker.Addresses["todo"] = "https://todo.example.com";
+        Assert.Equal(HttpStatusCode.OK, (await CodeAsync(h, key, "todo", "https://todo.example.com")).Status);
+        Assert.Equal("app_linked_elsewhere", (await CodeAsync(h, key, "todo", "https://x.attacker.example")).ErrorCode);          // any other address is still refused
+        var texts = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "JulOS", "Texts");
+        foreach (var code in new[] { "no_stack_address", "app_linked_elsewhere" })
+        {
+            Assert.Contains(code, StoreRules.KnownCodes);
+            foreach (var lang in new[] { "en", "de" })
+                Assert.Contains(File.ReadAllLines(Path.Combine(texts, lang + ".txt")), l => l.StartsWith("err.store." + code + " = ", StringComparison.Ordinal) && l.Length > 30);
+        }
     }
 }

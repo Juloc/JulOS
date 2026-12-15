@@ -9,7 +9,7 @@ namespace JulOS.Store;
 
 /// <summary>
 /// The docker app's MCP tools ask for an install code (<see cref="StorePaths.LinkCode"/>, decision 119, docs/STORE-LINK.md). JulOS reads the docker app's catalog itself: the app must be in it (<c>not_in_catalog</c>); the address is checked by the store's own rules: https and a full host name
-/// (<c>bad_origin</c>), never JulOS's, the AI app's, the site's or the docker app's own (<c>own_origin</c>), never the live address of another link (<c>taken_origin</c>; a link this very key installed for the same app is replaced). The code is the store's kind (<c>by_store</c>, 30 minutes,
+/// (<c>bad_origin</c>), never JulOS's, the AI app's, the site's or the docker app's own (<c>own_origin</c>), never the live address of another link (<c>taken_origin</c>; a link this very key installed for the same app is replaced), never an app id that is live at another address (<c>app_linked_elsewhere</c>) unless the address is where the app's stack runs now. The code is the store's kind (<c>by_store</c>, 30 minutes,
 /// once, a newer one for the address takes the older's place) and carries the PLAIN rights only (<see cref="StoreRules.DoorRights"/>): the strong ones the app declares, and the AI app's own role, are NOT in it and are answered as <c>pending</c>, to be granted by the owner's tap in the store.
 /// At most <see cref="StorePaths.CodesPerHour"/> calls an hour for one key (<c>too_many</c>). Every call is a line of the history (<c>store.door.code</c>, the key, the app, the address and the outcome; never the code). Written for the docker app's key alone: the door's check passed a moment ago and is
 /// made again here. No answer of the catalog is <c>install_off</c>.
@@ -62,6 +62,9 @@ public sealed class IssueDoorCode(AuditStore audit, TimeProvider clock, ToolSett
             select a.id, l.app_id, l.installed_by from connected_apps a left join app_links l on l.connected_app_id = a.id
             where lower(a.origin) = lower($1) and a.key_hash is not null and a.revoked_at is null
             """, r => (Id: r.GetGuid(0), App: r.TextOrNull(1), By: r.IsDBNull(2) ? (Guid?)null : r.GetGuid(2)), c.Ct, origin);
+        // an app id that is live at another address is not linked a second time through this door, unless the new address is where the app's stack runs now (the re-link of docs/STORE-LINK.md): else the one tap on Grant could land on a planted link
+        var elsewhere = (await c.Tx.QueryAsync("select count(*)::int from app_links l join connected_apps a on a.id = l.connected_app_id where l.app_id = $1 and lower(a.origin) <> lower($2) and a.key_hash is not null and a.revoked_at is null", r => r.GetInt32(0), c.Ct, app, origin))[0];
+        if (elsewhere > 0 && !(entry.Address is { } stackHost && string.Equals(StoreRules.OriginOf(stackHost), origin, StringComparison.OrdinalIgnoreCase))) return await Refuse(409, "app_linked_elsewhere", "That app is linked at another address already.");
         var replace = false;
         if (live.Count > 0)
         {

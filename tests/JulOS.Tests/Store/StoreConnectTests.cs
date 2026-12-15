@@ -297,6 +297,17 @@ public class StoreConnectTests
     }
 
     [Fact]
+    public async Task The_address_of_a_job_that_did_not_succeed_is_never_reused_the_connect_sends_the_plain_name()
+    {
+        await using var h = await RunningAsync();
+        h.Docker.ProposalHosts["todo"] = "todo-2.example.com";
+        // tonight's fault: a failed connect at todo-2 left its host in the store's rows; the next tap must not take it up again
+        await h.Links.Centre.Data.ExecAsync("insert into store_installs (id, kind, app, label, host, origin, state, outcome, started_at) values ($1, 'connect', 'todo', 'To-Do', 'todo-2.example.com', 'https://todo-2.example.com', 'failed', 'failed', now())", CancellationToken.None, Guid.NewGuid());
+        StoreHost.JobIdOf((await h.TapAsync(TodoConnect)).Answer);
+        Assert.Equal("todo.example.com", h.Docker.Requests.Last(r => r.Method == HttpMethod.Post).Body.GetProperty("host").GetString());
+    }
+
+    [Fact]
     public async Task A_known_address_is_sent_as_it_is_even_when_the_proposal_is_another()
     {
         await using var h = await RunningAsync();

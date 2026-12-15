@@ -15,7 +15,7 @@ public static class StorePaths
     public const int BodyCap = 2048;
 
     /// <summary>The most calls of the door one key may make in an hour (every call that passed the check of the door is a line in the history; the line is the count).</summary>
-    public const int CodesPerHour = 30;
+    public const int CodesPerHour = 30, StatesPerHour = 120;
 
     public static readonly IReadOnlyList<RawDoor> RawDoors = [new("POST", LinkCode, DoorProof.Bearer), new("GET", LinkState, DoorProof.Bearer)];
 }

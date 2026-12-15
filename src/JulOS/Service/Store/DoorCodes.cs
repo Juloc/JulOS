@@ -44,7 +44,8 @@ public sealed class IssueDoorCode(AuditStore audit, TimeProvider clock, ToolSett
             return No(status, code, message, retry);
         }
 
-        // the limit is the count of the lines of this key in the last hour
+        // the limit is the count of the lines of this key in the last hour; parallel calls of one key wait for each other here (a lock of the transaction), so none passes the limit together
+        await c.Tx.QueryAsync("select 1 from (select pg_advisory_xact_lock(hashtextextended($1, 0))) x", r => r.GetInt32(0), c.Ct, Event + ":" + c.In.KeyId.ToString("N"));
         var used = (await c.Tx.QueryAsync("select count(*)::int from account_audit where event = $1 and at > $2 and detail like $3", r => r.GetInt32(0), c.Ct, Event, now - TimeSpan.FromHours(1), $"key={c.In.KeyId:N} %"))[0];
         if (used >= StorePaths.CodesPerHour) return No(429, "too_many", "Too many codes, slow down.", 60);
         if (config.Issuer is not { } centre || ConnectRules.OriginOf(centre) is not { } hub) return await Refuse(409, "install_off", "The sign-in centre of JulOS has no address yet.");
@@ -85,22 +86,39 @@ public sealed class IssueDoorCode(AuditStore audit, TimeProvider clock, ToolSett
 }
 
 /// <summary>
-/// The docker app asks whether an origin is linked (<see cref="StorePaths.LinkState"/>, decision 119): the app id of the live link JulOS holds at that address and the rights its key has. An address JulOS does not know, or one whose key ended, is <c>linked: false</c> (nothing else
-/// is said about it). The origin must be an https origin as the store makes them (<c>bad_origin</c> otherwise). Only the docker app's key comes in; nothing else is read or written.
+/// The docker app asks whether an origin is linked (<see cref="StorePaths.LinkState"/>, decision 119): it is answered only for a link the docker app's OWN codes made, that is a link of the store (<c>by_store</c>) that a key at the docker app's address installed. Any other address (JulOS does not
+/// know it, its key ended, or somebody else linked it) is <c>linked: false</c> and nothing else is said: the door cannot be used to map which apps and rights JulOS holds. For the own link the app id and its rights are answered. The origin must be an https origin as the store makes them
+/// (<c>bad_origin</c> otherwise). At most <see cref="StorePaths.StatesPerHour"/> calls an hour for one key (<c>too_many</c>, counted under a lock of the key), and one line of the history per call (<c>store.door.state</c>: key, address, whether it is linked). Only the docker app's key comes in.
 /// </summary>
 [NoTool("a door of the sign-in centre for the docker app, never a tool (TOOL-04)")]
-public sealed class ReadLinkState : Service<LinkStateAsk, DoorAnswer<LinkStateDone>>
+public sealed class ReadLinkState(AuditStore audit, TimeProvider clock) : Service<LinkStateAsk, DoorAnswer<LinkStateDone>>
 {
-    public override ServiceInfo Info => ServiceInfo.Door(Op.Read);
+    public const string Event = "store.door.state";
+
+    public override ServiceInfo Info => ServiceInfo.Door(Op.Write);
 
     protected override async ValueTask<Result<DoorAnswer<LinkStateDone>>> Run(Call<LinkStateAsk> c)
     {
+        var config = StoreSettings.Parse(await c.Tx.QueryAsync(StoreSettings.ConfigSql, StoreSettings.ReadRow, c.Ct));
+        var key = (await c.Tx.QueryAsync("select origin, name, scopes from connected_apps where id = $1 and key_hash is not null and revoked_at is null", r => (Origin: r.GetString(0), Name: r.GetString(1), Scopes: r.GetFieldValue<string[]>(2)), c.Ct, c.In.KeyId)).FirstOrDefault();
+        if (key.Origin is null || !key.Scopes.Contains(LinkRules.Install) || !LinkRules.InstallAllowed(key.Origin, config.DockerOrigin)) return DoorAnswer<LinkStateDone>.No(new DoorRefusal(401, "unauthorized", "The key is not valid."));
         var host = StoreRules.AddressHost(c.In.Origin);
         if (host is null || c.In.Origin!.Trim().TrimEnd('/').ToLowerInvariant() != StoreRules.OriginOf(host)) return DoorAnswer<LinkStateDone>.No(new DoorRefusal(400, "bad_origin", "origin is missing or not an https origin with a full host name."));
-        var found = await c.Sql.QueryAsync("""
-            select l.app_id, a.scopes from connected_apps a left join app_links l on l.connected_app_id = a.id
-            where lower(a.origin) = lower($1) and a.key_hash is not null and a.revoked_at is null
-            """, r => (App: r.TextOrNull(0), Scopes: r.GetFieldValue<string[]>(1)), c.Ct, StoreRules.OriginOf(host));
+        var origin = StoreRules.OriginOf(host)!;
+
+        // parallel calls of one key wait for each other here, so none passes the limit together
+        await c.Tx.QueryAsync("select 1 from (select pg_advisory_xact_lock(hashtextextended($1, 0))) x", r => r.GetInt32(0), c.Ct, "store.door.state:" + c.In.KeyId.ToString("N"));
+        var used = (await c.Tx.QueryAsync("select count(*)::int from account_audit where event = $1 and at > $2 and detail like $3", r => r.GetInt32(0), c.Ct, Event, clock.GetUtcNow() - TimeSpan.FromHours(1), $"key={c.In.KeyId:N} %"))[0];
+        if (used >= StorePaths.StatesPerHour) return DoorAnswer<LinkStateDone>.No(new DoorRefusal(429, "too_many", "Too many questions, slow down.", 60));
+
+        // own: a link of the store that a key at the docker app's address installed
+        var found = await c.Tx.QueryAsync("""
+            select l.app_id, a.scopes from connected_apps a
+              join app_links l on l.connected_app_id = a.id and l.by_store
+              join connected_apps i on i.id = l.installed_by
+            where lower(a.origin) = lower($1) and a.key_hash is not null and a.revoked_at is null and lower(i.origin) = lower($2)
+            """, r => (App: r.TextOrNull(0), Scopes: r.GetFieldValue<string[]>(1)), c.Ct, origin, key.Origin);
+        await audit.AddAsync(c.Tx, key.Name, Event, c.Client.Address, $"key={c.In.KeyId:N} origin={origin} linked={(found.Count > 0 ? "yes" : "no")}", c.Ct);
         return DoorAnswer<LinkStateDone>.Yes(found.Count == 0 ? new LinkStateDone(false, null, []) : new LinkStateDone(true, found[0].App, found[0].Scopes));
     }
 }

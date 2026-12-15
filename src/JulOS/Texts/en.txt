@@ -646,6 +646,7 @@ history.store.reinstall = Reinstall started at the store
 history.store.settings = Settings of the store changed
 history.store.grant = Strong rights granted to a linked app in the store
 history.store.door.code = The docker app asked for an install code
+history.store.door.state = The docker app asked whether an address is linked
 
 # machines (step 6a, docs/HOSTS.md)
 nav.hosts = Machines

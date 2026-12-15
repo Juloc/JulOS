@@ -229,29 +229,67 @@ public class StoreDoorTests
     // ---- link-state ----
 
     [Fact]
-    public async Task The_link_state_says_linked_with_the_app_and_its_rights_and_for_an_unknown_or_ended_origin_only_false()
+    public async Task The_link_state_answers_only_for_a_link_this_keys_code_made_and_for_every_other_address_it_says_false()
     {
         await using var h = await HostAsync();
         var key = await KeyAsync(h);
-        var unknown = await SendAsync(h, HttpMethod.Get, State + "?origin=https://todo.example.com", null, key);
+        string Url(string o) => State + "?origin=" + o;
+        var unknown = await SendAsync(h, HttpMethod.Get, Url("https://todo.example.com"), null, key);
         Assert.Equal(HttpStatusCode.OK, unknown.Status);
         Assert.False(unknown.Json.GetProperty("linked").GetBoolean());
         Assert.Empty(unknown.Json.GetProperty("scopes").EnumerateArray());
 
+        // a link somebody else made (the consent page, no code of this key): false, and nothing said about it
         await h.Links.ConnectAsync("signin,tools");
-        var linked = await SendAsync(h, HttpMethod.Get, State + "?origin=https://TODO.example.com/", null, key);
-        Assert.True(linked.Json.GetProperty("linked").GetBoolean());
-        Assert.Equal("todo", linked.Json.GetProperty("app").GetString());
-        Assert.Equal(["signin", "tools"], linked.Json.GetProperty("scopes").EnumerateArray().Select(s => s.GetString()!).Order());
+        var foreign = await SendAsync(h, HttpMethod.Get, Url("https://todo.example.com"), null, key);
+        Assert.False(foreign.Json.GetProperty("linked").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, foreign.Json.GetProperty("app").ValueKind);
+        Assert.Empty(foreign.Json.GetProperty("scopes").EnumerateArray());
+        // a store link made by ANOTHER key at another address: false too
+        var other = await KeyAsync(h, "https://other.example.com");
+        await h.Links.Centre.Data.ExecAsync("update connected_apps set scopes = array['install'] where origin = 'https://other.example.com'", CancellationToken.None);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(h, HttpMethod.Get, Url("https://todo.example.com"), null, other)).Status);          // that key is no docker key at all
 
-        await h.Links.Centre.Data.ExecAsync("update connected_apps set key_hash = null, revoked_at = now() where origin = 'https://todo.example.com'", CancellationToken.None);
-        var ended = await SendAsync(h, HttpMethod.Get, State + "?origin=https://todo.example.com", null, key);
+        // a link this key's code made: linked, the app and its rights
+        Assert.Equal(HttpStatusCode.OK, (await h.Links.InstallAsync(CodeOf(await CodeAsync(h, key, "notes", "https://notes.example.com")), "https://notes.example.com")).Status);
+        var own = await SendAsync(h, HttpMethod.Get, Url("https://NOTES.example.com/"), null, key);
+        Assert.True(own.Json.GetProperty("linked").GetBoolean());
+        Assert.Equal("notes", own.Json.GetProperty("app").GetString());
+        Assert.Equal(["ai", "notify", "signin", "tools"], own.Json.GetProperty("scopes").EnumerateArray().Select(x => x.GetString()!).Order());
+
+        await h.Links.Centre.Data.ExecAsync("update connected_apps set key_hash = null, revoked_at = now() where origin = 'https://notes.example.com'", CancellationToken.None);
+        var ended = await SendAsync(h, HttpMethod.Get, Url("https://notes.example.com"), null, key);
         Assert.False(ended.Json.GetProperty("linked").GetBoolean());
         Assert.Equal(JsonValueKind.Null, ended.Json.GetProperty("app").ValueKind);
 
         Assert.Equal("bad_origin", (await SendAsync(h, HttpMethod.Get, State, null, key)).ErrorCode);
-        Assert.Equal("bad_origin", (await SendAsync(h, HttpMethod.Get, State + "?origin=http://todo.example.com", null, key)).ErrorCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(h, HttpMethod.Get, State + "?origin=https://todo.example.com", null, null)).Status);
+        Assert.Equal("bad_origin", (await SendAsync(h, HttpMethod.Get, Url("http://todo.example.com"), null, key)).ErrorCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(h, HttpMethod.Get, Url("https://todo.example.com"), null, null)).Status);
+    }
+
+    [Fact]
+    public async Task The_link_state_is_limited_per_key_and_is_one_line_of_the_history_per_call()
+    {
+        await using var h = await HostAsync();
+        var key = await KeyAsync(h);
+        for (var i = 0; i < StorePaths.StatesPerHour; i++) Assert.Equal(HttpStatusCode.OK, (await SendAsync(h, HttpMethod.Get, State + "?origin=https://todo.example.com", null, key)).Status);
+        var no = await SendAsync(h, HttpMethod.Get, State + "?origin=https://todo.example.com", null, key);
+        Assert.Equal((HttpStatusCode.TooManyRequests, "too_many"), (no.Status, no.ErrorCode));
+        Assert.Equal(StorePaths.StatesPerHour, await h.Links.CountAsync("select count(*) from account_audit where event = 'store.door.state' and detail like 'key=%origin=https://todo.example.com linked=no'"));
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from account_audit where event = 'store.door.code'"));          // the two counts are apart
+    }
+
+    [Fact]
+    public async Task Calls_in_parallel_cannot_pass_the_limit_of_the_code_together()
+    {
+        await using var h = await HostAsync();
+        var key = await KeyAsync(h);
+        // waves of 12 at once: the base lets 16 checks of one bucket run together and refuses the rest with 401, which is not what is tested here
+        var all = new List<Answer>();
+        for (var wave = 0; wave < 4; wave++) all.AddRange(await Task.WhenAll(Enumerable.Range(0, wave < 3 ? 12 : 6).Select(_ => CodeAsync(h, key))));
+        Assert.Equal(StorePaths.CodesPerHour, all.Count(a => a.Status == HttpStatusCode.OK));          
+        Assert.Equal(12, all.Count(a => a.Status == HttpStatusCode.TooManyRequests));
+        Assert.Equal(StorePaths.CodesPerHour, await h.Links.CountAsync("select count(*) from account_audit where event = 'store.door.code'"));
     }
 
     [Fact]

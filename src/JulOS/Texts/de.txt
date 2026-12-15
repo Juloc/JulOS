@@ -646,6 +646,7 @@ history.store.reinstall = Neuinstallation im Store gestartet
 history.store.settings = Einstellungen des Stores geändert
 history.store.grant = Starke Rechte einer verbundenen App im Store gewährt
 history.store.door.code = Die Docker-App hat einen Installationscode angefordert
+history.store.door.state = Die Docker-App hat gefragt, ob eine Adresse verbunden ist
 
 # Rechner (Schritt 6a, docs/HOSTS.md)
 nav.hosts = Rechner

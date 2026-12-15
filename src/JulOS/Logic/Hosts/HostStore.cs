@@ -101,9 +101,10 @@ public static class HostStore
     /// </summary>
     public static async ValueTask TouchAsync(SqlTx tx, Guid user, Guid host, string role, AgentInfo info, DateTimeOffset now, CancellationToken ct)
     {
+        // the host row first, then the agent row: the order of a host's delete (hosts, then its agents by the cascade), so a hello that meets a delete waits instead of a deadlock (the 500 of AgentLinkTests)
+        await ShowAsync(tx, user, host, info, ct);
         await tx.ExecAsync("update agents set last_seen = $3, version = coalesce($4, version), platform = coalesce($5, platform), caps = coalesce($6, caps), allow = coalesce($7, allow) where user_id = $1 and host_id = $2 and role = $8",
             ct, user, host, now, info.Version, info.Platform, info.Caps?.ToArray(), info.Allow?.ToArray(), role);
-        await ShowAsync(tx, user, host, info, ct);
     }
 
     /// <summary>Removes the agents of a host, both roles (their tokens are no good from now on) and the host's open codes. False when the person has no such agent.</summary>

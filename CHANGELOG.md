@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- Store: Connect never reuses the address of a job that failed (it asked for "pages-2" again); it takes only an address that worked, else the app's plain name.
 - The store tiles show each app's own icon, or the first letter of its name, instead of one grid symbol for all.
 - Store: an uninstall that leaves data behind counts as done, ends the app's link to JulOS and tells you what stayed ("The app is removed; this data stayed: ...").
 - Store: Connect asks the running app how it wants to be linked (its roles and the rights it declares, from its own about) instead of guessing; what the app says never adds a strong right the tile did not show.

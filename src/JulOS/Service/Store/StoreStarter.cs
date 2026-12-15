@@ -54,7 +54,7 @@ public sealed class StoreStarter(AuditStore audit, TimeProvider clock, ConnectSt
             var (host, reach, isProtected) = (c.In.Host, c.In.Reach, c.In.Protected);
             if (host is null)
             {
-                var last = (await c.Tx.QueryAsync("select host, reach, protected from store_installs where app = $1 and kind in ('install', 'connect') and host is not null order by started_at desc limit 1",
+                var last = (await c.Tx.QueryAsync("select host, reach, protected from store_installs where app = $1 and kind in ('install', 'connect') and state = 'done' and host is not null order by started_at desc limit 1",
                     r => (Host: r.GetString(0), Reach: r.TextOrNull(1), Protected: r.GetBoolean(2)), c.Ct, c.In.App)).Cast<(string Host, string? Reach, bool Protected)?>().FirstOrDefault();
                 if (connectMode && StoreRules.KnownHost(entry.Id, last?.Host, desk.Origins(), entry.Address) is { } known)
                     (host, reach, isProtected) = (known, last?.Reach is { } r0 && StoreRules.ReachOk(r0) ? r0 : entry.Reach, last is { } l ? l.Protected : entry.Protected);

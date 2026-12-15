@@ -169,7 +169,7 @@ public static partial class StoreRules
         live.Any(l => l.App == app && (stackOrigin is null || string.Equals(l.Origin, stackOrigin, StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>
-    /// The address a running app is reached at, for the link of a connect (docs/STORE-LINK.md): the address its stack says it has (<paramref name="stackAddress"/>, the docker app's <c>address</c>: it links the app there), else the host of its last install or connect here, else the
+    /// The address a running app is reached at, for the link of a connect (docs/STORE-LINK.md): the address its stack says it has (<paramref name="stackAddress"/>, the docker app's <c>address</c>: it links the app there), else the host of its last install or connect here that succeeded (never one of a failed job), else the
     /// one origin of the desk that fits its id (<see cref="OriginFor"/>, https only); null when none is known and the proposal of Caddy decides. The code is bound to this very address: a mismatch with where the app really is burns the code.
     /// </summary>
     public static string? KnownHost(string app, string? lastHost, IEnumerable<string> deskOrigins, string? stackAddress)

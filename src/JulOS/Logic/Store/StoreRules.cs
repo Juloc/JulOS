@@ -183,6 +183,12 @@ public static partial class StoreRules
         live.Any(l => l.App == app && (stackOrigin is null || string.Equals(l.Origin, stackOrigin, StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>
+    /// The rights an app declares that the base may add to its link at <paramref name="origin"/> (<c>IDeclaredScopes</c>): the strong ones of <see cref="Missing"/> for a link of none, and only when the app's stack runs at that very address (<paramref name="stackOrigin"/>); else none.
+    /// </summary>
+    public static string[] Declared(string app, IEnumerable<string>? hubScopes, string? stackOrigin, string origin) =>
+        stackOrigin is not null && string.Equals(stackOrigin, origin, StringComparison.OrdinalIgnoreCase) ? Missing(app, hubScopes, []) : [];
+
+    /// <summary>
     /// The one link a strong grant may widen (decision 119): a link the STORE made (<c>by_store</c>) at the address the app's stack runs at. With no stack address (the docker app does not say where the app runs) there is none: a link somebody planted at an address of their choice must never
     /// be the one a tap gives strong rights to. Null when there is no such link.
     /// </summary>

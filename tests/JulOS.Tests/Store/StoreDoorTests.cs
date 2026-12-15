@@ -505,4 +505,30 @@ public class StoreDoorTests
                 Assert.Contains(File.ReadAllLines(Path.Combine(texts, lang + ".txt")), l => l.StartsWith("err.store." + code + " = ", StringComparison.Ordinal) && l.Length > 30);
         }
     }
+
+    [Fact]
+    public async Task The_base_declared_scopes_of_JulOS_are_the_strong_rights_the_catalog_declares_for_a_store_link_at_the_stack_address_and_nothing_else()
+    {
+        await using var h = await HostAsync();
+        var declared = h.Links.Centre.Kit.App.Services.GetRequiredService<Base.Accounts.IDeclaredScopes>();
+        h.Docker.Installed.Add("todo");
+        h.Docker.Extras["todo"] = new() { ["hubScopes"] = new[] { "vault", "tools" } };          // hosts and agent are offered by JulOS but this app does not declare them
+        Assert.Empty(await declared.ForAsync("https://todo.example.com", default));          // not linked yet
+        Assert.Equal(HttpStatusCode.OK, (await h.Links.InstallAsync(CodeOf(await CodeAsync(h, await KeyAsync(h))))).Status);
+        Assert.Empty(await declared.ForAsync("https://todo.example.com", default));          // no stack address
+        h.Docker.Addresses["todo"] = "https://todo.example.com";
+        Assert.Equal(["vault"], await declared.ForAsync("https://todo.example.com", default));
+        Assert.Equal(["vault"], await declared.ForAsync("https://TODO.example.com", default));
+        Assert.Empty(await declared.ForAsync("https://x.attacker.example", default));
+        h.Docker.Addresses["todo"] = "https://todo-2.example.com";
+        Assert.Empty(await declared.ForAsync("https://todo.example.com", default));          // the stack runs elsewhere now
+        // a right the catalog does not declare is not added by the tap, though JulOS offers it
+        h.Docker.Addresses["todo"] = "https://todo.example.com";
+        await h.PostAsync("/store/todo/grant", ("scope", "hosts"));
+        var scopes = await h.Links.ScalarAsync<string[]>("select scopes from connected_apps where origin = 'https://todo.example.com'");
+        Assert.Contains("vault", scopes);
+        Assert.DoesNotContain("hosts", scopes);
+        Assert.DoesNotContain("agent", scopes);
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from account_audit where event = 'connect.widen'"));          // the base wrote the change and its line
+    }
 }

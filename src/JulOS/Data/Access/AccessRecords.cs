@@ -16,7 +16,7 @@ public sealed record RequestDecision(Guid AppId, Guid UserId, string? Role);
 /// <summary>An app a person may invite to, with the roles they may give in it: the owner every role the app offers, anybody else only the default role (and only in an app whose mode lets members invite and where they have a role themselves).</summary>
 public sealed record InviteChoice(Guid AppId, string Name, IReadOnlyList<string> Roles);
 
-/// <summary>What the invitation page asks of the services first: the apps and roles the caller may give, and whether the caller is the owner (the owner's invitation is a step that asks for a proof, AUTH-15).</summary>
+/// <summary>What the invitation page asks of the services first: the apps and roles the caller may give, and whether the caller is the owner (the owner's invitation is a step that asks "Really?", AUTH-15).</summary>
 public sealed record InviteChoices(bool Owner, IReadOnlyList<InviteChoice> Apps);
 
 /// <summary>A name and the roles per app (an app without an entry gets nothing). The owner may name any role the app offers; a member's entries must be the default role.</summary>

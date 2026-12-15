@@ -125,7 +125,7 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
     private static string LimitKey(bool emergencyAccess, string ip) => (emergencyAccess ? "emergency:" : "setup:") + ip;
 
     /// <summary>A person who began the setup (or the emergency access) and did not finish: active, no authenticator confirmed, not of the hub. The one kind of row a new try replaces.</summary>
-    private static bool IsUnfinishedTry(UserRow row) => row.State == PersonState.Active && !row.TotpConfirmed && row.HubSub is null && !row.Imported;
+    private static bool IsUnfinishedTry(UserRow row) => row.State == PersonState.Active && !row.TotpConfirmed && row.HubSub is null && !row.Imported && !row.NoTotp;
 
     // ---- Sign-in ----
 
@@ -163,8 +163,11 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
         // the old hash of an imported person is read only for that person, only with its prefix, and only by the framework's own check (decision 757); every other hash is read as before
         var (passwordOk, needsRehash) = user is { SetupPending: true } && LegacyHashes.Is(stored) ? await hasher.VerifyLegacyAsync(password, stored) : await hasher.VerifyAsync(password, stored);
 
-        // a person without a confirmed authenticator has no way in (AUTH-06): it is a failure like any other, never a different answer
-        if (user is null || !passwordOk || !user.SetupPending && (!user.TotpConfirmed || user.TotpSecret.Length == 0))
+        // a person without a confirmed authenticator has no way in (AUTH-06): it is a failure like any other, never a different answer. The one exception is an app that signs in with a password alone (BaseAppOptions.PasswordOnly, decision 769):
+        // there a person who set no authenticator up is let in by the right password, and only there; a person who has one is still asked for its code.
+        var codeWay = user is { TotpConfirmed: true, NoTotp: false } && user.TotpSecret.Length > 0;
+        var passwordAlone = options.PasswordOnly && user is { TotpConfirmed: true, NoTotp: true };
+        if (user is null || !passwordOk || !user.SetupPending && !codeWay && !passwordAlone)
         {
             foreach (var k in keys) limiter.Fail(k);
             log.LogWarning("Sign-in failed for {User} from {Ip}", name ?? "?", ip);
@@ -173,7 +176,15 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
         }
 
         if (needsRehash) await users.SetPasswordAsync(user.Id, await hasher.HashAsync(password), endSessions: false, ct);
-        if (user.SetupPending) return await BeginImportSetupAsync(user, ip, now, ct);
+        if (user.SetupPending) return options.PasswordOnly ? await ImportPasswordOnlyAsync(user, ip, userAgent, now, ct) : await BeginImportSetupAsync(user, ip, now, ct);
+        if (passwordAlone)
+        {
+            limiter.Succeed("user:" + user.Name);
+            var alone = await sessions.CreateAsync(user.Id, ip, userAgent, ct, confirmedAt: now);
+            log.LogInformation("Signed in: {User} from {Ip} (password only)", user.Name, ip);
+            await AuditAsync(user.Name, "login.ok", ip, "password only");
+            return new SignInBegun(null, new SignedIn(user.Name, user.Roles, alone, RecoveryCodes.Count));
+        }
         // a right password and a remembered device of THIS person (AUTH-18, decision 419): the code is not asked again; the session says so (its strength) and the history too. Only after the password is right, so nothing is told to a guesser.
         if (await devices.UseAsync(deviceToken, user.Id, now, ct))
         {
@@ -185,6 +196,20 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
         }
         var token = await steps.IssueAsync(user.Id, ip, now, ct);
         return new SignInBegun(token);
+    }
+
+    /// <summary>
+    /// The first right password of an imported person in an app that signs in with a password alone (<c>BaseAppOptions.PasswordOnly</c>, decision 769): no second factor is forced. The person is a normal one without an authenticator (it can be added in the account) and the session is made at once.
+    /// The hash is Argon2id already (the caller re-hashed it). Somebody faster at the same moment makes this a failure like any other.
+    /// </summary>
+    private async Task<Result<SignInBegun>> ImportPasswordOnlyAsync(UserRow user, string ip, string? userAgent, DateTimeOffset now, CancellationToken ct)
+    {
+        if (!await users.ConfirmImportedPasswordOnlyAsync(user.Id, ct)) return LoginFailed;
+        limiter.Succeed("user:" + user.Name);
+        var session = await sessions.CreateAsync(user.Id, ip, userAgent, ct, confirmedAt: now);
+        log.LogInformation("Import: {User} signed in with the old password from {Ip}, no second factor (password only)", user.Name, ip);
+        await AuditAsync(user.Name, "import.done", ip, "password only");
+        return new SignInBegun(null, new SignedIn(user.Name, user.Roles, session, RecoveryCodes.Count));
     }
 
     /// <summary>
@@ -277,7 +302,8 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
         var tried = await steps.TryAsync(stepToken, ip, now, ct);
         if (tried is null) { limiter.Fail("ip:" + ip); return StepGone; }
         var user = await users.FindByIdAsync(tried.Value.User, ct);
-        if (user is null || !user.CanSignInLocally) { await steps.DropAsync(stepToken, ct); return StepGone; }
+        // a person without an authenticator has nothing to answer a step with (the step may be older than the removal of the authenticator)
+        if (user is null || !user.CanSignInLocally || user.NoTotp) { await steps.DropAsync(stepToken, ct); return StepGone; }
         string[] keys = ["ip:" + ip, "user:" + user.Name];
         if (limiter.WaitSeconds(keys) is > 0 and var wait) return Error.TooMany(wait);
 
@@ -421,53 +447,23 @@ public sealed class AccountService(UserStore users, SessionStore sessions, Passw
         return plain;
     }
 
-    // ---- "Confirm it is you" before a dangerous step of an app (AUTH-15) ----
-
-    /// <summary>So long a confirmation stands for the session it was given in: a sign-in, a press of the button of <c>/confirm</c>, or a sign-in at the hub of the last five minutes.</summary>
-    public static readonly TimeSpan StepUpWindow = StepUpRule.Window;     // one rule for the logic and the service framework (1.0 step 6a)
-
-    private static readonly Error StepUpNeeded = Error.Forbidden("stepup.needed", "Confirm it is you first.");
-
-    private static string StepUpWay(UserRow user) =>
-        user.HubSub is null ? StepUpWays.Password : user.TotpConfirmed && user.TotpSecret.Length > 0 ? StepUpWays.Totp : StepUpWays.Hub;
-
-    /// <summary>How the person of this session confirms, and whether a proof of the last minutes stands. Null when the session's person is gone.</summary>
-    public async Task<StepUpState?> StepUpStateAsync(SessionIdentity who, CancellationToken ct = default)
-    {
-        if (await users.FindByIdAsync(who.UserId, ct) is not { } user) return null;
-        var at = await sessions.ConfirmedAtAsync(who.Id, ct);
-        var fresh = IsFresh(at);
-        return new StepUpState(StepUpWay(user), fresh, fresh ? at!.Value + StepUpWindow : null);
-    }
-
-    private bool IsFresh(DateTimeOffset? at)
-    {
-        return StepUpRule.IsFresh(at, clock.GetUtcNow());
-    }
-
     /// <summary>
-    /// The person confirms a dangerous step with a press of one button (decision 418, AUTH-15): no password, no code, no passkey. The confirmation then stands for this session for <see cref="StepUpWindow"/>. The press is written to the account's history
-    /// (<c>stepup.confirmed</c>) with the purpose. The owner's choice, with its risk: a stolen session can confirm; what the press cannot do is be made by the AI, because it is a form of a page that only a session reaches (TOOL-03).
+    /// Takes the authenticator away, with the current password (<c>BaseAppOptions.PasswordOnly</c>, decision 769, AUTH-10). Only an app that signs in with a password alone allows it: elsewhere the last second factor cannot go (AUTH-06). The recovery codes go with it, the other devices are signed out,
+    /// every remembered device is forgotten and the history says so. A person of the hub has none here, and a person who has none has nothing to remove.
     /// </summary>
-    /// <param name="purpose">what it is for, a short key of the app (<c>bank.key</c>); it stands in the history</param>
-    public async Task<Result> ConfirmAsync(SessionIdentity who, string ip, string? purpose = null, CancellationToken ct = default)
+    public async Task<Result> RemoveTotpAsync(SessionIdentity who, string? current, string ip, CancellationToken ct = default)
     {
-        var why = CleanPurpose(purpose);
-        if (await users.FindByIdAsync(who.UserId, ct) is not { } user) return Error.Unauthorized();
-        await sessions.SetConfirmedAsync(who.Id, clock.GetUtcNow(), ct);
-        log.LogInformation("Confirmed: {User} from {Ip} for {Purpose}", user.Name, ip, why ?? "-");
-        await AuditAsync(user.Name, "stepup.confirmed", ip, why);
+        if (!options.PasswordOnly || who.ViaHub) return Error.Forbidden("totp.required", "This app needs a second factor.");
+        var verified = await VerifyCurrentAsync(who, current, ip, ct);
+        if (!verified.Ok) return verified.Error!;
+        var user = verified.Value;
+        _pendingTotp.TryRemove(user.Id, out _);
+        if (!await users.RemoveTotpAsync(user.Id, who.Id, ct)) return Error.Conflict("totp.none", "There is no authenticator to remove.");
+        limiter.Succeed("acct:" + user.Id);
+        log.LogWarning("Account: authenticator removed for {User} from {Ip}, other devices signed out", user.Name, ip);
+        await AuditAsync(user.Name, "totp.removed", ip);
         return Result.Success;
     }
-
-    /// <summary>
-    /// The check before a dangerous step of an app (AUTH-15): it passes only while a confirmation of the last <see cref="StepUpWindow"/> stands for this session, else <c>stepup.needed</c> (403): the page leads to <c>/confirm</c>.
-    /// </summary>
-    public async Task<Result> RequireConfirmedAsync(SessionIdentity who, CancellationToken ct = default) =>
-        IsFresh(await sessions.ConfirmedAtAsync(who.Id, ct)) ? Result.Success : StepUpNeeded;
-
-    private static string? CleanPurpose(string? purpose) =>
-        purpose is null ? null : new string([.. purpose.Where(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-').Take(60)]) is { Length: > 0 } p ? p : null;
 
     // ---- Sessions (the list of devices) ----
 

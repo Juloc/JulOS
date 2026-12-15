@@ -5,7 +5,7 @@ namespace JulOS.Hub;
 
 /// <summary>
 /// The owner of the sign-in centre (moved from the old <c>OidcAppStore.OwnerIdAsync</c>): the ONE person who is <c>admin</c> in every connected app without an entry of <c>oidc_roles</c> and who administers the centre. It is a pinned person, the instance
-/// setting <see cref="Key"/> (OPS-03): the import carries the old one, a new installation pins the oldest active administrator at the first use, and from then on it changes only on purpose (<c>SetCentreOwner</c>, with a step-up). Another person with the
+/// setting <see cref="Key"/> (OPS-03): the import carries the old one, a new installation pins the oldest active administrator at the first use, and from then on it changes only on purpose (<c>SetCentreOwner</c>, with "Really?" (AUTH-15)). Another person with the
 /// base role <c>admin</c> is NOT the owner: they have a role in an app only when one is given (decision 18). The owner must be an active administrator of JulOS; when the pinned person is gone, blocked or no administrator any more nobody is owner and
 /// nobody inherits <c>admin</c> in the apps (no person moves up silently); the way out is to delete the row <see cref="Key"/> from <c>instance_settings</c>, and the oldest active administrator is the owner again.
 /// </summary>

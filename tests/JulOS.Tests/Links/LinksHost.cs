@@ -81,10 +81,17 @@ internal sealed partial class LinksHost : IAsyncDisposable
         return new(response.StatusCode, await response.Content.ReadAsStringAsync(), response.Headers.Location?.OriginalString);
     }
 
-    /// <summary>A post as a page's own form sends it; <paramref name="proofOf"/> writes the confirmation of that person into their sessions first, as the confirm page would (a step that asks for a proof, AUTH-15).</summary>
-    public async Task<R> PostAsync(string path, string? session, Guid? proofOf, params (string, string)[] fields)
+    /// <summary>A post as a page's own form sends it; with <paramref name="confirmedBy"/> the person also presses "Really?" when the step asks it (AUTH-15, decision 762); without, the question stays unanswered.</summary>
+    public async Task<R> PostAsync(string path, string? session, Guid? confirmedBy, params (string, string)[] fields)
     {
-        if (proofOf is { } id) await Centre.Data.ExecAsync("update sessions set confirmed_at = $2 where user_id = $1", CancellationToken.None, id, Centre.Clock.GetUtcNow());
+        var answer = await SendAsync(path, session, fields);
+        if (confirmedBy is null || !ReallyKit.IsReally(answer.Status, answer.Html)) return answer;
+        var (action, question) = ReallyKit.Question(answer.Html);
+        return await SendAsync(action, session, question);
+    }
+
+    private async Task<R> SendAsync(string path, string? session, (string, string)[] fields)
+    {
         using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = new FormUrlEncodedContent(fields.Select(f => new KeyValuePair<string, string>(f.Item1, f.Item2))) };
         if (session is not null) request.Headers.Add("Cookie", Cookies.SessionName(new AppId(JulOSHost.AppIdValue), https: false) + "=" + session);
         request.Headers.Add("Origin", "http://localhost");
@@ -117,7 +124,7 @@ internal sealed partial class LinksHost : IAsyncDisposable
         return "/connect?" + string.Join('&', q);
     }
 
-    /// <summary>The owner opens the consent page, ticks the rights and presses Allow (with the proof the step asks for): the code the app's browser comes back with, or null when the page did not move on.</summary>
+    /// <summary>The owner opens the consent page, ticks the rights and presses Allow (with the press the step asks for): the code the app's browser comes back with, or null when the page did not move on.</summary>
     public async Task<(R Allowed, string? Code)> AllowAsync(string url, string session, Guid person, params string[] scopes) => await AllowAsync(url, session, person, false, scopes);
 
     /// <param name="replace">The owner ticks "replace the return address" (an app that was installed has another one).</param>

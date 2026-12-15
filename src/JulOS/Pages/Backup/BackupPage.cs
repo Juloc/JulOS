@@ -10,7 +10,7 @@ namespace JulOS.Backup;
 /// <summary>
 /// The backup (docs/BACKUP.md, step 9a, decisions 70 to 79): what the last runs said (the daily backup, the second target, the weekly restore test), the dumps in the folder with their checksums, "Back up now", the settings (on, time, days kept, the second target), the plain copy of the
 /// key (WEAK, said so) and the recovery key (make, shown once, confirm). The owner of the centre alone: another administrator and everybody else get a 403 (decision 70). ONE service call to read; every form is the page's own post, told apart by the id of the form (<c>_form</c>). It works without script.
-/// A dangerous step (the plain copy, a new recovery key, its confirmation) asks for the proof and the post runs again after it (AUTH-15).
+/// A dangerous step (the plain copy, a new recovery key, its confirmation) asks "Really?" on the same page and the press runs it (AUTH-15, decision 762).
 /// </summary>
 [Page(BackupPage.Address, HubPermissions.Centre, MaxBody = 8192)]
 public sealed class BackupPage(ReadBackup read, SaveBackupSettings save, ForgetKeyCopy forget, RunBackup run, SetKeyCopy keyCopy, NewRecoveryKey newKey, ConfirmRecoveryKey confirm, SyncBackupKeys syncKeys) : Page

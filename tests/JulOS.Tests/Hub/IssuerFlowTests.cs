@@ -323,26 +323,20 @@ public class IssuerFlowTests
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
-    // ---- how fresh the proof must be ----
+    // ---- nobody is asked to sign in again (decision 117) ----
 
     [Fact]
-    public async Task max_age_and_prompt_login_ask_the_base_for_a_new_proof_when_the_last_one_is_too_old_and_prompt_none_says_login_required()
+    public async Task max_age_and_prompt_login_never_ask_the_person_to_sign_in_again_the_code_is_issued_and_a_bad_max_age_is_refused()
     {
         await using var host = await IssuerHost.StartAsync();
         var session = await host.SessionOfAsync(OldInstall.MemberId);
         host.Clock.Advance(TimeSpan.FromMinutes(10));
 
-        var aged = await host.VisitAsync(host.AuthorizeUrl(extra: "&max_age=60"), session);
-        Assert.StartsWith("/confirm?purpose=oidc.authorize&next=", aged);
-        Assert.Contains("max_age%3D60", aged);
-
-        Assert.StartsWith("/confirm?", await host.VisitAsync(host.AuthorizeUrl(extra: "&prompt=login"), session));
-
-        var silent = await host.VisitAsync(host.AuthorizeUrl(extra: "&max_age=60&prompt=none"), session);
-        Assert.Equal("login_required", IssuerHost.Query(silent)["error"]);
-
-        // a long enough max_age (or none) is fine
-        Assert.StartsWith(OldInstall.AppReturn + "?code=", await host.VisitAsync(host.AuthorizeUrl(extra: "&max_age=3600"), session));
+        Assert.StartsWith(OldInstall.AppReturn + "?code=", await host.VisitAsync(host.AuthorizeUrl(extra: "&max_age=60"), session));
+        Assert.StartsWith(OldInstall.AppReturn + "?code=", await host.VisitAsync(host.AuthorizeUrl(extra: "&prompt=login"), session));
+        Assert.StartsWith(OldInstall.AppReturn + "?code=", await host.VisitAsync(host.AuthorizeUrl(extra: "&max_age=60&prompt=none"), session));
+        // the form is still checked
+        Assert.Equal("invalid_request", IssuerHost.Query(await host.VisitAsync(host.AuthorizeUrl(extra: "&max_age=-1"), session))["error"]);
     }
 
     // ---- discovery, keys and the switch ----

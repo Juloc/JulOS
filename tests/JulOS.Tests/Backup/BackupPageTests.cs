@@ -6,7 +6,7 @@ using JulOS.Tests.Import;
 
 namespace JulOS.Tests.Backup;
 
-/// <summary>The page /settings/backup: the owner of the centre alone (403 for another administrator and for a member), the forms, the recovery key shown once (AUTH-15 for the steps that need a proof).</summary>
+/// <summary>The page /settings/backup: the owner of the centre alone (403 for another administrator and for a member), the forms, the recovery key shown once (AUTH-15: the steps that ask "Really?").</summary>
 public partial class BackupPageTests
 {
     [GeneratedRegex(@"[A-Z2-7]{4}(?:-[A-Z2-7]{4}){12}")] private static partial Regex Key();
@@ -77,15 +77,15 @@ public partial class BackupPageTests
     }
 
     [Fact]
-    public async Task The_recovery_key_is_shown_once_counts_only_after_the_confirmation_and_needs_the_proof()
+    public async Task The_recovery_key_is_shown_once_counts_only_after_the_confirmation_and_asks_Really()
     {
         await using var h = await BackupHost.StartAsync();
         var owner = await h.Host.SessionOfAsync(OldInstall.OwnerId);
-        await h.Data.ExecAsync("update sessions set confirmed_at = null where user_id = $1", CancellationToken.None, OldInstall.OwnerId);
 
-        // without the proof: no key is made
-        var noProof = await h.PostAsync(Page, owner, null, ("_form", "backup-key-new"));
-        Assert.DoesNotMatch(Key(), noProof.Html);
+        // without the press: "Really?" on the same page, no key is made
+        var noPress = await h.PostAsync(Page, owner, null, ("_form", "backup-key-new"));
+        Assert.True(ReallyKit.IsReally(noPress.Status, noPress.Html));
+        Assert.DoesNotMatch(Key(), noPress.Html);
         Assert.Equal("none", (await h.RecoveryStateAsync()).State);
 
         var made = await h.PostAsync(Page, owner, OldInstall.OwnerId, ("_form", "backup-key-new"));
@@ -157,21 +157,21 @@ public partial class BackupPageTests
     }
 
     [Fact]
-    public async Task Switching_the_key_copy_on_needs_the_proof_and_off_takes_the_plain_copy_away()
+    public async Task Switching_the_key_copy_asks_Really_and_off_takes_the_plain_copy_away()
     {
         await using var h = await BackupHost.StartAsync();
         var owner = await h.Host.SessionOfAsync(OldInstall.OwnerId);
-        await h.Data.ExecAsync("update sessions set confirmed_at = null where user_id = $1", CancellationToken.None, OldInstall.OwnerId);
-        await h.PostAsync(Page, owner, null, ("_form", "backup-keycopy"), ("on", "1"));
+        var asked = await h.PostAsync(Page, owner, null, ("_form", "backup-keycopy"), ("on", "1"));
+        Assert.True(ReallyKit.IsReally(asked.Status, asked.Html));
         Assert.False((await h.Settings.ReadAsync()).KeyCopy);
 
         await h.PostAsync(Page, owner, OldInstall.OwnerId, ("_form", "backup-keycopy"), ("on", "1"));
         Assert.True((await h.Settings.ReadAsync()).KeyCopy);
         await h.BackupAsync();
         Assert.True(File.Exists(Path.Combine(h.Dir, "secret.key")));
-        await h.PostAsync(Page, owner, null, ("_form", "backup-keycopy"));
+        await h.PostAsync(Page, owner, OldInstall.OwnerId, ("_form", "backup-keycopy"));
         Assert.False((await h.Settings.ReadAsync()).KeyCopy);
-        Assert.False(File.Exists(Path.Combine(h.Dir, "secret.key")));          // off needs no proof and the plain copy is gone at once
+        Assert.False(File.Exists(Path.Combine(h.Dir, "secret.key")));          // after the press of off the plain copy is gone at once
     }
 
     private static string TempTarget()

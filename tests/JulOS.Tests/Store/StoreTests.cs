@@ -505,8 +505,7 @@ public class StoreTests
         foreach (var path in new[] { "/store/todo/reinstall", "/store/todo/uninstall" })
         {
             var asked = await h.Links.PostAsync(path, h.Owner, null);          // these can lose data: the owner is asked
-            Assert.NotEqual(HttpStatusCode.OK, asked.Status);
-            Assert.Contains("/confirm", asked.Location ?? asked.Html);
+            Assert.True(ReallyKit.IsReally(asked.Status, asked.Html));
         }
         Assert.Single(h.Docker.Requests, r => r.Method == HttpMethod.Post);          // nothing but the install reached the docker app
     }

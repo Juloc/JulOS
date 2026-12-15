@@ -37,7 +37,7 @@ App                              Browser                         JulOS
  |<-------- POST logout_token (back channel) --------------------------|  when the JulOS session ends, for every app that got a token for it
 ```
 
-- `max_age` and `prompt=login` ask the base for a fresh proof (`/confirm`) when the last one is too old; `prompt=none` answers `login_required` or `access_denied` at once and shows nothing.
+- `max_age` and `prompt=login` ask nobody to sign in again (decision 117): they are checked for form only, the code is issued and `auth_time` tells the app when the sign-in was; `prompt=none` answers `login_required` or `access_denied` at once and shows nothing.
 - **The session cookie is `SameSite=Strict`**, so a visit from another site arrives without it. The doors then answer once with a page that moves on by itself from JulOS's own site (no script; the mark `_bounced` prevents a loop), and the cookie comes along. As a result `prompt=none` across sites always answers `login_required`.
 - Answers that go on to an address (the app, a page of the centre) are pages that move on by themselves (`GoOn`), never a 303, because the content policy has `form-action 'self'`. The answer is always a query (`form_post`, fragment and JWT modes are refused or answered as a query).
 - An unknown app, a blocked app and a return address that is not entered **exactly** give the same page `/oidc/problem`, and never a redirect.
@@ -100,9 +100,9 @@ Refresh tokens, dynamic client registration, implicit/hybrid/password flows, `fo
 ## What a security review should look at first
 
 1. `Service/Hub/ExchangeAuthorizationCode.cs` and `Logic/Hub/IssuerFlow.cs`: the redeem transaction (what burns a code, the replay path), the grant and queue statements, `IssuerFlow.Valid` (a copy of the base's session rule, kept equal by `IssuerDoorsTests`).
-2. `Service/Hub/CheckAuthorizeRequest.cs` and `IssueAuthorizationCode.cs`: the order of the checks, the role test, `max_age` and the proof.
+2. `Service/Hub/CheckAuthorizeRequest.cs` and `IssueAuthorizationCode.cs`: the order of the checks, the role test, `max_age` and `prompt` (form only, decision 117).
 3. `Service/Hub/IssuerDoors.cs`: client authentication parsing (Basic, form), the bounce and its loop guard, the end-session rules, the rate limits.
 4. `Logic/Hub/IssuerKeys.cs`: creation race, the sealed private key, rotation, what `id_token_hint` accepts (`IssuerTokens.ReadHintAsync`).
-5. `Logic/Hub/AppRegistry.cs` and the services of the administration: owner check, step-up, role change ends sessions.
+5. `Logic/Hub/AppRegistry.cs` and the services of the administration: owner check, "Really?" (the base's `StepUp`, decision 762), role change ends sessions.
 6. `Integrations/Hub/LogoutDelivery.cs`, `Logic/Hub/IssuerNet.cs`: the target filter at connect time, no redirect, no proxy, no body read.
 7. `Logic/Access/JoinHook.cs`, `AppJoin.cs`, `Service/Access/AskServices.cs`: who gets a role when a person registers or asks.

@@ -10,7 +10,7 @@ using JulOS.Tests.Import;
 namespace JulOS.Tests.Access;
 
 /// <summary>
-/// The way people come into an app (steps 3d and 3e, decisions 28 and 29) through the real pages on the imported made-up install: the owner, a member of the first app, a second app with its own roles and the helpers that do what a person does (a post with the proof of the
+/// The way people come into an app (steps 3d and 3e, decisions 28 and 29) through the real pages on the imported made-up install: the owner, a member of the first app, a second app with its own roles and the helpers that do what a person does (a post with the press of "Really?" of the
 /// owner, the two steps of an invitation and of a registration with a real code of the authenticator, the way to an app's tokens). Nobody here is real, every password is a throwaway (SEC-06).
 /// </summary>
 internal sealed partial class AccessHost : IAsyncDisposable
@@ -46,10 +46,17 @@ internal sealed partial class AccessHost : IAsyncDisposable
         return await ReadAsync(request);
     }
 
-    /// <summary>A post as a page's own form sends it; <paramref name="proofOf"/> writes the confirmation of that person into their sessions first, as the confirm page would (a step that asks for a proof, AUTH-15).</summary>
-    public async Task<R> PostAsync(string path, string? session, Guid? proofOf, params (string, string)[] fields)
+    /// <summary>A post as a page's own form sends it; with <paramref name="confirmedBy"/> the person also presses "Really?" when the step asks it (AUTH-15, decision 762); without, the question stays unanswered.</summary>
+    public async Task<R> PostAsync(string path, string? session, Guid? confirmedBy, params (string, string)[] fields)
     {
-        if (proofOf is { } id) await Host.Data.ExecAsync("update sessions set confirmed_at = $2 where user_id = $1", CancellationToken.None, id, Host.Clock.GetUtcNow());
+        var answer = await SendAsync(path, session, fields);
+        if (confirmedBy is null || !ReallyKit.IsReally(answer.Status, answer.Html)) return answer;
+        var (action, question) = ReallyKit.Question(answer.Html);
+        return await SendAsync(action, session, question);
+    }
+
+    private async Task<R> SendAsync(string path, string? session, (string, string)[] fields)
+    {
         using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = new FormUrlEncodedContent(fields.Select(f => new KeyValuePair<string, string>(f.Item1, f.Item2))) };
         if (session is not null) request.Headers.Add("Cookie", Cookies.SessionName(new AppId(JulOSHost.AppIdValue), https: false) + "=" + session);
         request.Headers.Add("Origin", "http://localhost");

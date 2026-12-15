@@ -5,7 +5,7 @@ using Base.Ui;
 namespace JulOS.Hub;
 
 /// <summary>
-/// The question before a new secret is made for an app (DIALOG-01): the old secret stops at once and the app must be given the new one. The post makes it (a dangerous step, AUTH-15: the person confirms first and the post is run again after the proof) and answers with the page
+/// The question before a new secret is made for an app (DIALOG-01): the old secret stops at once and the app must be given the new one. The post makes it (a dangerous step, AUTH-15: "Really?" on the same page, the press runs it) and answers with the page
 /// that shows it ONCE, never to a visit and never after a redirect. The owner of the centre alone; a visit of anybody else is a 403 (the read of the app refuses first).
 /// </summary>
 [Page("/centre/apps/{id:guid}/secret", HubPermissions.Centre, MaxBody = 4096)]

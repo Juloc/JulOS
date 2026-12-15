@@ -6,7 +6,7 @@ namespace JulOS.Hub;
 
 /// <summary>
 /// Gives, changes or takes away the role of a person in an app (moved from <c>PUT</c> and <c>DELETE /api/security/oidc/apps/{id}/roles/{userId}</c>); a role of null means "no access". The role must be one the app offers; the owner is given nothing (they have admin in every app); another
-/// administrator of JulOS is a person like any other here (decision 18). A change applies with the next sign-in in the app, so the person's sessions in it end (the logout tokens are queued in the same transaction). A role given ends the person's waiting request for the app (the same transaction). The owner alone, with a step-up; the history gets
+/// administrator of JulOS is a person like any other here (decision 18). A change applies with the next sign-in in the app, so the person's sessions in it end (the logout tokens are queued in the same transaction). A role given ends the person's waiting request for the app (the same transaction). The owner alone, with "Really?" (AUTH-15); the history gets
 /// <c>oidc.role.set</c> or <c>oidc.role.remove</c>.
 /// </summary>
 [NoTool("the administration of the sign-in centre is not a tool (TOOL-04)")]

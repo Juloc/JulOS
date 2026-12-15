@@ -7,7 +7,7 @@ namespace JulOS.Hub;
 /// <summary>
 /// Sets or clears the address of the centre, the setting <see cref="IssuerSettings.Key"/> (moved from <c>PUT</c> and <c>DELETE /api/security/oidc/issuer</c>). It is the <c>iss</c> of every token and the base of every address the apps know the centre by, so changing it
 /// breaks every connected app until each one is changed too (decision 16): a decision of the owner, never a side effect. An empty value clears it, and the centre answers 503 until it is set again. The address is checked as <see cref="IssuerRules.CheckIssuer"/> wants it and stored in
-/// that checked form. The owner alone, with a step-up; the history gets <c>oidc.issuer.set</c> (with the address) or <c>oidc.issuer.reset</c>.
+/// that checked form. The owner alone, with "Really?" (AUTH-15); the history gets <c>oidc.issuer.set</c> (with the address) or <c>oidc.issuer.reset</c>.
 /// </summary>
 [NoTool("the administration of the sign-in centre is not a tool (TOOL-04)")]
 public sealed class SaveCentreAddress(AuditStore audit) : Service<AddressInput, None>

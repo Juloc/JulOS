@@ -9,7 +9,7 @@ namespace JulOS.Tests.Hub;
 
 /// <summary>
 /// The administration of the sign-in centre (step 3c) through its real pages on the imported made-up old install: register an app and sign in to it with the new secret, block, new secret, roles, the rule of the owner, the rotation of the signing key, and that
-/// nobody but the owner gets in. A step that asks for a proof (AUTH-15) gets it from the test by writing the confirmation into the session, as the confirm page would.
+/// nobody but the owner gets in. A step that asks "Really?" (AUTH-15, decision 762) gets its press from the test, as the button of the question would.
 /// </summary>
 public sealed partial class CentreTests
 {
@@ -18,14 +18,21 @@ public sealed partial class CentreTests
     [GeneratedRegex("""<code class="secret copy-text">([^<]*)</code>""")]
     private static partial Regex Secrets();
 
-    private sealed class Pages(IssuerHost host, string session, Guid userId)
+    private sealed class Pages(IssuerHost host, string session)
     {
         public Task<HttpResponseMessage> GetAsync(string path) => host.Kit.Client.SendAsync(host.Kit.Get(path, session));
 
+        /// <summary>A post as the page's form sends it; a step that asks "Really?" gets its press (AUTH-15, decision 762).</summary>
         public async Task<(HttpStatusCode Status, string Html, string? Location)> PostAsync(string path, params (string, string)[] fields)
         {
-            // the proof of the last minutes, as the confirm page writes it (a step that spends it uses it up)
-            await host.Data.ExecAsync("update sessions set confirmed_at = $2 where user_id = $1", CancellationToken.None, userId, host.Clock.GetUtcNow());
+            var answer = await SendAsync(path, fields);
+            if (!ReallyKit.IsReally(answer.Status, answer.Html)) return answer;
+            var (action, question) = ReallyKit.Question(answer.Html);
+            return await SendAsync(action, question);
+        }
+
+        private async Task<(HttpStatusCode Status, string Html, string? Location)> SendAsync(string path, (string, string)[] fields)
+        {
             using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = new FormUrlEncodedContent(fields.Select(f => new KeyValuePair<string, string>(f.Item1, f.Item2))) };
             request.Headers.Add("Cookie", Base.Service.Cookies.SessionName(new Base.Service.AppId(JulOSHost.AppIdValue), https: false) + "=" + session);
             request.Headers.Add("Origin", "http://localhost");
@@ -36,7 +43,7 @@ public sealed partial class CentreTests
         }
     }
 
-    private static async Task<Pages> OwnerAsync(IssuerHost host) => new(host, await host.SessionOfAsync(OldInstall.OwnerId), OldInstall.OwnerId);
+    private static async Task<Pages> OwnerAsync(IssuerHost host) => new(host, await host.SessionOfAsync(OldInstall.OwnerId));
 
     private static (string ClientId, string Secret) MadeApp(string html)
     {
@@ -90,11 +97,10 @@ public sealed partial class CentreTests
     }
 
     [Fact]
-    public async Task Every_step_of_the_administration_asks_for_a_proof_first_and_changes_nothing_without_it()
+    public async Task Every_step_of_the_administration_asks_Really_first_and_changes_nothing_without_the_press()
     {
         await using var host = await IssuerHost.StartAsync();
         var session = await host.SessionOfAsync(OldInstall.OwnerId);
-        await host.Data.ExecAsync("update sessions set confirmed_at = null where user_id = $1", CancellationToken.None, OldInstall.OwnerId);
         var app = OldInstall.AppId;
         var before = await host.CountAsync("select (select count(*) from oidc_apps) + (select count(*) from oidc_roles) + (select count(*) from oidc_keys) + (select count(*) from instance_settings)");
         foreach (var (path, fields) in new (string, (string, string)[])[]
@@ -108,7 +114,7 @@ public sealed partial class CentreTests
             request.Headers.Add("Origin", "http://localhost");
             request.Headers.Add("X-Base", "1");
             using var response = await host.Client.SendAsync(request);
-            Assert.True(response.StatusCode == HttpStatusCode.SeeOther && response.Headers.Location!.OriginalString.StartsWith("/confirm", StringComparison.Ordinal), $"{path}: {(int)response.StatusCode} {response.Headers.Location}");
+            Assert.True(ReallyKit.IsReally(response.StatusCode, await response.Content.ReadAsStringAsync()), $"{path}: {(int)response.StatusCode} {response.Headers.Location}");
         }
         Assert.Equal(before, await host.CountAsync("select (select count(*) from oidc_apps) + (select count(*) from oidc_roles) + (select count(*) from oidc_keys) + (select count(*) from instance_settings)"));
     }
@@ -238,7 +244,7 @@ public sealed partial class CentreTests
         Assert.Equal(HttpStatusCode.Forbidden, oldOwnerPage.StatusCode);
 
         // somebody who is no administrator cannot be the owner
-        var newOwner = new Pages(host, second.Token, second.Id);
+        var newOwner = new Pages(host, second.Token);
         var member = await newOwner.PostAsync("/centre/owner", ("person", OldInstall.MemberId.ToString()));
         Assert.Equal(second.Id.ToString(), await host.Data.ScalarAsync<string>("select value #>> '{}' from instance_settings where key = 'oidc.owner'", CancellationToken.None));
         Assert.Contains("active administrator", member.Html);
@@ -333,11 +339,11 @@ public sealed partial class CentreTests
             }
         }
 
-        // the same for what a post would do, with a fresh proof in hand: nothing happens
+        // the same for what a post would do, with the press in hand: nothing happens
         var before = await host.CountAsync("select (select count(*) from oidc_apps) + (select count(*) from oidc_roles) + (select count(*) from oidc_keys) + (select count(*) from account_audit where event like 'oidc.%')");
         foreach (var (token, id) in new[] { (second.Token, second.Id), (member.Token, member.Id) })
         {
-            var intruder = new Pages(host, token, id);
+            var intruder = new Pages(host, token);
             await intruder.PostAsync("/centre/apps/new", AppForm());
             await intruder.PostAsync($"/centre/apps/{app}/delete");
             await intruder.PostAsync($"/centre/apps/{app}/block");

@@ -9,14 +9,14 @@ namespace JulOS.Store;
 /// <summary>
 /// The owner takes an app of the store away (decision 39): the docker app is asked to uninstall it (<c>POST /uninstalls</c>) and a row of the job is kept. The link is taken back only when the job has SUCCEEDED, by the poll in the transaction that records the outcome
 /// (<see cref="StoreStore.RevokeLinksAsync"/>, SD-06; the hook of the link blocks its sign-in client, ends its sessions and the yes for its chats and removes its entry at the AI app, as every end of a link does); a failed or timed-out uninstall keeps the link. Refused for a system app before the docker app is asked (decision 94; the docker app's own refusal <c>system_app</c> is the second lock, same code). The link is found by the address of the last install here, when the link at that address is this app's own (or gave no id), or, for an app the store did not install, by the id the app gave when it linked; the link of another app at that address stays. A
-/// dangerous step (AUTH-15, the proof is used up). History: <c>store.uninstall</c>. The owner alone. Gives the id of the row.
+/// dangerous step (AUTH-15, decision 762: asks "Really?"). History: <c>store.uninstall</c>. The owner alone. Gives the id of the row.
 /// </summary>
 [NoTool("the store is the administration of the owner, not a tool (TOOL-04)")]
 public sealed class UninstallApp(AuditStore audit, TimeProvider clock, DockerAppClient docker) : Service<AppInput, Guid>
 {
     public const string Purpose = "store.uninstall";
 
-    public override ServiceInfo Info => new(Op.Write, HubPermissions.Centre, Area.Admin) { StepUp = Purpose, SpendsProof = true };
+    public override ServiceInfo Info => new(Op.Write, HubPermissions.Centre, Area.Admin) { StepUp = Purpose };
 
     protected override Error? Validate(AppInput input) => StoreRules.AppOk(input.App) ? null : StoreErrors.NotThere;
 
@@ -50,7 +50,7 @@ public sealed class Reinstall(AuditStore audit, TimeProvider clock, DockerAppCli
 {
     public const string Purpose = "store.reinstall";
 
-    public override ServiceInfo Info => new(Op.Write, HubPermissions.Centre, Area.Admin) { StepUp = Purpose, SpendsProof = true };
+    public override ServiceInfo Info => new(Op.Write, HubPermissions.Centre, Area.Admin) { StepUp = Purpose };
 
     protected override Error? Validate(AppInput input) => StoreRules.AppOk(input.App) ? null : StoreErrors.NotThere;
 

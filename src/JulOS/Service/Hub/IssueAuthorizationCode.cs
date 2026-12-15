@@ -12,9 +12,6 @@ namespace JulOS.Hub;
 [NoTool("the sign-in centre is not a tool (TOOL-04)")]
 public sealed class IssueAuthorizationCode(IssuerCentre centre, IssuerApps apps, IssuerFlow flow, TimeProvider clock) : Service<AuthorizeCheck.Valid, AuthorizeIssue>
 {
-    /// <summary>A proof younger than this always counts as fresh, whatever <c>max_age</c> says (else the person would go round in a circle: the page asks again right after the confirmation).</summary>
-    public static readonly TimeSpan FreshWindow = TimeSpan.FromSeconds(30);
-
     public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
 
     protected override async ValueTask<Result<AuthorizeIssue>> Run(Call<AuthorizeCheck.Valid> c)
@@ -24,9 +21,7 @@ public sealed class IssueAuthorizationCode(IssuerCentre centre, IssuerApps apps,
         string Failure(string code, string text) => IssuerRules.WithQuery(v.RedirectUri, ("error", code), ("error_description", text), ("state", v.State), ("iss", issuer));
 
         if (await flow.SessionAsync(c.Caller.SessionId, c.Ct) is not { } session || session.UserId != c.UserId) return Error.Unauthorized();
-        var limit = v.Login ? TimeSpan.Zero : v.MaxAge;
-        if (limit is { } l && clock.GetUtcNow() - session.AuthTime > (l < FreshWindow ? FreshWindow : l))
-            return v.Silent ? new AuthorizeIssue.Error(Failure("login_required", "The sign-in is too long ago.")) : new AuthorizeIssue.NeedProof();
+        // max_age and prompt=login no longer ask the person to sign in again (decision 117, the base's decision 762, the owner: "Ganz weg"): the code is issued and auth_time in the token tells the app when the sign-in was
 
         // no role, no token
         if (await apps.FindAsync(v.AppId, c.Ct) is not { Enabled: true } app) return Error.NotFound();

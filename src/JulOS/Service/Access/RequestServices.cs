@@ -34,7 +34,7 @@ public sealed class ApproveAppRequest(AuditStore audit, TimeProvider clock) : Se
     }
 }
 
-/// <summary>The owner turns a request away: it is removed and the person gets nothing. They keep their account (the owner removes it among the people when they want to) and may ask again after 24 hours (<see cref="RequestAppAccess"/>; the time of the refusal is kept for that). Refusing takes nothing away from anybody, so no proof is asked. History: <c>access.refused</c>.</summary>
+/// <summary>The owner turns a request away: it is removed and the person gets nothing. They keep their account (the owner removes it among the people when they want to) and may ask again after 24 hours (<see cref="RequestAppAccess"/>; the time of the refusal is kept for that). Refusing takes nothing away from anybody, so no "Really?" is asked. History: <c>access.refused</c>.</summary>
 [NoTool("the administration of the sign-in centre is not a tool (TOOL-04)")]
 public sealed class RefuseAppRequest(AuditStore audit, TimeProvider clock) : Service<RequestDecision, None>
 {

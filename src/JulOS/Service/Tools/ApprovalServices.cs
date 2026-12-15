@@ -90,7 +90,7 @@ public sealed class ApproveToolCall(AuditStore audit, TimeProvider clock) : Serv
 /// <summary>
 /// "For this chat" (decision 22): allows THIS request once, as Allow does, and gives the person's yes for the whole chat it came from: all normal (not dangerous) tools of this app for this chat of this client, until the chat ends and 24 hours at most. Only a routine request that
 /// carries a chat, from a client that may still ask for writes in the app (the sheet offers the button under the same rule). Narrow on purpose: one app, one chat, one client; a dangerous tool is never covered (the base's gate of the app refuses it in the mode chat, and a dangerous request
-/// has no such button). The yes is the person's own act: no proof is asked, as for Allow once, because it only widens what a routine write may do for one chat.
+/// has no such button). The yes is the person's own act: no "Really?" is asked, as for Allow once, because it only widens what a routine write may do for one chat.
 /// </summary>
 [NoTool("the approval of a tool call is the person's own step, never a tool (TOOL-04)")]
 public sealed class ApproveToolCallForChat(AuditStore audit, TimeProvider clock) : Service<ApprovalChoice, Approval>
@@ -110,7 +110,7 @@ public sealed class ApproveToolCallForChat(AuditStore audit, TimeProvider clock)
 
 /// <summary>
 /// Deny: a waiting or approved (unused) request ends as denied and its values are wiped. With <see cref="ApprovalChoice.Stop"/> the person also stops this client in this app: it goes back to read, its other open requests there are cancelled and its permissions for a chat
-/// there end. The safe direction: no proof.
+/// there end. The safe direction: no "Really?".
 /// </summary>
 [NoTool("the approval of a tool call is the person's own step, never a tool (TOOL-04)")]
 public sealed class DenyToolCall(AuditStore audit, TimeProvider clock) : Service<ApprovalChoice, None>

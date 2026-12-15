@@ -164,6 +164,28 @@ public sealed class PeopleService(UserStore users, SessionStore sessions, Rememb
         return new SetupStart(secret, Totp.Uri(options.Issuer, person.Name, secret), plain);
     }
 
+    /// <summary>
+    /// The whole invitation in one step for an app that signs in with a password alone (<c>BaseAppOptions.PasswordOnly</c>, decision 769): the invited person chooses a password, the link is used up, the person is active WITHOUT an authenticator (it can be added in the account)
+    /// and signed in. The same link, the same limit per address and the same hook as <see cref="FinishInviteAsync"/>; an app that does not set the option refuses.
+    /// </summary>
+    public async Task<Result<SignedIn>> JoinInviteAsync(string? token, string? password, string ip, string? userAgent, CancellationToken ct = default)
+    {
+        if (!options.PasswordOnly) return Error.Conflict("invite.order", "This app asks for an authenticator with the invitation.");
+        var open = await OpenAsync(token, ip, ct);
+        if (!open.Ok) return open.Error!;
+        var (invite, person) = open.Value;
+        if (PasswordPolicy.Problem(password, person.Name) is { } problem) return Field("password", problem, "The password is not strong enough.");
+        var hash = await hasher.HashAsync(password!);
+        var joined = new PersonJoined(person.Id, person.Name, person.Role ?? "", JoinKind.InviteFinished, invite.CreatedBy, null, false);
+        var redeemed = await invites.RedeemAsync(invite, 0, hook is null ? null : tx => hook.JoinedAsync(tx, joined, ct), ct, hash);
+        if (!redeemed.Ok) return redeemed.Error!;
+        if (!redeemed.Value) return BadLink;
+        var session = await sessions.CreateAsync(person.Id, ip, userAgent, ct);
+        await AuditAsync(person.Name, "invite.used", ip, "password only");
+        log.LogInformation("People: {User} finished an invitation with a password alone", person.Name);
+        return new SignedIn(person.Name, person.Roles, session, RecoveryCodes.Count);
+    }
+
     /// <summary>Step 2: the first code of the authenticator. The link is used up and the person is signed in.</summary>
     public async Task<Result<SignedIn>> FinishInviteAsync(string? token, string? totp, string ip, string? userAgent, CancellationToken ct = default)
     {

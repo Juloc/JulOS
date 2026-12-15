@@ -13,7 +13,7 @@ public sealed class DeleteApp(AuditStore audit, RegistrationPolicy policy) : Ser
 {
     public const string Purpose = "oidc.app.delete";
 
-    public override ServiceInfo Info => new(Op.Write, HubPermissions.Centre, Area.Admin) { StepUp = Purpose, SpendsProof = true };
+    public override ServiceInfo Info => new(Op.Write, HubPermissions.Centre, Area.Admin) { StepUp = Purpose };
 
     protected override async ValueTask<Result<None>> Run(Call<Guid> c)
     {

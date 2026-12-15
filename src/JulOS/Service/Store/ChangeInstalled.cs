@@ -16,7 +16,7 @@ public sealed class UninstallApp(AuditStore audit, TimeProvider clock, DockerApp
 {
     public const string Purpose = "store.uninstall";
 
-    public override ServiceInfo Info => new(Op.Write, HubPermissions.Centre, Area.Admin) { StepUp = Purpose, SpendsProof = true };
+    public override ServiceInfo Info => new(Op.Write, HubPermissions.Centre, Area.Admin) { StepUp = Purpose };
 
     protected override Error? Validate(AppInput input) => StoreRules.AppOk(input.App) ? null : StoreErrors.NotThere;
 
@@ -50,7 +50,7 @@ public sealed class Reinstall(AuditStore audit, TimeProvider clock, DockerAppCli
 {
     public const string Purpose = "store.reinstall";
 
-    public override ServiceInfo Info => new(Op.Write, HubPermissions.Centre, Area.Admin) { StepUp = Purpose, SpendsProof = true };
+    public override ServiceInfo Info => new(Op.Write, HubPermissions.Centre, Area.Admin) { StepUp = Purpose };
 
     protected override Error? Validate(AppInput input) => StoreRules.AppOk(input.App) ? null : StoreErrors.NotThere;
 

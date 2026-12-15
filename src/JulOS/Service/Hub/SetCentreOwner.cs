@@ -14,7 +14,7 @@ public sealed class SetCentreOwner(AuditStore audit, TimeProvider clock, OwnerMe
 {
     public const string Purpose = "oidc.owner.set";
 
-    public override ServiceInfo Info => new(Op.Write, HubPermissions.Centre, Area.Admin) { StepUp = Purpose, SpendsProof = true };
+    public override ServiceInfo Info => new(Op.Write, HubPermissions.Centre, Area.Admin) { StepUp = Purpose };
 
     protected override async ValueTask<Result<None>> Run(Call<Guid> c)
     {

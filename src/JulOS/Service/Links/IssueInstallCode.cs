@@ -18,7 +18,7 @@ public sealed class IssueInstallCode(AuditStore audit, TimeProvider clock, ToolS
 {
     public const string Purpose = "link.install";
 
-    public override ServiceInfo Info => new(Op.Write, HubPermissions.Centre, Area.Admin) { StepUp = Purpose, SpendsProof = true, Secret = true };
+    public override ServiceInfo Info => new(Op.Write, HubPermissions.Centre, Area.Admin) { StepUp = Purpose, Secret = true };
 
     protected override Error? Validate(InstallCodeInput input)
     {

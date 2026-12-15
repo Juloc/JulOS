@@ -4,8 +4,8 @@ namespace Base.Accounts;
 
 // What the account and people logic takes and gives (layer Data). Moved here from the services in 1.0 step 3.
 
-/// <summary>The name of the app as an authenticator app shows it next to the code.</summary>
-public sealed record AccountOptions(string Issuer, TimeSpan? ImportValidFor = null)
+/// <summary>The name of the app as an authenticator app shows it next to the code, and whether a right password alone signs a person without an authenticator in (<c>BaseAppOptions.PasswordOnly</c>, AUTH-06).</summary>
+public sealed record AccountOptions(string Issuer, TimeSpan? ImportValidFor = null, bool PasswordOnly = false)
 {
     /// <summary>So long after its import a person can still move over with the old password (decision 757); then an invitation is needed.</summary>
     public TimeSpan ImportWindow => ImportValidFor ?? TimeSpan.FromDays(30);
@@ -27,16 +27,6 @@ public sealed record RememberedDevice(Guid Id, string Label, DateTimeOffset Crea
 public sealed record SetupStart(string Secret, string Uri, string[] Recovery);
 
 public sealed record TotpStart(string Secret, string Uri);
-
-/// <summary>How the person of a session confirms it is them (AUTH-15): <c>password</c>, <c>totp</c> (a person of the hub with an authenticator here) or <c>hub</c> (a fresh
-/// sign-in at the hub). <c>Fresh</c> is true while a confirmation of the last <see cref="AccountService.StepUpWindow"/> stands, until <c>Until</c>. Since decision 418 the page asks nothing of the person but a press, whatever the way; the way only tells the hub's own door whether it may be used.</summary>
-public sealed record StepUpState(string Way, bool Fresh, DateTimeOffset? Until);
-
-/// <summary>The ways of <see cref="StepUpState"/>.</summary>
-public static class StepUpWays
-{
-    public const string Password = "password", Totp = "totp", Hub = "hub";
-}
 
 public sealed record Invitation(string Token, DateTimeOffset ExpiresAt);
 

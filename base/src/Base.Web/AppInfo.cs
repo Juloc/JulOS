@@ -69,6 +69,13 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     public TimeSpan? ImportValidFor { get; init; }
 
     /// <summary>
+    /// A right name and password alone sign a person in, with no second factor (AUTH-06, the owner's decision of 15 Dec, decision 769). Default false: the second factor is always required. For an app that must work without a hub or another central sign-in and whose owner chose a password alone.
+    /// With it on, a person who has no authenticator is signed in by the right password at once (AUTH-05 limits, AUTH-08 alike answers and the history stay); a person who set an authenticator up is still asked for its code; an invitation and the first sign-in of an imported person do not force an
+    /// authenticator; a person can add one later and remove it again in the account. Every other way in (the first setup, the emergency access, a registration) still sets an authenticator up. Remembered devices (AUTH-18) are unchanged. An app that sets this accepts that a stolen password opens an account that has no authenticator.
+    /// </summary>
+    public bool PasswordOnly { get; init; }
+
+    /// <summary>
     /// Own doors: path prefixes under /api that the app protects itself, for a device or another app with a key instead of a person with a session (SEC-07).
     /// Empty for most apps.
     /// </summary>
@@ -178,7 +185,7 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     public bool TagAdminAreas { get; init; }
 
     /// <summary>
-    /// Which of the base's own pages the app shows (1.0): by default all of them. A page the app does not show is not there (404) and not in its menu. The pages of the door and the confirm page that a step with a step-up leads to are always there.
+    /// Which of the base's own pages the app shows (1.0): by default all of them. A page the app does not show is not there (404) and not in its menu. The pages of the door are always there.
     /// </summary>
     public BasePageSet BaseApp { get; init; } = BasePageSet.All;
 

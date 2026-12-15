@@ -13,7 +13,7 @@ public sealed class NewAppSecret(AuditStore audit, TimeProvider clock) : Service
 {
     public const string Purpose = "oidc.app.secret";
 
-    public override ServiceInfo Info => new(Op.Write, HubPermissions.Centre, Area.Admin) { StepUp = Purpose, SpendsProof = true, Secret = true };
+    public override ServiceInfo Info => new(Op.Write, HubPermissions.Centre, Area.Admin) { StepUp = Purpose, Secret = true };
 
     protected override async ValueTask<Result<AppSecret>> Run(Call<Guid> c)
     {

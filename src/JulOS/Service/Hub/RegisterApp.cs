@@ -14,7 +14,7 @@ public sealed class RegisterApp(AuditStore audit, TimeProvider clock) : Service<
 {
     public const string Purpose = "oidc.app.create";
 
-    public override ServiceInfo Info => new(Op.Write, HubPermissions.Centre, Area.Admin) { StepUp = Purpose, SpendsProof = true, Secret = true };
+    public override ServiceInfo Info => new(Op.Write, HubPermissions.Centre, Area.Admin) { StepUp = Purpose, Secret = true };
 
     protected override Error? Validate(AppInput input)
     {

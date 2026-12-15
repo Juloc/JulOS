@@ -19,7 +19,7 @@ public sealed class InstallApp(AuditStore audit, TimeProvider clock, ConnectStor
 {
     public const string Purpose = "store.install";
 
-    public override ServiceInfo Info => new(Op.Write, HubPermissions.Centre, Area.Admin) { StepUp = Purpose, SpendsProof = true };
+    public override ServiceInfo Info => new(Op.Write, HubPermissions.Centre, Area.Admin) { StepUp = Purpose };
 
     protected override Error? Validate(InstallInput input)
     {

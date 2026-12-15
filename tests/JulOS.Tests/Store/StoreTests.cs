@@ -239,6 +239,46 @@ public class StoreTests
     }
 
     [Fact]
+    public async Task An_uninstall_that_left_data_is_a_success_takes_the_link_back_and_shows_what_stayed_as_text()
+    {
+        await using var h = await StoreHost.StartAsync();
+        StoreHost.JobIdOf(await h.PostAsync(Todo, ("host", "todo.example.com"), ("reach", "home")));
+        Assert.Equal(HttpStatusCode.OK, (await h.Links.InstallAsync(h.SentCode())).Status);
+        h.Docker.Jobs.Values.Single().Outcome = "ok";
+        await h.PollAsync();
+        h.Docker.Installed.Add("todo");
+        var job = StoreHost.JobIdOf(await h.PostAsync("/store/todo/uninstall"));
+        var fake = h.Docker.Jobs.Values.Last();
+        fake.Outcome = "data_left";
+        fake.Kept = new object[] { "database todo", "<script>alert(1)</script>", 5, "", new string('x', 300), "volume todo-data" }.Concat(Enumerable.Range(0, 30).Select(i => (object)("extra " + i))).ToArray();
+        await h.PollAsync();
+
+        Assert.Equal("done", await h.Links.ScalarAsync<string>("select state from store_installs where id = $1", job));          // a success, not a failure
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from connected_apps where origin = 'https://todo.example.com' and key_hash is null and revoked_at is not null"));          // the link is taken back as for a successful one
+        var kept = await h.Links.ScalarAsync<string[]>("select kept from store_installs where id = $1", job);
+        Assert.Equal(StoreRules.MaxKept, kept.Length);
+        Assert.Equal(["database todo", "<script>alert(1)</script>", new string('x', StoreRules.MaxKeptLength), "volume todo-data"], kept[..4]);          // a number and an empty text are left out, a long one is cut
+
+        var page = (await h.GetAsync("/store/installs/" + job)).Html;
+        Assert.Contains("The app is removed; this data stayed: database todo, &lt;script&gt;alert(1)&lt;/script&gt;", page);
+        Assert.DoesNotContain("<script>alert(1)", page);          // text, never markup
+        Assert.DoesNotContain("extra 25", page);
+
+        // a docker app that sends no list, or something else: none, never a failure
+        Assert.Empty(StoreRules.KeptOf(System.Text.Json.JsonDocument.Parse("""{"kept":"database"}""").RootElement));
+        Assert.Empty(StoreRules.KeptOf(System.Text.Json.JsonDocument.Parse("""{"outcome":"ok"}""").RootElement));
+        Assert.True(StoreRules.Succeeded("data_left"));
+    }
+
+    [Fact]
+    public void The_words_of_data_left_are_in_both_languages()
+    {
+        var texts = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "JulOS", "Texts");
+        Assert.Contains(File.ReadAllLines(Path.Combine(texts, "de.txt")), l => l == "store.done.data_left = Die App ist entfernt; diese Daten sind geblieben: {kept}");
+        Assert.Contains(File.ReadAllLines(Path.Combine(texts, "en.txt")), l => l == "store.done.data_left = The app is removed; this data stayed: {kept}");
+    }
+
+    [Fact]
     public async Task When_the_docker_app_refuses_the_uninstall_the_link_stays()
     {
         await using var h = await StoreHost.StartAsync();

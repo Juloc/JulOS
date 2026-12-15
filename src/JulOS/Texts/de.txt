@@ -517,6 +517,7 @@ store.done.ok = Fertig: die App läuft und hat ihre Adresse.
 store.done.ok_no_address = Fertig: die App läuft, hat aber keine Adresse (Caddy ist nicht verbunden oder es wurde keine gewählt).
 store.done.ok_address_pending = Fertig: die App läuft; ihr Zertifikat ist noch nicht bereit.
 store.done.removed = Fertig: die App ist entfernt.
+store.done.data_left = Die App ist entfernt; diese Daten sind geblieben: {kept}
 store.done.address_failed = Die App läuft, aber Caddy hat die Adresse abgelehnt oder nicht geantwortet.
 store.failed.lost = Die Docker-App kennt diesen Auftrag nicht mehr (vielleicht wurde sie neu gestartet). Sieh dort nach der App.
 store.failed.timeout = Der Auftrag ist nicht rechtzeitig fertig geworden. Sieh bei der Docker-App nach.

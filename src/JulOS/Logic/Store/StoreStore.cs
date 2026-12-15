@@ -11,10 +11,10 @@ namespace JulOS.Store;
 /// </summary>
 public static class StoreStore
 {
-    public const string Columns = "id, kind, app, label, host, origin, reach, protected, state, outcome, address, address_state, question, answer_href, steps::text, warnings, started_at, finished_at, rights";
+    public const string Columns = "id, kind, app, label, host, origin, reach, protected, state, outcome, address, address_state, question, answer_href, steps::text, warnings, started_at, finished_at, rights, kept";
 
     public static InstallRow Read(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.TextOrNull(4), r.TextOrNull(5), r.TextOrNull(6), r.GetBoolean(7), r.GetString(8), r.TextOrNull(9), r.TextOrNull(10), r.TextOrNull(11),
-        r.TextOrNull(12), r.TextOrNull(13), StepsOf(r.GetString(14)), r.GetFieldValue<string[]>(15), r.Time(16), r.IsDBNull(17) ? null : r.Time(17), r.GetFieldValue<string[]>(18));
+        r.TextOrNull(12), r.TextOrNull(13), StepsOf(r.GetString(14)), r.GetFieldValue<string[]>(15), r.Time(16), r.IsDBNull(17) ? null : r.Time(17), r.GetFieldValue<string[]>(18), r.GetFieldValue<string[]>(19));
 
     public static IReadOnlyList<DockerStep> StepsOf(string json)
     {
@@ -90,10 +90,10 @@ public static class StoreStore
     {
         var ended = job.Outcome is not null;
         return tx.ExecAsync("""
-            update store_installs set steps = $2::text::jsonb, warnings = $3, outcome = $4, address = $5, address_state = $6, question = $7, answer_href = $8, polled_at = $9,
+            update store_installs set steps = $2::text::jsonb, warnings = $3, outcome = $4, address = $5, address_state = $6, question = $7, answer_href = $8, polled_at = $9, kept = $12,
               state = case when $10 then (case when $11 then 'done' else 'failed' end) else state end, finished_at = case when $10 then $9 else finished_at end
             where id = $1 and state = 'running'
-            """, ct, id, StepsJson(job.Steps), job.Warnings.ToArray(), job.Outcome, job.Address, job.AddressState, job.Question?.Key, job.AnswerHref, now, ended, StoreRules.Succeeded(job.Outcome));
+            """, ct, id, StepsJson(job.Steps), job.Warnings.ToArray(), job.Outcome, job.Address, job.AddressState, job.Question?.Key, job.AnswerHref, now, ended, StoreRules.Succeeded(job.Outcome), (job.Kept ?? []).ToArray());
     }
 
     /// <summary>

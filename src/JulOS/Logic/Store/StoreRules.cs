@@ -37,7 +37,16 @@ public static partial class StoreRules
     public static string OriginOf(string host) => "https://" + host;
 
     /// <summary>The words the owner sees for the end of a job: the codes of its outcome that mean the app is running.</summary>
-    public static bool Succeeded(string? outcome) => outcome is "ok" or "ok_no_address" or "ok_address_pending" or "address_failed";
+    public static bool Succeeded(string? outcome) => outcome is "ok" or "ok_no_address" or "ok_address_pending" or "address_failed" or "data_left";
+
+    /// <summary>The most entries of <c>kept</c> (what an uninstall left behind) and the longest one: more or longer is cut, never trusted (docker app 0.2.1-dev.15).</summary>
+    public const int MaxKept = 20, MaxKeptLength = 100;
+
+    /// <summary>The <c>kept</c> list of a job read tolerantly: not an array is none, an item that is no text or is empty is left out, every text is cut to <see cref="MaxKeptLength"/> characters (without control characters), at most <see cref="MaxKept"/>. It is only ever shown as text.</summary>
+    public static IReadOnlyList<string> KeptOf(System.Text.Json.JsonElement job) =>
+        job.ValueKind == System.Text.Json.JsonValueKind.Object && job.TryGetProperty("kept", out var list) && list.ValueKind == System.Text.Json.JsonValueKind.Array
+            ? [.. list.EnumerateArray().Where(x => x.ValueKind == System.Text.Json.JsonValueKind.String).Select(x => new string([.. (x.GetString() ?? "").Where(ch => !char.IsControl(ch))]).Trim()).Where(t => t.Length > 0).Select(t => t.Length > MaxKeptLength ? t[..MaxKeptLength] : t).Take(MaxKept)]
+            : [];
 
     /// <summary>The catalog id of the AI app (decision 113): its install by the store makes it THE AI app of JulOS.</summary>
     public const string AiApp = "ai";

@@ -517,6 +517,7 @@ store.done.ok = Done: the app is running and has its address.
 store.done.ok_no_address = Done: the app is running, but it has no address (Caddy is not connected or none was chosen).
 store.done.ok_address_pending = Done: the app is running; its certificate is not ready yet.
 store.done.removed = Done: the app is removed.
+store.done.data_left = The app is removed; this data stayed: {kept}
 store.done.address_failed = The app is running, but Caddy refused or did not answer when its address was made.
 store.failed.lost = The docker app does not know this job any more (it may have restarted). Look at the app there.
 store.failed.timeout = The job did not end in time. Look at the docker app.

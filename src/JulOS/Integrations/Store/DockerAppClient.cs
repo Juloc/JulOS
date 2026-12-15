@@ -149,7 +149,7 @@ public sealed class DockerSession(AppConnection connection, StoreConfig config, 
             ? s.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Object && Text(x, "key") is not null).Select(x => new DockerStep(Text(x, "key")!, StepState(x), Text(x, "detail"))).ToList() : [];
         var warnings = root.TryGetProperty("warnings", out var w) && w.ValueKind == JsonValueKind.Array ? w.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!).Take(20).ToList() : [];
         DockerQuestion? question = root.TryGetProperty("question", out var q) && q.ValueKind == JsonValueKind.Object && Text(q, "key") is { } key ? new DockerQuestion(key, Text(q, "host"), Text(q, "label")) : null;
-        return new DockerJob(id, Text(root, "kind") ?? "", Text(root, "app") ?? "", Bool(root, "replace"), steps, Text(root, "outcome"), Text(root, "address"), Text(root, "addressState"), warnings, question, Text(root, "answerHref"));
+        return new DockerJob(id, Text(root, "kind") ?? "", Text(root, "app") ?? "", Bool(root, "replace"), steps, Text(root, "outcome"), Text(root, "address"), Text(root, "addressState"), warnings, question, Text(root, "answerHref"), StoreRules.KeptOf(root));
     }
 
     // ---- reading an answer: a missing or odd member is "not there", never a throw of the reader ----

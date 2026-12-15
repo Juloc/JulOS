@@ -32,6 +32,8 @@ internal sealed class FakeDockerApp : HttpMessageHandler
         public string? Question { get; set; }
         public string? Address { get; set; }
         public string[] Warnings { get; set; } = [];
+        /// <summary>What an uninstall left behind (<c>kept</c>), as the docker app may send it: the value goes out as it is.</summary>
+        public object? Kept { get; set; }
         public string? Detail { get; set; }
         public string AddressState { get; set; } = "active";
         /// <summary>A connect whose stack has an address already: the step <c>address</c> ends as <c>skipped</c> (state 4, the new state of the docker app 0.2.1-dev.12).</summary>
@@ -136,7 +138,7 @@ internal sealed class FakeDockerApp : HttpMessageHandler
                 steps = job.Kind == "connect"
                     ? new[] { new { key = "link", state = done ? 2 : 1, detail = job.Detail ?? "" }, new { key = "restart", state = done ? 2 : 0, detail = "" }, new { key = "address", state = done ? (job.AddressSkipped ? 4 : 2) : 0, detail = "" } }
                     : new[] { new { key = "catalog", state = 2, detail = "" }, new { key = "stack", state = done ? 2 : 1, detail = job.Detail ?? "" }, new { key = "link", state = done ? 2 : 0, detail = "" } },
-                outcome = job.Outcome, address = job.Address, addressState = job.Address is null ? null : job.AddressState, kept = Array.Empty<string>(), warnings = job.Warnings,
+                outcome = job.Outcome, address = job.Address, addressState = job.Address is null ? null : job.AddressState, kept = job.Kept ?? Array.Empty<string>(), warnings = job.Warnings,
                 question = job.Question is null ? null : new { key = job.Question, host = "x.example.com", label = "X" },
                 answerHref = job.Question is null ? null : "/installs/" + job.Id + "/answer",
             });

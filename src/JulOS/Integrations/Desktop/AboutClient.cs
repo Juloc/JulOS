@@ -23,6 +23,40 @@ public sealed class AboutClient(AboutHttp http, IssuerSettings? settings)
     /// <summary>The <c>widgets</c> of the app at <paramref name="origin"/> (an empty array when it tells none), or null when it could not be read.</summary>
     public async Task<JsonElement?> WidgetsAsync(string origin, CancellationToken ct)
     {
+        if (await ReadAsync(origin, ct) is not { } root) return null;
+        return root.TryGetProperty("widgets", out var w) && w.ValueKind == JsonValueKind.Array ? w.Clone() : JsonDocument.Parse("[]").RootElement.Clone();
+    }
+
+    /// <summary>
+    /// How the app at <paramref name="origin"/> wants to be connected (<c>connect</c> of its about, base decision 772), or null when it answers no such block or a bad one (the caller then keeps its own values). The same bounded, guarded read as the widgets: 5 seconds, 64 kB, no
+    /// redirect, never loopback or link-local. What is in the block is checked by <see cref="ParseConnect"/>; nothing of it is trusted before.
+    /// </summary>
+    public async Task<AboutConnect?> ConnectAsync(string origin, CancellationToken ct) =>
+        await ReadAsync(origin, ct) is { } root && root.TryGetProperty("connect", out var block) ? ParseConnect(block) : null;
+
+    /// <summary>
+    /// The block <c>connect {back, roles, scopes}</c> as far as it is good, else null (all or nothing: a half-wrong block is not guessed at). <c>back</c> is a path of the app itself (<c>/</c>, no second slash, no scheme, no backslash, no control character, at most 200); <c>roles</c> are 1 to
+    /// <see cref="Base.Accounts.ConnectRules.MaxRolesInExtra"/> distinct role keys of the base's form; <c>scopes</c> are at most <see cref="Base.Accounts.ConnectOptions.MaxScopes"/> distinct words of <see cref="JulOS.Store.StoreRules.ScopeOk"/>.
+    /// </summary>
+    public static AboutConnect? ParseConnect(JsonElement block)
+    {
+        if (block.ValueKind != JsonValueKind.Object) return null;
+        if (!block.TryGetProperty("back", out var back) || back.ValueKind != JsonValueKind.String || !LocalPath(back.GetString())) return null;
+        if (!block.TryGetProperty("roles", out var roles) || roles.ValueKind != JsonValueKind.Array || !block.TryGetProperty("scopes", out var scopes) || scopes.ValueKind != JsonValueKind.Array) return null;
+        if (roles.GetArrayLength() is < 1 or > Base.Accounts.ConnectRules.MaxRolesInExtra || scopes.GetArrayLength() > Base.Accounts.ConnectOptions.MaxScopes) return null;
+        var r = roles.EnumerateArray().Select(x => x.ValueKind == JsonValueKind.String ? x.GetString() : null).ToList();
+        var sc = scopes.EnumerateArray().Select(x => x.ValueKind == JsonValueKind.String ? x.GetString() : null).ToList();
+        if (r.Any(x => !Base.Accounts.ConnectRules.RoleKeyOk(x)) || sc.Any(x => !JulOS.Store.StoreRules.ScopeOk(x)) || r.Distinct().Count() != r.Count || sc.Distinct().Count() != sc.Count) return null;
+        return new AboutConnect(back.GetString()!, [.. r.OfType<string>()], [.. sc.OfType<string>()]);
+    }
+
+    /// <summary>A path of the app's own server: starts with one slash, no scheme, no host, no backslash, no control character, no dot segment, at most 200.</summary>
+    internal static bool LocalPath(string? path) =>
+        path is { Length: >= 1 and <= 200 } && path[0] == '/' && !path.StartsWith("//", StringComparison.Ordinal) && !path.Contains('\\') && !path.Contains("://", StringComparison.Ordinal)
+        && !path.Any(char.IsControl) && !path.Split('/').Any(seg => seg is ".." or ".");
+
+    private async Task<JsonElement?> ReadAsync(string origin, CancellationToken ct)
+    {
         try
         {
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -43,10 +77,12 @@ public sealed class AboutClient(AboutHttp http, IssuerSettings? settings)
                 ms.Write(buffer, 0, n);
             }
             using var doc = JsonDocument.Parse(ms.ToArray());
-            if (doc.RootElement.ValueKind != JsonValueKind.Object) return null;
-            return doc.RootElement.TryGetProperty("widgets", out var w) && w.ValueKind == JsonValueKind.Array ? w.Clone() : JsonDocument.Parse("[]").RootElement.Clone();
+            return doc.RootElement.ValueKind == JsonValueKind.Object ? doc.RootElement.Clone() : null;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException or JsonException or IOException) { return null; }
     }
 }
+
+/// <summary>What an app says about how it wants to be connected (<c>connect</c> of its about): the return path of its connect page, the roles it sends as <c>signin_roles</c> and the rights it may ask the hub for. Checked by <see cref="AboutClient.ParseConnect"/>.</summary>
+public sealed record AboutConnect(string Back, IReadOnlyList<string> Roles, IReadOnlyList<string> Scopes);

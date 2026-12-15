@@ -64,8 +64,21 @@ public static partial class StoreRules
     public static bool IsStrong(string scope) => scope is LinkRules.Agent or LinkRules.Hosts or LinkRules.Vault or LinkRules.AiHost;
 
     /// <summary>The install code an install or a connect of the store asks for: <see cref="RightsFor"/> for the address of the app. The sign-in addresses are those every app on the base has (<see cref="HubPaths"/>).</summary>
-    public static InstallCodeInput CodeFor(string app, string label, string origin, bool aiOn, IEnumerable<string>? declared = null) => new(origin, label, app, RightsFor(app, aiOn, declared),
-        origin + HubPaths.Callback, origin + HubPaths.SignedOut, "admin,member");
+    public static InstallCodeInput CodeFor(string app, string label, string origin, bool aiOn, IEnumerable<string>? declared = null, string? roles = null) => new(origin, label, app, RightsFor(app, aiOn, declared),
+        origin + HubPaths.Callback, origin + HubPaths.SignedOut, roles ?? DefaultRoles);
+
+    /// <summary>The roles a store code gives the sign-in client when the app does not say its own (the connect block of its about).</summary>
+    public const string DefaultRoles = "admin,member";
+
+    /// <summary>
+    /// What an app declares it needs, from its two sources: the docker app's catalog (<c>hubScopes</c>, what the tile shows the owner BEFORE his tap) and the connect block of the app's own about. The about adds the plain rights; a strong right (<see cref="IsStrong"/>) comes only when the
+    /// catalog declares it too, so an app that runs cannot widen what the owner saw on the tile by what it says about itself. The result goes to <see cref="RightsFor"/>, which cuts it again.
+    /// </summary>
+    public static IReadOnlyList<string> DeclaredFor(IEnumerable<string>? catalog, IEnumerable<string>? about)
+    {
+        var fromCatalog = (catalog ?? []).ToList();
+        return [.. fromCatalog, .. (about ?? []).Where(a => !IsStrong(a) && !fromCatalog.Contains(a))];
+    }
 
     /// <summary>The apps the store never links in place: JulOS itself, the docker app and Caddy (the docker app refuses a connect of the last two).</summary>
     private static readonly string[] NotConnectable = ["julos", "docker-app", "caddy"];

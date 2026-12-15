@@ -145,6 +145,20 @@ internal sealed class FakeDockerApp : HttpMessageHandler
     }
 }
 
+/// <summary>The running apps as the store reads them: <c>GET {origin}/api/about</c> answers what a test put under the origin's host (no entry: 404, the app does not answer), and every call is recorded. Nothing leaves the process.</summary>
+internal sealed class FakeApps : HttpMessageHandler
+{
+    public Dictionary<string, (HttpStatusCode Status, string Body)> Abouts { get; } = [];
+    public List<string> Asked { get; } = [];
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        Asked.Add(request.RequestUri!.GetLeftPart(UriPartial.Path));
+        if (request.RequestUri.AbsolutePath != "/api/about" || !Abouts.TryGetValue(request.RequestUri.Host, out var a)) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+        return Task.FromResult(new HttpResponseMessage(a.Status) { Content = new StringContent(a.Body, Encoding.UTF8, "application/json") });
+    }
+}
+
 /// <summary>
 /// The new JulOS with the store (docs/ON-BASE.md step 4, S4) on the links' host: the docker app is <see cref="FakeDockerApp"/> behind the store's own HTTP seam, JulOS is connected to it with a key of the scope <c>install</c> (a row of <c>app_connections</c> as the base's connect
 /// writes it) and the setting names it. What the owner does is what a browser sends (the pages and their posts, with the press a step asks for).
@@ -154,12 +168,13 @@ internal sealed class StoreHost : IAsyncDisposable
     public const string DockerOrigin = "https://docker.example.com";
 
     public FakeDockerApp Docker { get; } = new();
+    public FakeApps Apps { get; } = new();
     public LinksHost Links { get; private set; } = null!;
 
     public static async Task<StoreHost> StartAsync(bool connected = true)
     {
         var host = new StoreHost();
-        host.Links = await LinksHost.StartAsync(more: s => s.AddSingleton(new StoreHttp { Create = _ => new HttpClient(host.Docker) }));
+        host.Links = await LinksHost.StartAsync(more: s => { s.AddSingleton(new StoreHttp { Create = _ => new HttpClient(host.Docker) }); s.AddSingleton(new JulOS.Desktop.AboutHttp { Create = _ => new HttpClient(host.Apps) }); });
         if (connected) await host.ConnectDockerAsync();
         return host;
     }

@@ -336,6 +336,82 @@ public class StoreConnectTests
         }
     }
 
+    // ---- Connect asks the running app (the connect block of its about, base decision 772) ----
+
+    private static JsonElement Block(string json) => JsonDocument.Parse(json).RootElement;
+
+    [Fact]
+    public void The_connect_block_of_an_about_is_read_all_or_nothing_and_a_wrong_one_is_none()
+    {
+        var ok = JulOS.Desktop.AboutClient.ParseConnect(Block("""{"back":"/connect/back","roles":["admin","member"],"scopes":["ai","signin","notify"]}"""))!;
+        Assert.Equal("/connect/back", ok.Back);
+        Assert.Equal(["admin", "member"], ok.Roles);
+        Assert.Equal(["ai", "signin", "notify"], ok.Scopes);
+        Assert.NotNull(JulOS.Desktop.AboutClient.ParseConnect(Block("""{"back":"/connect/back","roles":["admin"],"scopes":[]}""")));
+        foreach (var bad in new[]
+        {
+            """{"back":"https://evil.example.com/x","roles":["admin"],"scopes":[]}""",          // not a path of the app itself
+            """{"back":"//evil.example.com/x","roles":["admin"],"scopes":[]}""",
+            """{"back":"/a/../b","roles":["admin"],"scopes":[]}""",
+            """{"back":"/a\\b","roles":["admin"],"scopes":[]}""",
+            """{"back":"connect/back","roles":["admin"],"scopes":[]}""",
+            """{"roles":["admin"],"scopes":[]}""",
+            """{"back":"/b","roles":[],"scopes":[]}""",                                          // no role
+            """{"back":"/b","roles":["Admin"],"scopes":[]}""",                                   // not a role key
+            """{"back":"/b","roles":["admin","admin"],"scopes":[]}""",
+            """{"back":"/b","roles":["admin"],"scopes":["not ok"]}""",
+            """{"back":"/b","roles":["admin"],"scopes":[5]}""",
+            """{"back":"/b","roles":"admin","scopes":[]}""",
+            """["admin"]""",
+        }) Assert.Null(JulOS.Desktop.AboutClient.ParseConnect(Block(bad)));
+    }
+
+    private const string TodoAbout = """{"contract":1,"id":"todo","connect":{"back":"/connect/back","roles":["admin","member","viewer"],"scopes":["ai","signin","notify","vault","hosts","bogus words"]}}""";
+
+    private static async Task<(string Roles, string Redirect, string[] Scopes)> CodeOfAsync(StoreHost h) =>
+        await h.Links.Centre.Data.QueryAsync("select signin_roles, signin_redirect, scopes from app_install_codes where hash = $1", r => (r.GetString(0), r.GetString(1), r.GetFieldValue<string[]>(2)), CancellationToken.None, LinkRules.Hash(h.SentCode())) is [var one] ? one : throw new Xunit.Sdk.XunitException("no code");
+
+    [Fact]
+    public async Task Connect_takes_the_roles_and_plain_rights_from_the_about_of_the_running_app_and_keeps_the_strong_ones_to_what_the_tile_showed()
+    {
+        await using var h = await RunningAsync();
+        h.Docker.Addresses["todo"] = "https://todo.example.com";
+        h.Docker.Extras["todo"] = new() { ["hubScopes"] = new[] { "vault" } };          // the tile shows "vault"
+        h.Apps.Abouts["todo.example.com"] = (HttpStatusCode.OK, TodoAbout.Replace(",\"bogus words\"", ""));
+        StoreHost.JobIdOf((await h.TapAsync(TodoConnect)).Answer);
+        Assert.Contains("https://todo.example.com/api/about", h.Apps.Asked);          // the read is at the origin the connect will use
+        var (roles, redirect, scopes) = await CodeOfAsync(h);
+        Assert.Equal("admin,member,viewer", roles);
+        Assert.Equal("https://todo.example.com/api/auth/hub/callback", redirect);          // the sign-in callback every base app has, never the way back of the connect page
+        Assert.Equal(["ai", "notify", "signin", "tools", "vault"], scopes.Order());          // "hosts" is only in the app's own about: a strong right the owner did not see is not given
+        Assert.DoesNotContain("hosts", scopes);
+    }
+
+    [Fact]
+    public async Task Connect_falls_back_to_the_catalog_when_the_app_does_not_answer_or_its_block_is_bad()
+    {
+        foreach (var answer in new (HttpStatusCode, string)?[] { null, (HttpStatusCode.InternalServerError, "{}"), (HttpStatusCode.OK, "not json"), (HttpStatusCode.OK, """{"id":"todo"}"""), (HttpStatusCode.OK, """{"connect":{"back":"//evil.example.com","roles":["x"],"scopes":["vault"]}}""") })
+        {
+            await using var h = await RunningAsync();
+            h.Docker.Addresses["todo"] = "https://todo.example.com";
+            if (answer is { } a) h.Apps.Abouts["todo.example.com"] = a;
+            StoreHost.JobIdOf((await h.TapAsync(TodoConnect)).Answer);
+            var (roles, redirect, scopes) = await CodeOfAsync(h);
+            Assert.Equal("admin,member", roles);
+            Assert.Equal("https://todo.example.com/api/auth/hub/callback", redirect);
+            Assert.Equal(["ai", "notify", "signin", "tools"], scopes.Order());          // nothing the bad block said got in
+        }
+    }
+
+    [Fact]
+    public void The_declared_rights_of_the_catalog_and_the_about_are_joined_with_strong_ones_only_from_the_catalog()
+    {
+        Assert.Equal(["vault", "ai"], StoreRules.DeclaredFor(["vault"], ["vault", "ai", "agent", "hosts", "aihost"]));
+        Assert.Equal(["agent", "ai"], StoreRules.DeclaredFor(["agent"], ["ai"]));
+        Assert.Equal(["ai"], StoreRules.DeclaredFor(null, ["ai", "vault"]));
+        Assert.Empty(StoreRules.DeclaredFor(null, null));
+    }
+
     // ---- re-link at the right address (the app moved from ai-2 to ai) ----
 
     [Fact]

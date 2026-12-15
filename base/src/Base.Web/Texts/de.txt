@@ -655,6 +655,7 @@ connect.revoke_title = Den Schlüssel dieser App zurücknehmen?
 connect.revoke_text = Die App steht sofort still. Sie bleibt als zurückgenommen in der Liste und kann wieder verbunden werden.
 connect.revoked = Schlüssel zurückgenommen.
 err.connect.app_unknown = Diese App ist nicht (mehr) verbunden.
+err.connect.widen_none = Es gibt keine aktive Verbindung dieser App, oder sie hat kein neues Recht, das sie angibt.
 history.connect.revoke = Schlüssel einer App zurückgenommen
 linkto.title = Mit einer App verbinden
 linkto.intro = Verbinde diese App mit der Zentrale oder mit einer anderen App der Familie, ohne einen Schlüssel einzufügen: Du meldest dich dort einmal an, wählst, was diese App darf, und ihr Server holt den Schlüssel selbst ab.

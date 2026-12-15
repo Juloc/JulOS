@@ -655,6 +655,7 @@ connect.revoke_title = Take back the key of this app?
 connect.revoke_text = The app stops working at once. It stays in the list as taken back; it can be connected again.
 connect.revoked = Key taken back.
 err.connect.app_unknown = This app is not connected (anymore).
+err.connect.widen_none = There is no live link of this app, or it holds no new right it declares.
 history.connect.revoke = App key taken back
 linkto.title = Connect to another app
 linkto.intro = Connect this app to the centre or to another app of the family without pasting a key: you sign in there once, tick what this app may do, and its server fetches the key itself.

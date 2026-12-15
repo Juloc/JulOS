@@ -79,7 +79,7 @@ public sealed class DockerSession(AppConnection connection, StoreConfig config, 
     private static DockerApp App(JsonElement a)
     {
         var id = Text(a, "id")!;
-        return new DockerApp(id, Text(a, "label") is { Length: > 0 } label ? label : id, Text(a, "version"), Bool(a, "installed"), Bool(a, "database"), Text(a, "reach") is StoreRules.Internet ? StoreRules.Internet : StoreRules.Home, Bool(a, "protected"), Int(a, "exceptionCount"), Text(a, "blocked"), OptBool(a, "system"), Summary(a), Symbol(a));
+        return new DockerApp(id, Text(a, "label") is { Length: > 0 } label ? label : id, Text(a, "version"), Bool(a, "installed"), Bool(a, "database"), Text(a, "reach") is StoreRules.Internet ? StoreRules.Internet : StoreRules.Home, Bool(a, "protected"), Int(a, "exceptionCount"), Text(a, "blocked"), OptBool(a, "system"), Summary(a), Symbol(a), Bool(a, "leftover"), HubScopes(a));
     }
 
     /// <summary>The optional <c>summary</c> <c>{"de","en"}</c>: a language that is not a string of 1 to 120 characters counts as missing; none left gives null (never a failure).</summary>
@@ -94,6 +94,16 @@ public sealed class DockerSession(AppConnection connection, StoreConfig config, 
 
     /// <summary>The optional <c>symbol</c> (a kit icon name, <c>^[a-z][a-z0-9-]{0,31}$</c>); anything else is null. It may be unknown to the sprite: the page falls back then.</summary>
     internal static string? Symbol(JsonElement a) => Text(a, "symbol") is { } t && StoreRules.SymbolOk(t) ? t : null;
+
+    /// <summary>
+    /// The optional <c>hubScopes</c>: an array of 0 to 8 names, each <c>^[a-z]{2,20}$</c>. Not an array, or more than <see cref="StoreRules.MaxHubScopes"/>: none at all; an item that is not a string of that form is left out (once each). Never a failure: the list only says what the
+    /// app WANTS, what it gets is decided by <see cref="StoreRules.RightsFor"/>.
+    /// </summary>
+    public static IReadOnlyList<string> HubScopes(JsonElement a)
+    {
+        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty("hubScopes", out var list) || list.ValueKind != JsonValueKind.Array || list.GetArrayLength() > StoreRules.MaxHubScopes) return [];
+        return [.. list.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()).OfType<string>().Where(StoreRules.ScopeOk).Distinct()];
+    }
 
     public async Task<DockerProposal> ProposalAsync(string app, CancellationToken ct)
     {

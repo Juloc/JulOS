@@ -14,7 +14,7 @@ namespace JulOS.Tests.Store;
 
 /// <summary>
 /// The docker app as the store sees it: an in-memory stand-in for <c>/api/install/v1</c> that follows the contract of the docker app (docs/INSTALL-CONTRACT.md there): the Bearer key, <c>GET /apps</c>, <c>GET /proposal/{app}</c> (a refusal when Caddy is not
-/// connected), <c>POST /installs</c> (with the link to the hub), <c>GET /installs/{id}</c> (steps as the enum numbers the real one writes, the question and the answer address), <c>POST /uninstalls</c>. Errors are <c>{"error": code}</c>. It records every request, so a test sees
+/// connected), <c>POST /installs</c> (with the link to the hub; with <c>connect: true</c> a job of kind <c>connect</c> with the steps link, restart, address: for an app that runs, never for docker-app and caddy, never together with <c>replace</c>), <c>GET /installs/{id}</c> (steps as the enum numbers the real one writes, the question and the answer address), <c>POST /uninstalls</c>. Errors are <c>{"error": code}</c>. It records every request, so a test sees
 /// what JulOS sent, and never leaves the process. Every address, key and code is made up (SEC-06).
 /// </summary>
 internal sealed class FakeDockerApp : HttpMessageHandler
@@ -58,7 +58,7 @@ internal sealed class FakeDockerApp : HttpMessageHandler
         ("old", "Old thing", "0.1.0", false, "home", 0, "vetoed"),
     ];
 
-    /// <summary>Extra members of an app of the catalog by id (<c>summary</c>, <c>symbol</c>, as the docker app may send them: the value goes out as it is, so a test can send a wrong one).</summary>
+    /// <summary>Extra members of an app of the catalog by id (<c>summary</c>, <c>symbol</c>, <c>leftover</c>, <c>hubScopes</c>, as the docker app may send them: the value goes out as it is, so a test can send a wrong one).</summary>
     public Dictionary<string, Dictionary<string, object?>> Extras { get; } = [];
 
     private Dictionary<string, object?> AppJson((string Id, string Label, string Version, bool Database, string Reach, int Exceptions, string? Blocked) a)
@@ -104,7 +104,10 @@ internal sealed class FakeDockerApp : HttpMessageHandler
             if (RefuseStart is { } code) return Error(HttpStatusCode.Conflict, code);
             var id = body.GetProperty("app").GetString()!;
             var replace = body.TryGetProperty("replace", out var r) && r.GetBoolean();
-            var job = new Job(Guid.NewGuid().ToString("N"), replace ? "reinstall" : "install", id, replace);
+            var connect = body.TryGetProperty("connect", out var cn) && cn.GetBoolean();
+            if (connect && (replace || id is "docker-app" or "caddy")) return Error(HttpStatusCode.Conflict, replace ? "invalid" : "protected");
+            if (connect && !Installed.Contains(id)) return Error(HttpStatusCode.Conflict, "not_installed");
+            var job = new Job(Guid.NewGuid().ToString("N"), connect ? "connect" : replace ? "reinstall" : "install", id, replace);
             Jobs[job.Id] = job;
             return Json(HttpStatusCode.OK, new { id = job.Id });
         }
@@ -123,7 +126,9 @@ internal sealed class FakeDockerApp : HttpMessageHandler
             return Json(HttpStatusCode.OK, new
             {
                 id = job.Id, kind = job.Kind, app = job.App, replace = job.Replace,
-                steps = new[] { new { key = "catalog", state = 2, detail = "" }, new { key = "stack", state = done ? 2 : 1, detail = job.Detail ?? "" }, new { key = "link", state = done ? 2 : 0, detail = "" } },
+                steps = job.Kind == "connect"
+                    ? new[] { new { key = "link", state = done ? 2 : 1, detail = job.Detail ?? "" }, new { key = "restart", state = done ? 2 : 0, detail = "" }, new { key = "address", state = done ? 2 : 0, detail = "" } }
+                    : new[] { new { key = "catalog", state = 2, detail = "" }, new { key = "stack", state = done ? 2 : 1, detail = job.Detail ?? "" }, new { key = "link", state = done ? 2 : 0, detail = "" } },
                 outcome = job.Outcome, address = job.Address, addressState = job.Address is null ? null : job.AddressState, kept = Array.Empty<string>(), warnings = job.Warnings,
                 question = job.Question is null ? null : new { key = job.Question, host = "x.example.com", label = "X" },
                 answerHref = job.Question is null ? null : "/installs/" + job.Id + "/answer",

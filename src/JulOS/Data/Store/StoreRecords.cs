@@ -4,8 +4,12 @@ namespace JulOS.Store;
 
 // ---- what the docker app says (docs/INSTALL-CONTRACT.md of the docker app, section 1) ----
 
-/// <summary>An app of the docker app's catalog that can be installed, as its list shows it. <see cref="System"/> is null when the docker app is older and does not say (<see cref="StoreRules.IsSystem"/>).</summary>
-public sealed record DockerApp(string Id, string Label, string? Version, bool Installed, bool Database, string Reach, bool Protected, int ExceptionCount, string? Blocked, bool? System = null, AppSummary? Summary = null, string? Symbol = null);
+/// <summary>
+/// An app of the docker app's catalog that can be installed, as its list shows it. <see cref="System"/> is null when the docker app is older and does not say (<see cref="StoreRules.IsSystem"/>). <see cref="Leftover"/>: the app is not installed but a record of it is left
+/// (stack or data found, not running). <see cref="HubScopes"/>: the hub rights the app declares it needs (each <c>^[a-z]{2,20}$</c>, at most 8; null: none declared); what JulOS gives of them is <see cref="StoreRules.RightsFor"/>.
+/// </summary>
+public sealed record DockerApp(string Id, string Label, string? Version, bool Installed, bool Database, string Reach, bool Protected, int ExceptionCount, string? Blocked, bool? System = null, AppSummary? Summary = null, string? Symbol = null,
+    bool Leftover = false, IReadOnlyList<string>? HubScopes = null);
 
 /// <summary>The one sentence about an app in the languages the docker app sent (each 1 to 120 characters; at least one is set). <see cref="For"/> picks the person's language, else the other one.</summary>
 public sealed record AppSummary(string? De, string? En)
@@ -43,7 +47,7 @@ public sealed record InstallRow(Guid Id, string Kind, string App, string Label, 
 
 /// <summary>An app of the list: the catalog's entry and what JulOS knows of it (its last install here, and whether the app is linked now).</summary>
 public sealed record StoreApp(string Id, string Label, string? Version, bool Installed, bool Linked, string Reach, bool Protected, int ExceptionCount, string? Blocked, bool Database, Guid? LastInstall, string? LastState, bool System = false,
-    AppSummary? Summary = null, string? Symbol = null, string? OpenAt = null);
+    AppSummary? Summary = null, string? Symbol = null, string? OpenAt = null, bool Leftover = false, IReadOnlyList<string>? HubScopes = null);
 
 /// <summary>The store's page: what is set, whether the docker app answers, its catalog and the installs of the last days. <see cref="Problem"/> is a code of the connection (<c>docker_off</c>, <c>docker_not_connected</c>, <c>docker_unreachable</c>, ...).</summary>
 public sealed record StoreView(string? DockerOrigin, string? HubInner, string? Problem, string? State, bool CaddyConnected, bool DatabaseConfigured, IReadOnlyList<StoreApp> Apps, IReadOnlyList<InstallRow> Recent);

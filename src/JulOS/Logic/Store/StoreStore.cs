@@ -63,6 +63,12 @@ public static class StoreStore
         from store_installs i order by i.app, i.started_at desc
         """;
 
+    /// <summary>The live links that name their app by its id (the id the app gave when it linked, SD-03) and the address of each: how the store knows an app is linked that it did not install itself.</summary>
+    public const string LiveLinksSql = """
+        select l.app_id, a.origin from app_links l join connected_apps a on a.id = l.connected_app_id
+        where l.app_id is not null and a.key_hash is not null and a.revoked_at is null order by l.linked_at desc
+        """;
+
     /// <summary>
     /// Where an installed app is opened: the origin the owner confirmed at the last install or reinstall that succeeded here (the one the link and the desk's origins also come from, see <c>AppOrigins.StoreSql</c>). Never from a request;
     /// the reader checks it is http or https (<c>ToolRules.OriginOf</c>).

@@ -57,17 +57,7 @@ public sealed class StorePage(ReadStore read) : Page
     }
 
     private static ListRow Tile(StoreApp a) =>
-        new(new TileLead(a), new El(Tag.A, new Text(a.Label)).Set(Attr.Href, "/store/" + a.Id + "/install"), a.Summary is null ? null : new Summary(a.Summary), State(a)) { Extra = Button(a) };
-
-    /// <summary>The symbol of the app in the round lead of a tile when the icon set has it, else the kit's grid symbol (KIT-04: only kit symbols, never a picture from another origin, SEC-02).</summary>
-    private sealed class TileLead(StoreApp app) : IComponent
-    {
-        public void Write(ref Html h)
-        {
-            // no markup of our own for the letter (C-14): until the base has a tile lead that takes its AppIcon, an app without a known symbol shows the kit's grid symbol
-            new Lead(app.Symbol is { } symbol && IconSprite.Has(symbol) ? symbol : Ic.Grid).Write(ref h);
-        }
-    }
+        new(new AppLead(a.Label, a.Symbol), new El(Tag.A, new Text(a.Label)).Set(Attr.Href, "/store/" + a.Id + "/install"), a.Summary is null ? null : new Summary(a.Summary), State(a)) { Extra = Button(a) };
 
     /// <summary>The sentence about the app in the language of the page, the other language when that one is missing.</summary>
     private sealed class Summary(AppSummary summary) : IComponent

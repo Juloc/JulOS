@@ -477,6 +477,11 @@ store.rights.other = A right that JulOS does not offer
 store.rights_given = Rights given
 store.rights_given_hint = The install code of this job carried these rights. A marked one gives the app much.
 store.rights_line = Gets:
+store.grant = Grant
+store.grant_line = Not given yet:
+store.grant_title = Grant rights
+store.grant_sub = The strong rights an app declares
+store.grant_text = One tap on the tile of a linked app gives its link the strong rights it declares and does not hold yet (agents, machines, vault, for the AI app its own role). The key stays; nothing else changes. Open the store and tap Grant at the app.
 store.right.signin = Sign-in
 store.right.tools = Tools
 store.right.notify = Notices
@@ -621,6 +626,9 @@ err.store.caddy_rate_limited = Caddy is asked too often. Try again later.
 err.store.caddy_bad_answer = Caddy answered something the docker app does not understand.
 err.store.caddy_failed = Caddy failed.
 err.store.caddy_refused = Caddy refused the address.
+err.store.not_linked = This app has no live link to JulOS.
+err.store.no_stack_address = The docker app does not say where this app runs, so nothing is granted.
+err.store.app_linked_elsewhere = That app is linked at another address already.
 err.store.host_taken = The address is used by something else; free it in the docker app or Caddy.
 err.store.link_no_place = The app's data folder was not found.
 err.store.docker_off = The store has no docker app yet. Say its address in the settings of the store.
@@ -636,6 +644,9 @@ history.store.install = Install started at the store
 history.store.uninstall = Uninstall started at the store
 history.store.reinstall = Reinstall started at the store
 history.store.settings = Settings of the store changed
+history.store.grant = Strong rights granted to a linked app in the store
+history.store.door.code = The docker app asked for an install code
+history.store.door.state = The docker app asked whether an address is linked
 
 # machines (step 6a, docs/HOSTS.md)
 nav.hosts = Machines
@@ -714,6 +725,7 @@ err.host.update.refused = The agent refused the update.
 connect.scope.hosts = See the machines of every person of this JulOS and whether their agents are online (the list only; it cannot reach the machines)
 connect.scope.agent = Send requests to the agents on the machines of every person of this JulOS (the agent decides for itself what it allows)
 connect.scope.aihost = Make this app the AI app of JulOS (it may hand JulOS a key to make entries for the other apps, and it asks for statements for the tools of the linked apps)
+connect.scope.install = Strong right, for the docker app of JulOS alone: ask JulOS for install codes of other apps and see which addresses are linked (the codes carry only the plain rights; every strong right still needs your own tap)
 
 desktop.open_app = Open
 

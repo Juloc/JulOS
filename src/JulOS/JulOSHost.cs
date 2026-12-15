@@ -58,7 +58,9 @@ public static class JulOSHost
             // the messages of connected apps (CONTRACT-04, decision 65): the key of an app with the right notify
             new ApiDoor(NotifyPaths.Path, NotifyDoors.Check, NotifyPaths.BodyCap),
             // the AI app hands over its key for apps.manage (decision 113): the key of the app that holds aihost, at the address that is tools.ai_origin
-            new ApiDoor(AiPaths.Prefix, AiDoors.Check, AiPaths.BodyCap) { Refuse = AiDoors.Refuse }],
+            new ApiDoor(AiPaths.Prefix, AiDoors.Check, AiPaths.BodyCap) { Refuse = AiDoors.Refuse },
+            // the docker app's MCP tools: an install code for an app and whether an origin is linked (decision 119): the key of the live link that holds install, at the address that is store.dockerapp_origin
+            new ApiDoor(JulOS.Store.StorePaths.Prefix, JulOS.Store.StoreDoors.Check, JulOS.Store.StorePaths.BodyCap) { Refuse = JulOS.Store.StoreDoors.Refuse }],
         // the sign-in centre's endpoints that are no pages, in the base's ONE list (SEC-03, decision 400 of the base): a test compares it with what the host maps. The tool doors lie under an own door (Doors above, SEC-07), which is its own declaration
         RawDoors = [.. IssuerPaths.RawDoors, .. HostPaths.FileDoors],
         // the window an app in a cross-site frame of the desk opens to sign in runs authorize, the sign-in page and the page that moves on: none of them may cut its opener (decision 759 of the base)
@@ -125,6 +127,7 @@ public static class JulOSHost
         app.MapHostDoors();            // the agent's enrolment, link and files, and the machines for apps (HostPaths)
         app.MapNotifyDoors();          // the messages of apps under /api/apps/notify (NotifyPaths.RawDoors)
         app.MapAiDoors();              // the AI app's handover of its key under /api/ai/v1 (AiPaths.RawDoors)
+        app.MapStoreDoors();           // the docker app's door for install codes and link state under /api/store/v1 (StorePaths.RawDoors)
         app.MapLiveStream(JulOS.Store.InstallJob.Stream, JulOS.Hub.HubPermissions.Centre, _ => JulOS.Store.InstallJob.Topic);          // the progress of an install (the owner of the centre; the poll of the store tells it)
         app.MapToolDoors();            // the AI app's statements and approvals under /api/tools/v1 (ToolPaths.RawDoors)
         return app;
@@ -168,6 +171,7 @@ public static class JulOSHost
         services.AddSingleton<StoreSettings>();
         services.TryAddSingleton<StoreHttp>();
         services.AddSingleton<DockerAppClient>();
+        services.AddSingleton<Base.Accounts.IDeclaredScopes, DeclaredScopesFromCatalog>();          // the base's WidenConnect adds only what the catalog declares (decision 776)
         services.AddSingleton<StoreStarter>();
         services.AddHostedService<InstallPollWorker>();
     }

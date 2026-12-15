@@ -40,6 +40,14 @@ public static class LinkStore
             where l.app_id = $1 and a.id <> $2 and a.key_hash is not null and a.revoked_at is null order by a.linked_at
             """, r => (r.GetGuid(0), r.GetString(1), r.GetString(2)), ct, appId, keep);
 
+    /// <summary>Sets the instance setting <c>tools.ai_origin</c> to the address of the app (the form <see cref="JulOS.Tools.ToolSettings.Rule"/> keeps) and writes the history line; the line names the address and how it came (<paramref name="how"/>), never a key.</summary>
+    public static async ValueTask SetAiOriginAsync(SqlTx tx, AuditStore audit, string appOrigin, string how, CancellationToken ct)
+    {
+        var origin = JulOS.Tools.ToolRules.OriginOf(appOrigin) ?? throw new InvalidOperationException("The address of the AI app is not an origin.");
+        await tx.ExecAsync("insert into instance_settings (key, value) values ($1, to_jsonb($2::text)) on conflict (key) do update set value = excluded.value, updated_at = now()", ct, JulOS.Tools.ToolSettings.AiKey, origin);
+        await audit.AddAsync(tx, "(connect)", JulOS.Tools.ToolSettings.AiKey, null, origin + ", " + how, ct);
+    }
+
     public static ValueTask<int> ClearAiAsync(SqlTx tx, Guid connectedAppId, CancellationToken ct) =>
         tx.ExecAsync("update app_links set ai_remote_id = null where connected_app_id = $1", ct, connectedAppId);
 

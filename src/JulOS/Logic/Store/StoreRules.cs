@@ -72,6 +72,20 @@ public static partial class StoreRules
     /// <summary>A right that gives an app much: the owner sees it marked on the page that asks him (the machines, the agents, the vault, the AI app's own right).</summary>
     public static bool IsStrong(string scope) => scope is LinkRules.Agent or LinkRules.Hosts or LinkRules.Vault or LinkRules.AiHost;
 
+    /// <summary>
+    /// The rights the docker app's door (decision 119) puts in a code and the ones it leaves to the owner's tap: <see cref="RightsFor"/> split at <see cref="IsStrong"/>. The code carries the plain rights (sign-in, tools, notices, the AI's entry); a strong one the app declares (agents, machines,
+    /// vault) and, for the AI app, its own role <c>aihost</c> come back as <c>Pending</c>, and the store's tile offers one tap to grant them (<see cref="Missing"/>).
+    /// </summary>
+    public static (string[] Granted, string[] Pending) DoorRights(string app, bool aiOn, IEnumerable<string>? declared)
+    {
+        var all = RightsFor(app, aiOn, declared);
+        return ([.. all.Where(r => !IsStrong(r))], [.. all.Where(IsStrong)]);
+    }
+
+    /// <summary>The strong rights an app declares (<see cref="RightsFor"/>) that its live link does not hold: what the tile's one tap grants. Order as declared.</summary>
+    public static string[] Missing(string app, IEnumerable<string>? declared, IEnumerable<string> linkScopes) =>
+        [.. RightsFor(app, false, declared).Where(r => IsStrong(r) && !linkScopes.Contains(r))];
+
     /// <summary>The install code an install or a connect of the store asks for: <see cref="RightsFor"/> for the address of the app. The sign-in addresses are those every app on the base has (<see cref="HubPaths"/>).</summary>
     public static InstallCodeInput CodeFor(string app, string label, string origin, bool aiOn, IEnumerable<string>? declared = null, string? roles = null) => new(origin, label, app, RightsFor(app, aiOn, declared),
         origin + HubPaths.Callback, origin + HubPaths.SignedOut, roles ?? DefaultRoles);
@@ -109,7 +123,7 @@ public static partial class StoreRules
     public static readonly IReadOnlySet<string> KnownCodes = new HashSet<string>(StringComparer.Ordinal)
     {
         "not_found", "system_app", "no_version", "exists", "not_installed", "protected", "invalid", "invalid_link", "no_backup_dir", "install_busy", "db_not_configured", "catalog_unavailable",
-        "caddy_not_connected", "caddy_unreachable", "caddy_unauthorized", "caddy_rate_limited", "caddy_bad_answer", "caddy_failed", "caddy_refused", "host_taken", "link_no_place",
+        "caddy_not_connected", "caddy_unreachable", "caddy_unauthorized", "caddy_rate_limited", "caddy_bad_answer", "caddy_failed", "caddy_refused", "host_taken", "link_no_place", "no_stack_address", "app_linked_elsewhere",
         "docker_off", "docker_not_connected", "docker_unreachable", "docker_unauthorized", "docker_bad_answer",
     };
 
@@ -167,6 +181,19 @@ public static partial class StoreRules
     /// </summary>
     public static bool LinkedAtStack(string app, IEnumerable<(string App, string Origin)> live, string? stackOrigin) =>
         live.Any(l => l.App == app && (stackOrigin is null || string.Equals(l.Origin, stackOrigin, StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>
+    /// The rights an app declares that the base may add to its link at <paramref name="origin"/> (<c>IDeclaredScopes</c>): the strong ones of <see cref="Missing"/> for a link of none, and only when the app's stack runs at that very address (<paramref name="stackOrigin"/>); else none.
+    /// </summary>
+    public static string[] Declared(string app, IEnumerable<string>? hubScopes, string? stackOrigin, string origin) =>
+        stackOrigin is not null && string.Equals(stackOrigin, origin, StringComparison.OrdinalIgnoreCase) ? Missing(app, hubScopes, []) : [];
+
+    /// <summary>
+    /// The one link a strong grant may widen (decision 119): a link the STORE made (<c>by_store</c>) at the address the app's stack runs at. With no stack address (the docker app does not say where the app runs) there is none: a link somebody planted at an address of their choice must never
+    /// be the one a tap gives strong rights to. Null when there is no such link.
+    /// </summary>
+    public static (string App, string Origin, string[] Scopes, Guid Id, bool ByStore)? GrantLink(IEnumerable<(string App, string Origin, string[] Scopes, Guid Id, bool ByStore)> mine, string? stackOrigin) =>
+        stackOrigin is null ? null : mine.Where(l => l.ByStore && string.Equals(l.Origin, stackOrigin, StringComparison.OrdinalIgnoreCase)).Select(l => ((string App, string Origin, string[] Scopes, Guid Id, bool ByStore)?)l).FirstOrDefault();
 
     /// <summary>
     /// The address a running app is reached at, for the link of a connect (docs/STORE-LINK.md): the address its stack says it has (<paramref name="stackAddress"/>, the docker app's <c>address</c>: it links the app there), else the host of its last install or connect here that succeeded (never one of a failed job), else the

@@ -65,7 +65,7 @@ public static class StoreStore
 
     /// <summary>The live links that name their app by its id (the id the app gave when it linked, SD-03) and the address of each: how the store knows an app is linked that it did not install itself.</summary>
     public const string LiveLinksSql = """
-        select l.app_id, a.origin from app_links l join connected_apps a on a.id = l.connected_app_id
+        select l.app_id, a.origin, a.scopes, a.id, l.by_store from app_links l join connected_apps a on a.id = l.connected_app_id
         where l.app_id is not null and a.key_hash is not null and a.revoked_at is null order by l.linked_at desc
         """;
 

@@ -33,7 +33,23 @@ public sealed class StorePage(ReadStore read) : Page
         if (a.LastState == "running" && a.LastInstall is { } job) return [new LinkButton("/store/installs/" + job.ToString("D"), "store.progress", ButtonKind.Outline) { IconName = Ic.Clock, Mini = true }];
         if (!a.Installed) return a.Blocked is null ? [new RightsLine(a.Rights), new PostButton("/store/" + a.Id + "/install", "store.install") { Kind = ButtonKind.Primary, IconName = Ic.Plus, Fields = [("quick", "1")] }] : null;
         if (!a.Linked && StoreRules.Connectable(a.Id)) return [new RightsLine(a.Rights), new PostButton("/store/" + a.Id + "/connect", "store.connect_app") { Kind = ButtonKind.Primary, IconName = Ic.Link, Fields = [("quick", "1")] }];
-        return a.OpenAt is { } at ? [new LinkButton(at, "store.open", ButtonKind.Primary) { NewTab = true, Mini = true }] : null;
+        // linked: when the app declares strong rights its link does not hold, the one tap that grants them (decision 119); the owner sees which before he taps
+        List<IComponent> linked = [];
+        if (a.Grant is { Count: > 0 } grant) linked.AddRange([new GrantLine(grant), new PostButton("/store/" + a.Id + "/grant", "store.grant") { Kind = ButtonKind.Outline, IconName = Ic.Key }]);
+        if (a.OpenAt is { } at) linked.Add(new LinkButton(at, "store.open", ButtonKind.Primary) { NewTab = true, Mini = true });
+        return linked.Count == 0 ? null : linked;
+    }
+
+    /// <summary>The strong rights the link does not hold yet, as warn badges ("Not given yet: Vault, Agents"): the words of the tap beside it.</summary>
+    private sealed class GrantLine(IReadOnlyList<string> rights) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            h.Open(Tag.Span); h.Class("rm"u8);
+            h.T("store.grant_line"); h.Text(" ");
+            foreach (var r in rights) Badge.Write(ref h, "store.right." + r, "warn");
+            h.Close(Tag.Span);
+        }
     }
 
     /// <summary>The rights an install or a connect will give, as a small line of words ("Gets: Sign-in, Tools, Notices"); a strong one is a warn badge. The same list the code is made from (<see cref="StoreRules.RightsFor"/>; the AI entry shows on the job page, which knows if the AI app is connected).</summary>

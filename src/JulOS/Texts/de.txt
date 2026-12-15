@@ -477,6 +477,11 @@ store.rights.other = Ein Recht, das JulOS nicht anbietet
 store.rights_given = Gegebene Rechte
 store.rights_given_hint = Der Installationscode dieses Auftrags trug diese Rechte. Ein markiertes gibt der App viel.
 store.rights_line = Bekommt:
+store.grant = Gewähren
+store.grant_line = Noch nicht gegeben:
+store.grant_title = Rechte gewähren
+store.grant_sub = Die starken Rechte, die eine App angibt
+store.grant_text = Ein Tippen auf der Kachel einer verbundenen App gibt ihrer Verbindung die starken Rechte, die sie angibt und noch nicht hat (Agenten, Rechner, Tresor, bei der KI-App ihre eigene Rolle). Der Schlüssel bleibt; sonst ändert sich nichts. Öffne den Store und tippe bei der App auf Gewähren.
 store.right.signin = Anmeldung
 store.right.tools = Werkzeuge
 store.right.notify = Meldungen
@@ -621,6 +626,9 @@ err.store.caddy_rate_limited = Caddy wird zu oft gefragt. Versuche es später no
 err.store.caddy_bad_answer = Caddy hat etwas geantwortet, das die Docker-App nicht versteht.
 err.store.caddy_failed = Caddy ist fehlgeschlagen.
 err.store.caddy_refused = Caddy hat die Adresse abgelehnt.
+err.store.not_linked = Diese App hat keine bestehende Verbindung zu JulOS.
+err.store.no_stack_address = Die Docker-App sagt nicht, wo diese App läuft; es wird nichts gewährt.
+err.store.app_linked_elsewhere = Diese App ist schon an einer anderen Adresse verbunden.
 err.store.host_taken = Die Adresse wird von etwas anderem benutzt; gib sie in der Docker-App oder in Caddy frei.
 err.store.link_no_place = Der Datenordner der App wurde nicht gefunden.
 err.store.docker_off = Der Store hat noch keine Docker-App. Trage ihre Adresse in den Einstellungen des Stores ein.
@@ -636,6 +644,9 @@ history.store.install = Installation im Store gestartet
 history.store.uninstall = Deinstallation im Store gestartet
 history.store.reinstall = Neuinstallation im Store gestartet
 history.store.settings = Einstellungen des Stores geändert
+history.store.grant = Starke Rechte einer verbundenen App im Store gewährt
+history.store.door.code = Die Docker-App hat einen Installationscode angefordert
+history.store.door.state = Die Docker-App hat gefragt, ob eine Adresse verbunden ist
 
 # Rechner (Schritt 6a, docs/HOSTS.md)
 nav.hosts = Rechner
@@ -714,6 +725,7 @@ err.host.update.refused = Der Agent hat die Aktualisierung abgelehnt.
 connect.scope.hosts = Die Rechner aller Menschen dieses JulOS sehen und ob ihre Agenten online sind (nur die Liste; die Rechner selbst erreicht die App damit nicht)
 connect.scope.agent = Anfragen an die Agenten auf den Rechnern aller Menschen dieses JulOS senden (der Agent entscheidet selbst, was er erlaubt)
 connect.scope.aihost = Diese App zur KI-App von JulOS machen (sie darf JulOS einen Schlüssel übergeben, um Einträge für die anderen Apps zu machen, und Aussagen für die Werkzeuge der verbundenen Apps anfordern)
+connect.scope.install = Starkes Recht, nur für die Docker-App von JulOS: bei JulOS Installationscodes für andere Apps anfordern und sehen, welche Adressen verbunden sind (die Codes tragen nur die einfachen Rechte; jedes starke Recht braucht weiterhin dein eigenes Tippen)
 
 desktop.open_app = Öffnen
 

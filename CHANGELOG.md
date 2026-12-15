@@ -4,6 +4,11 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- Base 2.0.1-dev.37: a right the app declares is added to its live link by the base itself (decision 776); JulOS no longer writes the base's table. The Grant tap uses it.
+- The docker app's door answers "is it linked" only for links its own codes made, at most 120 times an hour, and the code limit holds for calls in parallel.
+- Store: Grant works only on a link the store made at the address the app runs at; the docker app's door refuses a code for an app that is linked at another address (`app_linked_elsewhere`).
+- Store: a linked app whose strong rights (agents, machines, vault) its link does not hold yet shows "Not given yet" and one tap **Grant** on its tile; the AI app's own role is granted the same way.
+- The docker app's tools can ask JulOS for an install code of an app and see whether an address is linked (a new door with its own right "install", only for the docker app's address). The code carries the plain rights; strong ones wait for your tap on the tile.
 - Store: Connect also links an app that was linked by hand before, at the address it runs at, with the same one tap; the old link is replaced.
 - Store: Connect never reuses the address of a job that failed (it asked for "pages-2" again); it takes only an address that worked, else the app's plain name.
 - The store tiles show each app's own icon, or the first letter of its name, instead of one grid symbol for all.

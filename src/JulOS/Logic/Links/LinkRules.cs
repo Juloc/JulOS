@@ -10,7 +10,7 @@ namespace JulOS.Links;
 /// </summary>
 public static class LinkRules
 {
-    public const string Ai = "ai", SignIn = "signin", Tools = "tools", Notify = "notify", Vault = "vault", Hosts = "hosts", Agent = "agent", AiHost = "aihost";
+    public const string Ai = "ai", SignIn = "signin", Tools = "tools", Notify = "notify", Vault = "vault", Hosts = "hosts", Agent = "agent", AiHost = "aihost", Install = "install";
 
     /// <summary>The rights JulOS grants to a connected app, each with the text of the consent page (the texts of JulOS: <c>connect.scope.signin</c> and <c>connect.scope.ai</c>; the other two are the base's).</summary>
     public static IReadOnlyList<ConnectScope> Scopes { get; } =
@@ -23,6 +23,7 @@ public static class LinkRules
         new(Hosts, "connect.scope.hosts"),
         new(Agent, "connect.scope.agent"),
         new(AiHost, "connect.scope.aihost"),
+        new(Install, "connect.scope.install"),
     ];
 
     /// <summary>The rights an install code can ask for, in a fixed order.</summary>
@@ -33,6 +34,13 @@ public static class LinkRules
     /// (<c>tools.ai_origin</c>) and opens the door of the handover. A grant on the consent page may hold the word, but it makes nothing.
     /// </summary>
     public static readonly string[] StoreOnly = [AiHost];
+
+    /// <summary>
+    /// The right "this app may ask JulOS for install codes of other apps" (decision 119): the docker app's own, for its MCP tools. It is in none of <see cref="Offered"/> and <see cref="StoreOnly"/>; it is offered ONLY to the address that is the setting
+    /// <c>store.dockerapp_origin</c> (<see cref="InstallAllowed"/>), at the consent page, in a code and in the grant hook, and the door that uses it asks for that address again at every call.
+    /// </summary>
+    public static bool InstallAllowed(string? origin, string? dockerOrigin) =>
+        origin is not null && dockerOrigin is not null && ConnectRules.OriginOf(origin) is { } o && ConnectRules.OriginOf(dockerOrigin) is { } d && string.Equals(o, d, StringComparison.OrdinalIgnoreCase);
 
     public const string CodePrefix = "jos_inst_";
     public static readonly TimeSpan CodeLifetime = TimeSpan.FromMinutes(30);
@@ -51,7 +59,9 @@ public static class LinkRules
     public static string Hash(string code) => ConnectRules.Hash(code);
 
     /// <summary>The wanted rights cut to what is offered, in a fixed order. <paramref name="byStore"/>: the code is the store's, so the rights of <see cref="StoreOnly"/> stay; otherwise they are dropped.</summary>
-    public static string[] Cap(IEnumerable<string> want, bool byStore = false) => [.. (byStore ? [.. Offered, .. StoreOnly] : Offered).Where(want.Contains)];
+    /// <param name="origin">The address the code is for. With <paramref name="dockerOrigin"/> (the setting of the store) the right <see cref="Install"/> stays when the two are the same address, and only then.</param>
+    public static string[] Cap(IEnumerable<string> want, bool byStore = false, string? origin = null, string? dockerOrigin = null) =>
+        [.. (byStore ? [.. Offered, .. StoreOnly] : Offered).Where(want.Contains), .. want.Contains(Install) && InstallAllowed(origin, dockerOrigin) ? new[] { Install } : Array.Empty<string>()];
 
     /// <summary>
     /// The granter's own check of what a request carries (<see cref="ConnectOptions.CheckExtras"/>, a consent's and an install's alike): a right <c>signin</c> needs the return address and the roles (the base checked their form); without <c>signin</c> the
@@ -71,7 +81,7 @@ public static class LinkRules
     /// Checks the form of an install code (every wrong field is named at once, FORM-02) and gives the request cut to what JulOS offers. The origin is an origin and nothing else (https, or http to this machine), the name as an app may give itself, the id the app's own (the
     /// claim <c>app</c> of a chat statement, needed for the right <c>tools</c>), the sign-in addresses on the app's origin, the roles a short list. The back-channel address and the private network are not settable here: the owner sets them afterwards on the page of the app.
     /// </summary>
-    public static InstallRequest CleanInstall(InstallCodeInput input, Validator v, bool byStore = false)
+    public static InstallRequest CleanInstall(InstallCodeInput input, Validator v, bool byStore = false, string? dockerOrigin = null)
     {
         var origin = ConnectRules.OriginOf(input.Origin?.Trim());
         if (origin is null || input.Origin!.Trim().TrimEnd('/') != origin || ConnectRules.UriProblem(origin) is not null || ConnectRules.IssProblem(origin) is not null) { v.Fail("origin", "link.origin"); origin ??= ""; }
@@ -79,7 +89,7 @@ public static class LinkRules
         if (name is not null && ConnectRules.NameProblem(name) is not null) v.Fail("name", "link.name");
         var appId = string.IsNullOrWhiteSpace(input.AppId) ? null : input.AppId.Trim();
         if (appId is not null && !ConnectRules.ClientIdOk(appId)) v.Fail("app_id", "link.app_id");
-        var scopes = Cap(input.Scopes, byStore);
+        var scopes = Cap(input.Scopes, byStore, origin, dockerOrigin);
         if (scopes.Length == 0) v.Fail("scopes", "link.scopes");
         if (scopes.Contains(Tools) && appId is null) v.Fail("app_id", "link.app_id_tools");
         if (scopes.Contains(Notify) && !scopes.Contains(SignIn)) v.Fail("scopes", "link.notify_signin");

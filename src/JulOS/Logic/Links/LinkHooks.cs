@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Base.Accounts;
 using Base.Data;
 using JulOS.Hub;
+using JulOS.Store;
 using JulOS.Tools;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -41,6 +42,9 @@ public sealed class LinkHooks(JulOS.Desktop.DeskMemory desk)
         desk.Poke();          // the desk's memory of the apps reads again a moment after this exchange has committed (a throw undoes it: the same list again)
         var now = Get<TimeProvider>().GetUtcNow();
         var app = g.App;
+        // the right install belongs to the docker app's address alone, whatever way the key came (consent, install code, own key): at another address the whole exchange is undone and no key is made (decision 119)
+        if (app.Scopes.Contains(LinkRules.Install) && !LinkRules.InstallAllowed(app.Origin, StoreSettings.Parse(await tx.QueryAsync(StoreSettings.ConfigSql, StoreSettings.ReadRow, ct)).DockerOrigin))
+            throw new InvalidOperationException("The right install is the docker app's own: it is given to its address alone.");
         var link = await LinkStore.FindAsync(tx, app.Id, ct);
         var code = g.Via == ConnectGrant.Install ? await InstallCodes.SpentNowAsync(tx, ct) : null;
         if (g.Via == ConnectGrant.Install && code is null) throw new InvalidOperationException("An install without a code.");
@@ -104,13 +108,7 @@ public sealed class LinkHooks(JulOS.Desktop.DeskMemory desk)
         return answer.Count == 0 ? null : answer;
     }
 
-    /// <summary>Sets the instance setting <c>tools.ai_origin</c> to the address of the app (the form <see cref="ToolSettings.Rule"/> keeps) and writes the history line; the line names the address, never a key.</summary>
-    private async ValueTask SetAiOriginAsync(SqlTx tx, ConnectedApp app, CancellationToken ct)
-    {
-        var origin = ToolRules.OriginOf(app.Origin) ?? throw new InvalidOperationException("The address of the AI app is not an origin.");
-        await tx.ExecAsync("insert into instance_settings (key, value) values ($1, to_jsonb($2::text)) on conflict (key) do update set value = excluded.value, updated_at = now()", ct, ToolSettings.AiKey, origin);
-        await Get<AuditStore>().AddAsync(tx, "(connect)", ToolSettings.AiKey, null, origin + ", by the store install", ct);
-    }
+    private ValueTask SetAiOriginAsync(SqlTx tx, ConnectedApp app, CancellationToken ct) => LinkStore.SetAiOriginAsync(tx, Get<AuditStore>(), app.Origin, "by the store install", ct);
 
     // ---- what a right that ended stood for ----
 
@@ -167,6 +165,7 @@ public sealed class LinkHooks(JulOS.Desktop.DeskMemory desk)
         // the AI app's own install by the store may sit at the address that is the AI app's already (a second install of it); the right is the store's alone: a code of the owner's hand never carries it
         var aiHost = req.Scopes.Contains(LinkRules.AiHost);
         if (aiHost && !row.ByStore) return ConnectInstallResult.Refused(true, "aihost");
+        if (req.Scopes.Contains(LinkRules.Install) && !LinkRules.InstallAllowed(req.Origin, StoreSettings.Parse(await tx.QueryAsync(StoreSettings.ConfigSql, StoreSettings.ReadRow, ct)).DockerOrigin)) return ConnectInstallResult.Refused(true, "install");
         if (LinkRules.OwnOrigin(req.Origin, centre, ai, site, aiHost)) return ConnectInstallResult.Refused(true, "own");
         if (call.Existing is { } existing)
         {

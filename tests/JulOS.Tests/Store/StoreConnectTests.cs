@@ -234,6 +234,18 @@ public class StoreConnectTests
     }
 
     [Fact]
+    public async Task One_tap_of_Connect_replaces_a_link_made_another_way_at_the_address_the_stack_runs_at_and_nowhere_else()
+    {
+        await using var h = await RunningAsync();
+        await h.Links.ConnectAsync("signin,tools");          // linked by hand at todo.example.com before the store knew it ...
+        await h.Links.Centre.Data.ExecAsync("update app_links set app_id = 'something-else' where origin = 'https://todo.example.com'", CancellationToken.None);          // ... under an id that does not name "todo"
+        h.Docker.Addresses["todo"] = "https://todo.example.com";          // the docker app says this stack runs exactly there
+        StoreHost.JobIdOf((await h.TapAsync(TodoConnect)).Answer);          // one tap, no tick
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from account_audit where event = 'connect.revoke' and detail like '%by the store connect%'"));
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from app_install_codes where origin = 'https://todo.example.com' and by_store"));
+    }
+
+    [Fact]
     public async Task One_tap_of_Connect_on_the_tile_starts_the_job_at_once_with_the_address_the_app_has_and_a_member_gets_nothing()
     {
         await using var h = await RunningAsync();

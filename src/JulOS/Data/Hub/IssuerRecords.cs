@@ -19,16 +19,13 @@ public abstract record AuthorizeCheck
     /// <summary>An error to the (now checked) return address of the app.</summary>
     public sealed record Error(string RedirectUri, string Code, string Description, string? State, string Issuer) : AuthorizeCheck;
 
-    /// <summary>The request is as the one safe flow wants it. <see cref="MaxAge"/> is how old the person's last proof may be, <see cref="Silent"/> is <c>prompt=none</c>, <see cref="Login"/> is <c>prompt=login</c>.</summary>
+    /// <summary>The request is as the one safe flow wants it. <see cref="Silent"/> is <c>prompt=none</c>; <see cref="MaxAge"/> and <see cref="Login"/> (<c>prompt=login</c>) are checked for their form only and ask nobody again (decision 117).</summary>
     public sealed record Valid(Guid AppId, string AppName, string ClientId, string RedirectUri, string State, string? Nonce, string[] Scopes, string CodeChallenge, TimeSpan? MaxAge, bool Silent, bool Login, string Issuer) : AuthorizeCheck;
 }
 
 /// <summary>What issuing the code for a signed-in person came to (<see cref="IssueAuthorizationCode"/>).</summary>
 public abstract record AuthorizeIssue
 {
-    /// <summary>The last proof is older than the request allows: the person confirms it is them first.</summary>
-    public sealed record NeedProof : AuthorizeIssue;
-
     /// <summary>The person has no role in this app: no code.</summary>
     public sealed record NoAccess : AuthorizeIssue;
 

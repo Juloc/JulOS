@@ -5,7 +5,7 @@ namespace JulOS.Tools;
 
 /// <summary>
 /// "Freigaben für Chats" (decision 22): where the person sees every "Für diesen Chat" they gave and ends one or all of them. A grant covers the normal (not dangerous) tools of one app for one chat of one assistant, until the chat ends and 24 hours at most; ending it
-/// makes the next call of that chat ask again. Ending only narrows: no proof (SEC-04: a post with the form token). One service call for the list (PERF-01). The chat itself is shown by its first characters only.
+/// makes the next call of that chat ask again. Ending only narrows: no "Really?" (SEC-04: a post with the form token). One service call for the list (PERF-01). The chat itself is shown by its first characters only.
 /// </summary>
 [Page("/approvals/chats", Permissions.Session, MaxBody = 4096)]
 public sealed class ChatGrantsPage(ReadChatGrants read, EndChatGrant end, EndAllChatGrants endAll, TimeProvider clock) : Page

@@ -6,7 +6,7 @@ namespace JulOS.Hub;
 
 /// <summary>
 /// Changes the name, the addresses and the roles of an app (moved from <c>PUT /api/security/oidc/apps/{id}</c>). A role the app no longer offers takes its assignments with it, and the people who had it are signed out of the app (the queue of logout tokens, in the
-/// same transaction). The owner alone, with a step-up; the history gets <c>oidc.app.update</c>.
+/// same transaction). The owner alone, with "Really?" (AUTH-15); the history gets <c>oidc.app.update</c>.
 /// </summary>
 [NoTool("the administration of the sign-in centre is not a tool (TOOL-04)")]
 public sealed class UpdateApp(AuditStore audit, TimeProvider clock) : Service<AppChange, None>

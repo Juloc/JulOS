@@ -7,7 +7,7 @@ namespace JulOS.Access;
 /// <summary>
 /// Invites a person to one or more apps (decision 28). Everybody who is signed in may open it, but the page has nothing to show a person who may invite to no app: for them a visit and a post are a 404 (the page does not tell that it exists). The owner chooses a role for each app
 /// (or none); anybody else sees the apps that let members invite and where they have a role, and may give the one role of the app that people get who come in that way. The answer to the post is the page that shows the link ONCE, the way the base shows the link of an
-/// administrator's invitation: it is the answer, never a visit or a redirect. The owner's post asks for a proof first (AUTH-15). Every wrong field is named at once.
+/// administrator's invitation: it is the answer, never a visit or a redirect. The owner's post asks "Really?" first (AUTH-15). Every wrong field is named at once.
 /// </summary>
 // Budget: the invitation is made by the base's logic of the people on its own connections (a person, a link, the history) and ours (the choices, the rows of the invitation, the history), PERF-02; the trips are the writes of a post, a visit asks one service.
 [Budget(Calls = 3, Trips = 20)]

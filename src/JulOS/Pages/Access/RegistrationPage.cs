@@ -6,7 +6,7 @@ namespace JulOS.Access;
 
 /// <summary>
 /// How people come into an app (decision 28): the four modes as tiles (the owner's decisions of 7 December 2026) and the default role of a person who comes in by themselves or by a member's invitation. The owner alone; every wrong field is named at once (FORM-02).
-/// The post asks for a proof (AUTH-15: opening an app is giving access), and runs again after it.
+/// The post asks "Really?" on the same page (AUTH-15, decision 762: opening an app is giving access); the press runs it.
 /// </summary>
 [Page("/centre/apps/{id:guid}/registration", HubPermissions.Centre, MaxBody = 4096)]
 public sealed class RegistrationPage(ReadApp read, SetAppRegistration set) : Page

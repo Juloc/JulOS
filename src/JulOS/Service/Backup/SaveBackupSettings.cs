@@ -73,8 +73,8 @@ public sealed class ForgetKeyCopy(NpgsqlDataSource db, BackupRunner runner, Back
 }
 
 /// <summary>
-/// Switches the plain copy of the secret key beside every dump (and at the second target) on or off. ON is WEAK: whoever gets the folder gets the key to every sealed value (the passwords, the sign-in secrets, the vault); the page says so. A dangerous step (AUTH-15: the proof is
-/// asked for). Off takes the plain copies away at once (<see cref="SyncBackupKeys"/> does it after this call). History: <c>backup.keycopy</c>.
+/// Switches the plain copy of the secret key beside every dump (and at the second target) on or off. ON is WEAK: whoever gets the folder gets the key to every sealed value (the passwords, the sign-in secrets, the vault); the page says so. A dangerous step (AUTH-15, decision 762: "Really?" is
+/// asked). Off takes the plain copies away at once (<see cref="SyncBackupKeys"/> does it after this call). History: <c>backup.keycopy</c>.
 /// </summary>
 [NoTool("the backup is the administration of the owner, not a tool (TOOL-04)")]
 public sealed class SetKeyCopy(AuditStore audit) : Service<KeyCopyInput, None>

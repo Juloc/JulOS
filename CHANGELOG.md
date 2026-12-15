@@ -4,6 +4,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- Base 2.0.1-dev.33: a dangerous step (a new app, a role, a key, an install, the backup key) asks "Really?" on the same page instead of signing you in again; nothing happens until you press the button. An app that asks for a fresh sign-in no longer sends you through one: it gets the sign-in time and decides itself (decision 117).
+- Store: app icons in the tiles come with the next step.
 - Store: the apps are tiles (symbol, name, one sentence, state and one button: Open, Install or Progress); the name leads to the app's page, the latest installs are folded under "History".
 - Store: the page of an install shows its progress by itself (the step in words, "n of m" with a bar, the way on when done, the reason and "try again" when it failed); the "Refresh" button is gone.
 - Base 2.0.1-dev.25: an app in a window of the desk signs in silently, or with one tap in a small window, and a person who signed out of an app is not signed back in by itself; JulOS's sign-in keeps that window connected to the app (decision 115).

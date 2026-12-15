@@ -70,13 +70,11 @@ public class AccessTests
     }
 
     [Fact]
-    public async Task The_invitation_of_the_owner_asks_for_a_proof_names_every_wrong_field_and_makes_nobody_without_one()
+    public async Task The_invitation_of_the_owner_asks_Really_names_every_wrong_field_and_makes_nobody_without_the_press()
     {
         await using var a = await AccessHost.StartAsync();
-        await a.Host.Data.ExecAsync("update sessions set confirmed_at = null where user_id = $1", CancellationToken.None, OldInstall.OwnerId);
-        var noProof = await a.PostAsync("/invite", a.Owner, null, ("name", "nobody"), (AccessHost.Field(OldInstall.AppId), "editor"));
-        Assert.Equal(HttpStatusCode.SeeOther, noProof.Status);
-        Assert.StartsWith("/confirm", noProof.Location);
+        var noPress = await a.PostAsync("/invite", a.Owner, null, ("name", "nobody"), (AccessHost.Field(OldInstall.AppId), "editor"));
+        Assert.True(ReallyKit.IsReally(noPress.Status, noPress.Html));
         Assert.Null(await a.StateOfAsync("nobody"));
 
         // no app chosen, a role the app does not offer, the admin of another, a name that is no name: each stands at once and nothing is written
@@ -226,9 +224,8 @@ public class AccessTests
         // the owner sees the request on the page of the app and answers it
         var id = await a.Host.Data.ScalarAsync<Guid>("select id from users where name = 'hopeful'", CancellationToken.None);
         Assert.Contains("hopeful", (await a.GetAsync($"/centre/apps/{AccessHost.SecondId}", a.Owner)).Html);
-        await a.Host.Data.ExecAsync("update sessions set confirmed_at = null where user_id = $1", CancellationToken.None, OldInstall.OwnerId);
-        var noProof = await a.PostAsync($"/centre/apps/{AccessHost.SecondId}/requests/{id}", a.Owner, null, ("role", "member"));
-        Assert.StartsWith("/confirm", noProof.Location ?? "");
+        var noPress = await a.PostAsync($"/centre/apps/{AccessHost.SecondId}/requests/{id}", a.Owner, null, ("role", "member"));
+        Assert.True(ReallyKit.IsReally(noPress.Status, noPress.Html));
         Assert.Empty(await a.RolesOfAsync("hopeful"));
         var wrongRole = await a.OwnerPostAsync($"/centre/apps/{AccessHost.SecondId}/requests/{id}", ("role", "emperor"));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, wrongRole.Status);
@@ -266,7 +263,7 @@ public class AccessTests
 
         // the request page of the old request is gone, and nothing overwrites the role
         Assert.Equal(HttpStatusCode.NotFound, (await a.GetAsync($"/centre/apps/{AccessHost.SecondId}/requests/{OldInstall.GuestId}", a.Owner)).Status);
-        Assert.Equal(HttpStatusCode.SeeOther, (await a.OwnerPostAsync($"/centre/apps/{AccessHost.SecondId}/requests/{OldInstall.GuestId}", ("role", "member"))).Status);          // goes back to the app page: no request
+        Assert.Equal(HttpStatusCode.NotFound, (await a.OwnerPostAsync($"/centre/apps/{AccessHost.SecondId}/requests/{OldInstall.GuestId}", ("role", "member"))).Status);          // the post is the page of a gone request: 404, also before the "Really?" (the base shows the question only over a page that loads)
         Assert.Contains("Second App=viewer", await a.RolesOfAsync("test-guest"));
     }
 
@@ -491,7 +488,7 @@ public class AccessTests
     }
 
     [Fact]
-    public async Task The_mode_of_an_app_is_the_owners_alone_and_asks_for_a_proof()
+    public async Task The_mode_of_an_app_is_the_owners_alone_and_asks_Really()
     {
         await using var a = await AccessHost.StartAsync();
         var path = $"/centre/apps/{AccessHost.SecondId}/registration";
@@ -499,9 +496,8 @@ public class AccessTests
         Assert.Equal(HttpStatusCode.Forbidden, (await a.PostAsync(path, a.Member, OldInstall.MemberId, ("mode", "open"))).Status);
         var second = await a.Host.Kit.AddPersonAsync("second-admin", "admin");
         Assert.Equal(HttpStatusCode.Forbidden, (await a.PostAsync(path, second.Token, second.Id, ("mode", "open"))).Status);
-        await a.Host.Data.ExecAsync("update sessions set confirmed_at = null where user_id = $1", CancellationToken.None, OldInstall.OwnerId);
-        var noProof = await a.PostAsync(path, a.Owner, null, ("mode", "open"));
-        Assert.StartsWith("/confirm", noProof.Location ?? "");
+        var noPress = await a.PostAsync(path, a.Owner, null, ("mode", "open"));
+        Assert.True(ReallyKit.IsReally(noPress.Status, noPress.Html));
         var bad = await a.OwnerPostAsync(path, ("mode", "everybody"), ("default_role", ""));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, bad.Status);
         Assert.Equal("invite", await a.Host.Data.ScalarAsync<string>("select registration from oidc_apps where id = $1", CancellationToken.None, AccessHost.SecondId));

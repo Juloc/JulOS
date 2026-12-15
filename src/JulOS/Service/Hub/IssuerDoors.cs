@@ -217,10 +217,6 @@ internal static class IssuerDoors
         {
             case AuthorizeIssue.Issued i: await GoAsync(ctx, caller, i.Location); break;
             case AuthorizeIssue.Error e: await GoAsync(ctx, caller, e.Location); break;
-            // the last proof is too old for this request: the base's page "confirm it is you" (AUTH-15) and back here; the proof is then fresh
-            case AuthorizeIssue.NeedProof:
-                await GoAsync(ctx, caller, StepUpRule.ConfirmPath + "?purpose=oidc.authorize&next=" + Uri.EscapeDataString(Here(request, dropMark: true)));
-                break;
             default: await GoAsync(ctx, caller, IssuerPaths.NoAccess + "?client_id=" + Uri.EscapeDataString(v.ClientId)); break;
         }
     }

@@ -23,7 +23,7 @@ internal static class AppFields
 }
 
 /// <summary>
-/// Registers an app (step 3c): name, return addresses, addresses after the sign-out, the address for the back-channel logout and the roles the app offers. The post registers it (it asks the owner to confirm who they are first, AUTH-15: the proof is used up and the post is run
+/// Registers an app (step 3c): name, return addresses, addresses after the sign-out, the address for the back-channel logout and the roles the app offers. The post registers it (it asks "Really?" first, AUTH-15, decision 762: the form's own button is the press and the post is run
 /// again after it, so "Register" is pressed once) and answers with the page that shows the secret ONCE: it is the answer to the post, never to a visit and never after a redirect, so nothing keeps it. Every wrong field is named at once.
 /// </summary>
 [Page("/centre/apps/new", HubPermissions.Centre, MaxBody = 16 * 1024)]

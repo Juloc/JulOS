@@ -10,15 +10,15 @@ namespace JulOS.Links;
 /// <summary>
 /// The owner makes an install code for an app that is not there yet (docs/ON-BASE.md step 4, decisions 32 to 36; the old <c>POST /api/apps/install-code</c> with the owner in place of the Docker app): one-time (<c>jos_inst_</c> and 256 bits), 30 minutes, bound to ONE origin, and a newer code
 /// for the same origin takes the place of an older unused one. What the app may be given is in the code: the rights (cut to what JulOS offers), its name and id, the sign-in addresses and roles. The app presents the code at its first start (<c>install.json</c>, the base's
-/// <see cref="ConnectOptions.Install"/> hook, <see cref="LinkHooks"/>) and links itself with no browser. A link that is live is not replaced by a code of the owner (a store that installed it may replace it); JulOS's own address and the AI app's are refused. A step with a step-up
-/// whose proof is used up (AUTH-15), for the owner alone. The answer holds the code ONCE (<see cref="ServiceInfo.Secret"/>); the history has <c>link.install.issue</c> with the app and its rights, never the code.
+/// <see cref="ConnectOptions.Install"/> hook, <see cref="LinkHooks"/>) and links itself with no browser. A link that is live is not replaced by a code of the owner (a store that installed it may replace it); JulOS's own address and the AI app's are refused. A step that asks "Really?"
+/// (AUTH-15, decision 762), for the owner alone. The answer holds the code ONCE (<see cref="ServiceInfo.Secret"/>); the history has <c>link.install.issue</c> with the app and its rights, never the code.
 /// </summary>
 [NoTool("the administration of the sign-in centre is not a tool (TOOL-04)")]
 public sealed class IssueInstallCode(AuditStore audit, TimeProvider clock, ToolSettings tools, IAiEntries ai) : Service<InstallCodeInput, InstallCodeMade>
 {
     public const string Purpose = "link.install";
 
-    public override ServiceInfo Info => new(Op.Write, HubPermissions.Centre, Area.Admin) { StepUp = Purpose, SpendsProof = true, Secret = true };
+    public override ServiceInfo Info => new(Op.Write, HubPermissions.Centre, Area.Admin) { StepUp = Purpose, Secret = true };
 
     protected override Error? Validate(InstallCodeInput input)
     {

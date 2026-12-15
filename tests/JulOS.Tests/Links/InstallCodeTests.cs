@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace JulOS.Tests.Links;
 
 /// <summary>
-/// The install code (docs/ON-BASE.md step 4, S3): the owner mints it with a proof; it works once, for one origin, for thirty minutes; a replay takes back only what its own exchange made; a live link is replaced only by the store that made it; JulOS's own address and the AI
+/// The install code (docs/ON-BASE.md step 4, S3): the owner mints it after "Really?"; it works once, for one origin, for thirty minutes; a replay takes back only what its own exchange made; a live link is replaced only by the store that made it; JulOS's own address and the AI
 /// app's are never given away. Every origin, code and key here is made up (SEC-06).
 /// </summary>
 public class InstallCodeTests
@@ -200,7 +200,8 @@ public class InstallCodeTests
         Assert.DoesNotContain("jos_inst_", asMember.Html);
         Assert.Equal(0, await h.CountAsync("select count(*) from app_install_codes"));
 
-        var without = await h.PostAsync("/centre/install", h.Owner, null, LinksHost.CodeForm());          // no proof of the owner: the step-up page
+        var without = await h.PostAsync("/centre/install", h.Owner, null, LinksHost.CodeForm());          // no press of the owner: "Really?" on the same page
+        Assert.True(ReallyKit.IsReally(without.Status, without.Html));
         Assert.DoesNotContain("jos_inst_", without.Html);
         Assert.Equal(0, await h.CountAsync("select count(*) from app_install_codes"));
 

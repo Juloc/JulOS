@@ -5,7 +5,7 @@ using JulOS.Hub;
 namespace JulOS.Tools;
 
 /// <summary>
-/// "Zugänge" (moved from the old dialog): which AI assistants and agents have shown up, and what each may do in each app: nothing, read, or ask for writes (propose, which is where the buttons of the approvals come from). Rights that grow (a level up, trust) ask for a fresh proof;
+/// "Zugänge" (moved from the old dialog): which AI assistants and agents have shown up, and what each may do in each app: nothing, read, or ask for writes (propose, which is where the buttons of the approvals come from). Rights that grow (a level up, trust) ask "Really?";
 /// rights that shrink do not. The page reads the list once and decides the direction from the level it shows (the services refuse the wrong direction anyway: <c>tool.not_wider</c>, <c>tool.not_narrower</c>).
 /// </summary>
 [Page("/approvals/clients", Permissions.Session, MaxBody = 4096)]
@@ -41,7 +41,7 @@ public sealed class ToolClientsPage(ReadToolClients read, SetClientLevel widen, 
                 return d.Ok ? PageResult.Redirect("/approvals/clients", "approvals.client_deleted") : PageResult.Again(d.Error!);
             case "level":
                 if (!Guid.TryParse(form.Get("app"), out var app) || Levels.Parse(form.Get("level")) is null) return PageResult.Again(ToolErrors.Field("level", "tool.level"));
-                // a post is a page of its own, nothing was loaded: the narrowing service is tried first (no proof) and says "not narrower" when the level goes up, and then the widening one asks for the proof
+                // a post is a page of its own, nothing was loaded: the narrowing service is tried first (no "Really?") and says "not narrower" when the level goes up, and then the widening one asks "Really?"
                 var input = new ClientLevelInput(client, app, form.Get("level"));
                 var changed = await c.Run(narrow, input);
                 if (!changed.Ok && changed.Error!.Code == "tool.not_narrower") changed = await c.Run(widen, input);
@@ -69,7 +69,7 @@ public sealed class ToolClientsPage(ReadToolClients read, SetClientLevel widen, 
             // what it may do where: the levels as they are; changing one is the form below (a button for each app of each client would grow with both lists)
             foreach (var a in k.Apps) rows.Add(new El(Tag.P, new El(Tag.Strong, new Text(a.AppName + " ")), new Badge("approvals.level." + ToolStore.Word(a.Level), a.Level == ClientLevel.Propose ? "wait" : "")));
             // one small form for the three steps (PERF-04: a form of its own for each button made this page 119 kB with 50 clients); the buttons are the small ones of a list and say which step they post.
-            // Stopping and deleting only take rights away: no proof, as for a lowered level
+            // Stopping and deleting only take rights away: no "Really?", as for a lowered level
             var buttons = new List<IComponent>();
             if (k.Active) buttons.Add(Step(k.Trusted ? "untrust" : "trust", k.Trusted ? "approvals.untrust" : "approvals.trust", "outline", k.Trusted ? Ic.Minus : Ic.Shield));
             if (k.Active) buttons.Add(Step("block", "approvals.client_stop", "outline", Ic.Lock));

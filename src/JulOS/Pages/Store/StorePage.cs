@@ -13,22 +13,47 @@ public sealed class StorePage(ReadStore read) : Page
 {
     private StoreView _view = new(null, null, "docker_off", null, false, false, [], []);
 
-    /// <summary>The state of an app as one badge of its tile: the one thing that is going on with it (a running job, a block, the system mark, the link, the install, else "available").</summary>
+    /// <summary>The state of an app as one badge of its tile: the one thing that is going on with it (a running job, a block, what is left of it, the link, the system mark, the install, else "available").</summary>
     private static Badge State(StoreApp a) =>
         a.LastState == "running" ? new Badge("store.state.running", "wait")
         : a.Blocked is not null && !a.Installed ? new Badge("store.state.blocked", "danger")
-        : a.System ? new Badge("store.state.system", "")
+        : a.Leftover && !a.Installed ? new Badge("store.state.leftover", "warn")
         : a.Linked ? new Badge("store.state.linked", "ok")
+        : a.System ? new Badge("store.state.system", "")
         : a.Installed ? new Badge("store.state.installed", "")
         : new Badge("store.state.available", "");
 
-    /// <summary>The one button of a tile: Progress while a job runs, Open (a new tab, the origin of the install) for an installed app whose address is known, Install for an available one; none for a system app or one that cannot be installed now.</summary>
+    /// <summary>
+    /// What a tile gives to press (decision 118, the owner: one tap): Progress while a job runs; for an app that is installed and linked, Open (a new tab) when its address is known; installed and not linked, Connect (the app runs, it only needs its link; not for JulOS, the docker app
+    /// and Caddy, which get Open when their address is known); not installed (a system app or not, a leftover too), Install unless the docker app blocks it. Install and Connect are small forms (token and origin like every form, they work without script) that start the job AT ONCE with
+    /// the proposed address; before them stands what the app gets, the strong rights marked. Nothing is asked: only a step that loses data asks (reinstall, uninstall).
+    /// </summary>
     private static IReadOnlyList<IComponent>? Button(StoreApp a)
     {
-        if (a.System) return null;
         if (a.LastState == "running" && a.LastInstall is { } job) return [new LinkButton("/store/installs/" + job.ToString("D"), "store.progress", ButtonKind.Outline) { IconName = Ic.Clock, Mini = true }];
-        if (a.Installed) return a.OpenAt is { } at ? [new LinkButton(at, "store.open", ButtonKind.Primary) { NewTab = true, Mini = true }] : null;
-        return a.Blocked is null ? [new LinkButton("/store/" + a.Id + "/install", "store.install", ButtonKind.Primary) { IconName = Ic.Plus, Mini = true }] : null;
+        if (!a.Installed) return a.Blocked is null ? [new RightsLine(a.Rights), new PostButton("/store/" + a.Id + "/install", "store.install") { Kind = ButtonKind.Primary, IconName = Ic.Plus, Fields = [("quick", "1")] }] : null;
+        if (!a.Linked && StoreRules.Connectable(a.Id)) return [new RightsLine(a.Rights), new PostButton("/store/" + a.Id + "/connect", "store.connect_app") { Kind = ButtonKind.Primary, IconName = Ic.Link, Fields = [("quick", "1")] }];
+        return a.OpenAt is { } at ? [new LinkButton(at, "store.open", ButtonKind.Primary) { NewTab = true, Mini = true }] : null;
+    }
+
+    /// <summary>The rights an install or a connect will give, as a small line of words ("Gets: Sign-in, Tools, Notices"); a strong one is a warn badge. The same list the code is made from (<see cref="StoreRules.RightsFor"/>; the AI entry shows on the job page, which knows if the AI app is connected).</summary>
+    private sealed class RightsLine(IReadOnlyList<string>? rights) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            if (rights is not { Count: > 0 }) return;
+            h.Open(Tag.Span); h.Class("rm"u8);
+            h.T("store.rights_line"); h.Text(" ");
+            var first = true;
+            foreach (var r in rights)
+            {
+                if (!first && !StoreRules.IsStrong(r)) h.Text(", ");
+                first = false;
+                if (StoreRules.IsStrong(r)) Badge.Write(ref h, "store.right." + r, "warn");
+                else h.T("store.right." + r);
+            }
+            h.Close(Tag.Span);
+        }
     }
 
     private static ListRow Tile(StoreApp a) =>

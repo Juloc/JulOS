@@ -168,6 +168,7 @@ public static class JulOSHost
         services.AddSingleton<StoreSettings>();
         services.TryAddSingleton<StoreHttp>();
         services.AddSingleton<DockerAppClient>();
+        services.AddSingleton<StoreStarter>();
         services.AddHostedService<InstallPollWorker>();
     }
 

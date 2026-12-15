@@ -111,4 +111,32 @@ public static partial class StoreRules
     };
 
     public static string Code(string? code) => code is not null && KnownCodes.Contains(code) ? code : "failed";
+
+    /// <summary>
+    /// The host name of an address the docker app says a stack has (a host name or an origin): lower case, https and no port when it is an origin, and a full host name (<see cref="HostOk"/>); null for anything else. The code of the store is bound to <c>https://host</c>,
+    /// so only such an address can be the app's own.
+    /// </summary>
+    public static string? AddressHost(string? address)
+    {
+        if (string.IsNullOrWhiteSpace(address)) return null;
+        var a = address.Trim().ToLowerInvariant();
+        if (a.Contains("://"))
+        {
+            if (!Uri.TryCreate(a, UriKind.Absolute, out var u) || u.Scheme != "https" || !u.IsDefaultPort || u.PathAndQuery != "/" || u.UserInfo.Length > 0) return null;
+            a = u.Host;
+        }
+        return HostOk(a) ? a : null;
+    }
+
+    /// <summary>
+    /// The address a running app is reached at, for the link of a connect (docs/STORE-LINK.md): the address its stack says it has (<paramref name="stackAddress"/>, the docker app's <c>address</c>: it links the app there), else the host of its last install or connect here, else the
+    /// one origin of the desk that fits its id (<see cref="OriginFor"/>, https only); null when none is known and the proposal of Caddy decides. The code is bound to this very address: a mismatch with where the app really is burns the code.
+    /// </summary>
+    public static string? KnownHost(string app, string? lastHost, IEnumerable<string> deskOrigins, string? stackAddress)
+    {
+        if (AddressHost(stackAddress) is { } own) return own;
+        if (HostOk(lastHost)) return lastHost;
+        if (OriginFor(app, deskOrigins) is { } origin && origin.StartsWith("https://", StringComparison.Ordinal) && AddressHost(origin) is { } host) return host;
+        return null;
+    }
 }

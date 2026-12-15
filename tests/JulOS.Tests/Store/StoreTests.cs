@@ -368,13 +368,12 @@ public class StoreTests
         Assert.Contains("href=\"https://todo.example.com\"", html);          // Open: the origin of the install
         Assert.Contains("noopener", html);
         Assert.Contains("History", html);
-        // the name leads to the app's page, the button of an available app goes there too; a system app, a blocked one and an installed one have only the name
+        // the name leads to the app's page, the button of an app that is not installed goes there too (a system app as well, decision 117); a blocked one and an installed one have only the name
         static int Links(string page, string app) => System.Text.RegularExpressions.Regex.Matches(page, "href=\"/store/" + app + "/install\"").Count;
-        Assert.Equal(1, Links(html, "notes"));
+        Assert.Equal(1, Links(html, "notes"));          // a system app that is not installed: the name, and its Install is a form (a tap)
+        Assert.Contains("action=\"/store/notes/install\"", html);
         Assert.Equal(1, Links(html, "old"));
         Assert.Equal(1, Links(html, "todo"));
-        h.Docker.SystemApps.Clear();
-        Assert.Equal(2, Links((await h.GetAsync("/store")).Html, "notes"));          // available: name and Install
 
         // taken away: no Open for the app any more
         h.Docker.Installed.Remove("todo");
@@ -495,14 +494,21 @@ public class StoreTests
     }
 
     [Fact]
-    public async Task The_step_up_is_asked_before_an_install_and_an_install_without_it_makes_nothing()
+    public async Task An_install_asks_no_step_up_but_a_reinstall_and_an_uninstall_still_do()
     {
         await using var h = await StoreHost.StartAsync();
-        var post = await h.Links.PostAsync(Todo, h.Owner, null, ("host", "todo.example.com"), ("reach", "home"));          // no proof
-        Assert.NotEqual(HttpStatusCode.OK, post.Status);
-        Assert.Contains("/confirm", post.Location ?? post.Html);
-        Assert.Equal(0, await h.Links.CountAsync("select count(*) from app_install_codes"));
-        Assert.DoesNotContain(h.Docker.Requests, r => r.Method == HttpMethod.Post);
+        var post = await h.Links.PostAsync(Todo, h.Owner, null, ("host", "todo.example.com"), ("reach", "home"));          // no proof: an install loses nothing, so it starts
+        StoreHost.JobIdOf(post);
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from app_install_codes"));
+        h.Docker.Jobs.Values.Single().Outcome = "ok";
+        await h.PollAsync();
+        foreach (var path in new[] { "/store/todo/reinstall", "/store/todo/uninstall" })
+        {
+            var asked = await h.Links.PostAsync(path, h.Owner, null);          // these can lose data: the owner is asked
+            Assert.NotEqual(HttpStatusCode.OK, asked.Status);
+            Assert.Contains("/confirm", asked.Location ?? asked.Html);
+        }
+        Assert.Single(h.Docker.Requests, r => r.Method == HttpMethod.Post);          // nothing but the install reached the docker app
     }
 
     [Fact]
@@ -573,14 +579,17 @@ public class StoreTests
         await h.Links.CountAsync("select count(*) from account_audit where event = 'stepup.confirmed' and detail = '" + purpose + "'");
 
     [Fact]
-    public async Task One_press_of_Install_runs_the_install_without_a_confirm_page()
+    public async Task One_tap_of_Install_on_the_tile_runs_the_install_with_the_proposed_address_and_asks_nothing()
     {
         await using var h = await StoreHost.StartAsync();
-        var (answer, purpose) = await h.PressAsync(Todo, ("host", "todo.example.com"), ("reach", "home"));
-        Assert.Equal(InstallApp.Purpose, purpose);
-        StoreHost.JobIdOf(answer);          // a redirect to the job, not to /confirm
-        Assert.Contains(h.Docker.Requests, r => r.Method == HttpMethod.Post && r.Path.EndsWith("/installs", StringComparison.Ordinal));
-        Assert.Equal(1, await PressesAsync(h, InstallApp.Purpose));
+        var (answer, page) = await h.TapAsync(Todo);          // no proof, no purpose, no address in the post
+        var job = StoreHost.JobIdOf(answer);          // a redirect to the job, not to /confirm and not to a question
+        Assert.DoesNotContain("_confirms", page.Substring(page.IndexOf("action=\"" + Todo + "\"", StringComparison.Ordinal), 400));
+        var start = h.Docker.Requests.Last(r => r.Method == HttpMethod.Post && r.Path.EndsWith("/installs", StringComparison.Ordinal));
+        Assert.Equal("todo.example.com", start.Body.GetProperty("host").GetString());          // Caddy's proposal
+        Assert.Equal("home", start.Body.GetProperty("reach").GetString());
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from account_audit where event = 'stepup.confirmed'"));
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from store_installs where id = $1 and kind = 'install' and 'signin' = any(rights)", job));
     }
 
     private static async Task<StoreHost> InstalledAsync()

@@ -1,0 +1,104 @@
+using Base.Accounts;
+using Base.Core;
+using Base.Data;
+using Base.Service;
+using JulOS.Hub;
+using JulOS.Links;
+using JulOS.Tools;
+
+namespace JulOS.Store;
+
+/// <summary>
+/// The one start of the store (<see cref="InstallApp"/> and <see cref="ConnectApp"/> are two doors to it, C-14): finds the address (typed, or, for the tile's one tap, the app's own or Caddy's proposal), checks it, makes the install code with the rights
+/// <see cref="StoreRules.RightsFor"/> says (the app's own declaration, cut to what JulOS offers a store code), asks the docker app (<c>POST /installs</c>, with <c>connect: true</c> for a connect) and keeps the row of the job with the rights. It works inside the transaction of
+/// the service that calls it, so when the docker app refuses or does not answer the code is never made and no row is left. A live link of this address is replaced only when the store made it (a code that says so); one made on the consent page or by the owner's own code is not
+/// touched. A connect is refused for JulOS, the docker app and Caddy, for an app that the docker app does not run (<c>not_installed</c>) and for an app that a live link names already. The history gets <c>store.install</c> or <c>store.connect</c> with the app, the address, how it is
+/// reached and the rights: never the code.
+/// </summary>
+public sealed class StoreStarter(AuditStore audit, TimeProvider clock, ConnectStore connect, ToolSettings tools, IAiEntries ai, DockerAppClient docker, JulOS.Desktop.DeskMemory desk)
+{
+    /// <summary>The check of what the owner typed, every wrong field named at once (FORM-02). No host at all is the tile's tap: the address and the reach are found by <see cref="RunAsync"/>.</summary>
+    public static Error? Check(InstallInput input)
+    {
+        var v = new Validator();
+        if (!StoreRules.AppOk(input.App)) v.Fail("app", "store.app");
+        if (input.Host is not null)
+        {
+            if (!StoreRules.HostOk(input.Host)) v.Fail("host", "store.host");
+            if (!StoreRules.ReachOk(input.Reach)) v.Fail("reach", "store.reach");
+            if (input.Protected && input.Reach != StoreRules.Internet) v.Fail("protected", "store.protected");
+        }
+        return v.Error;
+    }
+
+    public async ValueTask<Result<Guid>> RunAsync(Call<InstallInput> c, bool connectMode)
+    {
+        if (!await AppRegistry.IsOwnerAsync(c.Tx, c.UserId, c.Ct)) return CentreErrors.OwnerOnly;
+        if (connectMode && !StoreRules.Connectable(c.In.App)) return StoreErrors.NotConnectable;
+        var config = StoreSettings.Parse(await c.Tx.QueryAsync(StoreSettings.ConfigSql, StoreSettings.ReadRow, c.Ct));
+        var centre = config.Issuer;
+        if (centre is null || ConnectRules.OriginOf(centre) is not { } hub) return LinkErrors.CentreOff;
+        if (await StoreStore.RunningAsync(c.Tx, c.In.App, c.Ct)) return StoreErrors.Busy;
+        // a connect gives a link to an app that has none: one that a live link names by its id has it already
+        if (connectMode && (await c.Tx.QueryAsync(StoreStore.LiveLinksSql, r => r.GetString(0), c.Ct)).Contains(c.In.App)) return StoreErrors.AlreadyLinked;
+
+        try
+        {
+            var session = await docker.OpenAsync(config, c.Ct);
+            var catalog = await session.AppsAsync(c.Ct);
+            if (catalog.Apps.FirstOrDefault(a => a.Id == c.In.App) is not { } entry) return StoreErrors.From(new DockerAppException("not_found"));
+            if (connectMode && !entry.Installed) return StoreErrors.From(new DockerAppException("not_installed"));
+
+            // the address: typed by the owner, or (the tile's tap) the app's own for a connect, else the proposal of the docker app and Caddy
+            var (host, reach, isProtected) = (c.In.Host, c.In.Reach, c.In.Protected);
+            if (host is null)
+            {
+                var last = (await c.Tx.QueryAsync("select host, reach, protected from store_installs where app = $1 and kind in ('install', 'connect') and host is not null order by started_at desc limit 1",
+                    r => (Host: r.GetString(0), Reach: r.TextOrNull(1), Protected: r.GetBoolean(2)), c.Ct, c.In.App)).Cast<(string Host, string? Reach, bool Protected)?>().FirstOrDefault();
+                if (connectMode && StoreRules.KnownHost(entry.Id, last?.Host, desk.Origins(), entry.Address) is { } known)
+                    (host, reach, isProtected) = (known, last?.Reach is { } r0 && StoreRules.ReachOk(r0) ? r0 : entry.Reach, last is { } l ? l.Protected : entry.Protected);
+                else
+                {
+                    var proposal = await session.ProposalAsync(c.In.App, c.Ct);          // a refusal of Caddy comes out as its own code, the page shows it and the form to type an address
+                    (host, reach, isProtected) = (proposal.Host, proposal.Reach, proposal.Protected);
+                }
+                if (isProtected && reach != StoreRules.Internet) isProtected = false;
+            }
+            var origin = StoreRules.OriginOf(host);
+            var site = (await c.Tx.QueryAsync("select value #>> '{}' from instance_settings where key = 'site.address'", r => r.GetString(0), c.Ct)).FirstOrDefault();
+            // JulOS, the AI app, this installation and the docker app itself are never "installed" (an install code for the docker app's own address would link something else in its place)
+            // the install of the AI app itself may sit at the address that is the AI app's already (decision 113: a second install of it); every other app may not
+            if (LinkRules.OwnOrigin(origin, centre, await tools.AiOriginAsync(c.Ct), site, StoreRules.IsAiApp(c.In.App)) || string.Equals(config.DockerOrigin, origin, StringComparison.OrdinalIgnoreCase)) return StoreErrors.Field("host", "link.own");
+
+            // an address that is linked already is not taken over by accident: a link the store made is replaced (by a code that says so); any other is taken back only when the owner ticked the box (the same take-back as Settings > Connected apps, in this transaction, audited the same)
+            var live = await c.Tx.QueryAsync("""
+                select a.id, a.name, coalesce(l.by_store, false) from connected_apps a left join app_links l on l.connected_app_id = a.id
+                where lower(a.origin) = lower($1) and a.key_hash is not null and a.revoked_at is null
+                """, r => (Id: r.GetGuid(0), Name: r.GetString(1), ByStore: r.GetBoolean(2)), c.Ct, origin);
+            var replace = live.Count > 0;
+            if (live.Count > 0 && !live[0].ByStore)
+            {
+                // the name of the linked app travels in the message, the page names it beside the box
+                if (!c.In.ReplaceLink) return new Error(ErrorKind.Invalid, "invalid", live[0].Name, new Dictionary<string, string> { ["replace_link"] = "store.link_exists" });
+                if (await connect.RevokeByIdAsync(c.Tx, live[0].Id, c.Ct) is not { } old) return LinkErrors.AlreadyLinked;
+                await audit.AddAsync(c.Tx, c.Caller.Name, "connect.revoke", c.Client.Address, $"{old.Name} ({old.Origin}), by the store {(connectMode ? "connect" : "install")}", c.Ct);
+                await connect.NotifyChangedAsync(c.Tx, old, old.Scopes, [], c.Ct);
+                replace = false;
+            }
+
+            var name = ConnectRules.NameProblem(entry.Label) is null ? entry.Label : entry.Id;
+            var wanted = StoreRules.CodeFor(entry.Id, name, origin, await ai.BaseAsync(c.Ct) is not null, entry.HubScopes);
+            var request = LinkRules.CleanInstall(wanted, new Validator(), byStore: true) with { Replace = replace };
+            var code = LinkRules.NewCode();
+            if (!await InstallCodes.IssueAsync(c.Tx, LinkRules.Hash(code), request, null, c.UserId, clock.GetUtcNow(), c.Ct, byStore: true)) return LinkErrors.TooMany;
+
+            var job = await session.StartAsync(new DockerStart(entry.Id, host, reach, isProtected, new DockerHubLink(hub, code, config.HubInner), false, connectMode), c.Ct);
+            var id = Ids.New();
+            var kind = connectMode ? "connect" : "install";
+            await StoreStore.AddAsync(c.Tx, id, kind, entry.Id, name, host, origin, reach, isProtected, job, c.UserId, clock.GetUtcNow(), c.Ct, request.Scopes);
+            await audit.AddAsync(c.Tx, c.Caller.Name, "store." + kind, c.Client.Address, $"{name} ({origin}) reach={reach}{(isProtected ? " protected" : "")} rights={string.Join(',', request.Scopes)}", c.Ct);
+            return id;
+        }
+        catch (DockerAppException e) { return StoreErrors.From(e); }
+    }
+}

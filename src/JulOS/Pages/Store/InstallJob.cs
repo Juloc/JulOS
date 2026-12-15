@@ -12,20 +12,20 @@ public static class InstallJob
 {
     public const string RegionName = "install-job", Stream = "/api/live/store/installs", PartAt = "/store/installs/panel", Topic = "store.installs";
 
-    private static readonly string[] KnownSteps = ["catalog", "stack", "start", "address", "link", "database", "health", "stop", "remove", "uninstall"];
+    private static readonly string[] KnownSteps = ["catalog", "stack", "start", "address", "link", "database", "health", "stop", "remove", "uninstall", "restart"];
 
     /// <summary>What the store kept of the job: the step that runs (else the first that is not done), how many are done of how many, and for a failed one the code of the outcome that has a text.</summary>
     public static JobProgress Progress(InstallRow row)
     {
         var steps = row.Steps;
-        var current = steps.FirstOrDefault(s => s.State == "run") ?? steps.FirstOrDefault(s => s.State != "done");
+        var current = steps.FirstOrDefault(s => s.State == "run") ?? steps.FirstOrDefault(s => s.State is not ("done" or "skipped"));
         var step = current is not null && Array.IndexOf(KnownSteps, current.Key) >= 0 ? current.Key : null;
         var error = row.Outcome is "lost" or "timeout" or "not_confirmed" ? row.Outcome : null;
-        return new JobProgress(row.State, step, steps.Count(s => s.State == "done"), steps.Count, error);
+        return new JobProgress(row.State, step, steps.Count(s => s.State is "done" or "skipped"), steps.Count, error);
     }
 
     /// <summary>The panel as the page and its part write it: a path of this server leads on (the store) or back to try again.</summary>
-    public static JobPanel Panel(InstallRow row) => new(Progress(row), "/store", "/store/" + Uri.EscapeDataString(row.App) + "/install") { StepPrefix = "store.stepname." };
+    public static JobPanel Panel(InstallRow row) => new(Progress(row), "/store", "/store/" + Uri.EscapeDataString(row.App) + (row.Kind == "connect" ? "/connect" : "/install")) { StepPrefix = "store.stepname." };
 
     public static LiveRegion Region(InstallRow row) =>
         new(RegionName, PartAt + "?id=" + row.Id.ToString("D"), Stream, Panel(row));

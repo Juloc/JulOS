@@ -6,11 +6,13 @@ using JulOS.Links;
 namespace JulOS.Store;
 
 /// <summary>
-/// What the owner confirms before an install (decision 37: JulOS PROPOSES the address and how the app is reached, the owner confirms with one click): the docker app's catalog entry for the app, Caddy's proposal for its address (the app's id, a number when that is taken) and the
-/// entry's default of reach (none is "home"). When Caddy is not connected, or does not answer, there is no proposal: the page says so (<see cref="ProposalView.Problem"/>) and the owner types an address. Two calls to the docker app, no write. The owner alone.
+/// What the owner confirms before an install or a connect (decision 37: JulOS PROPOSES the address and how the app is reached, the owner confirms with one click): the docker app's catalog entry for the app, Caddy's proposal for its address (the app's id, a number when that is taken) and the
+/// entry's default of reach (none is "home"), and the rights the app will get (<see cref="StoreRules.RightsFor"/>, decision 117). For a CONNECT (<see cref="ProposeInput.Connect"/>) the address proposed is the one the app has already: the address its stack says it has, else the host of its last install here, else the one address
+/// of the desk's origins that fits its id (<see cref="StoreRules.KnownHost"/>), else Caddy's. When Caddy is not connected, or does not answer, there is no proposal: the page says so (<see cref="ProposalView.Problem"/>) and the owner types an address. At most two calls to the docker
+/// app, no write. The owner alone.
 /// </summary>
 [NoTool("the store is the administration of the owner, not a tool (TOOL-04)")]
-public sealed class ProposeInstall(DockerAppClient docker, IAiEntries ai) : Service<ProposeInput, ProposalView>
+public sealed class ProposeInstall(DockerAppClient docker, IAiEntries ai, JulOS.Desktop.DeskMemory desk) : Service<ProposeInput, ProposalView>
 {
     public override ServiceInfo Info => new(Op.Read, HubPermissions.Centre, Area.Admin);
 
@@ -18,20 +20,32 @@ public sealed class ProposeInstall(DockerAppClient docker, IAiEntries ai) : Serv
 
     protected override async ValueTask<Result<ProposalView>> Run(Call<ProposeInput> c)
     {
-        var (owner, config) = await StoreErrors.OwnerAndConfigAsync(c.Sql, c.UserId, c.Ct);
-        if (!owner) return CentreErrors.OwnerOnly;
+        // the owner, the settings, the links that name an app and the host of the last install: ONE trip
+        var batch = c.Sql.Batch();
+        var ownerRow = batch.Add(StoreErrors.IsOwnerSql, r => r.GetBoolean(0), c.UserId);
+        var configRow = batch.Add(StoreSettings.ConfigSql, StoreSettings.ReadRow);
+        var live = batch.Add(StoreStore.LiveLinksSql, r => r.GetString(0));
+        var lastHost = batch.Add("select host from store_installs where app = $1 and kind in ('install', 'connect') and host is not null order by started_at desc limit 1", r => r.GetString(0), c.In.App);
+        await batch.RunAsync(c.Ct);
+        if (!ownerRow.Items.Single()) return CentreErrors.OwnerOnly;
+        var config = StoreSettings.Parse(configRow.Items);
         try
         {
             var session = await docker.OpenAsync(config, c.Ct);
             var catalog = await session.AppsAsync(c.Ct);
             if (catalog.Apps.FirstOrDefault(a => a.Id == c.In.App) is not { } app) return StoreErrors.From(new DockerAppException("not_found"));
-            string? problem = null;
+            string? problem = null, known = null;
             DockerProposal? proposal = null;
-            try { proposal = await session.ProposalAsync(c.In.App, c.Ct); }
-            catch (DockerAppException e) when (e.Code.StartsWith("caddy_", StringComparison.Ordinal) || e.Code == "catalog_unavailable") { problem = e.Code; }
+            if (c.In.Connect) known = StoreRules.KnownHost(app.Id, lastHost.Items.FirstOrDefault(), desk.Origins(), app.Address);
+            if (known is null)
+            {
+                try { proposal = await session.ProposalAsync(c.In.App, c.Ct); }
+                catch (DockerAppException e) when (e.Code.StartsWith("caddy_", StringComparison.Ordinal) || e.Code == "catalog_unavailable") { problem = e.Code; }
+            }
             var reach = proposal?.Reach ?? app.Reach;
-            return new ProposalView(app.Id, proposal?.Label ?? app.Label, proposal?.Host ?? "", proposal?.Domain ?? "", reach, proposal?.Protected ?? app.Protected, problem, app.Installed, app.Blocked, app.ExceptionCount, app.Database, catalog.DatabaseConfigured,
-                await ai.BaseAsync(c.Ct) is not null, System: StoreRules.IsSystem(app.Id, app.System));
+            var aiOn = await ai.BaseAsync(c.Ct) is not null;
+            return new ProposalView(app.Id, proposal?.Label ?? app.Label, known ?? proposal?.Host ?? "", proposal?.Domain ?? "", reach, proposal?.Protected ?? app.Protected, problem, app.Installed, app.Blocked, app.ExceptionCount, app.Database, catalog.DatabaseConfigured,
+                aiOn, System: StoreRules.IsSystem(app.Id, app.System), Rights: StoreRules.RightsFor(app.Id, aiOn, app.HubScopes), Linked: live.Items.Contains(app.Id), Leftover: app.Leftover && !app.Installed);
         }
         catch (DockerAppException e) when (e.Code != "not_found") { return new ProposalView(c.In.App, c.In.App, "", "", StoreRules.Home, false, e.Code, false, null, 0, false, true, false, Open: false); }
         catch (DockerAppException e) { return StoreErrors.From(e); }

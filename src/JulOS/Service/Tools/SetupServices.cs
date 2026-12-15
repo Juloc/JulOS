@@ -6,7 +6,7 @@ using JulOS.Hub;
 
 namespace JulOS.Tools;
 
-// What the owner of the centre sets so the AI app's tool calls can be signed (decisions 22 to 27, as the administration of the centre: the owner alone, with a step-up): which app is THE AI app. The address statements are for and the id an app has itself
+// What the owner of the centre sets so the AI app's tool calls can be signed (decisions 22 to 27, as the administration of the centre: the owner alone, with "Really?" (AUTH-15)): which app is THE AI app. The address statements are for and the id an app has itself
 // come from the app's live link (decision 32); the owner writes neither (decision 106).
 
 /// <summary>The setup in ONE batch: the address of the AI app, and every registered app with what is set for it (the owner only, as every page of the centre).</summary>

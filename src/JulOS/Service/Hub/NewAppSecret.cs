@@ -6,7 +6,7 @@ namespace JulOS.Hub;
 
 /// <summary>
 /// A new secret for an app (moved from <c>POST /api/security/oidc/apps/{id}/secret</c>): the old one stops at once, the app has to be given the new one. The answer holds it ONCE (only its hash is stored); the history gets <c>oidc.app.secret</c> with the name of the app.
-/// A step whose proof is used up, for the owner alone.
+/// A step that asks "Really?", for the owner alone.
 /// </summary>
 [NoTool("the administration of the sign-in centre is not a tool (TOOL-04)")]
 public sealed class NewAppSecret(AuditStore audit, TimeProvider clock) : Service<Guid, AppSecret>

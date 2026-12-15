@@ -6,7 +6,7 @@ using JulOS.Hub;
 namespace JulOS.Links;
 
 /// <summary>
-/// An install code for a new app (step 4, decision 34): the owner says the address of the app, what it may be given and, for the sign-in, where it returns to and which roles it knows; the post makes the code (it asks the owner to confirm who they are first, AUTH-15: the proof is used up
+/// An install code for a new app (step 4, decision 34): the owner says the address of the app, what it may be given and, for the sign-in, where it returns to and which roles it knows; the post makes the code (it asks "Really?" first, AUTH-15, decision 762: the form's own button is the press
 /// and the post is run again after it) and answers with the page that shows it ONCE: the answer to the post, never to a visit and never after a redirect, so nothing keeps it. The app takes the code from its <c>install.json</c> at its first start. Every wrong field is named at once.
 /// The owner of the centre alone.
 /// </summary>

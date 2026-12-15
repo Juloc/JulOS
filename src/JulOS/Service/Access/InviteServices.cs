@@ -5,7 +5,7 @@ using JulOS.Hub;
 
 namespace JulOS.Access;
 
-// The invitation of a person to apps (decision 28): the owner's, which gives any role the app offers and asks for a proof first, and a member's, which gives the default role of an app that lets members invite. Both are Execute services over the base's logic of the people,
+// The invitation of a person to apps (decision 28): the owner's, which gives any role the app offers and asks "Really?" first, and a member's, which gives the default role of an app that lets members invite. Both are Execute services over the base's logic of the people,
 // which owns its connections (SVC-01); the rules are in AppInvites, the one place.
 
 /// <summary>The owner invites a person to one or more apps with the roles they choose. A dangerous step (AUTH-15: a role is access). The owner alone; another administrator of JulOS invites as any member does. The history gets <c>access.invite</c>.</summary>

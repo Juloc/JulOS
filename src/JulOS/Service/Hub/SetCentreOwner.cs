@@ -6,7 +6,7 @@ namespace JulOS.Hub;
 
 /// <summary>
 /// Hands the centre to another person (moved from <c>PUT /api/security/oidc/owner</c>): the one who has <c>admin</c> in every app. It changes only on purpose, never by itself. The new owner must be an active administrator of JulOS (the administration is for administrators,
-/// SEC-03). Because the owner has admin in every app, the role of both people changes everywhere: their sessions in every app end (the logout tokens are queued in the same transaction) and the next sign-in carries the new role. The owner alone, a step whose proof is used up;
+/// SEC-03). Because the owner has admin in every app, the role of both people changes everywhere: their sessions in every app end (the logout tokens are queued in the same transaction) and the next sign-in carries the new role. The owner alone, a step that asks "Really?";
 /// the history gets <c>oidc.owner.set</c> with the name of the new owner.
 /// </summary>
 [NoTool("the administration of the sign-in centre is not a tool (TOOL-04)")]

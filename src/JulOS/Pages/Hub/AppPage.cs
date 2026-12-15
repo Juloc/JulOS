@@ -82,7 +82,7 @@ public sealed class AppPage(ReadApp read) : Page
                     ("centre.col.state", new Badge(link.Live ? "link.live" : "link.revoked", link.Live ? "ok" : "danger")),
                     ("link.col.since", new SayAt("link.since", "date", link.LinkedAt))),
             ];
-            // taking the key back is the base's own page (a step whose proof is used up); what the link stood for ends with it (decision 33)
+            // taking the key back is the base's own page (a step that asks "Really?"); what the link stood for ends with it (decision 33)
             if (link.Live) body.Add(new El(Tag.Div, new LinkButton($"/settings/connected-apps/{link.ConnectedAppId}/revoke", "link.unlink", ButtonKind.QuietDanger) { IconName = Ic.X }).Class("cluster"));
             page.Add(new Card("link.card", [.. body]));
         }

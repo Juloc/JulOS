@@ -6,7 +6,7 @@ namespace JulOS.Hub;
 
 /// <summary>
 /// Removes an app from the centre (moved from <c>DELETE /api/security/oidc/apps/{id}</c>) with its roles, codes, tokens and queued logout tokens; the app cannot sign anybody in any more. Block it first when its sessions must end (its logout tokens hang on the app and go with it,
-/// as before). The owner alone, a step whose proof is used up; the history gets <c>oidc.app.delete</c> with the name.
+/// as before). The owner alone, a step that asks "Really?"; the history gets <c>oidc.app.delete</c> with the name.
 /// </summary>
 [NoTool("the administration of the sign-in centre is not a tool (TOOL-04)")]
 public sealed class DeleteApp(AuditStore audit, RegistrationPolicy policy) : Service<Guid, None>

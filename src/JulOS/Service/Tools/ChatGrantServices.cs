@@ -4,7 +4,7 @@ using Base.Service;
 
 namespace JulOS.Tools;
 
-// The person's "yes for this chat" as a list they can end (decision 22): each grant on its own, or all of them. Ending is the safe direction and asks for no proof.
+// The person's "yes for this chat" as a list they can end (decision 22): each grant on its own, or all of them. Ending is the safe direction and asks for no "Really?".
 
 /// <summary>The grants of the person (the running ones first, then what ended in the last two days), in ONE read. Never a value, never the session of the chat (only the derived id's first characters).</summary>
 [NoTool("the permissions for chats are the person's own to see, never an AI's tool (TOOL-04)")]
@@ -31,7 +31,7 @@ public sealed class EndChatGrant(AuditStore audit, TimeProvider clock) : Service
 }
 
 /// <summary>
-/// <c>POST /api/tools/v1/chats/end</c>: the AI app says a chat ended; every running grant of the asking client for that chat ends (<c>ended_by</c> chat_end) and the next call of the chat asks again. Narrowing, so no proof (decision 26). Another client's grant and another
+/// <c>POST /api/tools/v1/chats/end</c>: the AI app says a chat ended; every running grant of the asking client for that chat ends (<c>ended_by</c> chat_end) and the next call of the chat asks again. Narrowing, so no "Really?" (decision 26). Another client's grant and another
 /// chat's are not touched; an unknown client or no grant is a quiet no-op (idempotent). The history keeps a line when something ended.
 /// </summary>
 [NoTool("a door of the sign-in centre for the AI app, never a tool (TOOL-04)")]

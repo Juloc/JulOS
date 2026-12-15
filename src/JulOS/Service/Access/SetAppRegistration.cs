@@ -7,7 +7,7 @@ namespace JulOS.Access;
 
 /// <summary>
 /// Sets how people come into an app (decision 28): the mode (invite, members, approval, open) and the default role. A mode that lets people in without the owner needs a role they can have (the owner's choice, or the app's lowest that is not <c>admin</c>), else the field says so.
-/// The setting of the base for the installation is written in the same transaction as the most open mode of the apps (<see cref="AccessStore.SyncInstanceAsync"/>) and the base's memory told after it. The owner alone, with a step-up (opening an app is giving access);
+/// The setting of the base for the installation is written in the same transaction as the most open mode of the apps (<see cref="AccessStore.SyncInstanceAsync"/>) and the base's memory told after it. The owner alone, with "Really?" (AUTH-15) (opening an app is giving access);
 /// the history gets <c>access.mode</c> with the name of the app and the mode.
 /// </summary>
 [NoTool("the administration of the sign-in centre is not a tool (TOOL-04)")]

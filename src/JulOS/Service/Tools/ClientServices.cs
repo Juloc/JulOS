@@ -6,7 +6,7 @@ using JulOS.Hub;
 
 namespace JulOS.Tools;
 
-// What the person lets each client of the AI app do in each app (moved from the old McpApprovalEndpoints: levels and the trust switch). Rights that GROW (a level up, trust) ask for a fresh proof; rights that SHRINK do not (they only narrow). Lowering a level
+// What the person lets each client of the AI app do in each app (moved from the old McpApprovalEndpoints: levels and the trust switch). Rights that GROW (a level up, trust) ask "Really?"; rights that SHRINK do not (they only narrow). Lowering a level
 // from propose ends what waited or was approved for that client in that app, and its permissions for a chat there (decision 22).
 
 /// <summary>The person's clients with the apps each has a level in, and the apps the person has a role in (to give a level in), in ONE read.</summary>
@@ -63,7 +63,7 @@ internal static class Levels
     }
 }
 
-/// <summary>Gives a client more rights in an app (none to read or propose, read to propose): the person confirms who they are first (AUTH-15). Never for an app the person has no role in.</summary>
+/// <summary>Gives a client more rights in an app (none to read or propose, read to propose): the person is asked "Really?" first (AUTH-15). Never for an app the person has no role in.</summary>
 [NoTool("what an AI client may do is the person's own decision, never a tool (TOOL-04)")]
 public sealed class SetClientLevel(AuditStore audit, TimeProvider clock) : Service<ClientLevelInput, None>
 {
@@ -74,7 +74,7 @@ public sealed class SetClientLevel(AuditStore audit, TimeProvider clock) : Servi
     protected override ValueTask<Result<None>> Run(Call<ClientLevelInput> c) => Levels.SetAsync(c, true, audit, clock);
 }
 
-/// <summary>Takes rights away (propose to read or none, read to none): at once, no proof (it only narrows).</summary>
+/// <summary>Takes rights away (propose to read or none, read to none): at once, no "Really?" (it only narrows).</summary>
 [NoTool("what an AI client may do is the person's own decision, never a tool (TOOL-04)")]
 public sealed class LowerClientLevel(AuditStore audit, TimeProvider clock) : Service<ClientLevelInput, None>
 {
@@ -83,7 +83,7 @@ public sealed class LowerClientLevel(AuditStore audit, TimeProvider clock) : Ser
     protected override ValueTask<Result<None>> Run(Call<ClientLevelInput> c) => Levels.SetAsync(c, false, audit, clock);
 }
 
-/// <summary>"Trust this agent": a trusted client at level propose may use the app's freed tools without asking. Widens what an outside agent may do: the person confirms who they are first.</summary>
+/// <summary>"Trust this agent": a trusted client at level propose may use the app's freed tools without asking. Widens what an outside agent may do: the person is asked "Really?" first.</summary>
 [NoTool("what an AI client may do is the person's own decision, never a tool (TOOL-04)")]
 public sealed class TrustClient(AuditStore audit) : Service<ClientTrustInput, None>
 {
@@ -99,7 +99,7 @@ public sealed class TrustClient(AuditStore audit) : Service<ClientTrustInput, No
     }
 }
 
-/// <summary>Takes the trust back: at once, no proof; the next statement is decided from the stored value.</summary>
+/// <summary>Takes the trust back: at once, no "Really?"; the next statement is decided from the stored value.</summary>
 [NoTool("what an AI client may do is the person's own decision, never a tool (TOOL-04)")]
 public sealed class UntrustClient(AuditStore audit) : Service<ClientTrustInput, None>
 {
@@ -114,7 +114,7 @@ public sealed class UntrustClient(AuditStore audit) : Service<ClientTrustInput, 
 }
 
 /// <summary>
-/// Stops a client: it is refused with <c>client_blocked</c> from its next call, every open request of it ends and its permissions for a chat end (<c>ended_by</c> client). The safe direction: no proof. A stopped client stays in the list until the person deletes it, so the stop is not
+/// Stops a client: it is refused with <c>client_blocked</c> from its next call, every open request of it ends and its permissions for a chat end (<c>ended_by</c> client). The safe direction: no "Really?". A stopped client stays in the list until the person deletes it, so the stop is not
 /// forgotten (a deleted one that comes back is a new client with no right).
 /// </summary>
 [NoTool("what an AI client may do is the person's own decision, never a tool (TOOL-04)")]
@@ -133,7 +133,7 @@ public sealed class BlockToolClient(AuditStore audit, TimeProvider clock) : Serv
     }
 }
 
-/// <summary>Deletes a client with its levels and permissions for a chat; its open requests end. Only takes away: no proof. When the AI app reports the same client again it is a new one with no level.</summary>
+/// <summary>Deletes a client with its levels and permissions for a chat; its open requests end. Only takes away: no "Really?". When the AI app reports the same client again it is a new one with no level.</summary>
 [NoTool("what an AI client may do is the person's own decision, never a tool (TOOL-04)")]
 public sealed class DeleteToolClient(AuditStore audit, TimeProvider clock) : Service<ClientTrustInput, None>
 {

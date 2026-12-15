@@ -11,8 +11,8 @@ namespace JulOS.Store;
 /// <summary>
 /// The owner's one click on an install (docs/ON-BASE.md step 4, S4, decisions 37 to 40): JulOS makes the install code of S3 for <c>https://&lt;host&gt;</c> (installed by the store: <c>by_store</c>), sends the docker app <c>POST /installs</c> with the address, how the app is reached and the
 /// link to the hub (<c>hubLink {hub, code, hubInner?}</c>, the inner address from the setting <see cref="StoreSettings.InnerKey"/>), and keeps a row of the job (<see cref="StoreStore"/>); the docker app does the work and shows the progress. Everything is ONE transaction: when the docker app
-/// refuses or does not answer, the code is never made and no row is left. A live link of this address is replaced only when the store made it (a code that says so); one made on the consent page or by the owner's own code is not touched. A dangerous step (AUTH-15): the proof is asked for
-/// and used up. The history gets <c>store.install</c> with the app, the address and how it is reached: never the code. The owner of the centre alone. Gives the id of the row.
+/// refuses or does not answer, the code is never made and no row is left. A live link of this address is replaced only when the store made it (a code that says so); one made on the consent page or by the owner's own code is not touched. A dangerous step (AUTH-15, decision 762): "Really?" is asked
+/// on the same page and the press runs it. The history gets <c>store.install</c> with the app, the address and how it is reached: never the code. The owner of the centre alone. Gives the id of the row.
 /// </summary>
 [NoTool("the store is the administration of the owner, not a tool (TOOL-04)")]
 public sealed class InstallApp(AuditStore audit, TimeProvider clock, ConnectStore connect, ToolSettings tools, IAiEntries ai, DockerAppClient docker) : Service<InstallInput, Guid>

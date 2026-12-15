@@ -6,7 +6,7 @@ namespace JulOS.Hub;
 
 /// <summary>
 /// The setup of the AI app's tools in the centre (step 4, decisions 22 to 27): which connected app is THE AI app (its address) and, in a list, the apps the AI app reaches (the address statements for an app are made for, and the id the app has itself, come from its live link with
-/// the right <c>tools</c>, decision 32; an app without one shows that it is not linked and links to its own page of the centre, decision 106). A dangerous step (AUTH-15: the proof is asked and the post runs again after it). The owner of the centre alone; a visit of
+/// the right <c>tools</c>, decision 32; an app without one shows that it is not linked and links to its own page of the centre, decision 106). A dangerous step (AUTH-15, decision 762: "Really?" on the same page, the press runs it). The owner of the centre alone; a visit of
 /// anybody else is a 403 (the read refuses first).
 /// </summary>
 [Page("/centre/tools", HubPermissions.Centre, MaxBody = 8192)]

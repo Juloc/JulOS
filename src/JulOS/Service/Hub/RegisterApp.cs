@@ -6,8 +6,8 @@ namespace JulOS.Hub;
 
 /// <summary>
 /// Registers an app at the centre (moved from <c>POST /api/security/oidc/apps</c>): name, return addresses, the address for the back-channel logout and the roles the app offers. The input is checked first and EVERY wrong field is named at once (FORM-02); a wrong
-/// request never asks for the proof. A step with a step-up whose proof is used up (AUTH-15, so every new app asks again), for the owner alone. The answer holds the secret of the app ONCE; the history gets <c>oidc.app.create</c> with the name, never the secret.
-/// The app, the history line and the proof stand or fall in one transaction.
+/// request never asks "Really?". A step that asks "Really?" (AUTH-15, decision 762; every new app asks again), for the owner alone. The answer holds the secret of the app ONCE; the history gets <c>oidc.app.create</c> with the name, never the secret.
+/// The app and the history line stand or fall in one transaction.
 /// </summary>
 [NoTool("the administration of the sign-in centre is not a tool (TOOL-04)")]
 public sealed class RegisterApp(AuditStore audit, TimeProvider clock) : Service<AppInput, AppRegistered>

@@ -6,7 +6,7 @@ namespace JulOS.Store;
 
 /// <summary>
 /// The page of one app of the store, and its one click (decision 37): JulOS proposes the address (the docker app and Caddy: the app's id, a number when it is taken) and how the app is reached (the catalog's default, none is "home"); the owner may change the address and then
-/// presses Install ONCE. The post asks the owner to confirm who they are (AUTH-15: the proof is used up and the post is run again after it), makes the install code, starts the job at the docker app and leads on to the page of the job. For an app that is installed already the page is its
+/// presses Install ONCE. The button is the press of "Really?" (AUTH-15, decision 762), makes the install code, starts the job at the docker app and leads on to the page of the job. For an app that is installed already the page is its
 /// own page: reinstall or uninstall. A refusal of the docker app (the app is blocked, the database is not set up, Caddy refused) stands in words at the top. The owner of the centre alone; one service call (two calls to the docker app behind it, no write at a visit).
 /// </summary>
 // 5 trips: the owner and the settings in one, the key of the docker app, and the AI app's connection (the install gives the AI only when it is there): the answer of the docker app is the page

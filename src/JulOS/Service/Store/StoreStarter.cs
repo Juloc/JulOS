@@ -15,7 +15,7 @@ namespace JulOS.Store;
 /// touched. A connect is refused for JulOS, the docker app and Caddy, for an app that the docker app does not run (<c>not_installed</c>) and for an app that a live link names already. The history gets <c>store.install</c> or <c>store.connect</c> with the app, the address, how it is
 /// reached and the rights: never the code.
 /// </summary>
-public sealed class StoreStarter(AuditStore audit, TimeProvider clock, ConnectStore connect, ToolSettings tools, IAiEntries ai, DockerAppClient docker, JulOS.Desktop.DeskMemory desk)
+public sealed class StoreStarter(AuditStore audit, TimeProvider clock, ConnectStore connect, ToolSettings tools, IAiEntries ai, DockerAppClient docker, JulOS.Desktop.DeskMemory desk, JulOS.Desktop.AboutClient about)
 {
     /// <summary>The check of what the owner typed, every wrong field named at once (FORM-02). No host at all is the tile's tap: the address and the reach are found by <see cref="RunAsync"/>.</summary>
     public static Error? Check(InstallInput input)
@@ -39,8 +39,8 @@ public sealed class StoreStarter(AuditStore audit, TimeProvider clock, ConnectSt
         var centre = config.Issuer;
         if (centre is null || ConnectRules.OriginOf(centre) is not { } hub) return LinkErrors.CentreOff;
         if (await StoreStore.RunningAsync(c.Tx, c.In.App, c.Ct)) return StoreErrors.Busy;
-        // a connect gives a link to an app that has none: one that a live link names by its id has it already
-        if (connectMode && (await c.Tx.QueryAsync(StoreStore.LiveLinksSql, r => r.GetString(0), c.Ct)).Contains(c.In.App)) return StoreErrors.AlreadyLinked;
+        // a connect gives a link to an app that has none at the place it runs: one that a live link names by its id AT the address of its stack has it already (a link at another origin is moved, below)
+        var liveLinks = connectMode ? await c.Tx.QueryAsync(StoreStore.LiveLinksSql, r => (App: r.GetString(0), Origin: r.GetString(1)), c.Ct) : [];
 
         try
         {
@@ -48,6 +48,7 @@ public sealed class StoreStarter(AuditStore audit, TimeProvider clock, ConnectSt
             var catalog = await session.AppsAsync(c.Ct);
             if (catalog.Apps.FirstOrDefault(a => a.Id == c.In.App) is not { } entry) return StoreErrors.From(new DockerAppException("not_found"));
             if (connectMode && !entry.Installed) return StoreErrors.From(new DockerAppException("not_installed"));
+            if (connectMode && StoreRules.LinkedAtStack(entry.Id, liveLinks, entry.Address is { } stack ? StoreRules.OriginOf(stack) : null)) return StoreErrors.AlreadyLinked;
 
             // the address: typed by the owner, or (the tile's tap) the app's own for a connect, else the proposal of the docker app and Caddy
             var (host, reach, isProtected) = (c.In.Host, c.In.Reach, c.In.Protected);
@@ -60,7 +61,8 @@ public sealed class StoreStarter(AuditStore audit, TimeProvider clock, ConnectSt
                 else
                 {
                     var proposal = await session.ProposalAsync(c.In.App, c.Ct);          // a refusal of Caddy comes out as its own code, the page shows it and the form to type an address
-                    (host, reach, isProtected) = (proposal.Host, proposal.Reach, proposal.Protected);
+                    // a connect never takes the deduped proposal (ai-2): the plain name of the app under the store's domain; the docker app repoints a dead route of the same app there, or refuses with host_taken
+                    (host, reach, isProtected) = (connectMode ? StoreRules.PlainHost(entry.Id, proposal.Host, proposal.Domain) ?? proposal.Host : proposal.Host, proposal.Reach, proposal.Protected);
                 }
                 if (isProtected && reach != StoreRules.Internet) isProtected = false;
             }
@@ -87,7 +89,10 @@ public sealed class StoreStarter(AuditStore audit, TimeProvider clock, ConnectSt
             }
 
             var name = ConnectRules.NameProblem(entry.Label) is null ? entry.Label : entry.Id;
-            var wanted = StoreRules.CodeFor(entry.Id, name, origin, await ai.BaseAsync(c.Ct) is not null, entry.HubScopes);
+            // a connect asks the running app how it wants to be linked (the connect block of its about, base decision 772): its roles and the plain rights it declares; no answer or a bad block: what the catalog says, as before.
+            // The sign-in address stays the one every base app has (HubPaths.Callback): the block's "back" is the way back of the connect page, not the callback of the sign-in
+            var own = connectMode ? await about.ConnectAsync(origin, c.Ct) : null;
+            var wanted = StoreRules.CodeFor(entry.Id, name, origin, await ai.BaseAsync(c.Ct) is not null, StoreRules.DeclaredFor(entry.HubScopes, own?.Scopes), own is null ? null : string.Join(',', own.Roles));
             var request = LinkRules.CleanInstall(wanted, new Validator(), byStore: true) with { Replace = replace };
             var code = LinkRules.NewCode();
             if (!await InstallCodes.IssueAsync(c.Tx, LinkRules.Hash(code), request, null, c.UserId, clock.GetUtcNow(), c.Ct, byStore: true)) return LinkErrors.TooMany;

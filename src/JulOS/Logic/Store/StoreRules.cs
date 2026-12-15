@@ -37,7 +37,16 @@ public static partial class StoreRules
     public static string OriginOf(string host) => "https://" + host;
 
     /// <summary>The words the owner sees for the end of a job: the codes of its outcome that mean the app is running.</summary>
-    public static bool Succeeded(string? outcome) => outcome is "ok" or "ok_no_address" or "ok_address_pending" or "address_failed";
+    public static bool Succeeded(string? outcome) => outcome is "ok" or "ok_no_address" or "ok_address_pending" or "address_failed" or "data_left";
+
+    /// <summary>The most entries of <c>kept</c> (what an uninstall left behind) and the longest one: more or longer is cut, never trusted (docker app 0.2.1-dev.15).</summary>
+    public const int MaxKept = 20, MaxKeptLength = 100;
+
+    /// <summary>The <c>kept</c> list of a job read tolerantly: not an array is none, an item that is no text or is empty is left out, every text is cut to <see cref="MaxKeptLength"/> characters (without control characters), at most <see cref="MaxKept"/>. It is only ever shown as text.</summary>
+    public static IReadOnlyList<string> KeptOf(System.Text.Json.JsonElement job) =>
+        job.ValueKind == System.Text.Json.JsonValueKind.Object && job.TryGetProperty("kept", out var list) && list.ValueKind == System.Text.Json.JsonValueKind.Array
+            ? [.. list.EnumerateArray().Where(x => x.ValueKind == System.Text.Json.JsonValueKind.String).Select(x => new string([.. (x.GetString() ?? "").Where(ch => !char.IsControl(ch))]).Trim()).Where(t => t.Length > 0).Select(t => t.Length > MaxKeptLength ? t[..MaxKeptLength] : t).Take(MaxKept)]
+            : [];
 
     /// <summary>The catalog id of the AI app (decision 113): its install by the store makes it THE AI app of JulOS.</summary>
     public const string AiApp = "ai";
@@ -64,8 +73,21 @@ public static partial class StoreRules
     public static bool IsStrong(string scope) => scope is LinkRules.Agent or LinkRules.Hosts or LinkRules.Vault or LinkRules.AiHost;
 
     /// <summary>The install code an install or a connect of the store asks for: <see cref="RightsFor"/> for the address of the app. The sign-in addresses are those every app on the base has (<see cref="HubPaths"/>).</summary>
-    public static InstallCodeInput CodeFor(string app, string label, string origin, bool aiOn, IEnumerable<string>? declared = null) => new(origin, label, app, RightsFor(app, aiOn, declared),
-        origin + HubPaths.Callback, origin + HubPaths.SignedOut, "admin,member");
+    public static InstallCodeInput CodeFor(string app, string label, string origin, bool aiOn, IEnumerable<string>? declared = null, string? roles = null) => new(origin, label, app, RightsFor(app, aiOn, declared),
+        origin + HubPaths.Callback, origin + HubPaths.SignedOut, roles ?? DefaultRoles);
+
+    /// <summary>The roles a store code gives the sign-in client when the app does not say its own (the connect block of its about).</summary>
+    public const string DefaultRoles = "admin,member";
+
+    /// <summary>
+    /// What an app declares it needs, from its two sources: the docker app's catalog (<c>hubScopes</c>, what the tile shows the owner BEFORE his tap) and the connect block of the app's own about. The about adds the plain rights; a strong right (<see cref="IsStrong"/>) comes only when the
+    /// catalog declares it too, so an app that runs cannot widen what the owner saw on the tile by what it says about itself. The result goes to <see cref="RightsFor"/>, which cuts it again.
+    /// </summary>
+    public static IReadOnlyList<string> DeclaredFor(IEnumerable<string>? catalog, IEnumerable<string>? about)
+    {
+        var fromCatalog = (catalog ?? []).ToList();
+        return [.. fromCatalog, .. (about ?? []).Where(a => !IsStrong(a) && !fromCatalog.Contains(a))];
+    }
 
     /// <summary>The apps the store never links in place: JulOS itself, the docker app and Caddy (the docker app refuses a connect of the last two).</summary>
     private static readonly string[] NotConnectable = ["julos", "docker-app", "caddy"];
@@ -87,7 +109,7 @@ public static partial class StoreRules
     public static readonly IReadOnlySet<string> KnownCodes = new HashSet<string>(StringComparer.Ordinal)
     {
         "not_found", "system_app", "no_version", "exists", "not_installed", "protected", "invalid", "invalid_link", "no_backup_dir", "install_busy", "db_not_configured", "catalog_unavailable",
-        "caddy_not_connected", "caddy_unreachable", "caddy_unauthorized", "caddy_rate_limited", "caddy_bad_answer", "caddy_failed", "caddy_refused",
+        "caddy_not_connected", "caddy_unreachable", "caddy_unauthorized", "caddy_rate_limited", "caddy_bad_answer", "caddy_failed", "caddy_refused", "host_taken", "link_no_place",
         "docker_off", "docker_not_connected", "docker_unreachable", "docker_unauthorized", "docker_bad_answer",
     };
 
@@ -127,6 +149,24 @@ public static partial class StoreRules
         }
         return HostOk(a) ? a : null;
     }
+
+    /// <summary>
+    /// The plain name an app gets under the store's domain when a connect finds no address of its own: <c>&lt;app id&gt;.&lt;domain&gt;</c>, never the docker app's deduped proposal (<c>ai-2</c>: a connect that invents such a name links the app at an address it never had). The domain is the proposal's
+    /// <c>domain</c>, else what stands after the first label of its host. Null when no usable name comes out (the caller then keeps the proposal's host).
+    /// </summary>
+    public static string? PlainHost(string app, string proposalHost, string? domain)
+    {
+        var rest = HostOk(domain) ? domain : proposalHost.Contains('.') ? proposalHost[(proposalHost.IndexOf('.') + 1)..] : null;
+        var plain = rest is null ? null : app + "." + rest;
+        return HostOk(plain) ? plain : null;
+    }
+
+    /// <summary>
+    /// Whether an app is linked at the place it runs (docs/STORE-LINK.md "Re-link at the right address"): a live link that names it by its id AND, when the stack says where it is (<paramref name="stackOrigin"/>), sits at that origin. A link at another origin (the app moved from
+    /// <c>ai-2</c> to <c>ai</c>) does not count: the tile shows Connect again.
+    /// </summary>
+    public static bool LinkedAtStack(string app, IEnumerable<(string App, string Origin)> live, string? stackOrigin) =>
+        live.Any(l => l.App == app && (stackOrigin is null || string.Equals(l.Origin, stackOrigin, StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>
     /// The address a running app is reached at, for the link of a connect (docs/STORE-LINK.md): the address its stack says it has (<paramref name="stackAddress"/>, the docker app's <c>address</c>: it links the app there), else the host of its last install or connect here, else the

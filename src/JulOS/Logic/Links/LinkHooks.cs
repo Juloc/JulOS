@@ -86,6 +86,10 @@ public sealed class LinkHooks(JulOS.Desktop.DeskMemory desk)
 
             var generation = await LinkStore.SaveAsync(tx, app, oidc, code?.IssuedBy, remote, now, ct, code?.ByStore ?? false);
             if (code is not null) await InstallCodes.NoteLinkAsync(tx, code.Hash, app.Id, generation, ct);
+            // the store linked the app at the address it runs at: an older link of the same app id at ANOTHER address (it ran at ai-2 before) ends the way an uninstall's does (the sign-in client is blocked, the sessions and the entry at the AI app end)
+            if (g.Via == ConnectGrant.Install && code is { ByStore: true } && app.ClientId is { } movedId)
+                foreach (var old in await LinkStore.OthersOfAppAsync(tx, movedId, app.Id, ct))
+                    if (await RevokeAsync(tx, old.Id, ct)) await Get<AuditStore>().AddAsync(tx, "(connect)", "connect.revoke", null, $"{old.Name} ({old.Origin}), replaced by the store's link at {app.Origin}", ct);
             if (made is { } mine) await AiPending.RemoveAsync(tx, mine, ct);          // the mark goes with the commit; without a commit it stays and the worker removes the entry
         }
         catch

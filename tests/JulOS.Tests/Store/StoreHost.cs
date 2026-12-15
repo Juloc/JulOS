@@ -32,6 +32,8 @@ internal sealed class FakeDockerApp : HttpMessageHandler
         public string? Question { get; set; }
         public string? Address { get; set; }
         public string[] Warnings { get; set; } = [];
+        /// <summary>What an uninstall left behind (<c>kept</c>), as the docker app may send it: the value goes out as it is.</summary>
+        public object? Kept { get; set; }
         public string? Detail { get; set; }
         public string AddressState { get; set; } = "active";
         /// <summary>A connect whose stack has an address already: the step <c>address</c> ends as <c>skipped</c> (state 4, the new state of the docker app 0.2.1-dev.12).</summary>
@@ -53,6 +55,8 @@ internal sealed class FakeDockerApp : HttpMessageHandler
     public bool SendSystemField { get; set; } = true;
     /// <summary>The address (an https origin) an installed stack has of its own: sent as <c>address</c> in the list, for an installed app only.</summary>
     public Dictionary<string, string> Addresses { get; } = [];
+    /// <summary>The host Caddy proposes for an app when it is not the plain <c>&lt;id&gt;.example.com</c> (the docker app dedupes a taken name: <c>ai-2</c>).</summary>
+    public Dictionary<string, string> ProposalHosts { get; } = [];
 
     /// <summary>The catalog: id, label, version, whether it needs a database, whether Caddy's default is "internet", the number of exceptions it names and a fixed reason that blocks it.</summary>
     public List<(string Id, string Label, string Version, bool Database, string Reach, int Exceptions, string? Blocked)> Catalog { get; } =
@@ -102,7 +106,7 @@ internal sealed class FakeDockerApp : HttpMessageHandler
             var app = Catalog.FirstOrDefault(a => a.Id == path["/proposal/".Length..]);
             if (app.Id is null) return Error(HttpStatusCode.NotFound, "not_found");
             if (!CaddyConnected) return Error(HttpStatusCode.Conflict, "caddy_not_connected");
-            return Json(HttpStatusCode.OK, new { host = app.Id + ".example.com", label = app.Label, domain = "example.com", reach = app.Reach, @protected = false });
+            return Json(HttpStatusCode.OK, new { host = ProposalHosts.GetValueOrDefault(app.Id) ?? app.Id + ".example.com", label = app.Label, domain = "example.com", reach = app.Reach, @protected = false });
         }
         if (request.Method == HttpMethod.Post && path == "/installs")
         {
@@ -134,12 +138,26 @@ internal sealed class FakeDockerApp : HttpMessageHandler
                 steps = job.Kind == "connect"
                     ? new[] { new { key = "link", state = done ? 2 : 1, detail = job.Detail ?? "" }, new { key = "restart", state = done ? 2 : 0, detail = "" }, new { key = "address", state = done ? (job.AddressSkipped ? 4 : 2) : 0, detail = "" } }
                     : new[] { new { key = "catalog", state = 2, detail = "" }, new { key = "stack", state = done ? 2 : 1, detail = job.Detail ?? "" }, new { key = "link", state = done ? 2 : 0, detail = "" } },
-                outcome = job.Outcome, address = job.Address, addressState = job.Address is null ? null : job.AddressState, kept = Array.Empty<string>(), warnings = job.Warnings,
+                outcome = job.Outcome, address = job.Address, addressState = job.Address is null ? null : job.AddressState, kept = job.Kept ?? Array.Empty<string>(), warnings = job.Warnings,
                 question = job.Question is null ? null : new { key = job.Question, host = "x.example.com", label = "X" },
                 answerHref = job.Question is null ? null : "/installs/" + job.Id + "/answer",
             });
         }
         return Error(HttpStatusCode.NotFound, "not_found");
+    }
+}
+
+/// <summary>The running apps as the store reads them: <c>GET {origin}/api/about</c> answers what a test put under the origin's host (no entry: 404, the app does not answer), and every call is recorded. Nothing leaves the process.</summary>
+internal sealed class FakeApps : HttpMessageHandler
+{
+    public Dictionary<string, (HttpStatusCode Status, string Body)> Abouts { get; } = [];
+    public List<string> Asked { get; } = [];
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        Asked.Add(request.RequestUri!.GetLeftPart(UriPartial.Path));
+        if (request.RequestUri.AbsolutePath != "/api/about" || !Abouts.TryGetValue(request.RequestUri.Host, out var a)) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+        return Task.FromResult(new HttpResponseMessage(a.Status) { Content = new StringContent(a.Body, Encoding.UTF8, "application/json") });
     }
 }
 
@@ -152,12 +170,13 @@ internal sealed class StoreHost : IAsyncDisposable
     public const string DockerOrigin = "https://docker.example.com";
 
     public FakeDockerApp Docker { get; } = new();
+    public FakeApps Apps { get; } = new();
     public LinksHost Links { get; private set; } = null!;
 
     public static async Task<StoreHost> StartAsync(bool connected = true)
     {
         var host = new StoreHost();
-        host.Links = await LinksHost.StartAsync(more: s => s.AddSingleton(new StoreHttp { Create = _ => new HttpClient(host.Docker) }));
+        host.Links = await LinksHost.StartAsync(more: s => { s.AddSingleton(new StoreHttp { Create = _ => new HttpClient(host.Docker) }); s.AddSingleton(new JulOS.Desktop.AboutHttp { Create = _ => new HttpClient(host.Apps) }); });
         if (connected) await host.ConnectDockerAsync();
         return host;
     }

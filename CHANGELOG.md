@@ -5,12 +5,14 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 ## Unreleased
 
 - The store tiles show each app's own icon, or the first letter of its name, instead of one grid symbol for all.
+- Store: an uninstall that leaves data behind counts as done, ends the app's link to JulOS and tells you what stayed ("The app is removed; this data stayed: ...").
+- Store: Connect asks the running app how it wants to be linked (its roles and the rights it declares, from its own about) instead of guessing; what the app says never adds a strong right the tile did not show.
+- Store: Connect never makes up an address like "ai-2": without a known address it asks for the app's plain name under your domain, and tells you in words when that name is used by something else ("host_taken"). An app that is linked at an old address while it now runs at another shows Connect again, and the new link replaces the old one (the AI app's address follows).
 - Base 2.0.1-dev.35: a newly installed app appears by itself at the end of your desktop and phone home screen, also when you arranged them before; an icon you remove stays removed.
 - Store: an app that runs but is not linked to JulOS gets **Connect** on its tile: one tap links it where it is (its data and version stay, it restarts once). An app that is not installed, a system app too, gets **Install**; what the docker app found of an app that does not run shows "Found, not running" and Install. Install and Connect start at once and ask nothing (decision 118); only reinstall and uninstall still ask.
 - Store: the tile says what the app will get from JulOS (the strong rights marked), and the page of the job lists the rights its code carried.
 - Store: an app is shown as linked whoever linked it, and **Open** works for an app that was not installed from the store.
 - Base 2.0.1-dev.33: a dangerous step (a new app, a role, a key, a reinstall, the backup key) asks "Really?" on the same page instead of signing you in again; nothing happens until you press the button. An app that asks for a fresh sign-in no longer sends you through one: it gets the sign-in time and decides itself (decision 117).
-- Store: app icons in the tiles come with the next step.
 - Store: the apps are tiles (symbol, name, one sentence, state and one button: Open, Install or Progress); the name leads to the app's page, the latest installs are folded under "History".
 - Store: the page of an install shows its progress by itself (the step in words, "n of m" with a bar, the way on when done, the reason and "try again" when it failed); the "Refresh" button is gone.
 - Base 2.0.1-dev.25: an app in a window of the desk signs in silently, or with one tap in a small window, and a person who signed out of an app is not signed back in by itself; JulOS's sign-in keeps that window connected to the app (decision 115).

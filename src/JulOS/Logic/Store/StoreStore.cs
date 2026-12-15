@@ -11,10 +11,10 @@ namespace JulOS.Store;
 /// </summary>
 public static class StoreStore
 {
-    public const string Columns = "id, kind, app, label, host, origin, reach, protected, state, outcome, address, address_state, question, answer_href, steps::text, warnings, started_at, finished_at";
+    public const string Columns = "id, kind, app, label, host, origin, reach, protected, state, outcome, address, address_state, question, answer_href, steps::text, warnings, started_at, finished_at, rights";
 
     public static InstallRow Read(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.TextOrNull(4), r.TextOrNull(5), r.TextOrNull(6), r.GetBoolean(7), r.GetString(8), r.TextOrNull(9), r.TextOrNull(10), r.TextOrNull(11),
-        r.TextOrNull(12), r.TextOrNull(13), StepsOf(r.GetString(14)), r.GetFieldValue<string[]>(15), r.Time(16), r.IsDBNull(17) ? null : r.Time(17));
+        r.TextOrNull(12), r.TextOrNull(13), StepsOf(r.GetString(14)), r.GetFieldValue<string[]>(15), r.Time(16), r.IsDBNull(17) ? null : r.Time(17), r.GetFieldValue<string[]>(18));
 
     public static IReadOnlyList<DockerStep> StepsOf(string json)
     {
@@ -42,8 +42,8 @@ public static class StoreStore
         (await tx.QueryAsync($"select {Columns} from store_installs where id = $1", Read, ct, id)).FirstOrDefault();
 
     /// <summary>Starts a row: the job at the docker app was begun (<paramref name="remoteId"/>), nothing is known of it yet.</summary>
-    public static ValueTask<int> AddAsync(SqlTx tx, Guid id, string kind, string app, string label, string? host, string? origin, string? reach, bool isProtected, string remoteId, Guid startedBy, DateTimeOffset now, CancellationToken ct) =>
-        tx.ExecAsync("insert into store_installs (id, kind, app, label, host, origin, reach, protected, remote_id, started_by, started_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)", ct, id, kind, app, label, host, origin, reach, isProtected, remoteId, startedBy, now);
+    public static ValueTask<int> AddAsync(SqlTx tx, Guid id, string kind, string app, string label, string? host, string? origin, string? reach, bool isProtected, string remoteId, Guid startedBy, DateTimeOffset now, CancellationToken ct, IReadOnlyList<string>? rights = null) =>
+        tx.ExecAsync("insert into store_installs (id, kind, app, label, host, origin, reach, protected, remote_id, started_by, started_at, rights) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)", ct, id, kind, app, label, host, origin, reach, isProtected, remoteId, startedBy, now, (rights ?? []).ToArray());
 
     /// <summary>Whether a job of this app is running (the docker app allows one at a time; the store does not even ask a second time).</summary>
     public static async ValueTask<bool> RunningAsync(SqlTx tx, string app, CancellationToken ct) =>
@@ -51,7 +51,7 @@ public static class StoreStore
 
     /// <summary>The origin of the last install of an app here (null: the store never installed it).</summary>
     public static async ValueTask<string?> LastOriginAsync(SqlTx tx, string app, CancellationToken ct) =>
-        (await tx.QueryAsync("select origin from store_installs where app = $1 and kind = 'install' and origin is not null order by started_at desc limit 1", r => r.GetString(0), ct, app)).FirstOrDefault();
+        (await tx.QueryAsync("select origin from store_installs where app = $1 and kind in ('install', 'connect') and origin is not null order by started_at desc limit 1", r => r.GetString(0), ct, app)).FirstOrDefault();
 
     /// <summary>
     /// The list of the store's page in one statement: the latest row of each app with whether its origin is linked now (a live key). Used as a table: <c>from ({LatestSql}) l</c>. The newest row of an app is the one that tells what is going on with it (a running uninstall after an install).
@@ -61,6 +61,12 @@ public static class StoreStore
                coalesce(exists (select 1 from app_links l join connected_apps c on c.id = l.connected_app_id
                                 where lower(l.origin) = lower(i.origin) and c.key_hash is not null and c.revoked_at is null), false) as linked
         from store_installs i order by i.app, i.started_at desc
+        """;
+
+    /// <summary>The live links that name their app by its id (the id the app gave when it linked, SD-03) and the address of each: how the store knows an app is linked that it did not install itself.</summary>
+    public const string LiveLinksSql = """
+        select l.app_id, a.origin from app_links l join connected_apps a on a.id = l.connected_app_id
+        where l.app_id is not null and a.key_hash is not null and a.revoked_at is null order by l.linked_at desc
         """;
 
     /// <summary>

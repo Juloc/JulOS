@@ -14,7 +14,7 @@ namespace JulOS.Tests.Store;
 
 /// <summary>
 /// The docker app as the store sees it: an in-memory stand-in for <c>/api/install/v1</c> that follows the contract of the docker app (docs/INSTALL-CONTRACT.md there): the Bearer key, <c>GET /apps</c>, <c>GET /proposal/{app}</c> (a refusal when Caddy is not
-/// connected), <c>POST /installs</c> (with the link to the hub), <c>GET /installs/{id}</c> (steps as the enum numbers the real one writes, the question and the answer address), <c>POST /uninstalls</c>. Errors are <c>{"error": code}</c>. It records every request, so a test sees
+/// connected), <c>POST /installs</c> (with the link to the hub; with <c>connect: true</c> a job of kind <c>connect</c> with the steps link, restart, address: for an app that runs, never for docker-app and caddy, never together with <c>replace</c>), <c>GET /installs/{id}</c> (steps as the enum numbers the real one writes, the question and the answer address), <c>POST /uninstalls</c>. Errors are <c>{"error": code}</c>. It records every request, so a test sees
 /// what JulOS sent, and never leaves the process. Every address, key and code is made up (SEC-06).
 /// </summary>
 internal sealed class FakeDockerApp : HttpMessageHandler
@@ -34,6 +34,8 @@ internal sealed class FakeDockerApp : HttpMessageHandler
         public string[] Warnings { get; set; } = [];
         public string? Detail { get; set; }
         public string AddressState { get; set; } = "active";
+        /// <summary>A connect whose stack has an address already: the step <c>address</c> ends as <c>skipped</c> (state 4, the new state of the docker app 0.2.1-dev.12).</summary>
+        public bool AddressSkipped { get; set; }
     }
 
     public List<Seen> Requests { get; } = [];
@@ -49,6 +51,8 @@ internal sealed class FakeDockerApp : HttpMessageHandler
     /// <summary>The ids the catalog marks as system apps; <see cref="SendSystemField"/> false is an older docker app that sends no <c>system</c> at all.</summary>
     public HashSet<string> SystemApps { get; } = [];
     public bool SendSystemField { get; set; } = true;
+    /// <summary>The address (an https origin) an installed stack has of its own: sent as <c>address</c> in the list, for an installed app only.</summary>
+    public Dictionary<string, string> Addresses { get; } = [];
 
     /// <summary>The catalog: id, label, version, whether it needs a database, whether Caddy's default is "internet", the number of exceptions it names and a fixed reason that blocks it.</summary>
     public List<(string Id, string Label, string Version, bool Database, string Reach, int Exceptions, string? Blocked)> Catalog { get; } =
@@ -58,13 +62,14 @@ internal sealed class FakeDockerApp : HttpMessageHandler
         ("old", "Old thing", "0.1.0", false, "home", 0, "vetoed"),
     ];
 
-    /// <summary>Extra members of an app of the catalog by id (<c>summary</c>, <c>symbol</c>, as the docker app may send them: the value goes out as it is, so a test can send a wrong one).</summary>
+    /// <summary>Extra members of an app of the catalog by id (<c>summary</c>, <c>symbol</c>, <c>leftover</c>, <c>hubScopes</c>, as the docker app may send them: the value goes out as it is, so a test can send a wrong one).</summary>
     public Dictionary<string, Dictionary<string, object?>> Extras { get; } = [];
 
     private Dictionary<string, object?> AppJson((string Id, string Label, string Version, bool Database, string Reach, int Exceptions, string? Blocked) a)
     {
         var o = new Dictionary<string, object?> { ["id"] = a.Id, ["label"] = a.Label, ["version"] = a.Version, ["installed"] = Installed.Contains(a.Id), ["database"] = a.Database, ["reach"] = a.Reach, ["protected"] = false, ["exceptionCount"] = a.Exceptions, ["blocked"] = a.Blocked };
         if (SendSystemField) o["system"] = SystemApps.Contains(a.Id);
+        if (Installed.Contains(a.Id) && Addresses.TryGetValue(a.Id, out var address)) o["address"] = address;          // docker app 0.2.1-dev.13: an https origin of an installed stack with a route, absent otherwise
         if (Extras.TryGetValue(a.Id, out var extra)) foreach (var (k, v) in extra) o[k] = v;
         return o;
     }
@@ -104,7 +109,10 @@ internal sealed class FakeDockerApp : HttpMessageHandler
             if (RefuseStart is { } code) return Error(HttpStatusCode.Conflict, code);
             var id = body.GetProperty("app").GetString()!;
             var replace = body.TryGetProperty("replace", out var r) && r.GetBoolean();
-            var job = new Job(Guid.NewGuid().ToString("N"), replace ? "reinstall" : "install", id, replace);
+            var connect = body.TryGetProperty("connect", out var cn) && cn.GetBoolean();
+            if (connect && (replace || id is "docker-app" or "caddy")) return Error(HttpStatusCode.Conflict, replace ? "invalid" : "protected");
+            if (connect && !Installed.Contains(id)) return Error(HttpStatusCode.Conflict, "not_installed");
+            var job = new Job(Guid.NewGuid().ToString("N"), connect ? "connect" : replace ? "reinstall" : "install", id, replace);
             Jobs[job.Id] = job;
             return Json(HttpStatusCode.OK, new { id = job.Id });
         }
@@ -123,7 +131,9 @@ internal sealed class FakeDockerApp : HttpMessageHandler
             return Json(HttpStatusCode.OK, new
             {
                 id = job.Id, kind = job.Kind, app = job.App, replace = job.Replace,
-                steps = new[] { new { key = "catalog", state = 2, detail = "" }, new { key = "stack", state = done ? 2 : 1, detail = job.Detail ?? "" }, new { key = "link", state = done ? 2 : 0, detail = "" } },
+                steps = job.Kind == "connect"
+                    ? new[] { new { key = "link", state = done ? 2 : 1, detail = job.Detail ?? "" }, new { key = "restart", state = done ? 2 : 0, detail = "" }, new { key = "address", state = done ? (job.AddressSkipped ? 4 : 2) : 0, detail = "" } }
+                    : new[] { new { key = "catalog", state = 2, detail = "" }, new { key = "stack", state = done ? 2 : 1, detail = job.Detail ?? "" }, new { key = "link", state = done ? 2 : 0, detail = "" } },
                 outcome = job.Outcome, address = job.Address, addressState = job.Address is null ? null : job.AddressState, kept = Array.Empty<string>(), warnings = job.Warnings,
                 question = job.Question is null ? null : new { key = job.Question, host = "x.example.com", label = "X" },
                 answerHref = job.Question is null ? null : "/installs/" + job.Id + "/answer",
@@ -191,6 +201,28 @@ internal sealed class StoreHost : IAsyncDisposable
         request.Headers.Add("Accept-Language", "en");
         using var response = await Links.Centre.Client.SendAsync(request);
         return (new(response.StatusCode, await response.Content.ReadAsStringAsync(), response.Headers.Location?.OriginalString), purpose);
+    }
+
+    /// <summary>
+    /// A tap on a tile of the store (decision 118): the small form of the tile is posted as the browser sends it, from a session that confirmed itself long ago and with exactly the fields the tile carries (the token, nothing else): no proof, no <c>_confirms</c>, no address.
+    /// The page of the form is given back with the form of that very address (the test reads it from the page <c>/store</c>).
+    /// </summary>
+    public async Task<(LinksHost.R Answer, string Page)> TapAsync(string path)
+    {
+        await Links.Centre.Data.ExecAsync("update sessions set confirmed_at = $2 where user_id = $1", CancellationToken.None, OldInstall.OwnerId, Links.Centre.Clock.GetUtcNow() - TimeSpan.FromMinutes(10));
+        var page = await GetAsync("/store");
+        Assert.Equal(HttpStatusCode.OK, page.Status);
+        var form = System.Text.RegularExpressions.Regex.Match(page.Html, "<form[^>]*action=\"" + System.Text.RegularExpressions.Regex.Escape(path) + "\"[^>]*>(.*?)</form>", System.Text.RegularExpressions.RegexOptions.Singleline);
+        Assert.True(form.Success, "the tile has no form for " + path);
+        var fields = System.Text.RegularExpressions.Regex.Matches(form.Groups[1].Value, "<input[^>]*name=\"([^\"]*)\"[^>]*value=\"([^\"]*)\"[^>]*>").Select(m => new KeyValuePair<string, string>(m.Groups[1].Value, Decode(m.Groups[2].Value))).ToList();
+        Assert.DoesNotContain(fields, f => f.Key is "_confirms" or "host" or "reach");
+        Assert.Contains(fields, f => f.Key == "_token");
+        using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = new FormUrlEncodedContent(fields) };
+        request.Headers.Add("Cookie", Cookies.SessionName(new AppId(JulOSHost.AppIdValue), https: false) + "=" + Owner);
+        request.Headers.Add("Origin", "http://localhost");
+        request.Headers.Add("Accept-Language", "en");
+        using var response = await Links.Centre.Client.SendAsync(request);
+        return (new(response.StatusCode, await response.Content.ReadAsStringAsync(), response.Headers.Location?.OriginalString), page.Html);
     }
 
     private static string Decode(string s) => WebUtility.HtmlDecode(s);

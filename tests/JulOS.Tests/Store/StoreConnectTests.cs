@@ -1,0 +1,395 @@
+using System.Net;
+using Base.Data;
+using System.Text.Json;
+using JulOS.Links;
+using JulOS.Store;
+using JulOS.Tests.Import;
+using JulOS.Tests.Links;
+
+namespace JulOS.Tests.Store;
+
+/// <summary>
+/// Connect, Install of a system app, a leftover, the rights an install gives and Open for an app the store did not install (decision 117, docs/STORE-LINK.md): against the stand-in of the docker app, which follows the contract of <c>hubScopes</c>, <c>leftover</c> and
+/// <c>connect: true</c>. Every origin, key and code here is made up (SEC-06).
+/// </summary>
+public class StoreConnectTests
+{
+    private const string Todo = "/store/todo/install", TodoConnect = "/store/todo/connect";
+
+    private static IReadOnlyList<string> Scopes(string json) => DockerSession.HubScopes(JsonDocument.Parse(json).RootElement);
+
+    // ---- the contract: hubScopes is read tolerantly ----
+
+    [Fact]
+    public void The_declared_hub_rights_are_read_tolerantly()
+    {
+        Assert.Equal(["vault", "agent"], Scopes("""{"hubScopes":["vault","agent"]}"""));
+        Assert.Equal(["vault"], Scopes("""{"hubScopes":["vault","vault"]}"""));                       // once each
+        Assert.Equal(["vault"], Scopes("""{"hubScopes":["vault","Not Ok","a","x1",5,null,"waytoolongforascopename"]}"""));          // an item of the wrong type or form is left out, the rest stays
+        Assert.Empty(Scopes("""{"hubScopes":["aa","bb","cc","dd","ee","ff","gg","hh","ii"]}"""));       // 9 items: a wrong list, none is read
+        Assert.Equal(8, Scopes("""{"hubScopes":["aa","bb","cc","dd","ee","ff","gg","hh"]}""").Count);
+        Assert.Empty(Scopes("""{"hubScopes":"vault"}"""));                                             // not an array
+        Assert.Empty(Scopes("""{"hubScopes":{"vault":true}}"""));
+        Assert.Empty(Scopes("""{"id":"todo"}"""));                                                      // absent
+    }
+
+    [Fact]
+    public async Task A_wrong_hubScopes_or_leftover_of_the_docker_app_never_fails_the_store()
+    {
+        await using var h = await StoreHost.StartAsync();
+        h.Docker.Extras["todo"] = new() { ["hubScopes"] = 5, ["leftover"] = "yes" };
+        h.Docker.Extras["notes"] = new() { ["hubScopes"] = new[] { "vault", "BAD" } };
+        var page = await h.GetAsync("/store");
+        Assert.Equal(HttpStatusCode.OK, page.Status);
+        Assert.Contains("Todo", page.Html);
+        Assert.Contains("Notes", page.Html);
+    }
+
+    // ---- Linked: the live link of the app, whoever made it ----
+
+    [Fact]
+    public async Task An_app_the_store_did_not_install_is_linked_when_a_live_link_names_it()
+    {
+        await using var h = await StoreHost.StartAsync();
+        h.Docker.Installed.Add("todo");
+        Assert.DoesNotContain("Linked", (await h.GetAsync("/store")).Html);          // installed, nothing links it
+        await h.Links.ConnectAsync("signin,tools");          // on the consent page: app id "todo", https://todo.example.com
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from store_installs"));
+        Assert.Contains("Linked", (await h.GetAsync("/store")).Html);
+        await h.Links.Centre.Data.ExecAsync("update connected_apps set key_hash = null, revoked_at = now() where origin = 'https://todo.example.com'", CancellationToken.None);
+        Assert.DoesNotContain("Linked", (await h.GetAsync("/store")).Html);          // the link ended
+    }
+
+    // ---- the rights an install or a connect gives (decision 117) ----
+
+    [Fact]
+    public void The_code_carries_what_the_app_declares_cut_to_what_JulOS_offers_a_store_code()
+    {
+        string[] Rights(string app, bool aiOn, params string[] declared) => [.. StoreRules.CodeFor(app, "App", "https://" + app + ".example.com", aiOn, declared).Scopes];
+        Assert.Equal(["signin", "tools", "notify", "ai"], Rights("todo", true));                                                  // nothing declared: as before
+        Assert.Equal(["signin", "tools", "notify", "ai", "agent", "vault"], Rights("todo", true, "agent", "vault"));              // a strong one declared is kept
+        Assert.Equal(["signin", "tools", "notify", "vault"], Rights("todo", false, "vault", "ai"));                              // no AI app connected: no entry can be made, so "ai" goes
+        Assert.Equal(["signin", "tools", "notify", "hosts"], Rights("todo", false, "hosts", "nonsense", "root", "signin"));        // an unknown word is dropped, a right twice stays once
+        Assert.Equal(["signin", "tools", "notify", "ai"], Rights("todo", true, "aihost"));                                         // aihost belongs to the AI app alone
+        Assert.Equal(["signin", "tools", "notify", "aihost", "vault"], Rights("ai", true, "ai", "aihost", "vault"));               // the AI app: never "ai" (no entry at itself), aihost as always
+        Assert.True(StoreRules.IsStrong("agent") && StoreRules.IsStrong("hosts") && StoreRules.IsStrong("vault") && StoreRules.IsStrong("aihost"));
+        Assert.False(StoreRules.IsStrong("tools") || StoreRules.IsStrong("signin") || StoreRules.IsStrong("notify") || StoreRules.IsStrong("ai"));
+    }
+
+    [Fact]
+    public async Task The_confirm_page_lists_the_rights_in_plain_words_strong_ones_marked_and_the_code_holds_exactly_those()
+    {
+        await using var h = await StoreHost.StartAsync();
+        h.Docker.Extras["todo"] = new() { ["hubScopes"] = new[] { "agent", "vault", "bogus", "aihost" } };
+        var page = (await h.GetAsync(Todo)).Html;
+        Assert.Contains("Let people sign in to this app with their JulOS account", page);
+        Assert.Contains("Send requests to the agents", page);
+        Assert.Contains("Store data encrypted in JulOS", page);
+        Assert.DoesNotContain("Make this app the AI app", page);          // not the AI app: the right is not given
+        Assert.DoesNotContain("bogus", page);
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(page, ">\\s*Strong\\s*<").Count);          // agent and vault carry the warn badge, sign-in, tools, notices and the AI do not
+        Assert.True(page.IndexOf("Send requests to the agents", StringComparison.Ordinal) < page.IndexOf("id=\"install-form\"", StringComparison.Ordinal));          // the rights stand before the button
+
+        StoreHost.JobIdOf(await h.PostAsync(Todo, ("host", "todo.example.com"), ("reach", "home")));
+        var scopes = await h.Links.ScalarAsync<string[]>("select scopes from app_install_codes where hash = $1", LinkRules.Hash(h.SentCode()));
+        Assert.Equal(["agent", "ai", "notify", "signin", "tools", "vault"], scopes.Order());
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from account_audit where event = 'store.install' and detail like '%rights=%agent%' and detail not like '%jos_inst_%'"));
+    }
+
+    [Fact]
+    public async Task The_AI_app_page_shows_aihost_as_a_strong_right_and_never_the_entry_at_itself()
+    {
+        await using var h = await StoreHost.StartAsync();
+        h.Docker.Catalog.Add(("ai", "AI app", "1.0.0", true, "home", 0, null));
+        var page = (await h.GetAsync("/store/ai/install")).Html;
+        Assert.Contains("Make this app the AI app of JulOS", page);
+        Assert.DoesNotContain("own entry at the AI app", page);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, ">\\s*Strong\\s*<"));
+    }
+
+    // ---- Connect ----
+
+    private static async Task<StoreHost> RunningAsync()
+    {
+        var h = await StoreHost.StartAsync();
+        h.Docker.Installed.Add("todo");          // runs at the docker app, installed by hand: no row of the store, no link
+        return h;
+    }
+
+    [Fact]
+    public async Task Connect_on_an_installed_app_without_a_link_posts_connect_true_with_the_link_and_the_rights_and_keeps_a_row_of_kind_connect()
+    {
+        await using var h = await RunningAsync();
+        h.Docker.Extras["todo"] = new() { ["hubScopes"] = new[] { "vault" } };
+        var page = await h.GetAsync(TodoConnect);
+        Assert.Equal(HttpStatusCode.OK, page.Status);
+        Assert.Contains("todo.example.com", page.Html);          // the proposed address (Caddy's, the app has no earlier install here)
+        Assert.Contains("Store data encrypted in JulOS", page.Html);
+
+        var job = StoreHost.JobIdOf(await h.PostAsync(TodoConnect, ("host", "todo.example.com"), ("reach", "home")));
+        var start = h.Docker.Requests.Last(r => r.Method == HttpMethod.Post && r.Path.EndsWith("/installs", StringComparison.Ordinal));
+        Assert.True(start.Body.GetProperty("connect").GetBoolean());
+        Assert.False(start.Body.TryGetProperty("replace", out _));          // a connect never goes with replace
+        Assert.Equal("todo", start.Body.GetProperty("app").GetString());
+        Assert.Equal("todo.example.com", start.Body.GetProperty("host").GetString());
+        Assert.Equal(OldInstall.IssuerAddress, start.Body.GetProperty("hubLink").GetProperty("hub").GetString());
+        var code = h.SentCode();
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from app_install_codes where hash = $1 and origin = 'https://todo.example.com' and by_store and used_at is null and 'vault' = any(scopes) and 'signin' = any(scopes)", LinkRules.Hash(code)));
+        Assert.Equal("connect", await h.Links.ScalarAsync<string>("select kind from store_installs where id = $1", job));
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from account_audit where event = 'store.connect' and detail not like '%jos_inst_%'"));
+
+        // the job page: the kind and the steps of a connect in our words
+        Assert.Contains("Connect: Todo", (await h.GetAsync("/store/installs/" + job)).Html);
+        await h.PollAsync();
+        var running = (await h.GetAsync("/store/installs/" + job)).Html;
+        Assert.Contains("Link to JulOS", running);
+        Assert.Contains("Restart", running);
+
+        // the app restarts with the link and links itself with the code; the poll follows the job to its end: link waiting -> linked
+        h.Docker.Jobs.Values.Single().Outcome = "ok";
+        await h.PollAsync();
+        Assert.Contains("Waiting for the app to start and link itself", (await h.GetAsync("/store/installs/" + job)).Html);
+        Assert.Equal(HttpStatusCode.OK, (await h.Links.InstallAsync(code, "https://todo.example.com")).Status);
+        var done = (await h.GetAsync("/store/installs/" + job)).Html;
+        Assert.Contains("Done: the app is running and has its address.", done);
+        Assert.DoesNotContain("Waiting for the app to start", done);
+        var tiles = (await h.GetAsync("/store")).Html;
+        Assert.Contains("Linked", tiles);
+        Assert.Contains("href=\"https://todo.example.com\"", tiles);          // and it opens now
+    }
+
+    [Fact]
+    public async Task Connect_proposes_the_address_the_app_has_from_its_last_install_not_a_new_one()
+    {
+        await using var h = await StoreHost.StartAsync();
+        StoreHost.JobIdOf(await h.PostAsync(Todo, ("host", "my-todo.example.com"), ("reach", "home")));
+        h.Docker.Jobs.Values.Single().Outcome = "ok";
+        await h.PollAsync();
+        h.Docker.Installed.Add("todo");
+        h.Docker.Requests.Clear();
+        var page = (await h.GetAsync(TodoConnect)).Html;          // installed by the store, its link did not arrive
+        Assert.Contains("my-todo.example.com", page);
+        Assert.DoesNotContain("value=\"todo.example.com\"", page);
+        Assert.DoesNotContain(h.Docker.Requests, r => r.Path.Contains("/proposal/", StringComparison.Ordinal));          // no proposal asked for: the app has its address
+    }
+
+    [Fact]
+    public async Task Connect_is_refused_for_caddy_the_docker_app_and_JulOS_and_before_anything_is_made()
+    {
+        await using var h = await StoreHost.StartAsync();
+        foreach (var id in new[] { "caddy", "docker-app", "julos" })
+        {
+            h.Docker.Catalog.Add((id, id, "1.0.0", false, "home", 0, null));
+            h.Docker.Installed.Add(id);
+            Assert.Contains("are not linked in place", (await h.GetAsync($"/store/{id}/connect")).Html);          // the page has no form
+            var refused = await h.PostAsync($"/store/{id}/connect", ("host", id + ".example.com"), ("reach", "home"));
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.Status);
+            Assert.Contains("not linked in place", refused.Html);
+        }
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from app_install_codes"));
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from store_installs"));
+        Assert.DoesNotContain(h.Docker.Requests, r => r.Method == HttpMethod.Post);
+    }
+
+    [Fact]
+    public async Task Connect_is_refused_for_an_app_the_docker_app_does_not_run_and_for_one_that_is_linked_already()
+    {
+        await using var h = await StoreHost.StartAsync();
+        Assert.Contains("does not run this app", (await h.GetAsync(TodoConnect)).Html);
+        var notInstalled = await h.PostAsync(TodoConnect, ("host", "todo.example.com"), ("reach", "home"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, notInstalled.Status);          // the docker app is not even asked to start
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from app_install_codes"));
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from store_installs"));
+
+        h.Docker.Installed.Add("todo");
+        await h.Links.ConnectAsync("signin,tools");
+        Assert.Contains("linked to JulOS already", (await h.GetAsync(TodoConnect)).Html);
+        var again = await h.PostAsync(TodoConnect, ("host", "todo.example.com"), ("reach", "home"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, again.Status);
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from app_install_codes"));
+        Assert.DoesNotContain(h.Docker.Requests, r => r.Method == HttpMethod.Post);
+    }
+
+    [Fact]
+    public async Task A_refusal_of_the_docker_app_for_a_connect_leaves_no_code_and_no_row()
+    {
+        await using var h = await RunningAsync();
+        h.Docker.RefuseStart = "install_busy";
+        Assert.Contains("busy with another job", (await h.PostAsync(TodoConnect, ("host", "todo.example.com"), ("reach", "home"))).Html);
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from app_install_codes"));
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from store_installs"));
+    }
+
+    [Fact]
+    public async Task A_connect_takes_a_foreign_link_at_the_address_only_with_the_tick_like_an_install()
+    {
+        await using var h = await RunningAsync();
+        await h.Links.ConnectAsync("signin,tools");          // linked at todo.example.com on the consent page ...
+        await h.Links.Centre.Data.ExecAsync("update app_links set app_id = 'something-else' where origin = 'https://todo.example.com'", CancellationToken.None);          // ... under another id: it does not name "todo"
+        var refused = await h.PostAsync(TodoConnect, ("host", "todo.example.com"), ("reach", "home"));
+        Assert.Contains("Replace the existing link", refused.Html);
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from app_install_codes"));
+        StoreHost.JobIdOf(await h.PostAsync(TodoConnect, ("host", "todo.example.com"), ("reach", "home"), ("replace_link", "1")));
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from account_audit where event = 'connect.revoke' and detail like '%by the store connect%'"));
+    }
+
+    [Fact]
+    public async Task One_tap_of_Connect_on_the_tile_starts_the_job_at_once_with_the_address_the_app_has_and_a_member_gets_nothing()
+    {
+        await using var h = await RunningAsync();
+        h.Docker.Addresses["todo"] = "https://stack-todo.example.com";          // the stack's own address (the docker app, 0.2.1-dev.12)
+        var (answer, _) = await h.TapAsync(TodoConnect);
+        var job = StoreHost.JobIdOf(answer);
+        var start = h.Docker.Requests.Last(r => r.Method == HttpMethod.Post && r.Path.EndsWith("/installs", StringComparison.Ordinal));
+        Assert.True(start.Body.GetProperty("connect").GetBoolean());
+        Assert.Equal("stack-todo.example.com", start.Body.GetProperty("host").GetString());          // not the proposal: the code is bound to the address the app really has
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from app_install_codes where origin = 'https://stack-todo.example.com' and by_store"));
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from account_audit where event = 'stepup.confirmed'"));
+        Assert.Equal("connect", await h.Links.ScalarAsync<string>("select kind from store_installs where id = $1", job));
+
+        await using var m = await RunningAsync();
+        Assert.Equal(HttpStatusCode.Forbidden, (await m.GetAsync(TodoConnect, m.Member)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await m.Links.PostAsync(TodoConnect, m.Member, OldInstall.MemberId, ("host", "todo.example.com"), ("reach", "home"))).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await m.Links.PostAsync(TodoConnect, m.Member, OldInstall.MemberId)).Status);
+        Assert.Equal(0, await m.Links.CountAsync("select count(*) from store_installs"));
+        Assert.DoesNotContain(m.Docker.Requests, r => r.Method == HttpMethod.Post);
+        Assert.NotEqual(HttpStatusCode.OK, (await m.Links.GetAsync(TodoConnect, null)).Status);
+    }
+
+    [Fact]
+    public async Task A_tap_takes_the_known_address_in_order_stack_then_last_row_then_desk_then_the_proposal()
+    {
+        Assert.Equal("c.example.com", StoreRules.KnownHost("todo", "a.example.com", ["https://todo.example.com"], "https://c.example.com"));          // the stack's own address first: the docker app links the app there
+        Assert.Equal("a.example.com", StoreRules.KnownHost("todo", "a.example.com", ["https://todo.example.com"], "http://c.example.com"));          // a stack address that is not https is none
+        Assert.Equal("todo.example.com", StoreRules.KnownHost("todo", null, ["https://todo.example.com"], null));
+        Assert.Equal("c.example.com", StoreRules.KnownHost("todo", null, ["https://notes.example.com"], "https://c.example.com"));
+        Assert.Null(StoreRules.KnownHost("todo", null, ["http://todo.example.com"], null));          // the code is bound to https
+        Assert.Null(StoreRules.KnownHost("todo", null, [], "c.example.com:8443"));
+        Assert.Equal("c.example.com", StoreRules.AddressHost("C.Example.com"));
+        Assert.Null(StoreRules.AddressHost("http://c.example.com"));
+        Assert.Null(StoreRules.AddressHost("https://c.example.com/path"));
+        Assert.Null(StoreRules.AddressHost("not a host"));
+
+        await using var h = await RunningAsync();          // nothing known: the proposal of Caddy
+        StoreHost.JobIdOf((await h.TapAsync(TodoConnect)).Answer);
+        Assert.Equal("todo.example.com", h.Docker.Requests.Last(r => r.Method == HttpMethod.Post).Body.GetProperty("host").GetString());
+    }
+
+    [Fact]
+    public async Task A_tap_without_an_address_and_without_Caddy_leads_to_the_page_of_the_app_with_the_reason_and_makes_nothing()
+    {
+        await using var h = await StoreHost.StartAsync();
+        h.Docker.CaddyConnected = false;
+        var (answer, _) = await h.TapAsync(Todo);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, answer.Status);
+        Assert.Contains("Caddy is not connected", answer.Html);
+        Assert.Contains("name=\"host\"", answer.Html);          // the form to type the address
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from app_install_codes"));
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from store_installs"));
+    }
+
+    [Fact]
+    public async Task The_tile_says_what_the_app_gets_strong_rights_marked_and_the_job_page_says_what_its_code_gave()
+    {
+        await using var h = await StoreHost.StartAsync();
+        h.Docker.Extras["todo"] = new() { ["hubScopes"] = new[] { "agent", "vault" } };
+        var tiles = (await h.GetAsync("/store")).Html;
+        Assert.Contains("Gets:", tiles);
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(tiles, ">\\s*(Agents|Vault)\\s*<").Count);          // the strong ones are badges
+        var job = StoreHost.JobIdOf((await h.TapAsync(Todo)).Answer);
+        var page = (await h.GetAsync("/store/installs/" + job)).Html;
+        Assert.Contains("Rights given", page);
+        Assert.Contains("Store data encrypted in JulOS", page);
+        Assert.Contains("Send requests to the agents", page);
+        Assert.Equal(["agent", "ai", "notify", "signin", "tools", "vault"], (await h.Links.ScalarAsync<string[]>("select rights from store_installs where id = $1", job)).Order());
+    }
+
+    [Fact]
+    public async Task A_skipped_step_counts_as_done_and_has_its_word()
+    {
+        await using var h = await RunningAsync();
+        var job = StoreHost.JobIdOf((await h.TapAsync(TodoConnect)).Answer);
+        var fake = h.Docker.Jobs.Values.Single();
+        (fake.Outcome, fake.AddressSkipped) = ("ok", true);
+        await h.PollAsync();
+        var page = (await h.GetAsync("/store/installs/" + job)).Html;
+        Assert.Contains("Skipped", page);
+        Assert.Equal("skipped", await h.Links.ScalarAsync<string>("select steps -> 2 ->> 'state' from store_installs where id = $1", job));
+        var progress = JulOS.Store.InstallJob.Progress(new InstallRow(job, "connect", "todo", "Todo", null, null, null, false, "done", "ok", null, null, null, null, [new("link", "done", null), new("restart", "done", null), new("address", "skipped", null)], [], DateTimeOffset.UnixEpoch, null));
+        Assert.Equal(3L, progress.Done);
+    }
+
+    // ---- the tiles ----
+
+    private static int FormCount(string html, string action) => System.Text.RegularExpressions.Regex.Matches(html, "action=\"" + System.Text.RegularExpressions.Regex.Escape(action) + "\"").Count;
+
+    private static int HrefCount(string html, string href) => System.Text.RegularExpressions.Regex.Matches(html, "href=\"" + System.Text.RegularExpressions.Regex.Escape(href) + "\"").Count;
+
+    [Fact]
+    public async Task An_installed_app_without_a_link_shows_Connect_a_linked_one_does_not_and_the_docker_app_and_Caddy_never_do()
+    {
+        await using var h = await RunningAsync();
+        h.Docker.Catalog.Add(("caddy", "Caddy", "1.0.0", false, "home", 0, null));
+        h.Docker.Catalog.Add(("docker-app", "Docker app", "1.0.0", false, "home", 0, null));
+        h.Docker.Catalog.Add(("ai", "AI app", "1.0.0", false, "home", 0, null));
+        h.Docker.Installed.UnionWith(["caddy", "docker-app", "ai"]);
+        h.Docker.SystemApps.UnionWith(["caddy", "docker-app", "ai"]);
+        var html = (await h.GetAsync("/store")).Html;
+        Assert.Equal(1, FormCount(html, "/store/todo/connect"));
+        Assert.Equal(1, FormCount(html, "/store/ai/connect"));          // a system app that runs and has no link: Connect too
+        Assert.Equal(0, FormCount(html, "/store/caddy/connect"));
+        Assert.Equal(0, FormCount(html, "/store/docker-app/connect"));
+        Assert.Equal(1, HrefCount(html, "/store/todo/install"));          // the name only: no Install for an app that runs
+        Assert.Equal(0, FormCount(html, "/store/todo/install"));
+
+        await h.Links.ConnectAsync("signin,tools");
+        Assert.Equal(0, FormCount((await h.GetAsync("/store")).Html, "/store/todo/connect"));          // linked: Open, no Connect
+    }
+
+    [Fact]
+    public async Task A_system_app_that_is_not_installed_shows_Install()
+    {
+        await using var h = await StoreHost.StartAsync();
+        h.Docker.SystemApps.Add("notes");
+        var html = (await h.GetAsync("/store")).Html;
+        Assert.Equal(1, HrefCount(html, "/store/notes/install"));          // the name ...
+        Assert.Equal(1, FormCount(html, "/store/notes/install"));          // ... and the Install tap
+    }
+
+    [Fact]
+    public async Task A_leftover_shows_the_note_Found_not_running_and_Install()
+    {
+        await using var h = await StoreHost.StartAsync();
+        h.Docker.Extras["notes"] = new() { ["leftover"] = true };
+        var html = (await h.GetAsync("/store")).Html;
+        Assert.Contains("Found, not running", html);
+        Assert.Equal(1, HrefCount(html, "/store/notes/install"));
+        Assert.Equal(1, FormCount(html, "/store/notes/install"));
+        Assert.Contains("what is left of this app", (await h.GetAsync("/store/notes/install")).Html);
+        h.Docker.Extras["notes"] = new() { ["leftover"] = false };
+        Assert.DoesNotContain("Found, not running", (await h.GetAsync("/store")).Html);
+    }
+
+    // ---- Open for an app the store did not install ----
+
+    [Fact]
+    public async Task Open_falls_back_to_the_origin_of_the_live_link_for_an_app_the_store_did_not_install()
+    {
+        await using var h = await RunningAsync();
+        Assert.DoesNotContain("href=\"https://todo.example.com\"", (await h.GetAsync("/store")).Html);          // no link, no row: Connect, no address to open
+        await h.Links.ConnectAsync("signin,tools");
+        var html = (await h.GetAsync("/store")).Html;
+        Assert.Equal(1, HrefCount(html, "https://todo.example.com"));
+        Assert.Contains("noopener", html);
+    }
+
+    [Fact]
+    public void The_desk_origin_fits_an_app_only_when_exactly_one_matches_and_never_a_foreign_scheme()
+    {
+        Assert.Equal("https://todo.example.com", StoreRules.OriginFor("todo", ["https://notes.example.com", "https://todo.example.com"]));
+        Assert.Null(StoreRules.OriginFor("todo", ["https://todo.example.com", "https://todo.example.net"]));          // two fit: none is guessed
+        Assert.Null(StoreRules.OriginFor("todo", ["https://notes.example.com"]));
+        Assert.Null(StoreRules.OriginFor("todo", ["ftp://todo.example.com", "javascript://todo.example.com"]));
+        Assert.Null(StoreRules.OriginFor("todo", []));
+    }
+}

@@ -24,7 +24,7 @@ public sealed class InstallProgressPage(ReadInstall read) : Page
     /// <summary>The steps the contract names have a word of ours; any other is shown as the docker app calls it (a name of a step, not a text).</summary>
     private static void StepName(ref Html h, string key)
     {
-        if (key is "catalog" or "stack" or "start" or "address" or "link" or "database" or "health" or "stop" or "remove" or "uninstall") h.T("store.stepname." + key);
+        if (key is "catalog" or "stack" or "start" or "address" or "link" or "database" or "health" or "stop" or "remove" or "uninstall" or "restart") h.T("store.stepname." + key);
         else h.Text(key);
     }
 
@@ -61,10 +61,11 @@ public sealed class InstallProgressPage(ReadInstall read) : Page
             facts.Add(("store.address", new Text(address)));
             if (StoreRules.AddressWord(row.AddressState) is { } word) facts.Add(("store.address_state", new T("store.addrstate." + word)));          // a known state in our words, any other left out
         }
-        if (row.Kind == "install" && row.State == "done") facts.Add(("store.link", new T(_view.Linked ? "store.link.live" : "store.link.waiting")));
+        if (row.Kind is "install" or "connect" && row.State == "done") facts.Add(("store.link", new T(_view.Linked ? "store.link.live" : "store.link.waiting")));
         facts.Add(("store.col.when", new Moment(row.StartedAt)));
         page.Add(InstallJob.Region(row));          // the live progress on top (decision 679); the facts and the steps below stay as they were
         page.Add(new Card("store.job", new Facts([.. facts])));
+        if (row.Rights is { Count: > 0 } rights) page.Add(StoreConfirm.Rights(rights, "store.rights_given", "store.rights_given_hint"));
         page.Add(new Card("store.steps", new Table<DockerStep>(row.Steps, Steps, "store.steps_empty") { LabelKey = "store.steps" }) { Flush = true });
         if (row.Warnings.Count > 0) page.Add(new Card("store.warnings", new El(Tag.P, new Say("store.warnings_count", ("count", row.Warnings.Count.ToString(System.Globalization.CultureInfo.InvariantCulture))))));          // the words are the docker app's own: read there (I18N-01)
     }

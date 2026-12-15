@@ -10,15 +10,27 @@ namespace JulOS.Store;
 /// answer the page says why with a code and still shows the installs. The owner of the centre alone, a step like every page of the administration (decision 18).
 /// </summary>
 [NoTool("the store is the administration of the owner, not a tool (TOOL-04)")]
-public sealed class ReadStore(DockerAppClient docker) : Service<None, StoreView>
+public sealed class ReadStore(DockerAppClient docker, JulOS.Desktop.DeskMemory desk) : Service<None, StoreView>
 {
     public override ServiceInfo Info => new(Op.Read, HubPermissions.Centre, Area.Admin);
+
+    /// <summary>
+    /// The address an installed app is opened at (step 5, decision 117): the origin of its live link (the id the app gave when it linked), else the one the owner confirmed at the last install, connect or reinstall of the store when nothing took the app away after, else, for the docker app, the
+    /// address in the settings, else the one origin of the desk (<see cref="JulOS.Links.AppOrigins"/>) that fits the app's id. All of them rows or settings the owner or an install made, never a request; each is read as an origin, http or https only (<see cref="ToolRules.OriginOf"/>).
+    /// </summary>
+    private string? OpenAt(DockerApp a, Latest? last, string? linkOrigin, string? storeOrigin, string? dockerOrigin)
+    {
+        if (!a.Installed) return null;
+        var fromStore = last is not null && last.Kind != "uninstall" ? storeOrigin : null;
+        return ToolRules.OriginOf(linkOrigin) ?? ToolRules.OriginOf(fromStore) ?? (a.Id == "docker-app" ? ToolRules.OriginOf(dockerOrigin) : null) ?? StoreRules.OriginFor(a.Id, desk.Origins());
+    }
 
     protected override async ValueTask<Result<StoreView>> Run(Call<None> c)
     {
         var batch = c.Sql.Batch();
         var owner = batch.Add(StoreErrors.IsOwnerSql, r => r.GetBoolean(0), c.UserId);
         var latest = batch.Add($"select id, app, state, kind, linked from ({StoreStore.LatestSql}) x", r => new Latest(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetBoolean(4)));
+        var live = batch.Add(StoreStore.LiveLinksSql, r => (App: r.GetString(0), Origin: r.GetString(1)));
         var opens = batch.Add(StoreStore.OpenSql, r => (App: r.GetString(0), Origin: r.GetString(1)));
         var recent = batch.Add(StoreStore.RecentSql, StoreStore.Read);
         var config = batch.Add(StoreSettings.ConfigSql, StoreSettings.ReadRow);
@@ -36,10 +48,11 @@ public sealed class ReadStore(DockerAppClient docker) : Service<None, StoreView>
             apps = [.. catalog.Apps.Select(a =>
             {
                 var last = latest.Items.FirstOrDefault(l => l.App == a.Id);
-                // "linked" is the link at the address of the newest row: only an uninstall that ran after the install took the app away (a reinstall keeps the link)
-                return new StoreApp(a.Id, a.Label, a.Version, a.Installed, last is not null && last.Kind != "uninstall" && last.Linked, a.Reach, a.Protected, a.ExceptionCount, a.Blocked, a.Database, last?.Id, last?.State, StoreRules.IsSystem(a.Id, a.System), a.Summary, a.Symbol,
-                    // the address to open: only for an app that is installed and was not taken away after, from the store's own install row (http or https only)
-                    a.Installed && last is not null && last.Kind != "uninstall" && opens.Items.FirstOrDefault(o => o.App == a.Id) is { } open ? ToolRules.OriginOf(open.Origin) : null);
+                // "linked" is a live link: the one at the address of the newest row of the store (only an uninstall that ran after the install took the app away; a reinstall keeps the link) or one that names this app by its id (an app the store did not install)
+                var byId = live.Items.FirstOrDefault(l => l.App == a.Id);
+                var linked = last is not null && last.Kind != "uninstall" && last.Linked || a.Installed && byId.Origin is not null;
+                return new StoreApp(a.Id, a.Label, a.Version, a.Installed, linked, a.Reach, a.Protected, a.ExceptionCount, a.Blocked, a.Database, last?.Id, last?.State, StoreRules.IsSystem(a.Id, a.System), a.Summary, a.Symbol,
+                    OpenAt(a, last, byId.Origin, opens.Items.FirstOrDefault(o => o.App == a.Id).Origin, settings.DockerOrigin), a.Leftover && !a.Installed, StoreRules.RightsFor(a.Id, false, a.HubScopes));
             })];
         }
         catch (DockerAppException e) { problem = e.Code; }

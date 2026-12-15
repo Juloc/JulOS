@@ -1,0 +1,56 @@
+# How the store links an app (Install and Connect)
+
+Decision 118. The owner's goal: whoever installs JulOS gets every app installed and linked with one click, no hand step. The store (`/store`, the owner of the centre alone) has two ways to link an app, both ONE TAP on the tile: no confirm page, no "Really?" (the owner: "Ja, ein Tippen"; only reinstall and uninstall, which can lose data, still ask).
+
+| | **Install** | **Connect** |
+|---|---|---|
+| For | an app the docker app does not run (a system app too; a leftover too) | an app that runs but has no live link (a system app too) |
+| Tile | a small form posting to `/store/<id>/install` | a small form posting to `/store/<id>/connect` |
+| Service | `InstallApp` (no step-up) | `ConnectApp` (no step-up) |
+| Docker app | `POST /installs` | `POST /installs` with `"connect": true` |
+| Row of `store_installs` | kind `install` | kind `connect` (migration 018 widens the check and adds `rights`) |
+| Job steps | catalog, stack, ..., link, address | `link`, `restart`, `address` (`address` is `skipped` when the stack has one) |
+| Data and version | new | kept |
+
+The tap posts no address. `StoreStarter` finds it: for an Install the proposal of the docker app and Caddy; for a Connect the address the app HAS (see "The origin pitfall"), else the proposal. When no address can be found (Caddy is not connected and nothing is known) the post lands on the page of the app (`/store/<id>/install`, or `/connect`) with the reason and the form to type an address. That page also posts: a typed host is checked as it stands.
+
+Both services are two doors to one start (C-14): the same checks (the address is not JulOS's, the AI app's, the site's or the docker app's; no job of the app runs), the same replace rule for a live link at the address (a link the store made is replaced; any other only with the box ticked on the page of the app), the same code, the same row, the same history line (`store.install` or `store.connect`, with the rights, never the code).
+
+## Which button a tile shows
+
+One button, in this order: a running job, **Progress**; not installed, **Install** (unless the docker app blocks it); installed and linked, **Open** (when the address is known); installed and not linked, **Connect**. JulOS, the docker app and Caddy are never connected in place (`StoreRules.Connectable`); they get Open when their address is known. A leftover (not installed, but a record of it is left) shows the badge "Found, not running" and Install. Above Install and Connect stands a line of words: "Gets: Sign-in, Tools, Notices ..." with a strong right as a warn badge.
+
+**Linked** means a live link (a key, not revoked) that names the app: the one at the address of the newest store row, or one whose `app_id` (the id the app gave when it linked, SD-03) is the catalog id. An app linked by hand on the consent page is linked.
+
+**Open** goes to: the origin of the live link, else the origin the owner confirmed at the last install or connect of the store (when no uninstall came after), else for the docker app its address in the settings, else the one origin of the desk (`AppOrigins`) whose first host label is the app's id. Never from a request; `ToolRules.OriginOf` keeps http and https only.
+
+## The contract with the docker app (`/api/install/v1`, docker app 0.2.1-dev.13)
+
+`GET /apps`, per app: the fields of the install contract plus
+
+- `leftover` (bool, absent = false): `installed: false` and a record is left. Read as true only when it is the JSON `true`. A store install replaces it.
+- `hubScopes` (array of 0 to 8 strings, each `^[a-z]{2,20}$`, absent = none): the hub rights the app declares it needs. Read tolerantly (`DockerSession.HubScopes`): not an array or more than 8 items, none; an item of the wrong type or form is left out; a word twice counts once. Never a failure.
+- `address` (optional string, docker app 0.2.1-dev.13): the `https` origin an installed stack with a route has (absent for no route, a leftover or an app that is not installed). Read tolerantly (`StoreRules.AddressHost`: https, a full host name, no port, path or user; a bare host name is accepted too); anything else is none and the next source counts.
+- `summary`, `symbol`: as before.
+
+`POST /installs` with `"connect": true` and the install fields (`app`, `host`, `reach`, `protected`, `hubLink {hub, code, inner}`) starts a job of kind `connect` with the steps `link`, `restart`, `address`. The job, its steps and the progress `GET /installs/{id}` are those of an install. A step may be `skipped` (state `4` or the word): it counts as done. Refusals: `invalid`, `invalid_link`, `protected` (docker-app, caddy, core), `not_found`, `not_installed` (also for a leftover), `install_busy`, `no_backup_dir`, each with a text in `err.store.*`; a connect is refused together with `replace`. JulOS checks `not_connectable`, `not_installed` and `already_linked` before it asks, so a refusal there makes no code and no row. `FakeDockerApp` in `tests/JulOS.Tests/Store/StoreHost.cs` follows this contract.
+
+## The origin pitfall
+
+An install code is bound to ONE origin. The docker app links an app at the stack's OWN address when it has one, else at the `host` JulOS sends. If the code was made for another origin than the one the app really signs in from, the code is burnt (the exchange is refused) and the job page shows "waiting for the app to start and link itself". So a tap on Connect takes the address in this order (`StoreRules.KnownHost`): the `address` of the stack (the docker app sends it for an installed stack with a route), the host of the last install or connect row here, the one `https` origin of the desk that fits the app's id; only when none is known the proposal. The page of the app lets the owner type the right one.
+
+## The rights rule
+
+What an install or a connect gives is `StoreRules.RightsFor(app, aiOn, declared)`, in this order:
+
+1. `signin`, `tools`, `notify` always; `ai` when the AI app is connected (the code asks for an entry there, which fails otherwise).
+2. The AI app (catalog id `ai`) gets `aihost` instead of `ai` (decision 113: it is the AI app, it gets no entry at itself).
+3. What the app declares (`hubScopes`), added after those, cut to what `LinkRules.Cap(..., byStore: true)` offers a store code: `ai`, `signin`, `tools`, `notify`, `vault`, `hosts`, `agent`; an unknown word is dropped. `aihost` is kept only for the app `ai`; `ai` is dropped when no AI app is connected and for the AI app itself.
+
+The tile shows the rights as a line of words (without `ai`: the tile does not ask whether the AI app is connected, to keep the page's budget). The app's page lists them in plain words (the texts of the consent page, `connect.scope.*`) before its form, a strong one (`agent`, `hosts`, `vault`, `aihost`, `StoreRules.IsStrong`) with a warn badge. The row keeps exactly the rights the code carried (`store_installs.rights`) and the job page lists them. The list and the install code come from the one function, so nothing can promise what the code does not carry. A right outside `LinkRules.Offered` and `StoreOnly` can never reach a code.
+
+A connect code behaves like an install code of the store (`by_store`): with the right `aihost` it makes the app THE AI app in the transaction of its link (`LinkHooks`, decision 113), and the sign-in client, the entry at the AI app and the link are made by the same hooks.
+
+## What was not checked
+
+Against the real docker app (0.2.1-dev.12): the stand-in follows the contract as written to JulOS; the restart of a real app after Connect and its first link with the code were not run, and neither was a connect for an app whose stack address differs from the store's row.

@@ -79,7 +79,7 @@ public sealed class DockerSession(AppConnection connection, StoreConfig config, 
     private static DockerApp App(JsonElement a)
     {
         var id = Text(a, "id")!;
-        return new DockerApp(id, Text(a, "label") is { Length: > 0 } label ? label : id, Text(a, "version"), Bool(a, "installed"), Bool(a, "database"), Text(a, "reach") is StoreRules.Internet ? StoreRules.Internet : StoreRules.Home, Bool(a, "protected"), Int(a, "exceptionCount"), Text(a, "blocked"), OptBool(a, "system"), Summary(a), Symbol(a));
+        return new DockerApp(id, Text(a, "label") is { Length: > 0 } label ? label : id, Text(a, "version"), Bool(a, "installed"), Bool(a, "database"), Text(a, "reach") is StoreRules.Internet ? StoreRules.Internet : StoreRules.Home, Bool(a, "protected"), Int(a, "exceptionCount"), Text(a, "blocked"), OptBool(a, "system"), Summary(a), Symbol(a), Bool(a, "leftover"), HubScopes(a), StoreRules.AddressHost(Text(a, "address")));
     }
 
     /// <summary>The optional <c>summary</c> <c>{"de","en"}</c>: a language that is not a string of 1 to 120 characters counts as missing; none left gives null (never a failure).</summary>
@@ -95,6 +95,16 @@ public sealed class DockerSession(AppConnection connection, StoreConfig config, 
     /// <summary>The optional <c>symbol</c> (a kit icon name, <c>^[a-z][a-z0-9-]{0,31}$</c>); anything else is null. It may be unknown to the sprite: the page falls back then.</summary>
     internal static string? Symbol(JsonElement a) => Text(a, "symbol") is { } t && StoreRules.SymbolOk(t) ? t : null;
 
+    /// <summary>
+    /// The optional <c>hubScopes</c>: an array of 0 to 8 names, each <c>^[a-z]{2,20}$</c>. Not an array, or more than <see cref="StoreRules.MaxHubScopes"/>: none at all; an item that is not a string of that form is left out (once each). Never a failure: the list only says what the
+    /// app WANTS, what it gets is decided by <see cref="StoreRules.RightsFor"/>.
+    /// </summary>
+    public static IReadOnlyList<string> HubScopes(JsonElement a)
+    {
+        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty("hubScopes", out var list) || list.ValueKind != JsonValueKind.Array || list.GetArrayLength() > StoreRules.MaxHubScopes) return [];
+        return [.. list.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()).OfType<string>().Where(StoreRules.ScopeOk).Distinct()];
+    }
+
     public async Task<DockerProposal> ProposalAsync(string app, CancellationToken ct)
     {
         var root = await SendAsync(HttpMethod.Get, "/proposal/" + Uri.EscapeDataString(app), null, ct);
@@ -103,7 +113,7 @@ public sealed class DockerSession(AppConnection connection, StoreConfig config, 
             : throw new DockerAppException("docker_bad_answer");
     }
 
-    /// <summary>Starts an install, a reinstall or (with a link) the first one; gives the id of the job.</summary>
+    /// <summary>Starts an install, a reinstall, (with a link) the first one or a connect (<c>connect: true</c>); gives the id of the job.</summary>
     public async Task<string> StartAsync(DockerStart start, CancellationToken ct)
     {
         using var ms = new MemoryStream();
@@ -123,6 +133,7 @@ public sealed class DockerSession(AppConnection connection, StoreConfig config, 
                 w.WriteEndObject();
             }
             if (start.Replace) w.WriteBoolean("replace", true);
+            if (start.Connect) w.WriteBoolean("connect", true);
             w.WriteEndObject();
         }
         return Id(await SendAsync(HttpMethod.Post, "/installs", Encoding.UTF8.GetString(ms.ToArray()), ct));
@@ -154,11 +165,11 @@ public sealed class DockerSession(AppConnection connection, StoreConfig config, 
 
     private static int Int(JsonElement e, string name) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var n) ? n : 0;
 
-    /// <summary>The state of a step: the docker app writes the enum of its record (<c>0</c> wait, <c>1</c> run, <c>2</c> done, <c>3</c> failed) unless it names it; both are read.</summary>
+    /// <summary>The state of a step: the docker app writes the enum of its record (<c>0</c> wait, <c>1</c> run, <c>2</c> done, <c>3</c> failed, <c>4</c> skipped) unless it names it; both are read.</summary>
     private static string StepState(JsonElement step)
     {
         if (!step.TryGetProperty("state", out var v)) return "wait";
-        if (v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var n)) return n switch { 1 => "run", 2 => "done", 3 => "failed", _ => "wait" };
-        return v.ValueKind == JsonValueKind.String && v.GetString()?.ToLowerInvariant() is "wait" or "run" or "done" or "failed" ? v.GetString()!.ToLowerInvariant() : "wait";
+        if (v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var n)) return n switch { 1 => "run", 2 => "done", 3 => "failed", 4 => "skipped", _ => "wait" };
+        return v.ValueKind == JsonValueKind.String && v.GetString()?.ToLowerInvariant() is "wait" or "run" or "done" or "failed" or "skipped" ? v.GetString()!.ToLowerInvariant() : "wait";
     }
 }

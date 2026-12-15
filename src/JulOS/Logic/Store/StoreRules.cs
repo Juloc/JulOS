@@ -12,6 +12,7 @@ public static partial class StoreRules
 {
     [GeneratedRegex("^[a-z0-9][a-z0-9-]{0,59}$")] private static partial Regex AppShape();
     [GeneratedRegex("^[a-z][a-z0-9-]{0,31}$")] private static partial Regex SymbolShape();
+    [GeneratedRegex("^[a-z]{2,20}$")] private static partial Regex ScopeShape();
     [GeneratedRegex("^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$")] private static partial Regex HostShape();
 
     public const string Home = "home", Internet = "internet";
@@ -23,6 +24,12 @@ public static partial class StoreRules
 
     /// <summary>A full host name, lower case: at least two labels, no port, no path (the docker app makes the route for exactly this name).</summary>
     public static bool HostOk(string? host) => host is not null && HostShape().IsMatch(host);
+
+    /// <summary>The most hub rights an app may declare in the docker app's list (more is a wrong list: none is read).</summary>
+    public const int MaxHubScopes = 8;
+
+    /// <summary>The form of a declared hub right (<c>^[a-z]{2,20}$</c>); whether JulOS offers it is <see cref="RightsFor"/>.</summary>
+    public static bool ScopeOk(string? scope) => scope is not null && ScopeShape().IsMatch(scope);
 
     public static bool ReachOk(string? reach) => reach is Home or Internet;
 
@@ -39,12 +46,42 @@ public static partial class StoreRules
     public static bool IsAiApp(string app) => app == AiApp;
 
     /// <summary>
-    /// The rights an install of the store gives: sign-in, the tools of the AI app and the notices; the AI only when the AI app is connected (the install code asks for an entry there, which fails otherwise). The AI app itself gets <c>aihost</c> instead of <c>ai</c>
-    /// (decision 113: it is the AI app, so it gets no entry at itself, and the right makes it THE AI app and lets it hand JulOS its key). The sign-in addresses are those every app on the base has (<see cref="HubPaths"/>).
+    /// The rights an install or a connect of the store gives, in this order: sign-in, the tools of the AI app and the notices, the AI only when the AI app is connected (the install code asks for an entry there, which fails otherwise), and what the app
+    /// DECLARES it needs (<paramref name="declared"/>, the docker app's <c>hubScopes</c>), cut to what JulOS offers a store code (<see cref="LinkRules.Cap"/> with <c>byStore</c>: an unknown word is dropped). <c>aihost</c> belongs to the AI app alone: another app that declares it does not get it;
+    /// the AI app gets <c>aihost</c> instead of <c>ai</c> (decision 113: it is the AI app, so it gets no entry at itself, and the right makes it THE AI app and lets it hand JulOS its key). The one place of this rule: the install code and the pages that show the rights both read it.
     /// </summary>
-    public static InstallCodeInput CodeFor(string app, string label, string origin, bool aiOn) => new(origin, label, app,
-        IsAiApp(app) ? [LinkRules.SignIn, LinkRules.Tools, LinkRules.Notify, LinkRules.AiHost] : [LinkRules.SignIn, LinkRules.Tools, LinkRules.Notify, .. aiOn ? [LinkRules.Ai] : Array.Empty<string>()],
+    public static string[] RightsFor(string app, bool aiOn, IEnumerable<string>? declared)
+    {
+        var ai = IsAiApp(app);
+        string[] basic = ai ? [LinkRules.SignIn, LinkRules.Tools, LinkRules.Notify, LinkRules.AiHost] : [LinkRules.SignIn, LinkRules.Tools, LinkRules.Notify, .. aiOn ? [LinkRules.Ai] : Array.Empty<string>()];
+        var more = (declared ?? []).Where(d => d == LinkRules.AiHost ? ai : d != LinkRules.Ai || (aiOn && !ai));
+        string[] wanted = [.. basic, .. more];
+        var offered = LinkRules.Cap(wanted, byStore: true);          // what JulOS offers a store code: an unknown word goes; the order stays the one above
+        return [.. wanted.Distinct().Where(offered.Contains)];
+    }
+
+    /// <summary>A right that gives an app much: the owner sees it marked on the page that asks him (the machines, the agents, the vault, the AI app's own right).</summary>
+    public static bool IsStrong(string scope) => scope is LinkRules.Agent or LinkRules.Hosts or LinkRules.Vault or LinkRules.AiHost;
+
+    /// <summary>The install code an install or a connect of the store asks for: <see cref="RightsFor"/> for the address of the app. The sign-in addresses are those every app on the base has (<see cref="HubPaths"/>).</summary>
+    public static InstallCodeInput CodeFor(string app, string label, string origin, bool aiOn, IEnumerable<string>? declared = null) => new(origin, label, app, RightsFor(app, aiOn, declared),
         origin + HubPaths.Callback, origin + HubPaths.SignedOut, "admin,member");
+
+    /// <summary>The apps the store never links in place: JulOS itself, the docker app and Caddy (the docker app refuses a connect of the last two).</summary>
+    private static readonly string[] NotConnectable = ["julos", "docker-app", "caddy"];
+
+    /// <summary>Whether the store may link a running app of this id in place (<c>Connect</c>).</summary>
+    public static bool Connectable(string app) => !NotConnectable.Contains(app);
+
+    /// <summary>
+    /// The address an installed app that the store did not make is opened at, from the origins the desk trusts (<see cref="JulOS.Links.AppOrigins"/>): the one whose first host label is the app's id (the docker app proposes <c>id.domain</c>), and only when exactly one does.
+    /// Never from a request, http or https only (the list holds origins).
+    /// </summary>
+    public static string? OriginFor(string app, IEnumerable<string> origins)
+    {
+        var found = origins.Where(o => Uri.TryCreate(o, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" && u.Host.Split('.')[0] == app).Take(2).ToList();
+        return found.Count == 1 ? found[0] : null;
+    }
 
     /// <summary>A code of the docker app that the owner can read in his own language (<c>err.store.&lt;code&gt;</c>); every other one is <c>store.failed</c>, so a text of an outside server never reaches a page.</summary>
     public static readonly IReadOnlySet<string> KnownCodes = new HashSet<string>(StringComparer.Ordinal)
@@ -74,4 +111,32 @@ public static partial class StoreRules
     };
 
     public static string Code(string? code) => code is not null && KnownCodes.Contains(code) ? code : "failed";
+
+    /// <summary>
+    /// The host name of an address the docker app says a stack has (a host name or an origin): lower case, https and no port when it is an origin, and a full host name (<see cref="HostOk"/>); null for anything else. The code of the store is bound to <c>https://host</c>,
+    /// so only such an address can be the app's own.
+    /// </summary>
+    public static string? AddressHost(string? address)
+    {
+        if (string.IsNullOrWhiteSpace(address)) return null;
+        var a = address.Trim().ToLowerInvariant();
+        if (a.Contains("://"))
+        {
+            if (!Uri.TryCreate(a, UriKind.Absolute, out var u) || u.Scheme != "https" || !u.IsDefaultPort || u.PathAndQuery != "/" || u.UserInfo.Length > 0) return null;
+            a = u.Host;
+        }
+        return HostOk(a) ? a : null;
+    }
+
+    /// <summary>
+    /// The address a running app is reached at, for the link of a connect (docs/STORE-LINK.md): the address its stack says it has (<paramref name="stackAddress"/>, the docker app's <c>address</c>: it links the app there), else the host of its last install or connect here, else the
+    /// one origin of the desk that fits its id (<see cref="OriginFor"/>, https only); null when none is known and the proposal of Caddy decides. The code is bound to this very address: a mismatch with where the app really is burns the code.
+    /// </summary>
+    public static string? KnownHost(string app, string? lastHost, IEnumerable<string> deskOrigins, string? stackAddress)
+    {
+        if (AddressHost(stackAddress) is { } own) return own;
+        if (HostOk(lastHost)) return lastHost;
+        if (OriginFor(app, deskOrigins) is { } origin && origin.StartsWith("https://", StringComparison.Ordinal) && AddressHost(origin) is { } host) return host;
+        return null;
+    }
 }

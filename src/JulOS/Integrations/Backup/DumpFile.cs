@@ -47,23 +47,26 @@ public static class DumpFile
     /// </summary>
     public static async Task<DumpSummary> WriteAsync(NpgsqlDataSource db, Stream output, byte[] masterKey, DateTimeOffset now, CancellationToken ct)
     {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var pipe = new Pipe();
         var encrypt = Task.Run(async () =>
         {
-            try { await EncryptedStream.EncryptAsync(pipe.Reader.AsStream(), output, masterKey, ct); await pipe.Reader.CompleteAsync(); }
-            catch (Exception e) { await pipe.Reader.CompleteAsync(e); throw; }
+            try { await EncryptedStream.EncryptAsync(pipe.Reader.AsStream(), output, masterKey, stop.Token); await pipe.Reader.CompleteAsync(); }
+            catch (Exception e) { stop.Cancel(); await pipe.Reader.CompleteAsync(e); throw; }          // the dump has no reason to go on
         }, CancellationToken.None);
         DumpSummary summary;
         try
         {
             await using (var gz = new GZipStream(pipe.Writer.AsStream(leaveOpen: true), CompressionLevel.Optimal))
             await using (var text = new StreamWriter(gz, new UTF8Encoding(false)) { NewLine = "\n" })
-                summary = await DbDump.WriteAsync(db, text, now, ct: ct);
+                summary = await DbDump.WriteAsync(db, text, now, ct: stop.Token);
         }
         catch (Exception e)
         {
             await pipe.Writer.CompleteAsync(e);
-            try { await encrypt; } catch (Exception) { /* the fault of the dump is the one to report */ }
+            Exception? fault = null;
+            try { await encrypt; } catch (Exception f) { fault = f; }
+            if (fault is not null and not OperationCanceledException) ExceptionDispatchInfo.Capture(fault).Throw();          // the output failed: that is the cause, the dump was only cancelled
             throw;
         }
         await pipe.Writer.CompleteAsync();

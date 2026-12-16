@@ -282,4 +282,32 @@ public class DumpFileTests
         var plain = await Assert.ThrowsAsync<BackupException>(() => DbDump.RestoreAsync(data, new StringReader(With("an odd line")), replace: false, JulOSHost.AllMigrations));
         Assert.Contains("an odd line", plain.Message);          // a plain text line still helps the person
     }
+
+    /// <summary>An output that fails at its first write.</summary>
+    private sealed class BrokenOutput : Stream
+    {
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new IOException("the disk is full (made up)");
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) => throw new IOException("the disk is full (made up)");
+    }
+
+    [Fact]
+    public async Task A_fault_of_the_output_ends_the_dump_at_once_and_is_the_fault_that_is_thrown()
+    {
+        await using var h = await BackupHost.StartAsync();
+        var e = await Assert.ThrowsAsync<IOException>(() => DumpFile.WriteAsync(h.Data, new BrokenOutput(), Key, DateTimeOffset.UtcNow, CancellationToken.None));          // not an OperationCanceledException of the cancelled dump
+        Assert.Contains("disk is full", e.Message);
+        // and a cancel from outside is still a cancel
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => DumpFile.WriteAsync(h.Data, new MemoryStream(), Key, DateTimeOffset.UtcNow, cts.Token));
+    }
 }

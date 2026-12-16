@@ -9,7 +9,7 @@ namespace JulOS.Hub;
 /// <summary>
 /// The middleware of the owner rule on the base's <c>/people</c> pages (<see cref="PeopleOwnerRule"/>, decisions 18 and 122, decision 131). The base has no hook before a change of a person (<c>IPersonChanged</c> comes after the commit and
 /// <c>PeopleService</c> is sealed), so the guard stands in front of the pages, between <c>UseBase</c> and <c>MapBase</c>: a POST under <c>/people</c> that gives the role admin or touches the owner or an administrator is answered 403 for anybody
-/// who is not the pinned owner, before the page, the "Really?" step or any service runs. The session is read the way a second process reads it (<see cref="SessionReader"/>: no rotation, no cookie). A body that is no small form is refused for
+/// who is not the pinned owner, and the owner's own account is held to the same (no lowering of their role, no block, no deletion of themself), before the page, the "Really?" step or any service runs. The session is read the way a second process reads it (<see cref="SessionReader"/>: no rotation, no cookie). A body that is no small form is refused for
 /// a person who is not the owner (the base's own limit for these pages is 4 kB). Only the sign-in service calls it; JulOS behaves as before.
 /// </summary>
 public static class PeopleOwnerGuard
@@ -35,7 +35,8 @@ public static class PeopleOwnerGuard
             var who = await reader.ResolveAsync(request, cookieApp, ctx.RequestAborted);
             if (who is null) { await next(ctx); return; }
             var owner = await db.ScalarAsync<bool>(PeopleOwnerRule.IsOwnerSql, ctx.RequestAborted, who.UserId);
-            if (owner) { await next(ctx); return; }
+            var self = step.Target == who.UserId;
+            if (owner && !self) { await next(ctx); return; }          // the owner on any other account; on their own they are held to the rest of this method
 
             // the role the form asks for: read only here and only from a small form; what cannot be read is refused (never guessed)
             string? role = null;
@@ -44,16 +45,19 @@ public static class PeopleOwnerGuard
                 if (!request.HasFormContentType || request.ContentLength is not { } length || length > MaxForm) { await Refuse(ctx); return; }
                 request.EnableBuffering();
                 var asked = (await request.ReadFormAsync(ctx.RequestAborted))["role"];
-                role = asked.Any(v => string.Equals(v?.Trim(), Roles.Admin, StringComparison.OrdinalIgnoreCase)) ? Roles.Admin : asked.FirstOrDefault();          // a role named twice counts as the strongest
+                // a role named twice: for another person it counts as the strongest (admin); for the owner's own account as the weakest (which of the two the page takes is not the guard's to guess)
+                role = owner
+                    ? asked.FirstOrDefault(v => !string.Equals(v?.Trim(), Roles.Admin, StringComparison.OrdinalIgnoreCase)) ?? asked.FirstOrDefault()
+                    : asked.Any(v => string.Equals(v?.Trim(), Roles.Admin, StringComparison.OrdinalIgnoreCase)) ? Roles.Admin : asked.FirstOrDefault();
                 if (request.Body.CanSeek) request.Body.Position = 0;
             }
             var powerful = false;
-            if (step.Target is { } target)
+            if (!owner && step.Target is { } target)
             {
                 var rows = await db.QueryAsync(PeopleOwnerRule.TargetSql, r => r.GetBoolean(0) || r.GetBoolean(1), ctx.RequestAborted, target);
                 powerful = rows.Count == 1 && rows[0];
             }
-            if (PeopleOwnerRule.Refuses(step, role, actorIsOwner: false, targetIsPowerful: powerful)) { await Refuse(ctx); return; }
+            if (PeopleOwnerRule.Refuses(step, role, owner, powerful, self)) { await Refuse(ctx); return; }
             await next(ctx);
         });
         return app;

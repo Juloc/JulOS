@@ -60,6 +60,24 @@ public class SignInOwnerRuleTests
         Assert.False(PeopleOwnerRule.Refuses(block, null, actorIsOwner: false, targetIsPowerful: false));
     }
 
+    [Fact]
+    public void The_owner_does_not_lower_block_or_delete_their_own_account_and_may_do_the_rest()
+    {
+        var role = new PeopleStep(Guid.NewGuid(), true, "role");
+        var block = new PeopleStep(Guid.NewGuid(), false, "block");
+        var delete = new PeopleStep(Guid.NewGuid(), false, "delete");
+        var invite = new PeopleStep(Guid.NewGuid(), false, "invite");
+        foreach (var lowered in new[] { "member", "viewer", "", null })
+            Assert.True(PeopleOwnerRule.Refuses(role, lowered, actorIsOwner: true, targetIsPowerful: true, targetIsActor: true));
+        Assert.True(PeopleOwnerRule.Refuses(block, null, actorIsOwner: true, targetIsPowerful: true, targetIsActor: true));
+        Assert.True(PeopleOwnerRule.Refuses(delete, null, actorIsOwner: true, targetIsPowerful: true, targetIsActor: true));
+        Assert.False(PeopleOwnerRule.Refuses(role, " Admin ", actorIsOwner: true, targetIsPowerful: true, targetIsActor: true));          // the same role again lowers nothing
+        Assert.False(PeopleOwnerRule.Refuses(invite, null, actorIsOwner: true, targetIsPowerful: true, targetIsActor: true));
+        // and on another person the owner is not held back
+        Assert.False(PeopleOwnerRule.Refuses(role, "member", actorIsOwner: true, targetIsPowerful: true, targetIsActor: false));
+        Assert.False(PeopleOwnerRule.Refuses(delete, null, actorIsOwner: true, targetIsPowerful: true, targetIsActor: false));
+    }
+
     // ---- the service ----
 
     private sealed class World : IAsyncDisposable
@@ -215,5 +233,30 @@ public class SignInOwnerRuleTests
             using var answer = await w.GetAsync(path, w.Owner.Token);
             Assert.True(answer.StatusCode == HttpStatusCode.NotFound, $"{path} answered {(int)answer.StatusCode}");
         }
+    }
+
+    [Fact]
+    public async Task The_owner_cannot_lower_block_or_delete_their_own_account_at_the_pages_and_the_pin_stays()
+    {
+        await using var w = await World.CreateAsync();
+        var self = w.Owner.Id;
+
+        var lowered = await w.PostAsync($"/people/{self}/role", w.Owner.Token, ("role", "member"));
+        Assert.Equal(HttpStatusCode.Forbidden, lowered.Status);
+        var twice = await w.PostAsync($"/people/{self}/role", w.Owner.Token, ("role", "admin"), ("role", "member"));
+        Assert.Equal(HttpStatusCode.Forbidden, twice.Status);          // a role named twice: for the owner's own account the weaker one counts (the page's pick of the two is not guessed)
+        var blocked = await w.PostAsync($"/people/{self}/block", w.Owner.Token);
+        Assert.Equal(HttpStatusCode.Forbidden, blocked.Status);
+        var deleted = await w.PostAsync($"/people/{self}/delete", w.Owner.Token);
+        Assert.Equal(HttpStatusCode.Forbidden, deleted.Status);
+
+        Assert.Equal("admin", await w.RoleOfAsync(self));
+        Assert.Equal(1, await w.CountAsync($"select count(*) from users where id = '{self}' and state = 'active'"));
+        Assert.Equal(self, await w.Service.Data.ScalarAsync<Guid>($"select ({IssuerOwner.IdSql})", CancellationToken.None));
+
+        // the owner still handles everybody else's account as before: lowering another administrator is theirs to do
+        var other = await w.PostAsync($"/people/{w.Second.Id}/role", w.Owner.Token, ("role", "member"));
+        Assert.NotEqual(HttpStatusCode.Forbidden, other.Status);
+        Assert.Equal("member", await w.RoleOfAsync(w.Second.Id));
     }
 }

@@ -5,7 +5,8 @@ namespace JulOS.Hub;
 /// <summary>What a post under <c>/people</c> does to whom (<see cref="PeopleOwnerRule.StepOf"/>).</summary>
 /// <param name="Target">The person the step names in its address, or null for a new person.</param>
 /// <param name="GivesRole">The step sets a role (a new person, or the change of a role): the role is the form's field <c>role</c>.</param>
-public sealed record PeopleStep(Guid? Target, bool GivesRole);
+/// <param name="Kind">The last part of the address in lower case (<c>role</c>, <c>block</c>, <c>delete</c>, ...), empty for a new person.</param>
+public sealed record PeopleStep(Guid? Target, bool GivesRole, string Kind = "");
 
 /// <summary>
 /// The owner rule of decisions 18 and 122 for the base's <c>/people</c> pages of the sign-in service (decision 131, docs/SIGNIN-SERVICE.md): an administrator who is not the pinned owner (<see cref="IssuerOwner"/>) is never enough for the steps that hand
@@ -14,6 +15,7 @@ public sealed record PeopleStep(Guid? Target, bool GivesRole);
 /// <list type="bullet">
 /// <item>Only the owner gives the role <c>admin</c> (a new person with it, or the change of a role to it).</item>
 /// <item>Only the owner touches a person who is the owner or holds <c>admin</c> (the role, the block, the deletion, a new invitation, an approval or a refusal): another administrator is a person like any other at the owner's account.</item>
+/// <item>Nobody takes the owner's account from the owner at these pages: the owner does not lower their own role (anything but <c>admin</c>), block or delete themself (decision 132). The pin moves only by the setting <c>oidc.owner</c>, never by a post here.</item>
 /// <item>Everything else of the pages stays an administrator's: members and viewers are added, changed, blocked and deleted as in JulOS.</item>
 /// </list>
 /// </summary>
@@ -27,14 +29,21 @@ public static class PeopleOwnerRule
         var parts = path.Trim('/').Split('/');
         if (parts.Length == 2 && parts[0].Equals("people", StringComparison.OrdinalIgnoreCase) && parts[1].Equals("new", StringComparison.OrdinalIgnoreCase)) return new PeopleStep(null, true);
         if (parts.Length == 3 && parts[0].Equals("people", StringComparison.OrdinalIgnoreCase) && Guid.TryParse(parts[1], out var id) && OnPerson.Contains(parts[2], StringComparer.OrdinalIgnoreCase))
-            return new PeopleStep(id, parts[2].Equals("role", StringComparison.OrdinalIgnoreCase));
+            return new PeopleStep(id, parts[2].Equals("role", StringComparison.OrdinalIgnoreCase), parts[2].ToLowerInvariant());
         return null;
     }
 
-    /// <summary>Whether the step is refused: <paramref name="actorIsOwner"/> is the owner (always allowed); otherwise the role asked for must not be <c>admin</c> and the person it touches must not be the owner or hold <c>admin</c> (<paramref name="targetIsPowerful"/>).</summary>
-    public static bool Refuses(PeopleStep step, string? postedRole, bool actorIsOwner, bool targetIsPowerful)
+    /// <summary>
+    /// Whether the step is refused: the owner (<paramref name="actorIsOwner"/>) may do all of it, except to their own account (<paramref name="targetIsActor"/>): not a role other than <c>admin</c>, no block, no deletion. Anybody else must not ask for the role <c>admin</c>
+    /// and must not touch a person who is the owner or holds <c>admin</c> (<paramref name="targetIsPowerful"/>).
+    /// </summary>
+    public static bool Refuses(PeopleStep step, string? postedRole, bool actorIsOwner, bool targetIsPowerful, bool targetIsActor = false)
     {
-        if (actorIsOwner) return false;
+        if (actorIsOwner)
+        {
+            if (!targetIsActor) return false;
+            return step.Kind is "block" or "delete" || (step.Kind == "role" && !string.Equals(postedRole?.Trim(), Roles.Admin, StringComparison.OrdinalIgnoreCase));
+        }
         if (step.GivesRole && string.Equals(postedRole?.Trim(), Roles.Admin, StringComparison.OrdinalIgnoreCase)) return true;
         return step.Target is not null && targetIsPowerful;
     }

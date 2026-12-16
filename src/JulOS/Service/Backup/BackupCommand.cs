@@ -3,6 +3,7 @@ using System.Text;
 using Base.Accounts;
 using Base.Data;
 using Base.Web;
+using Base.Web.Backup;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 
@@ -120,8 +121,8 @@ public static class BackupCommand
             var text = recoveryFile is not null ? await File.ReadAllTextAsync(recoveryFile) : readSecret();
             var parsed = RecoveryKey.Parse(text);
             if (parsed is null) { await error.WriteLineAsync("backup: that is not a recovery key (52 characters in groups of four, as the backup page showed it). Nothing was changed."); return ExitRefused; }
-            var wrapped = RecoveryKey.FromFile(await File.ReadAllBytesAsync(wrappedPath));
-            var secret = wrapped is null ? null : RecoveryKey.Unwrap(wrapped, parsed);
+            var wrapped = RecoveryKey.FromFile(await File.ReadAllBytesAsync(wrappedPath), BackupRules.WrapFormat);
+            var secret = wrapped is null ? null : RecoveryKey.Unwrap(wrapped, parsed, BackupRules.WrapFormat);
             if (secret is null) { await error.WriteLineAsync("backup: the recovery key does not fit this file (a typing mistake, or the key of another backup). Nothing was changed."); return ExitRefused; }
             candidate = Convert.ToBase64String(secret);
         }

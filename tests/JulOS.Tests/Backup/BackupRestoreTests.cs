@@ -3,6 +3,7 @@ using System.Text;
 using Base.Accounts;
 using Base.Data;
 using Base.Web;
+using RecoveryKey = Base.Web.Backup.RecoveryKey;
 using JulOS.Backup;
 using JulOS.Tests.Import;
 using Npgsql;
@@ -40,7 +41,7 @@ public class BackupRestoreTests
     private static async Task<string> ConfirmedRecoveryAsync(BackupHost h)
     {
         var key = RecoveryKey.New();
-        await h.Data.ExecAsync("insert into backup_recovery (id, wrapped, created_at, confirmed_at) values (true, $1, now(), now()) on conflict (id) do update set wrapped = excluded.wrapped, created_at = now(), confirmed_at = now()", CancellationToken.None, RecoveryKey.Wrap(Convert.FromBase64String(AppKit.Key), key));
+        await h.Data.ExecAsync("insert into backup_recovery (id, wrapped, created_at, confirmed_at) values (true, $1, now(), now()) on conflict (id) do update set wrapped = excluded.wrapped, created_at = now(), confirmed_at = now()", CancellationToken.None, RecoveryKey.Wrap(Convert.FromBase64String(AppKit.Key), key, BackupRules.WrapFormat));
         return RecoveryKey.Format(key);
     }
 

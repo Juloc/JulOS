@@ -3,7 +3,7 @@ using JulOS.Backup;
 
 namespace JulOS.Tests.Backup;
 
-/// <summary>The pure rules of the backup (names, checksums, times, the schedule, paths) and the recovery key (step 9a). No database here.</summary>
+/// <summary>The pure rules of the backup (names, checksums, times, the schedule, paths) (step 9a). No database here. The recovery key is the base's; its old file is in `RecoveryKeyFormatTests`.</summary>
 public class BackupRulesTests
 {
     private static readonly DateTimeOffset T = new(2026, 12, 7, 2, 30, 0, TimeSpan.Zero);
@@ -91,36 +91,6 @@ public class BackupRulesTests
         // a folder next to the data folder is still fine, and the data folder is not taken for a root
         Assert.Null(BackupRules.CopyPathProblem("/mnt/second/", "/data/backup", "/data"));
         Assert.Null(BackupRules.CopyPathProblem("/mnt/.", "/data/backup", "/data"));
-    }
-
-    [Fact]
-    public void The_recovery_key_is_52_characters_in_groups_of_four_and_reads_back_with_slips_of_spacing()
-    {
-        var key = RecoveryKey.New();
-        var text = RecoveryKey.Format(key);
-        Assert.Matches(@"^[A-Z2-7]{4}(-[A-Z2-7]{4}){12}$", text);
-        Assert.Equal(key, RecoveryKey.Parse(text));
-        Assert.Equal(key, RecoveryKey.Parse("  " + text.ToLowerInvariant().Replace('-', ' ') + "\n"));
-        Assert.Null(RecoveryKey.Parse(text[..^5]));
-        Assert.Null(RecoveryKey.Parse("not a key"));
-        Assert.Null(RecoveryKey.Parse(null));
-    }
-
-    [Fact]
-    public void The_wrapped_key_opens_with_its_recovery_key_only_and_survives_the_file_form()
-    {
-        var secret = Enumerable.Range(1, 32).Select(i => (byte)i).ToArray();
-        var recovery = RecoveryKey.New();
-        var wrapped = RecoveryKey.Wrap(secret, recovery);
-        Assert.NotEqual(wrapped, RecoveryKey.Wrap(secret, recovery));          // a fresh nonce each time
-        Assert.Equal(secret, RecoveryKey.Unwrap(wrapped, recovery));
-        Assert.Null(RecoveryKey.Unwrap(wrapped, RecoveryKey.New()));
-        var flipped = (byte[])wrapped.Clone();
-        flipped[^1] ^= 1;
-        Assert.Null(RecoveryKey.Unwrap(flipped, recovery));
-        Assert.Equal(wrapped, RecoveryKey.FromFile(RecoveryKey.ToFile(wrapped)));
-        Assert.Null(RecoveryKey.FromFile(Encoding.ASCII.GetBytes("something else\nAAAA\n")));
-        Assert.DoesNotContain(Convert.ToBase64String(secret), Encoding.ASCII.GetString(RecoveryKey.ToFile(wrapped)));
     }
 
     [Fact]

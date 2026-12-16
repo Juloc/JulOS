@@ -129,7 +129,6 @@ public class SealedColumnsTests
             ["src/JulOS.Core/Logic/Hub/IssuerKeys.cs"] = "oidc_keys.private_sealed",
             ["src/JulOS/Logic/Import/AccountPlanner.cs"] = "users.totp_secret and oidc_keys.private_sealed (the import)",
             ["src/JulOS/Logic/Vault/VaultStore.cs"] = "vault_entries.value",
-            ["src/JulOS/Logic/Backup/RecoveryKey.cs"] = "the wrap of the secret key (backup_recovery), not the box",
         };
         var found = Directory.EnumerateFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories)
             .Concat(Directory.EnumerateFiles(Path.Combine(root, "base", "src"), "*.cs", SearchOption.AllDirectories))

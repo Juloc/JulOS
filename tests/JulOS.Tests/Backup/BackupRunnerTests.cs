@@ -1,4 +1,5 @@
 using Base.Data;
+using RecoveryKey = Base.Web.Backup.RecoveryKey;
 using JulOS.Backup;
 using JulOS.Tests.Import;
 using Npgsql;
@@ -215,7 +216,7 @@ public class BackupRunnerTests
         await File.WriteAllBytesAsync(old, [1, 2, 3]);
         await File.WriteAllTextAsync(BackupFiles.HashPath(old), new string('1', 64) + "  x\n");
         // a confirmed recovery key, and a folder where the wrapped key is to be written: the key files cannot be written
-        await h.Data.ExecAsync("insert into backup_recovery (id, wrapped, created_at, confirmed_at) values (true, $1, now(), now())", CancellationToken.None, RecoveryKey.Wrap(Convert.FromBase64String(AppKit.Key), RecoveryKey.New()));
+        await h.Data.ExecAsync("insert into backup_recovery (id, wrapped, created_at, confirmed_at) values (true, $1, now(), now())", CancellationToken.None, RecoveryKey.Wrap(Convert.FromBase64String(AppKit.Key), RecoveryKey.New(), BackupRules.WrapFormat));
         Directory.CreateDirectory(Path.Combine(h.Dir, "secret.key.wrapped"));
 
         var worker = new BackupWorker(h.Runner, h.Settings, h.Status, h.Host.Clock, Microsoft.Extensions.Logging.Abstractions.NullLogger<BackupWorker>.Instance);

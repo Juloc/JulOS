@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Base.Accounts;
 using Base.Data;
+using Base.Web.Backup;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 
@@ -116,7 +117,7 @@ public sealed class BackupRunner(NpgsqlDataSource db, BackupPaths paths, BackupK
         else if (File.Exists(plain)) File.Delete(plain);
         if (await recovery.ConfirmedAsync(ct) is { } wrapped)
         {
-            var file = RecoveryKey.ToFile(wrapped);
+            var file = RecoveryKey.ToFile(wrapped, BackupRules.WrapFormat);
             var path = Path.Combine(paths.Dir, BackupRules.WrappedName);
             if (!File.Exists(path) || !File.ReadAllBytes(path).AsSpan().SequenceEqual(file)) BackupFiles.WritePrivate(path, file);
         }
@@ -262,7 +263,7 @@ public sealed class BackupRunner(NpgsqlDataSource db, BackupPaths paths, BackupK
         }
         if (await recovery.ConfirmedAsync(ct) is { } wrapped)
         {
-            var file = RecoveryKey.ToFile(wrapped);
+            var file = RecoveryKey.ToFile(wrapped, BackupRules.WrapFormat);
             if (!remote.ContainsKey(BackupRules.WrappedName) || !(await target.ReadAsync(BackupRules.WrappedName, ct))!.AsSpan().SequenceEqual(file)) await target.PutAsync(BackupRules.WrappedName, new MemoryStream(file), ct);
         }
     }

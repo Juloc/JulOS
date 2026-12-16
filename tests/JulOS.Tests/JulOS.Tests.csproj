@@ -20,5 +20,7 @@
     <None Include="budget-seed.sql" CopyToOutputDirectory="PreserveNewest" />
     <!-- the old JulOS's tables as the accounts import reads them (a frozen copy of five of its migrations) -->
     <None Include="Import\old-schema.sql" CopyToOutputDirectory="PreserveNewest" />
+    <!-- files the old backup code of JulOS wrote (a made-up key and a made-up install): the base's parts must still read them (decision 134) -->
+    <None Include="Backup\fixtures\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

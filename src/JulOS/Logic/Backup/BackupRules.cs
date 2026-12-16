@@ -9,6 +9,8 @@ namespace JulOS.Backup;
 public static class BackupRules
 {
     public const string Prefix = "julos-db-", Suffix = ".sql.gz", HashSuffix = ".sha256", KeyName = "secret.key", WrappedName = "secret.key.wrapped";
+    /// <summary>How the wrapped key is written (decision 134): the file format of the old JulOS, which never changes; the code is the base's <see cref="Base.Web.Backup.RecoveryKey"/>.</summary>
+    public static readonly Base.Web.Backup.KeyWrapFormat WrapFormat = new("JULOS-KEY-WRAP 1", "julos-key-wrap-v1");
     private const string Stamp = "yyyyMMdd'T'HHmmss'Z'";
 
     /// <summary>The name of the dump made at <paramref name="now"/>: <c>julos-db-20261207T030000Z.sql.gz</c> (UTC).</summary>

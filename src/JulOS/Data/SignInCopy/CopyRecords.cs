@@ -12,8 +12,8 @@ public sealed record CopyCheck(string Table, long SourceRows, string SourceHash,
     public bool Same => SourceRows == TargetRows && SourceHash == TargetHash;
 }
 
-/// <summary>The sealed values of the copied tables and how many of them open with the key of this server (null key: not looked at).</summary>
-public sealed record CopySealed(bool Looked, int Total, int Unreadable);
+/// <summary>The sealed values of the copied tables and how many of them open with the key of this server (a copy without a key is not made, so every sealed value is looked at).</summary>
+public sealed record CopySealed(int Total, int Unreadable);
 
 /// <summary>The answer of a copy: a code when it was refused or failed (nothing is kept then), else the checks per table.</summary>
 public sealed record CopyReport(string? Refusal, IReadOnlyList<CopyCheck> Checks, CopySealed Sealed)

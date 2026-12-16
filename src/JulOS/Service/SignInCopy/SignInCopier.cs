@@ -21,7 +21,7 @@ namespace JulOS.SignInCopy;
 /// </summary>
 public static class SignInCopier
 {
-    public static async Task<CopyReport> RunAsync(NpgsqlDataSource source, NpgsqlDataSource target, bool replace, bool reverse, SecretBox? box, CancellationToken ct = default)
+    public static async Task<CopyReport> RunAsync(NpgsqlDataSource source, NpgsqlDataSource target, bool replace, bool reverse, SecretBox box, CancellationToken ct = default)
     {
         await using var from = await source.OpenConnectionAsync(ct);
         await using var to = await target.OpenConnectionAsync(ct);
@@ -77,12 +77,12 @@ public static class SignInCopier
         return report;
     }
 
-    private static CopyReport Refused(string code) => new(code, [], new CopySealed(false, 0, 0));
+    private static CopyReport Refused(string code) => new(code, [], new CopySealed(0, 0));
 
-    /// <summary>Opens every sealed place of the copied tables with the box (the places of <see cref="SealedColumns"/>); without a box nothing is looked at.</summary>
-    private static async Task<CopySealed> OpenSealedAsync(NpgsqlConnection conn, NpgsqlTransaction tx, SecretBox? box, CancellationToken ct)
+    /// <summary>Opens every sealed place of the copied tables with the box (the places of <see cref="SealedColumns"/>).</summary>
+    private static async Task<CopySealed> OpenSealedAsync(NpgsqlConnection conn, NpgsqlTransaction tx, SecretBox box, CancellationToken ct)
     {
-        if (box is null) return new CopySealed(false, 0, 0);
+        if (box is null) return new CopySealed(0, 0);
         int total = 0, bad = 0;
         var copied = CopyPlan.Tables.Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
         foreach (var place in SealedColumns.All.Where(p => copied.Contains(p.Table) && p.Table != "instance_settings"))
@@ -99,6 +99,6 @@ public static class SignInCopier
                 if (box.Decrypt(v.Sealed, v.Owner) is null) bad++;
             }
         }
-        return new CopySealed(true, total, bad);
+        return new CopySealed(total, bad);
     }
 }

@@ -18,7 +18,7 @@ namespace JulOS.SignInCopy;
 /// <see cref="SignInCopier"/>). Stop the program that writes into the target while it runs; the source may run (it is read in one snapshot).
 /// <para>
 /// Prints per table the rows and the SHA-256 of the ordered rows on both sides, and <c>signin-copy: ok</c> (exit 0) only when every table agrees and every sealed value opens with the key of this server (<c>BASE_SECRET_KEY</c> or the key file in
-/// <c>BASE_DATA</c>); the key is never printed and never copied (the service gets it by the same setting, docs/SIGNIN-SERVICE.md). Anything else: <c>signin-copy: nothing was changed</c> with a code (exit 1); a wrong call exits 2.
+/// <c>BASE_DATA</c>); a server without a key copies nothing (<c>no_key</c>, no flag around it); the key is never printed and never copied (the service gets it by the same setting, docs/SIGNIN-SERVICE.md). Anything else: <c>signin-copy: nothing was changed</c> with a code (exit 1); a wrong call exits 2.
 /// </para>
 /// </summary>
 public static class SignInCopyCommand
@@ -49,12 +49,13 @@ public static class SignInCopyCommand
                 if (!File.Exists(toFile)) { await error.WriteLineAsync("signin-copy: nothing was changed: to_file"); return ExitRefused; }
                 to = (await File.ReadAllTextAsync(toFile)).Trim();
             }
+            // the key of this server, only to OPEN the sealed values that were copied; it never makes a key. No key, no copy: a copy that cannot look at its sealed values is not allowed, and there is no way around it
+            var key = Backup.BackupCommand.CurrentKey(env, env("BASE_DATA") ?? "data");
+            if (key is null) { await error.WriteLineAsync("signin-copy: nothing was changed: no_key"); return ExitRefused; }
+            var box = new SecretBox(key);
             var local = env("BASE_DB") is { Length: > 0 } given ? given : BaseApp.DefaultConnection;
             await using var mine = Database.Create(local, env("BASE_DB_PASSWORD_FILE"));
             await using var other = NpgsqlDataSource.Create(to!);
-            // the key of this server, only to OPEN the sealed values that were copied; it never makes a key (a missing key is said, not made)
-            var key = Backup.BackupCommand.CurrentKey(env, env("BASE_DATA") ?? "data");
-            var box = key is null ? null : new SecretBox(key);
 
             var report = reverse
                 ? await SignInCopier.RunAsync(other, mine, replace, reverse: true, box)
@@ -63,9 +64,7 @@ public static class SignInCopyCommand
             foreach (var check in report.Checks)
                 await output.WriteLineAsync($"{check.Table,-22} source {check.SourceRows,7} rows sha256 {check.SourceHash}   target {check.TargetRows,7} rows sha256 {check.TargetHash}   {(check.Same ? "same" : "DIFFERENT")}");
             if (report.Refusal is { } refusal) { await error.WriteLineAsync("signin-copy: nothing was changed: " + refusal); return ExitRefused; }
-            await output.WriteLineAsync(report.Sealed.Looked
-                ? $"sealed values: {report.Sealed.Total} looked at, {report.Sealed.Unreadable} do not open with this server's key"
-                : "sealed values: not looked at (this server has no secret key to open them with)");
+            await output.WriteLineAsync($"sealed values: {report.Sealed.Total} looked at, {report.Sealed.Unreadable} do not open with this server's key");
             if (!report.Ok)
             {
                 await error.WriteLineAsync("signin-copy: nothing was changed: " + (report.Checks.Any(c => !c.Same) ? "tables_differ:" + string.Join(",", report.Checks.Where(c => !c.Same).Select(c => c.Table)) : "sealed_unreadable"));

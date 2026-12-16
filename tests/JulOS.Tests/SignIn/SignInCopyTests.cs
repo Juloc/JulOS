@@ -329,6 +329,30 @@ public class SignInCopyTests
         Assert.Equal(0, (await CopyAsync(i.Env(), "--to", i.Service.Connection)).Exit);
     }
 
+    [Fact]
+    public async Task A_server_without_a_secret_key_copies_nothing_and_makes_no_key_and_no_flag_changes_that()
+    {
+        await using var i = await Install.CreateAsync();
+        var empty = Directory.CreateTempSubdirectory("signin-copy-nokey-");
+        try
+        {
+            Func<string, string?> noKey = name => name switch { "BASE_DB" => i.Julos.Connection, "BASE_DATA" => empty.FullName, _ => null };
+            foreach (var args in new[] { new[] { "--to", i.Service.Connection }, ["--to", i.Service.Connection, "--replace"], ["--to", i.Service.Connection, "--reverse"] })
+            {
+                var run = await CopyAsync(noKey, args);
+                Assert.Equal(1, run.Exit);
+                Assert.Contains("no_key", run.Error);
+                Assert.Empty(run.Output);
+            }
+            Assert.Empty(empty.GetFileSystemInfos());          // the command made no key file either
+            Assert.Equal(0, await CountAsync(i.Service, "select count(*) from users"));
+            Assert.Equal(3, await CountAsync(i.Julos, "select count(*) from users"));
+            // an unknown flag that might switch the check off is a wrong call
+            Assert.Equal(2, (await CopyAsync(noKey, "--to", i.Service.Connection, "--no-seal-check")).Exit);
+        }
+        finally { empty.Delete(true); }
+    }
+
     // ---- the way back ----
 
     [Fact]

@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/JulOS.Core/JulOS.Core.csproj" />
     <Project Path="src/JulOS/JulOS.csproj" />
   </Folder>
   <Folder Name="/tests/">

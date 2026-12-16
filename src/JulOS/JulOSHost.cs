@@ -102,8 +102,9 @@ public static class JulOSHost
         builder.Services.AddSingleton(links);
         builder.Services.AddSingleton(desk);
         builder.AddBase(options is null ? OptionsFor(owner, links, desk) : options(OptionsFor(owner, links, desk)));
-        AddIssuer(builder.Services);
         AddTools(builder.Services);
+        builder.Services.AddSingleton<IAiAzp, ToolAiAzp>();          // the one answer of JulOS to the sign-in code's seam (the discovery names the AI app's azp)
+        builder.Services.AddSignIn();          // the sign-in code of JulOS.Core: its services, stores, hook and logout delivery (docs/SIGNIN-SERVICE.md)
         AddAccess(builder.Services);
         AddLinks(builder.Services);
         AddStore(builder.Services);
@@ -133,28 +134,9 @@ public static class JulOSHost
         return app;
     }
 
-    /// <summary>The sign-in centre (step 3b): its stores, its one HTTP client for the apps and the worker that delivers the logout tokens. Its services are found by the base like every service of the app.</summary>
-    private static void AddIssuer(IServiceCollection services)
-    {
-        services.AddSingleton<IssuerSettings>();
-        services.AddSingleton<IssuerKeys>();
-        services.AddSingleton<IssuerApps>();
-        services.AddSingleton<IssuerFlow>();
-        services.AddSingleton<TokenMint>();
-        services.AddSingleton<IssuerCentre>();
-        services.AddSingleton<ToolSigner>();
-        services.TryAddSingleton<IssuerHttp>();          // a test registers its own first, to reach a stand-in for the app
-        services.AddSingleton<LogoutDelivery>();
-        services.AddHostedService<IssuerLogoutWorker>();
-    }
-
-    /// <summary>The way people come into an app (decisions 28 and 29): the rules over the rows, the invitation to apps, the hook of the base that writes the roles when a person joins and the worker that tells the owner of a request.</summary>
+    /// <summary>The way people come into an app (decisions 28 and 29): the rules, the invitation and the hook are the sign-in code's (<see cref="SignInParts.AddSignIn"/>); JulOS adds the worker that tells the owner of a request.</summary>
     private static void AddAccess(IServiceCollection services)
     {
-        services.AddSingleton<AccessStore>();
-        services.AddSingleton<AppInvites>();
-        services.AddSingleton<AppJoin>();
-        services.AddSingleton<IRegistrationHook, JoinHook>();
         services.AddHostedService<RequestNoticeWorker>();          // the owner is told of a request to join an app
     }
 
@@ -184,7 +166,6 @@ public static class JulOSHost
         services.AddSingleton<ForwardGates>();
         services.TryAddSingleton<AgentRelease>(_ => new AgentRelease());          // a test registers its own first, with a folder of made-up files
         services.AddSingleton<AgentUpdater>();
-        services.AddSingleton<Hits>();
         services.AddHostedService<HitsSweepWorker>();
     }
 
@@ -216,7 +197,7 @@ public static class JulOSHost
     public static async Task StartAsync(WebApplication app)
     {
         await app.StartBaseAsync();
-        await app.Services.GetRequiredService<AccessStore>().ApplyAsync(app.Services.GetRequiredService<RegistrationPolicy>(), CancellationToken.None);
+        await SignInParts.StartAsync(app.Services);
         await app.Services.GetRequiredService<DeskMemory>().LoadAsync(app.Services.GetRequiredService<NpgsqlDataSource>(), CancellationToken.None);
         await app.Services.GetRequiredService<OwnerMemory>().LoadAsync(app.Services.GetRequiredService<NpgsqlDataSource>(), CancellationToken.None);
         await app.StartAsync();

@@ -16,6 +16,12 @@
     <Content Include="AgentFiles\*" Link="agent-files\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
+    <!-- the classes of the sign-in pages that the base finds in the program's own assembly (JulOS.Core cannot hold them) -->
+    <Compile Include="..\JulOS.Core\ProgramParts\*.cs" Link="ProgramParts\%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- the sign-in code that JulOS and JulOS.SignIn share (docs/SIGNIN-SERVICE.md) -->
+    <ProjectReference Include="..\JulOS.Core\JulOS.Core.csproj" />
     <ProjectReference Include="..\..\base\src\Base.Ui\Base.Ui.csproj" />
     <!-- the accounts (people and sessions) and the settings tables of the base; step 3 and 6 make them services and pages -->
     <ProjectReference Include="..\..\base\src\Base.Accounts\Base.Accounts.csproj" />

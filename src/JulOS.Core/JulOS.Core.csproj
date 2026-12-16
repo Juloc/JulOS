@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>JulOS.Core</AssemblyName>
+    <RootNamespace>JulOS</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- what a web project gets by itself; this one is a plain library (as the base's own) -->
+    <Using Include="Microsoft.AspNetCore.Builder" />
+    <Using Include="Microsoft.AspNetCore.Hosting" />
+    <Using Include="Microsoft.AspNetCore.Http" />
+    <Using Include="Microsoft.AspNetCore.Routing" />
+    <Using Include="Microsoft.Extensions.Configuration" />
+    <Using Include="Microsoft.Extensions.DependencyInjection" />
+    <Using Include="Microsoft.Extensions.Hosting" />
+    <Using Include="Microsoft.Extensions.Logging" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- the classes the base finds as pages: each program compiles this folder itself (see the file) -->
+    <Compile Remove="ProgramParts\**" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- the two programs and the tests use what was internal to JulOS before the sign-in code moved here -->
+    <InternalsVisibleTo Include="JulOS" />
+    <InternalsVisibleTo Include="JulOS.SignIn" />
+    <InternalsVisibleTo Include="JulOS.Tests" />
+    <InternalsVisibleTo Include="JulOS.SignIn.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\base\src\Base.Ui\Base.Ui.csproj" />
+    <ProjectReference Include="..\..\base\src\Base.Accounts\Base.Accounts.csproj" />
+    <ProjectReference Include="..\..\base\src\Base.Web\Base.Web.csproj" />
+  </ItemGroup>
+</Project>

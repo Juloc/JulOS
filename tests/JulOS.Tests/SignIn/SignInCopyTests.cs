@@ -129,7 +129,7 @@ public class SignInCopyTests
         Assert.Equal(CopyPlan.Tables.Select(t => t.Name), lines.Select(l => l.Table));
         Assert.All(lines, l => { Assert.True(l.Same, l.Table); Assert.Equal(l.SourceRows, l.TargetRows); Assert.Equal(l.SourceHash, l.TargetHash); });
         // the made-up install is really in it (a copy of nothing would agree too)
-        foreach (var (table, atLeast) in new[] { ("users", 3), ("recovery_codes", 2), ("sessions", 1), ("passkeys", 1), ("sign_in_steps", 1), ("remembered_devices", 1), ("invites", 1), ("person_sub", 1), ("oidc_apps", 2), ("oidc_roles", 2),
+        foreach (var (table, atLeast) in new[] { ("users", 3), ("recovery_codes", 2), ("passkeys", 1), ("invites", 1), ("person_sub", 1), ("oidc_apps", 2), ("oidc_roles", 2),
             ("oidc_logouts", 1), ("oidc_keys", 2), ("oidc_app_permissions", 1), ("account_audit", 0) })
             Assert.True(lines.Single(l => l.Table == table).TargetRows >= atLeast, $"{table} holds {lines.Single(l => l.Table == table).TargetRows} rows");
 
@@ -147,6 +147,13 @@ public class SignInCopyTests
         Assert.Equal(1, await CountAsync(i.Service, "select count(*) from user_settings where key = 'lang'"));
         Assert.Equal(0, await CountAsync(i.Service, "select count(*) from user_settings where key = 'ai.tools'"));
         Assert.Equal(0, await CountAsync(i.Service, "select count(*) from information_schema.tables where table_schema = current_schema() and table_name in ('hosts', 'tool_clients', 'app_links')"));
+        // what is dead in the service (its own cookie names) is not carried over: JulOS holds a session, a remembered device and a step, the service none of them
+        foreach (var left in CopyPlan.Left)
+        {
+            Assert.True(await CountAsync(i.Julos, $"select count(*) from {left}") >= 1, left);
+            Assert.Equal(0, await CountAsync(i.Service, $"select count(*) from {left}"));
+            Assert.DoesNotContain(left, lines.Select(l => l.Table));
+        }
         // and the source is as it was: a read only transaction wrote nothing
         Assert.Equal(1, await CountAsync(i.Julos, "select count(*) from hosts"));
     }
@@ -157,11 +164,12 @@ public class SignInCopyTests
         var named = JulOS.SignIn.SignInHost.Migrations.Scripts
             .SelectMany(s => Regex.Matches(s.Sql, @"create table (\w+)", RegexOptions.IgnoreCase).Select(m => m.Groups[1].Value)).ToList();
         Assert.True(named.Count >= 12);
-        Assert.All(named, t => Assert.Contains(CopyPlan.Tables, p => p.Name == t));
+        Assert.All(named, t => Assert.True(CopyPlan.Tables.Any(p => p.Name == t) || CopyPlan.Left.Contains(t), t));
         Assert.Equal(CopyPlan.Tables.Count, CopyPlan.Tables.Select(t => t.Name).Distinct().Count());
         await using var service = await AppKit.StartAsync(background: false, signIn: true);
         var tables = await service.Data.QueryAsync("select table_name from information_schema.tables where table_schema = current_schema()", r => r.GetString(0), CancellationToken.None);
         Assert.All(CopyPlan.Tables, t => Assert.Contains(t.Name, tables));
+        Assert.All(CopyPlan.Left, t => Assert.DoesNotContain(CopyPlan.Tables, p => p.Name == t));
         // the people and the apps are the roots JulOS hangs its own rows on
         Assert.Equal(["users", "oidc_apps"], CopyPlan.Tables.Where(t => t.Root).Select(t => t.Name));
     }

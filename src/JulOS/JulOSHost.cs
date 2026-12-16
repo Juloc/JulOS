@@ -10,6 +10,7 @@ using JulOS.Access;
 using JulOS.Desktop;
 using Base.Web.Desk;
 using JulOS.Hosts;
+using JulOS.Errors;
 using JulOS.Hub;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Base.Web.Settings;
@@ -58,6 +59,8 @@ public static class JulOSHost
             new ApiDoor(HostPaths.ForwardPrefix, HostDoors.CheckForward, AgentForwardRules.BodyCap),
             // the messages of connected apps (CONTRACT-04, decision 65): the key of an app with the right notify
             new ApiDoor(NotifyPaths.Path, NotifyDoors.Check, NotifyPaths.BodyCap),
+            // the error reports of connected apps (decision 133): the key of an app with the right report, at most 64 KB
+            new ApiDoor(JulOS.Errors.ErrorPaths.Path, JulOS.Errors.ErrorDoors.Check, JulOS.Errors.ErrorPaths.BodyCap) { Refuse = JulOS.Errors.ErrorDoors.Refuse },
             // the AI app hands over its key for apps.manage (decision 113): the key of the app that holds aihost, at the address that is tools.ai_origin
             new ApiDoor(AiPaths.Prefix, AiDoors.Check, AiPaths.BodyCap) { Refuse = AiDoors.Refuse },
             // the docker app's MCP tools: an install code for an app and whether an origin is linked (decision 119): the key of the live link that holds install, at the address that is store.dockerapp_origin
@@ -117,6 +120,7 @@ public static class JulOSHost
         builder.Services.AddSingleton<NoticeDelivery>();
         builder.Services.AddSingleton<ForeignNotifyCheck>();          // the notify token of a foreign app (decision 129)
         builder.Services.AddSingleton<ApprovalNotices>();
+        builder.Services.AddHostedService<JulOS.Errors.ErrorSweepWorker>();          // the daily sweep of the error reports (decision 133)
         builder.Services.AddSingleton<AboutMemory>();
         builder.Services.TryAddSingleton<AboutHttp>();          // a test registers its own first, to reach a stand-in for an app
         builder.Services.AddSingleton<AboutClient>();
@@ -132,6 +136,7 @@ public static class JulOSHost
         app.MapHostDoors();            // the agent's enrolment, link and files, and the machines for apps (HostPaths)
         app.MapNotifyDoors();          // the messages of apps under /api/apps/notify (NotifyPaths.RawDoors)
         app.MapForeignNotifyDoors();   // the messages of a foreign app under /api/apps/notify/v1/foreign (NotifyPaths.RawDoors)
+        app.MapErrorDoors();           // the error reports of apps under /api/apps/errors (ErrorPaths.RawDoors)
         app.MapAiDoors();              // the AI app's handover of its key under /api/ai/v1 (AiPaths.RawDoors)
         app.MapStoreDoors();           // the docker app's door for install codes and link state under /api/store/v1 (StorePaths.RawDoors)
         app.MapLiveStream(JulOS.Store.InstallJob.Stream, JulOS.Hub.HubPermissions.Centre, _ => JulOS.Store.InstallJob.Topic);          // the progress of an install (the owner of the centre; the poll of the store tells it)

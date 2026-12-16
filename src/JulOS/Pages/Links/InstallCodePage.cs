@@ -15,8 +15,15 @@ public sealed class InstallCodePage(ReadCentre gate, IssueInstallCode issue) : P
 {
     private InstallCodeMade? _made;
 
+    /// <summary>The rights the owner ticked, and the plain right <c>report</c> with them: with no tick at all the code carries nothing, so the form still says "no rights" (the empty check comes before <c>report</c> is added).</summary>
+    private static string[] Ticked(FormData form)
+    {
+        string[] ticked = [.. LinkRules.Offered.Where(s => form.Get("scope_" + s) == "1")];
+        return ticked.Length == 0 ? ticked : LinkRules.WithReport(ticked);
+    }
+
     private static InstallCodeInput Read(FormData form) =>
-        new(form.Get("origin"), form.Get("name"), form.Get("app_id"), [.. LinkRules.Offered.Where(s => form.Get("scope_" + s) == "1")], form.Get("signin_redirect"), form.Get("signin_post_logout"), form.Get("signin_roles"));
+        new(form.Get("origin"), form.Get("name"), form.Get("app_id"), Ticked(form), form.Get("signin_redirect"), form.Get("signin_post_logout"), form.Get("signin_roles"));
 
     public override async ValueTask Load(PageContext c)
     {

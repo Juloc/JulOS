@@ -59,9 +59,9 @@ A Connect reads the app's own `GET {origin}/api/about` at the origin the link wi
 
 What an install or a connect gives is `StoreRules.RightsFor(app, aiOn, declared)`, in this order:
 
-1. `signin`, `tools`, `notify` always; `ai` when the AI app is connected (the code asks for an entry there, which fails otherwise).
+1. `signin`, `tools`, `notify`, `report` always (`report` is the plain right of the error door, see the end of this page); `ai` when the AI app is connected (the code asks for an entry there, which fails otherwise).
 2. The AI app (catalog id `ai`) gets `aihost` instead of `ai` (decision 113: it is the AI app, it gets no entry at itself).
-3. What the app declares (`hubScopes`), added after those, cut to what `LinkRules.Cap(..., byStore: true)` offers a store code: `ai`, `signin`, `tools`, `notify`, `vault`, `hosts`, `agent`; an unknown word is dropped. `aihost` is kept only for the app `ai`; `ai` is dropped when no AI app is connected and for the AI app itself.
+3. What the app declares (`hubScopes`), added after those, cut to what `LinkRules.Cap(..., byStore: true)` offers a store code: `ai`, `signin`, `tools`, `notify`, `report`, `vault`, `hosts`, `agent`; an unknown word is dropped. `aihost` is kept only for the app `ai`; `ai` is dropped when no AI app is connected and for the AI app itself.
 
 The tile shows the rights as a line of words (without `ai`: the tile does not ask whether the AI app is connected, to keep the page's budget). The app's page lists them in plain words (the texts of the consent page, `connect.scope.*`) before its form, a strong one (`agent`, `hosts`, `vault`, `aihost`, `StoreRules.IsStrong`) with a warn badge. The row keeps exactly the rights the code carried (`store_installs.rights`) and the job page lists them. The list and the install code come from the one function, so nothing can promise what the code does not carry. A right outside `LinkRules.Offered` and `StoreOnly` can never reach a code.
 
@@ -144,3 +144,40 @@ Under the notify door of the apps of the family (`/api/apps/notify`), but its be
 A tile whose catalog entry has `foreign: true` shows the badge "Foreign app" ("Fremd-App") next to its state, and its install page says: "This app is not from the app family and gets access to Docker." ("Diese App kommt nicht aus der App-Familie und bekommt Zugriff auf Docker."). The Install tap of the store only starts the install for such an app: it makes NO install code (`POST /installs` carries no `hubLink`), the tile and the install page show no line or card of the family's rights, and a connect is refused (`not_connectable`); the docker app registers the app's sign-in client itself through this door. The history line of the install says `foreign` and has no rights.
 
 **Not checked:** against the real docker app and a real foreign app; the pages were tested by their text and not looked at in a browser; the notify token and the secret were not checked with a stock client library of another platform (the sign-in itself is tested with the centre's own test client).
+
+## The right `report` and the error door (decision 133)
+
+The apps of the family (base 784) send JulOS their own error reports. The data and the services are built; the page that shows them (the diagnose page) comes later.
+
+### The right
+
+`report` is a **plain** right, like `notify`: `LinkRules.Report`, in `LinkRules.Scopes` (so a consent or a connect that wants it succeeds), in `LinkRules.Offered` (so an install code can carry it) and in `StoreRules.RightsFor` (so every store code and the docker app's door code carry it, never as `pending`). It is **never owner-only** (`LinkRules.OwnerOnly`: another administrator may give it) and never strong. The apps add `report` to the `want` of every hub connect with no tick of their own; JulOS adds it to every code without a tick too: the owner's page `/centre/install` has no box for it (`LinkRules.WithReport`), `IssueStartCode` names it for every app, and the tile and the job page list it as "Error reports". The consent page of the base shows every wanted right as a box that is ticked already (that page is the base's, JulOS does not change it). A link made before without `report` stays valid for everything else; only the error door answers it `401`. Text: `connect.scope.report`, `store.right.report`.
+
+### `POST /api/apps/errors`
+
+Own door (SEC-07: no cookie, no Origin), `Data/Errors/ErrorPaths.cs`, `Service/Errors/ErrorDoors.cs` (raw door), `TakeAppErrors.cs` (the service), `Logic/Errors/ErrorRules.cs` (the pure checks) and `ErrorStore.cs` (the SQL, every statement names `app_id`). The bearer is the connect key of a **live link that holds `report`**; anything else is `401 unauthorized` (wrong keys are counted by the base). The body is at most **64 KB** (`413 request_too_large`).
+
+Body: `{"reports":[{"kind","type","fingerprint","frames","path","status","source","appVersion","baseVersion","firstTime","time","count"}]}`. Unknown fields are ignored and never stored. At most **50 reports** are looked at per call; the rest are dropped and counted. A report that is wrong in ANY field is **dropped alone and counted**, the others are kept. The answer is **`202 {"taken": n, "dropped": n}`** (any 2xx takes them; the apps retry 5xx and 429). A body that is no JSON object with a list `reports` is `400 bad_request`. At most **120 calls an hour for one link** (`429 rate_limited` with `Retry-After`, counted in memory for every call that passed the key; the per-link count is the id of the link, no address).
+
+| Field | Rule |
+|---|---|
+| `kind` | `exception` or `status` |
+| `type` | a .NET type-name shape `^[A-Za-z_][A-Za-z0-9_.+`\[\],<>]*$`, 1 to 200 characters (`http.404` fits) |
+| `fingerprint` | 16 lowercase hex characters (`^[0-9a-f]{16}$`) |
+| `frames` | a list of at most 20 texts, each 1 to 300 characters of ``^[A-Za-z0-9_.`<>+,\[\]-]+:[0-9]+$`` (`Namespace.Type.Method:line`; no path, no space); may be empty |
+| `path` | null, or 1 to 200 characters that start with `/`, no `?` and no `#` |
+| `status` | null, or an integer 100 to 599 |
+| `source` | null, or the same type-name shape as `type` |
+| `appVersion`, `baseVersion` | `^[0-9A-Za-z.+-]{1,50}$` |
+| `firstTime`, `time` | ISO 8601; a time outside [now minus 30 days, now] is taken as the nearest end of it; `firstTime` after `time` is moved to `time` |
+| `count` | an integer 1 to 1,000,000 |
+
+### What is stored
+
+Migration `023_app_errors.sql`: `app_errors (app_id, fingerprint, kind, type, path, status, source, frames text[], app_version, base_version, first_seen, last_seen, count bigint, primary key (app_id, fingerprint))`, `app_id` the id of the app's link (`connected_apps`, deleted with it). **Nothing else**: no address, no person, no key, no message text. A report of a known group **adds its count**, keeps `first_seen`, moves `last_seen` and takes the versions and the frames of the newest report; two reports of one group in one call are one. **At most 500 groups per app**: after a call the groups with the oldest `last_seen` beyond the 500th are deleted (the calls of one app wait for each other under an advisory lock, so none passes the cap together). **Retention:** a daily sweep (`SweepAppErrors`, `Workers/Errors/ErrorSweepWorker`, the first round five minutes after the start) deletes the groups not seen for 30 days. The minute worker of the approvals was not reused: a daily job does not belong on a minute timer.
+
+### The services of the owner (no page yet)
+
+`ReadAppErrors` (`AppErrorsAsk(appId, page)`: the groups of one app, newest `last_seen` first, 25 to a page, with the total) and `ClearAppErrors` (`AppErrorsClear(appId, fingerprint?)`: one group, or all of the app's; the history line `errors.clear` names the app, the group or "all" and the number, never a report). Both are for the **owner of the centre alone** (decision 18; another administrator gets `hub.owner_only`, a member is refused by the permission `julos.centre`). A missing app is `errors.app_missing`, a fingerprint of a wrong form `errors.bad_fingerprint`.
+
+**Not checked:** against a real app of base 784 (its sender was not there when this was built); the consent page with `report` among the boxes was not looked at in a browser; the backup and restore of the new table is covered by the generic dump, not by a test of its own.

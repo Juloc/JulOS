@@ -492,6 +492,7 @@ store.right.ai = AI
 store.right.vault = Vault
 store.right.hosts = Machines
 store.right.agent = Agents
+store.right.report = Error reports
 store.right.aihost = AI app role
 store.install_title = Install an app
 store.install_sub = Check the address and how the app is reached, then confirm once.
@@ -730,6 +731,7 @@ connect.scope.hosts = See the machines of every person of this JulOS and whether
 connect.scope.agent = Send requests to the agents on the machines of every person of this JulOS (the agent decides for itself what it allows)
 connect.scope.aihost = Make this app the AI app of JulOS (it may hand JulOS a key to make entries for the other apps, and it asks for statements for the tools of the linked apps)
 connect.scope.install = Strong right, for the docker app of JulOS alone: ask JulOS for install codes of other apps and see which addresses are linked (the codes carry only the plain rights; every strong right still needs your own tap)
+connect.scope.report = Send this app's own error reports to JulOS (what failed and where, no data of people), so the owner can see them in one place
 
 desktop.open_app = Open
 
@@ -851,3 +853,5 @@ aicards.switch = Confirm AI suggestion cards at once
 aicards.switch_hint = On: a press on a card in the AI app is your yes. Off: every suggestion waits under AI approvals for your yes.
 aicards.base = AI settings (on or off, daily limit)
 aicards.saved = Saved.
+err.errors.app_missing = This app is not there (anymore).
+err.errors.bad_fingerprint = A group is named by 16 lowercase hexadecimal characters.

@@ -66,12 +66,12 @@ public class StoreConnectTests
     public void The_code_carries_what_the_app_declares_cut_to_what_JulOS_offers_a_store_code()
     {
         string[] Rights(string app, bool aiOn, params string[] declared) => [.. StoreRules.CodeFor(app, "App", "https://" + app + ".example.com", aiOn, declared).Scopes];
-        Assert.Equal(["signin", "tools", "notify", "ai"], Rights("todo", true));                                                  // nothing declared: as before
-        Assert.Equal(["signin", "tools", "notify", "ai", "agent", "vault"], Rights("todo", true, "agent", "vault"));              // a strong one declared is kept
-        Assert.Equal(["signin", "tools", "notify", "vault"], Rights("todo", false, "vault", "ai"));                              // no AI app connected: no entry can be made, so "ai" goes
-        Assert.Equal(["signin", "tools", "notify", "hosts"], Rights("todo", false, "hosts", "nonsense", "root", "signin"));        // an unknown word is dropped, a right twice stays once
-        Assert.Equal(["signin", "tools", "notify", "ai"], Rights("todo", true, "aihost"));                                         // aihost belongs to the AI app alone
-        Assert.Equal(["signin", "tools", "notify", "aihost", "vault"], Rights("ai", true, "ai", "aihost", "vault"));               // the AI app: never "ai" (no entry at itself), aihost as always
+        Assert.Equal(["signin", "tools", "notify", "report", "ai"], Rights("todo", true));                                                  // nothing declared: as before
+        Assert.Equal(["signin", "tools", "notify", "report", "ai", "agent", "vault"], Rights("todo", true, "agent", "vault"));              // a strong one declared is kept
+        Assert.Equal(["signin", "tools", "notify", "report", "vault"], Rights("todo", false, "vault", "ai"));                              // no AI app connected: no entry can be made, so "ai" goes
+        Assert.Equal(["signin", "tools", "notify", "report", "hosts"], Rights("todo", false, "hosts", "nonsense", "root", "signin"));        // an unknown word is dropped, a right twice stays once
+        Assert.Equal(["signin", "tools", "notify", "report", "ai"], Rights("todo", true, "aihost"));                                         // aihost belongs to the AI app alone
+        Assert.Equal(["signin", "tools", "notify", "report", "aihost", "vault"], Rights("ai", true, "ai", "aihost", "vault"));               // the AI app: never "ai" (no entry at itself), aihost as always
         Assert.True(StoreRules.IsStrong("agent") && StoreRules.IsStrong("hosts") && StoreRules.IsStrong("vault") && StoreRules.IsStrong("aihost"));
         Assert.False(StoreRules.IsStrong("tools") || StoreRules.IsStrong("signin") || StoreRules.IsStrong("notify") || StoreRules.IsStrong("ai"));
     }
@@ -92,7 +92,7 @@ public class StoreConnectTests
 
         StoreHost.JobIdOf(await h.PostAsync(Todo, ("host", "todo.example.com"), ("reach", "home")));
         var scopes = await h.Links.ScalarAsync<string[]>("select scopes from app_install_codes where hash = $1", LinkRules.Hash(h.SentCode()));
-        Assert.Equal(["agent", "ai", "notify", "signin", "tools", "vault"], scopes.Order());
+        Assert.Equal(["agent", "ai", "notify", "report", "signin", "tools", "vault"], scopes.Order());
         Assert.Equal(1, await h.Links.CountAsync("select count(*) from account_audit where event = 'store.install' and detail like '%rights=%agent%' and detail not like '%jos_inst_%'"));
     }
 
@@ -406,7 +406,7 @@ public class StoreConnectTests
         var (roles, redirect, scopes) = await CodeOfAsync(h);
         Assert.Equal("admin,member,viewer", roles);
         Assert.Equal("https://todo.example.com/api/auth/hub/callback", redirect);          // the sign-in callback every base app has, never the way back of the connect page
-        Assert.Equal(["ai", "notify", "signin", "tools", "vault"], scopes.Order());          // "hosts" is only in the app's own about: a strong right the owner did not see is not given
+        Assert.Equal(["ai", "notify", "report", "signin", "tools", "vault"], scopes.Order());          // "hosts" is only in the app's own about: a strong right the owner did not see is not given
         Assert.DoesNotContain("hosts", scopes);
     }
 
@@ -422,7 +422,7 @@ public class StoreConnectTests
             var (roles, redirect, scopes) = await CodeOfAsync(h);
             Assert.Equal("admin,member", roles);
             Assert.Equal("https://todo.example.com/api/auth/hub/callback", redirect);
-            Assert.Equal(["ai", "notify", "signin", "tools"], scopes.Order());          // nothing the bad block said got in
+            Assert.Equal(["ai", "notify", "report", "signin", "tools"], scopes.Order());          // nothing the bad block said got in
         }
     }
 
@@ -560,7 +560,7 @@ public class StoreConnectTests
         Assert.Contains("Rights given", page);
         Assert.Contains("Store data encrypted in JulOS", page);
         Assert.Contains("Send requests to the agents", page);
-        Assert.Equal(["agent", "ai", "notify", "signin", "tools", "vault"], (await h.Links.ScalarAsync<string[]>("select rights from store_installs where id = $1", job)).Order());
+        Assert.Equal(["agent", "ai", "notify", "report", "signin", "tools", "vault"], (await h.Links.ScalarAsync<string[]>("select rights from store_installs where id = $1", job)).Order());
     }
 
     [Fact]

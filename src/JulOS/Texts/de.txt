@@ -492,6 +492,7 @@ store.right.ai = KI
 store.right.vault = Tresor
 store.right.hosts = Rechner
 store.right.agent = Agenten
+store.right.report = Fehlerberichte
 store.right.aihost = Rolle KI-App
 store.install_title = App installieren
 store.install_sub = Prüfe die Adresse und die Erreichbarkeit, dann bestätige einmal.
@@ -730,6 +731,7 @@ connect.scope.hosts = Die Rechner aller Menschen dieses JulOS sehen und ob ihre 
 connect.scope.agent = Anfragen an die Agenten auf den Rechnern aller Menschen dieses JulOS senden (der Agent entscheidet selbst, was er erlaubt)
 connect.scope.aihost = Diese App zur KI-App von JulOS machen (sie darf JulOS einen Schlüssel übergeben, um Einträge für die anderen Apps zu machen, und Aussagen für die Werkzeuge der verbundenen Apps anfordern)
 connect.scope.install = Starkes Recht, nur für die Docker-App von JulOS: bei JulOS Installationscodes für andere Apps anfordern und sehen, welche Adressen verbunden sind (die Codes tragen nur die einfachen Rechte; jedes starke Recht braucht weiterhin dein eigenes Tippen)
+connect.scope.report = Die eigenen Fehlerberichte dieser App an JulOS senden (was wo schiefging, keine Daten von Menschen), damit der Besitzer sie an einer Stelle sieht
 
 desktop.open_app = Öffnen
 
@@ -851,3 +853,5 @@ aicards.switch = KI-Vorschlagskarten sofort bestätigen
 aicards.switch_hint = An: Ein Druck auf eine Karte in der KI-App ist dein Ja. Aus: Jeder Vorschlag wartet unter KI-Freigaben auf dein Ja.
 aicards.base = KI-Einstellungen (an oder aus, Tageslimit)
 aicards.saved = Gespeichert.
+err.errors.app_missing = Diese App gibt es nicht (mehr).
+err.errors.bad_fingerprint = Eine Gruppe heißt 16 kleine Hexadezimalzeichen.

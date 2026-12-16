@@ -100,7 +100,7 @@ public class ForeignClientTests
     public async Task An_origin_that_is_not_https_not_a_full_host_not_under_the_docker_apps_parent_or_JulOSs_own_is_refused()
     {
         await using var f = await Foreign.StartAsync();
-        foreach (var origin in new[] { "http://wiki.example.com", "https://wiki.example.com:8443", "https://wiki.example.com/path", "https://wiki", "wiki.example.com", "https://user@wiki.example.com", "https://WIKI.other.org", "https://wiki.other.org", "https://example.com", "https://docker.example.org" })
+        foreach (var origin in new[] { "http://wiki.example.com", "https://wiki.example.com:8443", "https://wiki.example.com/path", "https://wiki", "wiki.example.com", "https://user@wiki.example.com", "https://WIKI.example.net", "https://wiki.example.net", "https://example.com", "https://docker.example.org" })
         {
             var no = await f.RegisterAsync(origin: origin);
             Assert.True(no.ErrorCode is "bad_origin", origin + " -> " + no.Raw);

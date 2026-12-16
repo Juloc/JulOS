@@ -541,10 +541,10 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         page.Define(body);
         if (page.Really is { } really) body.Children.Add(really);          // the question of a critical step stands over the page (decision 762)
         if (body.DesktopFrame is { } desktop) DesktopAnswer(ctx, scope, desktop);
-        // the banner of the guided setup (decision 792) is asked before the writer exists: only the frame of a signed-in person, never a window of the desk or a part
+        // the banner of the guided setup (decision 792) is asked before the writer exists: only the frame of a signed-in person, never a part; a window of the desk gets only the step header of a page opened with ?setup= (decision 803), never the general banner
         IComponent? banner = null;
-        if (setup is not null && !isPart && caller is not null && shell is not null && !body.IsBare && !body.IsDoor && body.DesktopFrame is null && !InDeskWindow(ctx) && !ctx.Request.Headers.ContainsKey(DialogHeader) && !ctx.Request.Headers.ContainsKey(ProbeHeader))
-            banner = await setup.BannerAsync(scope, caller, ctx.Request.Path.ToString(), RequestChecks.LocalOrNull(ctx.Request.Path.ToUriComponent() + ctx.Request.QueryString.ToUriComponent()) ?? "/", ctx.RequestAborted);
+        if (setup is not null && !isPart && caller is not null && shell is not null && !body.IsBare && !body.IsDoor && body.DesktopFrame is null && (!InDeskWindow(ctx) || ctx.Request.Query.ContainsKey("setup")) && !ctx.Request.Headers.ContainsKey(DialogHeader) && !ctx.Request.Headers.ContainsKey(ProbeHeader))
+            banner = await setup.BannerAsync(scope, caller, ctx.Request.Path.ToString(), RequestChecks.LocalOrNull(ctx.Request.Path.ToUriComponent() + ctx.Request.QueryString.ToUriComponent()) ?? "/", ctx.RequestAborted, stepOnly: InDeskWindow(ctx));
         using var content = new PooledBuffer(16 * 1024);
         using var head = new PooledBuffer(2048);
         var uses = new PageUses();

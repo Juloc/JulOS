@@ -1,4 +1,3 @@
-using System.Globalization;
 using Base.Accounts;
 using Base.Core;
 using Base.Service;
@@ -81,10 +80,11 @@ internal sealed class GuidedSetupPage(SetupService frame) : Page
     public override void Define(PageBody page)
     {
         page.Title("guided.title").Layout("narrow stack");
-        var total = Steps.Count;
-        var at = _end ? total : Math.Max(1, Steps.ToList().IndexOf(_current!) + 1);
-        page.Add(new El(Tag.P, new Say("guided.step_of", ("n", at.ToString(CultureInfo.InvariantCulture)), ("m", total.ToString(CultureInfo.InvariantCulture)))).Class("rn"));
-        page.Add(new Steps(at, total));
+        // the head of the wizard: "Step N of M" on one line, as the first start's door pages draw it; an administrator's steps go on after the door's two (decision 802)
+        int at, total;
+        if (_end) at = total = SetupPlan.Numbering(Steps.Count, _view.Admin).Total;
+        else (at, total) = _view.Number(_current!);
+        page.Add(new StepHeader(at, total, _end ? new T("guided.end.title") : Of(_current!.Title)));
         page.Add(_end ? EndCard() : StepCard(_current!));
     }
 

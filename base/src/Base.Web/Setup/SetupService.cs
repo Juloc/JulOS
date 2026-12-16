@@ -15,6 +15,16 @@ internal sealed record SetupView(IReadOnlyList<SetupStep> Steps, IReadOnlySet<st
     /// <summary>Whether the person may see any step at all (even if none applies right now).</summary>
     public bool Any { get; init; }
 
+    /// <summary>Whether the person holds the installation's settings (an administrator): their steps are numbered after the two steps of the first start (decision 802, <see cref="SetupPlan.Numbering"/>).</summary>
+    public bool Admin { get; init; }
+
+    /// <summary>The number of this step and the total, as the person reads them ("Step 3 of 7").</summary>
+    public (int N, int Of) Number(SetupStep step)
+    {
+        var (offset, total) = SetupPlan.Numbering(Steps.Count, Admin);
+        return (offset + Steps.ToList().IndexOf(step) + 1, total);
+    }
+
     public SetupState Merged => new(Parts.Any(p => p.State.Started), false, [.. Parts.SelectMany(p => p.State.Skipped)], null, [.. Parts.SelectMany(p => p.State.ConfirmedKeys ?? [])]);
 
     public bool HasBothScopes => Steps.Any(s => s.Scope == SetupScope.App) && Steps.Any(s => s.Scope == SetupScope.Person);
@@ -108,7 +118,7 @@ internal sealed class SetupService(BaseAppOptions options, SettingsStore store, 
         for (var i = 0; i < candidates.Count; i++)
             if (!notApplying.Contains(candidates[i].Key) && SetupPlan.IsDone(candidates[i], asked[i].Item2, states[candidates[i].Scope])) done.Add(candidates[i].Key);
         var parts = states.Select(kv => new SetupPart(kv.Key, [.. steps.Where(s => s.Scope == kv.Key)], kv.Value)).Where(p => p.Steps.Count > 0).ToList();
-        return new SetupView(steps, done, parts) { Any = true };
+        return new SetupView(steps, done, parts) { Any = true, Admin = allows(BasePermissions.Settings) };
     }
 
     private sealed class Probe(bool applies) { public volatile bool Applies = applies; }
@@ -216,7 +226,7 @@ internal sealed class SetupService(BaseAppOptions options, SettingsStore store, 
             if (view.Steps.Count == 0) return null;
             // a page the frame opened (?setup=<key>): the way back and the press that finishes the step, whatever the state of the banner
             if (FromKey(here) is { } key && view.Steps.FirstOrDefault(s => s.Key == key) is { } step)
-                return StepBanner(step, view.Steps.ToList().IndexOf(step) + 1, view.Steps.Count);
+                return StepBanner(step, view.Number(step).N, view.Number(step).Of);
             if (!view.Started || view.Hidden || SetupPlan.Finished(view.Steps, view.Done, view.Merged)) return null;
             return Banner(view, here);
         }

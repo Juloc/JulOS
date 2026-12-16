@@ -64,15 +64,15 @@ public sealed record ToolClient(Guid Id, Guid UserId, string Name, string ViaCli
 public sealed record Approval(Guid Id, string Client, string App, string Tool, string? Title, string Danger, string State, bool Gone, bool Chat, string? ResultCode, DateTimeOffset CreatedAt, DateTimeOffset? DecidedAt, DateTimeOffset? UsableUntil);
 
 /// <summary>The sheet of one request: the values exactly as they will be sent (shown as text only), what the app and the agent said (relayed, unchecked), the fingerprint the buttons echo and what the person may choose.</summary>
-public sealed record ApprovalSheet(Approval Approval, string Fingerprint, string? Values, string? Preview, string? Reason, ClientKind Kind, bool CanChat);
+public sealed record ApprovalSheet(Approval Approval, string Fingerprint, string? Values, string? Preview, string? Reason, ClientKind Kind, bool CanChat, bool CanSession = false);
 
 public sealed record ApprovalList(IReadOnlyList<Approval> Open, IReadOnlyList<Approval> Recent, int ChatGrants);
 
 /// <summary>What the person chooses on a request: the request, the fingerprint of the values the sheet showed (a changed request is refused) and, for a denial, whether to stop the client in this app too. WHICH choice (deny, once, for this chat) is the service the page calls, not a field.</summary>
 public sealed record ApprovalChoice(Guid Id, string Fingerprint, bool Stop = false);
 
-/// <summary>A "yes for this chat" as the list shows it: who, which app, which chat (the first characters of its derived id), when it began, when it ends, how often it was used, and how it ended.</summary>
-public sealed record ChatGrant(Guid Id, string Client, string App, string Chat, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, DateTimeOffset? EndedAt, string? EndedBy, int Uses, DateTimeOffset? LastUsedAt)
+/// <summary>A "yes for this chat" (<see cref="Tool"/> null: all normal tools of the app) or "for this session" (<see cref="Tool"/>: that one dangerous tool) as the list shows it: who, which app, which chat (the first characters of its derived id), when it began, when it ends, how often it was used, and how it ended.</summary>
+public sealed record ChatGrant(Guid Id, string Client, string App, string Chat, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, DateTimeOffset? EndedAt, string? EndedBy, int Uses, DateTimeOffset? LastUsedAt, string? Tool = null)
 {
     public bool Active(DateTimeOffset now) => EndedAt is null && ExpiresAt > now;
 }

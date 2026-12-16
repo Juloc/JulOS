@@ -52,4 +52,19 @@ public static partial class ToolRules
     /// The mark of a danger: a request marked dangerous is never given a chat's yes (<see cref="CanChat"/>) and shows in red. The mark comes from the AI app and is not trusted; the app's own gate knows which tool is dangerous and never frees it or covers it by a chat.
     /// </summary>
     public static bool CanChat(string danger, string? chat, bool clientCanPropose) => danger == "routine" && chat is not null && clientCanPropose;
+
+    /// <summary>
+    /// The dangerous tools that may get "For this session" (decision 121): ONE fixed list of tool names, never read from the AI app, an app or a setting. A dangerous tool that is not here (<c>remove_database</c>, <c>uninstall_app_delete_data</c>,
+    /// every other) asks the person every time, whatever a request says. Which APP may have it is <see cref="SessionGrantable"/>.
+    /// </summary>
+    public static readonly IReadOnlyList<string> SessionTools = ["open_terminal"];
+
+    /// <summary>
+    /// Whether the tool of this app may be allowed for a whole session: the tool is in <see cref="SessionTools"/> (ordinal, no case folding, no trimming) AND the app is the docker app, recognised by its link origin being the setting
+    /// <c>store.dockerapp_origin</c> (both in the one form of <see cref="OriginOf"/>, compared ordinal), never by an id the app calls itself. With no setting or no link origin nothing is grantable.
+    /// </summary>
+    public static bool SessionGrantable(string? appOrigin, string? dockerOrigin, string? tool) =>
+        tool is not null && SessionTools.Contains(tool, StringComparer.Ordinal)
+        && OriginOf(appOrigin) is { } app && OriginOf(dockerOrigin) is { } docker && string.Equals(app, docker, StringComparison.Ordinal);
+
 }

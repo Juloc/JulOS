@@ -41,7 +41,7 @@ public sealed class ChatGrantsPage(ReadChatGrants read, EndChatGrant end, EndAll
         var runningColumns = new Column<ChatGrant>[]
         {
             new("approvals.chat.col.client", static (ref Html h, ChatGrant g) => h.Text(g.Client)) { Wrap = true },
-            new("approvals.chat.col.app", static (ref Html h, ChatGrant g) => h.Text(g.App)),
+            new("approvals.chat.col.app", static (ref Html h, ChatGrant g) => h.Text(g.Tool is null ? g.App : g.App + " · " + g.Tool)),
             new("approvals.chat.col.chat", static (ref Html h, ChatGrant g) => h.Text(g.Chat)) { From = ColumnFrom.M, PhoneHide = true },
             new("approvals.chat.col.ends", static (ref Html h, ChatGrant g) => h.Text(h.When(g.ExpiresAt))) { From = ColumnFrom.M },
             new("approvals.chat.col.uses", static (ref Html h, ChatGrant g) => h.Text(g.Uses.ToString(System.Globalization.CultureInfo.InvariantCulture))) { From = ColumnFrom.L, End = true },
@@ -50,7 +50,7 @@ public sealed class ChatGrantsPage(ReadChatGrants read, EndChatGrant end, EndAll
         var overColumns = new Column<ChatGrant>[]
         {
             new("approvals.chat.col.client", static (ref Html h, ChatGrant g) => h.Text(g.Client)) { Wrap = true },
-            new("approvals.chat.col.app", static (ref Html h, ChatGrant g) => h.Text(g.App)),
+            new("approvals.chat.col.app", static (ref Html h, ChatGrant g) => h.Text(g.Tool is null ? g.App : g.App + " · " + g.Tool)),
             new("approvals.chat.col.over", static (ref Html h, ChatGrant g) => Badge.Write(ref h, "approvals.chat.by." + (g.EndedBy ?? "expired"), "")),
             new("approvals.chat.col.uses", static (ref Html h, ChatGrant g) => h.Text(g.Uses.ToString(System.Globalization.CultureInfo.InvariantCulture))) { From = ColumnFrom.M, End = true },
         };

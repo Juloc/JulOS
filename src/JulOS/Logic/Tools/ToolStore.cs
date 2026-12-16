@@ -54,6 +54,15 @@ public static class ToolStore
         return found.Count == 1 ? found[0] : null;
     }
 
+    /// <summary>The link origin of an app and the setting <c>store.dockerapp_origin</c>, in one statement (null when the app is off or has no tool door): what <see cref="ToolRules.SessionGrantable"/> compares.</summary>
+    public const string SessionOriginsSql = "select g.origin, (select value #>> '{}' from instance_settings where key = 'store.dockerapp_origin') from (" + TargetsSql + ") g where g.app_id = $1";
+
+    public static (string Origin, string? Docker) ReadSessionOrigins(NpgsqlDataReader r) => (r.GetString(0), r.IsDBNull(1) ? null : r.GetString(1));
+
+    /// <summary>Whether a tool of this app may be allowed for a session (<see cref="ToolRules.SessionGrantable"/>), from the records of the transaction.</summary>
+    public static async ValueTask<bool> SessionGrantableAsync(SqlTx tx, Guid appId, string tool, CancellationToken ct) =>
+        (await tx.QueryAsync(SessionOriginsSql, ReadSessionOrigins, ct, appId)).FirstOrDefault() is var (origin, docker) && ToolRules.SessionGrantable(origin, docker, tool);
+
     // ---- clients ----
 
     private const string ClientColumns = "id, user_id, name, via_client, kind, trusted, active, created_at, last_used_at";

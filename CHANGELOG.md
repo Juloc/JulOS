@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- Approvals: a dangerous terminal request of the Docker app (`open_terminal`) from a chat has two choices, "Only this time" and "For this session". The second lets later terminals of that app in that chat run without asking, until the chat ends and 24 hours at most; each is signed for its own arguments. Every other dangerous tool asks every time. The list of permissions for chats names the tool.
 - Base 2.0.1-dev.38: an app linked to JulOS already takes a new link code from JulOS (a Connect at its new address), keeping its people and roles; base 2.0.1-dev.37: the activity ring and the base's widening of a link.
 - Base 2.0.1-dev.37: a right the app declares is added to its live link by the base itself (decision 776); JulOS no longer writes the base's table. The Grant tap uses it.
 - The docker app's door answers "is it linked" only for links its own codes made, at most 120 times an hour, and the code limit holds for calls in parallel.

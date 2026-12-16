@@ -21,6 +21,9 @@ public sealed class AppsPage(ReadStore catalog, ReadSetupInstalls installs, Inst
 {
     public const string Address = "/start/apps", PanelPart = "/start/apps/panel";
     private const string Key = SetupSteps.Apps;
+    /// <summary>How many installs one press starts.</summary>
+    public const int MaxPerPost = 6;
+    private int _rest;
 
     private StoreView _store = new(null, null, "docker_off", null, false, false, [], []);
     private IReadOnlyList<InstallRow> _rows = [];
@@ -42,6 +45,7 @@ public sealed class AppsPage(ReadStore catalog, ReadSetupInstalls installs, Inst
     public override async ValueTask Load(PageContext c)
     {
         _jobs = JobsOf(c.Query("jobs"));
+        _rest = int.TryParse(c.Query("rest"), System.Globalization.NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n is > 0 and <= 99 ? n : 0;
         if (_jobs.Count > 0)
         {
             var read = await c.Run(installs, _jobs);
@@ -65,13 +69,15 @@ public sealed class AppsPage(ReadStore catalog, ReadSetupInstalls installs, Inst
         if (ticked.Count == 0) return PageResult.Again(new Error(ErrorKind.Invalid, "invalid", "Some fields are not valid.", new Dictionary<string, string> { ["app"] = "start.apps.none" }));
         List<Guid> started = [];
         Error? first = null;
-        foreach (var app in ticked)
+        // at most MaxPerPost installs start with one press (each is a call to the docker app and a row of its own); the rest is said and can be started next
+        var rest = Math.Max(0, ticked.Count - MaxPerPost);
+        foreach (var app in ticked.Take(MaxPerPost))
         {
             var one = await c.Run(install, new InstallInput(app, null, null, false));
             if (one.Ok) started.Add(one.Value); else first ??= one.Error;
         }
         if (started.Count == 0) return PageResult.Again(first!);
-        return PageResult.Redirect(StartParts.Own(Key) + "&jobs=" + string.Join(',', started.Select(id => id.ToString("D"))));
+        return PageResult.Redirect(StartParts.Own(Key) + "&jobs=" + string.Join(',', started.Select(id => id.ToString("D"))) + (rest > 0 ? "&rest=" + rest.ToString(CultureInfo.InvariantCulture) : ""));
     }
 
     public override void Define(PageBody page)
@@ -107,6 +113,7 @@ public sealed class AppsPage(ReadStore catalog, ReadSetupInstalls installs, Inst
         [
             StartParts.Key(Key),
             InstallsPanel.Region(_rows, _jobs),
+            .. _rest > 0 ? new IComponent[] { new Notice("info", new Say("start.apps.rest", ("max", MaxPerPost.ToString(CultureInfo.InvariantCulture)), ("n", _rest.ToString(CultureInfo.InvariantCulture)))), new El(Tag.Div, new LinkButton(StartParts.Own(Key), "start.apps.more", ButtonKind.Tonal)).Class("cluster") } : Array.Empty<IComponent>(),
             new El(Tag.P, new T("start.apps.go_on")).Class("field-hint"),
             StartParts.End(Key, new Button("start.next", ButtonKind.Primary) { IconName = Ic.Right, Name = "do", Value = "go" }, false),
         ];

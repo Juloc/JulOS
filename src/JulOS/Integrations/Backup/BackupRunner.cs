@@ -319,9 +319,10 @@ public sealed class BackupRunner(NpgsqlDataSource db, BackupPaths paths, BackupK
             scratch = Database.Create(new NpgsqlConnectionStringBuilder(database.Connection) { SearchPath = schema }.ConnectionString, database.PasswordFile);
             var box = new SecretBox(key.Text);
             DumpSummary summary;
-            using (var reader = await DumpFile.OpenAsync(dump.Path, key.Bytes(), paths.Dir, ct))          // by the header of the file: the encrypted format, or the OLD one (read-only)
+            await using (var reader = await DumpFile.OpenAsync(dump.Path, key.Bytes(), ct))          // by the header of the file: the encrypted format, or the OLD one (read-only)
                 summary = await DbDump.RestoreAsync(scratch, reader.Reader, replace: false, JulOSHost.AllMigrations, beforeCommit: async (conn, tx, token) =>
                 {
+                    await reader.VerifiedAsync();          // the text can end before the last record is checked
                     var sealedValues = await SealedColumns.CheckAsync(conn, tx, box, token);
                     if (!sealedValues.Ok) throw new BackupException("sealed_unreadable", $"{sealedValues.Unreadable} of {sealedValues.Total} sealed values do not open with the key of this server.");
                 }, ct: ct);

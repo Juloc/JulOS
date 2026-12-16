@@ -40,8 +40,11 @@ public class DumpFileTests
         header[0] = 0x1f; header[1] = 0x8b;          // a salt may begin like a gzip file: the rest of the header decides
         Assert.Equal(DumpFile.Form.Encrypted, DumpFile.Sniff(header));
         Assert.Equal(DumpFile.Form.Gzip, DumpFile.Sniff([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 3, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]));
-        Assert.Equal(DumpFile.Form.Text, DumpFile.Sniff(Encoding.UTF8.GetBytes("-- JulOS backup format 2\n")));
-        Assert.Equal(DumpFile.Form.Text, DumpFile.Sniff([]));
+        // everything that is not a gzip file goes the encrypted way: a short or damaged file must end in a code of its own, never be read as text
+        Assert.Equal(DumpFile.Form.Encrypted, DumpFile.Sniff(Encoding.UTF8.GetBytes("-- JulOS backup format 2\n")));
+        Assert.Equal(DumpFile.Form.Encrypted, DumpFile.Sniff([]));
+        Assert.Equal(DumpFile.Form.Encrypted, DumpFile.Sniff([0x1f]));
+        Assert.Equal(DumpFile.Form.Gzip, DumpFile.Sniff([0x1f, 0x8b]));
     }
 
     [Fact]
@@ -66,7 +69,7 @@ public class DumpFileTests
         var wrong = Assert.ThrowsAsync<BackupException>(() => EncryptedStream.DecryptAsync(new MemoryStream(bytes), new MemoryStream(), Enumerable.Repeat((byte)9, 32).ToArray(), CancellationToken.None));
         Assert.Equal(BackupException.Corrupt, (await wrong).Code);
         // the old format is never written again: no plain gzip dump, no plain copy of a restore, in the folder
-        Assert.DoesNotContain(Directory.GetFiles(h.Dir), f => f.EndsWith(".sql.gz") || Path.GetFileName(f).StartsWith(BackupRules.RestoreTempPrefix));
+        Assert.DoesNotContain(Directory.GetFiles(h.Dir), f => f.EndsWith(".sql.gz"));
         // two runs of the same data are two files with their own salt
         var second = await h.BackupAsync();
         Assert.NotEqual(bytes[..16], (await File.ReadAllBytesAsync(h.DumpPath(second)))[..16]);
@@ -84,7 +87,6 @@ public class DumpFileTests
         var r = await RestoreAsync(conn, dataDir, h.DumpPath(o));
         Assert.True(r.Code == 0, r.Err + r.Out);
         Assert.Equal(await BackupHost.CountAsync(h.Data, "users"), await BackupHost.CountAsync(data, "users"));
-        Assert.Empty(Directory.GetFiles(Path.Combine(dataDir, "backup"), BackupRules.RestoreTempPrefix + "*"));
     }
 
     [Fact]
@@ -100,7 +102,6 @@ public class DumpFileTests
         Assert.Equal(BackupCommand.ExitKeyDoesNotFit, r.Code);
         Assert.Contains("does not open with the key", r.Err);
         Assert.False(await BackupHost.HasTableAsync(data, "users"));
-        Assert.Empty(Directory.GetFiles(Path.Combine(dataDir, "backup"), BackupRules.RestoreTempPrefix + "*"));
     }
 
     [Fact]
@@ -118,7 +119,6 @@ public class DumpFileTests
         Assert.Contains("restore: ok", r.Out);
         Assert.True(await BackupHost.CountAsync(data, "users") > 0);
         Assert.Equal(Fixtures.SecretKey + "\n", await File.ReadAllTextAsync(Path.Combine(dataDir, "secret.key")));
-        Assert.Empty(Directory.GetFiles(Path.Combine(dataDir, "backup"), BackupRules.RestoreTempPrefix + "*"));
     }
 
     [Fact]
@@ -170,7 +170,13 @@ public class DumpFileTests
         await h.BackupAsync();
         (ok, code) = await h.Runner.RestoreTestAsync();
         Assert.True(ok, code);
-        Assert.Empty(Directory.GetFiles(h.Dir, BackupRules.RestoreTempPrefix + "*"));
+    }
+
+    private static async Task<string> ReadFaultAsync(string path)
+    {
+        await using var opened = await DumpFile.OpenAsync(path, Key);
+        var e = await Assert.ThrowsAsync<BackupException>(async () => { _ = await opened.Reader.ReadToEndAsync(); await opened.VerifiedAsync(); });
+        return e.Code;
     }
 
     [Fact]
@@ -182,14 +188,98 @@ public class DumpFileTests
         var work = NewFolder();
         var cut = Path.Combine(work, "cut.sql.gz.enc");
         await File.WriteAllBytesAsync(cut, bytes[..(bytes.Length - 40)]);
-        var e = await Assert.ThrowsAsync<BackupException>(() => DumpFile.OpenAsync(cut, Key, work));
-        Assert.Contains(e.Code, new[] { "cut_off", "file_key" });          // the end record is gone or its tag does not check
+        Assert.Contains(await ReadFaultAsync(cut), new[] { "cut_off", "file_key" });          // the end record is gone or its tag does not check
         var flipped = Path.Combine(work, "flipped.sql.gz.enc");
         var copy = (byte[])bytes.Clone();
         copy[^5] ^= 0xFF;
         await File.WriteAllBytesAsync(flipped, copy);
-        e = await Assert.ThrowsAsync<BackupException>(() => DumpFile.OpenAsync(flipped, Key, work));
+        Assert.Equal("file_key", await ReadFaultAsync(flipped));
+    }
+
+    [Fact]
+    public async Task A_short_or_damaged_file_that_is_no_gzip_ends_as_cut_off_or_file_key_and_its_bytes_are_never_echoed()
+    {
+        var work = NewFolder();
+        foreach (var (name, content) in new (string, byte[])[] { ("empty", []), ("one", [0x41]), ("text", Encoding.UTF8.GetBytes("COPY secret-looking-text FROM stdin;\n")), ("noise", Enumerable.Range(0, 300).Select(i => (byte)(i * 7 + 3)).ToArray()) })
+        {
+            var path = Path.Combine(work, name + ".sql.gz.enc");
+            await File.WriteAllBytesAsync(path, content);
+            await using var opened = await DumpFile.OpenAsync(path, Key);
+            var e = await Assert.ThrowsAsync<BackupException>(async () => await opened.Reader.ReadToEndAsync());
+            Assert.Contains(e.Code, new[] { "cut_off", "file_key", "not_a_dump" });
+            Assert.DoesNotContain("secret-looking-text", e.Message);
+        }
+        // the command says the same and changes nothing
+        await using var h = await BackupHost.StartAsync();
+        var (conn, data, _) = await h.NewDatabaseAsync();
+        await using var _d = data;
+        var dataDir = NewFolder();
+        await File.WriteAllTextAsync(Path.Combine(dataDir, "secret.key"), AppKit.Key + "\n");
+        var r = await RestoreAsync(conn, dataDir, Path.Combine(work, "text.sql.gz.enc"));
+        Assert.NotEqual(0, r.Code);
+        Assert.DoesNotContain("secret-looking-text", r.Err + r.Out);
+        Assert.False(await BackupHost.HasTableAsync(data, "users"));
+    }
+
+    [Fact]
+    public async Task A_record_added_after_the_end_is_found_by_the_check_that_the_restore_makes_before_it_commits()
+    {
+        await using var h = await BackupHost.StartAsync();
+        var o = await h.BackupAsync();
+        var work = NewFolder();
+        var path = Path.Combine(work, "extra.sql.gz.enc");
+        await File.WriteAllBytesAsync(path, [.. await File.ReadAllBytesAsync(h.DumpPath(o)), .. Enumerable.Repeat((byte)5, 60)]);
+        await using var opened = await DumpFile.OpenAsync(path, Key);
+        try { _ = await opened.Reader.ReadToEndAsync(); } catch (BackupException) { /* the fault may reach the reader first: the same code */ }
+        var e = await Assert.ThrowsAsync<BackupException>(() => opened.VerifiedAsync());
         Assert.Equal("file_key", e.Code);
-        Assert.Empty(Directory.GetFiles(work, BackupRules.RestoreTempPrefix + "*"));
+        // the restore itself: the dump text is whole and good, the file is not, so nothing is committed
+        var (conn, data, _) = await h.NewDatabaseAsync();
+        await using var _d = data;
+        var dataDir = NewFolder();
+        await File.WriteAllTextAsync(Path.Combine(dataDir, "secret.key"), AppKit.Key + "\n");
+        var r = await RestoreAsync(conn, dataDir, path);
+        Assert.Equal(BackupCommand.ExitKeyDoesNotFit, r.Code);
+        Assert.False(await BackupHost.HasTableAsync(data, "users"));
+    }
+
+    [Fact]
+    public async Task A_new_file_is_restored_without_a_single_file_written_in_the_data_folder()
+    {
+        await using var h = await BackupHost.StartAsync();
+        var o = await h.BackupAsync();
+        var (conn, data, _) = await h.NewDatabaseAsync();
+        await using var _d = data;
+        var dataDir = NewFolder();
+        await File.WriteAllTextAsync(Path.Combine(dataDir, "secret.key"), AppKit.Key + "\n");
+        var created = new List<string>();
+        using (var watch = new FileSystemWatcher(dataDir) { IncludeSubdirectories = true, EnableRaisingEvents = true, NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite })
+        {
+            watch.Created += (_, e) => { lock (created) created.Add(e.FullPath); };
+            watch.Changed += (_, e) => { lock (created) created.Add(e.FullPath); };
+            var r = await RestoreAsync(conn, dataDir, h.DumpPath(o));
+            Assert.True(r.Code == 0, r.Err + r.Out);
+            await Task.Delay(500);
+        }
+        lock (created) Assert.Empty(created);          // the decryption is a stream into the restore: no plain copy of the dump, no temporary file
+        Assert.Equal(await BackupHost.CountAsync(h.Data, "users"), await BackupHost.CountAsync(data, "users"));
+    }
+
+    [Fact]
+    public async Task A_line_that_is_no_text_is_not_echoed_into_the_message_of_a_bad_dump()
+    {
+        await using var h = await BackupHost.StartAsync();
+        var (conn, data, _) = await h.NewDatabaseAsync();
+        await using var _d = data;
+        string[] lines;
+        await using (var opened = await DumpFile.OpenAsync(h.DumpPath(await h.BackupAsync()), Key)) lines = (await opened.Reader.ReadToEndAsync()).Split('\n');
+        var after = Array.IndexOf(lines, "\\.") + 1;          // between two COPY blocks of a real dump
+        string With(string odd) => string.Join('\n', lines.Take(after).Append(odd).Concat(lines.Skip(after)));
+        var withBinary = With("\u0001\u0002binary-bytes-here");
+        var e = await Assert.ThrowsAsync<BackupException>(() => DbDump.RestoreAsync(data, new StringReader(withBinary), replace: false, JulOSHost.AllMigrations));
+        Assert.Equal("bad_dump", e.Code);
+        Assert.DoesNotContain("binary-bytes-here", e.Message);
+        var plain = await Assert.ThrowsAsync<BackupException>(() => DbDump.RestoreAsync(data, new StringReader(With("an odd line")), replace: false, JulOSHost.AllMigrations));
+        Assert.Contains("an odd line", plain.Message);          // a plain text line still helps the person
     }
 }

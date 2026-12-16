@@ -137,16 +137,15 @@ public static class BackupCommand
         // 3. the restore with the check of every sealed value inside its transaction, and the new key written before the commit
         var keyPath = Path.Combine(dataDir, SecretBox.KeyFileName);
         var newPath = keyPath + ".new";
-        var tempDir = BackupPaths.For(dataDir).Dir;
         SealedColumns.Report? sealedReport = null;
         var committed = false;
         DumpSummary summary;
         try
         {
-            BackupFiles.EnsureFolder(tempDir);
-            using var reader = await DumpFile.OpenAsync(file, Convert.FromBase64String(candidate), tempDir);          // by the header: encrypted (the key opens it here, before anything is changed) or the OLD format
+            await using var reader = await DumpFile.OpenAsync(file, Convert.FromBase64String(candidate));          // by the header: encrypted (the key opens it here, before anything is changed) or the OLD format
             summary = await DbDump.RestoreAsync(db, reader.Reader, force, JulOSHost.AllMigrations, beforeCommit: async (conn, tx, ct) =>
             {
+                await reader.VerifiedAsync();          // the text can end before the last record is checked: nothing commits on an unchecked file
                 sealedReport = await SealedColumns.CheckAsync(conn, tx, box, ct);
                 if (!sealedReport.Ok) throw new SealedUnreadableException(sealedReport);
                 if (needsKeyFile) BackupFiles.WritePrivate(newPath, Encoding.ASCII.GetBytes(candidate + "\n"));          // a failure here takes the restore back too

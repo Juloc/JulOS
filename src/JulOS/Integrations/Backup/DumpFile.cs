@@ -1,6 +1,6 @@
 using System.IO.Compression;
 using System.IO.Pipelines;
-using System.Security.Cryptography;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using Base.Web.Backup;
 using Npgsql;
@@ -9,26 +9,28 @@ namespace JulOS.Backup;
 
 /// <summary>
 /// The file of a dump (docs/BACKUP.md, decision 134). NEW files are written ONLY through the base's <see cref="EncryptedStream"/> (RFC 8188, aes128gcm, the master key is the secret key of the server): the file is the encryption of the gzip of the dump text,
-/// so what the restore reads after the decryption is the very format the old files had. READING chooses by the header of the file, never by its name: the header of RFC 8188 (a salt of 16 bytes, the record size 65536, an empty key id), else gzip, else text that is unpacked already.
-/// No cryptography of its own is here; the only crypto is the base's.
+/// so what the restore reads after the decryption is the very format the old files had. READING chooses by the header of the file, never by its name: a file that starts with the gzip magic (and is not an RFC 8188 header) is OLD; everything else goes the encrypted way,
+/// so a short or damaged encrypted file ends in <c>cut_off</c> or <c>file_key</c> and never as text. No cryptography of its own is here; the only crypto is the base's.
 /// <para>
-/// <b>OLD FORMAT, read-only (<see cref="OpenOld"/>, <see cref="Form.Gzip"/>, <see cref="Form.Text"/>).</b> Before decision 134 JulOS wrote the gzip dump with no encryption of the file (the sealed values inside were sealed with the secret key, as they are now). Such files lie in the backup
+/// <b>OLD FORMAT, read-only (<see cref="OpenOld"/>, <see cref="Form.Gzip"/>).</b> Before decision 134 JulOS wrote the gzip dump with no encryption of the file (the sealed values inside were sealed with the secret key, as they are now). Such files lie in the backup
 /// folder and at the second target until the retention takes them away. The old format is NEVER written again. That reading is deleted in a later slice, once no old file can be left (the retention window plus the newest three, see docs/BACKUP.md).
 /// </para>
 /// </summary>
 public static class DumpFile
 {
-    public enum Form { Encrypted, Gzip, Text }
+    public enum Form { Encrypted, Gzip }
 
-    /// <summary>The header of an RFC 8188 file of the base: 16 bytes of salt, then the record size (4 bytes, big endian, 65536) and the length of the key id (0).</summary>
+    /// <summary>The end of the header of an RFC 8188 file of the base after its 16 bytes of salt: the record size (4 bytes, big endian, 65536) and the length of the key id (0).</summary>
     private static readonly byte[] HeaderTail = [0x00, 0x01, 0x00, 0x00, 0x00];
     private const int SaltSize = 16;
 
-    /// <summary>What a file is, by its first bytes.</summary>
+    /// <summary>
+    /// What a file is, by its first bytes: OLD when it starts with the gzip magic <c>1f 8b</c>, else encrypted. The one exception is a salt that happens to begin with those two bytes (one file in 65536): the RFC 8188 header after the salt shows it is ours.
+    /// </summary>
     public static Form Sniff(ReadOnlySpan<byte> head)
     {
-        if (head.Length >= SaltSize + HeaderTail.Length && head.Slice(SaltSize, HeaderTail.Length).SequenceEqual(HeaderTail)) return Form.Encrypted;
-        return head.Length >= 2 && head[0] == 0x1f && head[1] == 0x8b ? Form.Gzip : Form.Text;
+        if (head.Length < 2 || head[0] != 0x1f || head[1] != 0x8b) return Form.Encrypted;
+        return head.Length >= SaltSize + HeaderTail.Length && head.Slice(SaltSize, HeaderTail.Length).SequenceEqual(HeaderTail) ? Form.Encrypted : Form.Gzip;
     }
 
     public static Form Sniff(string path)
@@ -41,7 +43,7 @@ public static class DumpFile
 
     /// <summary>
     /// Writes the dump of the database as a new file of the base's encrypted format: the text goes through gzip into a pipe, and <see cref="EncryptedStream.EncryptAsync(Stream, Stream, ReadOnlyMemory{byte}, CancellationToken)"/> reads the other end into <paramref name="output"/>,
-    /// so nothing of the dump lies on the disk in plain form. The master key is the 32 bytes of the secret key. A failure of the dump or of the output ends both and is thrown.
+    /// so nothing of the dump lies on the disk in plain form. The master key is the 32 bytes of the secret key. A fault of the output ends the dump at once (a linked token) and is the one thrown; a fault of the dump ends the encryption.
     /// </summary>
     public static async Task<DumpSummary> WriteAsync(NpgsqlDataSource db, Stream output, byte[] masterKey, DateTimeOffset now, CancellationToken ct)
     {
@@ -69,51 +71,65 @@ public static class DumpFile
         return summary;
     }
 
-    /// <summary>A dump opened to be read: its text, and the plain copy of an encrypted file (deleted with it).</summary>
-    public sealed class Opened(StreamReader reader, string? plainCopy) : IDisposable
+    /// <summary>
+    /// A dump opened to be read: its text, and for an encrypted file the decryption that feeds it. <b>The text may end before the decryption has checked its last record</b> (a record added after the end, a changed tag): whoever restores calls
+    /// <see cref="VerifiedAsync"/> before it commits anything. Disposing stops the decryption.
+    /// </summary>
+    public sealed class Opened(StreamReader reader, Task verified, CancellationTokenSource? stop) : IAsyncDisposable
     {
         public StreamReader Reader => reader;
 
-        public void Dispose()
+        /// <summary>Completes when the whole file was read and every record checked; throws the fault (<see cref="BackupException"/> with <c>file_key</c>, <c>cut_off</c> or <c>not_a_dump</c>) otherwise. An old file has nothing to check.</summary>
+        public Task VerifiedAsync() => verified;
+
+        public async ValueTask DisposeAsync()
         {
+            stop?.Cancel();
             reader.Dispose();
-            if (plainCopy is not null) try { File.Delete(plainCopy); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* a leftover has our name and goes with the next run */ }
+            try { await verified; } catch (Exception) { /* a fault was reported to the reader already */ }
+            stop?.Dispose();
         }
     }
 
     /// <summary>
-    /// Opens a dump for reading, by its header. An encrypted file is opened with <paramref name="masterKey"/> (the secret key that is to apply) into a private plain copy in <paramref name="tempDir"/> (the base's <see cref="EncryptedStream.DecryptToFileAsync"/>: renamed only after every
-    /// record checked), which is deleted with the result. A failure of the file is a <see cref="BackupException"/> with a code of JulOS (<c>file_key</c>: no record opens, so a wrong key or a damaged file; <c>cut_off</c>; <c>not_a_dump</c>).
+    /// Opens a dump for reading, by its header. An encrypted file is decrypted as a STREAM by the base's <see cref="EncryptedStream.DecryptAsync"/> into a pipe that the gzip reader reads: no plain copy of the dump ever lies on the disk. A fault of the file reaches the
+    /// reader as a <see cref="BackupException"/> with a code of JulOS: <c>file_key</c> (a record does not open: a wrong key or a damaged file), <c>cut_off</c>, <c>not_a_dump</c>. The text of such a fault never holds bytes of the file.
     /// </summary>
-    public static async Task<Opened> OpenAsync(string path, byte[] masterKey, string tempDir, CancellationToken ct = default)
+    public static Task<Opened> OpenAsync(string path, byte[] masterKey, CancellationToken ct = default)
     {
-        if (Sniff(path) != Form.Encrypted) return OpenOld(path);
-        var plain = Path.Combine(tempDir, BackupRules.RestoreTempPrefix + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8)));
-        try
+        if (Sniff(path) == Form.Gzip) return Task.FromResult(OpenOld(path));
+        var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var pipe = new Pipe();
+        var verified = Task.Run(async () =>
         {
-            await using (var encrypted = File.OpenRead(path)) await EncryptedStream.DecryptToFileAsync(encrypted, plain, masterKey, ct);
-            return new Opened(Gzip(File.OpenRead(plain)), plain);
-        }
-        catch (BackupException e) when (e.Code is BackupException.Corrupt or BackupException.Truncated or BackupException.Format)
-        {
-            throw new BackupException(e.Code switch { BackupException.Corrupt => "file_key", BackupException.Truncated => "cut_off", _ => "not_a_dump" }, e.Message);
-        }
-        catch
-        {
-            try { File.Delete(plain); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-            throw;
-        }
+            try
+            {
+                await using var encrypted = File.OpenRead(path);
+                await EncryptedStream.DecryptAsync(encrypted, pipe.Writer.AsStream(leaveOpen: true), masterKey, stop.Token);
+                await pipe.Writer.CompleteAsync();
+            }
+            catch (Exception e)
+            {
+                var fault = Mapped(e);
+                await pipe.Writer.CompleteAsync(fault);
+                throw fault;
+            }
+        }, CancellationToken.None);
+        return Task.FromResult(new Opened(Gzip(pipe.Reader.AsStream()), verified, stop));
     }
 
-    /// <summary>OLD FORMAT, read-only (decision 134): a gzip dump, or text that is unpacked already. Needs no key; delete it with the old files (see the class).</summary>
-    public static Opened OpenOld(string path)
-    {
-        var fs = File.OpenRead(path);
-        var b1 = fs.ReadByte();
-        var b2 = fs.ReadByte();
-        fs.Position = 0;
-        return new Opened(b1 == 0x1f && b2 == 0x8b ? Gzip(fs) : new StreamReader(fs, new UTF8Encoding(false)), null);
-    }
+    private static Exception Mapped(Exception e) => e is BackupException b
+        ? b.Code switch
+        {
+            BackupException.Corrupt => new BackupException("file_key", "The dump does not open with the key (a wrong key, or the file is damaged)."),
+            BackupException.Truncated => new BackupException("cut_off", "The dump file is cut off."),
+            BackupException.Format => new BackupException("not_a_dump", "This is not a dump file of JulOS."),
+            _ => b,
+        }
+        : e;
+
+    /// <summary>OLD FORMAT, read-only (decision 134): a gzip dump. Needs no key; delete it with the old files (see the class).</summary>
+    public static Opened OpenOld(string path) => new(Gzip(File.OpenRead(path)), Task.CompletedTask, null);
 
     private static StreamReader Gzip(Stream s) => new(new GZipStream(s, CompressionMode.Decompress), new UTF8Encoding(false));
 }

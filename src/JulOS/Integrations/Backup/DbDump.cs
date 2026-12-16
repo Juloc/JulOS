@@ -165,7 +165,8 @@ public static partial class DbDump
         await seq.ExecuteNonQueryAsync(ct);
     }
 
-    private static string Shorten(string s) => s.Length <= 60 ? s : s[..60] + "…";
+    /// <summary>A line of a file for an error text: cut to 60 characters, and never when it is not plain text (a binary file must not be echoed into a message or a log).</summary>
+    private static string Shorten(string s) => s.Any(c => char.IsControl(c) || c == '\uFFFD') ? "(not text)" : s.Length <= 60 ? s : s[..60] + "…";
 
     private static async Task<List<string>> ReadColumnAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, string sql, CancellationToken ct)
     {

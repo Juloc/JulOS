@@ -105,7 +105,7 @@ public class BackupRestoreTests
         await using var h = await BackupHost.StartAsync();
         var outcome = await h.BackupAsync();
         string text;
-        using (var opened = await DumpFile.OpenAsync(h.DumpPath(outcome), Convert.FromBase64String(AppKit.Key), h.Dir)) text = await opened.Reader.ReadToEndAsync();          // the encrypted file, opened with the key; the shortened copy below is the OLD format
+        await using (var opened = await DumpFile.OpenAsync(h.DumpPath(outcome), Convert.FromBase64String(AppKit.Key))) text = await opened.Reader.ReadToEndAsync();          // the encrypted file, opened with the key; the shortened copy below is the OLD format
         var work = Path.Combine(Path.GetTempPath(), "julos-end-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(work);
         var path = Path.Combine(work, "short.sql.gz");

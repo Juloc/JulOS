@@ -19,8 +19,6 @@ public class BackupRulesTests
         Assert.True(BackupRules.IsOurTemporary(name + ".tmp"));
         Assert.True(BackupRules.IsOurTemporary(name + ".sha256.tmp"));
         Assert.True(BackupRules.IsOurTemporary("secret.key.tmp"));
-        Assert.True(BackupRules.IsOurTemporary(BackupRules.RestoreTempPrefix + "0123abcd"));          // the plain copy of a restore that was cut off
-        Assert.True(BackupRules.IsOurTemporary(BackupRules.RestoreTempPrefix + "0123abcd.tmp-77"));
         Assert.False(BackupRules.IsOurTemporary("holiday.tmp"));
     }
 

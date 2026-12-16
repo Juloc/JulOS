@@ -31,14 +31,10 @@ public static class BackupRules
             && DateTimeOffset.TryParseExact(fileName[Prefix.Length..^suffix.Length], Stamp, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var t) ? t : null;
     }
 
-    /// <summary>The name of the plain copy that a restore makes of an encrypted dump (the base's <c>DecryptToFileAsync</c> needs a file): <c>julos-restore-&lt;hex&gt;</c> (and its <c>.tmp-&lt;hex&gt;</c> while it is written). It is deleted at once; one that is left after a crash is taken by the next run (<see cref="IsOurTemporary"/>).</summary>
-    public const string RestoreTempPrefix = "julos-restore-";
-
     /// <summary>A leftover of a run that was cut off: one of OUR names with <c>.tmp</c> at the end (the dump or its checksum), nothing else.</summary>
     public static bool IsOurTemporary(string fileName) =>
         fileName.EndsWith(".tmp", StringComparison.Ordinal) && (ParseDumpTime(fileName[..^4]) is not null || (fileName.EndsWith(HashSuffix + ".tmp", StringComparison.Ordinal) && ParseDumpTime(fileName[..^(HashSuffix.Length + 4)]) is not null)
-            || fileName == KeyName + ".tmp" || fileName == WrappedName + ".tmp")
-        || fileName.StartsWith(RestoreTempPrefix, StringComparison.Ordinal);
+            || fileName == KeyName + ".tmp" || fileName == WrappedName + ".tmp");
 
     /// <summary>The line of the checksum file, as <c>sha256sum -c</c> reads it: the hex, two spaces, the name of the dump.</summary>
     public static byte[] HashLine(string hex, string dumpName) => Encoding.UTF8.GetBytes($"{hex}  {dumpName}\n");

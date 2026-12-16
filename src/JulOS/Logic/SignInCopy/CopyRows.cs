@@ -71,6 +71,28 @@ internal static class CopyRows
         return (rows, Convert.ToHexStringLower(hash.GetHashAndReset()));
     }
 
+    /// <summary>The key of a row (the text of its JSON): the raw values of the key columns, in the order of the key.</summary>
+    public static string KeyOf(string row, IReadOnlyList<string> key)
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse(row);
+        return string.Join('\u001f', key.Select(k => doc.RootElement.GetProperty(k).GetRawText()));
+    }
+
+    /// <summary>
+    /// The count and hash of the rows of the target whose key the source has (the way back keeps the rows only the target has), in the same fixed order, and how many rows it has that the source has not.
+    /// </summary>
+    public static async Task<(long Rows, string Hash, long Others)> HashAmongAsync(NpgsqlConnection conn, NpgsqlTransaction tx, CopyTable table, IReadOnlyList<CopyColumn> columns, IReadOnlyList<string> key, HashSet<string> wanted, CancellationToken ct)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        long rows = 0, others = 0;
+        await foreach (var row in ReadAsync(conn, tx, table, columns, ct))
+        {
+            if (!wanted.Contains(KeyOf(row, key))) { others++; continue; }
+            hash.AppendData(Encoding.UTF8.GetBytes(row)); hash.AppendData("\n"u8); rows++;
+        }
+        return (rows, Convert.ToHexStringLower(hash.GetHashAndReset()), others);
+    }
+
     /// <summary>Takes away the rows the copy owns (the rows of the condition when there is one).</summary>
     public static async Task DeleteAsync(NpgsqlConnection conn, NpgsqlTransaction tx, CopyTable table, CancellationToken ct)
     {

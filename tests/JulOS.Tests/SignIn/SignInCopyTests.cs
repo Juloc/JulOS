@@ -170,8 +170,10 @@ public class SignInCopyTests
         var tables = await service.Data.QueryAsync("select table_name from information_schema.tables where table_schema = current_schema()", r => r.GetString(0), CancellationToken.None);
         Assert.All(CopyPlan.Tables, t => Assert.Contains(t.Name, tables));
         Assert.All(CopyPlan.Left, t => Assert.DoesNotContain(CopyPlan.Tables, p => p.Name == t));
-        // the people and the apps are the roots JulOS hangs its own rows on
-        Assert.Equal(["users", "oidc_apps"], CopyPlan.Tables.Where(t => t.Root).Select(t => t.Name));
+        // the settings go forward only: the way back has every table but them
+        Assert.Equal(["instance_settings"], CopyPlan.Tables.Where(t => t.ForwardOnly).Select(t => t.Name));
+        Assert.Equal(CopyPlan.Tables.Count - 1, CopyPlan.Back.Count);
+        Assert.DoesNotContain(CopyPlan.Back, t => t.Name == "instance_settings");
     }
 
     [Fact]
@@ -364,39 +366,50 @@ public class SignInCopyTests
     // ---- the way back ----
 
     [Fact]
-    public async Task The_way_back_round_trips_what_changed_in_the_service_and_keeps_every_row_that_is_JulOS_own()
+    public async Task The_way_back_round_trips_what_changed_in_the_service_writes_no_instance_setting_and_keeps_every_row_that_is_JulOS_own()
     {
         await using var i = await Install.CreateAsync();
         Assert.True((await CopyAsync(i.Env(), "--to", i.Service.Connection)).Exit == 0);
 
-        // the service runs for a while: a new person, a changed password, a new role and a history line
+        // the service runs for a while: a new person, a changed password, a new role, a history line, and its settings are changed there (they must not travel back)
         var added = await i.Service.AddPersonAsync("made-at-the-service", "member");
         var accounts = i.Service.App.Services.GetRequiredService<AccountService>();
         var users = i.Service.App.Services.GetRequiredService<UserStore>();
         await users.SetPasswordAsync(i.Owner, await i.Service.App.Services.GetRequiredService<PasswordHasher>().HashAsync(Password + "-changed"), endSessions: false, CancellationToken.None);
         await i.Service.Data.ExecAsync("update oidc_roles set role = 'admin' where user_id = $1 and app_id = (select id from oidc_apps where client_id = 'abcdefabcdefabcdefabcdefabcdefab')", CancellationToken.None, i.Member);
         Assert.True((await accounts.LoginAsync("the-owner", Password + "-changed", null, AppKit.Ip, "test agent")).Ok);
+        foreach (var (key, value) in new[] { ("oidc.owner", added.Id.ToString()), ("site.address", "https://elsewhere.example.com"), ("people.registration", "open"), ("proxy.trusted", "192.0.2.77") })
+            await i.Service.Data.ExecAsync("insert into instance_settings (key, value) values ($1, to_jsonb($2::text)) on conflict (key) do update set value = excluded.value", CancellationToken.None, key, value);
+        var settingsOfJulos = "select coalesce(md5(string_agg(key || value::text, '|' order by key)), '') from instance_settings";
+        var settingsBefore = await i.Julos.Data.ScalarAsync<string>(settingsOfJulos, CancellationToken.None);
         var viewAtService = "select coalesce(md5(string_agg(id::text || name || password_hash || array_to_string(roles, ','), '|' order by id)), '') from users";
 
-        // JulOS holds people, so the way back needs --replace
-        var refused = await CopyAsync(i.Env(), "--to", i.Service.Connection, "--reverse");
-        Assert.Equal(1, refused.Exit);
-        Assert.Contains("target_has_people", refused.Error);
+        // --replace has no meaning on the way back: it never deletes
+        Assert.Equal(2, (await CopyAsync(i.Env(), "--to", i.Service.Connection, "--reverse", "--replace")).Exit);
         Assert.Equal(0, await CountAsync(i.Julos, "select count(*) from users where name = 'made-at-the-service'"));
 
-        var back = await CopyAsync(i.Env(), "--to", i.Service.Connection, "--reverse", "--replace");
+        // JulOS holds people and the way back needs no flag: it writes by key
+        var back = await CopyAsync(i.Env(), "--to", i.Service.Connection, "--reverse");
         Assert.True(back.Exit == 0, back.Output + back.Error);
         Assert.Contains("back into JulOS", back.Output);
-        Assert.All(Lines(back.Output), l => { Assert.True(l.Same, l.Table); Assert.Equal(l.SourceHash, l.TargetHash); });
+        var lines = Lines(back.Output);
+        Assert.Equal(CopyPlan.Back.Select(t => t.Name), lines.Select(l => l.Table));
+        Assert.All(lines, l => { Assert.True(l.Same, l.Table); Assert.Equal(l.SourceHash, l.TargetHash); });
+        Assert.Equal(CopyPlan.Back.Count, Regex.Matches(back.Output, @"^\w+\s+only in JulOS\s+0 rows \(kept\)$", RegexOptions.Multiline).Count);
 
         // JulOS has what the service made, as the service had it
         Assert.Equal(await i.Service.Data.ScalarAsync<string>(viewAtService, CancellationToken.None), await i.Julos.Data.ScalarAsync<string>(viewAtService, CancellationToken.None));
         Assert.Equal(1, await CountAsync(i.Julos, "select count(*) from users where id = $1", added.Id));
         Assert.Equal("admin", await i.Julos.Data.ScalarAsync<string>("select role from oidc_roles where user_id = $1 and app_id = (select id from oidc_apps where client_id = 'abcdefabcdefabcdefabcdefabcdefab')", CancellationToken.None, i.Member));
-        // and nothing that is JulOS's own went with the people: the machine of the owner and the setting of the AI app are there
-        Assert.Equal(1, await CountAsync(i.Julos, "select count(*) from hosts where user_id = $1", i.Owner));
+        // JulOS keeps its own settings: not one instance setting was written (the owner pin, the address, the registration mode, the trusted proxies), and the one of the AI app is there
+        Assert.Equal(settingsBefore, await i.Julos.Data.ScalarAsync<string>(settingsOfJulos, CancellationToken.None));
+        Assert.Equal(i.Owner.ToString(), await i.Julos.Data.ScalarAsync<string>("select value #>> '{}' from instance_settings where key = 'oidc.owner'", CancellationToken.None));
+        Assert.Equal(Issuer, await i.Julos.Data.ScalarAsync<string>("select value #>> '{}' from instance_settings where key = 'site.address'", CancellationToken.None));
         Assert.Equal(1, await CountAsync(i.Julos, "select count(*) from instance_settings where key = 'tools.ai_origin'"));
+        // and nothing that is JulOS's own went with the people: the machine of the owner, the person setting of the AI app, the session of the owner
+        Assert.Equal(1, await CountAsync(i.Julos, "select count(*) from hosts where user_id = $1", i.Owner));
         Assert.Equal(1, await CountAsync(i.Julos, "select count(*) from user_settings where key = 'ai.tools'"));
+        Assert.True(await CountAsync(i.Julos, "select count(*) from sessions where user_id = $1", i.Owner) >= 1);
 
         // the whole way and back again: the second copy forward agrees too
         var again = await CopyAsync(i.Env(), "--to", i.Service.Connection, "--replace");
@@ -404,18 +417,27 @@ public class SignInCopyTests
     }
 
     [Fact]
-    public async Task The_way_back_deletes_no_person_of_JulOS_and_takes_back_when_JulOS_holds_one_the_service_does_not()
+    public async Task The_way_back_deletes_nothing_it_keeps_what_only_JulOS_has_and_says_how_many()
     {
         await using var i = await Install.CreateAsync();
         Assert.True((await CopyAsync(i.Env(), "--to", i.Service.Connection)).Exit == 0);
+        // a person JulOS made after the copy, with a machine and a session; and a person the service deleted although JulOS still has them
         var only = await i.Julos.AddPersonAsync("only-in-julos", "member");
         await i.Julos.Data.ExecAsync("insert into hosts (user_id, name) values ($1, 'their machine')", CancellationToken.None, only.Id);
+        await i.Julos.App.Services.GetRequiredService<SessionStore>().CreateAsync(only.Id, AppKit.Ip, "test agent");
+        await i.Service.Data.ExecAsync("delete from users where id = $1", CancellationToken.None, i.Member);
+        await i.Service.AddPersonAsync("made-at-the-service", "member");
+        var sessionsBefore = await CountAsync(i.Julos, "select count(*) from sessions");
 
-        var back = await CopyAsync(i.Env(), "--to", i.Service.Connection, "--reverse", "--replace");
-        Assert.Equal(1, back.Exit);
-        Assert.Contains("tables_differ:users", back.Error);
+        var back = await CopyAsync(i.Env(), "--to", i.Service.Connection, "--reverse");
+        Assert.True(back.Exit == 0, back.Output + back.Error);
         Assert.Equal(1, await CountAsync(i.Julos, "select count(*) from users where id = $1", only.Id));          // the person stays
-        Assert.Equal(1, await CountAsync(i.Julos, "select count(*) from hosts where user_id = $1", only.Id));          // and so does what hangs on them
+        Assert.Equal(1, await CountAsync(i.Julos, "select count(*) from users where id = $1", i.Member));          // so does the one the service lacks
+        Assert.Equal(1, await CountAsync(i.Julos, "select count(*) from users where name = 'made-at-the-service'"));          // and what the service made came
+        Assert.Equal(1, await CountAsync(i.Julos, "select count(*) from hosts where user_id = $1", only.Id));          // with what hangs on them
         Assert.Equal(1, await CountAsync(i.Julos, "select count(*) from hosts where user_id = $1", i.Owner));
+        Assert.Equal(sessionsBefore, await CountAsync(i.Julos, "select count(*) from sessions"));          // no cascade touched a session
+        Assert.Matches(@"(?m)^users\s+only in JulOS\s+2 rows \(kept\)$", back.Output);          // the two rows only JulOS has, said as information
+        Assert.All(Lines(back.Output), l => Assert.True(l.Same, l.Table));
     }
 }

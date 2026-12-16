@@ -10,11 +10,11 @@ namespace JulOS.SignInCopy;
 /// <code>
 ///   dotnet JulOS.dll signin-copy --to "CONNECTION" [--replace]
 ///   dotnet JulOS.dll signin-copy --to-file FILE [--replace]
-///   dotnet JulOS.dll signin-copy --to "CONNECTION" --reverse --replace
+///   dotnet JulOS.dll signin-copy --to "CONNECTION" --reverse
 /// </code>
 /// Copies the sign-in tables of JulOS's database (<c>BASE_DB</c>, as every command of the container) into the sign-in service's database <c>--to</c> (<c>--to-file</c> reads the connection from a file, so a process list does not show it): the six scripts of the
 /// set <c>signin</c>, the accounts of the base that signing in needs, and the settings the service reads (<see cref="CopyPlan"/>). The service's database must have been started once (it makes its own tables) and must hold no person unless <c>--replace</c> is
-/// given. <c>--reverse</c> is the way back: the same tables from the service (<c>--to</c> still names the service's database) into JulOS, which holds people, so it needs <c>--replace</c>; people and apps are written over and never deleted there (see
+/// given. <c>--reverse</c> is the way back: the tables of the service (<c>--to</c> still names the service's database) are written into JulOS by primary key; it deletes nothing, writes no instance setting, and takes no <c>--replace</c> (see
 /// <see cref="SignInCopier"/>). Stop the program that writes into the target while it runs; the source may run (it is read in one snapshot).
 /// <para>
 /// Prints per table the rows and the SHA-256 of the ordered rows on both sides, and <c>signin-copy: ok</c> (exit 0) only when every table agrees and every sealed value opens with the key of this server (<c>BASE_SECRET_KEY</c> or the key file in
@@ -25,7 +25,7 @@ public static class SignInCopyCommand
 {
     public const string Name = "signin-copy";
     public const int ExitDone = 0, ExitRefused = 1, ExitWrongCall = 2;
-    private const string Usage = "usage: dotnet JulOS.dll signin-copy (--to CONNECTION | --to-file FILE) [--replace] [--reverse]";
+    private const string Usage = "usage: dotnet JulOS.dll signin-copy (--to CONNECTION | --to-file FILE) [--replace | --reverse]";
 
     /// <param name="env">Reads a setting; a parameter so a test does not change the environment of the whole process.</param>
     public static async Task<int> RunAsync(string[] args, Func<string, string?> env, TextWriter output, TextWriter error)
@@ -40,6 +40,7 @@ public static class SignInCopyCommand
             else if (args[i] == "--reverse" && !reverse) reverse = true;
             else { await error.WriteLineAsync($"unknown or repeated argument: {args[i]}\n{Usage}"); return ExitWrongCall; }
         }
+        if (reverse && replace) { await error.WriteLineAsync("--replace does not go with --reverse: the way back never deletes\n" + Usage); return ExitWrongCall; }
         if ((to is null) == (toFile is null) || string.IsNullOrWhiteSpace(to ?? toFile)) { await error.WriteLineAsync(Usage); return ExitWrongCall; }
 
         try
@@ -63,6 +64,8 @@ public static class SignInCopyCommand
 
             foreach (var check in report.Checks)
                 await output.WriteLineAsync($"{check.Table,-22} source {check.SourceRows,7} rows sha256 {check.SourceHash}   target {check.TargetRows,7} rows sha256 {check.TargetHash}   {(check.Same ? "same" : "DIFFERENT")}");
+            if (reverse)
+                foreach (var check in report.Checks) await output.WriteLineAsync($"{check.Table,-22} only in JulOS {check.OnlyInTarget,7} rows (kept)");
             if (report.Refusal is { } refusal) { await error.WriteLineAsync("signin-copy: nothing was changed: " + refusal); return ExitRefused; }
             await output.WriteLineAsync($"sealed values: {report.Sealed.Total} looked at, {report.Sealed.Unreadable} do not open with this server's key");
             if (!report.Ok)

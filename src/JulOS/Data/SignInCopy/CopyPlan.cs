@@ -28,14 +28,14 @@ public static class CopyPlan
 
     public static IReadOnlyList<CopyTable> Tables { get; } =
     [
-        new("users", Root: true),
+        new("users"),
         new("user_settings", Where: Any(PersonKeys)),
         new("recovery_codes"),
         new("account_audit"),
         new("passkeys"),
         new("invites"),
         new("person_sub"),
-        new("oidc_apps", Root: true),
+        new("oidc_apps"),
         new("oidc_roles"),
         new("oidc_codes"),
         new("oidc_tokens"),
@@ -47,8 +47,11 @@ public static class CopyPlan
         new("app_request_refusals"),
         new("oidc_app_permissions"),
         new("oidc_refresh"),
-        new("instance_settings", Where: Any(InstanceKeys)),
+        new("instance_settings", Where: Any(InstanceKeys), ForwardOnly: true),
     ];
+
+    /// <summary>The tables of the way back: all but the settings (they go forward only).</summary>
+    public static IReadOnlyList<CopyTable> Back { get; } = [.. Tables.Where(t => !t.ForwardOnly)];
 
     /// <summary>Tables that only JulOS has: a database that holds one of them is JulOS (or a copy of it), never the sign-in service, so the copy never writes toward it (decision 132).</summary>
     public static readonly string[] JulosOnly = ["hosts", "vault_entries", "tool_clients", "store_installs"];

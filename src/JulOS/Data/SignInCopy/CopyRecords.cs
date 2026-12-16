@@ -1,13 +1,16 @@
 namespace JulOS.SignInCopy;
 
 /// <summary>
-/// One table of the copy (docs/SIGNIN-SERVICE.md, step 2). <paramref name="Where"/> is a fixed condition that names the rows to copy (a list of settings); <paramref name="Root"/> marks a table whose rows other tables of the SAME database hang on
-/// (<c>on delete cascade</c>): in JulOS those are the people and the apps, which tools, hosts, links and the vault hang on, so the way back never deletes a row of them (it writes them over, by their key).
+/// One table of the copy (docs/SIGNIN-SERVICE.md, step 2). <paramref name="Where"/> is a fixed condition that names the rows to copy (a list of settings); <paramref name="ForwardOnly"/> marks a table that goes from JulOS to the service and never back
+/// (the instance settings: JulOS keeps its own address, owner, trusted proxies and registration mode, decision 132).
 /// </summary>
-public sealed record CopyTable(string Name, string? Where = null, bool Root = false);
+public sealed record CopyTable(string Name, string? Where = null, bool ForwardOnly = false);
 
-/// <summary>What one table came to: its rows on both sides and the SHA-256 of them in a fixed order (<see cref="Same"/>: the check of the copy).</summary>
-public sealed record CopyCheck(string Table, long SourceRows, string SourceHash, long TargetRows, string TargetHash)
+/// <summary>
+/// What one table came to: its rows on both sides and the SHA-256 of them in a fixed order (<see cref="Same"/>: the check of the copy). Toward the service the target holds exactly the rows of the source. On the way back the target keeps the rows
+/// that only it has: <paramref name="TargetRows"/> and its hash are then those of the target's rows that the source also has (by key), and <paramref name="OnlyInTarget"/> counts the others (information, never a failure).
+/// </summary>
+public sealed record CopyCheck(string Table, long SourceRows, string SourceHash, long TargetRows, string TargetHash, long OnlyInTarget = 0)
 {
     public bool Same => SourceRows == TargetRows && SourceHash == TargetHash;
 }

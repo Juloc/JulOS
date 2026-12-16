@@ -10,14 +10,14 @@ namespace JulOS.SignInCopy;
 /// <list type="number">
 /// <item>the two ends are not the same database (the system identifier, the oid and the schema the server says, never the strings of the connections), and the end that is the service holds none of the tables that only JulOS has (<c>same_database</c>, <c>target_is_julos</c>, <c>source_is_julos</c>);</item>
 /// <item>both databases hold every table of <see cref="CopyPlan"/> with the same columns (otherwise the scripts differ, <c>schema_differs</c>, or the target was never started once, <c>target_not_ready</c>);</item>
-/// <item>a target that already holds a person is refused (<c>target_has_people</c>) unless <c>replace</c> is given, which first takes away what the copy owns in it;</item>
+/// <item>toward the service: a target that already holds a person is refused (<c>target_has_people</c>) unless <c>replace</c> is given, which first takes away what the copy owns in it;</item>
 /// <item>every table is copied row for row (sealed values as the bytes they are), and its rows are counted and hashed on both sides (<see cref="CopyRows"/>);</item>
 /// <item>the sequences stand behind the copied numbers; the sealed values of the copied tables are opened with the key of this server (a key that does not fit is a failure: the service would hold values it cannot read);</item>
 /// <item>every table has the same count and hash on both sides, else everything is taken back.</item>
 /// </list>
-/// The direction decides one thing: toward the service the tables the copy owns are emptied and written again (the service's database holds nothing else of the people); toward JulOS (<c>--reverse</c>, the way back of step 5) the rows of the tables
-/// that other tables of JulOS hang on by <c>on delete cascade</c> (<see cref="CopyTable.Root"/>: the people and the apps) are written over by their key and never deleted, so no host, grant, tool or vault row of JulOS is lost with them; rows of those tables
-/// that the other side does not have stay, and the check then names the table (the copy is taken back).
+/// The direction decides what happens to the rows the target already has. Toward the service the tables the copy owns are emptied and written again (the service's database holds nothing else of the people), and both sides agree row for row. Toward JulOS
+/// (<c>--reverse</c>, the way back of step 5, decision 132) NOTHING is deleted: every row of the service is written by its primary key (over the row JulOS has, or added), the instance settings are not written at all (JulOS keeps its own), and the rows that only JulOS has
+/// stay; the check then compares the service's rows with the same rows of JulOS, and the number of rows only JulOS has is printed as information.
 /// </summary>
 public static class SignInCopier
 {
@@ -33,40 +33,57 @@ public static class SignInCopier
         if (await CopyRows.IdentityAsync(from, read, ct) == await CopyRows.IdentityAsync(to, write, ct)) return Refused("same_database");
         if (await CopyRows.HoldsJulosTablesAsync(reverse ? from : to, reverse ? read : write, ct)) return Refused(reverse ? "source_is_julos" : "target_is_julos");
 
-        // 1. the tables are there and agree
+        // 1. the tables are there and agree; the way back needs a key for every table (it writes by key), and it has no replace (it never deletes)
+        if (reverse && replace) return Refused("replace_not_for_reverse");
+        var plan = reverse ? CopyPlan.Back : CopyPlan.Tables;
         var layout = new Dictionary<string, (List<CopyColumn> Columns, List<string> Key)>();
-        foreach (var table in CopyPlan.Tables)
+        foreach (var table in plan)
         {
             var mine = await CopyRows.ColumnsAsync(from, read, table.Name, ct);
             var theirs = await CopyRows.ColumnsAsync(to, write, table.Name, ct);
             if (mine is null) return Refused("source_not_ready:" + table.Name);
             if (theirs is null) return Refused("target_not_ready:" + table.Name);
             if (!CopyRows.Same(mine, theirs)) return Refused("schema_differs:" + table.Name);
-            layout[table.Name] = (theirs, await CopyRows.KeyAsync(to, write, table.Name, ct));
+            var key = await CopyRows.KeyAsync(to, write, table.Name, ct);
+            if (reverse && key.Count == 0) return Refused("no_key:" + table.Name);
+            layout[table.Name] = (theirs, key);
         }
 
-        // 2. a target with people is refused, or replaced on purpose; whatever else the copy owns in it (a signing key or a setting that a start of the service wrote) is taken away too:
-        //    toward the service everything the copy owns goes (the children first); toward JulOS only what nothing else of JulOS hangs on
-        if (await CopyRows.HasPeopleAsync(to, write, ct) && !replace) return Refused("target_has_people");
-        foreach (var table in CopyPlan.Tables.Reverse())
-            if (!(reverse && table.Root)) await CopyRows.DeleteAsync(to, write, table, ct);
+        // 2. toward the service: a target with people is refused, or replaced on purpose; whatever else the copy owns in it (a signing key or a setting that a start of the service wrote) is taken away too, the children first.
+        //    Toward JulOS nothing is taken away: JulOS holds people, and a row of it that the service lacks (a person made since, with a host, a grant, a vault) stays
+        if (!reverse)
+        {
+            if (await CopyRows.HasPeopleAsync(to, write, ct) && !replace) return Refused("target_has_people");
+            foreach (var table in plan.Reverse()) await CopyRows.DeleteAsync(to, write, table, ct);
+        }
 
-        // 3. the rows, table by table
+        // 3. the rows, table by table; toward JulOS every row is written by its key (a row that is there is written over, one that is not is added)
         var checks = new List<CopyCheck>();
-        foreach (var table in CopyPlan.Tables)
+        foreach (var table in plan)
         {
             var (columns, key) = layout[table.Name];
+            var byKey = reverse ? key : null;
+            var wanted = new HashSet<string>(StringComparer.Ordinal);
             var batch = new List<string>(CopyRows.Batch);
             await foreach (var row in CopyRows.ReadAsync(from, read, table, columns, ct))
             {
+                if (reverse) wanted.Add(CopyRows.KeyOf(row, key));
                 batch.Add(row);
-                if (batch.Count >= CopyRows.Batch) await CopyRows.WriteAsync(to, write, table, columns, reverse && table.Root ? key : null, batch, ct);
+                if (batch.Count >= CopyRows.Batch) await CopyRows.WriteAsync(to, write, table, columns, byKey, batch, ct);
             }
-            await CopyRows.WriteAsync(to, write, table, columns, reverse && table.Root ? key : null, batch, ct);
+            await CopyRows.WriteAsync(to, write, table, columns, byKey, batch, ct);
             foreach (var column in columns.Where(c => c.Sequence is not null)) await CopyRows.FixSequenceAsync(to, write, table, column, ct);
             var mine = await CopyRows.HashAsync(from, read, table, columns, ct);
-            var theirs = await CopyRows.HashAsync(to, write, table, columns, ct);
-            checks.Add(new CopyCheck(table.Name, mine.Rows, mine.Hash, theirs.Rows, theirs.Hash));
+            if (reverse)
+            {
+                var theirs = await CopyRows.HashAmongAsync(to, write, table, columns, key, wanted, ct);
+                checks.Add(new CopyCheck(table.Name, mine.Rows, mine.Hash, theirs.Rows, theirs.Hash, theirs.Others));
+            }
+            else
+            {
+                var theirs = await CopyRows.HashAsync(to, write, table, columns, ct);
+                checks.Add(new CopyCheck(table.Name, mine.Rows, mine.Hash, theirs.Rows, theirs.Hash));
+            }
         }
 
         // 4. the sealed values open with the key of this server, in the target as it will be

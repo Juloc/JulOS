@@ -64,9 +64,12 @@ public sealed class RequestToolStatement(ToolSigner signer, TimeProvider clock) 
         // the person's "yes for this chat": only for a call of a tool at level propose, without an approval of its own, and only while it lasts. The two kinds never stand for each other (decision 121): a tool the list names as session-grantable
         // looks ONLY at a grant of exactly that tool and never at the normal grant; every other tool looks only at the normal one. A tool grant makes the statement an Approved one for exactly these arguments (the fingerprint below), a normal one the mode chat.
         var canAsk = ask.Chat is not null && !isMethod && taken is null && level == ClientLevel.Propose;
+        // the lookup and the use are ONE statement (ChatGrants.TakeAsync): a grant that ends in the same moment is used before its end or not at all
         var session = canAsk && await ToolStore.SessionGrantableAsync(c.Tx, target.AppId, tool, ct);
-        DateTimeOffset? sessionEnds = session ? await ChatGrants.FindAsync(c.Tx, target.UserId, client.Id, target.AppId, ask.Chat!, tool, now, ct) : null;
-        DateTimeOffset? chatEnds = canAsk && !session ? await ChatGrants.FindAsync(c.Tx, target.UserId, client.Id, target.AppId, ask.Chat!, null, now, ct) : null;
+        // a session grant signs a DANGEROUS call, so it is the stricter of the rules: a call that may carry outside text (the default when the AI app does not say) from a client the person does not trust always gets a sheet, as an agent's write is never freed then
+        var sessionAllowed = session && (client.Trusted || !(ask.Outside ?? true));
+        DateTimeOffset? sessionEnds = sessionAllowed ? await ChatGrants.TakeAsync(c.Tx, target.UserId, client.Id, target.AppId, ask.Chat!, tool, now, ct) : null;
+        DateTimeOffset? chatEnds = canAsk && !session ? await ChatGrants.TakeAsync(c.Tx, target.UserId, client.Id, target.AppId, ask.Chat!, null, now, ct) : null;
         var mode = ToolModeRules.Decide(isMethod, level, client.Kind, ask.Outside ?? true, client.Trusted, taken is not null || sessionEnds is not null, chatEnds is not null);
 
         // no stp: the person's press is the confirmation of a dangerous call too (decision 575 of the base, which ignores the claim). An approval that came from a suggestion card says via "card" (decision 110): the base refuses such a yes for a dangerous tool
@@ -76,8 +79,6 @@ public sealed class RequestToolStatement(ToolSigner signer, TimeProvider clock) 
         if (signer.Check(request) is not null) return Unavailable.Error;
         var signed = await signer.SignAsync(request, ct);
         if (!signed.Ok) return signed.Error!;
-        if (mode == ToolMode.Chat) await ChatGrants.UsedAsync(c.Tx, target.UserId, client.Id, target.AppId, ask.Chat!, null, now, ct);
-        else if (sessionEnds is not null) await ChatGrants.UsedAsync(c.Tx, target.UserId, client.Id, target.AppId, ask.Chat!, tool, now, ct);
         await ToolStore.TouchClientAsync(c.Tx, client.Id, now, ct);
         await ToolStore.AuditAsync(c.Tx, client.UserId, client.Name, tool, target.AppName, "stmt:" + ToolModeRules.Word(mode) + (sessionEnds is not null ? ":session" : ""), ct);
         return DoorAnswer<StatementAnswer>.Yes(new StatementAnswer(signed.Value.Jwt, ToolModeRules.Word(mode), signed.Value.ExpiresAt));

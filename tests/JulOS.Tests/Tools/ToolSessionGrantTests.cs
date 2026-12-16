@@ -16,6 +16,7 @@ public class ToolSessionGrantTests
         var h = await ToolsHost.OverAsync(await IssuerHost.StartAsync(), OldInstall.AppId, ToolsHost.AppOrigin, toolApp);
         if (setting is not null) await h.Data.ExecAsync("insert into instance_settings (key, value) values ('store.dockerapp_origin', to_jsonb($1::text))", setting);
         await h.ClientAsync("propose");
+        await h.Data.ExecAsync("update tool_clients set trusted = true where via_client = $1", ToolsHost.ClientA);          // a trusted client: the tests of the grant itself are not about outside text (see the test of that)
         return h;
     }
 
@@ -26,9 +27,9 @@ public class ToolSessionGrantTests
     }
 
     /// <summary>A terminal request from <see cref="Chat"/> and the person's choice "Für diese Sitzung" on its sheet.</summary>
-    private static async Task<ToolsHost.Person> SessionAsync(ToolsHost h, string chat = Chat)
+    private static async Task<ToolsHost.Person> SessionAsync(ToolsHost h, string chat = Chat, string? arguments = null)
     {
-        var (id, fingerprint) = await AskAsync(h, arguments: chat == Chat ? Args : "{\"stack\":\"" + chat + "\"}", chat: chat);          // other arguments for another chat: an open request of the same call is the same request
+        var (id, fingerprint) = await AskAsync(h, arguments: arguments ?? (chat == Chat ? Args : "{\"stack\":\"" + chat + "\"}"), chat: chat);          // other arguments for another chat: an open request of the same call is the same request
         var person = await h.PersonAsync(OldInstall.MemberId);
         var sheet = await person.HtmlAsync("/approvals/" + id);
         Assert.Contains("value=\"session\"", sheet);
@@ -247,6 +248,60 @@ public class ToolSessionGrantTests
         var member = await h.PersonAsync(OldInstall.MemberId);
         Assert.NotEqual(HttpStatusCode.SeeOther, (await member.PostAsync("/approvals/" + id, false, ("do", "session"), ("fingerprint", new string('A', 43)))).Status);
         Assert.Equal(0, await h.Data.ScalarAsync<long>("select count(*) from tool_chat_grants"));
+    }
+
+    [Fact]
+    public async Task A_call_with_outside_text_from_a_client_that_is_not_trusted_asks_again_even_with_a_running_session()
+    {
+        await using var h = await DockerAsync();
+        await SessionAsync(h);
+        await h.Data.ExecAsync("update tool_clients set trusted = false");
+        var uses = () => h.Data.ScalarAsync<int>("select uses from tool_chat_grants where tool is not null");
+        Assert.NotEqual("approved", (await h.StatementAsync(Terminal, Args, Chat, outside: true)).Text("mode"));          // outside text
+        Assert.NotEqual("approved", (await h.StatementAsync(Terminal, Args, Chat)).Text("mode"));                           // the AI app says nothing: outside is assumed
+        Assert.Equal(0, await uses());                                                                                       // a refused call is not counted
+        Assert.Equal("approved", (await h.StatementAsync(Terminal, Args, Chat, outside: false)).Text("mode"));              // no outside text
+        await h.Data.ExecAsync("update tool_clients set trusted = true");
+        Assert.Equal("approved", (await h.StatementAsync(Terminal, Args, Chat, outside: true)).Text("mode"));               // a client the person trusts
+        Assert.Equal(2, await uses());
+        // the request for the sheet is still possible for the untrusted call (it asks again)
+        await h.Data.ExecAsync("update tool_clients set trusted = false");
+        Assert.Equal("waiting", (await h.ProposeAsync(Terminal, "{\"stack\":\"new\"}", "dangerous", Chat)).Text("state"));
+    }
+
+    [Fact]
+    public async Task The_use_is_counted_by_the_same_statement_that_finds_the_grant_and_an_ended_one_is_never_used()
+    {
+        await using var h = await DockerAsync();
+        var person = await SessionAsync(h);
+        var results = await Task.WhenAll(Enumerable.Range(0, 8).Select(i => h.StatementAsync(Terminal, "{\"stack\":\"s" + i + "\"}", Chat)));
+        var approved = results.Count(r => r.Text("mode") == "approved");
+        Assert.Equal(8, approved);
+        Assert.Equal(8, await h.Data.ScalarAsync<int>("select uses from tool_chat_grants where tool is not null"));
+        var grant = await h.Data.ScalarAsync<Guid>("select id from tool_chat_grants where tool is not null");
+        await person.PostAsync("/approvals/chats", false, ("do", "one"), ("id", grant.ToString()));
+        Assert.NotEqual("approved", (await h.StatementAsync(Terminal, Args, Chat)).Text("mode"));
+        Assert.Equal(8, await h.Data.ScalarAsync<int>("select uses from tool_chat_grants where tool is not null"));          // an ended grant counts nothing
+    }
+
+    [Fact]
+    public async Task A_fresh_press_on_a_grant_that_is_nearly_over_gives_a_fresh_day_for_both_kinds()
+    {
+        await using var h = await DockerAsync();
+        var person = await SessionAsync(h);
+        var routine = ToolsHost.ProposalOf(await h.ProposeAsync("save_item", "{\"title\":\"y\"}", "routine", Chat));
+        await person.PostAsync("/approvals/" + routine, false, ("do", "chat"), ("fingerprint", await h.FingerprintOfAsync(routine)));
+        h.Clock.Advance(TimeSpan.FromHours(23) + TimeSpan.FromMinutes(59) + TimeSpan.FromSeconds(10));          // 50 seconds left: both would be refused
+        Assert.NotEqual("approved", (await h.StatementAsync(Terminal, Args, Chat)).Text("mode"));
+        Assert.NotEqual("chat", (await h.StatementAsync("save_item", "{\"title\":\"z\"}", Chat)).Text("mode"));
+        await SessionAsync(h, Chat, "{\"stack\":\"again\"}");
+        var routine2 = ToolsHost.ProposalOf(await h.ProposeAsync("save_item", "{\"title\":\"y2\"}", "routine", Chat));
+        await person.PostAsync("/approvals/" + routine2, false, ("do", "chat"), ("fingerprint", await h.FingerprintOfAsync(routine2)));
+        Assert.Equal(2, await h.Data.ScalarAsync<long>("select count(*) from tool_chat_grants where ended_at is null"));
+        Assert.Equal(2, await h.Data.ScalarAsync<long>("select count(*) from tool_chat_grants where ended_by = 'expired'"));
+        Assert.Equal(2, await h.Data.ScalarAsync<long>("select count(*) from tool_chat_grants where ended_at is null and expires_at > $1", h.Clock.GetUtcNow().AddHours(23)));
+        Assert.Equal("approved", (await h.StatementAsync(Terminal, Args, Chat)).Text("mode"));
+        Assert.Equal("chat", (await h.StatementAsync("save_item", "{\"title\":\"z\"}", Chat)).Text("mode"));
     }
 
     [Fact]

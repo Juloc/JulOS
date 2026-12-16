@@ -27,24 +27,20 @@ public static class ChatGrants
     public const string CountSql = "select count(*)::int from tool_chat_grants where user_id = $1 and ended_at is null and expires_at > $2";
 
     /// <summary>
-    /// The end of a valid grant for exactly this person, client, app and chat that still lasts at least <see cref="ToolRules.ChatMinimum"/>, or null. A grant that is nearly over is not used: the base refuses a chat that has ended, and the person is asked
-    /// again instead of the agent meeting a refusal.
+    /// Takes the use of a valid grant for exactly this person, client, app, chat and tool that still lasts at least <see cref="ToolRules.ChatMinimum"/>: ONE conditional update that counts the use and gives the end of the grant, or null (no such grant: the person is asked).
+    /// Looking and counting are one statement, so a grant that is ended in the same moment is either used before its end or not at all. A grant that is nearly over is not used: the base refuses a chat that has ended, and the person is asked again instead of the agent meeting a refusal.
     /// </summary>
-    public static async ValueTask<DateTimeOffset?> FindAsync(SqlTx tx, Guid userId, Guid clientId, Guid appId, string chat, string? tool, DateTimeOffset now, CancellationToken ct) =>
-        (await tx.QueryAsync("select expires_at from tool_chat_grants where user_id = $1 and client_id = $2 and app_id = $3 and chat = $4 and tool is not distinct from $6 and ended_at is null and expires_at > $5",
-            r => r.Time(0), ct, userId, clientId, appId, chat, now + ToolRules.ChatMinimum, tool)).Select(e => (DateTimeOffset?)e).FirstOrDefault();
-
-    /// <summary>Counts a call that a grant stood for (the list shows how often it was used).</summary>
-    public static async ValueTask UsedAsync(SqlTx tx, Guid userId, Guid clientId, Guid appId, string chat, string? tool, DateTimeOffset now, CancellationToken ct) =>
-        await tx.ExecAsync("update tool_chat_grants set uses = uses + 1, last_used_at = $5 where user_id = $1 and client_id = $2 and app_id = $3 and chat = $4 and tool is not distinct from $6 and ended_at is null", ct, userId, clientId, appId, chat, now, tool);
+    public static async ValueTask<DateTimeOffset?> TakeAsync(SqlTx tx, Guid userId, Guid clientId, Guid appId, string chat, string? tool, DateTimeOffset now, CancellationToken ct) =>
+        (await tx.QueryAsync("update tool_chat_grants set uses = uses + 1, last_used_at = $5 where user_id = $1 and client_id = $2 and app_id = $3 and chat = $4 and tool is not distinct from $7 and ended_at is null and expires_at > $6 returning expires_at",
+            r => r.Time(0), ct, userId, clientId, appId, chat, now, now + ToolRules.ChatMinimum, tool)).Select(e => (DateTimeOffset?)e).FirstOrDefault();
 
     /// <summary>
-    /// Gives the yes: all normal tools of this app for this chat of this client (<paramref name="tool"/> null), or the ONE tool of a session grant, for <see cref="ToolRules.ChatLife"/>. An expired grant of the same five is ended first (the unique index allows one open grant); a running one is kept as it is (the yes is never
-    /// extended by asking again). Gives the end of the grant that is open now.
+    /// Gives the yes: all normal tools of this app for this chat of this client (<paramref name="tool"/> null), or the ONE tool of a session grant, for <see cref="ToolRules.ChatLife"/>. An expired grant of the same five, or one that lasts less than <see cref="ToolRules.ChatMinimum"/> (it would not be used any more), is ended first (the unique index allows one open grant), so a fresh press gives a fresh 24 hours; a grant that
+    /// still lasts is kept as it is (the yes is never extended by asking again). Gives the end of the grant that is open now.
     /// </summary>
     public static async ValueTask<DateTimeOffset> GrantAsync(SqlTx tx, Guid userId, Guid clientId, Guid appId, string chat, string? tool, DateTimeOffset now, CancellationToken ct)
     {
-        await tx.ExecAsync("update tool_chat_grants set ended_at = expires_at, ended_by = 'expired' where user_id = $1 and client_id = $2 and app_id = $3 and chat = $4 and tool is not distinct from $6 and ended_at is null and expires_at <= $5", ct, userId, clientId, appId, chat, now, tool);
+        await tx.ExecAsync("update tool_chat_grants set ended_at = least(expires_at, $5), ended_by = 'expired' where user_id = $1 and client_id = $2 and app_id = $3 and chat = $4 and tool is not distinct from $6 and ended_at is null and expires_at <= $7", ct, userId, clientId, appId, chat, now, tool, now + ToolRules.ChatMinimum);
         return (await tx.QueryAsync("""
             insert into tool_chat_grants (user_id, client_id, app_id, chat, created_at, expires_at, tool) values ($1, $2, $3, $4, $5, $5 + $6, $7)
             on conflict (user_id, client_id, app_id, chat, (coalesce(tool, ''))) where ended_at is null do update set chat = excluded.chat

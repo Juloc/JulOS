@@ -3116,6 +3116,15 @@ html body .pillbox > nav.pill { display: flex !important; }
 .row.wrap:has(> .badge) { flex-wrap: nowrap; }
 .row.wrap:has(> .badge) > .g { flex: 1 1 0; min-width: 0; }
 .row > .badge { margin-left: auto; }
+/* a row with a tag AND a button (or a row-end) breaks where its list is narrow (a phone, a narrow column): the text keeps the line beside the tile, the tag goes under the text, the button to its right; the list item is the container, so the width of the list counts, not the screen's */
+li:has(> .row.wrap > .badge):has(> .row.wrap > :is(.btn, .row-end)) { container: row-tag / inline-size; }
+@container row-tag (max-width: 559px) {
+  .row.wrap:has(> .badge):has(> :is(.btn, .row-end)) { flex-wrap: wrap; row-gap: 8px; }
+  .row.wrap:has(> .badge):has(> :is(.btn, .row-end)) > .g { flex: 1 1 calc(100% - 60px); min-width: 0; }
+  .row.wrap:has(> .badge):has(> :is(.btn, .row-end)) > .badge { margin-left: 0; }
+  .row.wrap:has(> .dot):has(> .badge):has(> :is(.btn, .row-end)) > .badge { margin-left: calc(32px + 16px); }     /* 48 px: the tile (36 px) and the gap of the row (12 px), written in the steps of UI-04 */
+  .row.wrap:has(> .badge):has(> :is(.btn, .row-end)) > :is(.btn, .row-end) { margin-left: auto; }
+}
 .phone div.sheet { translate: none; scale: none; }
 .phone { border-radius: 0 0 calc(30px * var(--r-k)) calc(30px * var(--r-k)); overflow: hidden; padding-top: 14px; background: linear-gradient(var(--scrim), var(--scrim)), var(--bg); }
 

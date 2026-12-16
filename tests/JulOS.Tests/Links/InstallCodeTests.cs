@@ -53,6 +53,16 @@ public class InstallCodeTests
     }
 
     [Fact]
+    public async Task A_form_with_no_right_ticked_still_says_no_rights_and_makes_no_code_although_every_code_carries_report()
+    {
+        await using var h = await LinksHost.StartAsync();
+        var answer = await h.IssueAsync(LinksHost.CodeForm(scopes: ""));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, answer.Status);
+        Assert.DoesNotContain("jos_inst_", answer.Html);
+        Assert.Equal(0, await h.CountAsync("select count(*) from app_install_codes"));
+    }
+
+    [Fact]
     public async Task A_code_links_the_app_once_and_gives_its_client_and_its_key()
     {
         await using var h = await LinksHost.StartAsync();

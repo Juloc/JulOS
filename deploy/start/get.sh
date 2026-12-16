@@ -21,7 +21,8 @@ HUB_NAME=julos.local
 DOCKER_ORIGIN=https://docker.julos.local
 CADDY_ORIGIN=https://caddy.julos.local
 HUB_INNER=http://julos:8080
-NETWORK=family
+NETWORK=family          # HTTP between the apps and the proxy
+DB_NETWORK=family-db    # the database only: the app projects join it, the proxy does not
 
 DIR=/opt/juloc
 CATALOG=
@@ -44,43 +45,66 @@ fi
 umask 077
 mkdir -p "$DIR/db" "$DIR/julos" "$DIR/docker-app" "$DIR/caddy" "$DIR/backup"
 
-# the password of a .env file (the last part of the line), or nothing
-getpw() { [ -f "$1" ] && sed -n 's/^.*[=]\([0-9a-f]\{48\}\)$/\1/p' "$1" | head -n 1 || true; }
+# the passwords live in files, one per project: <project>/secrets/db_password. The folder is mode 700 (only the one who runs this script gets in);
+# the file is mode 444 inside it, because the app in its container is not root and reads it through the read-only mount (Compose secret)
+getpw() { [ -f "$1" ] && head -n 1 "$1" || true; }
 newpw() { openssl rand -hex 24; }
+putsecret() { # project name value
+  mkdir -p "$DIR/$1/secrets"; chmod 700 "$DIR/$1/secrets"
+  rm -f "$DIR/$1/secrets/$2"; printf '%s\n' "$3" > "$DIR/$1/secrets/$2"; chmod 444 "$DIR/$1/secrets/$2"
+}
 
-# the secrets: made once, kept at a second run (the database holds the same passwords)
-PG_ADMIN=$(getpw "$DIR/db/.env"); [ -n "$PG_ADMIN" ] || PG_ADMIN=$(newpw)
-JULOS_PW=$(getpw "$DIR/julos/.env"); [ -n "$JULOS_PW" ] || JULOS_PW=$(newpw)
-DOCKER_PW=$(getpw "$DIR/docker-app/.env"); [ -n "$DOCKER_PW" ] || DOCKER_PW=$(newpw)
-CADDY_PW=$(getpw "$DIR/caddy/.env"); [ -n "$CADDY_PW" ] || CADDY_PW=$(newpw)
+# made once, kept at a second run (the database holds the same passwords)
+PG_ADMIN=$(getpw "$DIR/db/secrets/postgres_password"); [ -n "$PG_ADMIN" ] || PG_ADMIN=$(newpw)
+JULOS_PW=$(getpw "$DIR/julos/secrets/db_password"); [ -n "$JULOS_PW" ] || JULOS_PW=$(newpw)
+DOCKER_PW=$(getpw "$DIR/docker-app/secrets/db_password"); [ -n "$DOCKER_PW" ] || DOCKER_PW=$(newpw)
+CADDY_PW=$(getpw "$DIR/caddy/secrets/db_password"); [ -n "$CADDY_PW" ] || CADDY_PW=$(newpw)
+putsecret db postgres_password "$PG_ADMIN"
+putsecret julos db_password "$JULOS_PW"
+putsecret docker-app db_password "$DOCKER_PW"
+putsecret caddy db_password "$CADDY_PW"
 
-# ---- the files ----
-printf 'POSTGRES_PASSWORD=%s\n' "$PG_ADMIN" > "$DIR/db/.env"
-printf 'BASE_DB=Host=db;Database=julos;Username=julos;Password=%s\n' "$JULOS_PW" > "$DIR/julos/.env"
-printf 'BASE_DB=Host=db;Database=docker_app;Username=docker_app;Password=%s\n' "$DOCKER_PW" > "$DIR/docker-app/.env"
-printf 'BASE_DB=Host=db;Database=caddy;Username=caddy;Password=%s\n' "$CADDY_PW" > "$DIR/caddy/.env"
-chmod 600 "$DIR"/db/.env "$DIR"/julos/.env "$DIR"/docker-app/.env "$DIR"/caddy/.env
+# the .env files hold no secret any more (the connection without its password); still mode 600
+printf 'BASE_DB=Host=db;Database=julos;Username=julos\nBASE_DB_PASSWORD_FILE=/run/secrets/db_password\n' > "$DIR/julos/.env"
+printf 'BASE_DB=Host=db;Database=docker_app;Username=docker_app\nBASE_DB_PASSWORD_FILE=/run/secrets/db_password\n' > "$DIR/docker-app/.env"
+printf 'BASE_DB=Host=db;Database=caddy;Username=caddy\nBASE_DB_PASSWORD_FILE=/run/secrets/db_password\n' > "$DIR/caddy/.env"
+chmod 600 "$DIR"/julos/.env "$DIR"/docker-app/.env "$DIR"/caddy/.env
 
 NETWORKS="
 networks:
   $NETWORK:
     external: true
+  $DB_NETWORK:
+    external: true
+"
+SECRET="
+secrets:
+  db_password:
+    file: ./secrets/db_password
 "
 
 cat > "$DIR/db/docker-compose.yml" <<YML
-# The one PostgreSQL of the start package: no port, only the network $NETWORK reaches it. One role and one database per app (get.sh makes them).
+# The one PostgreSQL of the start package: no port; only the network $DB_NETWORK reaches it, and only the app projects join that.
+# One role and one database per app (get.sh makes them).
 name: db
 
 services:
   db:
     image: postgres:$POSTGRES_TAG
     restart: unless-stopped
-    env_file: .env
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - postgres_password
     volumes:
       - db:/var/lib/postgresql
     networks:
-      - $NETWORK
+      - $DB_NETWORK
 $NETWORKS
+secrets:
+  postgres_password:
+    file: ./secrets/postgres_password
+
 volumes:
   db:
 YML
@@ -94,11 +118,14 @@ services:
     image: ghcr.io/juloc/julos:$JULOS_TAG
     restart: unless-stopped
     env_file: .env
+    secrets:
+      - db_password
     volumes:
       - data:/data
     networks:
       - $NETWORK
-$NETWORKS
+      - $DB_NETWORK
+$NETWORKS$SECRET
 volumes:
   data:
 YML
@@ -118,20 +145,26 @@ services:
       DOCKER_PROTECTED: "julos,caddy,docker-app,db"
       DOCKER_BACKUP_DIR: "/backup"
 $CATALOG_LINE
+    secrets:
+      - db_password
     volumes:
       - data:/data
       - /var/run/docker.sock:/var/run/docker.sock
       - $DIR/backup:/backup
     networks:
       - $NETWORK
-$NETWORKS
+      - $DB_NETWORK
+$NETWORKS$SECRET
 volumes:
   data:
 YML
 
+# the proxy's first routes: the names of the three apps and the service that answers each (the caddy app makes the real ones afterwards)
+BOOT_ROUTES="$HUB_NAME=julos:8080,caddy.$HUB_NAME=caddy-app:8080,docker.$HUB_NAME=docker-app:8080"
 cat > "$DIR/caddy/docker-compose.yml" <<YML
-# Caddy: the app that manages the proxy (caddy-app) and the proxy itself (caddy), which alone publishes the ports 80 and 443.
-# Until a domain exists the proxy makes its own certificates (CADDY_ACME_ISSUER=internal) and sends everything to JulOS.
+# Caddy: the app that manages the proxy (caddy-app) and the proxy itself (caddy), which alone publishes the ports 80 and 443 and shares
+# the admin socket (volume shared, /run/caddy) with the app. Until a domain exists the proxy makes its own certificates (internal) and
+# sends everything to JulOS; the settings for that belong to the app.
 name: caddy
 
 services:
@@ -139,11 +172,18 @@ services:
     image: ghcr.io/juloc/caddy:$CADDY_APP_TAG
     restart: unless-stopped
     env_file: .env
+    environment:
+      CADDY_BOOT_UPSTREAM: "julos:8080"
+      CADDY_ACME_ISSUER: "internal"
+      CADDY_BOOT_ROUTES: "$BOOT_ROUTES"
+    secrets:
+      - db_password
     volumes:
       - data:/data
       - shared:/run/caddy
     networks:
       - $NETWORK
+      - $DB_NETWORK
 
   caddy:
     image: ghcr.io/juloc/caddy-proxy:$CADDY_PROXY_TAG
@@ -152,15 +192,12 @@ services:
       - "80:80"
       - "443:443"
       - "443:443/udp"
-    environment:
-      CADDY_BOOT_UPSTREAM: "julos:8080"
-      CADDY_ACME_ISSUER: "internal"
     volumes:
       - caddy:/data
       - shared:/run/caddy
     networks:
       - $NETWORK
-$NETWORKS
+$NETWORKS$SECRET
 volumes:
   data:
   caddy:
@@ -172,7 +209,7 @@ if [ "$WRITE_ONLY" = 1 ]; then echo "get.sh: files written to $DIR (nothing star
 # ---- the start ----
 dc() { _p=$1; shift; docker compose -p "$_p" -f "$DIR/$_p/docker-compose.yml" "$@"; }
 
-docker network inspect "$NETWORK" >/dev/null 2>&1 || docker network create "$NETWORK" >/dev/null
+for n in "$NETWORK" "$DB_NETWORK"; do docker network inspect "$n" >/dev/null 2>&1 || docker network create "$n" >/dev/null; done
 
 echo "Starting the database ..."
 dc db up -d
@@ -211,10 +248,20 @@ HUB=https://$HUB_NAME
 
 # the install codes: JulOS makes them, the apps present them at their first start (install.json in their data folder)
 link() { # project service app origin uid
+  [ ! -f "$DIR/$1/.linked" ] || { echo "$3 is linked already."; return 0; }
   dc "$1" up --no-start
-  _code=$(dc julos exec -T julos dotnet JulOS.dll install-code --app "$3" --origin "$4" --hub "$HUB" --hub-inner "$HUB_INNER")
-  printf '{"hub":"%s","origin":"%s","code":"%s","hubInner":"%s"}' "$HUB" "$4" "$_code" "$HUB_INNER" \
-    | docker run --rm -i -v "$1_data:/data" "postgres:$POSTGRES_TAG" sh -c "umask 077; cat > /data/install.json && chown $5 /data/install.json"
+  # an install.json that still waits for its first start is never replaced (its code is still good for a while)
+  if docker run --rm -v "$1_data:/data" "postgres:$POSTGRES_TAG" test -f /data/install.json; then echo "$3 has its link waiting."; return 0; fi
+  _err=$(mktemp)
+  if _code=$(dc julos exec -T julos dotnet JulOS.dll install-code --app "$3" --origin "$4" --hub "$HUB" --hub-inner "$HUB_INNER" 2>"$_err"); then
+    printf '{"hub":"%s","origin":"%s","code":"%s","hubInner":"%s"}' "$HUB" "$4" "$_code" "$HUB_INNER" \
+      | docker run --rm -i -v "$1_data:/data" "postgres:$POSTGRES_TAG" sh -c "umask 077; cat > /data/install.json && chown $5 /data/install.json"
+  elif grep -q "already_set_up\|link.already_linked" "$_err"; then
+    echo "$3: JulOS has an account or a link already; nothing to make."
+  else
+    cat "$_err" >&2; rm -f "$_err"; echo "get.sh: no install code for $3" >&2; exit 1
+  fi
+  rm -f "$_err"; : > "$DIR/$1/.linked"
 }
 link docker-app docker-app docker-app "$DOCKER_ORIGIN" 0
 link caddy caddy-app caddy-app "$CADDY_ORIGIN" 1654
@@ -250,5 +297,5 @@ echo
 echo "JulOS is running."
 echo "  Address:     $HUB   (the fallback: https://$IP; the browser warns once about the certificate)"
 if [ -n "$CODE" ]; then echo "  Setup code:  $CODE   (open the address and enter it to make the first account)"
-else echo "  Setup code:  not found in the log; look: docker compose -p julos -f $DIR/julos/docker-compose.yml logs julos"; fi
+else echo "  Setup code:  none in the log (an account may exist already); look: docker compose -p julos -f $DIR/julos/docker-compose.yml logs julos"; fi
 echo "  $AVAHI_NOTE"

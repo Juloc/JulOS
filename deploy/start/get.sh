@@ -2,10 +2,9 @@
 # JulOS start package (draft): one command on a fresh Linux server with Docker brings up JulOS, the Docker app, Caddy and one PostgreSQL,
 # linked to each other, and prints the address and the setup code. Needs POSIX sh, docker compose and openssl; asks nothing.
 #
-#   sh get.sh [--dir DIR] [--catalog URL] [--test] [--write-only]
+#   sh get.sh [--dir DIR] [--test] [--write-only]
 #
 #   --dir DIR       where the files go (default /opt/juloc): one folder per project, each with its compose file and its .env (mode 600)
-#   --catalog URL   the address of the app catalog the Docker app reads (DOCKER_CATALOG_URL); without it the Docker app uses its own file
 #   --test          for the test machines: Caddy answers "the name points to this server" without asking DNS (CADDY_DNS_CHECK=off), so a made-up
 #                   name such as example.test can be set up; until a domain exists the proxy always uses its own certificate authority
 #   --write-only    write the files and stop (what deploy/start/check.sh uses); nothing is started
@@ -30,16 +29,14 @@ NETWORK=family          # HTTP between the apps and the proxy
 DB_NETWORK=family-db    # the database only: the app projects join it, the proxy does not
 
 DIR=/opt/juloc
-CATALOG=
 WRITE_ONLY=0
 TEST=0
 while [ $# -gt 0 ]; do
   case $1 in
     --dir) [ $# -ge 2 ] || { echo "get.sh: --dir needs a folder" >&2; exit 2; }; DIR=$2; shift 2 ;;
-    --catalog) [ $# -ge 2 ] || { echo "get.sh: --catalog needs an address" >&2; exit 2; }; CATALOG=$2; shift 2 ;;
     --test) TEST=1; shift ;;
     --write-only) WRITE_ONLY=1; shift ;;
-    *) echo "get.sh: unknown argument: $1" >&2; echo "usage: sh get.sh [--dir DIR] [--catalog URL] [--test] [--write-only]" >&2; exit 2 ;;
+    *) echo "get.sh: unknown argument: $1" >&2; echo "usage: sh get.sh [--dir DIR] [--test] [--write-only]" >&2; exit 2 ;;
   esac
 done
 
@@ -136,8 +133,6 @@ volumes:
   data:
 YML
 
-CATALOG_LINE=""
-[ -z "$CATALOG" ] || CATALOG_LINE="      DOCKER_CATALOG_URL: \"$CATALOG\""
 cat > "$DIR/docker-app/docker-compose.yml" <<YML
 # The Docker app. It holds the Docker socket: it is the one stack that may. Copies of removed apps go to $DIR/backup.
 name: docker-app
@@ -150,7 +145,6 @@ services:
     environment:
       DOCKER_PROTECTED: "julos,caddy,docker-app,db"
       DOCKER_BACKUP_DIR: "/backup"
-$CATALOG_LINE
     secrets:
       - db_password
     volumes:

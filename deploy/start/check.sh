@@ -9,7 +9,7 @@ trap 'rm -rf "$TMP"' EXIT INT TERM
 sh -n "$HERE/get.sh"
 sh -n "$HERE/check.sh"
 
-for variant in "" "--catalog https://catalog.example.com/catalog.json" "--test"; do
+for variant in "" "--test"; do
   rm -rf "$TMP/out"
   # shellcheck disable=SC2086
   sh "$HERE/get.sh" --dir "$TMP/out" --write-only $variant >/dev/null

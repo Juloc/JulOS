@@ -71,4 +71,34 @@ public class StartCodeTests
         Assert.Equal(2, (await RunAsync(kit, "--app", "docker-app")).Exit);
         Assert.Equal(2, (await RunAsync(kit, "--bogus")).Exit);
     }
+
+    private static async Task<(int Exit, string Out, string Err)> RefusedAsync(AppKit kit, params string[] args)
+    {
+        var r = await RunAsync(kit, args);
+        Assert.Equal(1, r.Exit);
+        Assert.Equal("", r.Out);
+        Assert.Equal(0, await kit.Data.ScalarAsync<long>("select count(*) from app_install_codes", CancellationToken.None));
+        return r;
+    }
+
+    [Fact]
+    public async Task Once_an_account_exists_no_code_is_made()
+    {
+        await using var kit = await AppKit.StartAsync(background: false);
+        await kit.Data.ExecAsync("insert into users (id, name, password_hash, totp_secret) values ($1, 'first-person', 'x', 'x')", CancellationToken.None, Guid.NewGuid());
+        var r = await RefusedAsync(kit, "--app", "docker-app", "--origin", Docker, "--hub", Hub);
+        Assert.Contains("already_set_up", r.Err);
+        Assert.Equal(0, await kit.Data.ScalarAsync<long>("select count(*) from instance_settings where key in ('oidc.issuer', 'store.dockerapp_origin')", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task A_saved_address_of_the_centre_or_of_the_docker_app_is_not_replaced()
+    {
+        await using var kit = await AppKit.StartAsync(background: false);
+        Assert.Equal(0, (await RunAsync(kit, "--app", "docker-app", "--origin", Docker, "--hub", Hub)).Exit);
+        await kit.Data.ExecAsync("delete from app_install_codes", CancellationToken.None);
+        Assert.Contains("start.hub_differs", (await RefusedAsync(kit, "--app", "caddy-app", "--origin", "https://caddy.example.com", "--hub", "https://other.example.com")).Err);
+        Assert.Contains("start.docker_differs", (await RefusedAsync(kit, "--app", "docker-app", "--origin", "https://docker2.example.com", "--hub", Hub)).Err);
+        Assert.Equal(Docker, await kit.Data.ScalarAsync<string>("select value #>> '{}' from instance_settings where key = 'store.dockerapp_origin'", CancellationToken.None));
+    }
 }

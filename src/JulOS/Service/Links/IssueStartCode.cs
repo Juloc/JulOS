@@ -33,6 +33,12 @@ public sealed class IssueStartCode(Npgsql.NpgsqlDataSource db, AuditStore audit,
         if (IssuerRules.CheckIssuer(hub).Issuer is not { } centre) return CentreErrors.Field("hub", "hub.address");
 
         await using var tx = await SqlTx.BeginAsync(db, ct);
+        // a first-start tool only: once any account exists the owner makes codes on his page (and the right "install" is never given to a later code)
+        if ((await tx.QueryAsync("select count(*)::int from users", r => r.GetInt32(0), ct))[0] > 0) return StartErrors.AlreadySetUp;
+        var savedHub = await IssuerAddress.ReadAsync(tx, ct);
+        if (savedHub is not null && savedHub != centre) return StartErrors.HubDiffers;
+        var savedDocker = (await tx.QueryAsync("select value #>> '{}' from instance_settings where key = $1", r => r.GetString(0), ct, Store.StoreSettings.DockerKey)).FirstOrDefault();
+        if (app == "docker-app" && savedDocker is not null && savedDocker != origin) return StartErrors.DockerDiffers;
         await SetIfEmpty(tx, IssuerSettings.Key, centre, ct);
         if (app == "docker-app")
         {
@@ -51,4 +57,12 @@ public sealed class IssueStartCode(Npgsql.NpgsqlDataSource db, AuditStore audit,
 
     private static ValueTask<int> SetIfEmpty(SqlTx tx, string key, string value, CancellationToken ct) =>
         tx.ExecAsync("insert into instance_settings (key, value) values ($1, to_jsonb($2::text)) on conflict (key) do nothing", ct, key, value);
+}
+
+/// <summary>The refusals of the start command. Each code has a text in both languages (I18N-02).</summary>
+internal static class StartErrors
+{
+    public static readonly Error AlreadySetUp = Error.Conflict("already_set_up", "This server has an account already: the install code is made on the page of the owner.");
+    public static readonly Error HubDiffers = Error.Conflict("start.hub_differs", "The address of the sign-in centre is saved already and is another one.");
+    public static readonly Error DockerDiffers = Error.Conflict("start.docker_differs", "The address of the docker app is saved already and is another one.");
 }

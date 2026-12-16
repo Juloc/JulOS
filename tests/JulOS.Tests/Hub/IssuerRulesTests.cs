@@ -86,4 +86,28 @@ public sealed class IssuerRulesTests
         Assert.Null(IssuerRules.CheckIssuer("https://julos.example/?a=b").Issuer);
         Assert.Null(IssuerRules.CheckIssuer(null).Issuer);
     }
+
+    [Theory]
+    [InlineData("64:ff9b::7f00:1")]                 // NAT64 with the loopback inside
+    [InlineData("64:ff9b::a9fe:a9fe")]              // NAT64 with the metadata address inside
+    [InlineData("64:ff9b::808:808")]                // NAT64 with a public address inside: the whole range is shut
+    [InlineData("64:ff9b:1::a00:1")]                // the local-use NAT64 range
+    [InlineData("2002:7f00:1::")]                   // 6to4 with the loopback inside
+    [InlineData("2002:a9fe:a9fe::1")]               // 6to4 with the metadata address inside
+    [InlineData("2001:0:4136:e378:8000:63bf:3fff:fdd2")]   // Teredo
+    public void The_ranges_that_carry_an_IPv4_address_are_never_reachable_even_in_development(string address)
+    {
+        var ip = System.Net.IPAddress.Parse(address);
+        foreach (var policy in new[] { new IssuerNetPolicy(false, false), new IssuerNetPolicy(true, false), new IssuerNetPolicy(true, true) })
+            Assert.False(IssuerNet.Allowed(ip, policy), address);
+    }
+
+    [Theory]
+    [InlineData("2001:db8::1")]                     // documentation range next door to Teredo is not one of them
+    [InlineData("2001:4860:4860::8888")]
+    [InlineData("2003::1")]
+    [InlineData("64:ff9a::1")]
+    [InlineData("8.8.8.8")]
+    public void Other_public_addresses_stay_reachable(string address) =>
+        Assert.True(IssuerNet.Allowed(System.Net.IPAddress.Parse(address), new IssuerNetPolicy(false, false)), address);
 }

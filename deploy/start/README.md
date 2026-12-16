@@ -22,7 +22,7 @@ It asks nothing. Options:
 
 At the end it prints the address (`https://julos.local`, and the server's own address as a fallback) and the setup code. Open the address; the browser warns once because the certificate is the server's own. Enter the setup code to make the first account. If avahi is on the server, the script writes its files and tells you to reload it once; otherwise it prints one line to run so that the name `julos.local` is known on your network.
 
-You can run the script again: it keeps the passwords and the data and starts what is not running.
+You can run the script again: it keeps the passwords and the data, links no app twice (a file `.linked` in the project folder marks it), never replaces a link that still waits for its app, and starts what is not running.
 
 ## What it makes
 
@@ -36,7 +36,7 @@ In the folder (one project each, every one with its own `docker-compose.yml`):
 | `caddy` | Caddy: the app that manages the proxy, and the proxy, which alone opens the ports 80 and 443 |
 | `backup` | where the Docker app keeps copies |
 
-Each project has a `.env` file (mode 600) with its database password. The projects share the Docker network `family`. The Docker app and Caddy find their link to JulOS ready at their first start.
+Each app's database password is a file in `<project>/secrets/` (the folder is mode 700), mounted read-only into its container. The `.env` files hold no secret. The projects share the Docker network `family` (the apps and the proxy); the database is only on `family-db`, which the three apps join. The Docker app and Caddy find their link to JulOS ready at their first start.
 
 ## Check without starting
 
@@ -57,7 +57,7 @@ docker compose down -v
 `-v` also deletes its data (the database, the keys of the app). Without it the data stays. Then remove the network and the folder:
 
 ```sh
-docker network rm family
+docker network rm family family-db
 rm -rf /opt/juloc
 ```
 

@@ -15,11 +15,18 @@ for variant in "" "--catalog https://catalog.example.com/catalog.json"; do
   sh "$HERE/get.sh" --dir "$TMP/out" --write-only $variant >/dev/null
   for project in db julos docker-app caddy; do
     docker compose -f "$TMP/out/$project/docker-compose.yml" config -q
-    [ "$(stat -c %a "$TMP/out/$project/.env")" = 600 ] || { echo "check: $project/.env is not mode 600" >&2; exit 1; }
+    [ ! -f "$TMP/out/$project/.env" ] || [ "$(stat -c %a "$TMP/out/$project/.env")" = 600 ] || { echo "check: $project/.env is not mode 600" >&2; exit 1; }
+    [ "$(stat -c %a "$TMP/out/$project/secrets")" = 700 ] || { echo "check: $project/secrets is not mode 700" >&2; exit 1; }
   done
 done
 
 # only caddy publishes ports; the socket is only in the docker app
 if grep -l "^    ports:" "$TMP/out"/*/docker-compose.yml | grep -v "/caddy/" >/dev/null; then echo "check: a project other than caddy publishes a port" >&2; exit 1; fi
 if grep -l "docker.sock" "$TMP/out"/*/docker-compose.yml | grep -v "/docker-app/" >/dev/null; then echo "check: the docker socket is in another project" >&2; exit 1; fi
+# no password in an env file or a compose file
+if grep -rqi "password=" "$TMP/out"/*/.env "$TMP/out"/*/docker-compose.yml; then echo "check: a password stands in an env file or a compose file" >&2; exit 1; fi
+# the database is only on its own network, the proxy never on it; the boot routes are on the caddy app, not on the proxy
+awk '/^  db:/{f=1} /^  [a-z-]+:$/&&!/^  db:/{f=0} /^[a-z]/{f=0} f&&/- family$/{bad=1} END{exit bad}' "$TMP/out/db/docker-compose.yml" || { echo "check: the database is on the network family" >&2; exit 1; }
+awk '/^  caddy:/{f=1} /^  caddy-app:/{f=0} /^[a-z]/{f=0} f&&(/family-db/||/CADDY_BOOT/){bad=1} END{exit bad}' "$TMP/out/caddy/docker-compose.yml" || { echo "check: the proxy has the database network or the boot settings" >&2; exit 1; }
+grep -q 'CADDY_BOOT_ROUTES: "julos.local=julos:8080,caddy.julos.local=caddy-app:8080,docker.julos.local=docker-app:8080"' "$TMP/out/caddy/docker-compose.yml" || { echo "check: the boot routes are not as expected" >&2; exit 1; }
 echo "check: green"

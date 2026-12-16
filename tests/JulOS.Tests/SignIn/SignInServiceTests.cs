@@ -6,6 +6,7 @@ using Base.Service;
 using Base.Web;
 using JulOS.Hub;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -239,6 +240,26 @@ public class SignInServiceTests
         Assert.Equal(["001_person_sub", "002_issuer", "004_access", "012_request_notice", "014_request_refusals", "021_standard_clients"], signIn.Scripts.Select(s => s.Id["signin/".Length..]));
         // one file, one checksum: the service applies exactly what JulOS applies
         foreach (var script in signIn.Scripts) Assert.Equal(JulOSHost.Migrations.Scripts.Single(j => j.Id["julos/".Length..] == script.Id["signin/".Length..]).Checksum, script.Checksum);
+    }
+
+    [Fact]
+    public async Task JulOS_and_the_service_take_JulOS_Core_as_a_part_and_serve_its_four_pages_once()
+    {
+        // decision 791: the base scans the part for pages, services and texts; no linked copies of the pages remain
+        Assert.Equal([typeof(SignInParts).Assembly], JulOSHost.Options.PartAssemblies);
+        Assert.Equal([typeof(SignInParts).Assembly], JulOS.SignIn.SignInHost.Options.PartAssemblies);
+        foreach (var signIn in new[] { false, true })
+        {
+            await using var kit = await AppKit.StartAsync(signIn: signIn);
+            var routes = kit.App.Services.GetServices<EndpointDataSource>().SelectMany(d => d.Endpoints).OfType<RouteEndpoint>().Where(e => e.Metadata.GetMetadata<HttpMethodMetadata>() is not { } m || m.HttpMethods.Contains("GET")).Select(e => e.RoutePattern.RawText).ToList();
+            foreach (var path in new[] { IssuerPaths.Problem, IssuerPaths.NoAccess, IssuerPaths.SignedOut, IssuerPaths.EndSessionConfirm })
+                Assert.Single(routes, path);
+            using var problem = await kit.Client.GetAsync(IssuerPaths.Problem);
+            Assert.Equal(HttpStatusCode.BadRequest, problem.StatusCode);          // no reason given: the page says so, in the texts of the part
+            Assert.Contains("Diese Anfrage", await problem.Content.ReadAsStringAsync());
+            using var signedOut = await kit.Client.GetAsync(IssuerPaths.SignedOut);
+            Assert.Equal(HttpStatusCode.OK, signedOut.StatusCode);
+        }
     }
 
     /// <summary>Where a page that moves on by itself goes.</summary>

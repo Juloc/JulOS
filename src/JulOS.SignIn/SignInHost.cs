@@ -21,6 +21,7 @@ public static class SignInHost
 
     public static BaseAppOptions Options => new(AppIdValue, "JulOS", typeof(SignInHost).Assembly)
     {
+        PartAssemblies = [SignInParts.Assembly],          // the sign-in code of JulOS.Core: its services, pages and texts (decision 791)
         Migrations = [Migrations],
         // the address of the centre and its owner: the same instance settings as in JulOS (OPS-03)
         Settings = [IssuerSettings.Rule, IssuerOwner.Rule],

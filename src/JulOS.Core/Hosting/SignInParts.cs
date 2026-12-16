@@ -1,6 +1,5 @@
 using System.Reflection;
 using Base.Accounts;
-using Base.Service;
 using JulOS.Access;
 using JulOS.Hosts;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -9,8 +8,8 @@ namespace JulOS.Hub;
 
 /// <summary>
 /// What a program that signs people in adds to the host: JulOS itself and <c>JulOS.SignIn</c> call it after <c>AddBase</c> and get the same sign-in code (docs/SIGNIN-SERVICE.md, step 1).
-/// The base finds the services of ONE assembly, the app's own (<c>BaseAppOptions.Assembly</c>); the sign-in code lives in this one, so <see cref="AddSignIn"/> registers its services the way the base does for the app's.
-/// Pages, texts, files and migrations are still the program's own: a page of this library is an abstract class and the program declares the class that is found (<c>ProgramParts/SignInPages.cs</c>, compiled into both programs).
+/// The base finds the services of the part (this assembly); <see cref="AddSignIn"/> registers what the base does not scan: the stores, the hook, the workers.
+/// Pages and texts are found by the base as a part (<c>BaseAppOptions.PartAssemblies</c>, decision 791); migrations are still named by the program.
 /// </summary>
 public static class SignInParts
 {
@@ -23,11 +22,6 @@ public static class SignInParts
     /// </summary>
     public static IServiceCollection AddSignIn(this IServiceCollection services)
     {
-        foreach (var type in Assembly.GetTypes().Where(IsService))
-        {
-            services.AddSingleton(type);
-            services.AddSingleton(sp => (IService)sp.GetRequiredService(type));
-        }
         services.AddSingleton<IssuerSettings>();
         services.AddSingleton<IssuerKeys>();
         services.AddSingleton<IssuerApps>();
@@ -46,15 +40,6 @@ public static class SignInParts
         services.AddSingleton<AppJoin>();
         services.AddSingleton<IRegistrationHook, JoinHook>();
         return services;
-    }
-
-    /// <summary>The same test as the base's: a concrete class derived from <c>Service&lt;TIn, TOut&gt;</c>.</summary>
-    private static bool IsService(Type t)
-    {
-        if (t.IsAbstract || t.IsInterface) return false;
-        for (var b = t.BaseType; b is not null; b = b.BaseType)
-            if (b.IsGenericType && b.GetGenericTypeDefinition() == typeof(Service<,>)) return true;
-        return false;
     }
 
     /// <summary>What the start of a program does for the sign-in code: the registration policy of the base is derived from the apps' modes (a program with a database that has no account yet does it too).</summary>

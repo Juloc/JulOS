@@ -1,0 +1,1 @@
+# The own texts of the sign-in service: all texts come from JulOS.Core (a part of the base). Every key is also in de.txt (I18N-01).

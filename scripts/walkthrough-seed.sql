@@ -109,3 +109,18 @@ select '00000000-0000-7000-8000-0000000000b4'::uuid, u.id, t.hash, now() - inter
   ('walkthrough-hash-3', 'linux-host', array['host', 'sysinfo', 'updates', 'services'], array['updates'], 'host'),
   ('walkthrough-hash-4', 'linux-x11', array['desktop'], array[]::text[], 'desktop')
 ) as t(hash, platform, caps, allow, role) cross join (select id from users order by created_at limit 1) as u;
+
+-- The diagnose page (/settings/diagnose): links of the apps (a live one, a third live one, one taken back), the status of the backup and four groups of errors (new, rare, fixed, and one with a long title). Made-up names, addresses and frames (SEC-06).
+insert into connected_apps (id, origin, name, return_uri, scopes, key_hash, linked_at, revoked_at, client_id) values
+  ('00000000-0000-7000-8000-0000000000c3', 'https://finance.example', 'Finances with a name long enough to wrap on a phone', 'https://finance.example/connect/return', array['report'], 'seed-filler-hash-not-a-key-3', now() - interval '12 days', null, null);
+insert into app_links (connected_app_id, app_id, origin, linked_at) values
+  ('00000000-0000-7000-8000-0000000000c1', 'calendar', 'https://calendar.example', now() - interval '3 days'),
+  ('00000000-0000-7000-8000-0000000000c2', 'notes', 'https://notes.example', now() - interval '9 days'),
+  ('00000000-0000-7000-8000-0000000000c3', 'finance', 'https://finance.example', now() - interval '12 days');
+insert into backup_status (id, last_at, last_file, last_bytes, last_ok, restore_at, restore_ok, restore_rows)
+values (true, now() - interval '5 hours', 'julos-seed.dump', 2567890123, true, now() - interval '12 days', true, 4200)
+on conflict (id) do update set last_at = excluded.last_at, last_file = excluded.last_file, last_bytes = excluded.last_bytes, last_ok = excluded.last_ok, restore_at = excluded.restore_at, restore_ok = excluded.restore_ok, restore_rows = excluded.restore_rows;
+insert into app_errors (app_id, fingerprint, kind, type, path, status, source, frames, app_version, base_version, first_seen, last_seen, count) values
+  ('00000000-0000-7000-8000-0000000000c1', '0123456789abcdef', 'exception', 'System.TimeoutException: connecting took too long for a type name that wraps on a phone', '/events', null, 'EventsPage', array['Calendar.Events.Load:12', 'Calendar.Pages.EventsPage.Define:40'], '1.1.0', '2.0.1-dev.52', now() - interval '2 days', now() - interval '2 hours', 14),
+  ('00000000-0000-7000-8000-0000000000c3', '1123456789abcdef', 'status', 'HttpStatus', '/accounts/refresh', 502, null, '{}', '1.4.2', '2.0.1-dev.52', now() - interval '1 day', now() - interval '20 hours', 3),
+  ('00000000-0000-7000-8000-0000000000c3', '2123456789abcdef', 'exception', 'System.FormatException', '/budget', null, 'BudgetPage', array['Finance.Budget.Parse:88'], '1.4.1', '2.0.1-dev.50', now() - interval '8 days', now() - interval '6 days', 1);

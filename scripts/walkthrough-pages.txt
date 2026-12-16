@@ -90,3 +90,7 @@
 /hosts/00000000-0000-7000-8000-0000000000b2/delete
 /hosts/00000000-0000-7000-8000-0000000000b1/agent/remove
 /settings/ai-julos
+/settings/diagnose
+/settings/diagnose/part/domain
+/settings/diagnose/part/versions
+/settings/diagnose/errors/00000000-0000-7000-8000-0000000000c1/0123456789abcdef

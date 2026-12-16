@@ -7,7 +7,7 @@ namespace JulOS.Hosts;
 
 // The two services behind the agent door for apps (decision 57): the read that says whose machine it is, and the forwarding, which holds no connection while the agent answers.
 
-/// <summary>Whose machine is this host, for the person an app names. An unknown person, a host of somebody else and an unknown host are the same answer (404); a machine without an agent is 409 <c>no_agent</c>.</summary>
+/// <summary>Whose machine is this host, for the person an app names. An unknown person, a person with no role in the calling app, a host of somebody else and an unknown host are the same answer (404); a machine without an agent is 409 <c>no_agent</c>.</summary>
 [NoTool("a door for connected apps, never a tool (TOOL-04)")]
 public sealed class ResolveForwardTarget : Service<ForwardAsk, DoorAnswer<ForwardTarget>>
 {
@@ -17,7 +17,7 @@ public sealed class ResolveForwardTarget : Service<ForwardAsk, DoorAnswer<Forwar
 
     protected override async ValueTask<Result<DoorAnswer<ForwardTarget>>> Run(Call<ForwardAsk> c)
     {
-        if (await PersonSubs.FindAsync(c.Sql, c.In.Sub, c.Ct) is not { } user) return DoorAnswer<ForwardTarget>.No(AgentRefusals.NoPerson);
+        if (await PersonSubs.FindInAppAsync(c.Sql, c.In.Sub, c.In.AppKey, c.Ct) is not { } user) return DoorAnswer<ForwardTarget>.No(AgentRefusals.NoPerson);
         if (await HostStore.GetAsync(c.Sql, user, c.In.HostId, c.Ct) is not { } host) return DoorAnswer<ForwardTarget>.No(NotFound);
         return host.Agent is null ? DoorAnswer<ForwardTarget>.No(NoAgent) : DoorAnswer<ForwardTarget>.Yes(new ForwardTarget(user, [.. host.Agents.Select(a => a.Role)]));
     }

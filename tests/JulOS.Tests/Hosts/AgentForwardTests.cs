@@ -18,22 +18,40 @@ public class AgentForwardTests
         public HostsHost H = null!;
         public string Key = ConnectRules.NewKey(), KeyHosts = ConnectRules.NewKey();
         public Guid AliceSub, BobSub, Host;
+        public (Guid Agent, Guid Hosts) AppId;
+        public const string ClientName = "Test Forward App";
         public string Token = "";
 
         public static async Task<World> StartAsync(bool agent = true)
         {
             var w = new World { H = await HostsHost.StartAsync() };
-            await w.Link("https://a.example.com", w.Key, "agent");
-            await w.Link("https://b.example.com", w.KeyHosts, "hosts");
+            var a = await w.Link("https://a.example.com", w.Key, "agent");
+            var b = await w.Link("https://b.example.com", w.KeyHosts, "hosts");
             w.AliceSub = await w.SubOf(w.H.Alice.Id);
             w.BobSub = await w.SubOf(w.H.Bob.Id);
+            // the two apps are signed in through one client of the centre; Alice and Bob hold a role in it, a third person (made by a test) does not (the door serves people with a role in the calling app)
+            await w.GiveRole(w.H.Alice.Id);
+            await w.GiveRole(w.H.Bob.Id);
+            w.AppId = (a, b);
             w.Host = await w.H.AddHostAsync(w.H.Alice.Id, "Test Desktop");
             if (agent) w.Token = await w.H.AddAgentAsync(w.H.Alice.Id, w.Host, legacy: true);          // the plain test agent is a single agent of before the roles: it answers both kinds of path
             return w;
         }
 
-        private Task Link(string origin, string key, string scope) => H.Kit.Data.ExecAsync(
-            "insert into connected_apps (id, origin, name, return_uri, scopes, key_hash, linked_at, client_id, base_url) values ($1, $2, 'An app', $3, $4, $5, now(), 'app', 'http://localhost')", CancellationToken.None, Guid.NewGuid(), origin, origin + "/connect/back", new[] { scope }, ConnectRules.Hash(key));
+        private async Task<Guid> Link(string origin, string key, string scope)
+        {
+            var id = Guid.NewGuid();
+            await H.Kit.Data.ExecAsync(
+                "insert into connected_apps (id, origin, name, return_uri, scopes, key_hash, linked_at, client_id, base_url) values ($1, $2, 'An app', $3, $4, $5, now(), 'app', 'http://localhost')", CancellationToken.None, id, origin, origin + "/connect/back", new[] { scope }, ConnectRules.Hash(key));
+            // the sign-in client of the link (one for both apps of this world)
+            await H.Kit.Data.ExecAsync("insert into oidc_apps (id, name, client_id, secret_hash, redirect_uris, roles) values ('55555555-0000-4000-8000-0000000000f1', $1, 'forward-test', 'made-up-hash', array['https://a.example.com/cb'], array['user']) on conflict do nothing", CancellationToken.None, ClientName);
+            await H.Kit.Data.ExecAsync("insert into app_links (connected_app_id, oidc_app_id, app_id, origin) values ($1, '55555555-0000-4000-8000-0000000000f1', 'forward', $2)", CancellationToken.None, id, origin);
+            return id;
+        }
+
+        public Task GiveRole(Guid user) => H.Kit.Data.ExecAsync("insert into oidc_roles (app_id, user_id, role) values ('55555555-0000-4000-8000-0000000000f1', $1, 'user') on conflict do nothing", CancellationToken.None, user);
+
+        public Task<Guid> SubOfAsync(Guid user) => SubOf(user);
 
         private async Task<Guid> SubOf(Guid user)
         {
@@ -324,6 +342,35 @@ public class AgentForwardTests
         Assert.Equal(HttpStatusCode.GatewayTimeout, (await again).Status);
         foreach (var f in agent.Seen().Where(f => f.GetProperty("t").GetString() == "req").Skip(1).Take(7)) await HostsHost.SendAsync(agent.Ws, new { t = "res", id = f.GetProperty("id").GetInt32(), status = 200, body = new { } });
         await Task.WhenAll(running);
+    }
+
+    [Fact]
+    public async Task A_person_without_a_role_in_the_calling_app_is_not_found_and_one_with_a_role_is_reached()
+    {
+        await using var w = await World.StartAsync();
+        using var agent = await FakeAgent.ConnectAsync(w, _ => (200, new { ok = true }));
+        var carol = await w.H.Kit.AddPersonAsync("test-carol", "member");
+        // Carol owns a machine and has an agent on it, but holds no role in the calling app
+        var host = await w.H.AddHostAsync(carol.Id, "Carol Desktop");
+        await w.H.AddAgentAsync(carol.Id, host, legacy: true);
+        var carolSub = await w.SubOfAsync(carol.Id);
+        var no = await w.PostAsync(Ask(), host: host, sub: carolSub);
+        Assert.Equal((HttpStatusCode.NotFound, "unknown_person"), (no.Status, Code(no)));
+        Assert.Equal(Code(await w.PostAsync(Ask(), sub: Guid.NewGuid())), Code(no));          // the same answer as for a person who does not exist
+        // a role the app does not offer any more counts for nothing, and so does a client that is switched off
+        await w.H.Kit.Data.ExecAsync("insert into oidc_roles (app_id, user_id, role) values ('55555555-0000-4000-8000-0000000000f1', $1, 'gone')", CancellationToken.None, carol.Id);
+        Assert.Equal("unknown_person", Code(await w.PostAsync(Ask(), host: host, sub: carolSub)));
+        await w.H.Kit.Data.ExecAsync("update oidc_roles set role = 'user' where user_id = $1", CancellationToken.None, carol.Id);
+        Assert.Equal("agent_offline", Code(await w.PostAsync(Ask(), host: host, sub: carolSub)));          // with a role she is past the person check (her agent is not connected)
+        await w.H.Kit.Data.ExecAsync("update oidc_apps set enabled = false where client_id = 'forward-test'", CancellationToken.None);
+        Assert.Equal("unknown_person", Code(await w.PostAsync(Ask(), sub: w.AliceSub)));
+        await w.H.Kit.Data.ExecAsync("update oidc_apps set enabled = true where client_id = 'forward-test'", CancellationToken.None);
+        // Alice holds a role: the request goes through
+        Assert.Equal(HttpStatusCode.OK, (await w.PostAsync(Ask(), sub: w.AliceSub)).Status);
+        // the other app of this world has the same client, but a person has to be in the app whose KEY calls: an app with no sign-in client serves nobody
+        await w.H.Kit.Data.ExecAsync("update app_links set oidc_app_id = null where connected_app_id = $1", CancellationToken.None, w.AppId.Agent);
+        Assert.Equal("unknown_person", Code(await w.PostAsync(Ask(), sub: w.AliceSub)));
+        Assert.Equal(1, agent.Seen().Count(f => f.GetProperty("t").GetString() == "req"));          // only Alice's request reached the agent
     }
 
     [Fact]

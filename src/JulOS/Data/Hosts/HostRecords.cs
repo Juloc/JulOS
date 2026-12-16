@@ -41,14 +41,14 @@ public sealed record AgentStillAsk(string Token, Guid HostId, Guid UserId, strin
 /// <summary>A touch: what the agent said in its hello (or nothing, when its link ended).</summary>
 public sealed record AgentTouchAsk(Guid UserId, Guid HostId, string Role, AgentInfo Info);
 
-/// <summary>One person's asks at the door for apps: the sub as sent.</summary>
-public sealed record HostsAsk(string? Sub);
+/// <summary>One person's asks at the door for apps: the sub as sent and the connected app whose key called (the person must hold a role in that app).</summary>
+public sealed record HostsAsk(string? Sub, Guid AppId);
 
 /// <summary>One machine as an app sees it (docs/HOSTS-DOOR.md): the agent is null when none is enrolled.</summary>
 public sealed record DoorHost(Guid Id, string Name, string? Hostname, string? Os, AgentView? Agent);          // the door writes the merged agent only: its shape does not change with two agents
 public sealed record DoorHosts(IReadOnlyList<DoorHost> Hosts);
 
-/// <summary>An app's request for the agent of one machine, as the door read it (docs/AGENT-DOOR.md): the checks of its shape are <see cref="AgentForwardRules"/>.</summary>
+/// <summary>An app's request for the agent of one machine, as the door read it (docs/AGENT-DOOR.md; <c>AppKey</c> is the connected app whose key called): the checks of its shape are <see cref="AgentForwardRules"/>.</summary>
 public sealed record ForwardAsk(string? Sub, Guid HostId, Guid AppKey, string? Method, string? Path, string? Body, int? TimeoutSeconds);
 
 /// <summary>Whose machine it is, once the person and the host are known to belong together.</summary>

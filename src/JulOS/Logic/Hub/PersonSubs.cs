@@ -12,6 +12,13 @@ public static class PersonSubs
 
     private const string Sql = "select p.user_id from person_sub p join users u on u.id = p.user_id and u.state = 'active' where p.sub = $1";
 
+    /// <summary>The same, but the person must also hold a role in the calling app (the sign-in client of its link, enabled, a role the app still offers): the doors that reach a person's machines serve nobody else. A person without such a role is answered like an unknown one.</summary>
+    private const string InAppSql = Sql + " and exists (select 1 from app_links l join oidc_apps a on a.id = l.oidc_app_id and a.enabled join oidc_roles r on r.app_id = a.id and r.user_id = p.user_id and r.role = any(a.roles) where l.connected_app_id = $2)";
+
+    /// <summary>The id of the active person a sub names, who holds a role in the connected app <paramref name="connectedAppId"/>; null for an unknown, malformed, blocked or role-less one.</summary>
+    public static async ValueTask<Guid?> FindInAppAsync(SqlScope sql, string? sub, Guid connectedAppId, CancellationToken ct) =>
+        Guid.TryParse(sub, out var s) ? (await sql.QueryAsync(InAppSql, r => r.GetGuid(0), ct, s, connectedAppId)).Select(g => (Guid?)g).FirstOrDefault() : null;
+
     /// <summary>The id of the active person a sub names; null for an unknown, malformed or blocked one.</summary>
     public static async ValueTask<Guid?> FindAsync(SqlScope sql, string? sub, CancellationToken ct) =>
         Guid.TryParse(sub, out var s) ? (await sql.QueryAsync(Sql, r => r.GetGuid(0), ct, s)).Select(g => (Guid?)g).FirstOrDefault() : null;

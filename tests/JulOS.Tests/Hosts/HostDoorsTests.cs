@@ -76,14 +76,22 @@ public class HostDoorsTests
         public static async Task<Door> StartAsync()
         {
             var d = new Door { Host = await ToolsHost.StartAsync(connectAi: false) };
-            await d.Link("https://a.example.com", d.Key, "hosts");
+            await d.Link("https://a.example.com", d.Key, "hosts", signedIn: true);
             await d.Link("https://b.example.com", d.KeyNoScope, "notify");
             await d.Link("https://c.example.com", d.VaultKey, "vault");
             return d;
         }
 
-        private Task Link(string origin, string key, string scope) => Host.Data.ExecAsync(
-            "insert into connected_apps (id, origin, name, return_uri, scopes, key_hash, linked_at, client_id, base_url) values ($1, $2, 'An app', $3, $4, $5, now(), 'app', $6)", Guid.NewGuid(), origin, origin + "/connect/back", new[] { scope }, ConnectRules.Hash(key), OldInstall.IssuerAddress);
+        private async Task Link(string origin, string key, string scope, bool signedIn = false)
+        {
+            var id = Guid.NewGuid();
+            await LinkRow(id, origin, key, scope);
+            // the app of the door for machines is signed in through the made-up client of the install (the member holds the role "editor" in it, the owner none): a person must hold a role in the calling app
+            if (signedIn) await Host.Data.ExecAsync("insert into app_links (connected_app_id, oidc_app_id, app_id, origin) values ($1, $2, 'todo', $3)", id, OldInstall.AppId, origin);
+        }
+
+        private Task LinkRow(Guid id, string origin, string key, string scope) => Host.Data.ExecAsync(
+            "insert into connected_apps (id, origin, name, return_uri, scopes, key_hash, linked_at, client_id, base_url) values ($1, $2, 'An app', $3, $4, $5, now(), 'app', $6)", id, origin, origin + "/connect/back", new[] { scope }, ConnectRules.Hash(key), OldInstall.IssuerAddress);
 
         public async Task<(HttpStatusCode Status, string Raw, JsonElement Body)> GetAsync(string? key, string? sub, string path = HostPaths.AppPrefix, string header = PersonSubs.Header)
         {
@@ -150,6 +158,9 @@ public class HostDoorsTests
         Assert.Equal(["caps", "kind", "lastSeen", "online", "platform", "version"], agent.EnumerateObject().Select(p => p.Name).Order().ToArray());
         Assert.DoesNotContain("made-up-hash", answer.Raw);          // never the token's hash
 
+        // the owner holds no role in the calling app yet: the answer is the one for a person who does not exist
+        Assert.Equal(HttpStatusCode.NotFound, (await d.GetAsync(d.Key, OldInstall.OwnerSub.ToString())).Status);
+        await data.ExecAsync("insert into oidc_roles (app_id, user_id, role) values ($1, $2, 'user')", OldInstall.AppId, OldInstall.OwnerId);
         var owner = await d.GetAsync(d.Key, OldInstall.OwnerSub.ToString());
         Assert.Equal(["Owner Desktop"], owner.Body.GetProperty("hosts").EnumerateArray().Select(x => x.GetProperty("name").GetString()).ToArray());
 
@@ -164,6 +175,32 @@ public class HostDoorsTests
         var blocked = await d.GetAsync(d.Key, OldInstall.MemberSub.ToString());
         Assert.Equal(HttpStatusCode.NotFound, blocked.Status);
         Assert.Equal("unknown_person", blocked.Body.GetProperty("error").GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task The_door_serves_only_a_person_who_holds_a_role_in_the_calling_app_and_answers_everybody_else_as_not_found()
+    {
+        await using var d = await Door.StartAsync();
+        var data = d.Host.Data;
+        await data.ExecAsync("insert into hosts (id, user_id, name) values ($1, $2, 'Owner Desktop')", Guid.NewGuid(), OldInstall.OwnerId);
+        var ownerSub = OldInstall.OwnerSub.ToString();
+        // the owner exists and has a machine, but holds no role in the calling app: the same answer as for a sub nobody has
+        var none = await d.GetAsync(d.Key, ownerSub);
+        var nobody = await d.GetAsync(d.Key, Guid.NewGuid().ToString());
+        Assert.Equal((HttpStatusCode.NotFound, "unknown_person"), (none.Status, none.Body.GetProperty("error").GetProperty("code").GetString()));
+        Assert.Equal(nobody.Raw, none.Raw);
+        Assert.DoesNotContain("Owner Desktop", none.Raw);
+        // a role the app does not offer any more counts for nothing
+        await data.ExecAsync("insert into oidc_roles (app_id, user_id, role) values ($1, $2, 'gone')", OldInstall.AppId, OldInstall.OwnerId);
+        Assert.Equal(HttpStatusCode.NotFound, (await d.GetAsync(d.Key, ownerSub)).Status);
+        // a role of ANOTHER app does not count either
+        await data.ExecAsync("update oidc_roles set app_id = $1, role = 'user' where user_id = $2", OldInstall.BlockedAppId, OldInstall.OwnerId);
+        Assert.Equal(HttpStatusCode.NotFound, (await d.GetAsync(d.Key, ownerSub)).Status);
+        // the member holds a role in the calling app: served
+        Assert.Equal(HttpStatusCode.OK, (await d.GetAsync(d.Key, OldInstall.MemberSub.ToString())).Status);
+        // an app whose link has no sign-in client has no people at all
+        await data.ExecAsync("update app_links set oidc_app_id = null");
+        Assert.Equal(HttpStatusCode.NotFound, (await d.GetAsync(d.Key, OldInstall.MemberSub.ToString())).Status);
     }
 
     [Fact]

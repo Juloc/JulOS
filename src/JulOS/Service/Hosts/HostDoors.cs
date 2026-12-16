@@ -146,7 +146,7 @@ internal static class HostDoors
     private static async Task ListForApp(HttpContext ctx)
     {
         var sub = ctx.Request.Headers[PersonSubs.Header].ToString();
-        var result = await Scope(ctx).Run(ctx.RequestServices.GetRequiredService<ReadHostsForApp>(), new HostsAsk(sub.Length > 0 ? sub : null), ctx.RequestAborted);
+        var result = await Scope(ctx).Run(ctx.RequestServices.GetRequiredService<ReadHostsForApp>(), new HostsAsk(sub.Length > 0 ? sub : null, ConnectedApps.Current(ctx)?.Id ?? Guid.Empty), ctx.RequestAborted);
         if (!result.Ok) { await Refusal(ctx, new DoorRefusal(500, "failed", "The request could not be handled.")); return; }
         if (result.Value.Refusal is { } no) { await Refusal(ctx, no); return; }
         using var ms = new MemoryStream();

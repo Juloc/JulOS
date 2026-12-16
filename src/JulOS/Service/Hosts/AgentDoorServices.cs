@@ -74,7 +74,7 @@ public sealed class TouchAgent(TimeProvider clock) : Service<AgentTouchAsk, None
     }
 }
 
-/// <summary>The machines of the person a connected app names (the door for apps, decision 56): only that person's, with the live state of the agents. An unknown and a blocked person are one answer.</summary>
+/// <summary>The machines of the person a connected app names (the door for apps, decision 56): only that person's, with the live state of the agents. An unknown person, a blocked one and one with no role in the calling app are one answer.</summary>
 [NoTool("a door for connected apps, never a tool (TOOL-04)")]
 public sealed class ReadHostsForApp(AgentLinks links, AgentRelease release) : Service<HostsAsk, DoorAnswer<DoorHosts>>
 {
@@ -82,7 +82,7 @@ public sealed class ReadHostsForApp(AgentLinks links, AgentRelease release) : Se
 
     protected override async ValueTask<Result<DoorAnswer<DoorHosts>>> Run(Call<HostsAsk> c)
     {
-        if (await PersonSubs.FindAsync(c.Sql, c.In.Sub, c.Ct) is not { } user) return DoorAnswer<DoorHosts>.No(AgentRefusals.NoPerson);
+        if (await PersonSubs.FindInAppAsync(c.Sql, c.In.Sub, c.In.AppId, c.Ct) is not { } user) return DoorAnswer<DoorHosts>.No(AgentRefusals.NoPerson);
         var latest = release.Latest()?.Version;
         var rows = await HostStore.ListAsync(c.Sql, user, c.Ct);
         return DoorAnswer<DoorHosts>.Yes(new DoorHosts([.. rows.Select(r => HostViews.Of(r, links, latest)).Select(h => new DoorHost(h.Id, h.Name, h.Hostname, h.Os, h.Agent))]));

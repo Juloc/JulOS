@@ -38,7 +38,7 @@ Two facts shape the design. Every change that must end an app's sessions already
 
 ## 3. What this branch adds
 
-Migration `021_standard_clients.sql` (020 belongs to `feat/session-grant-dangerous`). Everything below is for the new kind of client unless it says otherwise; a base app is read as it was (decision 121).
+Migration `021_standard_clients.sql` (020 belongs to `feat/session-grant-dangerous`). Everything below is for the new kind of client unless it says otherwise; a base app is read as it was (decision 124).
 
 1. **Discovery and key set as a standard client wants them.** `scopes_supported` lists `openid`, `profile`, `email`, `roles`, `offline_access`; `grant_types_supported` adds `refresh_token`; `id_token_signing_alg_values_supported` lists the algorithms that have a key (ES256 always, RS256 once a client uses it); the document answers at both spellings of the well-known path. The key set lists the RSA key with `kty`, `n`, `e`, `kid`, `alg` next to the EC key.
 2. **Authorization code + PKCE.** PKCE (`S256`) stays required, now for every app: that is already the behaviour for the existing apps, so nothing is loosened and the new kind needs no flag. `plain` and a missing challenge are refused; the verifier is checked at the exchange. `client_secret_post` and `client_secret_basic` stay. A client id may now also be a slug.

@@ -24,7 +24,7 @@ public sealed class IssuerApps(NpgsqlDataSource db)
         IssuerRules.LooksLikeClientId(clientId) ? await db.FirstAsync($"select {Columns} from oidc_apps where client_id = $1", Read, ct, clientId!) : null;
 
     /// <summary>
-    /// What the scope <c>roles</c> adds for a person's role in an app (decision 121): the permission keys of the app's declaration whose roles name this role, sorted; and the quotas (none exist yet, so the map is empty).
+    /// What the scope <c>roles</c> adds for a person's role in an app (decision 124): the permission keys of the app's declaration whose roles name this role, sorted; and the quotas (none exist yet, so the map is empty).
     /// </summary>
     public async Task<RoleSet> RoleSetAsync(Guid appId, string role, CancellationToken ct = default) =>
         new([.. await db.QueryAsync("select key from oidc_app_permissions where app_id = $1 and $2 = any(roles) order by key", r => r.GetString(0), ct, appId, role)], new Dictionary<string, long?>());

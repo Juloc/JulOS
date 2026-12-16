@@ -13,7 +13,7 @@ public sealed class IssuerKeysUnusableException() : InvalidOperationException("T
 public sealed record IssuerPublicKey(string Kid, string Alg, string? X, string? Y, string? N, string? E, DateTimeOffset CreatedAt, DateTimeOffset? RetiredAt);
 
 /// <summary>
-/// The signing keys of the sign-in centre (ES256, P-256, moved from the old <c>OidcKeys</c>; and RS256, RSA 2048, for the clients that ask for it, decision 121). The first one is made when it is first needed (the RSA key when the first RS256 client needs it); the private part lies in the database only sealed (<see cref="SecretBox"/>: the key of the installation is
+/// The signing keys of the sign-in centre (ES256, P-256, moved from the old <c>OidcKeys</c>; and RS256, RSA 2048, for the clients that ask for it, decision 124). The first one is made when it is first needed (the RSA key when the first RS256 client needs it); the private part lies in the database only sealed (<see cref="SecretBox"/>: the key of the installation is
 /// not in the database, the id of the key's row is the associated data) and only for the active key. At a rotation the old key is "retired": its private part is deleted, its public part stays in the JWKS until its tokens have expired
 /// (<see cref="Grace"/>) and in the database for <see cref="Keep"/> (for <c>id_token_hint</c>). There is one active key per algorithm. Both kinds come from .NET's own classes (<see cref="ECDsa"/>, <see cref="RSA"/>, C-13). This store owns its connections like the base's stores do (the keys are cached for 30 seconds), and its services are Execute services.
 /// </summary>

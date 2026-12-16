@@ -1,4 +1,4 @@
--- Standard OIDC clients (docs/OIDC-CLIENTS.md, decision 121): apps of other platforms that sign in with a stock OIDC client library and carry no base code.
+-- Standard OIDC clients (docs/OIDC-CLIENTS.md, decision 124): apps of other platforms that sign in with a stock OIDC client library and carry no base code.
 --   oidc_apps.kind                         base (the apps of the family, unchanged) or standard (the new kind: a slug as client id, a signed access token, refresh tokens, RS256 by default)
 --   oidc_apps.id_token_signed_response_alg ES256 (every existing app) or RS256: the key the tokens of that client are signed with
 --   oidc_keys                              one active key PER ALGORITHM now (the EC key as before, an RSA key when a client needs it)

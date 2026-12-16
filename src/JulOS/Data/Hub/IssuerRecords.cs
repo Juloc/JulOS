@@ -6,7 +6,7 @@ public sealed record IssuerApp(Guid Id, string Name, string ClientId, string Sec
 {
     public const string KindBase = "base", KindStandard = "standard";
 
-    /// <summary>An app of another platform that signs in with a stock OIDC client library (decision 121); every other app is a base app and is read as it always was.</summary>
+    /// <summary>An app of another platform that signs in with a stock OIDC client library (decision 124); every other app is a base app and is read as it always was.</summary>
     public bool Standard => Kind == KindStandard;
 }
 

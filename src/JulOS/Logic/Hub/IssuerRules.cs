@@ -12,7 +12,7 @@ public static partial class IssuerRules
 {
     public const string Openid = "openid", Profile = "profile", Email = "email", Roles = "roles", OfflineAccess = "offline_access";
 
-    /// <summary>The scopes a base app can be given (as always) and the ones a standard client can be given in addition (decision 121).</summary>
+    /// <summary>The scopes a base app can be given (as always) and the ones a standard client can be given in addition (decision 124).</summary>
     public static readonly string[] BaseScopes = [Openid, Profile];
     public static readonly string[] StandardScopes = [Openid, Profile, Email, Roles, OfflineAccess];
 

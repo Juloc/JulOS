@@ -8,7 +8,7 @@ public sealed record MintedTokens(string IdToken, string AccessToken);
 
 /// <summary>
 /// Makes the ID token and the access token of one grant, for the exchange of a code and for a refresh alike (nothing is built twice, C-14). It signs with the key of the client's algorithm, writes the claims the client is due (a base app: <c>role</c> always, as before;
-/// a standard client: <c>role</c>, <c>entitlements</c> and <c>mat_quotas</c> only with the scope <c>roles</c>, decision 121) and stores the access token's row in the caller's transaction, so it can be revoked. Whether the person may have it is decided by the caller.
+/// a standard client: <c>role</c>, <c>entitlements</c> and <c>mat_quotas</c> only with the scope <c>roles</c>, decision 124) and stores the access token's row in the caller's transaction, so it can be revoked. Whether the person may have it is decided by the caller.
 /// </summary>
 public sealed class TokenMint(IssuerApps apps, IssuerKeys keys)
 {

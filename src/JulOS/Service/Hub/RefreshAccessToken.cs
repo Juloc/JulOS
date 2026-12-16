@@ -7,7 +7,7 @@ using Npgsql;
 namespace JulOS.Hub;
 
 /// <summary>
-/// The refresh call of the sign-in centre (<c>POST /oidc/token</c> with <c>grant_type=refresh_token</c>; decision 121): a standard client logs in with its secret and gives the refresh token it holds. The token is used up and a new one of the same family comes with new
+/// The refresh call of the sign-in centre (<c>POST /oidc/token</c> with <c>grant_type=refresh_token</c>; decision 124): a standard client logs in with its secret and gives the refresh token it holds. The token is used up and a new one of the same family comes with new
 /// tokens (rotation). A token that was used before and comes back ends the whole family (RFC 9700, 4.14: somebody holds a copy), and the session of the app with it. At EVERY refresh the access is checked again: the client is on, the session of JulOS is valid and the person
 /// still has a role in the app; when not, the family ends. A refusal is data (a <see cref="TokenResult"/>), as for the exchange of a code; a base app has no refresh tokens and is refused as an unknown grant. Public: the proof is the client's secret and the token. Execute, for the reason
 /// the exchange is: a refused token must stay used or gone, which a write service (rolled back on an error) could not do.

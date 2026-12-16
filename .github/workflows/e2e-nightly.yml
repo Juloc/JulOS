@@ -1,0 +1,187 @@
+# The start package really comes up on a fresh machine (decision 128): every night, and by hand, the whole path of deploy/start/get.sh runs on a clean
+# runner with made-up names (julos.local, example.test) and no secret. JulOS is built from the checked-out commit (it holds the commands the script
+# needs); the Docker app, Caddy and the proxy are the newest dev images of ghcr.io/juloc, or the tags named when the workflow is started by hand.
+# A schedule runs on the default branch only; to try a branch, start it by hand: gh workflow run e2e-nightly.yml --ref <branch>.
+name: e2e-nightly
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+    inputs:
+      docker_app_tag:
+        description: "Tag of ghcr.io/juloc/docker-app (empty: the newest dev tag)"
+        default: ""
+      caddy_tag:
+        description: "Tag of ghcr.io/juloc/caddy and caddy-proxy (empty: the newest dev tag)"
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-nightly-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  start-package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Look up the newest dev images
+        env:
+          IN_DOCKER_APP: ${{ inputs.docker_app_tag }}
+          IN_CADDY: ${{ inputs.caddy_tag }}
+        run: |
+          set -eu
+          newest() { # image name: the newest tag with -dev.N of ghcr.io/juloc/<name> (a public package: an anonymous pull token)
+            token=$(curl -fsS "https://ghcr.io/token?scope=repository:juloc/$1:pull" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
+            curl -fsS -H "Authorization: Bearer $token" "https://ghcr.io/v2/juloc/$1/tags/list?n=1000" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+-dev\.[0-9]+' | sort -uV | tail -n 1
+          }
+          docker_app=${IN_DOCKER_APP:-$(newest docker-app)}
+          caddy=${IN_CADDY:-$(newest caddy)}
+          proxy=${IN_CADDY:-$(newest caddy-proxy)}
+          [ -n "$docker_app" ] && [ -n "$caddy" ] && [ -n "$proxy" ] || { echo "no dev tag found"; exit 1; }
+          { echo "DOCKER_APP_TAG=$docker_app"; echo "CADDY_APP_TAG=$caddy"; echo "CADDY_PROXY_TAG=$proxy"; echo "JULOS_TAG=e2e-local"; echo "DIR=$RUNNER_TEMP/juloc"; } >> "$GITHUB_ENV"
+          echo "docker-app $docker_app, caddy $caddy, caddy-proxy $proxy, JulOS from $GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+          # a small helper the next steps read: docker compose of one project of the start package
+          cat > "$RUNNER_TEMP/dc.sh" <<'SH'
+          dc() { _p=$1; shift; docker compose -p "$_p" -f "$DIR/$_p/docker-compose.yml" "$@"; }
+          SH
+
+      - name: Build the JulOS image from this commit
+        run: docker build -t ghcr.io/juloc/julos:e2e-local --build-arg COMMIT="$GITHUB_SHA" .
+
+      - name: The names of the stack and of the first domain point to this machine
+        run: |
+          echo "127.0.0.1 julos.local docker.julos.local caddy.julos.local example.test os.example.test docker.example.test caddy.example.test" | sudo tee -a /etc/hosts
+
+      - name: The start package (get.sh, on a fresh Docker)
+        run: sh deploy/start/get.sh --dir "$DIR" --test 2>&1 | tee "$RUNNER_TEMP/get.log"
+
+      - name: The stack is healthy
+        run: |
+          . "$RUNNER_TEMP/dc.sh"
+          wait_for() { # project service: running, and healthy when the image has a health check
+            i=0
+            while :; do
+              id=$(dc "$1" ps -q "$2")
+              state=$([ -n "$id" ] && docker inspect --format '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}-{{end}}' "$id" || echo "none -")
+              case $state in "running healthy"|"running -") echo "$1/$2: $state"; return 0 ;; esac
+              i=$((i + 1)); [ $i -le 90 ] || { echo "$1/$2 did not come up: $state"; return 1; }
+              sleep 2
+            done
+          }
+          wait_for db db; wait_for julos julos; wait_for docker-app docker-app; wait_for caddy caddy-app; wait_for caddy caddy
+
+      - name: The setup code of JulOS is in its log
+        run: |
+          . "$RUNNER_TEMP/dc.sh"
+          code=$(dc julos logs julos | sed -n 's/.*enter this setup code: \([A-Z0-9-]*\).*/\1/p' | tail -n 1)
+          [ -n "$code" ] || { echo "no setup code in the log of JulOS"; dc julos logs julos | tail -n 30; exit 1; }
+          echo "the setup code is there (${#code} characters)"
+          grep -q "Setup code:  $code" "$RUNNER_TEMP/get.log" || { echo "get.sh printed another setup code"; exit 1; }
+
+      - name: Caddy's own root certificate comes out of the proxy volume
+        run: |
+          . "$RUNNER_TEMP/dc.sh"
+          i=0
+          until dc caddy cp caddy:/data/caddy/pki/authorities/local/root.crt "$RUNNER_TEMP/caddy-root.crt" >/dev/null 2>&1; do
+            i=$((i + 1)); [ $i -le 60 ] || { echo "no root certificate in the proxy volume"; dc caddy exec -T caddy find /data -name '*.crt'; exit 1; }
+            sleep 2
+          done
+          openssl x509 -in "$RUNNER_TEMP/caddy-root.crt" -noout -subject -issuer -enddate
+
+      - name: https://julos.local answers with that root and shows the setup page
+        run: |
+          i=0
+          until curl -fsS --cacert "$RUNNER_TEMP/caddy-root.crt" -L -H 'Accept-Language: en' -o "$RUNNER_TEMP/julos-page.html" -w '%{http_code} %{url_effective}\n' https://julos.local/; do
+            i=$((i + 1)); [ $i -le 60 ] || { echo "https://julos.local does not answer with Caddy's root"; exit 1; }
+            sleep 2
+          done
+          grep -qiE 'setup code|sign in' "$RUNNER_TEMP/julos-page.html" || { echo "neither the setup page nor the sign-in"; head -c 600 "$RUNNER_TEMP/julos-page.html"; exit 1; }
+          # the other two names of the stack answer over the same root (their own sign-in sends people to JulOS)
+          for host in docker.julos.local caddy.julos.local; do
+            code=$(curl -sS --cacert "$RUNNER_TEMP/caddy-root.crt" -o /dev/null -w '%{http_code}' "https://$host/")
+            echo "$host: $code"
+            case $code in 2??|3??|401|403) ;; *) echo "$host does not answer well"; exit 1 ;; esac
+          done
+
+      - name: The Docker app and Caddy are linked (their install.json is gone, the link rows exist)
+        run: |
+          . "$RUNNER_TEMP/dc.sh"
+          i=0
+          while :; do
+            left=0
+            for p in docker-app caddy; do
+              docker run --rm -v "${p}_data:/data" postgres:18 test -f /data/install.json && left=1 || true
+            done
+            [ $left = 0 ] && break
+            i=$((i + 1)); [ $i -le 60 ] || { echo "an install.json is still there: the app did not take its link"; exit 1; }
+            sleep 3
+          done
+          origins() { dc db exec -T db psql -U postgres -d julos -At -c "select l.origin from app_links l join connected_apps a on a.id = l.connected_app_id where a.key_hash is not null and a.revoked_at is null order by 1"; }
+          [ "$(origins)" = "$(printf 'https://caddy.julos.local\nhttps://docker.julos.local')" ] || { echo "the link rows are not as expected:"; origins; exit 1; }
+          echo "linked: $(origins | tr '\n' ' ')"
+
+      - name: JulOS holds the key of Caddy's setup door, sealed, and no key file is left
+        run: |
+          . "$RUNNER_TEMP/dc.sh"
+          row=$(dc db exec -T db psql -U postgres -d julos -At -c "select origin || ' ' || kind || ' ' || scopes::text || ' ' || (key_sealed is not null) from app_connections")
+          [ "$row" = "https://caddy.julos.local app {setup} true" ] || { echo "the connection row is not as expected: $row"; exit 1; }
+          [ ! -e "$DIR/julos/secrets/caddy_setup_key" ] || { echo "the key file was not deleted"; exit 1; }
+
+      - name: JulOS calls the setup door (example.test, mode names) and every name goes live
+        run: |
+          . "$RUNNER_TEMP/dc.sh"
+          setup() { dc julos exec -T julos dotnet JulOS.dll setup-domain "$@"; }
+          setup --domain example.test --mode names --name os=julos:8080 --name docker=docker-app:8080 --name caddy=caddy-app:8080
+          i=0
+          while :; do
+            out=$(setup --status) || { echo "$out"; exit 1; }
+            echo "--- $(date +%T)"; echo "$out"
+            case $out in *"error "*|*" failed "*) echo "the setup failed"; exit 1 ;; esac
+            [ "$(echo "$out" | grep -c ' live$')" = 3 ] && break
+            i=$((i + 1)); [ $i -le 60 ] || { echo "the names did not go live in time"; exit 1; }
+            sleep 5
+          done
+
+      - name: The new names answer over Caddy's root
+        run: |
+          for host in os.example.test docker.example.test caddy.example.test; do
+            code=$(curl -sS --cacert "$RUNNER_TEMP/caddy-root.crt" -o /dev/null -w '%{http_code}' "https://$host/")
+            echo "$host: $code"
+            case $code in 2??|3??|401|403) ;; *) echo "$host does not answer well"; exit 1 ;; esac
+          done
+
+      # What this run cannot do yet: it needs parts of the Docker app that are not there. Each is a step that is skipped until then.
+      - name: TODO store install (an app from the catalog is installed from the store, gets its address and its link)
+        if: false
+        run: echo "needs the Docker app's install door with a catalog reachable from the runner"
+      - name: TODO update (a new image tag of an app is rolled out from the store and the app stays linked)
+        if: false
+        run: echo "needs the Docker app's update job"
+      - name: "TODO move (the stack is moved to another machine, data, links and addresses come along)"
+        if: false
+        run: echo "needs the Docker app's move job"
+
+      - name: Collect the logs
+        if: failure()
+        run: |
+          . "$RUNNER_TEMP/dc.sh"
+          mkdir -p "$RUNNER_TEMP/e2e-logs"
+          for p in db julos docker-app caddy; do dc "$p" logs --no-color --timestamps > "$RUNNER_TEMP/e2e-logs/$p.log" 2>&1 || true; done
+          docker ps -a --format '{{.Names}} {{.Image}} {{.Status}}' > "$RUNNER_TEMP/e2e-logs/containers.txt" 2>&1 || true
+          cp "$RUNNER_TEMP/get.log" "$RUNNER_TEMP/e2e-logs/" 2>/dev/null || true
+          for p in docker-app caddy; do docker run --rm -v "${p}_data:/data" postgres:18 ls -la /data > "$RUNNER_TEMP/e2e-logs/$p-data.txt" 2>&1 || true; done
+
+      - name: Upload the logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-logs
+          path: ${{ runner.temp }}/e2e-logs
+          if-no-files-found: ignore
+          retention-days: 7

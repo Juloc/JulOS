@@ -6,32 +6,38 @@
 #
 #   --dir DIR       where the files go (default /opt/juloc): one folder per project, each with its compose file and its .env (mode 600)
 #   --catalog URL   the address of the app catalog the Docker app reads (DOCKER_CATALOG_URL); without it the Docker app uses its own file
-#   --test          accepted for the test machines; until a domain exists the proxy always uses its own certificate authority
+#   --test          for the test machines: Caddy answers "the name points to this server" without asking DNS (CADDY_DNS_CHECK=off), so a made-up
+#                   name such as example.test can be set up; until a domain exists the proxy always uses its own certificate authority
 #   --write-only    write the files and stop (what deploy/start/check.sh uses); nothing is started
 set -eu
 
 # ---- the pinned versions (look them up again before a release: the tags of ghcr.io/juloc/<name>) ----
-JULOS_TAG=1.0.1-dev.10
-DOCKER_APP_TAG=0.2.1-dev.21
-CADDY_APP_TAG=1.0.0-dev.9
-CADDY_PROXY_TAG=1.0.0-dev.9
+# The environment may name another tag (the nightly test builds JulOS from the checkout and passes its tag). Caddy 1.0.0-dev.11 is the first with the setup door.
+# JulOS needs the command setup-key (decision 128): a tag older than the one that has it stops the first start at that step.
+JULOS_TAG=${JULOS_TAG:-1.0.1-dev.11}
+DOCKER_APP_TAG=${DOCKER_APP_TAG:-0.2.1-dev.21}
+CADDY_APP_TAG=${CADDY_APP_TAG:-1.0.0-dev.11}
+CADDY_PROXY_TAG=${CADDY_PROXY_TAG:-1.0.0-dev.11}
 POSTGRES_TAG=18
 # ---- the addresses until a domain exists (the owner's decision: JulOS answers at home as julos.local) ----
 HUB_NAME=julos.local
 DOCKER_ORIGIN=https://docker.julos.local
 CADDY_ORIGIN=https://caddy.julos.local
 HUB_INNER=http://julos:8080
+CADDY_INNER=http://caddy-app:8080   # where JulOS calls Caddy's setup door (inside the network)
+SETUP_NAME=julos-setup              # the name of the setup key at Caddy
 NETWORK=family          # HTTP between the apps and the proxy
 DB_NETWORK=family-db    # the database only: the app projects join it, the proxy does not
 
 DIR=/opt/juloc
 CATALOG=
 WRITE_ONLY=0
+TEST=0
 while [ $# -gt 0 ]; do
   case $1 in
     --dir) [ $# -ge 2 ] || { echo "get.sh: --dir needs a folder" >&2; exit 2; }; DIR=$2; shift 2 ;;
     --catalog) [ $# -ge 2 ] || { echo "get.sh: --catalog needs an address" >&2; exit 2; }; CATALOG=$2; shift 2 ;;
-    --test) shift ;;
+    --test) TEST=1; shift ;;
     --write-only) WRITE_ONLY=1; shift ;;
     *) echo "get.sh: unknown argument: $1" >&2; echo "usage: sh get.sh [--dir DIR] [--catalog URL] [--test] [--write-only]" >&2; exit 2 ;;
   esac
@@ -159,6 +165,9 @@ volumes:
   data:
 YML
 
+# only on test machines: the status of a setup says "seen" for every name without asking DNS
+DNS_LINE=""
+[ "$TEST" = 0 ] || DNS_LINE="      CADDY_DNS_CHECK: \"off\""
 # the proxy's first routes: the names of the three apps and the service that answers each (the caddy app makes the real ones afterwards)
 BOOT_ROUTES="$HUB_NAME=julos:8080,caddy.$HUB_NAME=caddy-app:8080,docker.$HUB_NAME=docker-app:8080"
 cat > "$DIR/caddy/docker-compose.yml" <<YML
@@ -176,6 +185,7 @@ services:
       CADDY_BOOT_UPSTREAM: "julos:8080"
       CADDY_ACME_ISSUER: "internal"
       CADDY_BOOT_ROUTES: "$BOOT_ROUTES"
+$DNS_LINE
     secrets:
       - db_password
     volumes:
@@ -247,14 +257,36 @@ IP=$(hostname -I 2>/dev/null | awk '{print $1}')
 HUB=https://$HUB_NAME
 
 # the install codes: JulOS makes them, the apps present them at their first start (install.json in their data folder)
-link() { # project service app origin uid
+# The setup key (decision 128): Caddy's install.json carries the SHA-256 of a key and JulOS keeps the key itself, sealed, for Caddy's one-time setup door.
+# The key lies in a file only for the moment JulOS reads it (mode 444 inside the folder julos/secrets, which is mode 700) and is deleted at once.
+sha256hex() { printf '%s' "$1" | openssl dgst -sha256 -hex | awk '{print $NF}'; }
+KEYFILE=$DIR/julos/secrets/caddy_setup_key
+trap 'rm -f "$KEYFILE"' EXIT INT TERM
+setup_key() { # key: hands it to JulOS (the command refuses once any account exists, and stores nothing then)
+  rm -f "$KEYFILE"; printf '%s\n' "$1" > "$KEYFILE"; chmod 444 "$KEYFILE"
+  _t=""; command -v timeout >/dev/null 2>&1 && _t="timeout 120"
+  # shellcheck disable=SC2086
+  $_t docker compose -p julos -f "$DIR/julos/docker-compose.yml" run --rm -T --no-deps -v "$KEYFILE:/run/secrets/caddy_setup_key:ro" julos \
+    setup-key --app caddy --key-file /run/secrets/caddy_setup_key --origin "$CADDY_ORIGIN" --inner "$CADDY_INNER" >/dev/null
+  _rc=$?
+  rm -f "$KEYFILE"
+  return $_rc
+}
+link() { # project service app origin uid [setup]
   [ ! -f "$DIR/$1/.linked" ] || { echo "$3 is linked already."; return 0; }
   dc "$1" up --no-start
   # an install.json that still waits for its first start is never replaced (its code is still good for a while)
   if docker run --rm -v "$1_data:/data" "postgres:$POSTGRES_TAG" test -f /data/install.json; then echo "$3 has its link waiting."; return 0; fi
   _err=$(mktemp)
   if _code=$(dc julos exec -T julos dotnet JulOS.dll install-code --app "$3" --origin "$4" --hub "$HUB" --hub-inner "$HUB_INNER" 2>"$_err"); then
-    printf '{"hub":"%s","origin":"%s","code":"%s","hubInner":"%s"}' "$HUB" "$4" "$_code" "$HUB_INNER" \
+    _setup=""
+    if [ "${6:-}" = setup ]; then
+      _key=$(newpw)
+      setup_key "$_key" || { echo "get.sh: JulOS did not take the setup key for $3 (look: docker compose -p julos -f $DIR/julos/docker-compose.yml logs julos)" >&2; rm -f "$_err"; exit 1; }
+      _setup=$(printf ',"setup":{"name":"%s","key_hash":"%s"}' "$SETUP_NAME" "$(sha256hex "$_key")")
+      _key=""
+    fi
+    printf '{"hub":"%s","origin":"%s","code":"%s","hubInner":"%s"%s}' "$HUB" "$4" "$_code" "$HUB_INNER" "$_setup" \
       | docker run --rm -i -v "$1_data:/data" "postgres:$POSTGRES_TAG" sh -c "umask 077; cat > /data/install.json && chown $5 /data/install.json"
   elif grep -q "already_set_up\|link.already_linked" "$_err"; then
     echo "$3: JulOS has an account or a link already; nothing to make."
@@ -264,7 +296,7 @@ link() { # project service app origin uid
   rm -f "$_err"; : > "$DIR/$1/.linked"
 }
 link docker-app docker-app docker-app "$DOCKER_ORIGIN" 0
-link caddy caddy-app caddy-app "$CADDY_ORIGIN" 1654
+link caddy caddy-app caddy-app "$CADDY_ORIGIN" 1654 setup
 
 echo "Starting the Docker app and Caddy ..."
 dc docker-app up -d

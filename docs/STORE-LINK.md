@@ -162,14 +162,14 @@ Body: `{"reports":[{"kind","type","fingerprint","frames","path","status","source
 | Field | Rule |
 |---|---|
 | `kind` | `exception` or `status` |
-| `type` | text, 1 to 200 characters, no control character |
+| `type` | a .NET type-name shape `^[A-Za-z_][A-Za-z0-9_.+`\[\],<>]*$`, 1 to 200 characters (`http.404` fits) |
 | `fingerprint` | 16 lowercase hex characters (`^[0-9a-f]{16}$`) |
 | `frames` | a list of at most 20 texts, each 1 to 300 characters of ``^[A-Za-z0-9_.`<>+,\[\]-]+:[0-9]+$`` (`Namespace.Type.Method:line`; no path, no space); may be empty |
-| `path` | null, or 1 to 200 characters that start with `/` |
+| `path` | null, or 1 to 200 characters that start with `/`, no `?` and no `#` |
 | `status` | null, or an integer 100 to 599 |
-| `source` | null, or 1 to 200 characters |
-| `appVersion`, `baseVersion` | text, 1 to 50 characters |
-| `firstTime`, `time` | ISO 8601; a time in the future is taken as now; `firstTime` after `time` is moved to `time` |
+| `source` | null, or the same type-name shape as `type` |
+| `appVersion`, `baseVersion` | `^[0-9A-Za-z.+-]{1,50}$` |
+| `firstTime`, `time` | ISO 8601; a time outside [now minus 30 days, now] is taken as the nearest end of it; `firstTime` after `time` is moved to `time` |
 | `count` | an integer 1 to 1,000,000 |
 
 ### What is stored

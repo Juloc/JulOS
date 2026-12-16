@@ -48,6 +48,7 @@ public sealed class IssuerRulesTests
         Assert.Equal(["openid"], IssuerRules.GrantedScopes("openid")!);
         Assert.Equal(["openid", "profile"], IssuerRules.GrantedScopes("profile openid")!.Order());
         Assert.Equal(["openid"], IssuerRules.GrantedScopes("openid offline_access admin")!);         // there is no offline_access and there are no scopes of its own
+        Assert.Equal(["openid", "profile", "email", "roles", "offline_access"], IssuerRules.GrantedScopes("openid profile email roles offline_access admin", standard: true)!);          // a standard client (decision 121)
         Assert.Null(IssuerRules.GrantedScopes("profile"));
         Assert.Null(IssuerRules.GrantedScopes(null));
         Assert.Null(IssuerRules.GrantedScopes(new string('a', 600)));

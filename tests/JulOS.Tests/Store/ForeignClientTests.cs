@@ -118,6 +118,29 @@ public class ForeignClientTests
     }
 
     [Fact]
+    public async Task The_parent_is_the_docker_host_minus_one_label_with_two_labels_left_and_no_registry_suffix()
+    {
+        Assert.Equal("example.com", StoreRules.ParentOf("docker.example.com"));
+        Assert.Equal("example.co.uk", StoreRules.ParentOf("docker.example.co.uk"));
+        Assert.Equal("docker.example.com", StoreRules.ParentOf("a.docker.example.com"));          // exactly one label goes
+        Assert.Equal("local", StoreRules.ParentOf("docker.local"));
+        foreach (var none in new[] { "docker.co.uk", "docker.com.au", "docker.com", "docker.org", "example.com", "docker", "docker.example", null })
+            Assert.Null(StoreRules.ParentOf(none));
+        Assert.True(StoreRules.UnderParent("wiki.example.com", "docker.example.com"));
+        Assert.True(StoreRules.UnderParent("wiki.team.example.com", "docker.example.com"));
+        Assert.False(StoreRules.UnderParent("example.com", "docker.example.com"));
+        Assert.False(StoreRules.UnderParent("wiki.co.uk", "docker.co.uk"));
+
+        // at the door: a docker app at docker.co.uk has no parent, so nothing is registered under it
+        await using var f = await Foreign.StartAsync();
+        await f.Centre.Data.ExecAsync("update instance_settings set value = to_jsonb($1::text) where key = 'store.dockerapp_origin'", CancellationToken.None, "https://docker.co.uk");
+        var key = await StoreDoorTests.KeyAsync(f.Host, "https://docker.co.uk");
+        var no = await f.RegisterAsync(origin: "https://wiki.co.uk", key: key);
+        Assert.Equal((HttpStatusCode.BadRequest, "bad_origin"), (no.Status, no.ErrorCode));
+        Assert.Equal(0, await f.CountAsync("select count(*) from foreign_clients"));
+    }
+
+    [Fact]
     public async Task An_origin_that_a_live_link_another_foreign_app_or_another_client_uses_is_taken_and_a_client_of_another_way_with_the_id_is_taken_too()
     {
         await using var f = await Foreign.StartAsync();

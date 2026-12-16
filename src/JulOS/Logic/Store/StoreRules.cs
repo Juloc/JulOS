@@ -125,15 +125,21 @@ public static partial class StoreRules
     /// <summary>The names under which a bare, one-label parent is accepted (a local network without a domain of its own).</summary>
     private static readonly string[] LocalParents = ["local", "lan", "test", "internal"];
 
+    /// <summary>The first labels of a registry's own two-label suffix (<c>co.uk</c>, <c>com.au</c>): a parent that is one of these is a public suffix and belongs to nobody, so no app can be placed under it. A short list, not a public-suffix database.</summary>
+    private static readonly string[] SuffixFirstLabels = ["co", "com", "org", "net", "gov", "edu", "ac", "or", "ne", "go"];
+
     /// <summary>
-    /// The parent a foreign app's host must lie under: what stands after the first label of the docker app's host (the stack's own address rule, <see cref="PlainHost"/>: the apps are <c>&lt;name&gt;.&lt;parent&gt;</c>). A docker app at a host with too little above it (a parent that is one label and
-    /// no name of a local network) has none, so no foreign app can be placed under it. Null when there is none.
+    /// The parent a foreign app's host must lie under: the docker app's host minus exactly ONE label (the stack's own address rule, <see cref="PlainHost"/>: the apps are <c>&lt;name&gt;.&lt;parent&gt;</c>). The parent must keep at least two labels and be no registry suffix
+    /// (<c>docker.co.uk</c> has none: <c>co.uk</c> is shared by everybody); a one-label parent is accepted only for the names of a local network. Null when there is none.
     /// </summary>
     public static string? ParentOf(string? dockerHost)
     {
         if (!HostOk(dockerHost) || !dockerHost!.Contains('.')) return null;
         var parent = dockerHost[(dockerHost.IndexOf('.') + 1)..];
-        return parent.Contains('.') || LocalParents.Contains(parent) ? parent : null;
+        if (LocalParents.Contains(parent)) return parent;
+        var labels = parent.Split('.');
+        if (labels.Length < 2) return null;
+        return labels.Length == 2 && labels[1].Length == 2 && SuffixFirstLabels.Contains(labels[0]) ? null : parent;
     }
 
     /// <summary>Whether a host lies strictly under the parent of the docker app's host (a sibling of it, or deeper), as the stack's own address rule has it.</summary>

@@ -13,6 +13,7 @@
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <ProjectReference Include="..\..\src\JulOS\JulOS.csproj" />
+    <ProjectReference Include="..\..\src\JulOS.SignIn\JulOS.SignIn.csproj" />
     <!-- the guard of the database tests (TEST-01) lies one folder up, as new-app.sh writes it -->
     <Compile Include="..\TestDbGuard.cs" Link="TestDbGuard.cs" />
     <!-- the rows of the page budget test: made-up data, 10 000 of them -->

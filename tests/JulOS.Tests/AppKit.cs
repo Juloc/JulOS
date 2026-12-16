@@ -46,8 +46,9 @@ internal sealed class AppKit : IAsyncDisposable
     /// <param name="services">More registrations of a test, made before the app's own (a stand-in for another server).</param>
     /// <param name="afterBase">Changes the registrations AFTER the app made all of them (replaces what the app registered with a plain AddSingleton, a stand-in for another server).</param>
     /// <param name="configure">More changes to the host builder (a setting such as the data folder), made after the test's own.</param>
+    /// <param name="signIn">Starts <c>JulOS.SignIn</c> (the program that serves signing in alone, docs/SIGNIN-SERVICE.md) instead of JulOS, on the same kit: its own schema, its own migrations.</param>
     /// <param name="baseAddress">The address the test server answers as (the host and scheme a request sees), for two apps that talk to each other.</param>
-    public static async Task<AppKit> StartAsync(bool background = true, Func<AppKit, Task>? prepare = null, TimeProvider? clock = null, Action<IServiceCollection>? services = null, Action<IServiceCollection>? afterBase = null, string? baseAddress = null, Action<WebApplicationBuilder>? configure = null)
+    public static async Task<AppKit> StartAsync(bool background = true, Func<AppKit, Task>? prepare = null, TimeProvider? clock = null, Action<IServiceCollection>? services = null, Action<IServiceCollection>? afterBase = null, string? baseAddress = null, Action<WebApplicationBuilder>? configure = null, bool signIn = false)
     {
         var admin = Database();
         var kit = new AppKit();
@@ -56,7 +57,7 @@ internal sealed class AppKit : IAsyncDisposable
         kit.Connection = connection;
         kit._data = NpgsqlDataSource.Create(connection);
         if (prepare is not null) await prepare(kit);
-        kit.App = JulOSHost.Build([], b =>
+        Action<WebApplicationBuilder> host = b =>
         {
             b.Configuration["BASE_DB"] = connection;
             b.Configuration["BASE_SECRET_KEY"] = Key;
@@ -68,8 +69,10 @@ internal sealed class AppKit : IAsyncDisposable
             // the test server knows no client address: every request comes from the same made-up one, as it would from one browser
             b.Services.AddTransient<IStartupFilter, ClientFilter>();
             if ((!background && BackgroundWork.Length > 0) || afterBase is not null) b.Host.UseServiceProviderFactory(new WithoutBackgroundWork(background ? [] : BackgroundWork, afterBase));
-        });
-        await JulOSHost.StartAsync(kit.App);
+        };
+        kit.App = signIn ? JulOS.SignIn.SignInHost.Build([], host) : JulOSHost.Build([], host);
+        if (signIn) await JulOS.SignIn.SignInHost.StartAsync(kit.App);
+        else await JulOSHost.StartAsync(kit.App);
         kit.Client = kit.App.GetTestClient();
         return kit;
     }

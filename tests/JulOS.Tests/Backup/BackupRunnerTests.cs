@@ -1,4 +1,5 @@
 using Base.Data;
+using Base.Web.Backup;
 using RecoveryKey = Base.Web.Backup.RecoveryKey;
 using JulOS.Backup;
 using JulOS.Tests.Import;
@@ -84,13 +85,37 @@ public class BackupRunnerTests
         if (!OperatingSystem.IsWindows()) Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(Path.Combine(target, second.File!)));
     }
 
+    [Fact]
+    public async Task The_second_target_is_the_bases_folder_target_that_leaves_every_foreign_file_alone_and_copies_an_old_dump_too()
+    {
+        await using var h = await BackupHost.StartAsync();
+        var target = Temp();
+        await File.WriteAllTextAsync(Path.Combine(target, "notes.txt"), "mine");
+        await File.WriteAllTextAsync(Path.Combine(target, "julos-db-old.sql.gz"), "not a dump of ours by name");
+        await File.WriteAllTextAsync(Path.Combine(target, "x.sql.gz.sha256"), "someone else's");
+        // an old dump (the plain gzip of before decision 134) lies in the backup folder, inside the retention: it is copied as it is, read back and compared
+        var old = Path.Combine(h.Dir, BackupRules.Prefix + h.Host.Clock.GetUtcNow().AddHours(-30).UtcDateTime.ToString("yyyyMMdd'T'HHmmss'Z'") + BackupRules.OldSuffix);
+        await Fixtures.MakeOldDumpAsync(h, old);
+        await Set(h, "backup.copyPath", System.Text.Json.JsonSerializer.Serialize(target));
+        var o = await h.BackupAsync();
+        Assert.True((await h.Status.GetAsync()).CopyOk);
+        var names = Names(target);
+        Assert.Contains(o.File!, names);
+        Assert.Contains(Path.GetFileName(old), names);
+        Assert.Contains(Path.GetFileName(old) + ".sha256", names);
+        Assert.Equal(await File.ReadAllBytesAsync(old), await File.ReadAllBytesAsync(Path.Combine(target, Path.GetFileName(old))));
+        foreach (var foreign in new[] { "notes.txt", "julos-db-old.sql.gz", "x.sql.gz.sha256" }) Assert.Contains(foreign, names);
+        Assert.Equal("mine", await File.ReadAllTextAsync(Path.Combine(target, "notes.txt")));
+        Assert.DoesNotContain(names, n => n.EndsWith(".tmp"));
+    }
+
     /// <summary>A target whose copy arrives changed.</summary>
     private sealed class Flipping(Dictionary<string, byte[]> files) : IBackupTarget
     {
         public List<string> Deleted { get; } = [];
         public string Description => "stub";
         public Task OpenAsync(CancellationToken ct) => Task.CompletedTask;
-        public Task<IReadOnlyList<BackupTargetFile>> ListAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<BackupTargetFile>>([.. files.Select(f => new BackupTargetFile(f.Key, f.Value.Length))]);
+        public Task<IReadOnlyList<BackupTargetFile>> ListAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<BackupTargetFile>>([.. files.Select(f => new BackupTargetFile(f.Key, f.Value.Length, DateTimeOffset.UnixEpoch))]);
         public Task<byte[]?> ReadAsync(string name, CancellationToken ct) => Task.FromResult(files.TryGetValue(name, out var b) ? b : null);
         public Task<Stream?> OpenReadAsync(string name, CancellationToken ct) => Task.FromResult<Stream?>(files.TryGetValue(name, out var b) ? new MemoryStream(b) : null);
         public Task PutAsync(string name, Stream content, CancellationToken ct) => Task.CompletedTask;

@@ -3,7 +3,7 @@
 Updated 2026-12-16 (dev VM). Older state: [history/STATE-2026-12-13.md](history/STATE-2026-12-13.md).
 
 ## Live
-`ghcr.io/juloc/julos:1.0.1-dev.13` (base 2.0.1-dev.45) on the home server since 16 Dec, deployed by the coordinator (healthy, six migrations ran, a database dump before; way back: 1.0.1-dev.10). Looked at read-only in a browser: the desk, the store window and the sign-in centre load. Not checked live: a store link, a foreign app.
+`ghcr.io/juloc/julos:1.0.1-dev.14` (base 2.0.1-dev.45) on the home server since 16 Dec, deployed by the coordinator (healthy, migration 023 ran). The database of this JulOS is `julos_next`; a dump of it was made right after dev.14, and the deploy dumps take that database from now on (the dumps before dev.13 and dev.14 were of the old `julos` database). JulOS's own daily backup covers `julos_next`. Looked at read-only on dev.13: the desk, the store window and the sign-in centre load. Not checked live: a store link, a foreign app, an error report.
 
 ## dev
 - **1.0.1-dev.13:** base 2.0.1-dev.45 (the second factor is optional for everyone, an invitation offers the passkey first, `PartAssemblies`); sign-in clients for foreign apps through the docker app's door, their messages and declared roles (decision 129).

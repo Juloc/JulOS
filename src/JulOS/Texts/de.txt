@@ -924,7 +924,7 @@ start.addr.token.netcup.step3.note = Das API-Passwort wird nur einmal gezeigt. J
 form.error.start.addr.token = Dieses Feld darf nicht leer sein.
 form.error.start.addr.domain = Das ist kein Domainname, zum Beispiel example.com.
 form.error.start.addr.how = Wähle, wie du JulOS erreichen willst.
-form.error.start.addr.fixed = Die Domain ist schon an Caddy übergeben; zurück zu "Nur zu Hause" geht hier nicht.
+form.error.start.addr.fixed = Die Domain läuft schon und bleibt. Zurück zu "Nur zu Hause" geht nur, solange sie nicht läuft.
 start.addr.status = Stand
 start.addr.st.dns = DNS gefunden
 start.addr.st.dns.done = Alle Namen zeigen auf diesen Server.
@@ -977,3 +977,14 @@ start.family.link_title = Einladungslink
 start.family.link_text = Der Link gilt bis {date} und wird nur jetzt gezeigt. Schicke ihn an {name}.
 start.family.qr = QR-Code des Einladungslinks
 start.family.done = Du hast schon eine Person eingeladen. Du kannst noch jemanden einladen.
+
+# Korrekturen der Prüfung (Entscheidung 135)
+start.addr.retry_title = Erneut versuchen
+start.addr.retry_text = Die Domain läuft noch nicht. Prüfe die Angaben und versuche es noch einmal. Den Zugang zum DNS-Anbieter gibst du neu ein; er wird nie wieder angezeigt. Bis die Domain läuft, kannst du oben auch "Nur zu Hause" wählen.
+start.addr.retry = Erneut versuchen
+start.addr.foreign = Caddy hat schon eine Einrichtung für {domain}. Das ist nicht die, die hier übergeben wurde.
+start.addr.foreign_text = Ändere sie auf Caddys eigenen Seiten. Hier kannst du "Nur zu Hause" wählen.
+form.error.start.addr.other = Caddy hat schon eine Einrichtung für eine andere Domain. Ändere sie auf Caddys eigenen Seiten.
+err.setup.unknown = Caddy meldet ein Problem, das JulOS nicht kennt. Schau auf Caddys eigenen Seiten nach.
+start.apps.rest = Mit einem Druck starten höchstens {max} Apps. {n} weitere warten: wähle sie danach noch einmal.
+start.apps.more = Weitere Apps wählen

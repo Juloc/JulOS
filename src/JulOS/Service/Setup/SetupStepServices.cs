@@ -38,7 +38,7 @@ public sealed class ReadSetupProgress : Service<None, SetupProgress>
 }
 
 /// <summary>What the page of the step "address" shows: the owner's choice so far (null, <c>home</c> or <c>domain</c>) and whether the start package left a certificate of JulOS's own authority to load.</summary>
-public sealed record SetupAddressView(string? Chosen, bool Certificate);
+public sealed record SetupAddressView(string? Chosen, bool Certificate, string? Domain = null);
 
 /// <summary>The owner's choice of address and whether there is a certificate to offer; one trip, the owner alone.</summary>
 [NoTool("the guided setup is the administration of the owner, not a tool (TOOL-04)")]
@@ -53,9 +53,10 @@ public sealed class ReadSetupAddress(JulOS.Backup.BackupPaths paths) : Service<N
         var batch = c.Sql.Batch();
         var owner = batch.Add(StoreErrors.IsOwnerSql, r => r.GetBoolean(0), c.UserId);
         var chosen = batch.Add("select value #>> '{}' from instance_settings where key = 'setup.address'", r => r.GetString(0));
+        var domain = batch.Add("select value #>> '{}' from instance_settings where key = 'setup.domain'", r => r.GetString(0));
         await batch.RunAsync(c.Ct);
         if (!owner.Items.Single()) return CentreErrors.OwnerOnly;
-        return new SetupAddressView(chosen.Items.FirstOrDefault() is SetupRules.Home or SetupRules.Domain ? chosen.Items[0] : null, File.Exists(Path.Combine(paths.DataDir, CertificateFile)));
+        return new SetupAddressView(chosen.Items.FirstOrDefault() is SetupRules.Home or SetupRules.Domain ? chosen.Items[0] : null, File.Exists(Path.Combine(paths.DataDir, CertificateFile)), domain.Items.FirstOrDefault());
     }
 }
 
@@ -80,21 +81,27 @@ public sealed class ReadHomeCertificate(JulOS.Backup.BackupPaths paths) : Servic
     }
 }
 
-/// <summary>"Only at home" or "with a domain of my own" as the owner chose it. The domain is fixed once chosen (Caddy takes it once); home may be changed to the domain later. The history says it.</summary>
+/// <summary>What the owner chose for the address: <c>How</c> is <see cref="SetupRules.Home"/> or <see cref="SetupRules.Domain"/>; <c>Domain</c> is the plain name that went to Caddy (only with the domain).</summary>
+public sealed record SetupAddressInput(string How, string? Domain = null);
+
+/// <summary>
+/// "Only at home" or "with a domain of my own" as the owner chose it, and the domain that went to Caddy. Going back to "home" is allowed here; the PAGE refuses it while the domain really works (it asks Caddy), because only it knows Caddy's state. The history says it.
+/// </summary>
 [NoTool("the guided setup is the administration of the owner, not a tool (TOOL-04)")]
-public sealed class SaveSetupAddress(AuditStore audit) : Service<string, None>
+public sealed class SaveSetupAddress(AuditStore audit) : Service<SetupAddressInput, None>
 {
     public override ServiceInfo Info => new(Op.Write, HubPermissions.Centre, Area.Admin);
 
-    protected override Error? Validate(string input) => input is SetupRules.Home or SetupRules.Domain ? null : CentreErrors.Field("how", "start.addr.how");
+    protected override Error? Validate(SetupAddressInput input) =>
+        input.How is SetupRules.Home or SetupRules.Domain && (input.Domain is null || SetupRules.CleanDomain(input.Domain) == input.Domain) ? null : CentreErrors.Field("how", "start.addr.how");
 
-    protected override async ValueTask<Result<None>> Run(Call<string> c)
+    protected override async ValueTask<Result<None>> Run(Call<SetupAddressInput> c)
     {
         if (!await AppRegistry.IsOwnerAsync(c.Tx, c.UserId, c.Ct)) return CentreErrors.OwnerOnly;
-        var now = (await c.Tx.QueryAsync("select value #>> '{}' from instance_settings where key = 'setup.address'", r => r.GetString(0), c.Ct)).FirstOrDefault();
-        if (now == SetupRules.Domain && c.In == SetupRules.Home) return CentreErrors.Field("how", "start.addr.fixed");
-        await c.Tx.ExecAsync("insert into instance_settings (key, value) values ($1, to_jsonb($2::text)) on conflict (key) do update set value = excluded.value, updated_at = now()", c.Ct, SetupRules.AddressKey, c.In);
-        await audit.AddAsync(c.Tx, c.Caller.Name, "setup.address", c.Client.Address, c.In, c.Ct);
+        await c.Tx.ExecAsync("insert into instance_settings (key, value) values ($1, to_jsonb($2::text)) on conflict (key) do update set value = excluded.value, updated_at = now()", c.Ct, SetupRules.AddressKey, c.In.How);
+        if (c.In.How == SetupRules.Domain && c.In.Domain is { } domain)
+            await c.Tx.ExecAsync("insert into instance_settings (key, value) values ($1, to_jsonb($2::text)) on conflict (key) do update set value = excluded.value, updated_at = now()", c.Ct, SetupRules.DomainKey, domain);
+        await audit.AddAsync(c.Tx, c.Caller.Name, "setup.address", c.Client.Address, c.In.How + (c.In.Domain is null ? "" : " " + c.In.Domain), c.Ct);
         return new None();
     }
 }

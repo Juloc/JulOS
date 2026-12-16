@@ -12,6 +12,11 @@ public static class SetupRules
     public const string AddressKey = "setup.address";
     public const string Home = "home", Domain = "domain";
 
+    /// <summary>The domain the owner handed to Caddy in the guide: told apart from a setup Caddy holds for another domain (decision 135).</summary>
+    public const string DomainKey = "setup.domain";
+
+    public static SettingRule DomainRule => SettingRule.Text(DomainKey, SettingScope.Instance, 253);
+
     public static SettingRule AddressRule => SettingRule.OneOf(AddressKey, SettingScope.Instance, Home, Domain);
 
     /// <summary>The names the first setup hands to Caddy, the same three routes the start package makes at home (<c>deploy/start/get.sh</c>, label and upstream).</summary>

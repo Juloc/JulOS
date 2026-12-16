@@ -924,7 +924,7 @@ start.addr.token.netcup.step3.note = The API password is shown only once. JulOS 
 form.error.start.addr.token = This field must not be empty.
 form.error.start.addr.domain = That is not a domain name, for example example.com.
 form.error.start.addr.how = Choose how you want to reach JulOS.
-form.error.start.addr.fixed = The domain has been handed to Caddy; going back to "Only at home" is not possible here.
+form.error.start.addr.fixed = The domain works already, so it stays. Going back to "Only at home" is possible only while it does not work.
 start.addr.status = Status
 start.addr.st.dns = DNS found
 start.addr.st.dns.done = All names point to this server.
@@ -977,3 +977,14 @@ start.family.link_title = Invitation link
 start.family.link_text = The link is good until {date} and shown only now. Send it to {name}.
 start.family.qr = QR code of the invitation link
 start.family.done = You have invited a person already. You can invite another one.
+
+# Fixes of the review (decision 135)
+start.addr.retry_title = Try again
+start.addr.retry_text = The domain does not work yet. Check the entries and try again. You enter the access to the DNS provider anew; it is never shown again. Until the domain works you can also choose "Only at home" above.
+start.addr.retry = Try again
+start.addr.foreign = Caddy already has a setup for {domain}. It is not the one handed over here.
+start.addr.foreign_text = Change it on Caddy's own pages. Here you can choose "Only at home".
+form.error.start.addr.other = Caddy already has a setup for another domain. Change it on Caddy's own pages.
+err.setup.unknown = Caddy reports a problem JulOS does not know. Look at Caddy's own pages.
+start.apps.rest = One press starts at most {max} apps. {n} more are waiting: choose them again afterwards.
+start.apps.more = Choose more apps

@@ -141,9 +141,119 @@ public partial class StartStepsTests
         var part = await h.GetAsync("/start/address/status");
         Assert.Equal(HttpStatusCode.OK, part.Status);
 
-        // the domain is fixed once Caddy has it: back to "only at home" is refused
+        // the domain is fixed once it works: back to "only at home" is refused then (and allowed before, see the test of the correction)
+        caddy.Dns = "seen"; caddy.Cert = "issued"; caddy.Route = "live";
         var back = await h.PostAsync("/start/address?setup=address", ("how", "home"));
         Assert.NotEqual(HttpStatusCode.SeeOther, back.Status);
+        Assert.Contains("works already", back.Html);
+    }
+
+    [Fact]
+    public async Task The_domain_step_asks_Really_and_nothing_goes_to_caddy_before_the_press()
+    {
+        var caddy = new FakeCaddy(CaddySetupTests.Key);
+        await using var h = await StartAsync(caddy);
+        var page = await h.GetAsync("/start/address?setup=address");
+        Assert.Contains("name=\"_confirms\"", page.Html);          // the button of the form is the confirmation
+        Assert.Contains("Caddy is given your domain and the first names once", page.Html);
+        var unpressed = await h.Links.PostAsync("/start/address?setup=address", h.Owner, null, ("how", "domain"), ("domain", "example.test"), ("provider", ""));
+        Assert.True(ReallyKit.IsReally(unpressed.Status, unpressed.Html), "the question comes back on the same page");
+        Assert.Null(caddy.Domain);
+        Assert.DoesNotContain(caddy.Requests, r => r.Method == HttpMethod.Post);
+        var pressed = await h.Links.PostAsync("/start/address?setup=address", h.Owner, OldInstall.OwnerId, ("how", "domain"), ("domain", "example.test"), ("provider", ""));
+        Assert.Equal(HttpStatusCode.SeeOther, pressed.Status);
+        Assert.Equal("example.test", caddy.Domain);
+    }
+
+    [Fact]
+    public async Task A_failed_domain_shows_the_form_again_with_the_values_kept_and_the_owner_may_go_back_home_until_it_works()
+    {
+        var caddy = new FakeCaddy(CaddySetupTests.Key);
+        await using var h = await StartAsync(caddy);
+        Assert.Equal(HttpStatusCode.SeeOther, (await h.PostAsync("/start/address?setup=address", ("how", "domain"), ("domain", "example.test"), ("provider", "netcup"), ("token_customer_number", "10001"), ("token_api_key", "key-made-up"), ("token_api_password", "password-made-up-0001"))).Status);
+        Assert.Equal("wildcard", caddy.Mode);
+        caddy.Dns = "wrong_address"; caddy.Cert = "failed"; caddy.ApplyError = ("setup_failed", "Text of the other server");
+
+        var page = await h.GetAsync("/start/address?setup=address");
+        Assert.Contains("Try again", page.Html);
+        Assert.Matches("name=\"domain\"[^>]*value=\"example.test\"|value=\"example.test\"[^>]*name=\"domain\"", page.Html);          // the domain is kept
+        Assert.DoesNotContain("password-made-up-0001", page.Html);          // the DNS access never comes back (SEC)
+        Assert.DoesNotContain("key-made-up", page.Html);
+        Assert.DoesNotContain("Text of the other server", page.Html);          // Caddy's own text never reaches the page
+
+        // "try again" goes to the door: Caddy holds the setup and takes it once, the text says where it is changed; nothing is made up
+        var again = await h.PostAsync("/start/address?setup=address", ("how", "domain"), ("do", "retry"), ("domain", "example.test"), ("provider", ""));
+        Assert.NotEqual(HttpStatusCode.SeeOther, again.Status);
+        Assert.Contains("The domain is set up already", again.Html);
+
+        // while it does not work the owner may go back to "only at home"
+        var home = await h.PostAsync("/start/address?setup=address", ("how", "home"));
+        Assert.Equal(HttpStatusCode.SeeOther, home.Status);
+        Assert.Equal("home", (await h.Links.Centre.Data.QueryAsync("select value #>> '{}' from instance_settings where key = 'setup.address'", r => r.GetString(0), CancellationToken.None)).Single());
+    }
+
+    [Fact]
+    public async Task A_setup_in_caddy_for_another_domain_is_told_and_never_shown_as_the_owners()
+    {
+        var caddy = new FakeCaddy(CaddySetupTests.Key);
+        await using var h = await StartAsync(caddy);
+        Assert.Equal(HttpStatusCode.SeeOther, (await h.PostAsync("/start/address?setup=address", ("how", "domain"), ("domain", "mine.test"), ("provider", ""))).Status);
+        var data = h.Links.Centre.Data;
+
+        // the guide's domain is another one than the one Caddy holds
+        await data.ExecAsync("update instance_settings set value = to_jsonb('other.test'::text) where key = 'setup.domain'", CancellationToken.None);
+        var page = await h.GetAsync("/start/address?setup=address");
+        Assert.Contains("Caddy already has a setup for mine.test", page.Html);
+        Assert.DoesNotContain("DNS found", page.Html);
+
+        // and a press for a domain Caddy does not hold is refused with that word, the choice is not saved for it
+        await data.ExecAsync("update instance_settings set value = to_jsonb('home'::text) where key = 'setup.address'", CancellationToken.None);
+        var other = await h.PostAsync("/start/address?setup=address", ("how", "domain"), ("domain", "third.test"), ("provider", ""));
+        Assert.NotEqual(HttpStatusCode.SeeOther, other.Status);
+        Assert.Contains("Caddy already has a setup for another domain", other.Html);
+        Assert.Equal("home", (await data.QueryAsync("select value #>> '{}' from instance_settings where key = 'setup.address'", r => r.GetString(0), CancellationToken.None)).Single());
+    }
+
+    [Theory]
+    [InlineData("setup_failed", "err.setup.failed")]
+    [InlineData("setup_done", "err.setup.done")]
+    [InlineData("setup.unreachable", "err.setup.unreachable")]
+    [InlineData("invalid_domain", "err.setup.invalid_domain")]
+    [InlineData("surprise_code <b>x</b>", "err.setup.unknown")]
+    [InlineData("../../x", "err.setup.unknown")]
+    [InlineData("setup_", "err.setup.unknown")]
+    [InlineData("", "err.setup.unknown")]
+    public void The_text_of_a_code_comes_only_from_the_known_list_and_never_from_foreign_text(string code, string key) =>
+        Assert.Equal(key, JulOS.Start.DomainPanel.TextKey(code));
+
+    [Fact]
+    public async Task The_generic_text_for_an_unknown_code_exists_in_both_languages_and_a_known_code_shows_its_own_text()
+    {
+        var caddy = new FakeCaddy(CaddySetupTests.Key);
+        await using var h = await StartAsync(caddy);
+        await h.PostAsync("/start/address?setup=address", ("how", "domain"), ("domain", "example.test"), ("provider", ""));
+        caddy.ApplyError = ("surprise_code", "Text of the other server");          // the integration keeps only a known code; the panel checks again
+        var page = await h.GetAsync("/start/address/status");
+        Assert.Contains("Caddy could not do the setup.", page.Html);
+        Assert.DoesNotContain("surprise_code", page.Html);
+        Assert.DoesNotContain("Text of the other server", page.Html);
+        var dir = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "JulOS", "Texts");
+        foreach (var lang in new[] { "en", "de" })
+            Assert.Contains(await File.ReadAllLinesAsync(Path.Combine(dir, lang + ".txt")), l => l.StartsWith("err.setup.unknown = ", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task One_press_of_the_apps_step_starts_at_most_six_installs_and_says_the_rest_waits()
+    {
+        await using var h = await StartAsync(withIssuer: true);
+        for (var i = 0; i < 6; i++) h.Docker.Catalog.Add(("extra" + i, "Extra " + i, "1.0.0", false, "home", 0, null));          // 9 apps in all
+        var ids = new[] { "todo", "notes", "extra0", "extra1", "extra2", "extra3", "extra4", "extra5" };
+        var started = await h.PostAsync("/start/apps?setup=apps", [.. ids.Select(id => ("app", id))]);
+        Assert.Equal(HttpStatusCode.SeeOther, started.Status);
+        Assert.Equal(6, h.Docker.Requests.Count(r => r.Method == HttpMethod.Post && r.Path.EndsWith("/installs", StringComparison.Ordinal)));
+        Assert.Contains("rest=2", started.Location);
+        var page = await h.GetAsync(started.Location!);
+        Assert.Contains("One press starts at most 6 apps. 2 more are waiting", page.Html);
     }
 
     [Fact]
@@ -235,6 +345,10 @@ public partial class StartStepsTests
             Assert.True(HttpStatusCode.Forbidden == (await h.GetAsync(page, admin)).Status, "other administrator: " + page);
         }
         Assert.Equal(HttpStatusCode.Forbidden, (await h.Links.PostAsync("/start/family", h.Member, null, ("name", "eve"))).Status);
+        // another administrator may add people in the base, not in this step: refused before anything is written
+        var people = (await h.Links.Centre.Data.QueryAsync("select count(*)::int from users", r => r.GetInt32(0), CancellationToken.None)).Single();
+        Assert.Equal(HttpStatusCode.Forbidden, (await h.Links.PostAsync("/start/family", admin, null, ("name", "eve"))).Status);
+        Assert.Equal(people, (await h.Links.Centre.Data.QueryAsync("select count(*)::int from users", r => r.GetInt32(0), CancellationToken.None)).Single());
         Assert.Equal(HttpStatusCode.Forbidden, (await h.Links.PostAsync("/start/apps", admin, null, ("app", "todo"))).Status);
         Assert.DoesNotContain(h.Docker.Requests, r => r.Method == HttpMethod.Post);
         var asMember = await ProgressAsync(h.Links.Centre, h.Member);

@@ -49,8 +49,10 @@ internal static class SetupLink
 public sealed class StartDomainSetup(AppConnections connections, CaddySetup caddy, AuditStore audit) : Service<DomainSetupInput, SetupStarted>
 {
     public const int MaxNames = 10;
+    /// <summary>The critical step (AUTH-15): the domain goes to Caddy once and the token of the DNS provider goes with it; the button of the form is the confirmation.</summary>
+    public const string Purpose = "setup.domain";
 
-    public override ServiceInfo Info => new(Op.Write, HubPermissions.Centre, Area.Admin) { Secret = true };
+    public override ServiceInfo Info => new(Op.Write, HubPermissions.Centre, Area.Admin) { Secret = true, StepUp = Purpose };
 
     protected override Error? Validate(DomainSetupInput input)
     {

@@ -26,6 +26,7 @@ public sealed class AddressPage(ReadSetupAddress read, ReadDomainSetup status, S
     private SetupStatus? _status;
     private string? _statusError;
     private string _start = SetupRules.Home;
+    private string? _foreign;
     private string _os = "iphone";
 
     public override async ValueTask Load(PageContext c)
@@ -39,7 +40,9 @@ public sealed class AddressPage(ReadSetupAddress read, ReadDomainSetup status, S
         var asked = await c.Run(status, default);
         _status = asked.Ok ? asked.Value : null;
         _statusError = asked.Ok ? null : asked.Error!.Code;
-        if (!DomainPanel.IsFinal(_status, _statusError)) ticker.Arm();
+        // Caddy holds a setup for a domain that is not the one handed over here: it is told so and not shown as the owner's
+        _foreign = _status is not null && _view.Domain is not null && !string.Equals(_status.Domain, _view.Domain, StringComparison.OrdinalIgnoreCase) ? SetupRules.CleanDomain(_status.Domain) ?? "?" : null;
+        if (_foreign is null && !DomainPanel.IsFinal(_status, _statusError)) ticker.Arm();
     }
 
     private static Error Wrong(string field, string code) => new(ErrorKind.Invalid, "invalid", "Some fields are not valid.", new Dictionary<string, string> { [field] = code });
@@ -47,16 +50,19 @@ public sealed class AddressPage(ReadSetupAddress read, ReadDomainSetup status, S
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var how = form.Get("how");
+        var act = form.Get("do");
         var chosen = await c.Run(read, default);
         if (!chosen.Ok) return PageResult.Fail(chosen.Error!);
         if (how == SetupRules.Home)
         {
-            var saved = await c.Run(save, SetupRules.Home);
+            // back to "home" is possible until the domain works: only Caddy knows, so the page asks it (a Caddy that does not answer or knows no setup does not hold the owner)
+            if (chosen.Value.Chosen == SetupRules.Domain && await c.Run(status, default) is { Ok: true } now && DomainPanel.Works(now.Value)) return PageResult.Again(Wrong("how", "start.addr.fixed"));
+            var saved = await c.Run(save, new SetupAddressInput(SetupRules.Home));
             return saved.Ok ? PageResult.Redirect(SetupFrame.AfterStep(Key)) : PageResult.Again(saved.Error!);
         }
         if (how != SetupRules.Domain) return PageResult.Again(Wrong("how", "start.addr.how"));
-        // handed over already: the press only goes on (or, from another page of the choice, shows the status)
-        if (chosen.Value.Chosen == SetupRules.Domain) return PageResult.Redirect(form.Get("do") == "go" ? SetupFrame.AfterStep(Key) : StartParts.Own(Key));
+        // handed over already: the press only goes on (or, from another page of the choice, shows the status); "try again" goes on to the door below
+        if (chosen.Value.Chosen == SetupRules.Domain && act != "retry") return PageResult.Redirect(act == "go" ? SetupFrame.AfterStep(Key) : StartParts.Own(Key));
 
         var domain = SetupRules.CleanDomain(form.Get("domain"));
         if (domain is null) return PageResult.Again(Wrong("domain", "start.addr.domain"));
@@ -75,9 +81,15 @@ public sealed class AddressPage(ReadSetupAddress read, ReadDomainSetup status, S
             if (empty.Count > 0) return PageResult.Again(new Error(ErrorKind.Invalid, "invalid", "Some fields are not valid.", empty));
         }
         var started = await c.Run(start, new DomainSetupInput(domain, provider is null ? SetupModes.Names : SetupModes.Wildcard, provider?.Kind, token, [.. SetupRules.Names]));
-        // "done" says Caddy has the setup already (a first press whose answer got lost): the choice is kept all the same, the status then tells the rest
-        if (!started.Ok && started.Error!.Code != "setup.done") return PageResult.Again(started.Error!);
-        var kept = await c.Run(save, SetupRules.Domain);
+        if (!started.Ok)
+        {
+            if (started.Error!.Code != "setup.done") return PageResult.Again(started.Error!);
+            // Caddy takes the setup ONCE and holds one: either the owner's own (a first press whose answer got lost: the choice is kept, the status tells the rest) or another one, which is never shown as his
+            var held = await c.Run(status, default);
+            if (held.Ok && !string.Equals(held.Value.Domain, domain, StringComparison.OrdinalIgnoreCase)) return PageResult.Again(Wrong("domain", "start.addr.other"));
+            if (act == "retry") return PageResult.Again(started.Error!);          // Caddy has it and does not take it again: the owner changes it on Caddy's own pages (the text says so)
+        }
+        var kept = await c.Run(save, new SetupAddressInput(SetupRules.Domain, domain));
         return kept.Ok ? PageResult.Redirect(StartParts.Own(Key)) : PageResult.Again(kept.Error!);
     }
 
@@ -95,7 +107,7 @@ public sealed class AddressPage(ReadSetupAddress read, ReadDomainSetup status, S
             new ChoiceTiles("how", "start.addr.how", Form, [new(SetupRules.Home, "start.addr.home", "start.addr.home_line"), new(SetupRules.Domain, "start.addr.domain_choice", "start.addr.domain_line")], _view.Chosen ?? _start),
             new El(Tag.Div, HomePart()).Class("stack").Class("start-when-home"),
             new El(Tag.Div, DomainPart(handed)).Class("stack").Class("start-when-domain"),
-            StartParts.End(Key, primary, false)) { Id = id };
+            StartParts.End(Key, primary, false)) { Id = id, Confirms = StartDomainSetup.Purpose };
         page.Add(new El(Tag.Div, new Card(null, form)).Class("start-addr"));
     }
 
@@ -121,9 +133,9 @@ public sealed class AddressPage(ReadSetupAddress read, ReadDomainSetup status, S
 
     // ---- with a domain ----
 
-    private IComponent[] DomainPart(bool handed)
+    /// <summary>The fields of the domain step: the domain (kept), the note on DNS and ports, the provider and its token (never kept: a password field is never written back).</summary>
+    private IComponent[] DomainFields(string start)
     {
-        if (handed) return HandedPart();
         var provider = SetupRules.Providers[0];
         Choice[] providers = [new("", "start.addr.provider_none"), .. SetupRules.Providers.Select(p => new Choice(p.Kind, "start.addr.provider." + p.Kind))];
         List<IComponent> token = [];
@@ -132,16 +144,23 @@ public sealed class AddressPage(ReadSetupAddress read, ReadDomainSetup status, S
         token.Add(new FoldCard("start.addr.where", new ApplySteps("start.addr.where_steps", [.. new[] { 1, 2, 3 }.Select(n => new ApplyStep($"start.addr.token.{provider.Kind}.step{n}", ApplyState.Waiting, $"start.addr.token.{provider.Kind}.step{n}.note"))])));
         return
         [
-            new FormControl("domain", "start.addr.domain_field", Form, ControlKind.Text, 253).Hint("start.addr.domain_hint").Hints("off", "url").Raw(),
+            new FormControl("domain", "start.addr.domain_field", Form, ControlKind.Text, 253, start).Hint("start.addr.domain_hint").Hints("off", "url").Raw(),
             new Notice("info", new T("start.addr.dns_note")),
             new FormSelect("provider", "start.addr.provider", Form, providers, "").Hint("start.addr.provider_hint"),
             new El(Tag.Div, [.. token]).Class("stack").Class("start-when-netcup"),
+            new El(Tag.P, new T("stepup.for." + StartDomainSetup.Purpose)).Class("field-hint"),
         ];
     }
 
+    private IComponent[] DomainPart(bool handed) => handed ? HandedPart() : DomainFields("");
+
     private IComponent[] HandedPart()
     {
+        // another setup in Caddy: told, not shown as the owner's
+        if (_foreign is { } other)
+            return [new Notice("warn", new Say("start.addr.foreign", ("domain", other))), new El(Tag.P, new T("start.addr.foreign_text")).Class("field-hint")];
         var done = DomainPanel.IsFinal(_status, _statusError);
+        var works = _status is not null && DomainPanel.Works(_status);
         List<IComponent> part =
         [
             new El(Tag.H3, new T("start.addr.status")).Class("ct"),
@@ -149,6 +168,14 @@ public sealed class AddressPage(ReadSetupAddress read, ReadDomainSetup status, S
             new El(Tag.P, new T("start.addr.go_on")).Class("field-hint"),
         ];
         if (!done) part.Add(new NoScriptRefresh(5));
+        // not working (failed or still running): the form again with the values kept ("try again"), and the other tile ("only at home") stays open until the domain works
+        if (!works)
+        {
+            part.Add(new El(Tag.H3, new T("start.addr.retry_title")).Class("ct"));
+            part.Add(new El(Tag.P, new T("start.addr.retry_text")).Class("muted"));
+            part.AddRange(DomainFields(_view.Domain ?? _status?.Domain ?? ""));
+            part.Add(new El(Tag.Div, new Button("start.addr.retry", ButtonKind.Tonal) { Name = "do", Value = "retry" }).Class("cluster"));
+        }
         return [.. part];
     }
 }

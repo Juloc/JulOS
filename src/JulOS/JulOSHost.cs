@@ -45,7 +45,7 @@ public static class JulOSHost
         PartAssemblies = [SignInParts.Assembly],          // the sign-in code of JulOS.Core: its services, pages and texts (decision 791)
         Migrations = [Migrations],
         // the sign-in centre (docs/ON-BASE.md steps 3b and 3c): its address and its owner, instance settings (OPS-03)
-        Settings = [JulOS.Setup.SetupRules.AddressRule, IssuerSettings.Rule, IssuerOwner.Rule, ToolSettings.Rule, ToolCards.Rule, StoreSettings.DockerRule, StoreSettings.InnerRule, .. BackupSettings.Rules],
+        Settings = [JulOS.Setup.SetupRules.AddressRule, JulOS.Setup.SetupRules.DomainRule, IssuerSettings.Rule, IssuerOwner.Rule, ToolSettings.Rule, ToolCards.Rule, StoreSettings.DockerRule, StoreSettings.InnerRule, .. BackupSettings.Rules],
         // the door of the AI app's tool calls (decisions 22 to 27): the AI app connects to JulOS with the scope tools (the base's connect, CONTRACT-03) and its key opens the own door /api/tools/v1 (SEC-07)
         // how people come into an app (decisions 28 and 29, AUTH-11 of the base): a person who comes in by themselves is a member of JulOS with a role in ONE app; the hook writes it in the transaction. The roles of the apps are the centre's, the owner's alone
         Registration = new RegistrationOptions { Role = "member" },

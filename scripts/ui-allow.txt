@@ -1,0 +1,79 @@
+class	src/JulOS.Core/Pages/Hub/IssuerPages.cs	auth-form
+class	src/JulOS.Core/Pages/Hub/IssuerPages.cs	auth-form
+class	src/JulOS.Core/Pages/Hub/IssuerPages.cs	auth-form
+class	src/JulOS.Core/Pages/Hub/IssuerPages.cs	form-actions
+class	src/JulOS.Core/Pages/Hub/IssuerPages.cs	form-actions
+class	src/JulOS.Core/Pages/Hub/IssuerPages.cs	reverse
+class	src/JulOS/Components/ChoiceChecks.cs	choice
+class	src/JulOS/Components/ChoiceChecks.cs	choice-line
+class	src/JulOS/Components/ChoiceChecks.cs	choice-title
+class	src/JulOS/Components/ChoiceChecks.cs	choices
+class	src/JulOS/Components/ChoiceChecks.cs	field
+class	src/JulOS/Components/ChoiceChecks.cs	field-error
+class	src/JulOS/Components/ChoiceChecks.cs	field-label
+class	src/JulOS/Components/ChoiceChecks.cs	invalid
+class	src/JulOS/Pages/Backup/BackupPage.cs	ct
+class	src/JulOS/Pages/Backup/BackupPage.cs	muted
+class	src/JulOS/Pages/Backup/BackupPage.cs	muted
+class	src/JulOS/Pages/Desktop/DesktopPage.cs	d-demo
+class	src/JulOS/Pages/Desktop/DesktopPage.cs	d-demo
+class	src/JulOS/Pages/Diagnose/DiagnoseErrorPage.cs	cat-code
+class	src/JulOS/Pages/Diagnose/DiagnosePage.cs	diag
+class	src/JulOS/Pages/Diagnose/DiagnosePage.cs	diag
+class	src/JulOS/Pages/Diagnose/DiagnosePage.cs	diag
+class	src/JulOS/Pages/Diagnose/DiagnosePage.cs	diag-title
+class	src/JulOS/Pages/Diagnose/DiagnosePage.cs	muted
+class	src/JulOS/Pages/Diagnose/DiagnosePage.cs	row-end
+class	src/JulOS/Pages/Diagnose/DiagnosePage.cs	row-end
+class	src/JulOS/Pages/Diagnose/DiagnosePage.cs	row-end
+class	src/JulOS/Pages/Diagnose/DiagnoseParts.cs	diag
+class	src/JulOS/Pages/Diagnose/DiagnoseParts.cs	diag
+class	src/JulOS/Pages/Hosts/HostsPage.cs	muted
+class	src/JulOS/Pages/Hub/AppPage.cs	secret
+class	src/JulOS/Pages/Start/AddressPage.cs	ct
+class	src/JulOS/Pages/Start/AddressPage.cs	ct
+class	src/JulOS/Pages/Start/AddressPage.cs	ct
+class	src/JulOS/Pages/Start/AddressPage.cs	field-hint
+class	src/JulOS/Pages/Start/AddressPage.cs	field-hint
+class	src/JulOS/Pages/Start/AddressPage.cs	field-hint
+class	src/JulOS/Pages/Start/AddressPage.cs	field-hint
+class	src/JulOS/Pages/Start/AddressPage.cs	muted
+class	src/JulOS/Pages/Start/AddressPage.cs	start-addr
+class	src/JulOS/Pages/Start/AddressPage.cs	start-when-domain
+class	src/JulOS/Pages/Start/AddressPage.cs	start-when-home
+class	src/JulOS/Pages/Start/AddressPage.cs	start-when-netcup
+class	src/JulOS/Pages/Start/AppsPage.cs	field-hint
+class	src/JulOS/Pages/Start/AppsPage.cs	muted
+class	src/JulOS/Pages/Start/BackupStepPage.cs	ct
+class	src/JulOS/Pages/Start/BackupStepPage.cs	field-hint
+class	src/JulOS/Pages/Start/BackupStepPage.cs	field-hint
+class	src/JulOS/Pages/Start/BackupStepPage.cs	muted
+class	src/JulOS/Pages/Start/BackupStepPage.cs	muted
+class	src/JulOS/Pages/Start/FamilyPage.cs	ct
+class	src/JulOS/Pages/Start/FamilyPage.cs	muted
+class	src/JulOS/Pages/Start/FamilyPage.cs	start-end
+class	src/JulOS/Pages/Start/FamilyPage.cs	start-qr
+class	src/JulOS/Pages/Start/StartParts.cs	start-end
+class	src/JulOS/Pages/Store/InstallPage.cs	card-title
+class	src/JulOS/Pages/Store/InstallPage.cs	card-title
+class	src/JulOS/Pages/Store/InstallProgressPage.cs	page-sub
+class	src/JulOS/Pages/Store/StorePage.cs	rm
+class	src/JulOS/Pages/Store/StorePage.cs	rm
+class	src/JulOS/Pages/Tools/ApprovalPages.cs	cat-code
+class	src/JulOS/Pages/Tools/ApprovalPages.cs	cat-code
+class	src/JulOS/Pages/Tools/ToolClientsPage.cs	(expression)
+class	src/JulOS/Pages/Tools/ToolClientsPage.cs	btn
+class	src/JulOS/Pages/Tools/ToolClientsPage.cs	ct
+class	src/JulOS/Pages/Tools/ToolClientsPage.cs	sm
+css	src/JulOS/Assets/app.css	.cat-code
+css	src/JulOS/Assets/app.css	.diag
+css	src/JulOS/Assets/app.css	.diag .diag
+css	src/JulOS/Assets/app.css	.diag-title
+css	src/JulOS/Assets/app.css	.hero2 .hs:has(.diag-title)
+css	src/JulOS/Assets/app.css	.page.narrow .card .start-end > .btn.ghost
+css	src/JulOS/Assets/app.css	.start-addr:has(input[name="how"][value="home"]:checked) .start-when-domain, .start-addr:has(input[name="how"][value="domain"]:checked) .start-when-home, .start-addr:not(:has(select[name="provider"] option[value="netcup"]:checked)) .start-when-netcup
+css	src/JulOS/Assets/app.css	.start-end
+css	src/JulOS/Assets/app.css	.start-end > *
+css	src/JulOS/Assets/app.css	.start-end > :first-child
+css	src/JulOS/Assets/app.css	.start-qr
+css	src/JulOS/Assets/app.css	.start-qr > *

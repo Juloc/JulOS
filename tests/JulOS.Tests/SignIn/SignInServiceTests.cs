@@ -215,7 +215,16 @@ public class SignInServiceTests
         Assert.DoesNotContain(tables, t => t.StartsWith("tool_", StringComparison.Ordinal) || t.StartsWith("store_", StringComparison.Ordinal) || t is "hosts" or "agents" or "app_links" or "vault_entries" or "backup_status");
 
         var workers = w.Service.App.Services.GetServices<IHostedService>().Select(s => s.GetType()).Where(t => t.Assembly != typeof(AppKit).Assembly && t.Namespace?.StartsWith("JulOS", StringComparison.Ordinal) == true).ToList();
-        Assert.Equal([typeof(IssuerLogoutWorker)], workers);
+        Assert.Equal(2, workers.Count);
+        Assert.Contains(typeof(IssuerLogoutWorker), workers);
+        Assert.Contains(typeof(JulOS.Hosts.HitsSweepWorker), workers);
+    }
+
+    [Fact]
+    public async Task JulOS_runs_the_sweep_of_the_counters_exactly_once()
+    {
+        await using var kit = await AppKit.StartAsync(background: true);
+        Assert.Single(kit.App.Services.GetServices<IHostedService>(), s => s is JulOS.Hosts.HitsSweepWorker);
     }
 
     [Fact]

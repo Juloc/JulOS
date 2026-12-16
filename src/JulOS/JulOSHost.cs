@@ -166,7 +166,6 @@ public static class JulOSHost
         services.AddSingleton<ForwardGates>();
         services.TryAddSingleton<AgentRelease>(_ => new AgentRelease());          // a test registers its own first, with a folder of made-up files
         services.AddSingleton<AgentUpdater>();
-        services.AddHostedService<HitsSweepWorker>();
     }
 
     /// <summary>

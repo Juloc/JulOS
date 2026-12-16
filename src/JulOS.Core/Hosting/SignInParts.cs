@@ -19,7 +19,7 @@ public static class SignInParts
 
     /// <summary>
     /// The services of this library (every class derived from <c>Service&lt;,&gt;</c>, as the base registers the app's), the stores of the issuer and of the ways into an app, the one HTTP client for the apps, the delivery of logouts and its worker, the hook that writes
-    /// the roles of a person who joins, the limit by count of the asks. The seams that JulOS answers by itself (<see cref="IAiAzp"/>) get the answer of a program with no tools unless the program registered its own first (<c>TryAdd</c>).
+    /// the roles of a person who joins, the limit by count of the asks and its sweep. The seams that JulOS answers by itself (<see cref="IAiAzp"/>) get the answer of a program with no tools unless the program registered its own first (<c>TryAdd</c>).
     /// </summary>
     public static IServiceCollection AddSignIn(this IServiceCollection services)
     {
@@ -40,6 +40,7 @@ public static class SignInParts
         services.AddHostedService<IssuerLogoutWorker>();
         services.TryAddSingleton<IAiAzp, NoAiAzp>();
         services.AddSingleton<Hits>();
+        services.AddHostedService<HitsSweepWorker>();          // the counters forget old keys; ONE registration, for both programs
         services.AddSingleton<AccessStore>();
         services.AddSingleton<AppInvites>();
         services.AddSingleton<AppJoin>();

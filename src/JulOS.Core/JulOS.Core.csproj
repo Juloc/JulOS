@@ -26,7 +26,6 @@
     <InternalsVisibleTo Include="JulOS" />
     <InternalsVisibleTo Include="JulOS.SignIn" />
     <InternalsVisibleTo Include="JulOS.Tests" />
-    <InternalsVisibleTo Include="JulOS.SignIn.Tests" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\base\src\Base.Ui\Base.Ui.csproj" />

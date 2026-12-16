@@ -116,7 +116,7 @@ jobs:
           while :; do
             left=0
             for p in docker-app caddy; do
-              docker run --rm -v "${p}_data:/data" postgres:18 test -f /data/install.json && left=1 || true
+              docker run --rm -v "${p}_data:/data" public.ecr.aws/docker/library/postgres:18 test -f /data/install.json && left=1 || true
             done
             [ $left = 0 ] && break
             i=$((i + 1)); [ $i -le 60 ] || { echo "an install.json is still there: the app did not take its link"; exit 1; }
@@ -175,7 +175,7 @@ jobs:
           for p in db julos docker-app caddy; do dc "$p" logs --no-color --timestamps > "$RUNNER_TEMP/e2e-logs/$p.log" 2>&1 || true; done
           docker ps -a --format '{{.Names}} {{.Image}} {{.Status}}' > "$RUNNER_TEMP/e2e-logs/containers.txt" 2>&1 || true
           cp "$RUNNER_TEMP/get.log" "$RUNNER_TEMP/e2e-logs/" 2>/dev/null || true
-          for p in docker-app caddy; do docker run --rm -v "${p}_data:/data" postgres:18 ls -la /data > "$RUNNER_TEMP/e2e-logs/$p-data.txt" 2>&1 || true; done
+          for p in docker-app caddy; do docker run --rm -v "${p}_data:/data" public.ecr.aws/docker/library/postgres:18 ls -la /data > "$RUNNER_TEMP/e2e-logs/$p-data.txt" 2>&1 || true; done
 
       - name: Upload the logs
         if: failure()

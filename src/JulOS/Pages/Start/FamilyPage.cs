@@ -34,6 +34,9 @@ public sealed class FamilyPage(ReadSetupProgress read, AddPerson add) : Page
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
+        // the owner of the centre alone: another administrator may add people in the base, but not here (the same owner-checked read the page's visit makes, before anything is written)
+        var owner = await c.Run(read, default);
+        if (!owner.Ok) return PageResult.Fail(owner.Error!);
         var result = await c.Run(add, new AddPersonInput(form.Get("name").Trim(), Role));
         if (!result.Ok) return PageResult.Again(result.Error!);
         _made = result.Value;

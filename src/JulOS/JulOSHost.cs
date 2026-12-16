@@ -140,6 +140,7 @@ public static class JulOSHost
         services.AddSingleton<IssuerKeys>();
         services.AddSingleton<IssuerApps>();
         services.AddSingleton<IssuerFlow>();
+        services.AddSingleton<TokenMint>();
         services.AddSingleton<IssuerCentre>();
         services.AddSingleton<ToolSigner>();
         services.TryAddSingleton<IssuerHttp>();          // a test registers its own first, to reach a stand-in for the app

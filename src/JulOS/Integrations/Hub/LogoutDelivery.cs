@@ -33,7 +33,7 @@ public sealed class LogoutDelivery(IssuerKeys keys, IssuerHttp http, ILogger<Log
         try
         {
             SecurityKey signing;
-            try { signing = await keys.ActiveAsync(ct); }
+            try { signing = await keys.ActiveAsync(job.Alg, ct); }
             catch (IssuerKeysUnusableException) { return (DeliveryOutcome.NotReady, "waiting"); }
             var token = IssuerTokens.CreateLogoutToken(new LogoutTokenClaims(issuer, job.ClientId, job.Sub.ToString(), job.Sid, now, IssuerRules.NewJti()), signing);
             using var client = http.Create(IssuerNetPolicy.For(job.AllowPrivate, issuer));

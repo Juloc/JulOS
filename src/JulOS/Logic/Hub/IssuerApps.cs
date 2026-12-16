@@ -11,17 +11,23 @@ namespace JulOS.Hub;
 public sealed class IssuerApps(NpgsqlDataSource db)
 {
     public const string AdminRole = "admin";
-    public const string Columns = "id, name, client_id, secret_hash, redirect_uris, post_logout_uris, backchannel_uri, roles, enabled, created_at, secret_changed_at, backchannel_private";
+    public const string Columns = "id, name, client_id, secret_hash, redirect_uris, post_logout_uris, backchannel_uri, roles, enabled, created_at, secret_changed_at, backchannel_private, kind, id_token_signed_response_alg";
 
     private sealed record RoleRow(bool Owner, string? Given);
 
     public static IssuerApp Read(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetFieldValue<string[]>(4), r.GetFieldValue<string[]>(5),
-        r.TextOrNull(6), r.GetFieldValue<string[]>(7), r.GetBoolean(8), r.Time(9), r.Time(10), r.GetBoolean(11));
+        r.TextOrNull(6), r.GetFieldValue<string[]>(7), r.GetBoolean(8), r.Time(9), r.Time(10), r.GetBoolean(11), r.GetString(12), r.GetString(13));
 
     public Task<IssuerApp?> FindAsync(Guid id, CancellationToken ct = default) => db.FirstAsync($"select {Columns} from oidc_apps where id = $1", Read, ct, id);
 
     public async Task<IssuerApp?> FindByClientIdAsync(string? clientId, CancellationToken ct = default) =>
         IssuerRules.LooksLikeClientId(clientId) ? await db.FirstAsync($"select {Columns} from oidc_apps where client_id = $1", Read, ct, clientId!) : null;
+
+    /// <summary>
+    /// What the scope <c>roles</c> adds for a person's role in an app (decision 121): the permission keys of the app's declaration whose roles name this role, sorted; and the quotas (none exist yet, so the map is empty).
+    /// </summary>
+    public async Task<RoleSet> RoleSetAsync(Guid appId, string role, CancellationToken ct = default) =>
+        new([.. await db.QueryAsync("select key from oidc_app_permissions where app_id = $1 and $2 = any(roles) order by key", r => r.GetString(0), ct, appId, role)], new Dictionary<string, long?>());
 
     private volatile bool _pinned;
 
@@ -35,7 +41,8 @@ public sealed class IssuerApps(NpgsqlDataSource db)
         var row = await db.FirstAsync($"select coalesce(u.id = ({IssuerOwner.IdSql}), false), (select role from oidc_roles where app_id = $1 and user_id = u.id) from users u where u.id = $2 and u.state = 'active'",
             r => new RoleRow(r.GetBoolean(0), r.TextOrNull(1)), ct, app.Id, userId);
         if (row is null) return null;
-        if (row.Owner) return AdminRole;
+        // the owner has admin in a base app; a standard client has its own roles and may not know "admin": the owner holds its most powerful one (the first of its declaration)
+        if (row.Owner) return app.Standard && app.Roles.Length > 0 ? app.Roles[0] : AdminRole;
         return row.Given is { } role && app.Roles.Contains(role) ? role : null;
     }
 

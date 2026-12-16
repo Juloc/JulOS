@@ -45,6 +45,39 @@ public sealed class IssuerFlow(NpgsqlDataSource db)
     public static ValueTask<int> AddAccessTokenAsync(SqlTx tx, string tokenHash, Guid appId, Guid userId, Guid sessionId, string codeHash, string scope, DateTimeOffset expires, CancellationToken ct = default) =>
         tx.ExecAsync("insert into oidc_tokens (hash, app_id, user_id, session_id, code_hash, scope, expires_at) values ($1, $2, $3, $4, $5, $6, $7)", ct, tokenHash, appId, userId, sessionId, codeHash, scope, expires);
 
+    // ---- refresh tokens (standard clients, scope offline_access) ----
+
+    /// <summary>A refresh token lives this long from its issue; every use gives a new one for as long again. It never outlives its session (see <see cref="EnqueueForEndedSessionsAsync"/>).</summary>
+    public static readonly TimeSpan RefreshLifetime = TimeSpan.FromDays(30);
+
+    /// <summary>What the access tokens of a family are filed under in <c>oidc_tokens.code_hash</c> (the column that the exchange fills with the hash of the code), so a revocation reaches them.</summary>
+    public static string FamilyKey(Guid family) => "rf:" + family.ToString("N");
+
+    /// <summary>Makes a refresh token of a family in the caller's transaction; only its hash is stored. Gives the token in the clear.</summary>
+    public static async ValueTask<string> AddRefreshAsync(SqlTx tx, Guid family, Guid appId, Guid userId, Guid sessionId, string scope, DateTimeOffset authTime, DateTimeOffset now, CancellationToken ct = default)
+    {
+        var token = IssuerRules.NewCode();
+        await tx.ExecAsync("insert into oidc_refresh (hash, family, app_id, user_id, session_id, scope, auth_time, created_at, expires_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)", ct,
+            IssuerRules.Hash(token), family, appId, userId, sessionId, scope, authTime, now, now + RefreshLifetime);
+        return token;
+    }
+
+    public Task<RefreshRow?> FindRefreshAsync(string tokenHash, Guid appId, CancellationToken ct = default) =>
+        db.FirstAsync("select family, user_id, session_id, scope, auth_time, expires_at, used_at from oidc_refresh where hash = $1 and app_id = $2",
+            r => new RefreshRow(r.GetGuid(0), r.GetGuid(1), r.GetGuid(2), r.GetString(3), r.Time(4), r.Time(5), r.IsDBNull(6) ? null : r.Time(6)), ct, tokenHash, appId);
+
+    /// <summary>Uses the token up in the caller's transaction (exactly once, atomically): gives false when it was used already or is gone.</summary>
+    public static async ValueTask<bool> UseRefreshAsync(SqlTx tx, string tokenHash, DateTimeOffset now, CancellationToken ct = default) =>
+        await tx.ExecAsync("update oidc_refresh set used_at = $2 where hash = $1 and used_at is null and expires_at > $2", ct, tokenHash, now) == 1;
+
+    /// <summary>A whole family ends (reuse of a dead token, or the person lost the right): the tokens and the access tokens that came of it go. With <paramref name="logout"/> the session also ends at the app (the logout token is queued), as for a reused code.</summary>
+    public async Task RevokeFamilyAsync(Guid family, Guid appId, Guid sessionId, bool logout, DateTimeOffset now, CancellationToken ct = default)
+    {
+        await db.ExecAsync("delete from oidc_tokens where code_hash = $1", ct, FamilyKey(family));
+        await db.ExecAsync("delete from oidc_refresh where family = $1", ct, family);
+        if (logout) await EnqueueLogoutsAsync(appId, sessionId, userId: null, "refresh_reused", now, ct);
+    }
+
     /// <summary>
     /// The code was used before (reuse, RFC 6749 4.1.2): what came of it is revoked (access tokens deleted, the session of the app ended through its logout token). Gives true when it was a used code of this app.
     /// </summary>
@@ -98,14 +131,16 @@ public sealed class IssuerFlow(NpgsqlDataSource db)
         db.ExecAsync($@"with ended as (
               delete from oidc_grants g
               where not exists (select 1 from sessions s join users u on u.id = s.user_id where s.id = g.session_id and {Valid})
-              returning g.app_id, g.sub, g.user_name, g.sid)
+              returning g.app_id, g.sub, g.user_name, g.sid),
+            gone as (delete from oidc_refresh f where not exists (select 1 from sessions s join users u on u.id = s.user_id where s.id = f.session_id and {Valid}))
             insert into oidc_logouts (app_id, sub, user_name, sid, reason, created_at, next_at) select app_id, sub, user_name, sid, 'session_ended', $1, $1 from ended", ct, now);
 
     /// <summary>Ends the sessions of an app (it was blocked, or a person lost their role): the grants go into the queue. <paramref name="userId"/> null: all people; <paramref name="sessionId"/> null: all sessions.</summary>
     /// <summary>The statement behind <see cref="EnqueueLogoutsAsync(Guid, Guid?, Guid?, string, DateTimeOffset, CancellationToken)"/>; the administration runs it inside its own transaction (<see cref="AppRegistry"/>), with the same parameters.</summary>
     public const string EnqueueSql = @"with moved as (
               delete from oidc_grants where app_id = $1 and ($2::uuid is null or session_id = $2) and ($3::uuid is null or user_id = $3)
-              returning app_id, sub, user_name, sid)
+              returning app_id, sub, user_name, sid),
+            gone as (delete from oidc_refresh where app_id = $1 and ($2::uuid is null or session_id = $2) and ($3::uuid is null or user_id = $3))
             insert into oidc_logouts (app_id, sub, user_name, sid, reason, created_at, next_at) select app_id, sub, user_name, sid, $4, $5, $5 from moved";
 
     public Task<int> EnqueueLogoutsAsync(Guid appId, Guid? sessionId, Guid? userId, string reason, DateTimeOffset now, CancellationToken ct = default) =>
@@ -118,10 +153,10 @@ public sealed class IssuerFlow(NpgsqlDataSource db)
     /// the other apps out of it; one app alone still gets the whole window. Within an app the entries stay in the order of their ids.
     /// </summary>
     public Task<List<LogoutJob>> DueLogoutsAsync(DateTimeOffset now, int limit, CancellationToken ct = default) =>
-        db.QueryAsync(@"select l.id, l.app_id, a.name, a.client_id, a.backchannel_uri, l.sub, l.user_name, l.sid, l.reason, l.attempts, a.backchannel_private
+        db.QueryAsync(@"select l.id, l.app_id, a.name, a.client_id, a.backchannel_uri, l.sub, l.user_name, l.sid, l.reason, l.attempts, a.backchannel_private, a.id_token_signed_response_alg
             from (select d.*, row_number() over (partition by d.app_id order by d.id) as turn from oidc_logouts d where d.done_at is null and d.next_at <= $1) l
             join oidc_apps a on a.id = l.app_id order by l.turn, l.id limit $2",
-            r => new LogoutJob(r.GetInt64(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.TextOrNull(4), r.GetGuid(5), r.GetString(6), r.GetString(7), r.GetString(8), r.GetInt32(9), r.GetBoolean(10)), ct, now, limit);
+            r => new LogoutJob(r.GetInt64(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.TextOrNull(4), r.GetGuid(5), r.GetString(6), r.GetString(7), r.GetString(8), r.GetInt32(9), r.GetBoolean(10), r.GetString(11)), ct, now, limit);
 
     /// <summary>
     /// After an app was not reached: the other entries of that app that are due now wait until <paramref name="next"/> too, without counting a try (the failed entry has its own wait and count). So a dead app is tried once per wait and holds nothing else back. Gives how many moved.

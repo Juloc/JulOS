@@ -62,7 +62,7 @@ public class DiagnoseRulesTests
         Assert.Equal(Health.Warn, DiagnoseRules.Schedule(false));
         var live = new DiagConnection(Guid.NewGuid(), "A", "https://a.example", "a", Now, null);
         Assert.Equal(Health.Ok, DiagnoseRules.Connection(live));
-        Assert.Equal(Health.Fail, DiagnoseRules.Connection(live with { RevokedAt = Now }));
+        Assert.Equal(Health.Info, DiagnoseRules.Connection(live with { RevokedAt = Now }));
     }
 
     [Theory]

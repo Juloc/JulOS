@@ -104,8 +104,13 @@ public partial class DiagnosePageTests
         Assert.Contains("1 Ding braucht dich", one);
         Assert.DoesNotContain("1 Dinge", one);
 
-        // a link that was taken back is broken: two things
+        // a link that was taken back is information, not a fault (the owner may have unlinked it): still one thing
         await LinkAsync(h, "Notes", "https://notes.example.com", "notes", revoked: true);
+        var cut = (await GetAsync(h, Page, owner)).Html;
+        Assert.Contains("1 Ding braucht dich", cut);
+
+        // a failed restore test is a second thing
+        await h.Data.ExecAsync("insert into backup_status (id, restore_at, restore_ok) values (true, now() - interval '1 hour', false) on conflict (id) do update set restore_at = excluded.restore_at, restore_ok = false", CancellationToken.None);
         var two = (await GetAsync(h, Page, owner)).Html;
         Assert.Contains("2 Dinge brauchen dich", two);
         Assert.Contains("Getrennt", two);
@@ -115,7 +120,7 @@ public partial class DiagnosePageTests
 
         // the backup ran well: the owner has nothing to do, the head says so
         await h.Data.ExecAsync("delete from connected_apps", CancellationToken.None);
-        await h.Data.ExecAsync("insert into backup_status (id, last_at, last_file, last_bytes, last_ok) values (true, now() - interval '1 hour', 'x.dump', 2048, true) on conflict (id) do update set last_at = excluded.last_at, last_ok = true, last_bytes = 2048", CancellationToken.None);
+        await h.Data.ExecAsync("insert into backup_status (id, last_at, last_file, last_bytes, last_ok) values (true, now() - interval '1 hour', 'x.dump', 2048, true) on conflict (id) do update set last_at = excluded.last_at, last_ok = true, last_bytes = 2048, restore_ok = null, restore_at = null", CancellationToken.None);
         var ok = (await GetAsync(h, Page, owner)).Html;
         Assert.Contains("Alles in Ordnung", ok);
         Assert.DoesNotContain("brauchen dich", ok);

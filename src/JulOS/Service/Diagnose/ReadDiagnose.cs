@@ -18,7 +18,7 @@ public sealed class ReadDiagnose(TimeProvider clock) : Service<None, DiagnoseVie
 
     public const string LinksSql = """
         select a.id, a.name, a.origin, l.app_id, a.linked_at, a.revoked_at from connected_apps a join app_links l on l.connected_app_id = a.id
-        order by a.revoked_at is null, lower(a.name) limit 50
+        order by a.revoked_at is not null, lower(a.name) limit 50
         """;
 
     protected override async ValueTask<Result<DiagnoseView>> Run(Call<None> c)

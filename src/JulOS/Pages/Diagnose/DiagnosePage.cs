@@ -91,7 +91,7 @@ public sealed class DiagnosePage(ReadDiagnose read, RunBackup run) : Page
             var live = c.RevokedAt is null;
             IComponent sub = live ? new SayAtLine("diagnose.conn.since", c.LinkedAt) : new SayAtLine("diagnose.conn.cut", c.RevokedAt!.Value);
             IComponent? button = live || c.StoreApp is null ? null : new LinkButton("/store/" + Uri.EscapeDataString(c.StoreApp) + "/connect", "diagnose.conn.again", ButtonKind.Tonal) { IconName = Ic.Refresh };
-            return (IComponent)DiagRow.Of(Ic.Grid, new Text(c.Name), sub, live ? "diagnose.conn.live" : "diagnose.conn.gone", live ? "ok" : "danger", button, danger: !live);
+            return (IComponent)DiagRow.Of(Ic.Grid, new Text(c.Name), sub, live ? "diagnose.conn.live" : "diagnose.conn.gone", live ? "ok" : "", button);
         })));
     }
 

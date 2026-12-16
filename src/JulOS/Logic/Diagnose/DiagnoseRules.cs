@@ -37,8 +37,8 @@ public static class DiagnoseRules
         return new(ok, warn, fail);
     }
 
-    /// <summary>A link is fine while its key lives; once revoked it is broken (the app cannot reach JulOS).</summary>
-    public static Health Connection(DiagConnection c) => c.RevokedAt is null ? Health.Ok : Health.Fail;
+    /// <summary>A link is fine while its key lives; a revoked one is information, not a fault: the owner may have unlinked it on purpose (it can be connected again).</summary>
+    public static Health Connection(DiagConnection c) => c.RevokedAt is null ? Health.Ok : Health.Info;
 
     /// <summary>The last backup: ok, failed, or never run (needs a look when the daily run is on, information when it is off).</summary>
     public static Health LastBackup(bool enabled, bool? ok) => ok switch { true => Health.Ok, false => Health.Fail, null => enabled ? Health.Warn : Health.Info };

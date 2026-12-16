@@ -56,7 +56,7 @@ public static partial class StoreRules
     public static bool IsAiApp(string app) => app == AiApp;
 
     /// <summary>
-    /// The rights an install or a connect of the store gives, in this order: sign-in, the tools of the AI app, the notices and the error reports (<c>report</c>, decision 132), the AI only when the AI app is connected (the install code asks for an entry there, which fails otherwise), and what the app
+    /// The rights an install or a connect of the store gives, in this order: sign-in, the tools of the AI app, the notices and the error reports (<c>report</c>, decision 133), the AI only when the AI app is connected (the install code asks for an entry there, which fails otherwise), and what the app
     /// DECLARES it needs (<paramref name="declared"/>, the docker app's <c>hubScopes</c>), cut to what JulOS offers a store code (<see cref="LinkRules.Cap"/> with <c>byStore</c>: an unknown word is dropped). <c>aihost</c> belongs to the AI app alone: another app that declares it does not get it;
     /// the AI app gets <c>aihost</c> instead of <c>ai</c> (decision 113: it is the AI app, so it gets no entry at itself, and the right makes it THE AI app and lets it hand JulOS its key). The one place of this rule: the install code and the pages that show the rights both read it.
     /// </summary>

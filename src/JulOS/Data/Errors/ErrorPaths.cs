@@ -3,7 +3,7 @@ using Base.Web;
 namespace JulOS.Errors;
 
 /// <summary>
-/// The door the apps of the family send their own error reports to (decision 132, docs/STORE-LINK.md): <c>POST /api/apps/errors</c>. An own door (SEC-07, no cookie, no Origin): the bearer is the connect key of a LIVE link that holds the plain right <c>report</c>
+/// The door the apps of the family send their own error reports to (decision 133, docs/STORE-LINK.md): <c>POST /api/apps/errors</c>. An own door (SEC-07, no cookie, no Origin): the bearer is the connect key of a LIVE link that holds the plain right <c>report</c>
 /// (<see cref="JulOS.Links.LinkRules.Report"/>), the body is at most <see cref="BodyCap"/>. A test compares <see cref="RawDoors"/> with what the host maps.
 /// </summary>
 public static class ErrorPaths

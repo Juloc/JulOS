@@ -59,7 +59,7 @@ public static class JulOSHost
             new ApiDoor(HostPaths.ForwardPrefix, HostDoors.CheckForward, AgentForwardRules.BodyCap),
             // the messages of connected apps (CONTRACT-04, decision 65): the key of an app with the right notify
             new ApiDoor(NotifyPaths.Path, NotifyDoors.Check, NotifyPaths.BodyCap),
-            // the error reports of connected apps (decision 132): the key of an app with the right report, at most 64 KB
+            // the error reports of connected apps (decision 133): the key of an app with the right report, at most 64 KB
             new ApiDoor(JulOS.Errors.ErrorPaths.Path, JulOS.Errors.ErrorDoors.Check, JulOS.Errors.ErrorPaths.BodyCap) { Refuse = JulOS.Errors.ErrorDoors.Refuse },
             // the AI app hands over its key for apps.manage (decision 113): the key of the app that holds aihost, at the address that is tools.ai_origin
             new ApiDoor(AiPaths.Prefix, AiDoors.Check, AiPaths.BodyCap) { Refuse = AiDoors.Refuse },
@@ -120,7 +120,7 @@ public static class JulOSHost
         builder.Services.AddSingleton<NoticeDelivery>();
         builder.Services.AddSingleton<ForeignNotifyCheck>();          // the notify token of a foreign app (decision 129)
         builder.Services.AddSingleton<ApprovalNotices>();
-        builder.Services.AddHostedService<JulOS.Errors.ErrorSweepWorker>();          // the daily sweep of the error reports (decision 132)
+        builder.Services.AddHostedService<JulOS.Errors.ErrorSweepWorker>();          // the daily sweep of the error reports (decision 133)
         builder.Services.AddSingleton<AboutMemory>();
         builder.Services.TryAddSingleton<AboutHttp>();          // a test registers its own first, to reach a stand-in for an app
         builder.Services.AddSingleton<AboutClient>();
@@ -224,6 +224,7 @@ public static class JulOSProgram
         if (args is [StartCodeCommand.Name, .. var codeArgs]) return await StartCodeCommand.RunAsync(codeArgs, Environment.GetEnvironmentVariable, Console.Out, Console.Error);
         if (args is [JulOS.Setup.SetupKeyCommand.Name, .. var setupArgs]) return await JulOS.Setup.SetupKeyCommand.RunAsync(setupArgs, Environment.GetEnvironmentVariable, Console.Out, Console.Error);
         if (args is [JulOS.Setup.SetupDomainCommand.Name, .. var domainArgs]) return await JulOS.Setup.SetupDomainCommand.RunAsync(domainArgs, Environment.GetEnvironmentVariable, Console.Out, Console.Error);
+        if (args is [JulOS.SignInCopy.SignInCopyCommand.Name, .. var copyArgs]) return await JulOS.SignInCopy.SignInCopyCommand.RunAsync(copyArgs, Environment.GetEnvironmentVariable, Console.Out, Console.Error);
         if (args is [BackupCommand.Name, .. var backupArgs]) return await BackupCommand.RunAsync(backupArgs, Environment.GetEnvironmentVariable, Console.Out, Console.Error);
         var app = JulOSHost.Build(args);
         await JulOSHost.StartAsync(app);

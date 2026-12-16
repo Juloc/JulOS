@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Http.Features;
 namespace JulOS.Errors;
 
 /// <summary>
-/// <c>POST /api/apps/errors</c> (decision 132): the door the apps of the family send their own error reports to. An own door under <see cref="Base.Web.ApiDoor"/> (SEC-07, no cookie, no Origin): the bearer is the connect key of a LIVE link that holds the right <c>report</c>
+/// <c>POST /api/apps/errors</c> (decision 133): the door the apps of the family send their own error reports to. An own door under <see cref="Base.Web.ApiDoor"/> (SEC-07, no cookie, no Origin): the bearer is the connect key of a LIVE link that holds the right <c>report</c>
 /// (<c>ConnectedApps.PassAsync</c>: a wrong key, a key without the right or a revoked one is a 401, and the wrong keys are counted and limited by the base), the body is at most <see cref="ErrorPaths.BodyCap"/> (413 over it). One link may call
 /// <see cref="ErrorPaths.CallsPerHour"/> times an hour (429 with <c>Retry-After</c>, counted for every call that passed the key). The body is <c>{"reports":[...]}</c>; <see cref="TakeAppErrors"/> checks the reports one by one. The answer is 202
 /// <c>{"taken","dropped"}</c>; errors have the form <c>{"error":{"code","message"}}</c>. Nothing about the caller is kept: no address, no person.

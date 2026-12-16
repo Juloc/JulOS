@@ -1,4 +1,4 @@
--- The error door (decision 132, docs/STORE-LINK.md): the apps of the family send JulOS their own error reports (POST /api/apps/errors, the right "report").
+-- The error door (decision 133, docs/STORE-LINK.md): the apps of the family send JulOS their own error reports (POST /api/apps/errors, the right "report").
 --   app_errors  one row per group of one app: the fingerprint is the app's own (16 hex characters); a new report of the same group adds its count and moves last_seen, first_seen stays.
 --               Nothing but these fields is stored: no address of a caller, no person, no message text. frames are "Namespace.Type.Method:line" (at most 20).
 --               Retention is a daily sweep (groups not seen for 30 days), and at most 500 groups per app (the oldest last_seen goes first); both are the code's (ErrorStore).

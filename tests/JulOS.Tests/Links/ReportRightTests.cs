@@ -8,7 +8,7 @@ using JulOS.Tests.Import;
 namespace JulOS.Tests.Links;
 
 /// <summary>
-/// The plain right <c>report</c> (decision 132): an app may send JulOS its own error reports. It is known to the consent page and to every install code, never owner-only, and a link without it stays valid. Every person, app and key here is made up (SEC-06).
+/// The plain right <c>report</c> (decision 133): an app may send JulOS its own error reports. It is known to the consent page and to every install code, never owner-only, and a link without it stays valid. Every person, app and key here is made up (SEC-06).
 /// </summary>
 public class ReportRightTests
 {

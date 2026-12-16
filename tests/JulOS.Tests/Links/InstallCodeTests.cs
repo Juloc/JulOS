@@ -40,7 +40,7 @@ public class InstallCodeTests
         await using var h = await LinksHost.StartAsync();
         var page = await h.GetAsync("/centre/install", h.Owner);
         Assert.Equal(HttpStatusCode.OK, page.Status);
-        // every right has its tick but the plain right report: every code carries it, so nobody has to set it (decision 132)
+        // every right has its tick but the plain right report: every code carries it, so nobody has to set it (decision 133)
         foreach (var s in JulOS.Links.LinkRules.Offered.Where(s => s != JulOS.Links.LinkRules.Report)) Assert.Contains($"name=\"scope_{s}\"", page.Html);
         Assert.DoesNotContain("name=\"scope_report\"", page.Html);
 

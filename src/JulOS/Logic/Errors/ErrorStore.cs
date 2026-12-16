@@ -4,7 +4,7 @@ using Npgsql;
 namespace JulOS.Errors;
 
 /// <summary>
-/// The rows of <c>app_errors</c> (migration 023, decision 132). Every statement names the app (<c>app_id</c>, the id of the app's link: DATA-01); the rows belong to the app, and only the owner of the centre reads or clears them (the services). Runs inside the caller's transaction, opens
+/// The rows of <c>app_errors</c> (migration 023, decision 133). Every statement names the app (<c>app_id</c>, the id of the app's link: DATA-01); the rows belong to the app, and only the owner of the centre reads or clears them (the services). Runs inside the caller's transaction, opens
 /// none (SVC-01). A group is the app's own fingerprint: a new report of it adds its count and moves <c>last_seen</c>, <c>first_seen</c> stays; the versions and the frames come from the newest report.
 /// </summary>
 public static class ErrorStore

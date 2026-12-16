@@ -41,10 +41,12 @@ public class SignInServiceTests
 
         public async ValueTask DisposeAsync() => await Service.DisposeAsync();
 
+        public string SessionCookieName => Cookies.SessionName(new AppId(JulOS.SignIn.SignInHost.AppIdValue), https: false);
+
         public Task<HttpResponseMessage> VisitAsync(string url, string session)
         {
             var request = new HttpRequestMessage(HttpMethod.Get, url);
-            request.Headers.Add("Cookie", Cookies.SessionName(new AppId("julos"), https: false) + "=" + session);
+            request.Headers.Add("Cookie", Cookies.SessionName(new AppId(JulOS.SignIn.SignInHost.AppIdValue), https: false) + "=" + session);
             request.Headers.Add("Sec-Fetch-Site", "cross-site");
             return Service.Client.SendAsync(request);
         }
@@ -115,7 +117,7 @@ public class SignInServiceTests
         using var callback = new HttpRequestMessage(HttpMethod.Get, new Uri(back).PathAndQuery);
         callback.Headers.Add("Cookie", flowCookie);
         using var answer = await rp.Client.SendAsync(callback);
-        var session = answer.Headers.GetValues("Set-Cookie").Select(c => c.Split(';')[0]).Single(c => c.StartsWith(Cookies.SessionName(new AppId("julos"), https: true) + "="));
+        var session = answer.Headers.GetValues("Set-Cookie").Select(c => c.Split(';')[0]).Single(c => c.StartsWith(Cookies.SessionName(new AppId(JulOSHost.AppIdValue), https: true) + "="));
         Assert.Equal("member", await rp.Data.ScalarAsync<string>("select roles[1] from users where name = 'signin-member'", CancellationToken.None));
 
         using var alive = new HttpRequestMessage(HttpMethod.Get, "/account");
@@ -174,7 +176,7 @@ public class SignInServiceTests
         foreach (var path in new[] { "/", "/store", "/centre", "/hosts", "/approvals", "/settings", "/desk/search", "/api/store/v1/link-code", "/api/tools/v1/statement", "/api/hosts/v1" })
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, path);
-            request.Headers.Add("Cookie", Cookies.SessionName(new AppId("julos"), https: false) + "=" + w.Admin.Token);
+            request.Headers.Add("Cookie", Cookies.SessionName(new AppId(JulOS.SignIn.SignInHost.AppIdValue), https: false) + "=" + w.Admin.Token);
             using var response = await w.Service.Client.SendAsync(request);
             Assert.True(response.StatusCode == HttpStatusCode.NotFound, $"{path} answered {(int)response.StatusCode}");
         }
@@ -260,6 +262,38 @@ public class SignInServiceTests
             using var signedOut = await kit.Client.GetAsync(IssuerPaths.SignedOut);
             Assert.Equal(HttpStatusCode.OK, signedOut.StatusCode);
         }
+    }
+
+    [Fact]
+    public async Task The_cookie_names_of_the_service_differ_from_JulOS_for_every_kind_over_http_and_https()
+    {
+        // two programs on the one origin: a cookie of one must never be read or overwritten by the other (docs/SIGNIN-SERVICE.md, decision 131); the base names every cookie from the app id
+        Assert.NotEqual(JulOSHost.AppIdValue, JulOS.SignIn.SignInHost.AppIdValue);
+        var julos = new AppId(JulOSHost.AppIdValue);
+        var service = new AppId(JulOS.SignIn.SignInHost.AppIdValue);
+        foreach (var https in new[] { false, true })
+        {
+            var names = new (string Kind, Func<AppId, string> Name)[]
+            {
+                ("session", a => Cookies.SessionName(a, https)), ("framed", a => Cookies.FramedName(a, https)), ("hint", a => Cookies.HintName(a, https)), ("silent", a => Cookies.SilentName(a, https)),
+                ("signed-out", a => Cookies.SignedOutName(a, https)), ("frame-flow", a => Cookies.FrameFlowName(a, https)), ("language", a => Cookies.LanguageName(a, https)),
+                ("step", a => Cookies.StepName(a, https)), ("device", a => Cookies.DeviceName(a, https)), ("remembered", a => DeviceMark.CookieName(a, https)),
+            };
+            var all = names.SelectMany(n => new[] { n.Name(julos), n.Name(service) }).ToList();
+            Assert.Equal(all.Count, all.Distinct(StringComparer.Ordinal).Count());          // no name of the one program is a name of the other, and no two kinds meet
+            foreach (var n in names) Assert.Contains("julos-signin_", n.Name(service));
+        }
+
+        // and the program really sets its own: the session cookie of a sign-in at the service carries the service's name
+        await using var w = await World.CreateAsync();
+        Assert.Equal(Cookies.SessionName(service, https: false), w.SessionCookieName);
+        using var page = await w.VisitAsync("/account", w.Member.Token);
+        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+        using var withJulOSCookie = new HttpRequestMessage(HttpMethod.Get, "/account");
+        withJulOSCookie.Headers.Add("Cookie", Cookies.SessionName(julos, https: false) + "=" + w.Member.Token);
+        withJulOSCookie.Headers.Add("Sec-Fetch-Site", "cross-site");
+        using var refused = await w.Service.Client.SendAsync(withJulOSCookie);
+        Assert.NotEqual(HttpStatusCode.OK, refused.StatusCode);          // a session cookie under JulOS's name is nothing to the service
     }
 
     /// <summary>Where a page that moves on by itself goes.</summary>

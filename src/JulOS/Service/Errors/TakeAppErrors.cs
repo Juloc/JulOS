@@ -6,7 +6,7 @@ using JulOS.Tools;
 namespace JulOS.Errors;
 
 /// <summary>
-/// The error door (<see cref="ErrorPaths"/>, decision 132): takes the reports of ONE call of an app. The door's check passed a moment ago (a live link with the right <c>report</c>); it is made again here, inside the transaction. Every report is checked by <see cref="ErrorRules"/>: a wrong one is dropped
+/// The error door (<see cref="ErrorPaths"/>, decision 133): takes the reports of ONE call of an app. The door's check passed a moment ago (a live link with the right <c>report</c>); it is made again here, inside the transaction. Every report is checked by <see cref="ErrorRules"/>: a wrong one is dropped
 /// alone and counted, the rest go to <see cref="ErrorStore"/> (a group of the app: counts add up, <c>first_seen</c> stays). The answer says how many were taken and dropped. Nothing of a caller is stored: no address, no person, no key, only the app's id and the report's own fields.
 /// </summary>
 [NoTool("a door for connected apps, never a tool (TOOL-04)")]

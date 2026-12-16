@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 namespace JulOS.Errors;
 
 /// <summary>
-/// The pure rules of an error report (decision 132): what the door accepts. Strict on purpose: a report that is wrong in ANY field is dropped alone (the others of the call are kept). Nothing is repaired except one thing: a time outside [now minus the retention, now] is taken as the nearest end of it, so a clock that is wrong
+/// The pure rules of an error report (decision 133): what the door accepts. Strict on purpose: a report that is wrong in ANY field is dropped alone (the others of the call are kept). Nothing is repaired except one thing: a time outside [now minus the retention, now] is taken as the nearest end of it, so a clock that is wrong
 /// cannot place a group where the retention never reaches it or sweeps it at once. No database, no network.
 /// </summary>
 public static partial class ErrorRules

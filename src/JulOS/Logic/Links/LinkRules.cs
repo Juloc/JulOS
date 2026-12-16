@@ -31,7 +31,7 @@ public static class LinkRules
     ];
 
     /// <summary>
-    /// The rights an install code can ask for, in a fixed order. <see cref="Report"/> is a PLAIN right (decision 132): an app may send JulOS its own error reports (<c>POST /api/apps/errors</c>, <c>ErrorPaths</c>), nothing more. It is given at the consent and in every install code
+    /// The rights an install code can ask for, in a fixed order. <see cref="Report"/> is a PLAIN right (decision 133): an app may send JulOS its own error reports (<c>POST /api/apps/errors</c>, <c>ErrorPaths</c>), nothing more. It is given at the consent and in every install code
     /// without a tick of its own (the owner's code page and the store's rights add it, <see cref="WithReport"/>), is never owner-only (<see cref="OwnerOnly"/>) and a link without it stays valid: its door answers 401.
     /// </summary>
     public static readonly string[] Offered = [Ai, SignIn, Tools, Notify, Report, Vault, Hosts, Agent];

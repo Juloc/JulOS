@@ -17,7 +17,6 @@ sh get.sh
 It asks nothing. Options:
 
 - `--dir DIR` the folder for the files (default `/opt/juloc`).
-- `--catalog URL` the address of the app catalog the Docker app reads.
 - `--test` for test machines: Caddy says "this name points to the server" without asking DNS (`CADDY_DNS_CHECK=off`), so a made-up name such as `example.test` can be set up. Until you have a domain the proxy uses its own certificates anyway.
 
 The versions of the images are pinned at the top of the script. The environment may name other tags (`JULOS_TAG`, `DOCKER_APP_TAG`, `CADDY_APP_TAG`, `CADDY_PROXY_TAG`); the nightly test does. The JulOS tag must be one that has the command `setup-key`.
@@ -75,4 +74,4 @@ What it cannot do yet (skipped steps in the workflow): install an app from the s
 
 - The setup page that guides the first domain (wildcard mode with a DNS provider included); the owner's mockup is awaited. The services `StartDomainSetup` and `ReadDomainSetup` and the client of Caddy's door are ready.
 - Store install, update and move in the nightly test (see above).
-- The proxy's settings `CADDY_BOOT_UPSTREAM` and `CADDY_ACME_ISSUER` and the Docker app's `DOCKER_CATALOG_URL` are named by the script; the apps have to read them.
+- The Docker app builds its store catalog itself from the public releases of the app family, at its start and daily; nothing has to be set.

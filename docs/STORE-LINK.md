@@ -145,7 +145,7 @@ A tile whose catalog entry has `foreign: true` shows the badge "Foreign app" ("F
 
 **Not checked:** against the real docker app and a real foreign app; the pages were tested by their text and not looked at in a browser; the notify token and the secret were not checked with a stock client library of another platform (the sign-in itself is tested with the centre's own test client).
 
-## The right `report` and the error door (decision 132)
+## The right `report` and the error door (decision 133)
 
 The apps of the family (base 784) send JulOS their own error reports. The data and the services are built; the page that shows them (the diagnose page) comes later.
 

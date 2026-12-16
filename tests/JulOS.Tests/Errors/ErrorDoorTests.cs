@@ -14,7 +14,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace JulOS.Tests.Errors;
 
 /// <summary>
-/// The error door (decision 132: <c>POST /api/apps/errors</c>) on the imported made-up install: the key of a live link with the right <c>report</c>, the body cap, the strict check of every report (a wrong one is dropped alone), the grouped upsert, the limit of calls,
+/// The error door (decision 133: <c>POST /api/apps/errors</c>) on the imported made-up install: the key of a live link with the right <c>report</c>, the body cap, the strict check of every report (a wrong one is dropped alone), the grouped upsert, the limit of calls,
 /// the cap of groups per app, the daily sweep, and the owner-only services that read and clear. Every key, app and report here is made up (SEC-06).
 /// </summary>
 public class ErrorDoorTests

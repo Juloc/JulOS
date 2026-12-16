@@ -107,6 +107,9 @@ public partial class StartStepsTests
     public async Task The_family_step_shows_the_link_once_and_the_step_is_done_by_the_second_person()
     {
         await using var h = await StartAsync();
+        // "Später" skips without the browser's check of the required name (formnovalidate), else a phone refuses the press
+        var form = await h.GetAsync("/start/family?setup=family");
+        Assert.Matches(@"<button[^>]*value=""skip""[^>]*formnovalidate|<button[^>]*formnovalidate[^>]*value=""skip""", form.Html);
         var invited = await h.PostAsync("/start/family?setup=family", ("name", "ben"));
         Assert.Equal(HttpStatusCode.OK, invited.Status);
         var link = Regex.Match(invited.Html, @"/invite/[A-Za-z0-9_-]{20,}");

@@ -33,7 +33,7 @@ internal static class StartParts
     public static IComponent End(string key, IComponent? primary, bool maySkip) =>
         new El(Tag.Div,
             [new LinkButton(Back(key), "start.back", ButtonKind.Quiet) { IconName = Ic.Left, Mini = true },
-             .. maySkip ? new IComponent[] { new Button("start.later", ButtonKind.Quiet) { FormAction = SetupFrame.Address, Name = "do", Value = "skip" } } : Array.Empty<IComponent>(),
+             .. maySkip ? new IComponent[] { new Button("start.later", ButtonKind.Quiet) { FormAction = SetupFrame.Address, Name = "do", Value = "skip", NoValidate = true } } : Array.Empty<IComponent>(),
              .. primary is null ? Array.Empty<IComponent>() : [primary]]).Class("cluster").Class("start-end");
 
     /// <summary>The field that tells the frame which step a skip is for.</summary>

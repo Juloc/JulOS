@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- Start package (draft): `deploy/start/get.sh` brings up JulOS, the Docker app, Caddy and one PostgreSQL on a fresh server with Docker, linked to each other, and prints the address and the setup code. The new command `install-code` makes the install code of an app before it starts.
 - Approvals: a dangerous terminal request of the Docker app (`open_terminal`) from a chat has two choices, "Only this time" and "For this session". The second lets later terminals of that app in that chat run without asking, until the chat ends and 24 hours at most; each is signed for its own arguments. Every other dangerous tool asks every time. The list of permissions for chats names the tool.
 - Only the owner of JulOS can let an app use machines, agents, the vault, the AI app's host role or the AI app's entry; another administrator can still connect an app and give it every other right.
 - The machines and agent doors of JulOS answer only for people who have a role in the app that asks; for anybody else the answer is "not found".

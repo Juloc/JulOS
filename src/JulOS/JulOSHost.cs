@@ -219,6 +219,7 @@ public static class JulOSProgram
         if (args is [StartCodeCommand.Name, .. var codeArgs]) return await StartCodeCommand.RunAsync(codeArgs, Environment.GetEnvironmentVariable, Console.Out, Console.Error);
         if (args is [JulOS.Setup.SetupKeyCommand.Name, .. var setupArgs]) return await JulOS.Setup.SetupKeyCommand.RunAsync(setupArgs, Environment.GetEnvironmentVariable, Console.Out, Console.Error);
         if (args is [JulOS.Setup.SetupDomainCommand.Name, .. var domainArgs]) return await JulOS.Setup.SetupDomainCommand.RunAsync(domainArgs, Environment.GetEnvironmentVariable, Console.Out, Console.Error);
+        if (args is [JulOS.SignInCopy.SignInCopyCommand.Name, .. var copyArgs]) return await JulOS.SignInCopy.SignInCopyCommand.RunAsync(copyArgs, Environment.GetEnvironmentVariable, Console.Out, Console.Error);
         if (args is [BackupCommand.Name, .. var backupArgs]) return await BackupCommand.RunAsync(backupArgs, Environment.GetEnvironmentVariable, Console.Out, Console.Error);
         var app = JulOSHost.Build(args);
         await JulOSHost.StartAsync(app);

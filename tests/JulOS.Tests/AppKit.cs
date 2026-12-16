@@ -33,7 +33,8 @@ internal sealed class AppKit : IAsyncDisposable
     public static readonly string Key = Convert.ToBase64String(Enumerable.Repeat((byte)7, 32).ToArray());
     public const string Ip = "192.0.2.7";
 
-    private readonly string _schema = "t_" + Guid.NewGuid().ToString("N");
+    private string _schema = "t_" + Guid.NewGuid().ToString("N");
+    private bool _ownsSchema = true;
     private NpgsqlDataSource _data = null!;
     /// <summary>The connection string of the test schema and its data source: a test that must put rows there BEFORE the app starts (an import) reads them in <c>prepare</c>.</summary>
     public string Connection { get; private set; } = "";
@@ -48,11 +49,13 @@ internal sealed class AppKit : IAsyncDisposable
     /// <param name="configure">More changes to the host builder (a setting such as the data folder), made after the test's own.</param>
     /// <param name="signIn">Starts <c>JulOS.SignIn</c> (the program that serves signing in alone, docs/SIGNIN-SERVICE.md) instead of JulOS, on the same kit: its own schema, its own migrations.</param>
     /// <param name="baseAddress">The address the test server answers as (the host and scheme a request sees), for two apps that talk to each other.</param>
-    public static async Task<AppKit> StartAsync(bool background = true, Func<AppKit, Task>? prepare = null, TimeProvider? clock = null, Action<IServiceCollection>? services = null, Action<IServiceCollection>? afterBase = null, string? baseAddress = null, Action<WebApplicationBuilder>? configure = null, bool signIn = false)
+    /// <param name="over">Starts the program again over the SCHEMA of another kit (a restart of a program on its own database, after a copy): nothing is created, the schema stays with the first kit, which must be disposed last.</param>
+    public static async Task<AppKit> StartAsync(bool background = true, Func<AppKit, Task>? prepare = null, TimeProvider? clock = null, Action<IServiceCollection>? services = null, Action<IServiceCollection>? afterBase = null, string? baseAddress = null, Action<WebApplicationBuilder>? configure = null, bool signIn = false, AppKit? over = null)
     {
         var admin = Database();
         var kit = new AppKit();
-        await using (var source = NpgsqlDataSource.Create(admin)) await using (var cmd = source.CreateCommand($"create schema {kit._schema}")) await cmd.ExecuteNonQueryAsync();
+        if (over is not null) { kit._schema = over._schema; kit._ownsSchema = false; }
+        else await using (var source = NpgsqlDataSource.Create(admin)) await using (var cmd = source.CreateCommand($"create schema {kit._schema}")) await cmd.ExecuteNonQueryAsync();
         var connection = new NpgsqlConnectionStringBuilder(admin) { SearchPath = kit._schema, MaxPoolSize = 20, ConnectionIdleLifetime = 15 }.ConnectionString;
         kit.Connection = connection;
         kit._data = NpgsqlDataSource.Create(connection);
@@ -132,6 +135,7 @@ internal sealed class AppKit : IAsyncDisposable
         Client?.Dispose();
         if (App is not null) await App.DisposeAsync();
         await _data.DisposeAsync();
+        if (!_ownsSchema) return;
         await using var admin = NpgsqlDataSource.Create(Database());
         await using var cmd = admin.CreateCommand($"drop schema {_schema} cascade");
         await cmd.ExecuteNonQueryAsync();

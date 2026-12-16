@@ -8,13 +8,18 @@ namespace JulOS.SignIn;
 
 /// <summary>
 /// JulOS.SignIn: the program that serves signing in alone (docs/SIGNIN-SERVICE.md, step 1). It is built from the same code as JulOS (<c>JulOS.Core</c>: the issuer, the people's ways into an app, the pages of a refused sign-in; the base: the sign-in, the passkeys, the account,
-/// the registration and the invitation) and has the same app id, the same issuer address setting and the same tables, in a database of its own. It serves no desktop, store, tools, machines, vault, backup or notices, and it starts no worker but the delivery of logouts.
+/// the registration and the invitation) and has an app id of its own (so its cookies differ from JulOS's), the same issuer address setting and the same tables, in a database of its own. It serves no desktop, store, tools, machines, vault, backup or notices, and it starts no worker but the delivery of logouts.
 /// Nothing runs it yet: JulOS still serves everything.
 /// </summary>
 public static class SignInHost
 {
-    /// <summary>The id of the app is JulOS's (the session cookie, the passkeys and the issuer follow it); the later steps decide what the two programs do with one origin.</summary>
-    public const string AppIdValue = "julos";
+    /// <summary>
+    /// The id of this program, NOT JulOS's (<c>julos</c>): the base names every cookie from the app id (<c>Cookies.Name</c>: the session <c>sid</c>, the sign-in step, the remembered device, the hint, the language), and the base has no
+    /// prefix option of its own, so the id is the one handle. Two programs on the one origin <c>os.&lt;domain&gt;</c> must not read or overwrite each other's cookies (docs/SIGNIN-SERVICE.md, decision 131).
+    /// The passkeys do not follow the id: their relying party is the setting <c>site.address</c> (<c>PasskeySite</c>), which the copy brings over, so it stays <c>os.&lt;domain&gt;</c> and every passkey keeps working.
+    /// The hyphen keeps it apart from every name JulOS makes (<c>julos_sid</c> against <c>julos-signin_sid</c>).
+    /// </summary>
+    public const string AppIdValue = "julos-signin";
 
     /// <summary>The scripts of the tables this program owns: the same files as in JulOS (set "signin" here, set "julos" there).</summary>
     public static MigrationSet Migrations => MigrationSet.FromAssembly(typeof(SignInHost).Assembly, "signin");

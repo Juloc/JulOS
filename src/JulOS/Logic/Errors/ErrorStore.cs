@@ -45,8 +45,10 @@ public static class ErrorStore
 
     private const string Columns = "fingerprint, kind, type, path, status, source, frames, app_version, base_version, first_seen, last_seen, count";
 
-    private static ErrorGroup Read(NpgsqlDataReader r) => new(r.GetString(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3), r.IsDBNull(4) ? null : r.GetInt32(4), r.IsDBNull(5) ? null : r.GetString(5),
-        r.GetFieldValue<string[]>(6), r.GetString(7), r.GetString(8), r.GetFieldValue<DateTimeOffset>(9), r.GetFieldValue<DateTimeOffset>(10), r.GetInt64(11));
+    private static ErrorGroup Read(NpgsqlDataReader r) => ReadAt(r, 0);
+
+    private static ErrorGroup ReadAt(NpgsqlDataReader r, int o) => new(r.GetString(o), r.GetString(o + 1), r.GetString(o + 2), r.IsDBNull(o + 3) ? null : r.GetString(o + 3), r.IsDBNull(o + 4) ? null : r.GetInt32(o + 4), r.IsDBNull(o + 5) ? null : r.GetString(o + 5),
+        r.GetFieldValue<string[]>(o + 6), r.GetString(o + 7), r.GetString(o + 8), r.GetFieldValue<DateTimeOffset>(o + 9), r.GetFieldValue<DateTimeOffset>(o + 10), r.GetInt64(o + 11));
 
     /// <summary>A page of the groups of one app, newest <c>last_seen</c> first, and how many groups the app has.</summary>
     public static async Task<(IReadOnlyList<ErrorGroup> Groups, int Total)> PageAsync(ISqlRead sql, Guid appId, int skip, int take, CancellationToken ct)
@@ -62,4 +64,22 @@ public static class ErrorStore
     public static ValueTask<int> ClearAsync(SqlTx tx, Guid appId, string? fingerprint, CancellationToken ct) => fingerprint is null
         ? tx.ExecAsync("delete from app_errors where app_id = $1", ct, appId)
         : tx.ExecAsync("delete from app_errors where app_id = $1 and fingerprint = $2", ct, appId, fingerprint);
+    /// <summary>The newest groups of ALL apps (the diagnose page, read only), with the app's name and id, and how many groups there are in all.</summary>
+    public static async Task<(IReadOnlyList<(Guid AppId, string AppName, ErrorGroup Group)> Groups, int Total)> NewestAsync(ISqlRead sql, int take, CancellationToken ct)
+    {
+        var batch = sql.Batch();
+        var groups = batch.Add($"select e.app_id, a.name, {string.Join(", ", Columns.Split(", ").Select(x => "e." + x))} from app_errors e join connected_apps a on a.id = e.app_id order by e.last_seen desc, e.fingerprint limit $1",
+            r => (r.GetGuid(0), r.GetString(1), ReadAt(r, 2)), take);
+        var total = batch.Add("select count(*)::int from app_errors", r => r.GetInt32(0));
+        await batch.RunAsync(ct);
+        return (groups.Items, total.Items.Single());
+    }
+
+    /// <summary>One group of an app with the app's name, or null.</summary>
+    public static async Task<(string AppName, ErrorGroup Group)?> OneAsync(ISqlRead sql, Guid appId, string fingerprint, CancellationToken ct)
+    {
+        var rows = await sql.QueryAsync($"select a.name, {string.Join(", ", Columns.Split(", ").Select(x => "e." + x))} from app_errors e join connected_apps a on a.id = e.app_id where e.app_id = $1 and e.fingerprint = $2",
+            r => (r.GetString(0), ReadAt(r, 1)), ct, appId, fingerprint);
+        return rows.Count == 0 ? null : rows[0];
+    }
 }

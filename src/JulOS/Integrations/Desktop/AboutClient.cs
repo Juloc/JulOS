@@ -46,6 +46,14 @@ public sealed class AboutClient(AboutHttp http, IssuerSettings? settings)
         return JulOS.Links.BaseVersions.Seen.Absent;
     }
 
+    /// <summary>The <c>version</c> and the base (<c>baseVersion</c>, else <c>base</c>) the app at <paramref name="origin"/> tells in its about, each null when missing or not a text of at most 64 characters; null when the about could not be read (the diagnose page, never a guess).</summary>
+    public async Task<(string? Version, string? Base)?> VersionsAsync(string origin, CancellationToken ct)
+    {
+        if (await ReadAsync(origin, ct) is not { } root || root.ValueKind != JsonValueKind.Object) return null;
+        static string? Text(JsonElement o, string name) => o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: >= 1 and <= 64 } t && !t.Any(char.IsControl) ? t : null;
+        return (Text(root, "version"), Text(root, "baseVersion") ?? Text(root, "base"));
+    }
+
     /// <summary>
     /// The block <c>connect {back, roles, scopes}</c> as far as it is good, else null (all or nothing: a half-wrong block is not guessed at). <c>back</c> is a path of the app itself (<c>/</c>, no second slash, no scheme, no backslash, no control character, at most 200); <c>roles</c> are 1 to
     /// <see cref="Base.Accounts.ConnectRules.MaxRolesInExtra"/> distinct role keys of the base's form; <c>scopes</c> are at most <see cref="Base.Accounts.ConnectOptions.MaxScopes"/> distinct words of <see cref="JulOS.Store.StoreRules.ScopeOk"/>.

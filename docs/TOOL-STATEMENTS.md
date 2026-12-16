@@ -59,7 +59,7 @@ All under `/api/tools/v1`, JSON, errors `{"error":{"code","message"}}`. Bodies: 
 
 `freed` and `chat` still mean only what the person allowed: the app's own gate decides, never frees a dangerous tool and never lets a chat's yes cover one (`approval_needed`).
 
-**"For this session" (decision 121)** is the one exception, for the tools of `ToolRules.SessionTools` only (today `open_terminal` of the app whose id at the AI app is `docker`). Before rule 3, a call of such a tool in a chat looks at a grant of exactly that tool (same person, client, app, chat, not ended, at least a minute left) and never at the normal chat grant. A running tool grant makes the statement `approved` for the fingerprint of the arguments of THIS call (no `stp`, no `via`, no `chat` claims), with no proposal and no card, and counts the use; the history result is `stmt:approved:session`. A call of any other tool never looks at a tool grant.
+**"For this session" (decision 121)** is the one exception, for the tools of `ToolRules.SessionTools` only (today `open_terminal`) and only of the docker app, which is recognised by its link origin being the setting `store.dockerapp_origin` (never by an id the app calls itself; with no setting nothing is grantable). Before rule 3, a call of such a tool in a chat looks at a grant of exactly that tool (same person, client, app, chat, not ended, at least a minute left) and never at the normal chat grant. A running tool grant makes the statement `approved` for the fingerprint of the arguments of THIS call (no `stp`, no `via`, no `chat` claims), with no proposal and no card, and counts the use; the history result is `stmt:approved:session`. A call of any other tool never looks at a tool grant.
 
 ## 5 The statement
 

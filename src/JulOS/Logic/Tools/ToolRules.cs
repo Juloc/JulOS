@@ -54,13 +54,17 @@ public static partial class ToolRules
     public static bool CanChat(string danger, string? chat, bool clientCanPropose) => danger == "routine" && chat is not null && clientCanPropose;
 
     /// <summary>
-    /// The dangerous tools that may get "For this session" (decision 121), as pairs of the id the app has at the AI app and the tool's name: ONE fixed list, never read from the AI app, an app or a setting. A dangerous tool that is not here
-    /// (<c>remove_database</c>, <c>uninstall_app_delete_data</c>, every other) asks the person every time, whatever a request says.
+    /// The dangerous tools that may get "For this session" (decision 121): ONE fixed list of tool names, never read from the AI app, an app or a setting. A dangerous tool that is not here (<c>remove_database</c>, <c>uninstall_app_delete_data</c>,
+    /// every other) asks the person every time, whatever a request says. Which APP may have it is <see cref="SessionGrantable"/>.
     /// </summary>
-    public static readonly IReadOnlyList<(string ToolApp, string Tool)> SessionTools = [("docker", "open_terminal")];
+    public static readonly IReadOnlyList<string> SessionTools = ["open_terminal"];
 
-    /// <summary>Whether the tool of this app may be allowed for a whole session: exactly a pair of <see cref="SessionTools"/>, compared as written (ordinal, no case folding, no trimming).</summary>
-    public static bool SessionGrantable(string? toolApp, string? tool) =>
-        toolApp is not null && tool is not null && SessionTools.Any(t => string.Equals(t.ToolApp, toolApp, StringComparison.Ordinal) && string.Equals(t.Tool, tool, StringComparison.Ordinal));
+    /// <summary>
+    /// Whether the tool of this app may be allowed for a whole session: the tool is in <see cref="SessionTools"/> (ordinal, no case folding, no trimming) AND the app is the docker app, recognised by its link origin being the setting
+    /// <c>store.dockerapp_origin</c> (both in the one form of <see cref="OriginOf"/>, compared ordinal), never by an id the app calls itself. With no setting or no link origin nothing is grantable.
+    /// </summary>
+    public static bool SessionGrantable(string? appOrigin, string? dockerOrigin, string? tool) =>
+        tool is not null && SessionTools.Contains(tool, StringComparer.Ordinal)
+        && OriginOf(appOrigin) is { } app && OriginOf(dockerOrigin) is { } docker && string.Equals(app, docker, StringComparison.Ordinal);
 
 }

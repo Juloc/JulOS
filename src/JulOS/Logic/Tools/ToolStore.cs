@@ -54,9 +54,14 @@ public static class ToolStore
         return found.Count == 1 ? found[0] : null;
     }
 
-    /// <summary>The id an app has at the AI app (the one the app's link says), or null when the app is off or has no tool door. Decides whether a tool of the app may be allowed for a session (<see cref="ToolRules.SessionGrantable"/>).</summary>
-    public static async ValueTask<string?> ToolAppOfAsync(SqlTx tx, Guid appId, CancellationToken ct) =>
-        (await tx.QueryAsync($"select g.tool_app from ({TargetsSql}) g where g.app_id = $1", r => r.GetString(0), ct, appId)).FirstOrDefault();
+    /// <summary>The link origin of an app and the setting <c>store.dockerapp_origin</c>, in one statement (null when the app is off or has no tool door): what <see cref="ToolRules.SessionGrantable"/> compares.</summary>
+    public const string SessionOriginsSql = "select g.origin, (select value #>> '{}' from instance_settings where key = 'store.dockerapp_origin') from (" + TargetsSql + ") g where g.app_id = $1";
+
+    public static (string Origin, string? Docker) ReadSessionOrigins(NpgsqlDataReader r) => (r.GetString(0), r.IsDBNull(1) ? null : r.GetString(1));
+
+    /// <summary>Whether a tool of this app may be allowed for a session (<see cref="ToolRules.SessionGrantable"/>), from the records of the transaction.</summary>
+    public static async ValueTask<bool> SessionGrantableAsync(SqlTx tx, Guid appId, string tool, CancellationToken ct) =>
+        (await tx.QueryAsync(SessionOriginsSql, ReadSessionOrigins, ct, appId)).FirstOrDefault() is var (origin, docker) && ToolRules.SessionGrantable(origin, docker, tool);
 
     // ---- clients ----
 

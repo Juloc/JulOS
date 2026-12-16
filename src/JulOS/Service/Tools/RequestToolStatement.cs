@@ -64,7 +64,7 @@ public sealed class RequestToolStatement(ToolSigner signer, TimeProvider clock) 
         // the person's "yes for this chat": only for a call of a tool at level propose, without an approval of its own, and only while it lasts. The two kinds never stand for each other (decision 121): a tool the list names as session-grantable
         // looks ONLY at a grant of exactly that tool and never at the normal grant; every other tool looks only at the normal one. A tool grant makes the statement an Approved one for exactly these arguments (the fingerprint below), a normal one the mode chat.
         var canAsk = ask.Chat is not null && !isMethod && taken is null && level == ClientLevel.Propose;
-        var session = canAsk && ToolRules.SessionGrantable(target.ToolAppId, tool);
+        var session = canAsk && await ToolStore.SessionGrantableAsync(c.Tx, target.AppId, tool, ct);
         DateTimeOffset? sessionEnds = session ? await ChatGrants.FindAsync(c.Tx, target.UserId, client.Id, target.AppId, ask.Chat!, tool, now, ct) : null;
         DateTimeOffset? chatEnds = canAsk && !session ? await ChatGrants.FindAsync(c.Tx, target.UserId, client.Id, target.AppId, ask.Chat!, null, now, ct) : null;
         var mode = ToolModeRules.Decide(isMethod, level, client.Kind, ask.Outside ?? true, client.Trusted, taken is not null || sessionEnds is not null, chatEnds is not null);

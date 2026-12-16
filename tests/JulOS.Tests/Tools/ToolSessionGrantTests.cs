@@ -10,10 +10,11 @@ public class ToolSessionGrantTests
 {
     private const string Chat = "chat-aaaa-0001", Terminal = "open_terminal", Args = "{\"stack\":\"web\",\"container\":\"app\"}";
 
-    /// <summary>The door over the made-up install where the app has the Docker app's id at the AI app, the member's client at level propose.</summary>
-    private static async Task<ToolsHost> DockerAsync()
+    /// <summary>The door over the made-up install where the app is the docker app: the setting <c>store.dockerapp_origin</c> names the address of its link (its id at the AI app is whatever it is: here "todo"), the member's client at level propose.</summary>
+    private static async Task<ToolsHost> DockerAsync(string? setting = ToolsHost.AppOrigin, string toolApp = ToolsHost.ToolApp)
     {
-        var h = await ToolsHost.OverAsync(await IssuerHost.StartAsync(), OldInstall.AppId, ToolsHost.AppOrigin, "docker");
+        var h = await ToolsHost.OverAsync(await IssuerHost.StartAsync(), OldInstall.AppId, ToolsHost.AppOrigin, toolApp);
+        if (setting is not null) await h.Data.ExecAsync("insert into instance_settings (key, value) values ('store.dockerapp_origin', to_jsonb($1::text))", setting);
         await h.ClientAsync("propose");
         return h;
     }
@@ -76,7 +77,7 @@ public class ToolSessionGrantTests
         var app = Guid.NewGuid();
         await h.Data.ExecAsync("insert into oidc_apps (id, name, client_id, secret_hash, redirect_uris, roles) values ($1, 'Other', md5($1::text), 'seed-filler-hash-not-a-secret', $2, $3)", app, new[] { otherApp + "/signin-callback" }, new[] { "editor" });
         await h.Data.ExecAsync("insert into oidc_roles (app_id, user_id, role) values ($1, $2, 'editor')", app, OldInstall.MemberId);
-        await h.LinkAsync(app, otherApp, "docker");
+        await h.LinkAsync(app, otherApp, "docker");          // the id "docker" at another origin is no docker app
         await h.Data.ExecAsync("insert into tool_client_apps (client_id, app_id, level) select id, $1, 'propose' from tool_clients where via_client = $2", app, ToolsHost.ClientA);
         Assert.NotEqual("approved", (await h.StatementAsync(Terminal, Args, Chat, app: otherApp)).Text("mode"));
         // another person (the owner, a client of their own, the same chat id)
@@ -249,16 +250,50 @@ public class ToolSessionGrantTests
     }
 
     [Fact]
+    public async Task Only_the_app_at_the_docker_origin_gets_the_choice_whatever_id_it_calls_itself()
+    {
+        // an app with the id "docker" at another origin than the setting: no choice, and the service refuses it
+        await using (var h = await DockerAsync("https://docker.example.com", "docker"))
+        {
+            var (id, fingerprint) = await AskAsync(h);
+            var person = await h.PersonAsync(OldInstall.MemberId);
+            Assert.DoesNotContain("value=\"session\"", await person.HtmlAsync("/approvals/" + id));
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, (await person.PostAsync("/approvals/" + id, false, ("do", "session"), ("fingerprint", fingerprint))).Status);
+            Assert.Equal(0, await h.Data.ScalarAsync<long>("select count(*) from tool_chat_grants"));
+        }
+        // no setting: nothing is grantable
+        await using (var h = await DockerAsync(null, "docker"))
+        {
+            var (id, fingerprint) = await AskAsync(h);
+            var person = await h.PersonAsync(OldInstall.MemberId);
+            Assert.DoesNotContain("value=\"session\"", await person.HtmlAsync("/approvals/" + id));
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, (await person.PostAsync("/approvals/" + id, false, ("do", "session"), ("fingerprint", fingerprint))).Status);
+        }
+        // the real docker origin, with an id that is not "docker": the choice is there and the grant works
+        await using (var h = await DockerAsync(ToolsHost.AppOrigin, "my-docker"))
+        {
+            await SessionAsync(h);
+            Assert.Equal("approved", (await h.StatementAsync(Terminal, "{\"stack\":\"s\"}", Chat)).Text("mode"));
+        }
+        // a grant never outlives the setting: the owner points the setting elsewhere and the next call asks again
+        await using (var h = await DockerAsync())
+        {
+            await SessionAsync(h);
+            await h.Data.ExecAsync("update instance_settings set value = to_jsonb('https://docker.example.com'::text) where key = 'store.dockerapp_origin'");
+            Assert.NotEqual("approved", (await h.StatementAsync(Terminal, Args, Chat)).Text("mode"));
+        }
+    }
+
+    [Fact]
     public void The_list_of_session_grantable_tools_names_the_terminal_of_the_docker_app_and_nothing_else()
     {
-        Assert.Equal([("docker", "open_terminal")], ToolRules.SessionTools);
-        Assert.True(ToolRules.SessionGrantable("docker", "open_terminal"));
-        foreach (var (app, tool) in new (string?, string?)[]
-        {
-            ("docker", "remove_database"), ("docker", "uninstall_app_delete_data"), ("docker", "terminal_send"), ("docker", "terminal_read"), ("docker", "close_terminal"),
-            ("docker", "Open_Terminal"), ("docker", "open_terminal "), ("docker", " open_terminal"), ("docker", "open_terminal2"), ("docker", ""), ("docker", null),
-            ("Docker", "open_terminal"), ("docker-app", "open_terminal"), ("todo", "open_terminal"), ("", "open_terminal"), (null, "open_terminal"), (null, null),
-        })
-            Assert.False(ToolRules.SessionGrantable(app, tool), $"{app}/{tool}");
+        const string docker = "https://docker.example.com";
+        Assert.Equal(["open_terminal"], ToolRules.SessionTools);
+        Assert.True(ToolRules.SessionGrantable(docker, docker, "open_terminal"));
+        Assert.True(ToolRules.SessionGrantable("HTTPS://Docker.Example.com/", docker, "open_terminal"));          // the usual origin form
+        foreach (var tool in new string?[] { "remove_database", "uninstall_app_delete_data", "terminal_send", "terminal_read", "close_terminal", "Open_Terminal", "open_terminal ", " open_terminal", "open_terminal2", "", null })
+            Assert.False(ToolRules.SessionGrantable(docker, docker, tool), tool);
+        foreach (var (app, setting) in new (string?, string?)[] { ("https://other.example.com", docker), (docker, "https://other.example.com"), (docker, null), (null, docker), (null, null), ("", ""), ("docker", "docker"), (docker + ":8443", docker), ("http://docker.example.com", docker) })
+            Assert.False(ToolRules.SessionGrantable(app, setting, "open_terminal"), $"{app} / {setting}");
     }
 }

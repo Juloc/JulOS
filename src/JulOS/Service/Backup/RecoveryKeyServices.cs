@@ -1,6 +1,7 @@
 using Base.Accounts;
 using Base.Core;
 using Base.Service;
+using Base.Web.Backup;
 using JulOS.Hub;
 
 namespace JulOS.Backup;
@@ -24,7 +25,7 @@ public sealed class NewRecoveryKey(AuditStore audit, BackupKey secretKey, TimePr
         catch (FormatException) { return BackupErrors.NoSecretKey; }
         var recovery = RecoveryKey.New();
         var now = RecoveryStore.Stamp(clock.GetUtcNow());
-        await RecoveryStore.SetPendingAsync(c.Tx, RecoveryKey.Wrap(key, recovery), now, c.Ct);
+        await RecoveryStore.SetPendingAsync(c.Tx, RecoveryKey.Wrap(key, recovery, BackupRules.WrapFormat), now, c.Ct);
         await audit.AddAsync(c.Tx, c.Caller.Name, "backup.recovery.new", c.Client.Address, null, c.Ct);
         return new RecoveryKeyShown(RecoveryKey.Format(recovery), now);
     }

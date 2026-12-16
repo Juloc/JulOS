@@ -3,7 +3,7 @@ using JulOS.Backup;
 
 namespace JulOS.Tests.Backup;
 
-/// <summary>The pure rules of the backup (names, checksums, times, the schedule, paths) and the recovery key (step 9a). No database here.</summary>
+/// <summary>The pure rules of the backup (names, checksums, times, the schedule, paths) (step 9a). No database here. The recovery key is the base's; its old file is in `RecoveryKeyFormatTests`.</summary>
 public class BackupRulesTests
 {
     private static readonly DateTimeOffset T = new(2026, 12, 7, 2, 30, 0, TimeSpan.Zero);
@@ -12,9 +12,10 @@ public class BackupRulesTests
     public void A_dump_name_carries_its_utc_time_and_only_our_names_are_read_back()
     {
         var name = BackupRules.DumpName(new DateTimeOffset(2026, 12, 7, 3, 0, 5, TimeSpan.FromHours(1)));
-        Assert.Equal("julos-db-20261207T020005Z.sql.gz", name);
+        Assert.Equal("julos-db-20261207T020005Z.sql.gz.enc", name);          // the encrypted file; the OLD name (julos-db-...Z.sql.gz) is still read
         Assert.Equal(new DateTimeOffset(2026, 12, 7, 2, 0, 5, TimeSpan.Zero), BackupRules.ParseDumpTime(name));
-        foreach (var other in new[] { "julos-db-.sql.gz", "julos-db-x.sql.gz", name + ".sha256", name + ".tmp", "notes.txt", "secret.key" }) Assert.Null(BackupRules.ParseDumpTime(other));
+        Assert.Equal(new DateTimeOffset(2026, 12, 7, 2, 0, 5, TimeSpan.Zero), BackupRules.ParseDumpTime("julos-db-20261207T020005Z.sql.gz"));          // an old file (decision 134)
+        foreach (var other in new[] { "julos-db-.sql.gz", "julos-db-.sql.gz.enc", "julos-db-x.sql.gz.enc", "julos-db-20261207T020005Z.sql.enc", "julos-db-x.sql.gz", name + ".sha256", name + ".tmp", "notes.txt", "secret.key" }) Assert.Null(BackupRules.ParseDumpTime(other));
         Assert.True(BackupRules.IsOurTemporary(name + ".tmp"));
         Assert.True(BackupRules.IsOurTemporary(name + ".sha256.tmp"));
         Assert.True(BackupRules.IsOurTemporary("secret.key.tmp"));
@@ -94,36 +95,6 @@ public class BackupRulesTests
     }
 
     [Fact]
-    public void The_recovery_key_is_52_characters_in_groups_of_four_and_reads_back_with_slips_of_spacing()
-    {
-        var key = RecoveryKey.New();
-        var text = RecoveryKey.Format(key);
-        Assert.Matches(@"^[A-Z2-7]{4}(-[A-Z2-7]{4}){12}$", text);
-        Assert.Equal(key, RecoveryKey.Parse(text));
-        Assert.Equal(key, RecoveryKey.Parse("  " + text.ToLowerInvariant().Replace('-', ' ') + "\n"));
-        Assert.Null(RecoveryKey.Parse(text[..^5]));
-        Assert.Null(RecoveryKey.Parse("not a key"));
-        Assert.Null(RecoveryKey.Parse(null));
-    }
-
-    [Fact]
-    public void The_wrapped_key_opens_with_its_recovery_key_only_and_survives_the_file_form()
-    {
-        var secret = Enumerable.Range(1, 32).Select(i => (byte)i).ToArray();
-        var recovery = RecoveryKey.New();
-        var wrapped = RecoveryKey.Wrap(secret, recovery);
-        Assert.NotEqual(wrapped, RecoveryKey.Wrap(secret, recovery));          // a fresh nonce each time
-        Assert.Equal(secret, RecoveryKey.Unwrap(wrapped, recovery));
-        Assert.Null(RecoveryKey.Unwrap(wrapped, RecoveryKey.New()));
-        var flipped = (byte[])wrapped.Clone();
-        flipped[^1] ^= 1;
-        Assert.Null(RecoveryKey.Unwrap(flipped, recovery));
-        Assert.Equal(wrapped, RecoveryKey.FromFile(RecoveryKey.ToFile(wrapped)));
-        Assert.Null(RecoveryKey.FromFile(Encoding.ASCII.GetBytes("something else\nAAAA\n")));
-        Assert.DoesNotContain(Convert.ToBase64String(secret), Encoding.ASCII.GetString(RecoveryKey.ToFile(wrapped)));
-    }
-
-    [Fact]
     public void The_settings_rules_take_a_good_value_and_refuse_every_other()
     {
         Assert.NotNull(BackupSettings.Normalize("backup.time", "\"04:30\""));
@@ -141,5 +112,35 @@ public class BackupRulesTests
         var cfg = BackupSettings.Parse([("backup.keepDays", "500"), ("backup.time", "\"zz\""), ("backup.enabled", "false"), ("backup.keyCopy", "true")]);
         Assert.Equal(BackupConfig.Default with { Enabled = false, KeyCopy = true }, cfg);
         Assert.False(BackupConfig.Default.KeyCopy);          // WEAK: off unless the owner says so
+    }
+
+    /// <summary>The retention rule of JulOS before decision 134, kept here as the reference: the newest dump never goes, a dump older than the limit goes.</summary>
+    private static string[] OldRule(IEnumerable<(string Name, DateTimeOffset When)> dumps, DateTimeOffset now, int keepDays)
+    {
+        var limit = now.AddDays(-keepDays);
+        return [.. dumps.OrderByDescending(d => d.When).Skip(1).Where(d => d.When < limit).Select(d => d.Name).Order(StringComparer.Ordinal)];
+    }
+
+    [Fact]
+    public void The_base_retention_with_the_policy_of_JulOS_takes_away_exactly_what_the_old_rule_took_away()
+    {
+        var random = new Random(134);
+        var now = new DateTimeOffset(2026, 12, 16, 3, 0, 0, TimeSpan.Zero);
+        for (var round = 0; round < 400; round++)
+        {
+            var keepDays = random.Next(1, 91);
+            var count = random.Next(1, 12);
+            // several on one day (a "Back up now"), some on the limit itself, some far behind; none after now
+            var dumps = Enumerable.Range(0, count).Select(i => (Name: BackupRules.DumpName(now.AddMinutes(-random.Next(0, 24 * 60 * 200))), When: default(DateTimeOffset))).Select(d => (d.Name, When: BackupRules.ParseDumpTime(d.Name)!.Value)).DistinctBy(d => d.Name).ToList();
+            if (round % 5 == 0) dumps.Add((BackupRules.DumpName(now.AddDays(-keepDays)), now.AddDays(-keepDays)));          // exactly on the limit: it stays
+            dumps = [.. dumps.DistinctBy(d => d.Name)];
+            Assert.Equal(OldRule(dumps, now, keepDays), BackupRules.DumpsToDelete(dumps, now, keepDays));
+        }
+        // the named cases
+        var one = new[] { (BackupRules.DumpName(now.AddDays(-200)), now.AddDays(-200)) };
+        Assert.Empty(BackupRules.DumpsToDelete(one, now, 1));          // the only dump stays however old
+        var day = new[] { (Name: "julos-db-20261215T010000Z.sql.gz.enc", When: now.AddDays(-1).AddHours(-2)), (Name: "julos-db-20261215T020000Z.sql.gz.enc", When: now.AddDays(-1).AddHours(-1)), (Name: "julos-db-20261216T020000Z.sql.gz.enc", When: now.AddHours(-1)) };
+        Assert.Empty(BackupRules.DumpsToDelete(day, now, 14));          // two on one day: both stay, as before
+        Assert.Equal(new[] { "julos-db-20261215T010000Z.sql.gz.enc", "julos-db-20261215T020000Z.sql.gz.enc" }, BackupRules.DumpsToDelete(day, now, 1));
     }
 }

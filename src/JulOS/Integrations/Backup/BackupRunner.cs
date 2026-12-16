@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Base.Accounts;
 using Base.Data;
+using Base.Web.Backup;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 
@@ -11,7 +12,7 @@ namespace JulOS.Backup;
 /// <summary>
 /// The backup runs (docs/BACKUP.md): a dump of the database and its checksum into the folder (<c>backup</c> in the data folder), the key files beside it, the retention, the copy to the second target, and the weekly test that reads the newest dump back into a throw-away schema.
 /// One run at a time (a click of the owner and the daily run wait for each other). A failure is a status with a code, never an exception that stops the server; a failure of the second target or of the test never makes the local backup a failure, and a failure of the key files (after a good dump) is a status of its own that leaves the dump, the retention and the copy as they are.
-/// Ported from the old JulOS's <c>BackupService</c> (folder target only). No cryptography of its own: the key files use <see cref="RecoveryKey"/>, which is AES-GCM of .NET.
+/// Ported from the old JulOS's <c>BackupService</c> (folder target only). No cryptography of its own: the dump file is the base's <see cref="EncryptedStream"/> (<see cref="DumpFile"/>), the key files use the base's <see cref="RecoveryKey"/>, the second target is the base's <see cref="FolderTarget"/> (decision 134).
 /// </summary>
 public sealed class BackupRunner(NpgsqlDataSource db, BackupPaths paths, BackupKey key, BackupSettings settings, BackupStatusStore status, RecoveryStore recovery, BackupDatabase database, TimeProvider clock, ILogger<BackupRunner> log)
 {
@@ -40,9 +41,7 @@ public sealed class BackupRunner(NpgsqlDataSource db, BackupPaths paths, BackupK
             try
             {
                 await using (var fs = BackupFiles.CreatePrivate(tmp))
-                await using (var gz = new GZipStream(fs, CompressionLevel.Optimal))
-                await using (var text = new StreamWriter(gz, new UTF8Encoding(false)) { NewLine = "\n" })
-                    summary = await DbDump.WriteAsync(db, text, now, ct: ct);
+                    summary = await DumpFile.WriteAsync(db, fs, key.Bytes(), now, ct);          // the base's encrypted format, the only one that is written (decision 134)
                 hex = await BackupFiles.HashAsync(tmp, ct);
                 File.Move(tmp, final, overwrite: true);
                 BackupFiles.WritePrivate(BackupFiles.HashPath(final), BackupRules.HashLine(hex, Path.GetFileName(final)));
@@ -116,7 +115,7 @@ public sealed class BackupRunner(NpgsqlDataSource db, BackupPaths paths, BackupK
         else if (File.Exists(plain)) File.Delete(plain);
         if (await recovery.ConfirmedAsync(ct) is { } wrapped)
         {
-            var file = RecoveryKey.ToFile(wrapped);
+            var file = RecoveryKey.ToFile(wrapped, BackupRules.WrapFormat);
             var path = Path.Combine(paths.Dir, BackupRules.WrappedName);
             if (!File.Exists(path) || !File.ReadAllBytes(path).AsSpan().SequenceEqual(file)) BackupFiles.WritePrivate(path, file);
         }
@@ -139,8 +138,7 @@ public sealed class BackupRunner(NpgsqlDataSource db, BackupPaths paths, BackupK
             await _copyGate.WaitAsync(ct);
             try
             {
-                await using var target = new PathBackupTarget(oldPath);
-                await target.OpenAsync(ct);
+                await using var target = await OpenTargetAsync(oldPath, ct);
                 if ((await target.ListAsync(ct)).Any(f => f.Name == BackupRules.KeyName)) await target.DeleteAsync(BackupRules.KeyName, ct);
                 return true;
             }
@@ -154,6 +152,31 @@ public sealed class BackupRunner(NpgsqlDataSource db, BackupPaths paths, BackupK
         finally { _gate.Release(); }
     }
 
+    /// <summary>
+    /// The second target is the base's <see cref="FolderTarget"/> (decision 134): it touches only OUR names (a dump of either form, the checksum of one, <c>secret.key</c>, <c>secret.key.wrapped</c>), so a share with other files stays safe. Its faults get the codes the page has texts for
+    /// (<c>copy_folder_missing</c>, <c>copy_folder_not_writable</c>) and name the folder, which is the owner's own setting. The base's target never lists or deletes a <c>.tmp</c>: the leftover of a copy that was cut off is replaced by the next copy of the same dump.
+    /// </summary>
+    private static async Task<FolderTarget> OpenTargetAsync(string dir, CancellationToken ct)
+    {
+        var target = new FolderTarget(dir, OwnsName);
+        try { await target.OpenAsync(ct); }
+        catch (BackupTargetException e)
+        {
+            await target.DisposeAsync();
+            throw e.Code switch
+            {
+                "folder_missing" => new BackupTargetException("copy_folder_missing", dir),
+                "folder_not_writable" => new BackupTargetException("copy_folder_not_writable", dir),
+                _ => e,
+            };
+        }
+        return target;
+    }
+
+    private static bool OwnsName(string name) =>
+        BackupRules.ParseDumpTime(name) is not null || (name.EndsWith(BackupRules.HashSuffix, StringComparison.Ordinal) && BackupRules.ParseDumpTime(name[..^BackupRules.HashSuffix.Length]) is not null)
+        || name == BackupRules.KeyName || name == BackupRules.WrappedName;
+
     private async Task CopyKeyFilesOnlyAsync(BackupConfig cfg, CancellationToken ct)
     {
         if (cfg.CopyPath is null) return;
@@ -161,10 +184,9 @@ public sealed class BackupRunner(NpgsqlDataSource db, BackupPaths paths, BackupK
         try
         {
             if (BackupRules.CopyPathProblem(cfg.CopyPath, paths.Dir, paths.DataDir) is not null) return;
-            await using var target = new PathBackupTarget(cfg.CopyPath);
             try
             {
-                await target.OpenAsync(ct);
+                await using var target = await OpenTargetAsync(cfg.CopyPath, ct);
                 var remote = (await target.ListAsync(ct)).ToDictionary(f => f.Name, f => f.Bytes, StringComparer.Ordinal);
                 await SyncKeysAtTargetAsync(target, cfg, remote, ct);
             }
@@ -192,7 +214,7 @@ public sealed class BackupRunner(NpgsqlDataSource db, BackupPaths paths, BackupK
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
-                var (code, detail) = e is BackupTargetException t ? (t.Code, t.Message) : ("copy_failed", e is IOException or UnauthorizedAccessException ? e.Message : e.GetType().Name + ": " + e.Message);
+                var (code, detail) = e is BackupTargetException t ? (t.Code.StartsWith("copy_", StringComparison.Ordinal) ? t.Code : "copy_failed", t.Message) : ("copy_failed", e is IOException or UnauthorizedAccessException ? e.Message : e.GetType().Name + ": " + e.Message);
                 await SafeAsync(() => status.CopyFailedAsync(cfg.CopyPath, code, detail, CancellationToken.None));
                 log.LogWarning("Second target {Target} not reached or not written: {Code}. The local backup is fine, the next run catches up.", cfg.CopyPath, code);
             }
@@ -207,19 +229,14 @@ public sealed class BackupRunner(NpgsqlDataSource db, BackupPaths paths, BackupK
     private async Task<string> SyncTargetAsync(BackupConfig cfg, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
-        await using var target = new PathBackupTarget(cfg.CopyPath!);
-        await target.OpenAsync(ct);
+        await using var target = await OpenTargetAsync(cfg.CopyPath!, ct);
         var remote = (await target.ListAsync(ct)).ToDictionary(f => f.Name, f => f.Bytes, StringComparer.Ordinal);
+        await target.CleanLeftoversAsync(TimeSpan.FromHours(6), ct);          // the .tmp of ours that a cut-off copy left (base decision 799); a copy that still runs is younger than that
 
-        foreach (var stale in remote.Keys.Where(BackupRules.IsOurTemporary).ToList())          // leftovers of a copy that was cut off (our names only)
-        {
-            await target.DeleteAsync(stale, ct);
-            remote.Remove(stale);
-        }
-
-        var limit = now.AddDays(-cfg.KeepDays);
+        var local = BackupFiles.Dumps(paths.Dir);
+        var gone = BackupRules.DumpsToDelete(local.Select(f => (f.Name, f.When)), now, cfg.KeepDays).ToHashSet(StringComparer.Ordinal);          // the dumps the retention takes away are not copied
         var uploaded = 0;
-        foreach (var f in BackupFiles.Dumps(paths.Dir).Where((f, i) => i == 0 || f.When >= limit))
+        foreach (var f in local.Where(f => !gone.Contains(f.Name)))
         {
             var name = f.Name;
             var hashBytes = await File.ReadAllBytesAsync(await BackupFiles.EnsureHashFileAsync(f.Path, ct), ct);
@@ -237,12 +254,12 @@ public sealed class BackupRunner(NpgsqlDataSource db, BackupPaths paths, BackupK
 
         await SyncKeysAtTargetAsync(target, cfg, remote, ct);
 
-        var remoteDumps = remote.Select(kv => (Name: kv.Key, When: BackupRules.ParseDumpTime(kv.Key))).Where(x => x.When is not null).OrderByDescending(x => x.When).ToList();
+        var remoteDumps = remote.Select(kv => (Name: kv.Key, When: BackupRules.ParseDumpTime(kv.Key))).Where(x => x.When is not null).Select(x => (x.Name, When: x.When!.Value)).ToList();
         var removed = 0;
-        foreach (var old in remoteDumps.Skip(1).Where(x => x.When < limit))
+        foreach (var old in BackupRules.DumpsToDelete(remoteDumps, now, cfg.KeepDays))
         {
-            await target.DeleteAsync(old.Name, ct);
-            if (remote.ContainsKey(old.Name + BackupRules.HashSuffix)) await target.DeleteAsync(old.Name + BackupRules.HashSuffix, ct);
+            await target.DeleteAsync(old, ct);
+            if (remote.ContainsKey(old + BackupRules.HashSuffix)) await target.DeleteAsync(old + BackupRules.HashSuffix, ct);
             removed++;
         }
         return $"{uploaded} dump(s) copied{(removed > 0 ? $", {removed} old removed" : "")}";
@@ -262,7 +279,7 @@ public sealed class BackupRunner(NpgsqlDataSource db, BackupPaths paths, BackupK
         }
         if (await recovery.ConfirmedAsync(ct) is { } wrapped)
         {
-            var file = RecoveryKey.ToFile(wrapped);
+            var file = RecoveryKey.ToFile(wrapped, BackupRules.WrapFormat);
             if (!remote.ContainsKey(BackupRules.WrappedName) || !(await target.ReadAsync(BackupRules.WrappedName, ct))!.AsSpan().SequenceEqual(file)) await target.PutAsync(BackupRules.WrappedName, new MemoryStream(file), ct);
         }
     }
@@ -304,9 +321,10 @@ public sealed class BackupRunner(NpgsqlDataSource db, BackupPaths paths, BackupK
             scratch = Database.Create(new NpgsqlConnectionStringBuilder(database.Connection) { SearchPath = schema }.ConnectionString, database.PasswordFile);
             var box = new SecretBox(key.Text);
             DumpSummary summary;
-            using (var reader = DbDump.OpenForReading(dump.Path))
-                summary = await DbDump.RestoreAsync(scratch, reader, replace: false, JulOSHost.AllMigrations, beforeCommit: async (conn, tx, token) =>
+            await using (var reader = await DumpFile.OpenAsync(dump.Path, key.Bytes(), ct))          // by the header of the file: the encrypted format, or the OLD one (read-only)
+                summary = await DbDump.RestoreAsync(scratch, reader.Reader, replace: false, JulOSHost.AllMigrations, beforeCommit: async (conn, tx, token) =>
                 {
+                    await reader.VerifiedAsync();          // the text can end before the last record is checked
                     var sealedValues = await SealedColumns.CheckAsync(conn, tx, box, token);
                     if (!sealedValues.Ok) throw new BackupException("sealed_unreadable", $"{sealedValues.Unreadable} of {sealedValues.Total} sealed values do not open with the key of this server.");
                 }, ct: ct);

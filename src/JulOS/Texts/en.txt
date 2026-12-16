@@ -813,6 +813,7 @@ backup.err.no_dump = There is no dump in the folder to test.
 backup.err.checksum_missing = The newest dump has no checksum file.
 backup.err.checksum_bad = The newest dump does not match its checksum file.
 backup.err.sealed_unreadable = Some sealed values of the dump do not open with the key of this server.
+backup.err.file_key = The dump does not open with the key of this server (a wrong key, or the file is damaged).
 backup.err.rows_differ = After the test restore a table had other rows than the dump.
 backup.err.restore_failed = The dump could not be read back.
 backup.err.not_a_dump = The file is not a dump of this JulOS.

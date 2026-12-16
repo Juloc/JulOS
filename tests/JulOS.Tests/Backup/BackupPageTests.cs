@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.RegularExpressions;
 using Base.Data;
+using RecoveryKey = Base.Web.Backup.RecoveryKey;
 using JulOS.Backup;
 using JulOS.Tests.Import;
 
@@ -107,7 +108,7 @@ public partial class BackupPageTests
         Assert.Equal(HttpStatusCode.SeeOther, confirmed.Status);
         Assert.Equal("confirmed", (await h.RecoveryStateAsync()).State);
         Assert.True(File.Exists(Path.Combine(h.Dir, "secret.key.wrapped")));          // every backup carries it from now on
-        var unwrapped = RecoveryKey.Unwrap(RecoveryKey.FromFile(await File.ReadAllBytesAsync(Path.Combine(h.Dir, "secret.key.wrapped")))!, RecoveryKey.Parse(shown.Value)!);
+        var unwrapped = RecoveryKey.Unwrap(RecoveryKey.FromFile(await File.ReadAllBytesAsync(Path.Combine(h.Dir, "secret.key.wrapped")), BackupRules.WrapFormat)!, RecoveryKey.Parse(shown.Value)!, BackupRules.WrapFormat);
         Assert.Equal(AppKit.Key, Convert.ToBase64String(unwrapped!));
         var audit = await h.Data.QueryAsync("select event || ' ' || coalesce(detail, '') from account_audit where event like 'backup.%'", r => r.GetString(0), CancellationToken.None);
         Assert.DoesNotContain(audit, a => a.Contains(shown.Value) || a.Contains(AppKit.Key));
@@ -149,8 +150,8 @@ public partial class BackupPageTests
         var ok = await h.PostAsync(Page, owner, OldInstall.OwnerId, ("_form", "backup-key-confirm"), ("pending", tokenB));
         Assert.Equal(HttpStatusCode.SeeOther, ok.Status);
         var wrapped = (await h.Recovery.ConfirmedAsync())!;
-        Assert.NotNull(RecoveryKey.Unwrap(wrapped, RecoveryKey.Parse(shownB)!));
-        Assert.Null(RecoveryKey.Unwrap(wrapped, RecoveryKey.Parse(shownA)!));
+        Assert.NotNull(RecoveryKey.Unwrap(wrapped, RecoveryKey.Parse(shownB)!, BackupRules.WrapFormat));
+        Assert.Null(RecoveryKey.Unwrap(wrapped, RecoveryKey.Parse(shownA)!, BackupRules.WrapFormat));
         // nothing waits any more: another confirmation says so
         var none = await h.PostAsync(Page, owner, OldInstall.OwnerId, ("_form", "backup-key-confirm"), ("pending", tokenB));
         Assert.Contains("No new recovery key waits", none.Html);

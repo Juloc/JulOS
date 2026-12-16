@@ -60,7 +60,7 @@ public static class BackupFiles
         if (!Directory.Exists(dir)) return [];
         try
         {
-            return [.. Directory.EnumerateFiles(dir, BackupRules.Prefix + "*" + BackupRules.Suffix)
+            return [.. Directory.EnumerateFiles(dir, BackupRules.Prefix + "*")          // the encrypted names and the OLD ones (read-only, decision 134); ParseDumpTime keeps only dumps
                 .Select(p => BackupRules.ParseDumpTime(Path.GetFileName(p)) is { } t ? new BackupFile(p, t, new FileInfo(p).Length) : null)
                 .OfType<BackupFile>().OrderByDescending(x => x.When)];
         }
@@ -80,10 +80,11 @@ public static class BackupFiles
     /// <summary>Takes away the dumps older than <paramref name="keepDays"/>, with their checksum files; the newest is never taken away, and a file that is no dump never. Returns how many dumps went. Leftovers of a run that was cut off (our <c>.tmp</c> names, an hour old) go too.</summary>
     public static int Prune(string dir, DateTimeOffset now, int keepDays)
     {
-        var limit = now.AddDays(-keepDays);
         var removed = 0;
-        foreach (var f in Dumps(dir).Skip(1).Where(f => f.When < limit))
+        var dumps = Dumps(dir);
+        foreach (var name in BackupRules.DumpsToDelete(dumps.Select(f => (f.Name, f.When)), now, keepDays))          // the base's retention with JulOS's policy
         {
+            var f = dumps.First(d => d.Name == name);
             File.Delete(f.Path);
             if (File.Exists(HashPath(f.Path))) File.Delete(HashPath(f.Path));
             removed++;

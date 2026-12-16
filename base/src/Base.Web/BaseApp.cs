@@ -137,8 +137,8 @@ public static class BaseApp
         services.AddSingleton(platformEnv);
         services.AddSingleton<PlatformDocs>();
         services.AddSingleton<PlatformConfig>();
-        services.AddSingleton<SetupFrame>();
-        if (options.Setup is not null) services.AddSingleton<Base.Ui.IShellSetup>(sp => sp.GetRequiredService<SetupFrame>());      // the banner and the first visit (decision 792)
+        services.AddSingleton<SetupService>();
+        if (options.Setup is not null) services.AddSingleton<Base.Ui.IShellSetup>(sp => sp.GetRequiredService<SetupService>());      // the banner and the first visit (decision 792)
         if (platformEnv.NotifyOn) services.AddHostedService<PlatformNotifier>();       // every message of the hub's outbox is also posted to the platform, in the background
         services.AddBaseAi();                            // the AI through the hub (AI-01): the key store and the one client; no code of it is new in 1.0
         services.AddBaseOidc(cfg);                       // sign-in through an outside OpenID Connect provider named in the environment (AUTH-19); nothing happens while it is empty

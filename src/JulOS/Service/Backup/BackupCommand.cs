@@ -3,6 +3,7 @@ using System.Text;
 using Base.Accounts;
 using Base.Data;
 using Base.Web;
+using Base.Web.Backup;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 
@@ -120,8 +121,8 @@ public static class BackupCommand
             var text = recoveryFile is not null ? await File.ReadAllTextAsync(recoveryFile) : readSecret();
             var parsed = RecoveryKey.Parse(text);
             if (parsed is null) { await error.WriteLineAsync("backup: that is not a recovery key (52 characters in groups of four, as the backup page showed it). Nothing was changed."); return ExitRefused; }
-            var wrapped = RecoveryKey.FromFile(await File.ReadAllBytesAsync(wrappedPath));
-            var secret = wrapped is null ? null : RecoveryKey.Unwrap(wrapped, parsed);
+            var wrapped = RecoveryKey.FromFile(await File.ReadAllBytesAsync(wrappedPath), BackupRules.WrapFormat);
+            var secret = wrapped is null ? null : RecoveryKey.Unwrap(wrapped, parsed, BackupRules.WrapFormat);
             if (secret is null) { await error.WriteLineAsync("backup: the recovery key does not fit this file (a typing mistake, or the key of another backup). Nothing was changed."); return ExitRefused; }
             candidate = Convert.ToBase64String(secret);
         }
@@ -141,14 +142,20 @@ public static class BackupCommand
         DumpSummary summary;
         try
         {
-            using var reader = DbDump.OpenForReading(file);
-            summary = await DbDump.RestoreAsync(db, reader, force, JulOSHost.AllMigrations, beforeCommit: async (conn, tx, ct) =>
+            await using var reader = await DumpFile.OpenAsync(file, Convert.FromBase64String(candidate));          // by the header: encrypted (the key opens it here, before anything is changed) or the OLD format
+            summary = await DbDump.RestoreAsync(db, reader.Reader, force, JulOSHost.AllMigrations, beforeCommit: async (conn, tx, ct) =>
             {
+                await reader.VerifiedAsync();          // the text can end before the last record is checked: nothing commits on an unchecked file
                 sealedReport = await SealedColumns.CheckAsync(conn, tx, box, ct);
                 if (!sealedReport.Ok) throw new SealedUnreadableException(sealedReport);
                 if (needsKeyFile) BackupFiles.WritePrivate(newPath, Encoding.ASCII.GetBytes(candidate + "\n"));          // a failure here takes the restore back too
             });
             committed = true;
+        }
+        catch (BackupException e) when (e.Code == "file_key")
+        {
+            await error.WriteLineAsync("backup: STOPPED: the dump does not open with the key that was to apply (a wrong key, or the file is damaged). The database and the key file are as they were.");
+            return ExitKeyDoesNotFit;
         }
         catch (SealedUnreadableException e)
         {

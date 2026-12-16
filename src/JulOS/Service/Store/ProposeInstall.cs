@@ -46,7 +46,7 @@ public sealed class ProposeInstall(DockerAppClient docker, IAiEntries ai, JulOS.
             var aiOn = await ai.BaseAsync(c.Ct) is not null;
             var proposed = proposal is null ? null : c.In.Connect ? StoreRules.PlainHost(app.Id, proposal.Host, proposal.Domain) ?? proposal.Host : proposal.Host;          // a connect shows the plain name it will send
             return new ProposalView(app.Id, proposal?.Label ?? app.Label, known ?? proposed ?? "", proposal?.Domain ?? "", reach, proposal?.Protected ?? app.Protected, problem, app.Installed, app.Blocked, app.ExceptionCount, app.Database, catalog.DatabaseConfigured,
-                aiOn, System: StoreRules.IsSystem(app.Id, app.System), Rights: StoreRules.RightsFor(app.Id, aiOn, app.HubScopes), Linked: StoreRules.LinkedAtStack(app.Id, live.Items, app.Address is { } stack ? StoreRules.OriginOf(stack) : null), Leftover: app.Leftover && !app.Installed);
+                aiOn, System: StoreRules.IsSystem(app.Id, app.System), Rights: StoreRules.RightsFor(app.Id, aiOn, app.HubScopes), Linked: StoreRules.LinkedAtStack(app.Id, live.Items, app.Address is { } stack ? StoreRules.OriginOf(stack) : null), Leftover: app.Leftover && !app.Installed, Foreign: app.Foreign);
         }
         catch (DockerAppException e) when (e.Code != "not_found") { return new ProposalView(c.In.App, c.In.App, "", "", StoreRules.Home, false, e.Code, false, null, 0, false, true, false, Open: false); }
         catch (DockerAppException e) { return StoreErrors.From(e); }

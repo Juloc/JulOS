@@ -20,13 +20,13 @@ public class StoreDoorTests
 {
     private const string Code = StorePaths.LinkCode, State = StorePaths.LinkState;
 
-    private sealed record Answer(HttpStatusCode Status, string Raw, JsonElement Json)
+    internal sealed record Answer(HttpStatusCode Status, string Raw, JsonElement Json)
     {
         public string? ErrorCode => Json.ValueKind == JsonValueKind.Object && Json.TryGetProperty("error", out var e) ? e.GetProperty("code").GetString() : null;
     }
 
     /// <summary>A live link of an app with these rights at this address, with a key of its own (a row as the base's connect writes it).</summary>
-    private static async Task<string> KeyAsync(StoreHost h, string origin = StoreHost.DockerOrigin, string scopes = "install")
+    internal static async Task<string> KeyAsync(StoreHost h, string origin = StoreHost.DockerOrigin, string scopes = "install")
     {
         var key = ConnectRules.NewKey();
         await h.Links.Centre.Data.ExecAsync("insert into connected_apps (id, origin, name, return_uri, scopes, key_hash, linked_at, client_id, base_url) values ($1, $2, 'Docker', $3, $4, $5, now(), 'docker-app', $6)",
@@ -34,7 +34,7 @@ public class StoreDoorTests
         return key;
     }
 
-    private static async Task<Answer> SendAsync(StoreHost h, HttpMethod method, string path, string? body, string? key)
+    internal static async Task<Answer> SendAsync(StoreHost h, HttpMethod method, string path, string? body, string? key)
     {
         using var request = new HttpRequestMessage(method, path);
         if (body is not null) request.Content = new StringContent(body, Encoding.UTF8, "application/json");

@@ -114,6 +114,7 @@ public static class JulOSHost
         AddBackup(builder.Services);
         builder.Services.AddSingleton<NotifyDedupe>();
         builder.Services.AddSingleton<NoticeDelivery>();
+        builder.Services.AddSingleton<ForeignNotifyCheck>();          // the notify token of a foreign app (decision 129)
         builder.Services.AddSingleton<ApprovalNotices>();
         builder.Services.AddSingleton<AboutMemory>();
         builder.Services.TryAddSingleton<AboutHttp>();          // a test registers its own first, to reach a stand-in for an app
@@ -129,6 +130,7 @@ public static class JulOSHost
         app.MapVaultDoors();           // the vault under /api/vault/v1 (VaultPaths.RawDoors)
         app.MapHostDoors();            // the agent's enrolment, link and files, and the machines for apps (HostPaths)
         app.MapNotifyDoors();          // the messages of apps under /api/apps/notify (NotifyPaths.RawDoors)
+        app.MapForeignNotifyDoors();   // the messages of a foreign app under /api/apps/notify/v1/foreign (NotifyPaths.RawDoors)
         app.MapAiDoors();              // the AI app's handover of its key under /api/ai/v1 (AiPaths.RawDoors)
         app.MapStoreDoors();           // the docker app's door for install codes and link state under /api/store/v1 (StorePaths.RawDoors)
         app.MapLiveStream(JulOS.Store.InstallJob.Stream, JulOS.Hub.HubPermissions.Centre, _ => JulOS.Store.InstallJob.Topic);          // the progress of an install (the owner of the centre; the poll of the store tells it)
@@ -159,6 +161,7 @@ public static class JulOSHost
         services.AddSingleton<Base.Accounts.IDeclaredScopes, DeclaredScopesFromCatalog>();          // the base's WidenConnect adds only what the catalog declares (decision 776)
         services.AddSingleton<StoreStarter>();
         services.AddHostedService<InstallPollWorker>();
+        services.AddHostedService<ForeignRolesWorker>();          // the roles a foreign app declares at its /api, every 10 minutes (decision 129)
     }
 
     /// <summary>The machines (decisions 46 to 56): the open links of the agents, the files they download, the updater and the limits of the agent's doors; the worker forgets old counters.</summary>

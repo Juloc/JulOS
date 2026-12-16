@@ -15,7 +15,12 @@ namespace JulOS.Notify;
 /// </summary>
 internal static class NotifyDoors
 {
-    public static ValueTask<bool> Check(HttpContext ctx) => ctx.RequestServices.GetRequiredService<ConnectedApps>().PassAsync(ctx, LinkRules.Notify);
+    /// <summary>The door of the apps of the family asks the connect key with the right <c>notify</c>; the door of a foreign app (<see cref="NotifyPaths.Foreign"/>, decision 129), which lies under the same prefix, asks the notify token of its client (<see cref="ForeignNotifyCheck"/>).</summary>
+    public static ValueTask<bool> Check(HttpContext ctx) => IsForeign(ctx.Request.Path)
+        ? ctx.RequestServices.GetRequiredService<ForeignNotifyCheck>().PassAsync(ctx)
+        : ctx.RequestServices.GetRequiredService<ConnectedApps>().PassAsync(ctx, LinkRules.Notify);
+
+    private static bool IsForeign(PathString path) => string.Equals(path.Value?.TrimEnd('/'), NotifyPaths.Foreign, StringComparison.OrdinalIgnoreCase);
 
     public static void MapNotifyDoors(this IEndpointRouteBuilder app) => app.MapPost(NotifyPaths.Path, ctx => Handle(ctx)).ExcludeFromDescription();
 

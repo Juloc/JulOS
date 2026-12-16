@@ -43,6 +43,7 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
         page.Title("store.install_title").Sub("store.install_sub").Action(new LinkButton("/store", "approvals.back", ButtonKind.Outline) { IconName = Ic.Left });
         page.Add(new Card(null, new El(Tag.H2, new Text(v.Label)).Class("card-title"), new Muted(new Text(v.App))));
         if (!v.Open) { page.Add(new Notice("warn", new T(StoreRules.ProblemKey(v.Problem!)))); return; }
+        if (v.Foreign) page.Add(new Notice("warn", new T("store.foreign_text")));          // an app of another platform: said before anything else the page offers (decision 129)
         if (v.Installed)
         {
             var connectable = !v.Linked && StoreRules.Connectable(v.App);

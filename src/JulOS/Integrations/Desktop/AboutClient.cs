@@ -67,7 +67,31 @@ public sealed class AboutClient(AboutHttp http, IssuerSettings? settings)
         path is { Length: >= 1 and <= 200 } && path[0] == '/' && !path.StartsWith("//", StringComparison.Ordinal) && !path.Contains('\\') && !path.Contains("://", StringComparison.Ordinal)
         && !path.Any(char.IsControl) && !path.Split('/').Any(seg => seg is ".." or ".");
 
-    private async Task<JsonElement?> ReadAsync(string origin, CancellationToken ct)
+    /// <summary>
+    /// The roles a foreign app declares at its own <c>GET {origin}/api</c> (decision 129): the same bounded, guarded read as the about (5 seconds, 64 kB, no redirect, never loopback or link-local; the name is checked after it is resolved, so a name that points to an inner address
+    /// reads nothing). Null when the app does not answer, answers anything but an object, has no <c>roles</c> list or a wrong one (see <see cref="ParseRoles"/>): the caller then keeps the roles it has.
+    /// </summary>
+    public async Task<string[]?> DeclaredRolesAsync(string origin, CancellationToken ct) =>
+        await ReadAsync(origin, ct, "/api") is { } root ? ParseRoles(root) : null;
+
+    /// <summary>
+    /// The <c>roles</c> of an answer, most powerful first: an array of 1 to <see cref="AppRules.MaxRoles"/> distinct role keys (<see cref="IssuerRules.RoleOk"/>), each a text or an object with a text <c>key</c>. All or nothing: one wrong entry, an empty list or a list that is not an array
+    /// is null (the app said nothing usable), never a guess.
+    /// </summary>
+    public static string[]? ParseRoles(JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("roles", out var list) || list.ValueKind != JsonValueKind.Array || list.GetArrayLength() is < 1 or > AppRules.MaxRoles) return null;
+        var roles = new List<string>();
+        foreach (var item in list.EnumerateArray())
+        {
+            var key = item.ValueKind == JsonValueKind.String ? item.GetString() : item.ValueKind == JsonValueKind.Object && item.TryGetProperty("key", out var k) && k.ValueKind == JsonValueKind.String ? k.GetString() : null;
+            if (!IssuerRules.RoleOk(key) || roles.Contains(key!)) return null;
+            roles.Add(key!);
+        }
+        return [.. roles];
+    }
+
+    private async Task<JsonElement?> ReadAsync(string origin, CancellationToken ct, string path = "/api/about")
     {
         try
         {
@@ -75,7 +99,7 @@ public sealed class AboutClient(AboutHttp http, IssuerSettings? settings)
             limit.CancelAfter(Limit);
             using var client = http.Create(IssuerNetPolicy.For(true, settings is null ? null : await settings.GetAsync(ct)));
             client.Timeout = System.Threading.Timeout.InfiniteTimeSpan;          // the limit is ours, above
-            using var request = new HttpRequestMessage(HttpMethod.Get, origin.TrimEnd('/') + "/api/about");
+            using var request = new HttpRequestMessage(HttpMethod.Get, origin.TrimEnd('/') + path);
             request.Headers.Accept.ParseAdd("application/json");
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, limit.Token);
             if (response.StatusCode != HttpStatusCode.OK || response.Content.Headers.ContentLength > MaxBytes) return null;

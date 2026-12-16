@@ -23,6 +23,16 @@ public sealed class StorePage(ReadStore read) : Page
         : a.Installed ? new Badge("store.state.installed", "")
         : new Badge("store.state.available", "");
 
+    /// <summary>The state badge, and next to it the badge of a foreign app (an app of another platform, not of the app family: decision 129).</summary>
+    private sealed class StateBadges(StoreApp a) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            State(a).Write(ref h);
+            if (a.Foreign) Badge.Write(ref h, "store.state.foreign", "info");
+        }
+    }
+
     /// <summary>
     /// What a tile gives to press (decision 118, the owner: one tap): Progress while a job runs; for an app that is installed and linked, Open (a new tab) when its address is known; installed and not linked, Connect (the app runs, it only needs its link; not for JulOS, the docker app
     /// and Caddy, which get Open when their address is known); not installed (a system app or not, a leftover too), Install unless the docker app blocks it. Install and Connect are small forms (token and origin like every form, they work without script) that start the job AT ONCE with
@@ -73,7 +83,7 @@ public sealed class StorePage(ReadStore read) : Page
     }
 
     private static ListRow Tile(StoreApp a) =>
-        new(new AppLead(a.Label, a.Symbol), new El(Tag.A, new Text(a.Label)).Set(Attr.Href, "/store/" + a.Id + "/install"), a.Summary is null ? null : new Summary(a.Summary), State(a)) { Extra = Button(a) };
+        new(new AppLead(a.Label, a.Symbol), new El(Tag.A, new Text(a.Label)).Set(Attr.Href, "/store/" + a.Id + "/install"), a.Summary is null ? null : new Summary(a.Summary), a.Foreign ? new StateBadges(a) : State(a)) { Extra = Button(a) };
 
     /// <summary>The sentence about the app in the language of the page, the other language when that one is missing.</summary>
     private sealed class Summary(AppSummary summary) : IComponent

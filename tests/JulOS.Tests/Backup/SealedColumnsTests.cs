@@ -122,7 +122,7 @@ public class SealedColumnsTests
             ["base/src/Base.Accounts/Logic/WebPush.cs"] = "the encryption of a push message, nothing is stored",
             ["base/src/Base.Accounts/Logic/SecretBox.cs"] = "the box itself",
             ["src/JulOS/Logic/Tools/ToolProposals.cs"] = "tool_proposals.args_sealed",
-            ["src/JulOS/Logic/Hub/IssuerKeys.cs"] = "oidc_keys.private_sealed",
+            ["src/JulOS.Core/Logic/Hub/IssuerKeys.cs"] = "oidc_keys.private_sealed",
             ["src/JulOS/Logic/Import/AccountPlanner.cs"] = "users.totp_secret and oidc_keys.private_sealed (the import)",
             ["src/JulOS/Logic/Vault/VaultStore.cs"] = "vault_entries.value",
             ["src/JulOS/Logic/Backup/RecoveryKey.cs"] = "the wrap of the secret key (backup_recovery), not the box",

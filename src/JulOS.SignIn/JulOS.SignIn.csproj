@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <AssemblyName>JulOS.SignIn</AssemblyName>
+    <RootNamespace>JulOS.SignIn</RootNamespace>
+    <!-- the sign-in service has a version of its own: it changes only when its code does (docs/SIGNIN-SERVICE.md) -->
+    <Version>0.1.0-dev.1</Version>
+    <!-- the entry point has a name of its own, so the tests can reference this project -->
+    <StartupObject>JulOS.SignIn.SignInProgram</StartupObject>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- the same sign-in tables as JulOS, the same scripts (one file each, in JulOS.Core); set "signin" in the database of the service -->
+    <EmbeddedResource Include="..\JulOS.Core\Migrations\*.sql" LogicalName="migrations/signin/%(Filename)%(Extension)" />
+    <!-- the texts and the look are JulOS's own files, not copies: the sign-in pages are the same pages. The tool texts (tools.en.txt) are the tools of JulOS, which this program has none of -->
+    <EmbeddedResource Include="..\JulOS\Texts\de.txt;..\JulOS\Texts\en.txt" LogicalName="texts/%(Filename)%(Extension)" WithCulture="false" />
+    <EmbeddedResource Include="..\JulOS\Assets\app.css" LogicalName="assets/app.css" />
+    <!-- the classes of the sign-in pages that the base finds in the program's own assembly (JulOS.Core cannot hold them) -->
+    <Compile Include="..\JulOS.Core\ProgramParts\*.cs" Link="ProgramParts\%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\JulOS.Core\JulOS.Core.csproj" />
+    <ProjectReference Include="..\..\base\src\Base.Ui\Base.Ui.csproj" />
+    <ProjectReference Include="..\..\base\src\Base.Accounts\Base.Accounts.csproj" />
+    <ProjectReference Include="..\..\base\src\Base.Web\Base.Web.csproj" />
+  </ItemGroup>
+</Project>

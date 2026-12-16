@@ -18,8 +18,11 @@ public sealed record CopyCheck(string Table, long SourceRows, string SourceHash,
 /// <summary>The sealed values of the copied tables and how many of them open with the key of this server (a copy without a key is not made, so every sealed value is looked at).</summary>
 public sealed record CopySealed(int Total, int Unreadable);
 
-/// <summary>The answer of a copy: a code when it was refused or failed (nothing is kept then), else the checks per table.</summary>
-public sealed record CopyReport(string? Refusal, IReadOnlyList<CopyCheck> Checks, CopySealed Sealed)
+/// <summary>
+/// The answer of a copy: a code when it was refused or failed (nothing is kept then), else the checks per table. <paramref name="OutsidePeople"/> and <paramref name="OutsideConnections"/> (toward the service only): the people of JulOS who sign in through an
+/// outside provider and the connections to such a provider; the service does not serve that door (docs/SIGNIN-SERVICE.md), so the command says it.
+/// </summary>
+public sealed record CopyReport(string? Refusal, IReadOnlyList<CopyCheck> Checks, CopySealed Sealed, long OutsidePeople = 0, long OutsideConnections = 0)
 {
     public bool Ok => Refusal is null && Checks.All(c => c.Same) && Sealed.Unreadable == 0;
 }

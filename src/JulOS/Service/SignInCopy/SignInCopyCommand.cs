@@ -73,6 +73,8 @@ public static class SignInCopyCommand
                 await error.WriteLineAsync("signin-copy: nothing was changed: " + (report.Checks.Any(c => !c.Same) ? "tables_differ:" + string.Join(",", report.Checks.Where(c => !c.Same).Select(c => c.Table)) : "sealed_unreadable"));
                 return ExitRefused;
             }
+            if (report.OutsidePeople > 0 || report.OutsideConnections > 0)
+                await output.WriteLineAsync($"note: {report.OutsidePeople} person(s) of JulOS sign in through an outside provider and {report.OutsideConnections} connection(s) to one are held; the sign-in service does not serve the outside sign-in door, so those people cannot sign in there (docs/SIGNIN-SERVICE.md)");
             await output.WriteLineAsync($"signin-copy: ok ({report.Checks.Count} tables, {report.Checks.Sum(c => c.TargetRows)} rows, {(reverse ? "back into JulOS" : "into the sign-in service")})");
             return ExitDone;
         }

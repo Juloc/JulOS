@@ -149,6 +149,17 @@ internal static class CopyRows
         return await cmd.ExecuteScalarAsync(ct) is true;
     }
 
+    /// <summary>The people who come in only through an outside provider (<c>users.outside</c>: a hub or provider subject and no password here) and the connections to a provider (<c>outside_accounts</c>, when the table is there).</summary>
+    public static async Task<(long People, long Connections)> OutsideAsync(NpgsqlConnection conn, NpgsqlTransaction tx, CancellationToken ct)
+    {
+        await using var people = new NpgsqlCommand("select count(*) from users where outside", conn, tx);
+        var p = (long)(await people.ExecuteScalarAsync(ct) ?? 0L);
+        await using var there = new NpgsqlCommand("select to_regclass('outside_accounts') is not null", conn, tx);
+        if (await there.ExecuteScalarAsync(ct) is not true) return (p, 0);
+        await using var accounts = new NpgsqlCommand("select count(*) from outside_accounts", conn, tx);
+        return (p, (long)(await accounts.ExecuteScalarAsync(ct) ?? 0L));
+    }
+
     /// <summary>Whether the database holds a person.</summary>
     public static async Task<bool> HasPeopleAsync(NpgsqlConnection conn, NpgsqlTransaction tx, CancellationToken ct)
     {

@@ -387,6 +387,27 @@ public class SignInCopyTests
         Assert.DoesNotContain(new NpgsqlConnectionStringBuilder(i.Service.Connection).Password!, gone.Output + gone.Error);
     }
 
+    [Fact]
+    public async Task The_service_does_not_serve_the_outside_sign_in_door_and_the_copy_says_so_when_JulOS_holds_outside_people()
+    {
+        // the fact the doc states: no provider is named by the service, so the base maps none of the outside doors (POST /outside/{provider}/connect, GET /outside/{provider}/callback)
+        Assert.Null(JulOS.SignIn.SignInHost.Options.Outside);
+        await using var i = await Install.CreateAsync();
+        var quiet = await CopyAsync(i.Env(), "--to", i.Service.Connection);
+        Assert.True(quiet.Exit == 0, quiet.Output + quiet.Error);
+        Assert.DoesNotContain("note:", quiet.Output);          // nobody of the made-up install comes in from outside
+
+        await i.Julos.Data.ExecAsync("update users set oidc_issuer = 'https://idp.example.com', oidc_sub = 'made-up-subject' where id = $1", CancellationToken.None, i.Member);
+        Assert.Equal(1, await CountAsync(i.Julos, "select count(*) from users where outside"));
+        var loud = await CopyAsync(i.Env(), "--to", i.Service.Connection, "--replace");
+        Assert.True(loud.Exit == 0, loud.Output + loud.Error);          // a note, not a refusal: the people are copied
+        Assert.Matches(@"(?m)^note: 1 person\(s\) of JulOS sign in through an outside provider and 0 connection\(s\) .*does not serve the outside sign-in door", loud.Output);
+        Assert.Equal(1, await CountAsync(i.Service, "select count(*) from users where oidc_sub = 'made-up-subject'"));
+        Assert.DoesNotContain("made-up-subject", loud.Output + loud.Error);
+        // the way back says nothing of it (the service is the source there)
+        Assert.DoesNotContain("note:", (await CopyAsync(i.Env(), "--to", i.Service.Connection, "--reverse")).Output);
+    }
+
     // ---- the way back ----
 
     [Fact]

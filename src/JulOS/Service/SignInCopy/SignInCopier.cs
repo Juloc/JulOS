@@ -99,7 +99,8 @@ public static class SignInCopier
         now("-");
         // 4. the sealed values open with the key of this server, in the target as it will be
         var sealedOnes = await OpenSealedAsync(to, write, box, ct);
-        var report = new CopyReport(null, checks, sealedOnes);
+        var (outsidePeople, outsideConnections) = reverse ? (0L, 0L) : await CopyRows.OutsideAsync(from, read, ct);
+        var report = new CopyReport(null, checks, sealedOnes, outsidePeople, outsideConnections);
         if (report.Ok) await write.CommitAsync(ct);
         else await write.RollbackAsync(ct);
         return report;

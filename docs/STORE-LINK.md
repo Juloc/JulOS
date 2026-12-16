@@ -89,3 +89,13 @@ Own door `/api/store/v1` (SEC-07: no cookie, no Origin, body at most 2 KB), `Dat
 **link-state says only what the docker app made (review M2).** It answers `linked: true` with the app and its rights only for a link of the store that a key at the docker app's address installed (its own code); every other address (unknown, ended, made by someone else) is `{linked:false, app:null, scopes:[]}`. At most 120 calls an hour per key (`too_many`), one history line `store.door.state` per call. The count of both limits runs under an advisory lock of the key (`pg_advisory_xact_lock`), so calls in parallel cannot pass it together. (The base's door also refuses with 401 when more than 16 checks of one bucket run at once.)
 
 **Not checked:** against the real docker app and its MCP tools; the consent page was shown only by its text, not looked at in a browser.
+
+### A minimum base (decision 125)
+
+JulOS names the oldest base it links: `LinkRules.MinBaseVersion` (2.0.1-dev.38, the first that re-links by `install.json`). `AboutClient.BaseVersionAsync` reads `baseVersion` of the app's about (the same bounded, guarded read as the others); `BaseVersions.TooOld` judges it.
+
+- **Connect** (the app runs): a version below the minimum, or a version field that does not parse, is refused before any code is made, with `err.store.base_too_old`: "This app is too old for JulOS. Update it first (it needs base 2.0.1-dev.38 or newer)." No row, no code, the docker app is not asked.
+- **Install** (a fresh app): its about is not read by the store; the app is not running yet. At its first start the install exchange reads the about of the origin and refuses with `base_too_old` when it is too old; an about that does not answer lets it through.
+- **Consent page**: the exchange reads the about of the app's origin the same way. A too-old app gets `server_error` (the base's hook can only throw), nothing is linked and the code stays unused.
+- An about that cannot be read, or has no version field, never blocks.
+

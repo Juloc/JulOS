@@ -231,6 +231,7 @@ public sealed class BackupRunner(NpgsqlDataSource db, BackupPaths paths, BackupK
         var now = clock.GetUtcNow();
         await using var target = await OpenTargetAsync(cfg.CopyPath!, ct);
         var remote = (await target.ListAsync(ct)).ToDictionary(f => f.Name, f => f.Bytes, StringComparer.Ordinal);
+        // TODO decision 799 (base): FolderTarget.CleanLeftoversAsync takes the leftovers of a copy that was cut off (a .tmp of ours that no run will write again). The base's target never lists a .tmp, so nothing is cleaned here until that call is wired in.
 
         var limit = now.AddDays(-cfg.KeepDays);
         var uploaded = 0;

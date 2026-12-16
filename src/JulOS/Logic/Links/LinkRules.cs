@@ -13,7 +13,7 @@ public static class LinkRules
     /// <summary>The first base that re-links by <c>install.json</c>: an app with an older one is not linked (<see cref="BaseVersions"/>, decision 125).</summary>
     public const string MinBaseVersion = "2.0.1-dev.38";
 
-    public const string Ai = "ai", SignIn = "signin", Tools = "tools", Notify = "notify", Vault = "vault", Hosts = "hosts", Agent = "agent", AiHost = "aihost", Install = "install";
+    public const string Ai = "ai", SignIn = "signin", Tools = "tools", Notify = "notify", Vault = "vault", Hosts = "hosts", Agent = "agent", AiHost = "aihost", Install = "install", Report = "report";
 
     /// <summary>The rights JulOS grants to a connected app, each with the text of the consent page (the texts of JulOS: <c>connect.scope.signin</c> and <c>connect.scope.ai</c>; the other two are the base's).</summary>
     public static IReadOnlyList<ConnectScope> Scopes { get; } =
@@ -27,10 +27,17 @@ public static class LinkRules
         new(Agent, "connect.scope.agent"),
         new(AiHost, "connect.scope.aihost"),
         new(Install, "connect.scope.install"),
+        new(Report, "connect.scope.report"),
     ];
 
-    /// <summary>The rights an install code can ask for, in a fixed order.</summary>
-    public static readonly string[] Offered = [Ai, SignIn, Tools, Notify, Vault, Hosts, Agent];
+    /// <summary>
+    /// The rights an install code can ask for, in a fixed order. <see cref="Report"/> is a PLAIN right (decision 132): an app may send JulOS its own error reports (<c>POST /api/apps/errors</c>, <c>ErrorPaths</c>), nothing more. It is given at the consent and in every install code
+    /// without a tick of its own (the owner's code page and the store's rights add it, <see cref="WithReport"/>), is never owner-only (<see cref="OwnerOnly"/>) and a link without it stays valid: its door answers 401.
+    /// </summary>
+    public static readonly string[] Offered = [Ai, SignIn, Tools, Notify, Report, Vault, Hosts, Agent];
+
+    /// <summary>The rights with <see cref="Report"/> added when it is missing (the plain right every code carries, in the place of <see cref="Offered"/>).</summary>
+    public static string[] WithReport(IEnumerable<string> rights) => [.. rights.Contains(Report) ? rights : rights.Append(Report)];
 
     /// <summary>
     /// The right "this app is the AI app of JulOS" (decision 113): only an install code of the store carries it (the owner's own code and a request that is not the store's never do), and only the grant of such an install makes the app THE AI app

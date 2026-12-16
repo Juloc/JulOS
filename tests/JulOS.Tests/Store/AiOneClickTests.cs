@@ -38,7 +38,7 @@ public class AiOneClickTests
         Assert.Equal(HttpStatusCode.OK, (await h.Links.InstallAsync(code, AiOrigin)).Status);
         Assert.Equal(AiOrigin, await h.Links.ScalarAsync<string>("select value #>> '{}' from instance_settings where key = 'tools.ai_origin'"));
         var scopes = await h.Links.ScalarAsync<string[]>("select scopes from connected_apps where origin = $1", AiOrigin);
-        Assert.Equal(["aihost", "notify", "signin", "tools"], scopes.Order());
+        Assert.Equal(["aihost", "notify", "report", "signin", "tools"], scopes.Order());
         Assert.Empty(h.Links.Ai.Entries);          // no entry was made at the AI app for the AI app itself
         Assert.Equal(1, await h.Links.CountAsync("select count(*) from account_audit where event = 'tools.ai_origin' and detail like '%https://ai.example.com%' and detail like '%by the store install%'"));
         Assert.Equal(0, await h.Links.CountAsync("select count(*) from account_audit where detail like '%jos_inst_%' or detail like '%cak_%'"));
@@ -78,11 +78,11 @@ public class AiOneClickTests
         Assert.Equal(["signin", "aihost"], LinkRules.Cap(["aihost", "signin"], byStore: true));
         Assert.DoesNotContain("aihost", LinkRules.Offered);
         var input = StoreRules.CodeFor("ai", "AI app", AiOrigin, true);
-        Assert.Equal(["signin", "tools", "notify", "aihost"], input.Scopes);          // never "ai": that would make an entry at itself
+        Assert.Equal(["signin", "tools", "notify", "report", "aihost"], input.Scopes);          // never "ai": that would make an entry at itself
         Assert.DoesNotContain("aihost", LinkRules.CleanInstall(input, new Base.Core.Validator()).Scopes);
         Assert.Contains("aihost", LinkRules.CleanInstall(input, new Base.Core.Validator(), byStore: true).Scopes);
-        Assert.Equal(["signin", "tools", "notify", "ai"], StoreRules.CodeFor("todo", "Todo", "https://todo.example.com", true).Scopes);
-        Assert.Equal(["signin", "tools", "notify"], StoreRules.CodeFor("todo", "Todo", "https://todo.example.com", false).Scopes);
+        Assert.Equal(["signin", "tools", "notify", "report", "ai"], StoreRules.CodeFor("todo", "Todo", "https://todo.example.com", true).Scopes);
+        Assert.Equal(["signin", "tools", "notify", "report"], StoreRules.CodeFor("todo", "Todo", "https://todo.example.com", false).Scopes);
 
         // the owner's page: a field scope_aihost is not read, so the code that is made holds only what is offered
         await using var h = await LinksHost.StartAsync();

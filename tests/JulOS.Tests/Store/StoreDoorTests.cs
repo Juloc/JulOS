@@ -159,13 +159,13 @@ public class StoreDoorTests
         Assert.Equal(JsonValueKind.Null, answer.Json.GetProperty("inner").ValueKind);          // no inner address set
         Assert.Equal(["agent", "hosts", "vault"], answer.Json.GetProperty("pending").EnumerateArray().Select(p => p.GetString()!).Order());
         var scopes = await h.Links.ScalarAsync<string[]>("select scopes from app_install_codes where hash = $1", LinkRules.Hash(CodeOf(answer)));
-        Assert.Equal(["ai", "notify", "signin", "tools"], scopes.Order());          // aihost is for the AI app alone (and pending there); bogus is dropped
+        Assert.Equal(["ai", "notify", "report", "signin", "tools"], scopes.Order());          // aihost is for the AI app alone (and pending there); bogus is dropped
         Assert.Equal(1, await h.Links.CountAsync("select count(*) from app_install_codes where hash = $1 and by_store and origin = 'https://todo.example.com' and signin_roles = 'admin,member' and issued_by is not null", LinkRules.Hash(CodeOf(answer))));
 
         // the app links itself with it: it holds the plain rights and nothing strong
         var (status, body) = await h.Links.InstallAsync(CodeOf(answer));
         Assert.Equal(HttpStatusCode.OK, status);
-        Assert.Equal(["ai", "notify", "signin", "tools"], body.GetProperty("scopes").EnumerateArray().Select(s => s.GetString()!).Order());
+        Assert.Equal(["ai", "notify", "report", "signin", "tools"], body.GetProperty("scopes").EnumerateArray().Select(s => s.GetString()!).Order());
     }
 
     [Fact]
@@ -175,7 +175,7 @@ public class StoreDoorTests
         var key = await KeyAsync(h);
         var ai = await CodeAsync(h, key, "ai", "https://ai.example.com");
         Assert.Equal(["aihost"], ai.Json.GetProperty("pending").EnumerateArray().Select(p => p.GetString()));
-        Assert.Equal(["notify", "signin", "tools"], (await h.Links.ScalarAsync<string[]>("select scopes from app_install_codes where hash = $1", LinkRules.Hash(CodeOf(ai)))).Order());
+        Assert.Equal(["notify", "report", "signin", "tools"], (await h.Links.ScalarAsync<string[]>("select scopes from app_install_codes where hash = $1", LinkRules.Hash(CodeOf(ai)))).Order());
         Assert.Equal(HttpStatusCode.OK, (await h.Links.InstallAsync(CodeOf(ai), "https://ai.example.com")).Status);
         Assert.Equal(0, await h.Links.CountAsync("select count(*) from instance_settings where key = 'tools.ai_origin'"));          // linked, but not THE AI app: that is the owner's tap
         h.Docker.Extras["notes"] = new() { ["hubScopes"] = new[] { "aihost" } };
@@ -262,7 +262,7 @@ public class StoreDoorTests
         var own = await SendAsync(h, HttpMethod.Get, Url("https://NOTES.example.com/"), null, key);
         Assert.True(own.Json.GetProperty("linked").GetBoolean());
         Assert.Equal("notes", own.Json.GetProperty("app").GetString());
-        Assert.Equal(["ai", "notify", "signin", "tools"], own.Json.GetProperty("scopes").EnumerateArray().Select(x => x.GetString()!).Order());
+        Assert.Equal(["ai", "notify", "report", "signin", "tools"], own.Json.GetProperty("scopes").EnumerateArray().Select(x => x.GetString()!).Order());
 
         await h.Links.Centre.Data.ExecAsync("update connected_apps set key_hash = null, revoked_at = now() where origin = 'https://notes.example.com'", CancellationToken.None);
         var ended = await SendAsync(h, HttpMethod.Get, Url("https://notes.example.com"), null, key);
@@ -394,7 +394,7 @@ public class StoreDoorTests
 
         var (answer, _) = await h.TapAsync("/store/todo/grant");          // no "Really?", no address, no rights in the post: the page's own form
         Assert.Equal(HttpStatusCode.SeeOther, answer.Status);
-        Assert.Equal(["agent", "ai", "notify", "signin", "tools", "vault"], (await h.Links.ScalarAsync<string[]>("select scopes from connected_apps where origin = 'https://todo.example.com'")).Order());
+        Assert.Equal(["agent", "ai", "notify", "report", "signin", "tools", "vault"], (await h.Links.ScalarAsync<string[]>("select scopes from connected_apps where origin = 'https://todo.example.com'")).Order());
         Assert.Equal(before, await h.Links.ScalarAsync<string>("select key_hash from connected_apps where origin = 'https://todo.example.com'"));          // the key stays
         Assert.Equal(1, await h.Links.CountAsync("select count(*) from account_audit where event = 'store.grant' and detail like '%todo%rights=vault,agent%'"));
         Assert.Equal(0, FormCount((await h.GetAsync("/store")).Html, "/store/todo/grant"));          // nothing is missing now
@@ -412,7 +412,7 @@ public class StoreDoorTests
         // a field of the post names nothing: the service takes the app and nothing else
         var posted = await h.PostAsync("/store/todo/grant", ("scope", "hosts"), ("scopes", "agent,hosts"));
         Assert.Equal(HttpStatusCode.SeeOther, posted.Status);
-        Assert.Equal(["ai", "notify", "signin", "tools", "vault"], (await h.Links.ScalarAsync<string[]>("select scopes from connected_apps where origin = 'https://todo.example.com'")).Order());
+        Assert.Equal(["ai", "notify", "report", "signin", "tools", "vault"], (await h.Links.ScalarAsync<string[]>("select scopes from connected_apps where origin = 'https://todo.example.com'")).Order());
         // notes has no link
         var none = await h.PostAsync("/store/notes/grant");
         Assert.Equal(HttpStatusCode.UnprocessableEntity, none.Status);
@@ -433,7 +433,7 @@ public class StoreDoorTests
         Assert.Contains("AI app role", tiles);
 
         Assert.Equal(HttpStatusCode.SeeOther, (await h.TapAsync("/store/ai/grant")).Answer.Status);
-        Assert.Equal(["aihost", "notify", "signin", "tools"], (await h.Links.ScalarAsync<string[]>("select scopes from connected_apps where origin = 'https://ai.example.com'")).Order());
+        Assert.Equal(["aihost", "notify", "report", "signin", "tools"], (await h.Links.ScalarAsync<string[]>("select scopes from connected_apps where origin = 'https://ai.example.com'")).Order());
         Assert.Equal("https://ai.example.com", await h.Links.ScalarAsync<string>("select value #>> '{}' from instance_settings where key = 'tools.ai_origin'"));
         Assert.Equal(1, await h.Links.CountAsync("select count(*) from account_audit where event = 'tools.ai_origin' and detail like '%by the owner''s grant in the store%'"));
         Assert.Equal(0, FormCount((await h.GetAsync("/store")).Html, "/store/ai/grant"));
@@ -449,7 +449,7 @@ public class StoreDoorTests
         Assert.Equal(["aihost"], StoreRules.Missing("ai", null, ["signin"]));          // the AI app's own role is always declared
         Assert.Empty(StoreRules.Missing("todo", ["aihost"], []));          // for any other app it is not
         var (granted, pending) = StoreRules.DoorRights("ai", true, ["vault"]);
-        Assert.Equal(["signin", "tools", "notify"], granted);
+        Assert.Equal(["signin", "tools", "notify", "report"], granted);
         Assert.Equal(["aihost", "vault"], pending.Order());
     }
 
@@ -472,7 +472,7 @@ public class StoreDoorTests
         h.Docker.Addresses["ai"] = "https://ai.example.com";
         Assert.Equal(0, FormCount((await h.GetAsync("/store")).Html, "/store/ai/grant"));
         Assert.NotEqual(HttpStatusCode.SeeOther, (await h.PostAsync("/store/ai/grant")).Status);
-        Assert.Equal(["notify", "signin", "tools"], (await h.Links.ScalarAsync<string[]>("select scopes from connected_apps where origin = 'https://x.attacker.example'")).Order());
+        Assert.Equal(["notify", "report", "signin", "tools"], (await h.Links.ScalarAsync<string[]>("select scopes from connected_apps where origin = 'https://x.attacker.example'")).Order());
         Assert.Equal(0, await h.Links.CountAsync("select count(*) from instance_settings where key = 'tools.ai_origin'"));
         Assert.Equal(0, await h.Links.CountAsync("select count(*) from account_audit where event = 'store.grant'"));
     }

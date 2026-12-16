@@ -40,7 +40,7 @@ public class OwnerRightsTests
     {
         Assert.Equal(OwnerOnly.Order(), LinkRules.OwnerOnly.Order());
         foreach (var scope in LinkRules.Scopes.Select(s => s.Key).Where(StoreRules.IsStrong)) Assert.True(LinkRules.IsOwnerOnly(scope), scope);
-        foreach (var plain in new[] { "signin", "tools", "notify", "install" }) Assert.False(LinkRules.IsOwnerOnly(plain), plain);
+        foreach (var plain in new[] { "signin", "tools", "notify", "install", "report" }) Assert.False(LinkRules.IsOwnerOnly(plain), plain);
         await Task.CompletedTask;
     }
 
@@ -117,6 +117,6 @@ public class OwnerRightsTests
         var code = await h.NewCodeAsync(LinksHost.CodeForm(scopes: "signin,tools,hosts,agent,vault,ai"));
         var (status, body) = await h.InstallAsync(code);
         Assert.Equal(HttpStatusCode.OK, status);
-        Assert.Equal(new[] { "agent", "ai", "hosts", "signin", "tools", "vault" }, body.GetProperty("scopes").EnumerateArray().Select(x => x.GetString()!).Order().ToArray());
+        Assert.Equal(new[] { "agent", "ai", "hosts", "report", "signin", "tools", "vault" }, body.GetProperty("scopes").EnumerateArray().Select(x => x.GetString()!).Order().ToArray());
     }
 }

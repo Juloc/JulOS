@@ -16,7 +16,7 @@ public sealed class InstallCodePage(ReadCentre gate, IssueInstallCode issue) : P
     private InstallCodeMade? _made;
 
     private static InstallCodeInput Read(FormData form) =>
-        new(form.Get("origin"), form.Get("name"), form.Get("app_id"), [.. LinkRules.Offered.Where(s => form.Get("scope_" + s) == "1")], form.Get("signin_redirect"), form.Get("signin_post_logout"), form.Get("signin_roles"));
+        new(form.Get("origin"), form.Get("name"), form.Get("app_id"), LinkRules.WithReport(LinkRules.Offered.Where(s => form.Get("scope_" + s) == "1")), form.Get("signin_redirect"), form.Get("signin_post_logout"), form.Get("signin_roles"));
 
     public override async ValueTask Load(PageContext c)
     {

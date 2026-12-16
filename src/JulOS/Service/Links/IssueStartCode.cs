@@ -16,9 +16,9 @@ public sealed class IssueStartCode(Npgsql.NpgsqlDataSource db, AuditStore audit,
     /// <summary>The rights and names of the apps the start package links. An id that is not here gets sign-in and messages only.</summary>
     private static (string Name, string AppId, string[] Scopes) Known(string app) => app switch
     {
-        "docker-app" => ("Docker", "docker-app", [LinkRules.SignIn, LinkRules.Notify, LinkRules.Tools, LinkRules.Install]),
-        "caddy-app" => ("Caddy", "caddy-app", [LinkRules.SignIn, LinkRules.Notify, LinkRules.Tools]),
-        _ => (app, app, [LinkRules.SignIn, LinkRules.Notify]),
+        "docker-app" => ("Docker", "docker-app", [LinkRules.SignIn, LinkRules.Notify, LinkRules.Report, LinkRules.Tools, LinkRules.Install]),
+        "caddy-app" => ("Caddy", "caddy-app", [LinkRules.SignIn, LinkRules.Notify, LinkRules.Report, LinkRules.Tools]),
+        _ => (app, app, [LinkRules.SignIn, LinkRules.Notify, LinkRules.Report]),
     };
 
     /// <param name="hub">The address of the centre (https origin): set when the setting is empty, and what the app's sign-in comes back to.</param>

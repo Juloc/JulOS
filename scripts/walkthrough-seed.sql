@@ -113,8 +113,7 @@ select '00000000-0000-7000-8000-0000000000b4'::uuid, u.id, t.hash, now() - inter
 -- The diagnose page (/settings/diagnose): links of the apps (a live one, a third live one, one taken back), the status of the backup and four groups of errors (new, rare, fixed, and one with a long title). Made-up names, addresses and frames (SEC-06).
 insert into connected_apps (id, origin, name, return_uri, scopes, key_hash, linked_at, revoked_at, client_id) values
   ('00000000-0000-7000-8000-0000000000c3', 'https://finance.example', 'Finances with a name long enough to wrap on a phone', 'https://finance.example/connect/return', array['report'], 'seed-filler-hash-not-a-key-3', now() - interval '12 days', null, null);
-insert into app_links (connected_app_id, app_id, origin, linked_at) values
-  ('00000000-0000-7000-8000-0000000000c1', 'calendar', 'https://calendar.example', now() - interval '3 days'),
+insert into app_links (connected_app_id, app_id, origin, linked_at) values          -- the live Calendar is linked above
   ('00000000-0000-7000-8000-0000000000c2', 'notes', 'https://notes.example', now() - interval '9 days'),
   ('00000000-0000-7000-8000-0000000000c3', 'finance', 'https://finance.example', now() - interval '12 days');
 insert into backup_status (id, last_at, last_file, last_bytes, last_ok, restore_at, restore_ok, restore_rows)

@@ -247,21 +247,29 @@ internal sealed class SetupService(BaseAppOptions options, SettingsStore store, 
 
     private static string Num(int n) => n.ToString(CultureInfo.InvariantCulture);
 
-    private static El Banner(SetupView view, string here) =>
-        new El(Tag.Div, new Notice("",
-            new Say("guided.banner", ("n", Num(SetupPlan.DoneCount(view.Steps, view.Done))), ("m", Num(view.Steps.Count))),
+    private static El Banner(SetupView view, string here)
+    {
+        // the same numbering as the header of the step pages and the door: the number of the step that is open now (decision 803)
+        var (n, m) = SetupPlan.Next(view.Steps, view.Done, view.Merged) is { } current ? view.Number(current) : view.Number(view.Steps[^1]);
+        return new El(Tag.Div, new Notice("",
+            new Say("guided.banner", ("n", Num(n)), ("m", Num(m))),
             new El(Tag.Div,
                 new LinkButton(SetupFrame.Address, "guided.banner_go", ButtonKind.Tonal) { IconName = Ic.Right, Mini = true },
                 new Form(SetupFrame.Address, new HiddenField("do", SetupFrame.DismissDo), new HiddenField("back", here), new Button("guided.banner_hide", ButtonKind.Quiet) { })
                 { Layout = "" }).Class("cluster"))).Class("setup-banner");
+    }
 
-    private static El StepBanner(SetupStep step, int n, int m) =>
-        new El(Tag.Div, new Notice("",
-            new El(Tag.Div, new Say("guided.frame", ("n", Num(n)), ("m", Num(m))), new SetupWords(step.Title, " ")),
-            new El(Tag.Div,
-                [new LinkButton($"{SetupFrame.Address}?step={Uri.EscapeDataString(step.Key)}", "guided.frame_back", ButtonKind.Quiet) { IconName = Ic.Left, Mini = true },
-                // the page's own form is the step's "weiter" (SetupStep.HasForm): no second button for the same thing
-                .. step.HasForm ? Array.Empty<IComponent>() : [new Form(SetupFrame.Address, new HiddenField("do", DoDone), new HiddenField("key", step.Key), new Button("guided.done_next", ButtonKind.Tonal) { IconName = Ic.Check }) { Layout = "" }]]).Class("cluster"))).Class("setup-banner");
+    /// <summary>The head of a page a step opened (decision 803): the same "Step n of m" line and bar as the door steps, then, only when there is something to press, "Done, next" (a step without its own form) and "Skip" (a step that may be put off).</summary>
+    private static El StepBanner(SetupStep step, int n, int m)
+    {
+        List<IComponent> parts = [new StepHeader(n, m, new SetupWords(step.Title))];
+        List<IComponent> press = [];
+        // the page's own form is the step's "weiter" (SetupStep.HasForm): no second button for the same thing
+        if (!step.HasForm) press.Add(new Button("guided.done_next", ButtonKind.Tonal) { Name = "do", Value = DoDone, IconName = Ic.Check });
+        if (step.MaySkip) press.Add(new Button("guided.skip", ButtonKind.Quiet) { Name = "do", Value = "skip", IconName = Ic.Clock });
+        if (press.Count > 0) parts.Add(new Form(SetupFrame.Address, [new HiddenField("key", step.Key), .. press]) { Layout = "cluster" });
+        return new El(Tag.Div, [.. parts]).Class("setup-head");
+    }
 }
 
 /// <summary>A text an app declared (a <see cref="Localized"/>) in the language of the viewer.</summary>

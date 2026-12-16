@@ -34,7 +34,7 @@ public sealed class QuietHoursCard(FormState state, QuietHoursView view, string 
             new FieldPair(
                 new FormControl(QuietHours.FromKey, "quiet.from", state, ControlKind.Text, 5, QuietHours.Clock(s.From)).Clock(),
                 new FormControl(QuietHours.ToKey, "quiet.to", state, ControlKind.Text, 5, QuietHours.Clock(s.To)).Clock()),
-            new Muted(view.ZoneName is { } zone ? (IComponent)new Say("quiet.zone", ("zone", zone.Replace('_', ' '))) : new T("quiet.zone_unknown")),
+            new El(Tag.P, view.ZoneName is { } zone ? (IComponent)new Say("quiet.zone", ("zone", zone.Replace('_', ' '))) : new T("quiet.zone_unknown")).Class("field-hint"),
             new WeekdayChips(QuietHours.DaysKey, "quiet.days_group", days) { State = state, FieldLabelKey = "quiet.days", Plain = true },
             new Notice("info", new T("quiet.urgent")) { IconName = Ic.Shield },
         };

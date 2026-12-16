@@ -34,6 +34,8 @@ internal sealed class GuidedSetupPage(SetupService frame) : Page
         _end = _current is null;
         // opening the page is beginning the setup: the banner and "Weiter" work from here on
         await frame.StartAsync(_view, c.Caller!, c.Ct);
+        // one tap per step (decision 803): the open step's own page, with the same head as the door steps; the card stays at ?overview=1 and ?step=
+        if (_current is not null && c.Query(SetupFrame.Overview) is null) c.Redirect(SetupFrame.OpenLink(_current));
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)

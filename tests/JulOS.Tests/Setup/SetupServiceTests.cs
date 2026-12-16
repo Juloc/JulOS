@@ -36,17 +36,20 @@ public class SetupServiceTests
             return new Rig(host, fake);
         }
 
-        public async Task<Result<TOut>> RunAsync<TIn, TOut>(string session, Func<IServiceProvider, Service<TIn, TOut>> service, TIn input)
+        /// <param name="pressed">The purpose of the button that confirmed the step (AUTH-15): the page pipeline sets it for a post whose form carried it; a test that runs the service by itself does the same, through the one method that does it (internal to the base, so by reflection).</param>
+        public async Task<Result<TOut>> RunAsync<TIn, TOut>(string session, Func<IServiceProvider, Service<TIn, TOut>> service, TIn input, string? pressed = null)
         {
             await using var scope = Host.Kit.App.Services.CreateAsyncScope();
             var rs = scope.ServiceProvider.GetRequiredService<RequestScope>();
             rs.Enter();
             rs.SetClient(new ClientInfo(AppKit.Ip, "test agent"));
             await rs.ResolveCallerAsync(session, CancellationToken.None);
+            if (pressed is not null) typeof(RequestScope).GetMethod("ConfirmByButton", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(rs, [pressed]);
             return await rs.Run(service(scope.ServiceProvider), input, CancellationToken.None);
         }
 
-        public Task<Result<SetupStarted>> StartAsync(string session, DomainSetupInput input) => RunAsync(session, s => s.GetRequiredService<StartDomainSetup>(), input);
+        public Task<Result<SetupStarted>> StartAsync(string session, DomainSetupInput input) => RunAsync(session, s => s.GetRequiredService<StartDomainSetup>(), input, StartDomainSetup.Purpose);
+        public Task<Result<SetupStarted>> StartUnpressedAsync(string session, DomainSetupInput input) => RunAsync(session, s => s.GetRequiredService<StartDomainSetup>(), input);
         public Task<Result<SetupStatus>> ReadAsync(string session) => RunAsync(session, s => s.GetRequiredService<ReadDomainSetup>(), default(None));
 
         public ValueTask DisposeAsync() => Host.DisposeAsync();
@@ -79,6 +82,18 @@ public class SetupServiceTests
 
         var history = await rig.Host.Data.ScalarAsync<string>("select detail from account_audit where event = 'setup.domain.start'", CancellationToken.None);
         Assert.Equal("example.test mode=names names=3", history);
+    }
+
+    [Fact]
+    public async Task The_domain_goes_to_caddy_only_after_the_press_of_the_step_AUTH_15()
+    {
+        await using var rig = await Rig.StartAsync();
+        var owner = await rig.Host.SessionOfAsync(OldInstall.OwnerId);
+        var asked = await rig.StartUnpressedAsync(owner, Names());
+        Assert.Equal("stepup.needed", asked.Error?.Code);
+        Assert.Equal(StartDomainSetup.Purpose, asked.Error?.Fields?["purpose"]);
+        Assert.Empty(rig.Caddy.Requests);          // nothing went to Caddy
+        Assert.True((await rig.StartAsync(owner, Names())).Ok);
     }
 
     [Fact]

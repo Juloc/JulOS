@@ -60,6 +60,21 @@ public sealed class BackupPage(ReadBackup read, SaveBackupSettings save, ForgetK
         new("backup.col.checksum", static (ref Html h, DumpView d) => Badge.Write(ref h, "backup.checksum." + d.Checksum, d.Checksum == "ok" ? "ok" : d.Checksum == "bad" ? "danger" : d.Checksum == "recorded" ? "" : "wait")),
     ];
 
+    /// <summary>
+    /// Saves the settings and, when the second folder was changed, takes the plain key away from the folder that was left (the one sequence of this page and of the step "backup" of the guided setup, C-14). Null when it all went through, else the refusal to show.
+    /// </summary>
+    internal static async ValueTask<Error?> SaveSettingsAsync(PageContext c, SaveBackupSettings save, ForgetKeyCopy forget, BackupSettingsInput input)
+    {
+        var done = await c.Run(save, input);
+        if (!done.Ok) return done.Error;
+        if (done.Value.LeftTarget is not null)
+        {
+            var left = await c.Run(forget, new ForgetInput(done.Value.LeftTarget));          // the settings are stored: the plain key of the folder that was left is taken away
+            if (!left.Ok) return left.Error;          // not reached: said at once, the owner takes it away by hand
+        }
+        return null;
+    }
+
     // ---- the page ----
 
     public override async ValueTask Load(PageContext c)
@@ -75,14 +90,8 @@ public sealed class BackupPage(ReadBackup read, SaveBackupSettings save, ForgetK
         {
             case "backup-settings":
             {
-                var done = await c.Run(save, new BackupSettingsInput(form.Get("enabled") == "1", form.Get("time"), form.Get("keep_days"), form.Get("copy_path")));
-                if (!done.Ok) return PageResult.Again(done.Error!);
-                if (done.Value.LeftTarget is not null)
-                {
-                    var left = await c.Run(forget, new ForgetInput(done.Value.LeftTarget));          // the settings are stored: the plain key of the folder that was left is taken away
-                    if (!left.Ok) return PageResult.Again(left.Error!);          // not reached: said at once, the owner takes it away by hand
-                }
-                return PageResult.Redirect(Address, "backup.saved");
+                var failed = await SaveSettingsAsync(c, save, forget, new BackupSettingsInput(form.Get("enabled") == "1", form.Get("time"), form.Get("keep_days"), form.Get("copy_path")));
+                return failed is null ? PageResult.Redirect(Address, "backup.saved") : PageResult.Again(failed);
             }
             case "backup-run":
             {

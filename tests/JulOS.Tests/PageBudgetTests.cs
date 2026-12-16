@@ -34,6 +34,10 @@ public partial class PageBudgetTests
         var admin = await kit.AddPersonAsync("Test Admin", "admin");
         await kit.SeedAsync("budget-seed.sql", admin.Id);
 
+        // the checks of the guided setup (decision 135) run once for a person and the base keeps the answer 30 seconds (base 798): the first page of the walk would pay their connections of
+        // their own (PERF-02) and be red for it, so one page is asked first and not counted. Reported to the base: the banner's first read counts as a foreign connection of that page.
+        await kit.Client.SendAsync(kit.Get("/approvals", admin.Token));
+
         var asked = 0;
         foreach (var route in routes)
         {

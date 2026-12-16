@@ -253,6 +253,53 @@ public class ForeignClientTests
         Assert.Equal(1, await f.CountAsync("select count(*) from account_audit where detail like '%app=wiki%' and detail like '%moved%'"));
     }
 
+    // ---- the store page and the install tap ----
+
+    [Fact]
+    public async Task The_Install_tap_of_a_foreign_app_makes_no_install_code_and_sends_no_hub_link_and_the_page_shows_the_warning_not_the_rights()
+    {
+        await using var f = await Foreign.StartAsync();
+        var store = (await f.Host.GetAsync("/store")).Html;
+        Assert.Contains("Foreign app", store);
+        Assert.Contains("action=\"/store/wiki/install\"", store);          // the tap is there
+        Assert.Contains("action=\"/store/todo/install\"", store);
+        // the base app shows what it gets, the foreign app does not
+        var gets = System.Text.RegularExpressions.Regex.Matches(store, "Gets:").Count;
+        Assert.True(gets > 0);          // the base app shows what it gets
+        f.Host.Docker.Extras[Wiki]["foreign"] = false;          // the same app as a base app: one more line of rights
+        Assert.Equal(gets + 1, System.Text.RegularExpressions.Regex.Matches((await f.Host.GetAsync("/store")).Html, "Gets:").Count);
+        f.Host.Docker.Extras[Wiki]["foreign"] = true;
+        var page = (await f.Host.GetAsync("/store/wiki/install")).Html;
+        Assert.Contains("gets access to Docker", page);
+        Assert.DoesNotContain("What the app gets", page);
+        Assert.Contains("What the app gets", (await f.Host.GetAsync("/store/todo/install")).Html);
+
+        var job = StoreHost.JobIdOf(await f.Host.PostAsync("/store/wiki/install", ("quick", "1")));
+        var start = f.Host.Docker.Requests.Last(r => r.Method == HttpMethod.Post && r.Path.EndsWith("/installs", StringComparison.Ordinal));
+        Assert.Equal(Wiki, start.Body.GetProperty("app").GetString());
+        Assert.False(start.Body.TryGetProperty("hubLink", out _), "a foreign app gets no hub link");
+        Assert.Equal(0, await f.CountAsync("select count(*) from app_install_codes"));
+        Assert.Equal(1, await f.CountAsync("select count(*) from store_installs where app = 'wiki' and coalesce(cardinality(rights), 0) = 0"));
+        Assert.Equal(1, await f.CountAsync("select count(*) from account_audit where event = 'store.install' and detail like '%foreign rights=' and detail like '%wiki%'"));
+        Assert.DoesNotContain("What the app gets", (await f.Host.GetAsync("/store/installs/" + job.ToString("D"))).Html);
+
+        // a base app still gets its code
+        StoreHost.JobIdOf(await f.Host.PostAsync("/store/todo/install", ("quick", "1")));
+        Assert.Equal(1, await f.CountAsync("select count(*) from app_install_codes"));
+        Assert.True(f.Host.Docker.Requests.Last(r => r.Method == HttpMethod.Post && r.Path.EndsWith("/installs", StringComparison.Ordinal)).Body.TryGetProperty("hubLink", out _));
+    }
+
+    [Fact]
+    public async Task A_foreign_app_is_not_connected_there_is_nothing_to_link()
+    {
+        await using var f = await Foreign.StartAsync();
+        f.Host.Docker.Installed.Add(Wiki);
+        var connect = await f.Host.PostAsync("/store/wiki/connect", ("quick", "1"));
+        Assert.NotEqual(HttpStatusCode.Redirect, connect.Status);
+        Assert.Equal(0, await f.CountAsync("select count(*) from app_install_codes"));
+        Assert.Equal(0, await f.CountAsync("select count(*) from store_installs where app = 'wiki'"));
+    }
+
     // ---- registering ----
 
     [Fact]

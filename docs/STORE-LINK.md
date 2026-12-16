@@ -141,6 +141,6 @@ Under the notify door of the apps of the family (`/api/apps/notify`), but its be
 
 ### On the store's pages
 
-A tile whose catalog entry has `foreign: true` shows the badge "Foreign app" ("Fremd-App") next to its state, and its install page says: "This app is not from the app family and gets access to Docker." ("Diese App kommt nicht aus der App-Familie und bekommt Zugriff auf Docker."). The Install tap of the store still makes the install code of the family's kind for such an app (the docker app does not use it); the tile's line of rights is the family's.
+A tile whose catalog entry has `foreign: true` shows the badge "Foreign app" ("Fremd-App") next to its state, and its install page says: "This app is not from the app family and gets access to Docker." ("Diese App kommt nicht aus der App-Familie und bekommt Zugriff auf Docker."). The Install tap of the store only starts the install for such an app: it makes NO install code (`POST /installs` carries no `hubLink`), the tile and the install page show no line or card of the family's rights, and a connect is refused (`not_connectable`); the docker app registers the app's sign-in client itself through this door. The history line of the install says `foreign` and has no rights.
 
 **Not checked:** against the real docker app and a real foreign app; the pages were tested by their text and not looked at in a browser; the notify token and the secret were not checked with a stock client library of another platform (the sign-in itself is tested with the centre's own test client).

@@ -64,7 +64,7 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
         if (v.Database && !v.DatabaseConfigured) page.Add(new Notice("warn", new T("store.database_off")));
         if (v.ExceptionCount > 0) page.Add(new Notice("info", new Say("store.exceptions", ("count", v.ExceptionCount.ToString(System.Globalization.CultureInfo.InvariantCulture)))));
         // the rights first, then the form: what the app gets is read before the button is pressed (decision 117); an address that is linked to an app of another way (the answer of a refused post) shows the box that allows the store to take that link back
-        page.Add(StoreConfirm.Rights(v.Rights ?? []));
+        if (!v.Foreign) page.Add(StoreConfirm.Rights(v.Rights ?? []));          // a foreign app gets no right of the family: the docker app registers its sign-in client itself (decision 129)
         page.Add(StoreConfirm.Card(v, Form, _linked, connect: false));
     }
 }

@@ -41,7 +41,7 @@ public sealed class StorePage(ReadStore read) : Page
     private static IReadOnlyList<IComponent>? Button(StoreApp a)
     {
         if (a.LastState == "running" && a.LastInstall is { } job) return [new LinkButton("/store/installs/" + job.ToString("D"), "store.progress", ButtonKind.Outline) { IconName = Ic.Clock, Mini = true }];
-        if (!a.Installed) return a.Blocked is null ? [new RightsLine(a.Rights), new PostButton("/store/" + a.Id + "/install", "store.install") { Kind = ButtonKind.Primary, IconName = Ic.Plus, Fields = [("quick", "1")] }] : null;
+        if (!a.Installed) return a.Blocked is null ? [.. a.Foreign ? [] : new IComponent[] { new RightsLine(a.Rights) }, new PostButton("/store/" + a.Id + "/install", "store.install") { Kind = ButtonKind.Primary, IconName = Ic.Plus, Fields = [("quick", "1")] }] : null;          // a foreign app gets no family rights: no line of them (decision 129)
         if (!a.Linked && StoreRules.Connectable(a.Id)) return [new RightsLine(a.Rights), new PostButton("/store/" + a.Id + "/connect", "store.connect_app") { Kind = ButtonKind.Primary, IconName = Ic.Link, Fields = [("quick", "1")] }];
         // linked: when the app declares strong rights its link does not hold, the one tap that grants them (decision 119); the owner sees which before he taps
         List<IComponent> linked = [];

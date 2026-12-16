@@ -58,7 +58,7 @@ public sealed class ReadStore(DockerAppClient docker, JulOS.Desktop.DeskMemory d
                 var rowLinked = last is not null && last.Kind != "uninstall" && last.Linked && (!a.Installed || stack is null || string.Equals(last.Origin, stack, StringComparison.OrdinalIgnoreCase));
                 var linked = rowLinked || a.Installed && byId.Origin is not null;
                 return new StoreApp(a.Id, a.Label, a.Version, a.Installed, linked, a.Reach, a.Protected, a.ExceptionCount, a.Blocked, a.Database, last?.Id, last?.State, StoreRules.IsSystem(a.Id, a.System), a.Summary, a.Symbol,
-                    OpenAt(a, last, byId.Origin, opens.Items.FirstOrDefault(o => o.App == a.Id).Origin, settings.DockerOrigin), a.Leftover && !a.Installed, StoreRules.RightsFor(a.Id, false, a.HubScopes),
+                    OpenAt(a, last, byId.Origin, opens.Items.FirstOrDefault(o => o.App == a.Id).Origin, settings.DockerOrigin), a.Leftover && !a.Installed, a.Foreign ? [] : StoreRules.RightsFor(a.Id, false, a.HubScopes),
                     Grant: a.Installed && StoreRules.GrantLink(mine, stack) is { } grantLink ? StoreRules.Missing(a.Id, a.HubScopes, grantLink.Scopes) : null, Foreign: a.Foreign);          // the strong rights the app declares and its link at the stack address does not hold: the owner's one tap grants them (no stack address, no tap)
             })];
         }

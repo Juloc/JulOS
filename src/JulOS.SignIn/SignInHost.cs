@@ -57,6 +57,7 @@ public static class SignInHost
         builder.Services.AddSignIn();
         var app = builder.Build();
         app.UseBase();
+        app.UsePeopleOwnerRule();      // only the pinned owner gives the role admin or touches an administrator at /people (decisions 18, 122, 131)
         app.MapBase();
         app.MapIssuerDoors();          // the doors outside /api: discovery, JWKS, authorize, token, userinfo, end-session (IssuerPaths.RawDoors)
         return app;

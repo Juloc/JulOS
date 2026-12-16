@@ -67,6 +67,8 @@ public sealed class StoreStarter(AuditStore audit, TimeProvider clock, ConnectSt
                 if (isProtected && reach != StoreRules.Internet) isProtected = false;
             }
             var origin = StoreRules.OriginOf(host);
+            // a running app that is too old is refused before any code is made: it could not take the link by install.json. An about that cannot be read does not block (decision 125)
+            if (connectMode && JulOS.Links.BaseVersions.TooOld(await about.BaseVersionAsync(origin, c.Ct))) return StoreErrors.BaseTooOld;
             var site = (await c.Tx.QueryAsync("select value #>> '{}' from instance_settings where key = 'site.address'", r => r.GetString(0), c.Ct)).FirstOrDefault();
             // JulOS, the AI app, this installation and the docker app itself are never "installed" (an install code for the docker app's own address would link something else in its place)
             // the install of the AI app itself may sit at the address that is the AI app's already (decision 113: a second install of it); every other app may not

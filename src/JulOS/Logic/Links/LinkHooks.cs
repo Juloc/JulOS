@@ -52,6 +52,8 @@ public sealed class LinkHooks(JulOS.Desktop.DeskMemory desk)
         // the right install belongs to the docker app's address alone, whatever way the key came (consent, install code, own key): at another address the whole exchange is undone and no key is made (decision 119)
         if (app.Scopes.Contains(LinkRules.Install) && !LinkRules.InstallAllowed(app.Origin, StoreSettings.Parse(await tx.QueryAsync(StoreSettings.ConfigSql, StoreSettings.ReadRow, ct)).DockerOrigin))
             throw new InvalidOperationException("The right install is the docker app's own: it is given to its address alone.");
+        // a consent from an app whose base is too old is refused, and the exchange undone (the base's door has no other way out of this hook: the app is told server_error and the code stays unused). An about that is not reachable lets it through: a fresh install links at its first start (decision 125)
+        if (g.Via == ConnectGrant.Consent && BaseVersions.TooOld(await Get<JulOS.Desktop.AboutClient>().BaseVersionAsync(app.Origin, ct))) throw new BaseTooOldException();
         var link = await LinkStore.FindAsync(tx, app.Id, ct);
         var code = g.Via == ConnectGrant.Install ? await InstallCodes.SpentNowAsync(tx, ct) : null;
         if (g.Via == ConnectGrant.Install && code is null) throw new InvalidOperationException("An install without a code.");
@@ -187,6 +189,8 @@ public sealed class LinkHooks(JulOS.Desktop.DeskMemory desk)
         }
         if (req.WantsSignIn && centre is null) return ConnectInstallResult.Refused(true, "centre");
         if (req.Scopes.Contains(LinkRules.Ai) && await Get<IAiEntries>().BaseAsync(ct) is null) return ConnectInstallResult.Refused(true, "ai");
+        // the app that asks is running, so its about answers; one with a base that is too old is refused with the code of the store's own refusal, and one that does not answer is let through (the base reads it again at its first start)
+        if (BaseVersions.TooOld(await Get<JulOS.Desktop.AboutClient>().BaseVersionAsync(call.Origin, ct))) return ConnectInstallResult.Refused(true, "base_too_old");
         await InstallCodes.RememberAsync(tx, hash, ct);          // the grant hook of the base finds the installer by it
         var extras = new Dictionary<string, string>();
         if (req.WantsSignIn)
@@ -211,3 +215,6 @@ public sealed class LinkHooks(JulOS.Desktop.DeskMemory desk)
         return true;
     }
 }
+
+/// <summary>The grant of an app whose base is older than <see cref="LinkRules.MinBaseVersion"/>: thrown inside the exchange so the base undoes it (no key, the code stays unused). Its message is the sentence the owner reads in the log.</summary>
+public sealed class BaseTooOldException() : InvalidOperationException($"base_too_old: this app is too old for JulOS (it needs base {LinkRules.MinBaseVersion} or newer).");

@@ -58,13 +58,15 @@ internal sealed partial class LinksHost : IAsyncDisposable
 
     public IssuerHost Centre { get; private set; } = null!;
     public FakeAi Ai { get; } = new();
+    /// <summary>The running apps as the grant reads their about (decision 125): no entry is an app that does not answer. A host that wants its own reader registers one after this.</summary>
+    public JulOS.Tests.Store.FakeApps Apps { get; } = new();
     public string Owner { get; private set; } = "";
     public string Member { get; private set; } = "";
 
     public static async Task<LinksHost> StartAsync(bool withIssuer = true, Action<IServiceCollection>? more = null)
     {
         var host = new LinksHost();
-        host.Centre = await IssuerHost.StartAsync(withIssuer, s => { s.AddSingleton<IAiEntries>(host.Ai); more?.Invoke(s); });
+        host.Centre = await IssuerHost.StartAsync(withIssuer, s => { s.AddSingleton<IAiEntries>(host.Ai); s.AddSingleton(new JulOS.Desktop.AboutHttp { Create = _ => new HttpClient(host.Apps) }); more?.Invoke(s); });
         host.Owner = await host.Centre.SessionOfAsync(OldInstall.OwnerId);
         host.Member = await host.Centre.SessionOfAsync(OldInstall.MemberId);
         return host;

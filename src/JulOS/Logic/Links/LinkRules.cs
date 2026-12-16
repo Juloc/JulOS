@@ -10,6 +10,9 @@ namespace JulOS.Links;
 /// </summary>
 public static class LinkRules
 {
+    /// <summary>The first base that re-links by <c>install.json</c>: an app with an older one is not linked (<see cref="BaseVersions"/>, decision 125).</summary>
+    public const string MinBaseVersion = "2.0.1-dev.38";
+
     public const string Ai = "ai", SignIn = "signin", Tools = "tools", Notify = "notify", Vault = "vault", Hosts = "hosts", Agent = "agent", AiHost = "aihost", Install = "install";
 
     /// <summary>The rights JulOS grants to a connected app, each with the text of the consent page (the texts of JulOS: <c>connect.scope.signin</c> and <c>connect.scope.ai</c>; the other two are the base's).</summary>

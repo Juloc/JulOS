@@ -615,6 +615,7 @@ err.store.no_version = Die Docker-App hat keine Version dieser App, die jetzt la
 err.store.exists = Diese App ist schon installiert. Installiere sie stattdessen neu.
 err.store.not_installed = Diese App ist nicht von der Docker-App installiert.
 err.store.not_connectable = JulOS, die Docker-App und Caddy werden nicht an Ort und Stelle verbunden.
+err.store.base_too_old = Diese App ist zu alt für JulOS. Aktualisiere sie zuerst (sie braucht base 2.0.1-dev.38 oder neuer).
 err.store.already_linked = Diese App ist schon mit JulOS verbunden.
 err.store.system_app = Eine System-App von JulOS wird nur aktualisiert, nie hier deinstalliert oder neu installiert.
 err.store.protected = Die Docker-App ändert diese App nicht: Sie ist ein geschützter Systemstapel oder wurde nicht aus dem Katalog installiert. Das regelst du in der Docker-App selbst.

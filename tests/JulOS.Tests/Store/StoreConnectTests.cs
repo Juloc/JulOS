@@ -426,6 +426,51 @@ public class StoreConnectTests
         }
     }
 
+    // ---- the minimum base of a running app (decision 125) ----
+
+    [Theory]
+    [InlineData("""{"id":"todo","baseVersion":"2.0.1-dev.38"}""")]
+    [InlineData("""{"id":"todo","baseVersion":"2.0.1"}""")]
+    [InlineData("""{"id":"todo"}""")]                                     // no version field: not judged
+    [InlineData("not json")]                                              // an about nobody can read: not blocked
+    public async Task Connect_passes_an_app_at_or_above_the_minimum_base_or_one_that_does_not_say(string about)
+    {
+        await using var h = await RunningAsync();
+        h.Docker.Addresses["todo"] = "https://todo.example.com";
+        h.Apps.Abouts["todo.example.com"] = (HttpStatusCode.OK, about);
+        StoreHost.JobIdOf((await h.TapAsync(TodoConnect)).Answer);
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from app_install_codes"));
+    }
+
+    [Theory]
+    [InlineData("2.0.1-dev.30")]
+    [InlineData("2.0.1-dev.9")]
+    [InlineData("1.4.0")]
+    [InlineData("nonsense")]                                              // a version field nobody can read counts as too old
+    public async Task Connect_refuses_an_app_whose_base_is_too_old_with_the_sentence_before_any_code_is_made(string version)
+    {
+        await using var h = await RunningAsync();
+        h.Docker.Addresses["todo"] = "https://todo.example.com";
+        h.Apps.Abouts["todo.example.com"] = (HttpStatusCode.OK, $$"""{"id":"todo","baseVersion":"{{version}}"}""");
+        var (answer, page) = await h.TapAsync(TodoConnect);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, answer.Status);          // a refusal of the store's own
+        Assert.Contains("This app is too old for JulOS. Update it first (it needs base 2.0.1-dev.38 or newer).", answer.Html);
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from app_install_codes"));
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from store_installs"));
+        Assert.DoesNotContain(h.Docker.Requests, r => r.Method == HttpMethod.Post);          // the docker app is not asked to start
+    }
+
+    [Fact]
+    public async Task Connect_and_install_do_not_block_when_the_about_cannot_be_read()
+    {
+        await using var h = await RunningAsync();
+        h.Docker.Addresses["todo"] = "https://todo.example.com";          // no stand-in answer: the app does not answer its about
+        StoreHost.JobIdOf((await h.TapAsync(TodoConnect)).Answer);
+        await using var fresh = await StoreHost.StartAsync();          // a fresh install: not running, its about is never read
+        StoreHost.JobIdOf((await fresh.TapAsync(Todo)).Answer);
+        Assert.DoesNotContain("https://todo.example.com/api/about", fresh.Apps.Asked);
+    }
+
     [Fact]
     public void The_declared_rights_of_the_catalog_and_the_about_are_joined_with_strong_ones_only_from_the_catalog()
     {

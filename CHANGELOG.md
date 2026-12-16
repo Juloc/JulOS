@@ -5,6 +5,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 ## Unreleased
 
 - Sign-in centre: apps of other platforms can sign in with a standard OIDC client library (authorization code with PKCE, signed ID and access tokens checked through the key set, roles as claims with the scope `roles`, refresh tokens, back-channel logout, RS256 or ES256 per client). Today's apps are read as before (decision 124, `docs/OIDC-CLIENTS.md`).
+- Apps that are too old are not linked any more: JulOS asks the app for its base version first and says "This app is too old for JulOS. Update it first (it needs base 2.0.1-dev.38 or newer)." instead of a link that half works. A new app that is not running yet is linked as before.
 - Approvals: a dangerous terminal request of the Docker app (`open_terminal`) from a chat has two choices, "Only this time" and "For this session". The second lets later terminals of that app in that chat run without asking, until the chat ends and 24 hours at most; each is signed for its own arguments. Every other dangerous tool asks every time. The list of permissions for chats names the tool.
 - Only the owner of JulOS can let an app use machines, agents, the vault, the AI app's host role or the AI app's entry; another administrator can still connect an app and give it every other right.
 - The machines and agent doors of JulOS answer only for people who have a role in the app that asks; for anybody else the answer is "not found".

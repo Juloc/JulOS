@@ -156,7 +156,7 @@ public sealed class BackupRunner(NpgsqlDataSource db, BackupPaths paths, BackupK
     /// The second target is the base's <see cref="FolderTarget"/> (decision 134): it touches only OUR names (a dump of either form, the checksum of one, <c>secret.key</c>, <c>secret.key.wrapped</c>), so a share with other files stays safe. Its faults get the codes the page has texts for
     /// (<c>copy_folder_missing</c>, <c>copy_folder_not_writable</c>) and name the folder, which is the owner's own setting. The base's target never lists or deletes a <c>.tmp</c>: the leftover of a copy that was cut off is replaced by the next copy of the same dump.
     /// </summary>
-    private static async Task<IBackupTarget> OpenTargetAsync(string dir, CancellationToken ct)
+    private static async Task<FolderTarget> OpenTargetAsync(string dir, CancellationToken ct)
     {
         var target = new FolderTarget(dir, OwnsName);
         try { await target.OpenAsync(ct); }
@@ -231,11 +231,12 @@ public sealed class BackupRunner(NpgsqlDataSource db, BackupPaths paths, BackupK
         var now = clock.GetUtcNow();
         await using var target = await OpenTargetAsync(cfg.CopyPath!, ct);
         var remote = (await target.ListAsync(ct)).ToDictionary(f => f.Name, f => f.Bytes, StringComparer.Ordinal);
-        // TODO decision 799 (base): FolderTarget.CleanLeftoversAsync takes the leftovers of a copy that was cut off (a .tmp of ours that no run will write again). The base's target never lists a .tmp, so nothing is cleaned here until that call is wired in.
+        await target.CleanLeftoversAsync(TimeSpan.FromHours(6), ct);          // the .tmp of ours that a cut-off copy left (base decision 799); a copy that still runs is younger than that
 
-        var limit = now.AddDays(-cfg.KeepDays);
+        var local = BackupFiles.Dumps(paths.Dir);
+        var gone = BackupRules.DumpsToDelete(local.Select(f => (f.Name, f.When)), now, cfg.KeepDays).ToHashSet(StringComparer.Ordinal);          // the dumps the retention takes away are not copied
         var uploaded = 0;
-        foreach (var f in BackupFiles.Dumps(paths.Dir).Where((f, i) => i == 0 || f.When >= limit))
+        foreach (var f in local.Where(f => !gone.Contains(f.Name)))
         {
             var name = f.Name;
             var hashBytes = await File.ReadAllBytesAsync(await BackupFiles.EnsureHashFileAsync(f.Path, ct), ct);
@@ -253,12 +254,12 @@ public sealed class BackupRunner(NpgsqlDataSource db, BackupPaths paths, BackupK
 
         await SyncKeysAtTargetAsync(target, cfg, remote, ct);
 
-        var remoteDumps = remote.Select(kv => (Name: kv.Key, When: BackupRules.ParseDumpTime(kv.Key))).Where(x => x.When is not null).OrderByDescending(x => x.When).ToList();
+        var remoteDumps = remote.Select(kv => (Name: kv.Key, When: BackupRules.ParseDumpTime(kv.Key))).Where(x => x.When is not null).Select(x => (x.Name, When: x.When!.Value)).ToList();
         var removed = 0;
-        foreach (var old in remoteDumps.Skip(1).Where(x => x.When < limit))
+        foreach (var old in BackupRules.DumpsToDelete(remoteDumps, now, cfg.KeepDays))
         {
-            await target.DeleteAsync(old.Name, ct);
-            if (remote.ContainsKey(old.Name + BackupRules.HashSuffix)) await target.DeleteAsync(old.Name + BackupRules.HashSuffix, ct);
+            await target.DeleteAsync(old, ct);
+            if (remote.ContainsKey(old + BackupRules.HashSuffix)) await target.DeleteAsync(old + BackupRules.HashSuffix, ct);
             removed++;
         }
         return $"{uploaded} dump(s) copied{(removed > 0 ? $", {removed} old removed" : "")}";

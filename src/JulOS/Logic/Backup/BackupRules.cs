@@ -36,6 +36,16 @@ public static class BackupRules
         fileName.EndsWith(".tmp", StringComparison.Ordinal) && (ParseDumpTime(fileName[..^4]) is not null || (fileName.EndsWith(HashSuffix + ".tmp", StringComparison.Ordinal) && ParseDumpTime(fileName[..^(HashSuffix.Length + 4)]) is not null)
             || fileName == KeyName + ".tmp" || fileName == WrappedName + ".tmp");
 
+    /// <summary>
+    /// The retention of JulOS (decision 134) as the base's policy: <c>backup.keepDays</c> days, EVERY dump inside the window stays (a "Back up now" is not thinned to one a day), and the newest dump stays whatever its age. This is what the rule of JulOS did before the base had a policy
+    /// (decision 799 of the base), so nothing changes for the person. A dump dated after <c>now</c> is the one difference: the base keeps it and does not let it count as the newest.
+    /// </summary>
+    public static Base.Web.Backup.RetentionPolicy Retention(int keepDays) => new(keepDays, NewestKept: 1, EveryInWindow: true);
+
+    /// <summary>The names of the dumps (our names, either form) that the retention takes away.</summary>
+    public static IReadOnlyList<string> DumpsToDelete(IEnumerable<(string Name, DateTimeOffset When)> dumps, DateTimeOffset now, int keepDays) =>
+        Base.Web.Backup.BackupRetention.ToDelete(dumps.Select(d => new Base.Web.Backup.BackupSet(d.Name, d.When)), now, Retention(keepDays));
+
     /// <summary>The line of the checksum file, as <c>sha256sum -c</c> reads it: the hex, two spaces, the name of the dump.</summary>
     public static byte[] HashLine(string hex, string dumpName) => Encoding.UTF8.GetBytes($"{hex}  {dumpName}\n");
 

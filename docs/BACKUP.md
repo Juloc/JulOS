@@ -9,7 +9,7 @@ For the owner. What is saved, where it goes, how to bring it back, and what you 
   (`sha256sum -c` reads it). Both are readable by the app's user only (mode 0600). The file is **encrypted** (see "The file formats" below); dumps from before decision 134 are named `.sql.gz` and are plain gzip.
 - **The backups are taken from one snapshot** of the database, so they are consistent even while people work.
 - **Retention:** dumps older than `backup.keepDays` (14 by default, 1 to 90) are removed with their checksum file. The newest dump is
-  never removed, and nothing that is not one of our dumps is ever touched. (This is JulOS's own rule: the base's `BackupRetention` has a fixed 30 days and one set a day, no `keepDays`, so it cannot replace it yet; see "What was moved to the base".)
+  never removed, and nothing that is not one of our dumps is ever touched. The rule is the base's `BackupRetention` with JulOS's policy (`RetentionPolicy(KeepDays: backup.keepDays, NewestKept: 1, EveryInWindow: true)`, base decision 799): every dump of the window stays, as before. The same rule runs at the second place.
 - **A failure with the key files** (they cannot be written beside a good dump) is a failure of its own on the page ("The dump is written, but the key files beside it could not be"):
   the dump is kept and counted, the retention runs, and the next run tries the files again; it never makes a new dump every hour.
 - **A second place** (optional): a folder, for example a mounted disk or share. Every dump is copied there, READ BACK and compared; a copy

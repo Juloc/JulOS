@@ -109,6 +109,26 @@ public class BackupRunnerTests
         Assert.DoesNotContain(names, n => n.EndsWith(".tmp"));
     }
 
+    [Fact]
+    public async Task Each_sync_of_the_second_target_takes_the_leftovers_of_a_cut_off_copy_that_are_old_enough_and_only_ours()
+    {
+        await using var h = await BackupHost.StartAsync();
+        var target = Temp();
+        var ours = Path.Combine(target, "julos-db-20261201T030000Z.sql.gz.enc.tmp");
+        var oursYoung = Path.Combine(target, "julos-db-20261202T030000Z.sql.gz.enc.tmp");
+        var foreign = Path.Combine(target, "holiday.tmp");
+        foreach (var f in new[] { ours, oursYoung, foreign }) await File.WriteAllTextAsync(f, "partial");
+        File.SetLastWriteTimeUtc(ours, DateTime.UtcNow.AddHours(-7));
+        File.SetLastWriteTimeUtc(foreign, DateTime.UtcNow.AddHours(-7));
+        File.SetLastWriteTimeUtc(oursYoung, DateTime.UtcNow.AddHours(-1));          // a copy that may still run
+        await Set(h, "backup.copyPath", System.Text.Json.JsonSerializer.Serialize(target));
+        await h.BackupAsync();
+        Assert.True((await h.Status.GetAsync()).CopyOk);
+        Assert.False(File.Exists(ours));
+        Assert.True(File.Exists(oursYoung));
+        Assert.True(File.Exists(foreign));
+    }
+
     /// <summary>A target whose copy arrives changed.</summary>
     private sealed class Flipping(Dictionary<string, byte[]> files) : IBackupTarget
     {

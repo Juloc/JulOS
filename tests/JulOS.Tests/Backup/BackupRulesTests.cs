@@ -113,4 +113,34 @@ public class BackupRulesTests
         Assert.Equal(BackupConfig.Default with { Enabled = false, KeyCopy = true }, cfg);
         Assert.False(BackupConfig.Default.KeyCopy);          // WEAK: off unless the owner says so
     }
+
+    /// <summary>The retention rule of JulOS before decision 134, kept here as the reference: the newest dump never goes, a dump older than the limit goes.</summary>
+    private static string[] OldRule(IEnumerable<(string Name, DateTimeOffset When)> dumps, DateTimeOffset now, int keepDays)
+    {
+        var limit = now.AddDays(-keepDays);
+        return [.. dumps.OrderByDescending(d => d.When).Skip(1).Where(d => d.When < limit).Select(d => d.Name).Order(StringComparer.Ordinal)];
+    }
+
+    [Fact]
+    public void The_base_retention_with_the_policy_of_JulOS_takes_away_exactly_what_the_old_rule_took_away()
+    {
+        var random = new Random(134);
+        var now = new DateTimeOffset(2026, 12, 16, 3, 0, 0, TimeSpan.Zero);
+        for (var round = 0; round < 400; round++)
+        {
+            var keepDays = random.Next(1, 91);
+            var count = random.Next(1, 12);
+            // several on one day (a "Back up now"), some on the limit itself, some far behind; none after now
+            var dumps = Enumerable.Range(0, count).Select(i => (Name: BackupRules.DumpName(now.AddMinutes(-random.Next(0, 24 * 60 * 200))), When: default(DateTimeOffset))).Select(d => (d.Name, When: BackupRules.ParseDumpTime(d.Name)!.Value)).DistinctBy(d => d.Name).ToList();
+            if (round % 5 == 0) dumps.Add((BackupRules.DumpName(now.AddDays(-keepDays)), now.AddDays(-keepDays)));          // exactly on the limit: it stays
+            dumps = [.. dumps.DistinctBy(d => d.Name)];
+            Assert.Equal(OldRule(dumps, now, keepDays), BackupRules.DumpsToDelete(dumps, now, keepDays));
+        }
+        // the named cases
+        var one = new[] { (BackupRules.DumpName(now.AddDays(-200)), now.AddDays(-200)) };
+        Assert.Empty(BackupRules.DumpsToDelete(one, now, 1));          // the only dump stays however old
+        var day = new[] { (Name: "julos-db-20261215T010000Z.sql.gz.enc", When: now.AddDays(-1).AddHours(-2)), (Name: "julos-db-20261215T020000Z.sql.gz.enc", When: now.AddDays(-1).AddHours(-1)), (Name: "julos-db-20261216T020000Z.sql.gz.enc", When: now.AddHours(-1)) };
+        Assert.Empty(BackupRules.DumpsToDelete(day, now, 14));          // two on one day: both stay, as before
+        Assert.Equal(new[] { "julos-db-20261215T010000Z.sql.gz.enc", "julos-db-20261215T020000Z.sql.gz.enc" }, BackupRules.DumpsToDelete(day, now, 1));
+    }
 }

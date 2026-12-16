@@ -58,6 +58,7 @@ public static class SealedColumns
         Bytea("push_subscriptions", "auth_sealed"),                 // the browser's authentication secret of one subscription (base 026, decision 449; the id of the row, PushStore.SealAuth)
         // the base's hub: the sign-in with a hub (a flow of ten minutes and the secret of the app) and the keys to the hub and the AI
         Text("hub_flows", "verifier"),
+        Text("oidc_flows", "verifier"),                             // the PKCE verifier of an outside sign-in under way, ten minutes (base 009, OidcFlowStore; the id of the row)
         Setting("hub.secret", HubSecret),
         Setting("hub.app_key", HubAppKey),
         Setting("ai.app_key", AiAppKey),

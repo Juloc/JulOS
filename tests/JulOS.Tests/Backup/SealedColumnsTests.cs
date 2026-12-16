@@ -43,6 +43,7 @@ public class SealedColumnsTests
         await data.ExecAsync("insert into tool_proposals (id, user_id, client_name, app_id, app_name, tool, danger, fingerprint, args_sealed, state) values ($1, $2, 'client', $3, 'app', 'tool', 'routine', $4, $5, 'waiting')", CancellationToken.None,
             pid, user, OldInstall.AppId, new string('f', 43), BackupHost.Box.Encrypt("{\"a\":1}", pid));
         await s.GetRequiredService<HubFlowStore>().CreateAsync("hub-state", "browser", "nonce", "hub-verifier", "https://example.com/cb");
+        await ActivatorUtilities.CreateInstance<OidcFlowStore>(s).CreateAsync("oidc-state", "browser", "nonce", "oidc-verifier", "https://example.com/cb", null);
         await s.GetRequiredService<HubSettingsStore>().SaveSecretAsync("hub-secret");
         var keys = s.GetRequiredService<HubKeyStore>();
         await keys.SaveKeyAsync("hub-app-key");
@@ -112,6 +113,7 @@ public class SealedColumnsTests
         var known = new Dictionary<string, string>
         {
             ["base/src/Base.Web/Hub/HubFlowStore.cs"] = "hub_flows.verifier",
+            ["base/src/Base.Web/Oidc/OidcFlowStore.cs"] = "oidc_flows.verifier",
             ["base/src/Base.Web/Hub/HubSettings.cs"] = "hub.secret",
             ["base/src/Base.Web/Hub/HubKeys.cs"] = "hub.app_key, ai.app_key",
             ["base/src/Base.Accounts/Logic/AppConnectionStore.cs"] = "connect_asks.verifier_sealed, app_connections.key_sealed",

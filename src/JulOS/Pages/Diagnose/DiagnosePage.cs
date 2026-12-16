@@ -69,7 +69,7 @@ public sealed class DiagnosePage(ReadDiagnose read, RunBackup run) : Page
         var stand = new SayAtNow("diagnose.stand", now);
         if (t.Needs == 0) return new Notice("ok", new El(Tag.Strong, new T("diagnose.all_ok")), new Text(" "), new Muted(stand));
         var (badge, kind) = t.Fail > 0 ? ("diagnose.badge.broken", "danger") : ("diagnose.badge.attention", "warn");
-        return new HeroCard(new El(Tag.Span, new PluralText("diagnose.head", t.Needs), new Text(" "), new El(Tag.Span, stand).Class("muted")),
+        return new HeroCard(new El(Tag.Span, new El(Tag.Span, stand).Class("muted"), new El(Tag.Span, new PluralText("diagnose.head", t.Needs)).Class("diag-title")),
             new NumberTrio(
                 new TrioItem(new Text(N(t.Ok)), new T("diagnose.trio.ok")),
                 new TrioItem(new Text(N(t.Warn)), new T("diagnose.trio.needs")),
@@ -129,17 +129,17 @@ public sealed class DiagnosePage(ReadDiagnose read, RunBackup run) : Page
     private static IComponent ErrorList(IReadOnlyList<DiagErrorGroup> groups, DiagnoseView v)
     {
         var parts = new List<IComponent> { new BlockTitle(new T("diagnose.errors")) };
-        if (groups.Count == 0) { parts.Add(new Card(null, new EmptyState(Ic.CheckCircle, "diagnose.errors.none_title", "diagnose.errors.none_text"))); return new El(Tag.Div, [.. parts]); }
+        if (groups.Count == 0) { parts.Add(new Card(null, new EmptyState(Ic.CheckCircle, "diagnose.errors.none_title", "diagnose.errors.none_text"))); return new El(Tag.Div, [.. parts]).Class("diag"); }
         foreach (var g in groups)
         {
             var state = DiagnoseRules.StateOf(g.Group.LastSeen, g.Group.Count, v.Now);
             var (key, kind) = state switch { ErrorState.New => ("diagnose.errors.new", "danger"), ErrorState.Rare => ("diagnose.errors.rare", "warn"), _ => ("diagnose.errors.fixed", "ok") };
             var href = ErrorAt + "/" + g.AppId.ToString("D") + "/" + g.Group.Fingerprint;
-            var sub = new El(Tag.Span, new PluralText("diagnose.errors.times", (int)Math.Min(g.Group.Count, int.MaxValue)), new Text(" · "), new T("diagnose.errors.first"), new Text(" "), new When(g.Group.FirstSeen), new Text(" · "), new T("diagnose.errors.last"), new Text(" "), new When(g.Group.LastSeen));
+            var sub = new El(Tag.Span, new PluralText("diagnose.errors.times", (int)Math.Min(g.Group.Count, int.MaxValue)), new Text(" · "), new T("diagnose.errors.first"), new Text(" "), new When(g.Group.FirstSeen, true), new Text(" · "), new T("diagnose.errors.last"), new Text(" "), new When(g.Group.LastSeen, true));
             parts.Add(new Card(null, new RowList(new ListRow(null, new Text(g.AppName + " · " + TitleOf(g.Group)), sub, new Badge(key, kind)) { Href = href })));
         }
         if (v.ErrorsTotal > groups.Count) parts.Add(new Muted(new Say("diagnose.more", ("n", N(v.ErrorsTotal - groups.Count)))));
-        return new El(Tag.Div, [.. parts]);
+        return new El(Tag.Div, [.. parts]).Class("diag");
     }
 
     /// <summary>What the owner reads first of a group: the type, or for a status the code and the path (a text the app sent, always shown as text, SEC-05).</summary>
@@ -149,12 +149,12 @@ public sealed class DiagnosePage(ReadDiagnose read, RunBackup run) : Page
 /// <summary>A text with the day and the clock time of a moment in it (<c>{when}</c>).</summary>
 internal sealed class SayAtLine(string key, DateTimeOffset at) : IComponent
 {
-    public void Write(ref Html h) { h.T(key); h.Text(" "); new When(at).Write(ref h); }
+    public void Write(ref Html h) { h.T(key); h.Text(" "); new When(at, true).Write(ref h); }
 }
 
 internal sealed class SayAtNow(string key, DateTimeOffset at) : IComponent
 {
-    public void Write(ref Html h) { h.T(key); h.Text(" "); new When(at).Write(ref h); }
+    public void Write(ref Html h) { h.T(key); h.Text(" "); new When(at, true).Write(ref h); }
 }
 
 internal sealed class AgoText(DateTimeOffset at) : IComponent

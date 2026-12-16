@@ -6,12 +6,17 @@ using JulOS.Setup;
 
 namespace JulOS.Diagnose;
 
-/// <summary>A moment as the page words it: the day in words and the time of day on a 24 hour clock (<c>heute, 08:12</c>, <c>Mo., 21.12., 03:00</c>); the week and older show the date.</summary>
-internal sealed class When(DateTimeOffset at) : IComponent
+/// <summary>
+/// A moment as the page words it: the day in words and the time of day on a 24 hour clock (<c>Heute, 08:12</c>); the days further away show the date. <paramref name="inSentence"/> writes the day word in small letters
+/// (<c>seit heute, 08:12</c>), as a German sentence wants it.
+/// </summary>
+internal sealed class When(DateTimeOffset at, bool inSentence = false) : IComponent
 {
     public void Write(ref Html h)
     {
-        h.DayName(at);
+        var key = Format.DayDiff(at, h.Context.Now, h.Context.Zone) switch { 0 => "fmt.today", -1 => "fmt.yesterday", 1 => "fmt.tomorrow", _ => null };
+        if (inSentence && key is not null) h.Text(System.Text.Encoding.UTF8.GetString(h.Texts.Get(key)).ToLowerInvariant());
+        else h.DayName(at);
         h.Text(", ");
         h.Clock(at);
     }
@@ -67,7 +72,7 @@ public sealed class DiagnoseDomainPart(ReadDomainSetup read) : Part
     public override IComponent Define()
     {
         var note = _error is null ? null : new Muted(new T("err." + _error.Code));
-        if (_status is null) return new El(Tag.Div, Section("diagnose.domain", note), Section("diagnose.certs", note));
+        if (_status is null) return new El(Tag.Div, Section("diagnose.domain", note), Section("diagnose.certs", note)).Class("diag");
         var s = _status;
         var shown = s.Steps.Take(Shown).ToList();
         var more = s.Steps.Count - shown.Count;
@@ -86,7 +91,7 @@ public sealed class DiagnoseDomainPart(ReadDomainSetup read) : Part
         });
         return new El(Tag.Div,
             Section("diagnose.domain", fail, new RowList(domainRows), tail),
-            Section("diagnose.certs", null, new RowList(certRows), tail));
+            Section("diagnose.certs", null, new RowList(certRows), tail)).Class("diag");
     }
 
     private static bool Known(string code) => code is "failed" or "done" or "forbidden" or "unreachable" or "off" or "not_started" or "invalid_request" or "invalid_domain" or "invalid_names" or "name_refused";

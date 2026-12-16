@@ -12,7 +12,7 @@ public sealed record StandardPaths(string Callback, string SignedOut, string? Ba
 public sealed record StandardClient(Guid Id, string ClientId, string Name, string? Secret, bool Created);
 
 /// <summary>
-/// The clients of the new kind (decision 121, docs/OIDC-CLIENTS.md): an app of another platform that signs in with a standard OIDC client library. The client id is a given slug, there is ONE secret (its hash is stored), the addresses are the app's origin plus a path, the tokens are signed
+/// The clients of the new kind (decision 124, docs/OIDC-CLIENTS.md): an app of another platform that signs in with a standard OIDC client library. The client id is a given slug, there is ONE secret (its hash is stored), the addresses are the app's origin plus a path, the tokens are signed
 /// with RS256 unless the caller says ES256. A later door (the store) calls these two methods; there is no page. Both work inside the caller's transaction and never open one (SVC-01); who may call is the caller's decision (the owner of the centre).
 /// </summary>
 public static class StandardClients
@@ -23,7 +23,7 @@ public static class StandardClients
     /// <summary>
     /// Makes or changes a standard client. The origin is <c>scheme://host[:port]</c> (https, or http to localhost) and nothing else; the redirect address is origin + callback path, the one address after sign-out is origin + signed-out path, the back-channel address origin + path
     /// or none. A client that exists keeps its secret (the result's <see cref="StandardClient.Secret"/> is null) unless <paramref name="rotateSecret"/> says otherwise; a rotated secret stops the old one and ends the refresh tokens (<see cref="AppRegistry.NewSecretAsync"/>).
-    /// <paramref name="roles"/> (most powerful first) are kept when null on an existing client and <see cref="DefaultRoles"/> on a new one. Refused with a code: <c>hub.slug</c>, <c>hub.origin</c>, <c>hub.path</c>, <c>hub.address</c> (an address the centre would not send to), <c>hub.alg</c>,
+    /// A changed algorithm ends the sessions of the client, its refresh tokens and access tokens, so the people sign in again under the new one. <paramref name="roles"/> (most powerful first) are kept when null on an existing client and <see cref="DefaultRoles"/> on a new one. Refused with a code: <c>hub.slug</c>, <c>hub.origin</c>, <c>hub.path</c>, <c>hub.address</c> (an address the centre would not send to), <c>hub.alg</c>,
     /// <c>hub.roles</c>, <c>hub.name_taken</c>, and <c>hub.slug_taken</c> for a slug that is the client id of a base app.
     /// </summary>
     public static async ValueTask<Result<StandardClient>> UpsertAsync(SqlTx tx, string slug, string origin, StandardPaths paths, string? name = null, string[]? roles = null, string alg = IssuerTokens.RsAlg,
@@ -46,7 +46,7 @@ public static class StandardClients
 
         var display = string.IsNullOrWhiteSpace(name) ? slug : name.Trim();
         if (display.Length > AppRules.MaxName) return Error.Invalid("hub.name", "The name is too long.");
-        var rows = await tx.QueryAsync("select id, kind from oidc_apps where client_id = $1", r => (Id: r.GetGuid(0), Kind: r.GetString(1)), ct, slug);
+        var rows = await tx.QueryAsync("select id, kind, id_token_signed_response_alg from oidc_apps where client_id = $1", r => (Id: r.GetGuid(0), Kind: r.GetString(1), Alg: r.GetString(2)), ct, slug);
         if (rows.Count == 1 && rows[0].Kind != IssuerApp.KindStandard) return Error.Conflict("hub.slug_taken", "This client id belongs to another app.");
         Guid? existing = rows.Count == 1 ? rows[0].Id : null;
         if (await AppRegistry.NameTakenAsync(tx, display, existing, ct)) return Error.Conflict("hub.name_taken", "This name is in use.");
@@ -67,6 +67,12 @@ public static class StandardClients
             await tx.ExecAsync("update oidc_apps set roles = $2 where id = $1", ct, id, cleanRoles);
             foreach (var person in await tx.QueryAsync("delete from oidc_roles where app_id = $1 and not (role = any($2)) returning user_id", r => r.GetGuid(0), ct, id, cleanRoles))
                 await AppRegistry.EndSessionsAsync(tx, id, person, "role_removed", now, ct);
+        }
+        // another algorithm: what was signed with the old one is not carried over, so the people sign in again (their sessions in the app end, the refresh tokens and access tokens go)
+        if (rows[0].Alg != alg)
+        {
+            await AppRegistry.EndSessionsAsync(tx, id, null, "alg_changed", now, ct);
+            await tx.ExecAsync("delete from oidc_tokens where app_id = $1", ct, id);
         }
         string? newSecret = null;
         if (rotateSecret) newSecret = (await AppRegistry.NewSecretAsync(tx, id, now, ct))?.Secret;

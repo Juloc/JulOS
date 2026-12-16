@@ -21,8 +21,9 @@ public sealed class ReadForeignClients : Service<None, List<ForeignClientRow>>
 }
 
 /// <summary>
-/// The roles a foreign app declared at its <c>/api</c> become the client's roles (decision 129, <see cref="StandardClients.UpsertAsync"/> with roles): the first one is the most powerful, the owner of the centre holds it. A person whose role is no longer in the list loses it and their sessions
-/// end (the logout is queued in the same transaction, as at every change of roles). The same list changes nothing. System: the worker of the host calls it. Gives whether the client changed; a client that is gone meanwhile is not an error.
+/// The roles a foreign app declared at its <c>/api</c> are ADDED to the client's roles (decision 129): a role the client does not have yet is appended at the END, so the first role (the owner's) and the order stay, and no person loses a role or a session. Taking a role away or changing the order is
+/// the owner's job in the centre. The registration default role (null means the last role, <c>oidc_apps.default_role</c>) is pinned to what it was before the append, so a new role never becomes the one people get by themselves. The same list changes nothing. At most
+/// <see cref="AppRules.MaxRoles"/> roles in all (what does not fit is left out). System: the worker of the host calls it. Gives whether the client changed; a client that is gone meanwhile is not an error.
 /// </summary>
 public sealed class ApplyForeignRoles(TimeProvider clock) : Service<ForeignRolesSet, bool>
 {
@@ -37,8 +38,11 @@ public sealed class ApplyForeignRoles(TimeProvider clock) : Service<ForeignRoles
             """, r => new ForeignClientRow(c.In.Id, r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3), r.TextOrNull(4), r.TextOrNull(5), r.GetString(6), r.GetFieldValue<string[]>(7), false), c.Ct, c.In.Id)).FirstOrDefault();
         if (row is null) return false;
         await c.Tx.ExecAsync("update foreign_clients set roles_read_at = $2, roles_from_app = true where oidc_app_id = $1", c.Ct, c.In.Id, now);
-        if (row.Roles.SequenceEqual(c.In.Roles)) return false;
-        var made = await StandardClients.UpsertAsync(c.Tx, row.ClientId, row.Origin, new StandardPaths(row.Callback, row.SignedOut, row.Backchannel), name: row.Name, roles: c.In.Roles, alg: row.Alg, backchannelPrivate: true, at: now, ct: c.Ct);
+        var added = c.In.Roles.Where(r => !row.Roles.Contains(r)).Take(Math.Max(0, AppRules.MaxRoles - row.Roles.Length)).ToArray();
+        if (added.Length == 0) return false;
+        // the lowest role so far stays what people get by themselves: pin it before the list grows
+        await c.Tx.ExecAsync("update oidc_apps set default_role = coalesce(default_role, $2) where id = $1", c.Ct, c.In.Id, row.Roles[^1]);
+        var made = await StandardClients.UpsertAsync(c.Tx, row.ClientId, row.Origin, new StandardPaths(row.Callback, row.SignedOut, row.Backchannel), name: row.Name, roles: [.. row.Roles, .. added], alg: row.Alg, backchannelPrivate: true, at: now, ct: c.Ct);
         if (!made.Ok) return made.Error!;
         return true;
     }

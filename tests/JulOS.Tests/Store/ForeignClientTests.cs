@@ -503,30 +503,48 @@ public class ForeignClientTests
     private static Task<string> RolesAsync(Foreign f) => f.Centre.Data.ScalarAsync<string>("select array_to_string(roles, ',') from oidc_apps where client_id = 'wiki'", CancellationToken.None)!;
 
     [Fact]
-    public async Task A_declared_list_of_roles_updates_the_client_and_a_person_who_loses_their_role_loses_their_session_and_the_owner_holds_the_new_first_role()
+    public async Task A_declared_list_of_roles_only_adds_at_the_end_nobody_loses_a_role_and_the_first_role_and_the_default_role_stay()
     {
         await using var f = await Foreign.StartAsync();
         var secret = Str(await f.RegisterAsync(), "clientSecret");
         await f.Centre.Data.ExecAsync("insert into oidc_roles (app_id, user_id, role) select id, $1, 'user' from oidc_apps where client_id = 'wiki'", CancellationToken.None, OldInstall.MemberId);
-        await f.Centre.Data.ExecAsync("insert into oidc_roles (app_id, user_id, role) select id, $1, 'admin' from oidc_apps where client_id = 'wiki'", CancellationToken.None, OldInstall.GuestId);
         Assert.NotNull((await SignInAsync(f, secret, f.Host.Member)).Tokens);
         Assert.Equal(1, await f.CountAsync("select count(*) from oidc_grants"));
 
-        f.Host.Apps.Apis["wiki.example.com"] = (HttpStatusCode.OK, "{\"name\":\"Wiki\",\"roles\":[\"owner\",{\"key\":\"admin\"},\"editor\"]}");
+        // the app lists only "owner": it is appended LAST, the top role stays "admin" and the people who come in by themselves still get "user"
+        f.Host.Apps.Apis["wiki.example.com"] = (HttpStatusCode.OK, "{\"roles\":[\"owner\"]}");
         Assert.Equal(1, await Worker(f).RoundAsync(CancellationToken.None));
-        Assert.Equal("owner,admin,editor", await RolesAsync(f));
-        // "user" is no role any more: the member loses it and their session ends (the logout is queued), the guest keeps "admin"
-        Assert.Equal(0, await f.CountAsync("select count(*) from oidc_roles where app_id = (select id from oidc_apps where client_id = 'wiki') and user_id = $1", OldInstall.MemberId));
-        Assert.Equal(1, await f.CountAsync("select count(*) from oidc_roles where app_id = (select id from oidc_apps where client_id = 'wiki') and user_id = $1 and role = 'admin'", OldInstall.GuestId));
-        Assert.True(0 == await f.CountAsync("select count(*) from oidc_grants"), "grants");
-        Assert.True(1 == await f.CountAsync("select count(*) from oidc_logouts where reason = 'role_removed'"), "logouts");
-        Assert.True(0 == await f.CountAsync("select count(*) from oidc_refresh"), "refresh");
-        // the owner holds the new first role without a row
-        Assert.Equal("owner", new JsonWebToken((await SignInAsync(f, secret, f.Host.Owner)).Tokens!.IdToken).GetPayloadValue<string>("role"));
+        Assert.Equal("admin,user,owner", await RolesAsync(f));
+        Assert.Equal("user", await f.Centre.Data.ScalarAsync<string>("select coalesce(default_role, (roles)[array_length(roles, 1)]) from oidc_apps where client_id = 'wiki'", CancellationToken.None));
+        Assert.Equal("user", await f.Centre.Data.ScalarAsync<string>("select default_role from oidc_apps where client_id = 'wiki'", CancellationToken.None));          // pinned, so "owner" never became it
+        Assert.Equal("admin", new JsonWebToken((await SignInAsync(f, secret, f.Host.Owner)).Tokens!.IdToken).GetPayloadValue<string>("role"));          // the owner still holds the first role
+        Assert.Equal(1, await f.CountAsync("select count(*) from oidc_roles where app_id = (select id from oidc_apps where client_id = 'wiki') and user_id = $1 and role = 'user'", OldInstall.MemberId));
+        Assert.Equal(2, await f.CountAsync("select count(*) from oidc_grants"));          // the member's session did not end (and the owner's began)
+        Assert.Equal(0, await f.CountAsync("select count(*) from oidc_logouts"));
+
+        // another list: objects and strings, a role it had already, a role the app dropped (it is not removed) and a new one; the order of the new ones is the app's
+        f.Host.Apps.Apis["wiki.example.com"] = (HttpStatusCode.OK, "{\"roles\":[\"owner\",{\"key\":\"editor\"},\"admin\"]}");
+        Assert.Equal(1, await Worker(f).RoundAsync(CancellationToken.None));
+        Assert.Equal("admin,user,owner,editor", await RolesAsync(f));
+        // the same list, or a list that only has roles it has, changes nothing
+        Assert.Equal(0, await Worker(f).RoundAsync(CancellationToken.None));
+        f.Host.Apps.Apis["wiki.example.com"] = (HttpStatusCode.OK, "{\"roles\":[\"editor\",\"admin\"]}");
+        Assert.Equal(0, await Worker(f).RoundAsync(CancellationToken.None));
+        Assert.Equal("admin,user,owner,editor", await RolesAsync(f));
         Assert.Equal(1, await f.CountAsync("select count(*) from foreign_clients where roles_from_app and roles_read_at is not null"));
-        // the same list changes nothing
-        Assert.True(0 == await Worker(f).RoundAsync(CancellationToken.None), "second round");
-        Assert.Equal(1, await f.CountAsync("select count(*) from oidc_logouts where reason = 'role_removed'"));
+        Assert.Equal(0, await f.CountAsync("select count(*) from oidc_logouts"));
+    }
+
+    [Fact]
+    public async Task The_roles_stop_at_twelve_and_the_owner_sets_a_default_role_that_stays()
+    {
+        await using var f = await Foreign.StartAsync();
+        await f.RegisterAsync();
+        await f.Centre.Data.ExecAsync("update oidc_apps set default_role = 'admin' where client_id = 'wiki'", CancellationToken.None);
+        f.Host.Apps.Apis["wiki.example.com"] = (HttpStatusCode.OK, "{\"roles\":[" + string.Join(",", Enumerable.Range(0, 12).Select(i => "\"r" + i + "\"")) + "]}");
+        Assert.Equal(1, await Worker(f).RoundAsync(CancellationToken.None));
+        Assert.Equal("admin,user,r0,r1,r2,r3,r4,r5,r6,r7,r8,r9", await RolesAsync(f));
+        Assert.Equal("admin", await f.Centre.Data.ScalarAsync<string>("select default_role from oidc_apps where client_id = 'wiki'", CancellationToken.None));
     }
 
     [Fact]
@@ -555,7 +573,7 @@ public class ForeignClientTests
         Assert.Equal(1, await Worker(f).RoundAsync(CancellationToken.None));
         f.Host.Apps.Apis.Remove("wiki.example.com");
         Assert.Equal(0, await Worker(f).RoundAsync(CancellationToken.None));
-        Assert.Equal("boss,worker", await RolesAsync(f));
+        Assert.Equal("admin,user,boss,worker", await RolesAsync(f));
     }
 
     [Fact]

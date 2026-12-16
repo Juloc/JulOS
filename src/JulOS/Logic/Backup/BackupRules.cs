@@ -8,23 +8,37 @@ namespace JulOS.Backup;
 /// </summary>
 public static class BackupRules
 {
-    public const string Prefix = "julos-db-", Suffix = ".sql.gz", HashSuffix = ".sha256", KeyName = "secret.key", WrappedName = "secret.key.wrapped";
+    public const string Prefix = "julos-db-", EncryptedSuffix = ".sql.gz.enc", HashSuffix = ".sha256", KeyName = "secret.key", WrappedName = "secret.key.wrapped";
     /// <summary>How the wrapped key is written (decision 134): the file format of the old JulOS, which never changes; the code is the base's <see cref="Base.Web.Backup.RecoveryKey"/>.</summary>
     public static readonly Base.Web.Backup.KeyWrapFormat WrapFormat = new("JULOS-KEY-WRAP 1", "julos-key-wrap-v1");
     private const string Stamp = "yyyyMMdd'T'HHmmss'Z'";
 
-    /// <summary>The name of the dump made at <paramref name="now"/>: <c>julos-db-20261207T030000Z.sql.gz</c> (UTC).</summary>
-    public static string DumpName(DateTimeOffset now) => Prefix + now.UtcDateTime.ToString(Stamp, CultureInfo.InvariantCulture) + Suffix;
+    /// <summary>
+    /// OLD FORMAT (read-only, decision 134): the name of a dump before the file was encrypted, <c>julos-db-20261207T020005Z.sql.gz</c>, a plain gzip. It is never written again; it is read by name here and by header in <see cref="DumpFile"/>.
+    /// Delete it with <see cref="DumpFile.OpenOld"/> in the later slice, once no old file can be left (the retention window plus the newest three).
+    /// </summary>
+    public const string OldSuffix = ".sql.gz";
 
-    /// <summary>The time a dump's name says, null for every other name (also <c>.tmp</c> and the checksum file).</summary>
-    public static DateTimeOffset? ParseDumpTime(string fileName) =>
-        fileName.StartsWith(Prefix, StringComparison.Ordinal) && fileName.EndsWith(Suffix, StringComparison.Ordinal) && fileName.Length > Prefix.Length + Suffix.Length
-        && DateTimeOffset.TryParseExact(fileName[Prefix.Length..^Suffix.Length], Stamp, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var t) ? t : null;
+    /// <summary>The name of the dump made at <paramref name="now"/>: <c>julos-db-20261207T020005Z.sql.gz.enc</c> (UTC), the file of <see cref="DumpFile.WriteAsync"/>.</summary>
+    public static string DumpName(DateTimeOffset now) => Prefix + now.UtcDateTime.ToString(Stamp, CultureInfo.InvariantCulture) + EncryptedSuffix;
+
+    /// <summary>The time a dump's name says (the encrypted name, or the old one), null for every other name (also <c>.tmp</c> and the checksum file).</summary>
+    public static DateTimeOffset? ParseDumpTime(string fileName)
+    {
+        if (!fileName.StartsWith(Prefix, StringComparison.Ordinal)) return null;
+        var suffix = fileName.EndsWith(EncryptedSuffix, StringComparison.Ordinal) ? EncryptedSuffix : fileName.EndsWith(OldSuffix, StringComparison.Ordinal) ? OldSuffix : null;
+        return suffix is not null && fileName.Length > Prefix.Length + suffix.Length
+            && DateTimeOffset.TryParseExact(fileName[Prefix.Length..^suffix.Length], Stamp, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var t) ? t : null;
+    }
+
+    /// <summary>The name of the plain copy that a restore makes of an encrypted dump (the base's <c>DecryptToFileAsync</c> needs a file): <c>julos-restore-&lt;hex&gt;</c> (and its <c>.tmp-&lt;hex&gt;</c> while it is written). It is deleted at once; one that is left after a crash is taken by the next run (<see cref="IsOurTemporary"/>).</summary>
+    public const string RestoreTempPrefix = "julos-restore-";
 
     /// <summary>A leftover of a run that was cut off: one of OUR names with <c>.tmp</c> at the end (the dump or its checksum), nothing else.</summary>
     public static bool IsOurTemporary(string fileName) =>
         fileName.EndsWith(".tmp", StringComparison.Ordinal) && (ParseDumpTime(fileName[..^4]) is not null || (fileName.EndsWith(HashSuffix + ".tmp", StringComparison.Ordinal) && ParseDumpTime(fileName[..^(HashSuffix.Length + 4)]) is not null)
-            || fileName == KeyName + ".tmp" || fileName == WrappedName + ".tmp");
+            || fileName == KeyName + ".tmp" || fileName == WrappedName + ".tmp")
+        || fileName.StartsWith(RestoreTempPrefix, StringComparison.Ordinal);
 
     /// <summary>The line of the checksum file, as <c>sha256sum -c</c> reads it: the hex, two spaces, the name of the dump.</summary>
     public static byte[] HashLine(string hex, string dumpName) => Encoding.UTF8.GetBytes($"{hex}  {dumpName}\n");

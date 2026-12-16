@@ -60,7 +60,7 @@ public static class BackupFiles
         if (!Directory.Exists(dir)) return [];
         try
         {
-            return [.. Directory.EnumerateFiles(dir, BackupRules.Prefix + "*" + BackupRules.Suffix)
+            return [.. Directory.EnumerateFiles(dir, BackupRules.Prefix + "*")          // the encrypted names and the OLD ones (read-only, decision 134); ParseDumpTime keeps only dumps
                 .Select(p => BackupRules.ParseDumpTime(Path.GetFileName(p)) is { } t ? new BackupFile(p, t, new FileInfo(p).Length) : null)
                 .OfType<BackupFile>().OrderByDescending(x => x.When)];
         }

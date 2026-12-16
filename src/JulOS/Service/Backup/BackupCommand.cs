@@ -137,19 +137,26 @@ public static class BackupCommand
         // 3. the restore with the check of every sealed value inside its transaction, and the new key written before the commit
         var keyPath = Path.Combine(dataDir, SecretBox.KeyFileName);
         var newPath = keyPath + ".new";
+        var tempDir = BackupPaths.For(dataDir).Dir;
         SealedColumns.Report? sealedReport = null;
         var committed = false;
         DumpSummary summary;
         try
         {
-            using var reader = DbDump.OpenForReading(file);
-            summary = await DbDump.RestoreAsync(db, reader, force, JulOSHost.AllMigrations, beforeCommit: async (conn, tx, ct) =>
+            BackupFiles.EnsureFolder(tempDir);
+            using var reader = await DumpFile.OpenAsync(file, Convert.FromBase64String(candidate), tempDir);          // by the header: encrypted (the key opens it here, before anything is changed) or the OLD format
+            summary = await DbDump.RestoreAsync(db, reader.Reader, force, JulOSHost.AllMigrations, beforeCommit: async (conn, tx, ct) =>
             {
                 sealedReport = await SealedColumns.CheckAsync(conn, tx, box, ct);
                 if (!sealedReport.Ok) throw new SealedUnreadableException(sealedReport);
                 if (needsKeyFile) BackupFiles.WritePrivate(newPath, Encoding.ASCII.GetBytes(candidate + "\n"));          // a failure here takes the restore back too
             });
             committed = true;
+        }
+        catch (BackupException e) when (e.Code == "file_key")
+        {
+            await error.WriteLineAsync("backup: STOPPED: the dump does not open with the key that was to apply (a wrong key, or the file is damaged). The database and the key file are as they were.");
+            return ExitKeyDoesNotFit;
         }
         catch (SealedUnreadableException e)
         {

@@ -41,9 +41,7 @@ public sealed class BackupRunner(NpgsqlDataSource db, BackupPaths paths, BackupK
             try
             {
                 await using (var fs = BackupFiles.CreatePrivate(tmp))
-                await using (var gz = new GZipStream(fs, CompressionLevel.Optimal))
-                await using (var text = new StreamWriter(gz, new UTF8Encoding(false)) { NewLine = "\n" })
-                    summary = await DbDump.WriteAsync(db, text, now, ct: ct);
+                    summary = await DumpFile.WriteAsync(db, fs, key.Bytes(), now, ct);          // the base's encrypted format, the only one that is written (decision 134)
                 hex = await BackupFiles.HashAsync(tmp, ct);
                 File.Move(tmp, final, overwrite: true);
                 BackupFiles.WritePrivate(BackupFiles.HashPath(final), BackupRules.HashLine(hex, Path.GetFileName(final)));
@@ -305,8 +303,8 @@ public sealed class BackupRunner(NpgsqlDataSource db, BackupPaths paths, BackupK
             scratch = Database.Create(new NpgsqlConnectionStringBuilder(database.Connection) { SearchPath = schema }.ConnectionString, database.PasswordFile);
             var box = new SecretBox(key.Text);
             DumpSummary summary;
-            using (var reader = DbDump.OpenForReading(dump.Path))
-                summary = await DbDump.RestoreAsync(scratch, reader, replace: false, JulOSHost.AllMigrations, beforeCommit: async (conn, tx, token) =>
+            using (var reader = await DumpFile.OpenAsync(dump.Path, key.Bytes(), paths.Dir, ct))          // by the header of the file: the encrypted format, or the OLD one (read-only)
+                summary = await DbDump.RestoreAsync(scratch, reader.Reader, replace: false, JulOSHost.AllMigrations, beforeCommit: async (conn, tx, token) =>
                 {
                     var sealedValues = await SealedColumns.CheckAsync(conn, tx, box, token);
                     if (!sealedValues.Ok) throw new BackupException("sealed_unreadable", $"{sealedValues.Unreadable} of {sealedValues.Total} sealed values do not open with the key of this server.");

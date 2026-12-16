@@ -12,12 +12,15 @@ public class BackupRulesTests
     public void A_dump_name_carries_its_utc_time_and_only_our_names_are_read_back()
     {
         var name = BackupRules.DumpName(new DateTimeOffset(2026, 12, 7, 3, 0, 5, TimeSpan.FromHours(1)));
-        Assert.Equal("julos-db-20261207T020005Z.sql.gz", name);
+        Assert.Equal("julos-db-20261207T020005Z.sql.gz.enc", name);          // the encrypted file; the OLD name (julos-db-...Z.sql.gz) is still read
         Assert.Equal(new DateTimeOffset(2026, 12, 7, 2, 0, 5, TimeSpan.Zero), BackupRules.ParseDumpTime(name));
-        foreach (var other in new[] { "julos-db-.sql.gz", "julos-db-x.sql.gz", name + ".sha256", name + ".tmp", "notes.txt", "secret.key" }) Assert.Null(BackupRules.ParseDumpTime(other));
+        Assert.Equal(new DateTimeOffset(2026, 12, 7, 2, 0, 5, TimeSpan.Zero), BackupRules.ParseDumpTime("julos-db-20261207T020005Z.sql.gz"));          // an old file (decision 134)
+        foreach (var other in new[] { "julos-db-.sql.gz", "julos-db-.sql.gz.enc", "julos-db-x.sql.gz.enc", "julos-db-20261207T020005Z.sql.enc", "julos-db-x.sql.gz", name + ".sha256", name + ".tmp", "notes.txt", "secret.key" }) Assert.Null(BackupRules.ParseDumpTime(other));
         Assert.True(BackupRules.IsOurTemporary(name + ".tmp"));
         Assert.True(BackupRules.IsOurTemporary(name + ".sha256.tmp"));
         Assert.True(BackupRules.IsOurTemporary("secret.key.tmp"));
+        Assert.True(BackupRules.IsOurTemporary(BackupRules.RestoreTempPrefix + "0123abcd"));          // the plain copy of a restore that was cut off
+        Assert.True(BackupRules.IsOurTemporary(BackupRules.RestoreTempPrefix + "0123abcd.tmp-77"));
         Assert.False(BackupRules.IsOurTemporary("holiday.tmp"));
     }
 

@@ -3,15 +3,10 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
 using Base.Data;
+using Base.Web.Backup;
 using Npgsql;
 
 namespace JulOS.Backup;
-
-/// <summary>A failure of the dump or the restore with a stable code (<c>backup.err.&lt;code&gt;</c> has its text); the message is for the console and the owner.</summary>
-public sealed class BackupException(string code, string message) : Exception(message)
-{
-    public string Code { get; } = code;
-}
 
 /// <summary>What a dump or a restore touched: the rows of each table, and the ids of the migrations the dump knew.</summary>
 public sealed record DumpSummary(IReadOnlyDictionary<string, long> Rows, IReadOnlyList<string> Migrations)
@@ -213,15 +208,4 @@ public static partial class DbDump
 
     [GeneratedRegex(@"^COPY (\S+) \((.+)\) FROM stdin;$")]
     private static partial Regex CopyHeader();
-
-    /// <summary>Opens a dump to read: gzip, or text that is unpacked already.</summary>
-    public static StreamReader OpenForReading(string path)
-    {
-        var fs = File.OpenRead(path);
-        var b1 = fs.ReadByte();
-        var b2 = fs.ReadByte();
-        fs.Position = 0;
-        Stream s = b1 == 0x1f && b2 == 0x8b ? new GZipStream(fs, CompressionMode.Decompress) : fs;
-        return new StreamReader(s, new UTF8Encoding(false));
-    }
 }

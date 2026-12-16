@@ -3,6 +3,7 @@ using System.Text;
 using Base.Accounts;
 using Base.Data;
 using Base.Web;
+using BackupException = Base.Web.Backup.BackupException;
 using RecoveryKey = Base.Web.Backup.RecoveryKey;
 using JulOS.Backup;
 using JulOS.Tests.Import;
@@ -103,7 +104,8 @@ public class BackupRestoreTests
     {
         await using var h = await BackupHost.StartAsync();
         var outcome = await h.BackupAsync();
-        var text = await new StreamReader(new GZipStream(File.OpenRead(h.DumpPath(outcome)), CompressionMode.Decompress)).ReadToEndAsync();
+        string text;
+        using (var opened = await DumpFile.OpenAsync(h.DumpPath(outcome), Convert.FromBase64String(AppKit.Key), h.Dir)) text = await opened.Reader.ReadToEndAsync();          // the encrypted file, opened with the key; the shortened copy below is the OLD format
         var work = Path.Combine(Path.GetTempPath(), "julos-end-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(work);
         var path = Path.Combine(work, "short.sql.gz");
@@ -380,7 +382,7 @@ public class BackupRestoreTests
         var o = new StringWriter(); var e = new StringWriter();
         var code = await BackupCommand.RunAsync(["create"], n => Env(h.Host.Kit.Connection, h.DataDir, n) ?? (n == "BASE_SECRET_KEY" ? AppKit.Key : null!), o, e, paths: h.Paths);
         Assert.True(code == 0, e.ToString());
-        var dump = Assert.Single(Directory.GetFiles(h.Dir, "julos-db-*.sql.gz"));
+        var dump = Assert.Single(Directory.GetFiles(h.Dir, "julos-db-*.sql.gz.enc"));
         Assert.True(File.Exists(dump + ".sha256"));
         Assert.Equal("ok", await BackupFiles.ChecksumStateAsync(dump));
     }

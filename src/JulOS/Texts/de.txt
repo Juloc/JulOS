@@ -813,6 +813,7 @@ backup.err.no_dump = Im Ordner liegt kein Auszug zum Testen.
 backup.err.checksum_missing = Der neueste Auszug hat keine Prüfsummendatei.
 backup.err.checksum_bad = Der neueste Auszug stimmt nicht mit seiner Prüfsummendatei überein.
 backup.err.sealed_unreadable = Einige versiegelte Werte des Auszugs öffnen sich mit dem Schlüssel dieses Servers nicht.
+backup.err.file_key = Der Auszug öffnet sich mit dem Schlüssel dieses Servers nicht (ein falscher Schlüssel, oder die Datei ist beschädigt).
 backup.err.rows_differ = Nach der Probe-Wiederherstellung hatte eine Tabelle andere Zeilen als der Auszug.
 backup.err.restore_failed = Der Auszug ließ sich nicht zurücklesen.
 backup.err.not_a_dump = Die Datei ist kein Auszug dieses JulOS.

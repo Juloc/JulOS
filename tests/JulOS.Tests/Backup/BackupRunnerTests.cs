@@ -31,7 +31,7 @@ public class BackupRunnerTests
         if (!OperatingSystem.IsWindows()) Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(path));
         Assert.DoesNotContain(Names(h.Dir), n => n.EndsWith(".tmp"));
         var line = await File.ReadAllTextAsync(path + ".sha256");
-        Assert.Matches(@"^[0-9a-f]{64}  julos-db-\d{8}T\d{6}Z\.sql\.gz\n$", line);
+        Assert.Matches(@"^[0-9a-f]{64}  julos-db-\d{8}T\d{6}Z\.sql\.gz\.enc\n$", line);
         Assert.True((await h.Status.GetAsync()).LastOk);
 
         Directory.Delete(h.Dir, true);          // the folder is gone: the server makes it again, private
@@ -49,7 +49,7 @@ public class BackupRunnerTests
         await File.WriteAllTextAsync(Path.Combine(h.Dir, "notes.txt"), "mine");
         await File.WriteAllTextAsync(Path.Combine(h.Dir, "julos-db-old.sql.gz"), "not a dump of ours by name");
         for (var i = 0; i < 5; i++) { await h.BackupAsync(); h.Host.Clock.Advance(TimeSpan.FromDays(1)); }
-        var dumps = Names(h.Dir).Where(n => n.EndsWith(".sql.gz")).ToList();
+        var dumps = Names(h.Dir).Where(n => n.EndsWith(".sql.gz.enc") || n.EndsWith(".sql.gz")).ToList();
         Assert.Equal(2, dumps.Count - 1);          // two days are kept (the one on the limit is a second older than it); the file with a foreign name is not counted
         Assert.Equal(dumps.Count - 1, Names(h.Dir).Count(n => n.EndsWith(".sha256")));
         Assert.Contains("notes.txt", Names(h.Dir));

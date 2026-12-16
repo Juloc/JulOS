@@ -10,6 +10,9 @@ public static class SetupRules
 {
     /// <summary>The instance setting that says how the owner chose to reach JulOS: <see cref="Home"/> or <see cref="Domain"/> (OPS-03).</summary>
     public const string AddressKey = "setup.address";
+
+    /// <summary>The mark of an install that had people before the guided setup came (migration 024, decision 136): no step of the guided setup applies to it.</summary>
+    public const string BeforeGuidedKey = "setup.before_guided";
     public const string Home = "home", Domain = "domain";
 
     /// <summary>The domain the owner handed to Caddy in the guide: told apart from a setup Caddy holds for another domain (decision 135).</summary>

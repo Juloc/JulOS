@@ -7,16 +7,27 @@ using JulOS.Setup;
 namespace JulOS.Diagnose;
 
 /// <summary>
-/// A moment as the page words it: the day in words and the time of day on a 24 hour clock (<c>Heute, 08:12</c>); the days further away show the date. <paramref name="inSentence"/> writes the day word in small letters
-/// (<c>seit heute, 08:12</c>), as a German sentence wants it.
+/// A moment as the page words it: the day in words and the time of day on a 24 hour clock (<c>Heute, 08:12</c>); the days further away show the short date of the family (<c>14.12., 20:12</c>, the year only when it is not this year), never the ISO date.
+/// <paramref name="inSentence"/> writes the day word in small letters (<c>seit heute, 08:12</c>), as a German sentence wants it.
 /// </summary>
 internal sealed class When(DateTimeOffset at, bool inSentence = false) : IComponent
 {
+    private static string Two(int n) => n.ToString("00", System.Globalization.CultureInfo.InvariantCulture);
+
     public void Write(ref Html h)
     {
         var key = Format.DayDiff(at, h.Context.Now, h.Context.Zone) switch { 0 => "fmt.today", -1 => "fmt.yesterday", 1 => "fmt.tomorrow", _ => null };
-        if (inSentence && key is not null) h.Text(System.Text.Encoding.UTF8.GetString(h.Texts.Get(key)).ToLowerInvariant());
-        else h.DayName(at);
+        if (key is null)
+        {
+            var day = TimeZoneInfo.ConvertTime(at, h.Context.Zone);
+            var year = TimeZoneInfo.ConvertTime(h.Context.Now, h.Context.Zone).Year;
+            var date = day.Year == year
+                ? new Say("diagnose.day", ("d", Two(day.Day)), ("m", Two(day.Month)))
+                : new Say("diagnose.day_year", ("d", Two(day.Day)), ("m", Two(day.Month)), ("y", day.Year.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            date.Write(ref h);
+        }
+        else if (inSentence) h.Text(System.Text.Encoding.UTF8.GetString(h.Texts.Get(key)).ToLowerInvariant());
+        else h.T(key);
         h.Text(", ");
         h.Clock(at);
     }

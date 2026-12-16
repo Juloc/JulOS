@@ -47,17 +47,19 @@ public sealed class DiagnosePage(ReadDiagnose read, RunBackup run) : Page
         var errors = DiagnoseRules.Order(v.Errors, v.Now);
 
         // the lines that count in the head: the links, the three lines of the backup, every group of errors that is not fixed
+        var links = DiagnoseRules.Order(v.Connections, v.Silent);
         var lines = new List<Health>();
-        lines.AddRange(v.Connections.Select(DiagnoseRules.Connection));
+        lines.AddRange(links.Select(l => DiagnoseRules.Connection(l.State)));
         var lastHealth = DiagnoseRules.LastBackup(v.Backup.Enabled, s.LastOk);
         var restoreHealth = DiagnoseRules.Restore(s.RestoreOk);
         var scheduleHealth = DiagnoseRules.Schedule(v.Backup.Enabled);
-        lines.AddRange([lastHealth, restoreHealth, scheduleHealth]);
+        var keyHealth = DiagnoseRules.RecoveryKey(v.KeyOpen);
+        lines.AddRange([lastHealth, restoreHealth, scheduleHealth, keyHealth]);
         lines.AddRange(errors.Select(e => DiagnoseRules.HealthOf(DiagnoseRules.StateOf(e.Group.LastSeen, e.Group.Count, v.Now))));
         var tally = DiagnoseRules.Count(lines);
 
         page.Add(Head(tally, v.Now));
-        page.Add(new El(Tag.Div, DomainSlot(), Connections(v), Backup(v, lastHealth, restoreHealth, scheduleHealth), VersionsSlot(), ErrorList(errors, v)).Class("diag"));
+        page.Add(new El(Tag.Div, v.CaddySetup ? DomainSlot() : InCaddy(v.CaddyOrigin), Connections(links), Backup(v, lastHealth, restoreHealth, scheduleHealth), VersionsSlot(), ErrorList(errors, v)).Class("diag"));
     }
 
     private static string SettingsBack => "/settings";
@@ -81,17 +83,37 @@ public sealed class DiagnosePage(ReadDiagnose read, RunBackup run) : Page
 
     private static IComponent DomainSlot() => new Deferred(DiagnoseDomainPart.Address, 440, 560);
 
+    /// <summary>An install without the key of Caddy's setup door (one that ran before the start package): the domain and the certificates are on Caddy's own pages; one quiet line says so, with the way there when a link names Caddy. Not counted in the head.</summary>
+    private static IComponent InCaddy(string? origin) =>
+        new Card("diagnose.domain", new RowList(DiagRowPlain(origin)));
+
+    private static IComponent DiagRowPlain(string? origin) =>
+        new ListRow(new Lead(Ic.Globe), new T("diagnose.domain.in_caddy"), new T("diagnose.domain.in_caddy_text"),
+            origin is null ? [] : [new El(Tag.Div, new LinkButton(origin, "diagnose.domain.open_caddy", ButtonKind.Tonal) { IconName = Ic.Lock }).Class("row-end")]);
+
     private static IComponent VersionsSlot() => new Deferred(DiagnoseVersionsPart.Address, 360, 520);
 
-    private static IComponent Connections(DiagnoseView v)
+    private static IComponent Connections(IReadOnlyList<(DiagConnection Link, LinkState State)> links)
     {
-        if (v.Connections.Count == 0) return new Card("diagnose.conn", new EmptyState(Ic.Link, "diagnose.conn.none_title", "diagnose.conn.none_text"));
-        return new Card("diagnose.conn", new RowList(v.Connections.Select(c =>
+        if (links.Count == 0) return new Card("diagnose.conn", new EmptyState(Ic.Link, "diagnose.conn.none_title", "diagnose.conn.none_text"));
+        return new Card("diagnose.conn", new RowList(links.Select(l =>
         {
-            var live = c.RevokedAt is null;
-            IComponent sub = live ? new SayAtLine("diagnose.conn.since", c.LinkedAt) : new SayAtLine("diagnose.conn.cut", c.RevokedAt!.Value);
-            IComponent? button = live || c.StoreApp is null ? null : new LinkButton("/store/" + Uri.EscapeDataString(c.StoreApp) + "/connect", "diagnose.conn.again", ButtonKind.Tonal) { IconName = Ic.Refresh };
-            return (IComponent)DiagRow.Of(Ic.Grid, new Text(c.Name), sub, live ? "diagnose.conn.live" : "diagnose.conn.gone", live ? "ok" : "", button);
+            var (c, state) = l;
+            IComponent sub = c.RevokedAt is { } cut ? new SayAtLine("diagnose.conn.cut", cut) : new SayAtLine("diagnose.conn.since", c.LinkedAt);
+            var (badge, kind) = state switch
+            {
+                LinkState.Live => ("diagnose.conn.live", "ok"),
+                LinkState.Silent => ("diagnose.conn.silent", "warn"),
+                LinkState.Cut => ("diagnose.conn.gone", "warn"),
+                _ => ("diagnose.conn.replaced", ""),
+            };
+            var buttons = new List<IComponent>();
+            if (state == LinkState.Cut && c.StoreApp is not null)
+                buttons.Add(new LinkButton("/store/" + Uri.EscapeDataString(c.StoreApp) + "/connect", "diagnose.conn.again", ButtonKind.Tonal) { IconName = Ic.Refresh });
+            if (DiagnoseRules.Removable(state))
+                buttons.Add(new LinkButton(DiagnoseRemovePage.For(c.Id), "diagnose.conn.remove", ButtonKind.Quiet) { IconName = Ic.Trash });
+            IComponent? end = buttons.Count == 0 ? null : new El(Tag.Div, [.. buttons]).Class("row-end");
+            return (IComponent)DiagRow.Of(Ic.Grid, new Text(c.Name), sub, badge, kind, end);
         })));
     }
 
@@ -113,10 +135,14 @@ public sealed class DiagnosePage(ReadDiagnose read, RunBackup run) : Page
             : new T("diagnose.backup.restore_never");
         var (rk, rkind) = restore switch { Health.Ok => ("diagnose.badge.ok", "ok"), Health.Fail => ("diagnose.badge.failed", "danger"), _ => ("diagnose.badge.never", "") };
 
+        var key = v.KeyOpen
+            ? DiagRow.Of(Ic.Key, new T("diagnose.backup.key"), new T("diagnose.backup.key_open"), "diagnose.badge.open", "warn", new LinkButton(JulOS.Backup.BackupPage.Address, "diagnose.backup.key_go", ButtonKind.Tonal))
+            : DiagRow.Of(Ic.Key, new T("diagnose.backup.key"), new T("diagnose.backup.key_ok"), "diagnose.badge.ok", "ok");
         return new Card("diagnose.backup", new RowList(
             DiagRow.Of(Ic.Disk, new T("diagnose.backup.last"), lastSub, lk, lkind, runNow),
             DiagRow.Of(Ic.Clock, new T("diagnose.backup.next"), nextSub, schedule == Health.Ok ? "diagnose.badge.planned" : "diagnose.badge.off", schedule == Health.Ok ? "wait" : "warn"),
-            DiagRow.Of(Ic.Refresh, new T("diagnose.backup.restore"), restoreSub, rk, rkind)));
+            DiagRow.Of(Ic.Refresh, new T("diagnose.backup.restore"), restoreSub, rk, rkind),
+            key));
     }
 
     private static string Size(long bytes) => bytes switch

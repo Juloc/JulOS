@@ -8,8 +8,8 @@ using JulOS.Store;
 
 namespace JulOS.Setup;
 
-/// <summary>Which of the steps of the guided setup are done now, asked live (the checks of the steps in <see cref="SetupSteps"/>).</summary>
-public sealed record SetupProgress(bool Address, bool Apps, bool Backup, bool Family);
+/// <summary>Which of the steps of the guided setup are done now, asked live; <see cref="BeforeGuided"/>: the install had people before the guided setup came (decision 136), so no step applies to it.</summary>
+public sealed record SetupProgress(bool Address, bool Apps, bool Backup, bool Family, bool BeforeGuided = false);
 
 /// <summary>
 /// What the live checks of the guided setup ask (decision 135): the address is done when the owner chose in the guide (<see cref="SetupRules.AddressKey"/>) or when the centre already has a real domain; apps when an install of the store started or finished; the backup when the
@@ -24,7 +24,7 @@ public sealed class ReadSetupProgress : Service<None, SetupProgress>
     {
         var batch = c.Sql.Batch();
         var owner = batch.Add(StoreErrors.IsOwnerSql, r => r.GetBoolean(0), c.UserId);
-        var settings = batch.Add("select key, value #>> '{}' from instance_settings where key in ('setup.address', 'oidc.issuer')", r => (Key: r.GetString(0), Value: r.TextOrNull(1)));
+        var settings = batch.Add("select key, value #>> '{}' from instance_settings where key in ('setup.address', 'oidc.issuer', 'setup.before_guided')", r => (Key: r.GetString(0), Value: r.TextOrNull(1)));
         var installs = batch.Add("select exists (select 1 from store_installs where kind = 'install' and state in ('running', 'done'))", r => r.GetBoolean(0));
         var recovery = batch.Add(RecoveryStore.StateSql, RecoveryStore.ReadState);
         var people = batch.Add("select count(*)::int from users", r => r.GetInt32(0));
@@ -33,7 +33,7 @@ public sealed class ReadSetupProgress : Service<None, SetupProgress>
         string? Get(string key) => settings.Items.Where(s => s.Key == key).Select(s => s.Value).FirstOrDefault();
         var chosen = Get(SetupRules.AddressKey) is SetupRules.Home or SetupRules.Domain;
         var domain = SetupRules.IsRealDomain(IssuerRules.CheckIssuer(Get(IssuerSettings.Key)).Issuer);
-        return new SetupProgress(chosen || domain, installs.Items.Single(), RecoveryStore.Parse(recovery.Items).State == "confirmed", people.Items.Single() > 1);
+        return new SetupProgress(chosen || domain, installs.Items.Single(), RecoveryStore.Parse(recovery.Items).State == "confirmed", people.Items.Single() > 1, Get(SetupRules.BeforeGuidedKey) == "true");
     }
 }
 

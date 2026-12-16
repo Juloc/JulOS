@@ -66,6 +66,30 @@ public partial class StartStepsTests
     }
 
     [Fact]
+    public async Task An_install_older_than_the_guided_setup_is_never_put_into_it()
+    {
+        await using var h = await StartAsync();
+        var centre = h.Links.Centre;
+        // a fresh install got no mark: its migration ran before the first account
+        Assert.Equal(0, await centre.Data.ScalarAsync<long>("select count(*) from instance_settings where key = 'setup.before_guided'", CancellationToken.None));
+        // the migration's own statement on an install with people writes the mark, and only once
+        using var stream = typeof(JulOSHost).Assembly.GetManifestResourceStream("migrations/julos/024_setup_before_guided.sql")!;
+        var mark = await new StreamReader(stream).ReadToEndAsync();
+        await centre.Data.ExecAsync(mark, CancellationToken.None);
+        await centre.Data.ExecAsync(mark, CancellationToken.None);
+        Assert.Equal(1, await centre.Data.ScalarAsync<long>("select count(*) from instance_settings where key = 'setup.before_guided'", CancellationToken.None));
+
+        var progress = await ProgressAsync(centre, h.Owner);
+        Assert.True(progress.Value.BeforeGuided);
+        // no step applies: the home is not led to the steps, and no page shows the banner
+        var home = await h.GetAsync("/");
+        Assert.NotEqual("/setup/steps", home.Location);
+        var settings = await h.GetAsync("/settings");
+        Assert.Equal(HttpStatusCode.OK, settings.Status);
+        Assert.DoesNotContain("/setup/steps", settings.Html);
+    }
+
+    [Fact]
     public async Task The_apps_step_starts_the_store_installs_follows_them_and_is_done_by_a_running_install()
     {
         await using var h = await StartAsync(withIssuer: true);          // an install needs the address of the centre (the store says so in words when it is missing)

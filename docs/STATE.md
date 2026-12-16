@@ -3,7 +3,7 @@
 Updated 2026-12-16 (dev VM). Older state: [history/STATE-2026-12-13.md](history/STATE-2026-12-13.md).
 
 ## Live
-`ghcr.io/juloc/julos:1.0.1-dev.15` (base 2.0.1-dev.52) on the home server since 16 Dec, deployed by the coordinator (healthy, no migration; `julos_next` dumped before). New in it: the daily backup writes encrypted dumps (`.sql.gz.enc`, decision 134); old plain dumps stay readable until retention ages them out. The database of this JulOS is `julos_next`; the deploy dumps take it. Not checked live yet: the first encrypted backup run and its restore test (the coordinator looks the next morning), a store link, a foreign app, an error report.
+`ghcr.io/juloc/julos:1.0.1-dev.16` (base 2.0.1-dev.61) on the home server since 16 Dec, deployed by the coordinator (healthy, one migration: `notifications.held_until`; `julos_next` dumped before). New in it: the diagnose page, the guided first start, quiet hours. The first look on the phone found five faults of the diagnose page and the setup banner on this old install; 1.0.1-dev.17 fixes them (decision 136). The database of this JulOS is `julos_next`; the deploy dumps take it.
 
 ## dev
 - **1.0.1-dev.13:** base 2.0.1-dev.45 (the second factor is optional for everyone, an invitation offers the passkey first, `PartAssemblies`); sign-in clients for foreign apps through the docker app's door, their messages and declared roles (decision 129).

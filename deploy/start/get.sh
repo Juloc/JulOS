@@ -13,7 +13,7 @@ set -eu
 # ---- the pinned versions (look them up again before a release: the tags of ghcr.io/juloc/<name>) ----
 # The environment may name another tag (the nightly test builds JulOS from the checkout and passes its tag). Caddy 1.0.0-dev.11 is the first with the setup door.
 # JulOS needs the command setup-key (decision 128): a tag older than the one that has it stops the first start at that step.
-JULOS_TAG=${JULOS_TAG:-1.0.1-dev.16}
+JULOS_TAG=${JULOS_TAG:-1.0.1-dev.17}
 DOCKER_APP_TAG=${DOCKER_APP_TAG:-0.2.1-dev.21}
 CADDY_APP_TAG=${CADDY_APP_TAG:-1.0.0-dev.11}
 CADDY_PROXY_TAG=${CADDY_PROXY_TAG:-1.0.0-dev.11}

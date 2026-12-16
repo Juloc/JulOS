@@ -45,6 +45,21 @@ public partial class DiagnosePageTests
         return (response.StatusCode, await response.Content.ReadAsStringAsync(), response.Headers.Location?.OriginalString);
     }
 
+    /// <summary>The press of the question's button as the browser sends it: the page is read and its form's token and purpose (<c>_confirms</c>) are posted back, without the header of a script.</summary>
+    private static async Task<(HttpStatusCode Status, string Html, string? Location)> PressAsync(BackupHost h, string path, string session)
+    {
+        var page = await GetAsync(h, path, session);
+        string? Hidden(string name) => Regex.Match(page.Html, "<input[^>]*name=\"" + name + "\"[^>]*value=\"([^\"]*)\"") is { Success: true } m ? System.Net.WebUtility.HtmlDecode(m.Groups[1].Value) : null;
+        var body = new List<KeyValuePair<string, string>> { new("_token", Hidden("_token")!) };
+        if (Hidden("_confirms") is { } purpose) body.Add(new("_confirms", purpose));
+        using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = new FormUrlEncodedContent(body) };
+        request.Headers.Add("Cookie", Cookie(session));
+        request.Headers.Add("Origin", "http://localhost");
+        request.Headers.Add("Accept-Language", "de");
+        using var response = await h.Host.Client.SendAsync(request);
+        return (response.StatusCode, await response.Content.ReadAsStringAsync(), response.Headers.Location?.OriginalString);
+    }
+
     private static async Task<Guid> LinkAsync(BackupHost h, string name, string origin, string storeApp, bool revoked = false)
     {
         var id = Guid.NewGuid();
@@ -99,24 +114,35 @@ public partial class DiagnosePageTests
     {
         await using var h = await BackupHost.StartAsync();
         var owner = await h.Host.SessionOfAsync(OldInstall.OwnerId);
-        // a fresh install: the daily backup is on and has not run: one thing needs the owner
+        // a fresh install with the recovery key kept: the daily backup is on and has not run: one thing needs the owner
+        await KeyAsync(h, confirmed: true);
         var one = (await GetAsync(h, Page, owner)).Html;
         Assert.Contains("1 Ding braucht dich", one);
         Assert.DoesNotContain("1 Dinge", one);
 
-        // a link that was taken back is information, not a fault (the owner may have unlinked it): still one thing
-        await LinkAsync(h, "Notes", "https://notes.example.com", "notes", revoked: true);
+        // a link taken back with nothing in its place needs a look: "Neu verbinden" and "Entfernen"
+        var old = await LinkAsync(h, "Notes", "https://notes.example.com", "notes", revoked: true);
         var cut = (await GetAsync(h, Page, owner)).Html;
-        Assert.Contains("1 Ding braucht dich", cut);
+        Assert.Contains("2 Dinge brauchen dich", cut);
+        Assert.Contains("Getrennt", cut);
+        Assert.Contains("/store/notes/connect", cut);          // "Neu verbinden" leads to the store's connect
+        Assert.Contains("/settings/diagnose/links/" + old.ToString("D") + "/remove", cut);
+
+        // a live link of the same app makes the old one a leftover: information, no longer counted
+        await LinkAsync(h, "Notes", "https://notes2.example.com", "notes");
+        var replaced = (await GetAsync(h, Page, owner)).Html;
+        Assert.Contains("1 Ding braucht dich", replaced);
+        Assert.Contains("Ersetzt", replaced);
+        Assert.DoesNotContain("/store/notes/connect", replaced);
 
         // a failed restore test is a second thing
         await h.Data.ExecAsync("insert into backup_status (id, restore_at, restore_ok) values (true, now() - interval '1 hour', false) on conflict (id) do update set restore_at = excluded.restore_at, restore_ok = false", CancellationToken.None);
         var two = (await GetAsync(h, Page, owner)).Html;
         Assert.Contains("2 Dinge brauchen dich", two);
-        Assert.Contains("Getrennt", two);
-        Assert.Contains("/store/notes/connect", two);          // "Neu verbinden" leads to the store's connect
         Assert.DoesNotContain("1 Dinge", two);
         Assert.DoesNotMatch(TwelveHour(), two);
+        Assert.DoesNotMatch(@"\d{4}-\d{2}-\d{2},", two);          // never the ISO date, the short one of the family
+        Assert.Matches(@"\d{2}\.\d{2}\., <time[^>]*>\d{2}:\d{2}</time>", two);
 
         // the backup ran well: the owner has nothing to do, the head says so
         await h.Data.ExecAsync("delete from connected_apps", CancellationToken.None);
@@ -126,7 +152,27 @@ public partial class DiagnosePageTests
         Assert.DoesNotContain("brauchen dich", ok);
         Assert.Matches(@"\b\d{2}:\d{2}\b", ok);
         Assert.Contains("2 KB", ok);
+
+        // without the key of Caddy's setup door the page says where the domain is, with the way to Caddy's pages when a link names Caddy; it is not counted
+        Assert.Contains("Domain und Zertifikate verwaltet Caddy", ok);
+        Assert.DoesNotContain(DiagnoseDomainPart.Address, ok);
+        Assert.DoesNotContain("Startpaket", ok);
+        await LinkAsync(h, "Caddy", "https://caddy.example.com", "caddy");
+        var caddy = (await GetAsync(h, Page, owner)).Html;
+        Assert.Contains("href=\"https://caddy.example.com\"", caddy);
+        Assert.Contains("Alles in Ordnung", caddy);
+
+        // the recovery key not confirmed is the one thing left, with the way to the backup page
+        await KeyAsync(h, confirmed: false);
+        var key = (await GetAsync(h, Page, owner)).Html;
+        Assert.Contains("1 Ding braucht dich", key);
+        Assert.Contains("Wiederherstellungsschlüssel", key);
+        Assert.Contains("href=\"/settings/backup\"", key);
     }
+
+    private static Task KeyAsync(BackupHost h, bool confirmed) => confirmed
+        ? h.Data.ExecAsync("insert into backup_recovery (id, wrapped, created_at, confirmed_at) values (true, '\\x00'::bytea, now(), now()) on conflict (id) do update set wrapped = excluded.wrapped, confirmed_at = now()", CancellationToken.None)
+        : h.Data.ExecAsync("delete from backup_recovery", CancellationToken.None);
 
     [Fact]
     public async Task The_groups_show_their_badge_new_rare_or_fixed_and_open_their_detail()
@@ -144,13 +190,44 @@ public partial class DiagnosePageTests
         Assert.Matches(@"System\.InvalidOperationException.*?Behoben", html.Replace("\n", " "));
         Assert.Contains("14 mal", html);
         Assert.Contains("/settings/diagnose/errors/" + app.ToString("D") + "/aaaaaaaaaaaaaaaa", html);
-        Assert.Contains("3 Dinge brauchen dich", html);          // new and rare count, plus the backup that has not run; the fixed one does not
+        Assert.Contains("4 Dinge brauchen dich", html);          // new and rare count, plus the backup that has not run and the recovery key not confirmed; the fixed one does not
 
         var detail = await GetAsync(h, "/settings/diagnose/errors/" + app.ToString("D") + "/aaaaaaaaaaaaaaaa", owner);
         Assert.Equal(HttpStatusCode.OK, detail.Status);
         Assert.Contains("Calendar.Events.Load:12", detail.Html);
         Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(h, "/settings/diagnose/errors/" + app.ToString("D") + "/dddddddddddddddd", owner)).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(h, "/settings/diagnose/errors/" + Guid.NewGuid().ToString("D") + "/aaaaaaaaaaaaaaaa", owner)).Status);
+    }
+
+    [Fact]
+    public async Task Remove_asks_first_takes_a_live_key_back_and_deletes_the_link_for_the_owner_alone()
+    {
+        await using var h = await BackupHost.StartAsync();
+        var owner = await h.Host.SessionOfAsync(OldInstall.OwnerId);
+        var (_, admin) = await h.Host.Kit.AddPersonAsync("Other Admin", "admin");
+        var cut = await LinkAsync(h, "Notes", "https://notes.example.com", "notes", revoked: true);
+        var live = await LinkAsync(h, "Files (test)", "https://files-test.example.com", "files-test");
+        await GroupAsync(h, live, "0123456789abcdef", 2, "2 hours");
+
+        var ask = await GetAsync(h, DiagnoseRemovePage.For(cut), owner);
+        Assert.Equal(HttpStatusCode.OK, ask.Status);
+        Assert.Contains("Verbindung entfernen", ask.Html);
+        Assert.Contains("https://notes.example.com", ask.Html);
+        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync(h, DiagnoseRemovePage.For(cut), admin)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(h, DiagnoseRemovePage.For(cut), admin)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(h, DiagnoseRemovePage.For(Guid.NewGuid()), owner)).Status);
+
+        Assert.True(ReallyKit.IsReally((await PostAsync(h, DiagnoseRemovePage.For(cut), owner)).Status, (await PostAsync(h, DiagnoseRemovePage.For(cut), owner)).Html));          // a post that no press confirmed is asked again
+        var done = await PressAsync(h, DiagnoseRemovePage.For(cut), owner);
+        Assert.Equal(HttpStatusCode.SeeOther, done.Status);
+        Assert.Equal(0, await h.Data.ScalarAsync<long>("select count(*) from connected_apps where id = $1", CancellationToken.None, cut));
+
+        // a live link: the question says the key stops; the removal takes it back and its reports go with the row
+        Assert.Contains("gilt sofort nicht mehr", (await GetAsync(h, DiagnoseRemovePage.For(live), owner)).Html);
+        Assert.Equal(HttpStatusCode.SeeOther, (await PressAsync(h, DiagnoseRemovePage.For(live), owner)).Status);
+        Assert.Equal(0, await h.Data.ScalarAsync<long>("select count(*) from connected_apps where id = $1", CancellationToken.None, live));
+        Assert.Equal(0, await h.Data.ScalarAsync<long>("select count(*) from app_errors where app_id = $1", CancellationToken.None, live));
+        Assert.Equal(2, await h.Data.ScalarAsync<long>("select count(*) from account_audit where event = 'link.remove'", CancellationToken.None));
     }
 
     [Fact]

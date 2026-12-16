@@ -60,9 +60,60 @@ public class DiagnoseRulesTests
         Assert.Equal(Health.Fail, DiagnoseRules.Restore(false));
         Assert.Equal(Health.Ok, DiagnoseRules.Schedule(true));
         Assert.Equal(Health.Warn, DiagnoseRules.Schedule(false));
-        var live = new DiagConnection(Guid.NewGuid(), "A", "https://a.example", "a", Now, null);
-        Assert.Equal(Health.Ok, DiagnoseRules.Connection(live));
-        Assert.Equal(Health.Info, DiagnoseRules.Connection(live with { RevokedAt = Now }));
+        Assert.Equal(Health.Ok, DiagnoseRules.Connection(LinkState.Live));
+        Assert.Equal(Health.Warn, DiagnoseRules.Connection(LinkState.Silent));
+        Assert.Equal(Health.Warn, DiagnoseRules.Connection(LinkState.Cut));
+        Assert.Equal(Health.Info, DiagnoseRules.Connection(LinkState.Replaced));
+        Assert.Equal(Health.Warn, DiagnoseRules.RecoveryKey(true));
+        Assert.Equal(Health.Ok, DiagnoseRules.RecoveryKey(false));
+    }
+
+    private static readonly IReadOnlySet<string> NoneSilent = new HashSet<string>();
+
+    [Fact]
+    public void A_link_taken_back_is_replaced_by_a_live_one_of_the_same_app_else_cut()
+    {
+        var oldAi = new DiagConnection(Guid.NewGuid(), "KI", "https://ai-old.example", "ai", Now.AddDays(-3), Now.AddHours(-2));
+        var newAi = new DiagConnection(Guid.NewGuid(), "KI", "https://ai.example", "ai", Now.AddHours(-1), null);
+        var cut = new DiagConnection(Guid.NewGuid(), "Notes", "https://notes.example", "notes", Now.AddDays(-5), Now.AddDays(-1));
+        var all = new[] { oldAi, newAi, cut };
+        Assert.Equal(LinkState.Replaced, DiagnoseRules.StateOf(oldAi, all, NoneSilent));
+        Assert.Equal(LinkState.Live, DiagnoseRules.StateOf(newAi, all, NoneSilent));
+        Assert.Equal(LinkState.Cut, DiagnoseRules.StateOf(cut, all, NoneSilent));
+        Assert.False(DiagnoseRules.Removable(LinkState.Live));
+        Assert.True(DiagnoseRules.Removable(LinkState.Replaced));
+        Assert.True(DiagnoseRules.Removable(LinkState.Cut));
+    }
+
+    [Fact]
+    public void Without_a_store_id_the_same_name_or_address_is_the_same_app_and_an_older_live_twin_is_a_leftover()
+    {
+        var older = new DiagConnection(Guid.NewGuid(), "Files", "https://files-a.example", null, Now.AddDays(-5), null);
+        var newer = new DiagConnection(Guid.NewGuid(), "files ", "https://files-b.example", null, Now.AddDays(-1), null);
+        var other = new DiagConnection(Guid.NewGuid(), "Files (test)", "https://files-test.example", null, Now.AddDays(-6), null);
+        var all = new[] { older, newer, other };
+        Assert.Equal(LinkState.Replaced, DiagnoseRules.StateOf(older, all, NoneSilent));
+        Assert.Equal(LinkState.Live, DiagnoseRules.StateOf(newer, all, NoneSilent));
+        Assert.Equal(LinkState.Live, DiagnoseRules.StateOf(other, all, NoneSilent));
+        // different store ids are different apps, whatever their names say
+        var a = new DiagConnection(Guid.NewGuid(), "Same", "https://x.example", "x", Now.AddDays(-2), Now.AddDays(-1));
+        var b = new DiagConnection(Guid.NewGuid(), "Same", "https://y.example", "y", Now, null);
+        Assert.Equal(LinkState.Cut, DiagnoseRules.StateOf(a, [a, b], NoneSilent));
+    }
+
+    [Fact]
+    public void A_live_link_whose_app_does_not_answer_is_silent_and_the_order_puts_live_first_and_leftovers_last()
+    {
+        var live = new DiagConnection(Guid.NewGuid(), "Zeta", "https://z.example", "z", Now.AddDays(-1), null);
+        var silent = new DiagConnection(Guid.NewGuid(), "Files", "https://files.example", "files", Now.AddDays(-2), null);
+        var oldAi = new DiagConnection(Guid.NewGuid(), "KI", "https://ai-old.example", "ai", Now.AddDays(-3), Now.AddHours(-2));
+        var newAi = new DiagConnection(Guid.NewGuid(), "KI", "https://ai.example", "ai", Now.AddHours(-1), null);
+        var cut = new DiagConnection(Guid.NewGuid(), "Notes", "https://notes.example", "notes", Now.AddDays(-5), Now.AddDays(-1));
+        var quiet = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "https://FILES.example" };
+        var order = DiagnoseRules.Order([oldAi, cut, silent, live, newAi], quiet);
+        Assert.Equal(["KI", "Zeta", "Files", "Notes", "KI"], order.Select(o => o.Link.Name));
+        Assert.Equal([LinkState.Live, LinkState.Live, LinkState.Silent, LinkState.Cut, LinkState.Replaced], order.Select(o => o.State));
+        Assert.Equal(2, DiagnoseRules.Count(order.Select(o => DiagnoseRules.Connection(o.State))).Warn);
     }
 
     [Theory]

@@ -15,6 +15,22 @@ public sealed class AboutMemory(TimeProvider time)
 
     private readonly Lock _gate = new();
     private Dictionary<string, (JsonElement Widgets, DateTimeOffset At)> _byOrigin = [];
+    private Dictionary<string, (bool Answered, DateTimeOffset At)> _reach = [];
+
+    /// <summary>Notes whether the app at <paramref name="origin"/> answered its last read (the diagnose page counts an app that does not).</summary>
+    public void Reached(string origin, bool answered)
+    {
+        lock (_gate) _reach = new Dictionary<string, (bool, DateTimeOffset)>(_reach, StringComparer.OrdinalIgnoreCase) { [origin] = (answered, time.GetUtcNow()) };
+    }
+
+    /// <summary>The origins whose app did not answer its last read, that read not older than <see cref="Stale"/>; an origin not read yet is not in it.</summary>
+    public IReadOnlySet<string> Silent()
+    {
+        Dictionary<string, (bool Answered, DateTimeOffset At)> snapshot;
+        lock (_gate) snapshot = _reach;
+        var now = time.GetUtcNow();
+        return snapshot.Where(e => !e.Value.Answered && now - e.Value.At <= Stale).Select(e => e.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
 
     public void Set(string origin, JsonElement widgets)
     {
@@ -23,7 +39,11 @@ public sealed class AboutMemory(TimeProvider time)
 
     private void Forget(IReadOnlyCollection<string> keep)
     {
-        lock (_gate) _byOrigin = _byOrigin.Where(e => keep.Contains(e.Key, StringComparer.OrdinalIgnoreCase)).ToDictionary(e => e.Key, e => e.Value, StringComparer.OrdinalIgnoreCase);
+        lock (_gate)
+        {
+            _byOrigin = _byOrigin.Where(e => keep.Contains(e.Key, StringComparer.OrdinalIgnoreCase)).ToDictionary(e => e.Key, e => e.Value, StringComparer.OrdinalIgnoreCase);
+            _reach = _reach.Where(e => keep.Contains(e.Key, StringComparer.OrdinalIgnoreCase)).ToDictionary(e => e.Key, e => e.Value, StringComparer.OrdinalIgnoreCase);
+        }
     }
 
     /// <summary>Reads the widgets of every origin of <paramref name="origins"/>, forgets the apps that are not on the list any more.</summary>
@@ -31,7 +51,11 @@ public sealed class AboutMemory(TimeProvider time)
     {
         Forget(origins);
         foreach (var origin in origins)
-            if (await client.WidgetsAsync(origin, ct) is { } widgets) Set(origin, widgets);
+        {
+            var widgets = await client.WidgetsAsync(origin, ct);
+            Reached(origin, widgets is not null);
+            if (widgets is { } w) Set(origin, w);
+        }
     }
 
     /// <summary>The widgets of the apps in <paramref name="apps"/> (the person's tiles) whose origin is in <paramref name="framed"/>.</summary>

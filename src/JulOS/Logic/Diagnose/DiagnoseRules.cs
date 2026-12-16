@@ -37,8 +37,34 @@ public static class DiagnoseRules
         return new(ok, warn, fail);
     }
 
-    /// <summary>A link is fine while its key lives; a revoked one is information, not a fault: the owner may have unlinked it on purpose (it can be connected again).</summary>
-    public static Health Connection(DiagConnection c) => c.RevokedAt is null ? Health.Ok : Health.Info;
+    /// <summary>
+    /// How a link stands among all of them: a newer live link of the same app (the id the store knows it by, else the same address, else the same name) makes an older one a leftover (<see cref="LinkState.Replaced"/>), live or not;
+    /// a taken-back link without such a successor is <see cref="LinkState.Cut"/>; a live one whose app did not answer is <see cref="LinkState.Silent"/>.
+    /// </summary>
+    public static LinkState StateOf(DiagConnection c, IReadOnlyList<DiagConnection> all, IReadOnlySet<string> silent)
+    {
+        var successor = all.Any(o => o.Id != c.Id && o.RevokedAt is null && SameApp(o, c) && (c.RevokedAt is not null || o.LinkedAt > c.LinkedAt));
+        if (successor) return LinkState.Replaced;
+        if (c.RevokedAt is not null) return LinkState.Cut;
+        return silent.Contains(c.Origin) ? LinkState.Silent : LinkState.Live;
+    }
+
+    private static bool SameApp(DiagConnection a, DiagConnection b) =>
+        a.StoreApp is not null && b.StoreApp is not null ? a.StoreApp == b.StoreApp
+        : string.Equals(a.Origin, b.Origin, StringComparison.OrdinalIgnoreCase) || string.Equals(a.Name.Trim(), b.Name.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>A live link is fine; one whose app does not answer, or one taken back with nothing in its place, needs a look; a leftover replaced by a newer link is information only.</summary>
+    public static Health Connection(LinkState s) => s switch { LinkState.Live => Health.Ok, LinkState.Replaced => Health.Info, _ => Health.Warn };
+
+    /// <summary>Whether the owner may remove the row of a link here: every link but a live one that answers.</summary>
+    public static bool Removable(LinkState s) => s != LinkState.Live;
+
+    /// <summary>The links in the order of the page: live first, then those that need a look, the leftovers last; by name inside each.</summary>
+    public static List<(DiagConnection Link, LinkState State)> Order(IReadOnlyList<DiagConnection> all, IReadOnlySet<string> silent) =>
+        [.. all.Select(c => (c, StateOf(c, all, silent))).OrderBy(x => x.Item2).ThenBy(x => x.c.Name, StringComparer.OrdinalIgnoreCase)];
+
+    /// <summary>The recovery key of the backup: confirmed is fine, anything else needs a look (without it a backup cannot be opened on a new server).</summary>
+    public static Health RecoveryKey(bool open) => open ? Health.Warn : Health.Ok;
 
     /// <summary>The last backup: ok, failed, or never run (needs a look when the daily run is on, information when it is off).</summary>
     public static Health LastBackup(bool enabled, bool? ok) => ok switch { true => Health.Ok, false => Health.Fail, null => enabled ? Health.Warn : Health.Info };

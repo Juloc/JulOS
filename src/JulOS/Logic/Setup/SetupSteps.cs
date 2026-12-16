@@ -29,7 +29,7 @@ public static class SetupSteps
         {
             Scope = SetupScope.Person,
             Permission = HubPermissions.Centre,
-            Applies = async call => await ProgressAsync(call) is not null,          // the owner alone: for anybody else the service says "owner only"
+            Applies = async call => await ProgressAsync(call) is { BeforeGuided: false },          // the owner alone (for anybody else the service says "owner only"), and never on an install older than the guided setup (decision 136)
             HasForm = true,
         };
 

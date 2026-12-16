@@ -45,7 +45,7 @@ public static class JulOSHost
         PartAssemblies = [SignInParts.Assembly],          // the sign-in code of JulOS.Core: its services, pages and texts (decision 791)
         Migrations = [Migrations],
         // the sign-in centre (docs/ON-BASE.md steps 3b and 3c): its address and its owner, instance settings (OPS-03)
-        Settings = [IssuerSettings.Rule, IssuerOwner.Rule, ToolSettings.Rule, ToolCards.Rule, StoreSettings.DockerRule, StoreSettings.InnerRule, .. BackupSettings.Rules],
+        Settings = [JulOS.Setup.SetupRules.AddressRule, IssuerSettings.Rule, IssuerOwner.Rule, ToolSettings.Rule, ToolCards.Rule, StoreSettings.DockerRule, StoreSettings.InnerRule, .. BackupSettings.Rules],
         // the door of the AI app's tool calls (decisions 22 to 27): the AI app connects to JulOS with the scope tools (the base's connect, CONTRACT-03) and its key opens the own door /api/tools/v1 (SEC-07)
         // how people come into an app (decisions 28 and 29, AUTH-11 of the base): a person who comes in by themselves is a member of JulOS with a role in ONE app; the hook writes it in the transaction. The roles of the apps are the centre's, the owner's alone
         Registration = new RegistrationOptions { Role = "member" },
@@ -71,6 +71,8 @@ public static class JulOSHost
         OpenerPaths = [IssuerPaths.Authorize],
         // the person's own tab of the AI area (decision 111): the switch for suggestion cards
         AiTab = new AiAppTab(CardChoicePage.Address, "aicards.tab", Ic.Bot),
+        // the guided setup after the first account (decision 135): the steps are the base's, their pages are in Pages/Start
+        Setup = JulOS.Setup.SetupSteps.All,
         Description = new Localized("The home of all apps: desktop, machines, remote access, sign-in.", "Das Zuhause aller Apps: Desktop, Rechner, Fernzugriff, Anmeldung."),
         Icon = "bookmark",
         // the menu: the start page, and the settings at the foot (and in the person menu). The first four are the phone's pill (the owner's priorities, night 12 Dec): Start, AI approvals, Machines, Store; the rest sits under "More"
@@ -114,6 +116,7 @@ public static class JulOSHost
         AddStore(builder.Services);
         builder.Services.TryAddSingleton<JulOS.Setup.SetupHttp>();          // a test registers its own first, to reach a stand-in for Caddy's setup door (decision 128)
         builder.Services.AddSingleton<JulOS.Setup.CaddySetup>();
+        builder.Services.AddSingleton<JulOS.Setup.SetupTicker>();          // the live status of the domain asks for its own refresh (decision 135)
         AddHosts(builder.Services);
         AddBackup(builder.Services);
         builder.Services.AddSingleton<NotifyDedupe>();
@@ -140,6 +143,7 @@ public static class JulOSHost
         app.MapAiDoors();              // the AI app's handover of its key under /api/ai/v1 (AiPaths.RawDoors)
         app.MapStoreDoors();           // the docker app's door for install codes and link state under /api/store/v1 (StorePaths.RawDoors)
         app.MapLiveStream(JulOS.Store.InstallJob.Stream, JulOS.Hub.HubPermissions.Centre, _ => JulOS.Store.InstallJob.Topic);          // the progress of an install (the owner of the centre; the poll of the store tells it)
+        app.MapLiveStream(JulOS.Setup.SetupTicker.Stream, JulOS.Hub.HubPermissions.Centre, _ => JulOS.Setup.SetupTicker.Topic);          // the status of the domain in the guided setup (the owner of the centre; the ticker names the region)
         app.MapToolDoors();            // the AI app's statements and approvals under /api/tools/v1 (ToolPaths.RawDoors)
         return app;
     }

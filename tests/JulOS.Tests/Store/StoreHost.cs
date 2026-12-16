@@ -176,10 +176,12 @@ internal sealed class StoreHost : IAsyncDisposable
     public FakeApps Apps { get; } = new();
     public LinksHost Links { get; private set; } = null!;
 
-    public static async Task<StoreHost> StartAsync(bool connected = true)
+    /// <param name="withIssuer">False: the centre has no address of its own yet (the guided setup of a fresh install, decision 135).</param>
+    /// <param name="more">More registrations of a test (the stand-in of Caddy's setup door).</param>
+    public static async Task<StoreHost> StartAsync(bool connected = true, bool withIssuer = true, Action<IServiceCollection>? more = null)
     {
         var host = new StoreHost();
-        host.Links = await LinksHost.StartAsync(more: s => { s.AddSingleton(new StoreHttp { Create = _ => new HttpClient(host.Docker) }); s.AddSingleton(new JulOS.Desktop.AboutHttp { Create = _ => new HttpClient(host.Apps) }); });
+        host.Links = await LinksHost.StartAsync(withIssuer, more: s => { more?.Invoke(s); s.AddSingleton(new StoreHttp { Create = _ => new HttpClient(host.Docker) }); s.AddSingleton(new JulOS.Desktop.AboutHttp { Create = _ => new HttpClient(host.Apps) }); });
         if (connected) await host.ConnectDockerAsync();
         return host;
     }

@@ -4,6 +4,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- Guided setup after the first account: JulOS leads its owner through four more steps on the base's setup frame: your address (only at home with the certificate guide for iPhone, Android, Windows and Mac, or your own domain with a live status), apps to install from the store, the backup (a second folder and the recovery key; optional) and inviting a first person (a link with a QR code; optional). The steps are the owner's alone.
+
 - Backup: a new daily dump is encrypted (the file name ends in `.sql.gz.enc`; it needs the server's secret key, or the recovery key, to open, as the restore command already asks); older `.sql.gz` dumps still restore and leave with the retention. The settings, the page, the recovery key and its file are as they were (decision 134, `docs/BACKUP.md`).
 - Error reports from apps: an app can send JulOS its own error reports (what failed and where, no data of people) through a new door with its own plain right "report", which every new link carries; an older link without it stays valid. JulOS groups the reports per app, keeps at most 500 groups per app and deletes a group that was not seen for 30 days. Only the owner can read and clear them; the page that shows them comes later (decision 133).
 - Sign-in service (step 2a, not deployed): the new command `signin-copy` copies the people, passkeys, apps and signing keys of JulOS (not the sessions: everyone signs in once after the cutover) into the sign-in service's database and checks every table by count and hash (and the way back with `--reverse`); the service has its own cookie names and lets only the owner give the administrator role. JulOS itself is unchanged.

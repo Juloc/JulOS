@@ -37,6 +37,13 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// </summary>
     public IReadOnlyList<string> Languages { get; init; } = ["de", "en"];
 
+    /// <summary>
+    /// Further assemblies whose parts the base finds exactly like the app's own (decision 791): their services, pages and parts, texts (<c>texts/de.txt</c>, <c>texts/en.txt</c>), embedded files (<c>assets/...</c>) and tools. The order is the base, then these in list order, then the app.
+    /// A page path, a service or a tool name or a file path that two assemblies both have, and a text key that two parts both have, stops the start with a message naming both. A text key of the app that is also a part's needs <c>#! override</c> on the line above it,
+    /// as any text that replaces an earlier one. Migrations are not scanned: the app names the migration sets of a part in <see cref="Migrations"/>. Default empty: nothing changes.
+    /// </summary>
+    public IReadOnlyList<Assembly> PartAssemblies { get; init; } = [];
+
     /// <summary>The app's own numbered SQL scripts; they run after those of the base.</summary>
     public IReadOnlyList<MigrationSet> Migrations { get; init; } = [];
 
@@ -69,11 +76,15 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     public TimeSpan? ImportValidFor { get; init; }
 
     /// <summary>
-    /// A right name and password alone sign a person in, with no second factor (AUTH-06, the owner's decision of 15 Dec, decision 769). Default false: the second factor is always required. For an app that must work without a hub or another central sign-in and whose owner chose a password alone.
-    /// With it on, a person who has no authenticator is signed in by the right password at once (AUTH-05 limits, AUTH-08 alike answers and the history stay); a person who set an authenticator up is still asked for its code; an invitation and the first sign-in of an imported person do not force an
-    /// authenticator; a person can add one later and remove it again in the account. Every other way in (the first setup, the emergency access, a registration) still sets an authenticator up. Remembered devices (AUTH-18) are unchanged. An app that sets this accepts that a stolen password opens an account that has no authenticator.
+    /// Whether the second factor is the person's choice or the app's rule (AUTH-06, the owner's decision of 17 Dec, decision 789). <see cref="SecondFactorMode.Optional"/> (the default): a right name and password alone sign a person in who has set no authenticator up, every role, administrators too (AUTH-05 limits,
+    /// AUTH-08 alike answers and the history stay); a person who has an authenticator is still asked for its code; the invitation offers a passkey first and an authenticator only as a step that can be left for later; a person can add an authenticator in the account and take it away again with the current
+    /// password. A passkey is a way in of its own and needs no password. An administrator who has a password alone gets a notice, never a block. <see cref="SecondFactorMode.Required"/>: the second factor is always part of the sign-in (the behaviour before 2.0.1): a password alone opens nothing, the authenticator
+    /// step of an invitation cannot be left out and the last factor cannot be taken away. Remembered devices (AUTH-18) are unchanged. An app that keeps the default accepts that a stolen password opens an account that has no second factor.
     /// </summary>
-    public bool PasswordOnly { get; init; }
+    public SecondFactorMode SecondFactor { get; init; } = SecondFactorMode.Optional;
+
+    /// <summary>The second factor is the person's choice here (<see cref="SecondFactor"/> is Optional), the one question the pages ask.</summary>
+    public bool SecondFactorOptional => SecondFactor == SecondFactorMode.Optional;
 
     /// <summary>
     /// Own doors: path prefixes under /api that the app protects itself, for a device or another app with a key instead of a person with a session (SEC-07).
@@ -272,6 +283,12 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// <c>/f/&lt;token&gt;</c>, the pages <c>/files...</c>, the two settings and the worker that purges are not there at all; the services and the tables are in every app. <see cref="FilesOptions.Share"/> switches the link and its public door off for an app that wants files only inside.
     /// </summary>
     public FilesOptions? Files { get; init; }
+
+    /// <summary>
+    /// What the app tells a hosting platform (decision 782, CONTRACT-05): its numbers (<see cref="PlatformOptions.State"/>), its buttons (<see cref="PlatformOptions.Actions"/>) and the settings the platform may change (<see cref="PlatformOptions.Configure"/>). Every app answers <c>GET /api</c> and, with the platform's key in
+    /// <c>MAT_API_KEY</c>, <c>/api/state</c>, <c>/api/connections</c> and <c>/api/actions/{id}</c> from what it already declares; this adds the rest. Null (the default): empty lists. <c>/api/configure</c> is there only while <see cref="PlatformOptions.Configure"/> has entries.
+    /// </summary>
+    public PlatformOptions? Platform { get; init; }
 }
 
 /// <summary>What an app that uses the file part says about it (<see cref="BaseAppOptions.Files"/>).</summary>
@@ -304,7 +321,7 @@ public sealed record ApiDoor(string Prefix, Func<HttpContext, ValueTask<bool>> C
     /// <summary>The first segment under /api that the base itself serves; a door cannot sit on any of them.</summary>
     public static readonly IReadOnlySet<string> ReservedFirstSegments = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
-        "auth", "setup", "invite", "account", "health", "about", "people", "settings", "instance-settings", "hub-settings", "hub-connection", "connect",
+        "auth", "setup", "invite", "account", "health", "about", "people", "settings", "instance-settings", "hub-settings", "hub-connection", "connect", "state", "connections", "configure", "actions",
     };
 
     /// <summary>

@@ -10,10 +10,23 @@ namespace JulOS.Start;
 /// How far Caddy is with the domain, in the three rows the owner understands (decision 135): the name in DNS, the certificate, the address answers. Each row says all names at once: done when every name is, failed when one is, else it runs. Caddy's door says nothing of the
 /// ports 80 and 443, so the page asks for them in words before the domain is handed over and shows no row for them (C-03). Written by the page and by the part the region asks again, so the same markup comes from one place.
 /// </summary>
-internal sealed class DomainPanel(SetupStatus? status, string? error) : IComponent
+public sealed class DomainPanel(SetupStatus? status, string? error) : IComponent
 {
     /// <summary>Whether nothing more will change: every row done, or the apply failed for good.</summary>
     public static bool IsFinal(SetupStatus? status, string? error) => status is null ? error is not (null or "setup.unreachable") : status.Error is not null || Rows(status).All(r => r.State == ApplyState.Done);
+
+    /// <summary>Whether the domain works: no failed apply and every row done. Only then is the choice "with a domain" fixed.</summary>
+    public static bool Works(SetupStatus status) => status.Error is null && Rows(status).All(r => r.State == ApplyState.Done);
+
+    /// <summary>
+    /// The text key of a code of Caddy or of our own door (<c>setup_done</c>, <c>setup.unreachable</c>, <c>invalid_domain</c>): only a code of the known list (<see cref="SetupCodes.Known"/>) makes a key; anything else is the generic <c>err.setup.unknown</c>.
+    /// A key is never built from what another server wrote.
+    /// </summary>
+    public static string TextKey(string? code)
+    {
+        var plain = code is null ? "" : code.StartsWith("setup.", StringComparison.Ordinal) ? code["setup.".Length..] : code.StartsWith("setup_", StringComparison.Ordinal) ? code["setup_".Length..] : code;
+        return SetupCodes.Known.Any(k => (k.StartsWith("setup_", StringComparison.Ordinal) ? k["setup_".Length..] : k) == plain) ? "err.setup." + plain : "err.setup.unknown";
+    }
 
     private static ApplyState Of(string state) => state switch { "done" => ApplyState.Done, "failed" => ApplyState.Failed, _ => ApplyState.Running };
 
@@ -36,9 +49,9 @@ internal sealed class DomainPanel(SetupStatus? status, string? error) : ICompone
         if (status is not null)
         {
             parts.Add(new ApplySteps("start.addr.status", Rows(status)));
-            if (status.Error is { } code) parts.Add(new Notice("danger", new T("err.setup." + (code.StartsWith("setup_", StringComparison.Ordinal) ? code["setup_".Length..] : code))));
+            if (status.Error is { } code) parts.Add(new Notice("danger", new T(TextKey(code))));
         }
-        else parts.Add(new Notice("warn", new T("err." + (error ?? "setup.failed"))));
+        else parts.Add(new Notice("warn", new T(TextKey(error ?? "setup_failed"))));
         new El(Tag.Div, [.. parts]).Class("stack").Write(ref h);
     }
 }

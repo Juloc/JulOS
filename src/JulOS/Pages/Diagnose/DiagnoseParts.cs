@@ -64,7 +64,9 @@ public sealed class DiagnoseDomainPart(ReadDomainSetup read) : Part
     public override async ValueTask Load(PageContext c)
     {
         var result = await c.Run(read, default);
-        if (result.Ok) _status = result.Value; else _error = result.Error;
+        if (result.Ok) { _status = result.Value; return; }
+        if (!result.Error!.Code.StartsWith("setup.", StringComparison.Ordinal)) { c.Fail(result.Error); return; }          // not the owner, a bad session: the refusal; only Caddy's own codes are told in a line
+        _error = result.Error;
     }
 
     private static string NameOf(SetupStatus s, SetupStep step) => step.Name.Contains('.') ? step.Name : step.Name + "." + s.Domain;

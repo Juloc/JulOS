@@ -5,8 +5,6 @@
 name: e2e-nightly
 
 on:
-  push:
-    branches: [feat/start-e2e]          # TEMPORARY: a workflow that is not on the default branch cannot be started by hand; removed before the merge
   schedule:
     - cron: "0 3 * * *"
   workflow_dispatch:

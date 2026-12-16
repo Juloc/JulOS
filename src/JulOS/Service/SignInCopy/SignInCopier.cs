@@ -21,7 +21,15 @@ namespace JulOS.SignInCopy;
 /// </summary>
 public static class SignInCopier
 {
+    /// <summary>The copy; a failure of the database comes out as a <see cref="CopyFailure"/> (the SQLSTATE and the table, nothing else), and everything the target had is as it was (its transaction is not committed).</summary>
     public static async Task<CopyReport> RunAsync(NpgsqlDataSource source, NpgsqlDataSource target, bool replace, bool reverse, SecretBox box, CancellationToken ct = default)
+    {
+        var at = "-";
+        try { return await CopyAsync(source, target, replace, reverse, box, t => at = t, ct); }
+        catch (PostgresException pg) { throw new CopyFailure(pg.SqlState, at); }
+    }
+
+    private static async Task<CopyReport> CopyAsync(NpgsqlDataSource source, NpgsqlDataSource target, bool replace, bool reverse, SecretBox box, Action<string> now, CancellationToken ct)
     {
         await using var from = await source.OpenConnectionAsync(ct);
         await using var to = await target.OpenConnectionAsync(ct);
@@ -39,6 +47,7 @@ public static class SignInCopier
         var layout = new Dictionary<string, (List<CopyColumn> Columns, List<string> Key)>();
         foreach (var table in plan)
         {
+            now(table.Name);
             var mine = await CopyRows.ColumnsAsync(from, read, table.Name, ct);
             var theirs = await CopyRows.ColumnsAsync(to, write, table.Name, ct);
             if (mine is null) return Refused("source_not_ready:" + table.Name);
@@ -54,13 +63,14 @@ public static class SignInCopier
         if (!reverse)
         {
             if (await CopyRows.HasPeopleAsync(to, write, ct) && !replace) return Refused("target_has_people");
-            foreach (var table in plan.Reverse()) await CopyRows.DeleteAsync(to, write, table, ct);
+            foreach (var table in plan.Reverse()) { now(table.Name); await CopyRows.DeleteAsync(to, write, table, ct); }
         }
 
         // 3. the rows, table by table; toward JulOS every row is written by its key (a row that is there is written over, one that is not is added)
         var checks = new List<CopyCheck>();
         foreach (var table in plan)
         {
+            now(table.Name);
             var (columns, key) = layout[table.Name];
             var byKey = reverse ? key : null;
             var wanted = new HashSet<string>(StringComparer.Ordinal);
@@ -86,6 +96,7 @@ public static class SignInCopier
             }
         }
 
+        now("-");
         // 4. the sealed values open with the key of this server, in the target as it will be
         var sealedOnes = await OpenSealedAsync(to, write, box, ct);
         var report = new CopyReport(null, checks, sealedOnes);

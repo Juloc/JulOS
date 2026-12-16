@@ -26,3 +26,12 @@ public sealed record CopyReport(string? Refusal, IReadOnlyList<CopyCheck> Checks
 
 /// <summary>What the command was asked: the other database, whether a target that holds people is replaced, and the direction.</summary>
 public sealed record CopyAsk(string Other, bool Replace, bool Reverse);
+
+/// <summary>
+/// A failure of the database during the copy. Only the SQLSTATE and the table it was working on are kept: the message and the detail of the database may hold a value of a row (a name, a key) or a part of the connection, so they are never said
+/// (<c>-</c>: before the first table, while opening or looking at the ends).
+/// </summary>
+public sealed class CopyFailure(string sqlState, string table) : Exception("database:" + sqlState + " table:" + table)
+{
+    public string Code => Message;
+}

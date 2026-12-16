@@ -76,10 +76,16 @@ public static class SignInCopyCommand
             await output.WriteLineAsync($"signin-copy: ok ({report.Checks.Count} tables, {report.Checks.Sum(c => c.TargetRows)} rows, {(reverse ? "back into JulOS" : "into the sign-in service")})");
             return ExitDone;
         }
+        catch (CopyFailure failure)
+        {
+            // of the database only its SQLSTATE and the table: its message and detail may hold a value of a row
+            await error.WriteLineAsync("signin-copy: nothing was changed: " + failure.Code);
+            return ExitRefused;
+        }
         catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException)
         {
-            // never the text of an exception that may name a host or carry a part of a connection; of the database only its code and its own message (without the detail, which may hold a value of a row)
-            await error.WriteLineAsync("signin-copy: nothing was changed: " + (ex is PostgresException pg ? $"database:{pg.SqlState} {pg.MessageText}" : ex.GetType().Name));
+            // never the text of an exception that may name a host or carry a part of a connection: its kind, and of the database (a refused sign-in to it) the SQLSTATE
+            await error.WriteLineAsync("signin-copy: nothing was changed: " + (ex is PostgresException pg ? "database:" + pg.SqlState : ex.GetType().Name));
             return ExitRefused;
         }
     }

@@ -363,6 +363,30 @@ public class SignInCopyTests
         finally { empty.Delete(true); }
     }
 
+    [Fact]
+    public async Task A_failure_of_the_database_says_only_the_SQLSTATE_and_the_table()
+    {
+        await using var i = await Install.CreateAsync();
+        Assert.True((await CopyAsync(i.Env(), "--to", i.Service.Connection)).Exit == 0);
+        // two different people with one name under the unique index of the names (lower case): the write of the way back fails inside the database
+        await i.Julos.AddPersonAsync("colliding-name", "member");
+        await i.Service.AddPersonAsync("Colliding-Name", "member");
+        var julosBefore = await CountAsync(i.Julos, "select count(*) from users");
+        var run = await CopyAsync(i.Env(), "--to", i.Service.Connection, "--reverse");
+        Assert.Equal(1, run.Exit);
+        Assert.Equal("signin-copy: nothing was changed: database:23505 table:users", run.Error.Trim());
+        Assert.DoesNotContain("olliding", run.Output + run.Error);          // no value of a row, no message, no detail
+        Assert.DoesNotContain("constraint", run.Output + run.Error);
+        Assert.Equal(julosBefore, await CountAsync(i.Julos, "select count(*) from users"));          // and nothing was kept
+
+        // a database that does not exist: a SQLSTATE and no table, never the connection
+        var missing = new NpgsqlConnectionStringBuilder(i.Service.Connection) { Database = "no_such_database_" + Guid.NewGuid().ToString("N") }.ConnectionString;
+        var gone = await CopyAsync(i.Env(), "--to", missing);
+        Assert.Equal(1, gone.Exit);
+        Assert.Equal("signin-copy: nothing was changed: database:3D000 table:-", gone.Error.Trim());
+        Assert.DoesNotContain(new NpgsqlConnectionStringBuilder(i.Service.Connection).Password!, gone.Output + gone.Error);
+    }
+
     // ---- the way back ----
 
     [Fact]

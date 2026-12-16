@@ -230,6 +230,7 @@ public static class JulOSProgram
         // a command of the container (docs/DEVELOPMENT.md): it does its work and ends; no server starts
         if (args is [ImportCommand.Name, .. var rest]) return await ImportCommand.RunAsync(rest, Environment.GetEnvironmentVariable, Console.Out, Console.Error);
         if (args is [ImportConnectionsCommand.Name, .. var connectionArgs]) return await ImportConnectionsCommand.RunAsync(connectionArgs, Environment.GetEnvironmentVariable, Console.Out, Console.Error);
+        if (args is [StartCodeCommand.Name, .. var codeArgs]) return await StartCodeCommand.RunAsync(codeArgs, Environment.GetEnvironmentVariable, Console.Out, Console.Error);
         if (args is [BackupCommand.Name, .. var backupArgs]) return await BackupCommand.RunAsync(backupArgs, Environment.GetEnvironmentVariable, Console.Out, Console.Error);
         var app = JulOSHost.Build(args);
         await JulOSHost.StartAsync(app);

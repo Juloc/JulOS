@@ -41,4 +41,5 @@ To see your machines, open **Machines**, choose **Add a machine**, and run the c
 - Working on JulOS: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
 - Machines and their agent: [docs/HOSTS.md](docs/HOSTS.md)
 - The backup: [docs/BACKUP.md](docs/BACKUP.md)
+- Setting up a new server with one command: [deploy/start/README.md](deploy/start/README.md)
 - What changed in each version: [CHANGELOG.md](CHANGELOG.md)

@@ -35,6 +35,18 @@ public sealed class AboutClient(AboutHttp http, IssuerSettings? settings)
         await ReadAsync(origin, ct) is { } root && root.TryGetProperty("connect", out var block) ? ParseConnect(block) : null;
 
     /// <summary>
+    /// What the app at <paramref name="origin"/> says of its base (<c>baseVersion</c>; the base's about names the same field <c>base</c>, read when the first is not there), for the rule that an app too old is not linked (<see cref="JulOS.Links.BaseVersions.TooOld"/>). Null: the about could not be read
+    /// (not running yet, no answer, a bad body). The same bounded, guarded read as the others. The text is kept as it is: only <c>BaseVersions</c> judges it.
+    /// </summary>
+    public async Task<JulOS.Links.BaseVersions.Seen?> BaseVersionAsync(string origin, CancellationToken ct)
+    {
+        if (await ReadAsync(origin, ct) is not { } root) return null;
+        foreach (var name in new[] { "baseVersion", "base" })
+            if (root.TryGetProperty(name, out var v)) return new(true, v.ValueKind == JsonValueKind.String ? v.GetString() : null);
+        return JulOS.Links.BaseVersions.Seen.Absent;
+    }
+
+    /// <summary>
     /// The block <c>connect {back, roles, scopes}</c> as far as it is good, else null (all or nothing: a half-wrong block is not guessed at). <c>back</c> is a path of the app itself (<c>/</c>, no second slash, no scheme, no backslash, no control character, at most 200); <c>roles</c> are 1 to
     /// <see cref="Base.Accounts.ConnectRules.MaxRolesInExtra"/> distinct role keys of the base's form; <c>scopes</c> are at most <see cref="Base.Accounts.ConnectOptions.MaxScopes"/> distinct words of <see cref="JulOS.Store.StoreRules.ScopeOk"/>.
     /// </summary>

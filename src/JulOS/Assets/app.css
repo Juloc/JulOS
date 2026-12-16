@@ -9,7 +9,6 @@
 .cat-code { white-space: pre-wrap; overflow-wrap: anywhere; }
 /* The diagnose page (/settings/diagnose). The sentence of the head stands on a line of its own over the numbers, as in the owner's mockup. */
 .hero2 .hs:has(.diag-title) { flex-wrap: wrap; }
-.hero2 .hs:has(.diag-title) > .rm { display: contents; }
-.diag-title { flex: 1 0 100%; order: 3; font-size: 1.9rem; line-height: 1.15; font-weight: 400; margin-top: 2px; }
+.diag-title { flex: 1 0 100%; order: 3; white-space: normal; font-size: 1.9rem; line-height: 1.15; font-weight: 400; margin-top: 2px; }
 .diag { display: grid; gap: var(--s3, 12px); margin-top: var(--s3, 12px); }
 .diag .diag { margin-top: 0; }

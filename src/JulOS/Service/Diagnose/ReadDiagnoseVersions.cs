@@ -21,11 +21,17 @@ public sealed class ReadDiagnoseVersions(DockerAppClient docker, AboutClient abo
 
     public const int MaxApps = 12;
 
+    /// <summary>The live links that name a store app, newest first, with the name the app gave when it linked (the label when the catalog is not there).</summary>
+    public const string LinksSql = """
+        select l.app_id, a.origin, a.name from app_links l join connected_apps a on a.id = l.connected_app_id
+        where l.app_id is not null and a.key_hash is not null and a.revoked_at is null order by l.linked_at desc
+        """;
+
     protected override async ValueTask<Result<DiagVersions>> Run(Call<None> c)
     {
         var batch = c.Sql.Batch();
         var owner = batch.Add(StoreErrors.IsOwnerSql, r => r.GetBoolean(0), c.UserId);
-        var live = batch.Add(StoreStore.LiveLinksSql, r => (App: r.GetString(0), Origin: r.GetString(1)));
+        var live = batch.Add(LinksSql, r => (App: r.GetString(0), Origin: r.GetString(1), Name: r.GetString(2)));
         var config = batch.Add(StoreSettings.ConfigSql, StoreSettings.ReadRow);
         await batch.RunAsync(c.Ct);
         if (!owner.Items.Single()) return CentreErrors.OwnerOnly;
@@ -40,7 +46,7 @@ public sealed class ReadDiagnoseVersions(DockerAppClient docker, AboutClient abo
         for (var i = 0; i < links.Count; i++)
         {
             var entry = catalog?.FirstOrDefault(a => a.Id == links[i].App);
-            apps.Add(new DiagVersion(entry?.Label ?? links[i].App, seen[i]?.Version, seen[i]?.Base, entry?.Version, seen[i] is not null));
+            apps.Add(new DiagVersion(entry?.Label ?? links[i].Name, seen[i]?.Version, seen[i]?.Base, entry?.Version, seen[i] is not null));
         }
         return new DiagVersions(info.Version, info.BaseVersion, [.. apps.OrderBy(a => a.Name, StringComparer.OrdinalIgnoreCase)], catalog is not null);
     }

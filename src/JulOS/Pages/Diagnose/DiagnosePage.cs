@@ -69,12 +69,12 @@ public sealed class DiagnosePage(ReadDiagnose read, RunBackup run) : Page
         var stand = new SayAtNow("diagnose.stand", now);
         if (t.Needs == 0) return new Notice("ok", new El(Tag.Strong, new T("diagnose.all_ok")), new Text(" "), new Muted(stand));
         var (badge, kind) = t.Fail > 0 ? ("diagnose.badge.broken", "danger") : ("diagnose.badge.attention", "warn");
-        return new HeroCard(new El(Tag.Span, new El(Tag.Span, stand).Class("muted"), new El(Tag.Span, new PluralText("diagnose.head", t.Needs)).Class("diag-title")),
+        return new HeroCard(new El(Tag.Span, stand).Class("muted"),
             new NumberTrio(
                 new TrioItem(new Text(N(t.Ok)), new T("diagnose.trio.ok")),
                 new TrioItem(new Text(N(t.Warn)), new T("diagnose.trio.needs")),
                 new TrioItem(new Text(N(t.Fail)), new T("diagnose.trio.broken"))))
-        { Mark = new Badge(badge, kind) };
+        { Mark = new HeadMark(new Badge(badge, kind), new PluralText("diagnose.head", t.Needs)) };
     }
 
     // ---- the sections ----
@@ -104,7 +104,8 @@ public sealed class DiagnosePage(ReadDiagnose read, RunBackup run) : Page
             : new T("diagnose.backup.never");
         if (s.LastOk == false) lastSub = new El(Tag.Span, new T("backup.err." + (s.LastError ?? "failed")), new Text(" · "), lastSub);
         var (lk, lkind) = last switch { Health.Ok => ("diagnose.badge.ok", "ok"), Health.Fail => ("diagnose.badge.failed", "danger"), Health.Warn => ("diagnose.badge.never", "warn"), _ => ("diagnose.badge.never", "") };
-        var runNow = new PostButton(Address, "diagnose.backup.run") { Kind = ButtonKind.Tonal, IconName = Ic.Refresh, Fields = [(FormState.FormField, RunForm)] };
+        // in the kit's "row-end" so the row wraps under the text on a narrow list like the others (the kit rule names a direct .btn or .row-end; a post button is a form around its button)
+        var runNow = new El(Tag.Div, new PostButton(Address, "diagnose.backup.run") { Kind = ButtonKind.Tonal, IconName = Ic.Refresh, Fields = [(FormState.FormField, RunForm)] }).Class("row-end");
 
         IComponent nextSub = b.Next is { } next ? new When(next) : new T("diagnose.backup.off");
         IComponent restoreSub = s.RestoreAt is { } rat
@@ -166,4 +167,14 @@ internal sealed class AgoText(DateTimeOffset at) : IComponent
 internal sealed class PluralText(string key, int n) : IComponent
 {
     public void Write(ref Html h) => h.Plural(key, n);
+}
+
+/// <summary>What stands before the stand-line of the head: the badge and, as a line of its own over the numbers, the sentence of the head (the owner's mockup); both are items of the head's row, the stand-line is the third.</summary>
+internal sealed class HeadMark(IComponent badge, IComponent sentence) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        badge.Write(ref h);
+        h.Open(Tag.Span); h.Class("diag-title"u8); sentence.Write(ref h); h.Close(Tag.Span);
+    }
 }

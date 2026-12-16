@@ -30,7 +30,7 @@ public sealed class CheckAuthorizeRequest(IssuerCentre centre, IssuerApps apps) 
         if (q.ResponseMode is not (null or "query" or "form_post")) return Fail("invalid_request", "response_mode: query.");
         if (!IssuerRules.OpaqueOk(q.State)) return Fail("invalid_request", "state is required (at most 512 characters).");
         if (q.Nonce is not null && !IssuerRules.OpaqueOk(q.Nonce)) return Fail("invalid_request", "nonce is not valid.");
-        if (IssuerRules.GrantedScopes(q.Scope) is not { } scopes) return Fail("invalid_scope", "scope must contain openid.");
+        if (IssuerRules.GrantedScopes(q.Scope, app.Standard) is not { } scopes) return Fail("invalid_scope", "scope must contain openid.");
         if (q.CodeChallengeMethod != "S256" || !IssuerRules.ChallengeOk(q.CodeChallenge)) return Fail("invalid_request", "PKCE is required: code_challenge with code_challenge_method=S256.");
         if (q.Prompt is not null && q.Prompt is not ("none" or "login")) return Fail("invalid_request", "prompt: none or login.");
         TimeSpan? maxAge = null;

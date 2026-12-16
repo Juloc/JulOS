@@ -132,16 +132,16 @@ internal static class IssuerDoors
             w.WriteString("julos_display_name", "JulOS");
             // the azp of the AI app's statements while an AI app is set (decision 113): an app's tool door pins it for a call that carries the statement alone; no AI app, no field
             if (aiAzp is not null) w.WriteString("julos_ai_azp", aiAzp);
-            static void List(Utf8JsonWriter w, string name, params string[] values) { w.WriteStartArray(name); foreach (var v in values) w.WriteStringValue(v); w.WriteEndArray(); }
+            static void List(Utf8JsonWriter w, string name, params IEnumerable<string> values) { w.WriteStartArray(name); foreach (var v in values) w.WriteStringValue(v); w.WriteEndArray(); }
             List(w, "response_types_supported", "code");
             List(w, "response_modes_supported", "query");
-            List(w, "grant_types_supported", "authorization_code");
+            List(w, "grant_types_supported", "authorization_code", "refresh_token");
             List(w, "subject_types_supported", "public");
-            List(w, "id_token_signing_alg_values_supported", IssuerTokens.Alg);
-            List(w, "scopes_supported", IssuerRules.Openid, IssuerRules.Profile);
+            List(w, "id_token_signing_alg_values_supported", r.Value.Algorithms);
+            List(w, "scopes_supported", IssuerRules.Openid, IssuerRules.Profile, IssuerRules.Email, IssuerRules.Roles, IssuerRules.OfflineAccess);
             List(w, "token_endpoint_auth_methods_supported", "client_secret_basic", "client_secret_post");
             List(w, "code_challenge_methods_supported", "S256");
-            List(w, "claims_supported", "iss", "sub", "aud", "exp", "iat", "auth_time", "nonce", "sid", "amr", "name", "preferred_username", "role");
+            List(w, "claims_supported", "iss", "sub", "aud", "exp", "iat", "auth_time", "nonce", "sid", "amr", "name", "preferred_username", "role", "entitlements", "mat_quotas");
             w.WriteBoolean("backchannel_logout_supported", true);
             w.WriteBoolean("backchannel_logout_session_supported", true);
             w.WriteBoolean("authorization_response_iss_parameter_supported", true);
@@ -152,15 +152,16 @@ internal static class IssuerDoors
     {
         var r = await Scope(ctx).Run(ctx.RequestServices.GetRequiredService<ReadJwks>(), default, ctx.RequestAborted);
         if (!r.Ok) return NotSetUp();
-        // only the public parts: kty, crv, x, y. Kept briefly: after a rotation the apps should see the new key soon.
+        // only the public parts: kty, crv, x, y for an EC key, kty, n, e for an RSA key. Kept briefly: after a rotation the apps should see the new key soon.
         return Write(w =>
         {
             w.WriteStartArray("keys");
             foreach (var k in r.Value)
             {
                 w.WriteStartObject();
-                w.WriteString("kty", "EC"); w.WriteString("crv", "P-256"); w.WriteString("x", k.X); w.WriteString("y", k.Y);
-                w.WriteString("use", "sig"); w.WriteString("alg", IssuerTokens.Alg); w.WriteString("kid", k.Kid);
+                if (k.N is not null) { w.WriteString("kty", "RSA"); w.WriteString("n", k.N); w.WriteString("e", k.E!); }
+                else { w.WriteString("kty", "EC"); w.WriteString("crv", "P-256"); w.WriteString("x", k.X!); w.WriteString("y", k.Y!); }
+                w.WriteString("use", "sig"); w.WriteString("alg", k.Alg); w.WriteString("kid", k.Kid);
                 w.WriteEndObject();
             }
             w.WriteEndArray();
@@ -258,14 +259,21 @@ internal static class IssuerDoors
             if (One(form, "client_id") is { } bodyId && bodyId != clientId) return ProtocolError("invalid_request", "client_id does not match.", 400);
         }
 
-        var result = await Scope(ctx).Run(ctx.RequestServices.GetRequiredService<ExchangeAuthorizationCode>(),
-            new TokenInput(clientId, secret, One(form, "grant_type"), One(form, "code"), One(form, "redirect_uri"), One(form, "code_verifier")), ctx.RequestAborted);
+        var input = new TokenInput(clientId, secret, One(form, "grant_type"), One(form, "code"), One(form, "redirect_uri"), One(form, "code_verifier"), One(form, "refresh_token"), One(form, "scope"));
+        // the refresh of a standard client is its own service; every other grant goes to the exchange of a code, which refuses what it does not know
+        var result = input.GrantType == "refresh_token"
+            ? await Scope(ctx).Run(ctx.RequestServices.GetRequiredService<RefreshAccessToken>(), input, ctx.RequestAborted)
+            : await Scope(ctx).Run(ctx.RequestServices.GetRequiredService<ExchangeAuthorizationCode>(), input, ctx.RequestAborted);
         if (!result.Ok) return result.Error!.Code == Unavailable.Code ? NotSetUp() : ProtocolError("server_error", "The request could not be carried out.", 500);
         var r = result.Value;
         if (r.Body is { } b)
         {
             limiter.Succeed(limitKey);
-            return Write(w => { w.WriteString("access_token", b.AccessToken); w.WriteString("token_type", "Bearer"); w.WriteNumber("expires_in", b.ExpiresIn); w.WriteString("id_token", b.IdToken); w.WriteString("scope", b.Scope); });
+            return Write(w =>
+            {
+                w.WriteString("access_token", b.AccessToken); w.WriteString("token_type", "Bearer"); w.WriteNumber("expires_in", b.ExpiresIn); w.WriteString("id_token", b.IdToken); w.WriteString("scope", b.Scope);
+                if (b.RefreshToken is not null) w.WriteString("refresh_token", b.RefreshToken);
+            });
         }
         // only wrong logins of the app count (an expired code is no attack: nobody can guess a 256-bit code)
         if (r.Error == "invalid_client")
@@ -297,7 +305,12 @@ internal static class IssuerDoors
             return Write(w => w.WriteString("error", "invalid_token"), 401);
         }
         var u = r.Value;
-        return Write(w => { w.WriteString("sub", u.Sub); if (u.Name is not null) { w.WriteString("name", u.Name); w.WriteString("preferred_username", u.Name); } w.WriteString("role", u.Role); });
+        return Write(w =>
+        {
+            w.WriteString("sub", u.Sub);
+            if (u.Name is not null) { w.WriteString("name", u.Name); w.WriteString("preferred_username", u.Name); }
+            IssuerTokens.WriteRoles(w, u.Role, u.Roles);
+        });
     }
 
     // ---- end-session (RP-initiated logout) ----

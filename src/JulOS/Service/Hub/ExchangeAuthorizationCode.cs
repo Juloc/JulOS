@@ -2,7 +2,6 @@ using Base.Accounts;
 using Base.Core;
 using Base.Service;
 using Base.Data;
-using Microsoft.IdentityModel.Tokens;
 using Npgsql;
 
 namespace JulOS.Hub;
@@ -14,7 +13,7 @@ namespace JulOS.Hub;
 /// (rolled back on an error) could not do; the stores of the centre own their connections (decision 11).
 /// </summary>
 [NoTool("the sign-in centre is not a tool (TOOL-04)")]
-public sealed class ExchangeAuthorizationCode(IssuerCentre centre, IssuerApps apps, IssuerFlow flow, NpgsqlDataSource db, IssuerKeys keys, AuditStore audit, TimeProvider clock, ILogger<ExchangeAuthorizationCode> log) : Service<TokenInput, TokenResult>
+public sealed class ExchangeAuthorizationCode(IssuerCentre centre, IssuerApps apps, IssuerFlow flow, NpgsqlDataSource db, TokenMint mint, AuditStore audit, TimeProvider clock, ILogger<ExchangeAuthorizationCode> log) : Service<TokenInput, TokenResult>
 {
     private static readonly KeyedLock CodeLocks = new();
 
@@ -64,18 +63,16 @@ public sealed class ExchangeAuthorizationCode(IssuerCentre centre, IssuerApps ap
         if (session is null || session.UserId != row.UserId) return await Burn("The session at JulOS is not valid any more.");
         if (await apps.RoleOfAsync(app, session.UserId, c.Ct) is not { } role) return await Burn("No access to this app.");
 
-        SecurityKey signing;
-        try { signing = await keys.ActiveAsync(c.Ct); }
-        catch (IssuerKeysUnusableException) { return Err(503, "temporarily_unavailable", "Signing in through JulOS is not set up."); }
+        var scopes = row.Scope.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var sid = await IssuerFlow.UpsertGrantAsync(tx, row.SessionId, app.Id, session.UserId, session.Sub, session.UserName, now, c.Ct);
-        var withProfile = row.Scope.Split(' ').Contains(IssuerRules.Profile);
-        var idToken = IssuerTokens.CreateIdToken(new IdTokenClaims(issuer, app.ClientId, session.Sub.ToString(), sid, now, row.AuthTime, row.Nonce, withProfile ? session.UserName : null, role, session.Strength),
-            signing, IssuerRules.TokenLifetime);
-
-        var access = IssuerRules.NewCode();
-        await IssuerFlow.AddAccessTokenAsync(tx, IssuerRules.Hash(access), app.Id, session.UserId, row.SessionId, codeHash, row.Scope, now + IssuerRules.TokenLifetime, c.Ct);
+        MintedTokens tokens;
+        try { tokens = await mint.MintAsync(tx, app, issuer, session, row.SessionId, role, scopes, sid, row.Nonce, row.AuthTime, now, codeHash, c.Ct); }
+        catch (IssuerKeysUnusableException) { return Err(503, "temporarily_unavailable", "Signing in through JulOS is not set up."); }
+        // a standard client that asked for offline_access gets the first token of a new family (a base app never does)
+        var refresh = app.Standard && scopes.Contains(IssuerRules.OfflineAccess)
+            ? await IssuerFlow.AddRefreshAsync(tx, Guid.NewGuid(), app.Id, session.UserId, row.SessionId, row.Scope, row.AuthTime, now, c.Ct) : null;
         await tx.CommitAsync(c.Ct);
-        return new TokenResult(200, Body: new TokenBody(access, idToken, (int)IssuerRules.TokenLifetime.TotalSeconds, row.Scope));
+        return new TokenResult(200, Body: new TokenBody(tokens.AccessToken, tokens.IdToken, (int)IssuerRules.TokenLifetime.TotalSeconds, row.Scope, refresh));
     }
 
     private async Task AuditAsync(string user, string evt, string? detail)

@@ -148,12 +148,12 @@ internal sealed class IssuerHost : IAsyncDisposable
     public async Task<JsonWebKeySet> JwksAsync() => new(await Client.GetStringAsync("/oidc/jwks"));
 
     /// <summary>Checks the signature against what the centre publishes at <c>/oidc/jwks</c>, like an app does, and the issuer and audience.</summary>
-    public async Task<JsonWebToken> VerifyAsync(string token, bool lifetime = true, string? audience = null)
+    public async Task<JsonWebToken> VerifyAsync(string token, bool lifetime = true, string? audience = null, string alg = "ES256")
     {
         var result = await new JsonWebTokenHandler().ValidateTokenAsync(token, new TokenValidationParameters
         {
             ValidIssuer = OldInstall.IssuerAddress, ValidAudience = audience ?? OldInstall.AppClientId, IssuerSigningKeys = (await JwksAsync()).GetSigningKeys(),
-            ValidAlgorithms = ["ES256"], ValidateLifetime = lifetime,
+            ValidAlgorithms = [alg], ValidateLifetime = lifetime,
         });
         Assert.True(result.IsValid, result.Exception?.Message);
         return (JsonWebToken)result.SecurityToken;

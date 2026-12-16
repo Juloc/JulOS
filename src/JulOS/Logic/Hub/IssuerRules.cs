@@ -10,7 +10,11 @@ namespace JulOS.Hub;
 /// </summary>
 public static partial class IssuerRules
 {
-    public const string Openid = "openid", Profile = "profile";
+    public const string Openid = "openid", Profile = "profile", Email = "email", Roles = "roles", OfflineAccess = "offline_access";
+
+    /// <summary>The scopes a base app can be given (as always) and the ones a standard client can be given in addition (decision 124).</summary>
+    public static readonly string[] BaseScopes = [Openid, Profile];
+    public static readonly string[] StandardScopes = [Openid, Profile, Email, Roles, OfflineAccess];
 
     /// <summary>A code lives 60 seconds at most (RFC 6749 names 10 minutes as the upper limit).</summary>
     public static readonly TimeSpan CodeLifetime = TimeSpan.FromSeconds(60);
@@ -23,12 +27,22 @@ public static partial class IssuerRules
     [GeneratedRegex("^[A-Za-z0-9_-]{43}$")] private static partial Regex ChallengeShape();
     [GeneratedRegex("^[A-Za-z0-9._~-]{43,128}$")] private static partial Regex VerifierShape();
     [GeneratedRegex("^[a-z][a-z0-9_-]{0,31}$")] private static partial Regex RoleShape();
-    [GeneratedRegex("^[a-f0-9]{32}$")] private static partial Regex ClientIdShape();
+    [GeneratedRegex("^[a-f0-9]{32}$")] private static partial Regex HexIdShape();
+    [GeneratedRegex("^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$")] private static partial Regex SlugShape();
+    [GeneratedRegex("^[a-z][a-z0-9_.:-]{0,63}$")] private static partial Regex PermissionShape();
 
     // ---- ids and secrets ----
 
     public static string NewClientId() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
-    public static bool LooksLikeClientId(string? s) => s is not null && ClientIdShape().IsMatch(s);
+
+    /// <summary>The form a client id can have: the 32 hexadecimal characters the centre makes for a base app, or the slug of a standard client.</summary>
+    public static bool LooksLikeClientId(string? s) => s is not null && SlugShape().IsMatch(s);
+
+    /// <summary>A slug for a standard client's client id: lowercase letters, digits and dashes, 2 to 40 characters, no dash at either end, and not the shape of a made client id (so no slug can ever be taken for one).</summary>
+    public static bool SlugOk(string? s) => s is not null && SlugShape().IsMatch(s) && !HexIdShape().IsMatch(s);
+
+    /// <summary>A permission key of an app's declaration: lowercase, starts with a letter, letters, digits and <c>_ . : -</c>, at most 64 characters.</summary>
+    public static bool PermissionOk(string? s) => s is not null && PermissionShape().IsMatch(s);
 
     /// <summary>The secret of an app: 256 bits of randomness. It is shown once and stored only as a hash.</summary>
     public static string NewSecret() => Base64Url(RandomNumberGenerator.GetBytes(32));
@@ -71,15 +85,16 @@ public static partial class IssuerRules
     public static bool OpaqueOk(string? s) => s is { Length: > 0 and <= 512 } && s.All(c => c >= ' ' && c != '\u007f');
 
     /// <summary>
-    /// The scopes of a request. openid is required; profile is granted; everything else (offline_access, say: there are no refresh tokens) is passed over without an error (OIDC Core 3.1.2.1 allows that).
-    /// Gives the granted scopes, or null when openid is missing.
+    /// The scopes of a request. openid is required; profile is granted; a standard client is granted email, roles and offline_access too; everything else is passed over without an error (OIDC Core 3.1.2.1 allows that),
+    /// so a base app that asks for offline_access gets no refresh token, as before. Gives the granted scopes, or null when openid is missing.
     /// </summary>
-    public static string[]? GrantedScopes(string? scope)
+    public static string[]? GrantedScopes(string? scope, bool standard = false)
     {
         if (scope is null || scope.Length > 512) return null;
         var asked = scope.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (!asked.Contains(Openid)) return null;
-        return asked.Where(s => s is Openid or Profile).Distinct().ToArray();
+        var allowed = standard ? StandardScopes : BaseScopes;
+        return asked.Where(allowed.Contains).Distinct().ToArray();
     }
 
     // ---- addresses ----

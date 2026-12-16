@@ -67,6 +67,7 @@ public class SealedColumnsTests
         ["users.totp_last_step"] = "a counter",
         ["recovery_codes.code_hash"] = "a hash",
         ["oidc_apps.secret_hash"] = "a hash of the app's secret",
+        ["oidc_apps.id_token_signed_response_alg"] = "the name of an algorithm (ES256 or RS256)",
         ["sessions.token_hash"] = "a hash",
         ["connected_apps.key_hash"] = "a hash of the app's key",
         ["app_connections.key_hash"] = "a hash",

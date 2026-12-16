@@ -107,6 +107,8 @@ public static class JulOSHost
         AddAccess(builder.Services);
         AddLinks(builder.Services);
         AddStore(builder.Services);
+        builder.Services.TryAddSingleton<JulOS.Setup.SetupHttp>();          // a test registers its own first, to reach a stand-in for Caddy's setup door (decision 128)
+        builder.Services.AddSingleton<JulOS.Setup.CaddySetup>();
         AddHosts(builder.Services);
         AddBackup(builder.Services);
         builder.Services.AddSingleton<NotifyDedupe>();
@@ -231,6 +233,7 @@ public static class JulOSProgram
         if (args is [ImportCommand.Name, .. var rest]) return await ImportCommand.RunAsync(rest, Environment.GetEnvironmentVariable, Console.Out, Console.Error);
         if (args is [ImportConnectionsCommand.Name, .. var connectionArgs]) return await ImportConnectionsCommand.RunAsync(connectionArgs, Environment.GetEnvironmentVariable, Console.Out, Console.Error);
         if (args is [StartCodeCommand.Name, .. var codeArgs]) return await StartCodeCommand.RunAsync(codeArgs, Environment.GetEnvironmentVariable, Console.Out, Console.Error);
+        if (args is [JulOS.Setup.SetupKeyCommand.Name, .. var setupArgs]) return await JulOS.Setup.SetupKeyCommand.RunAsync(setupArgs, Environment.GetEnvironmentVariable, Console.Out, Console.Error);
         if (args is [BackupCommand.Name, .. var backupArgs]) return await BackupCommand.RunAsync(backupArgs, Environment.GetEnvironmentVariable, Console.Out, Console.Error);
         var app = JulOSHost.Build(args);
         await JulOSHost.StartAsync(app);

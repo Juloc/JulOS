@@ -185,6 +185,74 @@ public class ForeignClientTests
         Assert.Equal((HttpStatusCode.TooManyRequests, "too_many"), ((await f.RegisterAsync()).Status, (await f.RegisterAsync()).ErrorCode));
     }
 
+    [Fact]
+    public async Task A_wrong_call_counts_as_a_call_of_the_key_a_wrong_body_too_and_nothing_of_it_stands_in_the_history()
+    {
+        await using var f = await Foreign.StartAsync();
+        for (var i = 0; i < StorePaths.ClientsPerHour; i++)
+        {
+            var no = i % 3 == 0 ? await f.PostAsync("not json") : i % 3 == 1 ? await f.RegisterAsync("Not An App") : await f.RegisterAsync(origin: "http://wiki.example.com/<script>");
+            Assert.Equal(HttpStatusCode.BadRequest, no.Status);
+        }
+        var over = await f.RegisterAsync();
+        Assert.Equal((HttpStatusCode.TooManyRequests, "too_many"), (over.Status, over.ErrorCode));
+        Assert.Equal((HttpStatusCode.TooManyRequests, "too_many"), ((await f.RemoveAsync("never-there")).Status, "too_many"));
+        Assert.Equal(StorePaths.ClientsPerHour, await f.CountAsync("select count(*) from account_audit where event = 'store.door.client'"));
+        Assert.Equal(0, await f.CountAsync("select count(*) from account_audit where event = 'store.door.client' and (detail like '%script%' or detail like '%Not An App%')"));
+        Assert.Equal(0, await f.CountAsync("select count(*) from foreign_clients"));
+
+        // a remove with a wrong app counts too
+        await using var g = await Foreign.StartAsync();
+        for (var i = 0; i < StorePaths.ClientsPerHour; i++) Assert.Equal(HttpStatusCode.BadRequest, (await g.RemoveAsync("Not An App")).Status);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await g.RemoveAsync("wiki")).Status);
+    }
+
+    [Fact]
+    public async Task The_catalog_is_asked_before_the_lock_of_the_key_and_the_transaction_are_taken()
+    {
+        await using var f = await Foreign.StartAsync();
+        var keyId = await f.Centre.Data.ScalarAsync<Guid>("select id from connected_apps where lower(origin) = lower($1) and key_hash is not null", CancellationToken.None, StoreHost.DockerOrigin);
+        var before = f.Host.Docker.Requests.Count;
+        // another transaction holds the lock of this key: the call waits for it, and the catalog has been asked already
+        await using var holder = await SqlTx.BeginAsync(f.Centre.Data, CancellationToken.None);
+        await holder.ExecAsync("select pg_advisory_xact_lock(hashtextextended($1, 0))", CancellationToken.None, "store.door.client:" + keyId.ToString("N"));
+        var call = f.RegisterAsync();
+        for (var i = 0; i < 100 && f.Host.Docker.Requests.Count == before; i++) await Task.Delay(50);
+        Assert.True(f.Host.Docker.Requests.Count > before, "the catalog was not asked while the lock was held");
+        Assert.False(call.IsCompleted);
+        await holder.CommitAsync(CancellationToken.None);
+        Assert.Equal(HttpStatusCode.OK, (await call).Status);
+    }
+
+    [Fact]
+    public async Task A_repeat_call_with_another_origin_is_refused_unless_it_rotates_and_then_the_sessions_end()
+    {
+        await using var f = await Foreign.StartAsync();
+        var secret = Str(await f.RegisterAsync(), "clientSecret");
+        await f.Centre.Data.ExecAsync("insert into oidc_roles (app_id, user_id, role) select id, $1, 'user' from oidc_apps where client_id = 'wiki'", CancellationToken.None, OldInstall.MemberId);
+        Assert.NotNull((await SignInAsync(f, secret, f.Host.Member)).Tokens);
+        Assert.Equal(1, await f.CountAsync("select count(*) from oidc_grants"));
+
+        var moved = await f.RegisterAsync(origin: "https://wiki2.example.com");
+        Assert.Equal((HttpStatusCode.Conflict, "origin_changed"), (moved.Status, moved.ErrorCode));
+        Assert.Equal(1, await f.CountAsync("select count(*) from foreign_clients where origin = $1", WikiOrigin));
+        Assert.Equal(1, await f.CountAsync("select count(*) from oidc_apps where client_id = 'wiki' and redirect_uris = array[$1]", Callback));
+        Assert.Equal(0, await f.CountAsync("select count(*) from oidc_logouts"));
+        Assert.Equal(1, await f.CountAsync("select count(*) from oidc_grants"));          // nothing ended
+
+        // the same origin in another spelling is the same origin
+        Assert.Equal(HttpStatusCode.OK, (await f.RegisterAsync(origin: WikiOrigin.ToUpperInvariant().Replace("HTTPS", "https") + "/")).Status);
+
+        var rotated = await f.RegisterAsync(origin: "https://wiki2.example.com", extra: ",\"rotate\":true");
+        Assert.Equal(HttpStatusCode.OK, rotated.Status);
+        Assert.NotEqual(secret, Str(rotated, "clientSecret"));
+        Assert.Equal(1, await f.CountAsync("select count(*) from foreign_clients where origin = 'https://wiki2.example.com'"));
+        Assert.Equal(1, await f.CountAsync("select count(*) from oidc_apps where client_id = 'wiki' and redirect_uris = array['https://wiki2.example.com/signin-oidc']"));
+        Assert.True(await f.CountAsync("select count(*) from oidc_logouts") >= 1);          // the logout is queued: the sessions of the old address end
+        Assert.Equal(0, await f.CountAsync("select count(*) from oidc_tokens where app_id = (select id from oidc_apps where client_id = 'wiki')"));
+        Assert.Equal(1, await f.CountAsync("select count(*) from account_audit where detail like '%app=wiki%' and detail like '%moved%'"));
+    }
+
     // ---- registering ----
 
     [Fact]

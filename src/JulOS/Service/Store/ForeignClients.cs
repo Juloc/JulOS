@@ -43,7 +43,7 @@ internal static class ForeignGate
 /// worthless. At most <see cref="StorePaths.ClientsPerHour"/> calls an hour for one key, one line of the history per call (<c>store.door.client</c>: key, app, origin and the outcome; never a secret).
 /// </summary>
 [NoTool("a door of the sign-in centre for the docker app, never a tool (TOOL-04)")]
-public sealed class IssueForeignClient(AuditStore audit, TimeProvider clock, ToolSettings tools, DockerAppClient docker) : Service<ForeignAsk, DoorAnswer<ForeignDone>>
+public sealed class IssueForeignClient(AuditStore audit, TimeProvider clock, ToolSettings tools) : Service<ForeignAsk, DoorAnswer<ForeignDone>>
 {
     public override ServiceInfo Info => ServiceInfo.Door(Op.Write) with { Secret = true };
 
@@ -61,39 +61,44 @@ public sealed class IssueForeignClient(AuditStore audit, TimeProvider clock, Too
         var config = StoreSettings.Parse(await c.Tx.QueryAsync(StoreSettings.ConfigSql, StoreSettings.ReadRow, c.Ct));
         if (await ForeignGate.KeyNameAsync(c.Tx, c.In.KeyId, config.DockerOrigin, c.Ct) is not { } keyName) return No(401, "unauthorized", "The key is not valid.");
 
-        // the shape of the body first; nothing of a wrong body goes into the history
-        if (StoreRules.ClientIdOf(c.In.App) is not { } slug) return No(400, "bad_request", "app is missing or not an app id of 2 to 40 characters.");
-        var host = StoreRules.AddressHost(c.In.Origin);
-        var origin = host is null ? null : StoreRules.OriginOf(host);
-        if (origin is null || c.In.Origin!.Trim().TrimEnd('/').ToLowerInvariant() != origin) return No(400, "bad_origin", "origin is missing or not an https origin with a full host name.");
-        var dockerHost = config.DockerOrigin is { } d && Uri.TryCreate(d, UriKind.Absolute, out var du) ? du.Host : null;
-        if (!StoreRules.UnderParent(host!, dockerHost)) return No(400, "bad_origin", "origin is not a host under the same parent as the docker app's address.");
-        var (callback, badCallback) = PathOf(c.In.Callback, DefaultCallback);
-        var (signedOut, badSignedOut) = PathOf(c.In.SignedOut, DefaultSignedOut);
-        var (back, badBack) = PathOf(c.In.Backchannel, DefaultBackchannel);
-        if (badCallback || badSignedOut || badBack || callback is null) return No(400, "bad_request", "callback, signedOut and backchannel are paths that start with a slash; only signedOut and backchannel may be empty.");
-        var app = slug;
-
+        // the limit comes first and counts EVERY call of the key that gets this far, a wrong body too (a line of the history each, with nothing of the body in it): a key cannot try bodies without end
+        string app = "-", origin = "-";
         async ValueTask<DoorAnswer<ForeignDone>> Refuse(int status, string code, string message, int? retry = null)
         {
             await audit.AddAsync(c.Tx, keyName, ForeignGate.Event, c.Client.Address, $"key={c.In.KeyId:N} app={app} origin={origin} refused={code}", c.Ct);
             return No(status, code, message, retry);
         }
-
         if (await ForeignGate.OverLimitAsync(c.Tx, c.In.KeyId, now, c.Ct)) return No(429, "too_many", "Too many calls, slow down.", 60);
+
+        if (c.In.Bad is { } bad) return await Refuse(bad.Status, bad.Code, bad.Message);
+        if (StoreRules.ClientIdOf(c.In.App) is not { } slug) return await Refuse(400, "bad_request", "app is missing or not an app id of 2 to 40 characters.");
+        app = slug;
+        var host = StoreRules.AddressHost(c.In.Origin);
+        var shaped = host is null ? null : StoreRules.OriginOf(host);
+        if (shaped is null || c.In.Origin!.Trim().TrimEnd('/').ToLowerInvariant() != shaped) return await Refuse(400, "bad_origin", "origin is missing or not an https origin with a full host name.");
+        origin = shaped;
+        var dockerHost = config.DockerOrigin is { } d && Uri.TryCreate(d, UriKind.Absolute, out var du) ? du.Host : null;
+        if (!StoreRules.UnderParent(host!, dockerHost)) return await Refuse(400, "bad_origin", "origin is not a host under the same parent as the docker app's address.");
+        var (callback, badCallback) = PathOf(c.In.Callback, DefaultCallback);
+        var (signedOut, badSignedOut) = PathOf(c.In.SignedOut, DefaultSignedOut);
+        var (back, badBack) = PathOf(c.In.Backchannel, DefaultBackchannel);
+        if (badCallback || badSignedOut || badBack || callback is null) return await Refuse(400, "bad_request", "callback, signedOut and backchannel are paths that start with a slash; only signedOut and backchannel may be empty.");
+
         if (config.Issuer is not { } centre || ConnectRules.OriginOf(centre) is not { } hub) return await Refuse(409, "install_off", "The sign-in centre of JulOS has no address yet.");
 
-        DockerApp? entry;
-        try { entry = (await (await docker.OpenAsync(config, c.Ct)).AppsAsync(c.Ct)).Apps.FirstOrDefault(a => a.Id == app); }
-        catch (DockerAppException) { return await Refuse(503, "install_off", "JulOS cannot read the catalog of the docker app."); }
-        if (entry is null) return await Refuse(404, "not_in_catalog", "The catalog does not have an app by this id.");
+        // the catalog was read by the door, before this lock and this transaction
+        if (c.In.Look is not { Failed: false } look) return await Refuse(503, "install_off", "JulOS cannot read the catalog of the docker app.");
+        if (look.Entry is not { } entry) return await Refuse(404, "not_in_catalog", "The catalog does not have an app by this id.");
         if (!entry.Foreign) return await Refuse(409, "not_foreign", "This is for foreign apps only; an app of the family is linked with link-code.");
 
         var site = (await c.Tx.QueryAsync("select value #>> '{}' from instance_settings where key = 'site.address'", r => r.GetString(0), c.Ct)).FirstOrDefault();
         if (LinkRules.OwnOrigin(origin, centre, await tools.AiOriginAsync(c.Ct), site) || string.Equals(config.DockerOrigin, origin, StringComparison.OrdinalIgnoreCase)) return await Refuse(409, "own_origin", "That address is JulOS's own, the AI app's or the docker app's.");
 
-        var mine = (await c.Tx.QueryAsync("select f.oidc_app_id, a.name, a.id_token_signed_response_alg from foreign_clients f join oidc_apps a on a.id = f.oidc_app_id where f.app = $1", r => (Id: r.GetGuid(0), Name: r.GetString(1), Alg: r.GetString(2)), c.Ct, app)).Cast<(Guid Id, string Name, string Alg)?>().FirstOrDefault();
+        var mine = (await c.Tx.QueryAsync("select f.oidc_app_id, a.name, a.id_token_signed_response_alg, f.origin from foreign_clients f join oidc_apps a on a.id = f.oidc_app_id where f.app = $1", r => (Id: r.GetGuid(0), Name: r.GetString(1), Alg: r.GetString(2), Origin: r.GetString(3)), c.Ct, app)).Cast<(Guid Id, string Name, string Alg, string Origin)?>().FirstOrDefault();
         if (mine is null && await ForeignGate.ExistsAsync(c.Tx, "select exists (select 1 from oidc_apps where client_id = $1)", c.Ct, slug)) return await Refuse(409, "taken_app", "A client with this id exists that this door did not make.");
+        // a client that has an address keeps it: another origin on a plain repeat call is refused, a new address is the owner's decision (rotate) because the people's sessions and the secret belong to the old one
+        var moves = mine is { } m0 && !string.Equals(m0.Origin, origin, StringComparison.Ordinal);
+        if (moves && !c.In.Rotate) return await Refuse(409, "origin_changed", "This app has another address already; send rotate to move it (its people's sessions end).");
         var self = mine?.Id;
         // an address is taken by a live link, by another foreign app, or by any other client's sign-in addresses (a base app's too)
         if (await ForeignGate.ExistsAsync(c.Tx, """
@@ -117,6 +122,12 @@ public sealed class IssueForeignClient(AuditStore audit, TimeProvider clock, Too
                 _ => await Refuse(400, "bad_request", "The client cannot be made from this."),
             };
         var client = made.Value;
+        if (moves)
+        {
+            // the old sessions, access tokens and refresh tokens belong to the old address
+            await AppRegistry.EndSessionsAsync(c.Tx, client.Id, null, "origin_changed", now, c.Ct);
+            await c.Tx.ExecAsync("delete from oidc_tokens where app_id = $1", c.Ct, client.Id);
+        }
 
         string? notifyToken = null;
         if (client.Created || rotate)
@@ -128,7 +139,7 @@ public sealed class IssueForeignClient(AuditStore audit, TimeProvider clock, Too
         }
         else await c.Tx.ExecAsync("update foreign_clients set origin = $2, callback = $3, signed_out = $4, backchannel = $5 where oidc_app_id = $1", c.Ct, client.Id, origin, callback, signedOut, back);
 
-        await audit.AddAsync(c.Tx, keyName, ForeignGate.Event, c.Client.Address, $"key={c.In.KeyId:N} app={app} origin={origin} {(client.Created ? "created" : rotate ? "rotated" : "kept")}", c.Ct);
+        await audit.AddAsync(c.Tx, keyName, ForeignGate.Event, c.Client.Address, $"key={c.In.KeyId:N} app={app} origin={origin} {(client.Created ? "created" : moves ? "moved" : rotate ? "rotated" : "kept")}", c.Ct);
         return DoorAnswer<ForeignDone>.Yes(new ForeignDone(centre, config.HubInner, client.ClientId, client.Secret, hub + NotifyPaths.Foreign, notifyToken));
     }
 }
@@ -147,8 +158,12 @@ public sealed class RemoveForeignClient(AuditStore audit, TimeProvider clock) : 
     {
         var config = StoreSettings.Parse(await c.Tx.QueryAsync(StoreSettings.ConfigSql, StoreSettings.ReadRow, c.Ct));
         if (await ForeignGate.KeyNameAsync(c.Tx, c.In.KeyId, config.DockerOrigin, c.Ct) is not { } keyName) return ForeignGate.No<ForeignRemoved>(401, "unauthorized", "The key is not valid.");
-        if (StoreRules.ClientIdOf(c.In.App) is not { } app) return ForeignGate.No<ForeignRemoved>(400, "bad_request", "app is missing or not an app id of 2 to 40 characters.");
         if (await ForeignGate.OverLimitAsync(c.Tx, c.In.KeyId, clock.GetUtcNow(), c.Ct)) return ForeignGate.No<ForeignRemoved>(429, "too_many", "Too many calls, slow down.", 60);
+        if (StoreRules.ClientIdOf(c.In.App) is not { } app)
+        {
+            await audit.AddAsync(c.Tx, keyName, ForeignGate.Event, c.Client.Address, $"key={c.In.KeyId:N} app=- refused=bad_request", c.Ct);          // a wrong call counts too, with nothing of it in the line
+            return ForeignGate.No<ForeignRemoved>(400, "bad_request", "app is missing or not an app id of 2 to 40 characters.");
+        }
 
         var removed = await ForeignGate.ExistsAsync(c.Tx, "select exists (select 1 from foreign_clients where app = $1)", c.Ct, app) && await StandardClients.RemoveAsync(c.Tx, app, c.Ct);
         await audit.AddAsync(c.Tx, keyName, ForeignGate.Event, c.Client.Address, $"key={c.In.KeyId:N} app={app} {(removed ? "removed" : "none")}", c.Ct);

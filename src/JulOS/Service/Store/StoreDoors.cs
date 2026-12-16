@@ -153,9 +153,11 @@ internal static class StoreDoors
     /// <summary>The client of a foreign app (decision 129): the answer holds the secret and the notify token once, and null for both on a repeat call.</summary>
     private static async Task MakeClient(HttpContext ctx)
     {
-        var (ask, refused) = await ReadClientAsync(ctx);
-        if (refused is not null) { await Fail(ctx, refused); return; }
-        var result = await Scope(ctx).Run(ctx.RequestServices.GetRequiredService<IssueForeignClient>(), ask!, ctx.RequestAborted);
+        var (read, refused) = await ReadClientAsync(ctx);
+        // a wrong body goes to the service too: it counts as a call of the key (its limit), and the service answers the refusal
+        var ask = read ?? new ForeignAsk(ConnectedApps.Current(ctx)!.Id, null, null, null, null, null, Bad: refused);
+        ask = ask with { Look = await LookAsync(ctx, ask) };
+        var result = await Scope(ctx).Run(ctx.RequestServices.GetRequiredService<IssueForeignClient>(), ask, ctx.RequestAborted);
         if (!result.Ok) { await Fail(ctx, new DoorRefusal(500, "failed", "The request could not be handled.")); return; }
         if (result.Value.Refusal is { } no) { await Fail(ctx, no); return; }
         var done = result.Value.Value!;
@@ -168,6 +170,23 @@ internal static class StoreDoors
             w.WriteString("notifyUrl", done.NotifyUrl);
             if (done.NotifyToken is { } token) w.WriteString("notifyToken", token); else w.WriteNull("notifyToken");
         });
+    }
+
+    /// <summary>
+    /// The catalog of the docker app, asked BEFORE the service takes its lock and its transaction (a slow server holds neither). Only for a body whose app and origin have a shape; null otherwise (the service refuses it). The docker app that cannot be asked is <c>Failed</c>.
+    /// </summary>
+    private static async Task<ForeignLook?> LookAsync(HttpContext ctx, ForeignAsk ask)
+    {
+        if (ask.Bad is not null || StoreRules.ClientIdOf(ask.App) is not { } slug || StoreRules.AddressHost(ask.Origin) is null) return null;
+        var sp = ctx.RequestServices;
+        try
+        {
+            var config = await sp.GetRequiredService<StoreSettings>().ReadAsync(ctx.RequestAborted);
+            if (config.Issuer is null) return null;
+            var session = await sp.GetRequiredService<DockerAppClient>().OpenAsync(config, ctx.RequestAborted);
+            return new ForeignLook((await session.AppsAsync(ctx.RequestAborted)).Apps.FirstOrDefault(a => a.Id == slug), false);
+        }
+        catch (DockerAppException) { return new ForeignLook(null, true); }
     }
 
     private static async Task DropClient(HttpContext ctx)

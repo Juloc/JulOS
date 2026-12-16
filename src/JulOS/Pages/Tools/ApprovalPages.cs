@@ -59,10 +59,10 @@ public sealed class ApprovalsPage(ReadApprovals read) : Page
 }
 
 /// <summary>
-/// One request: what the AI wants to do, the values exactly as they will be sent, and the buttons. Not dangerous: "Nur dieses Mal", "Für diesen Chat" (only when the request carries a chat, decision 22) and "Ablehnen". Dangerous: one button "Erlauben" (no second factor: the press is the confirmation, decision 575 of the base) and "Ablehnen", never a chat button. "Ablehnen und stoppen" also puts the client back to read in this app. Every button carries the fingerprint of the values the person saw: if they changed meanwhile the service refuses (<c>tool.fingerprint</c>).
+/// One request: what the AI wants to do, the values exactly as they will be sent, and the buttons. Not dangerous: "Nur dieses Mal", "Für diesen Chat" (only when the request carries a chat, decision 22) and "Ablehnen". Dangerous: one button "Erlauben" (no second factor: the press is the confirmation, decision 575 of the base) and "Ablehnen", never a chat button; only a dangerous tool the list of <see cref="ToolRules.SessionGrantable"/> names has the two choices "Nur dieses Mal" and "Für diese Sitzung" (decision 121). "Ablehnen und stoppen" also puts the client back to read in this app. Every button carries the fingerprint of the values the person saw: if they changed meanwhile the service refuses (<c>tool.fingerprint</c>).
 /// </summary>
 [Page("/approvals/{id:guid}", Permissions.Session, MaxBody = 4096)]
-public sealed class ApprovalPage(ReadApprovalSheet read, ApproveToolCall once, ApproveToolCallForChat forChat, DenyToolCall deny) : Page
+public sealed class ApprovalPage(ReadApprovalSheet read, ApproveToolCall once, ApproveToolCallForChat forChat, ApproveToolForSession forSession, DenyToolCall deny) : Page
 {
     private ApprovalSheet _sheet = default!;
 
@@ -86,6 +86,9 @@ public sealed class ApprovalPage(ReadApprovalSheet read, ApproveToolCall once, A
             case "chat":
                 var chat = await c.Run(forChat, choice);
                 return chat.Ok ? PageResult.Redirect("/approvals", "approvals.allowed_chat") : PageResult.Again(chat.Error!);
+            case "session":
+                var session = await c.Run(forSession, choice);
+                return session.Ok ? PageResult.Redirect("/approvals", "approvals.allowed_session") : PageResult.Again(session.Error!);
             case "once":
                 var allowed = await c.Run(once, choice);
                 return allowed.Ok ? PageResult.Redirect("/approvals", "approvals.allowed") : PageResult.Again(allowed.Error!);
@@ -148,7 +151,14 @@ public sealed class ApprovalPage(ReadApprovalSheet read, ApproveToolCall once, A
         }
         if (a.Danger == "dangerous")
         {
-            buttons.Add(new Button("approvals.allow_dangerous", ButtonKind.Danger) { Name = "do", Value = "once", IconName = Ic.Check });
+            if (_sheet.CanSession)
+            {
+                // a dangerous tool the app marks as session-grantable (decision 121): the same kit buttons as a routine request, two choices
+                buttons.Add(new Button("approvals.allow_once", ButtonKind.Danger) { Name = "do", Value = "once", IconName = Ic.Check });
+                buttons.Add(new Button("approvals.allow_session", ButtonKind.Tonal) { Name = "do", Value = "session", IconName = Ic.Bot });
+                buttons.Add(new Muted("approvals.session_text"));
+            }
+            else buttons.Add(new Button("approvals.allow_dangerous", ButtonKind.Danger) { Name = "do", Value = "once", IconName = Ic.Check });
         }
         else
         {
@@ -161,6 +171,6 @@ public sealed class ApprovalPage(ReadApprovalSheet read, ApproveToolCall once, A
         }
         buttons.Add(new Button("approvals.deny", ButtonKind.Outline) { Name = "do", Value = "deny", IconName = Ic.X });
         buttons.Add(new Button("approvals.deny_stop", ButtonKind.Quiet) { Name = "do", Value = "stop", IconName = Ic.Lock });
-        page.Add(new Card("approvals.decide", a.Danger == "dangerous" ? new Notice("warn", new T("approvals.dangerous_text")) : new Muted("approvals.decide_text"), new Form($"/approvals/{a.Id}", [new HiddenField("fingerprint", _sheet.Fingerprint), new ProblemNotice(Form.Problem), new El(Tag.Div, [.. buttons]).Class("cluster")]) { Id = id }));
+        page.Add(new Card("approvals.decide", a.Danger == "dangerous" ? new Notice("warn", new T(_sheet.CanSession ? "approvals.dangerous_session_text" : "approvals.dangerous_text")) : new Muted("approvals.decide_text"), new Form($"/approvals/{a.Id}", [new HiddenField("fingerprint", _sheet.Fingerprint), new ProblemNotice(Form.Problem), new El(Tag.Div, [.. buttons]).Class("cluster")]) { Id = id }));
     }
 }

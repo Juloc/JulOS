@@ -54,6 +54,10 @@ public static class ToolStore
         return found.Count == 1 ? found[0] : null;
     }
 
+    /// <summary>The id an app has at the AI app (the one the app's link says), or null when the app is off or has no tool door. Decides whether a tool of the app may be allowed for a session (<see cref="ToolRules.SessionGrantable"/>).</summary>
+    public static async ValueTask<string?> ToolAppOfAsync(SqlTx tx, Guid appId, CancellationToken ct) =>
+        (await tx.QueryAsync($"select g.tool_app from ({TargetsSql}) g where g.app_id = $1", r => r.GetString(0), ct, appId)).FirstOrDefault();
+
     // ---- clients ----
 
     private const string ClientColumns = "id, user_id, name, via_client, kind, trusted, active, created_at, last_used_at";

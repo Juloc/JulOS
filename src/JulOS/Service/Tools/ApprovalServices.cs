@@ -26,7 +26,7 @@ public sealed class ReadApprovals(TimeProvider clock) : Service<None, ApprovalLi
     }
 }
 
-/// <summary>The sheet of one request in ONE batch: the values exactly as they will be sent (only while it waits or is approved), what the app and the agent said, the fingerprint the buttons echo, and whether "for this chat" is offered (a routine request with a chat, whose client may still ask for writes).</summary>
+/// <summary>The sheet of one request in ONE batch: the values exactly as they will be sent (only while it waits or is approved), what the app and the agent said, the fingerprint the buttons echo, and whether "for this chat" is offered (a routine request with a chat, whose client may still ask for writes) or "for this session" (a dangerous request with a chat for a tool the list names, <see cref="ToolRules.SessionGrantable"/>, under the same rule).</summary>
 [NoTool("the approvals of an AI are the person's own to see, never an AI's tool (TOOL-04)")]
 public sealed class ReadApprovalSheet(ToolProposals proposals) : Service<Guid, ApprovalSheet>
 {
@@ -41,19 +41,24 @@ public sealed class ReadApprovalSheet(ToolProposals proposals) : Service<Guid, A
             select k.kind, k.active, coalesce((select a.level from tool_client_apps a where a.client_id = k.id and a.app_id = p.app_id), 'none')
             from tool_proposals p join tool_clients k on k.id = p.client_id where p.id = $1 and p.user_id = $2
             """, r => (Kind: r.GetString(0) == "assistant" ? ClientKind.Assistant : ClientKind.Agent, Active: r.GetBoolean(1), Level: ToolStore.Level(r.GetString(2))), c.In, c.UserId);
+        var toolApp = batch.Add($"select g.tool_app from ({ToolStore.TargetsSql}) g join tool_proposals p on p.app_id = g.app_id where p.id = $1 and p.user_id = $2", r => r.GetString(0), c.In, c.UserId);
         await batch.RunAsync(c.Ct);
         if (row.Items.Count == 0) return ToolErrors.ApprovalMissing;
         var p = row.Items[0];
         var (kind, active, level) = client.Items.Count == 1 ? client.Items[0] : (ClientKind.Agent, false, ClientLevel.None);
         var canChat = p.State == "waiting" && active && ToolRules.CanChat(p.Danger, p.Chat, level == ClientLevel.Propose);
-        return new ApprovalSheet(p.ToApproval(), p.Fingerprint, sealedValues.Items.Count == 1 ? proposals.Open(sealedValues.Items[0], p.Id) : null, p.Preview, p.Reason, kind, canChat);
+        var canSession = p.State == "waiting" && active && level == ClientLevel.Propose && Allowing.CanSession(p.Danger, p.Chat, toolApp.Items.FirstOrDefault(), p.Tool);
+        return new ApprovalSheet(p.ToApproval(), p.Fingerprint, sealedValues.Items.Count == 1 ? proposals.Open(sealedValues.Items[0], p.Id) : null, p.Preview, p.Reason, kind, canChat, canSession);
     }
 }
 
 /// <summary>The checks every Allow shares, in the old order, and the change itself (inside the transaction of the service that calls it).</summary>
 internal static class Allowing
 {
-    public static async ValueTask<Result<ProposalRow>> ApproveAsync(Call<ApprovalChoice> c, bool forChat, AuditStore audit, TimeProvider clock)
+    /// <summary>A request that may be allowed for a session: marked dangerous, from a chat, and a tool of an app that <see cref="ToolRules.SessionGrantable"/> names. The one rule the sheet and the service share.</summary>
+    public static bool CanSession(string danger, string? chat, string? toolApp, string tool) => danger == "dangerous" && chat is not null && ToolRules.SessionGrantable(toolApp, tool);
+
+    public static async ValueTask<Result<ProposalRow>> ApproveAsync(Call<ApprovalChoice> c, bool forChat, AuditStore audit, TimeProvider clock, bool forSession = false)
     {
         var (tx, ct, now) = (c.Tx, c.Ct, clock.GetUtcNow());
         if (c.In.Fingerprint is not { Length: 43 }) return ToolErrors.Field("fingerprint", "tool.fingerprint");
@@ -65,8 +70,9 @@ internal static class Allowing
         if (client.LevelIn(p.AppId) != ClientLevel.Propose) return ToolErrors.LevelChanged;
         // the button is the confirmation, for a dangerous request too (decision 575 of the base): no second factor. A dangerous request is still never allowed for a chat (the next check)
         if (forChat && !ToolRules.CanChat(p.Danger, p.Chat, true)) return ToolErrors.NoChat;
+        if (forSession && !CanSession(p.Danger, p.Chat, await ToolStore.ToolAppOfAsync(tx, p.AppId, ct), p.Tool)) return ToolErrors.NoSession;
         if (await ToolProposals.ApproveAsync(tx, c.UserId, c.In.Id, c.In.Fingerprint, now, ct) is not { } approved) return ToolErrors.NotWaiting;
-        await audit.AddAsync(tx, c.Caller.Name, "tool.approve", c.Client.Address, $"{approved.Id}, {approved.AppName}, {approved.Tool}{(approved.Danger == "dangerous" ? ", dangerous" : "")}{(forChat ? ", chat" : "")}", ct);
+        await audit.AddAsync(tx, c.Caller.Name, "tool.approve", c.Client.Address, $"{approved.Id}, {approved.AppName}, {approved.Tool}{(approved.Danger == "dangerous" ? ", dangerous" : "")}{(forChat ? ", chat" : "")}{(forSession ? ", session" : "")}", ct);
         return approved;
     }
 }
@@ -102,8 +108,30 @@ public sealed class ApproveToolCallForChat(AuditStore audit, TimeProvider clock)
         var r = await Allowing.ApproveAsync(c, true, audit, clock);
         if (!r.Ok) return r.Error!;
         var p = r.Value;
-        var ends = await ChatGrants.GrantAsync(c.Tx, c.UserId, p.ClientId!.Value, p.AppId, p.Chat!, clock.GetUtcNow(), c.Ct);
+        var ends = await ChatGrants.GrantAsync(c.Tx, c.UserId, p.ClientId!.Value, p.AppId, p.Chat!, null, clock.GetUtcNow(), c.Ct);
         await audit.AddAsync(c.Tx, c.Caller.Name, "tool.chat.grant", c.Client.Address, $"{p.ClientName}, {p.AppName}, until {ends:u}", c.Ct);
+        return p.ToApproval();
+    }
+}
+
+/// <summary>
+/// "For this session" (decision 121): allows THIS dangerous request once, as Allow does, and gives the person's yes for later calls of that ONE tool of that ONE app in this chat of this client, until the chat ends and 24 hours at most. Only a dangerous request that
+/// carries a chat, for a tool <see cref="ToolRules.SessionGrantable"/> names (today the terminal of the Docker app), from a client that may still ask for writes in the app; every other request is refused (<c>tool.no_session</c>), so no other dangerous tool ever
+/// gets it. The grant names the tool, so it covers no other tool and a "For this chat" covers none of it. The button is the person's own act, as for Allow once: no second factor. A later call is signed as Approved for the fingerprint of its own arguments
+/// (<see cref="RequestToolStatement"/>), never as a blanket.
+/// </summary>
+[NoTool("the approval of a tool call is the person's own step, never a tool (TOOL-04)")]
+public sealed class ApproveToolForSession(AuditStore audit, TimeProvider clock) : Service<ApprovalChoice, Approval>
+{
+    public override ServiceInfo Info => new(Op.Write, Permissions.Session);
+
+    protected override async ValueTask<Result<Approval>> Run(Call<ApprovalChoice> c)
+    {
+        var r = await Allowing.ApproveAsync(c, false, audit, clock, forSession: true);
+        if (!r.Ok) return r.Error!;
+        var p = r.Value;
+        var ends = await ChatGrants.GrantAsync(c.Tx, c.UserId, p.ClientId!.Value, p.AppId, p.Chat!, p.Tool, clock.GetUtcNow(), c.Ct);
+        await audit.AddAsync(c.Tx, c.Caller.Name, "tool.session.grant", c.Client.Address, $"{p.ClientName}, {p.AppName}, {p.Tool}, until {ends:u}", c.Ct);
         return p.ToApproval();
     }
 }

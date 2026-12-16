@@ -52,4 +52,15 @@ public static partial class ToolRules
     /// The mark of a danger: a request marked dangerous is never given a chat's yes (<see cref="CanChat"/>) and shows in red. The mark comes from the AI app and is not trusted; the app's own gate knows which tool is dangerous and never frees it or covers it by a chat.
     /// </summary>
     public static bool CanChat(string danger, string? chat, bool clientCanPropose) => danger == "routine" && chat is not null && clientCanPropose;
+
+    /// <summary>
+    /// The dangerous tools that may get "For this session" (decision 121), as pairs of the id the app has at the AI app and the tool's name: ONE fixed list, never read from the AI app, an app or a setting. A dangerous tool that is not here
+    /// (<c>remove_database</c>, <c>uninstall_app_delete_data</c>, every other) asks the person every time, whatever a request says.
+    /// </summary>
+    public static readonly IReadOnlyList<(string ToolApp, string Tool)> SessionTools = [("docker", "open_terminal")];
+
+    /// <summary>Whether the tool of this app may be allowed for a whole session: exactly a pair of <see cref="SessionTools"/>, compared as written (ordinal, no case folding, no trimming).</summary>
+    public static bool SessionGrantable(string? toolApp, string? tool) =>
+        toolApp is not null && tool is not null && SessionTools.Any(t => string.Equals(t.ToolApp, toolApp, StringComparison.Ordinal) && string.Equals(t.Tool, tool, StringComparison.Ordinal));
+
 }

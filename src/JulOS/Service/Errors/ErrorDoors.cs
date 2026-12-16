@@ -22,9 +22,18 @@ internal static class ErrorDoors
     public static Task Refuse(HttpContext ctx, Error e) => e.Status switch
     {
         401 => Fail(ctx, 401, "unauthorized", "The key is not valid."),
-        413 => Fail(ctx, 413, "request_too_large", "The request is too large."),
+        413 => TooLarge(ctx),
         var status => Fail(ctx, status, e.Code, e.Message),
     };
+
+    /// <summary>The guard refuses a body over the cap by its declared length before the check ran: the key is checked here and a good one counts toward the limit of calls like any other call (a 413 costs the sender a call).</summary>
+    private static async Task TooLarge(HttpContext ctx)
+    {
+        if (await Check(ctx) && ConnectedApps.Current(ctx) is { } app) Count(ctx, app);
+        await Fail(ctx, 413, "request_too_large", "The request is too large.");
+    }
+
+    private static bool Count(HttpContext ctx, ConnectedApp app) => ctx.RequestServices.GetRequiredService<Hits>().Allow("errors-app:" + app.Id.ToString("N"), ErrorPaths.CallsPerHour, ErrorPaths.Hour);
 
     public static void MapErrorDoors(this IEndpointRouteBuilder app) => app.MapPost(ErrorPaths.Path, ctx => Handle(ctx)).ExcludeFromDescription();
 
@@ -67,8 +76,7 @@ internal static class ErrorDoors
     private static async Task Handle(HttpContext ctx)
     {
         var app = ConnectedApps.Current(ctx)!;
-        if (ctx.Request.ContentLength is { } len && len > ErrorPaths.BodyCap) { await Fail(ctx, 413, "request_too_large", "The request is too large."); return; }
-        if (!ctx.RequestServices.GetRequiredService<Hits>().Allow("errors-app:" + app.Id.ToString("N"), ErrorPaths.CallsPerHour, ErrorPaths.Hour))
+        if (!Count(ctx, app))
         {
             await Fail(ctx, 429, "rate_limited", $"More than {ErrorPaths.CallsPerHour} calls an hour.", 60);
             return;

@@ -188,6 +188,18 @@ public class ErrorDoorTests
         { "a fingerprint too short", "fingerprint", "0123456789abcde" },
         { "a fingerprint too long", "fingerprint", "0123456789abcdef0" },
         { "a path that does not start with a slash", "path", "items" },
+        { "a path with a query", "path", "/items?token=abc" },
+        { "a path with a fragment", "path", "/items#top" },
+        { "a path with an invisible character", "path", "/it\u200Bems" },
+        { "a type that is free text", "type", "boom: it went wrong" },
+        { "a type that starts with a digit", "type", "1Type" },
+        { "a type with a space", "type", "System.Exception message" },
+        { "a type with an invisible character", "type", "System.Exce\u200Bption" },
+        { "a source that is free text", "source", "the items page" },
+        { "a source with a line separator", "source", "Items\u2028Load" },
+        { "a version with a space", "appVersion", "1.2.3 beta" },
+        { "a version with an invisible character", "baseVersion", "2.0.1\u200B" },
+        { "a version with a letter outside ASCII", "appVersion", "1.2.3\u00E9" },
         { "a path over 200 characters", "path", "/" + new string('a', 200) },
         { "a type over 200 characters", "type", new string('T', 201) },
         { "an empty type", "type", "" },
@@ -237,6 +249,38 @@ public class ErrorDoorTests
     }
 
     [Fact]
+    public async Task A_type_name_as_the_runtime_writes_it_and_an_http_status_are_taken()
+    {
+        await using var r = await Reports.StartAsync();
+        var answer = await r.SendAsync([
+            r.Report(("fingerprint", Fp(1)), ("type", "System.Collections.Generic.List`1[[System.String]]"), ("source", "Todo.Items+Nested`2")),
+            r.Report(("fingerprint", Fp(2)), ("kind", "status"), ("type", "http.404"), ("status", 404), ("source", null)),
+            r.Report(("fingerprint", Fp(3)), ("type", "Todo.Items.<Load>d__3"), ("source", "_Items")),
+        ]);
+        Assert.Equal((3, 0), (answer.Taken, answer.Dropped));
+    }
+
+    [Fact]
+    public async Task Times_are_clamped_to_the_last_30_days_and_a_time_of_year_one_is_stored_clamped_and_reads_back()
+    {
+        await using var r = await Reports.StartAsync();
+        var answer = await r.SendAsync([
+            r.Report(("fingerprint", Fp(1)), ("firstTime", "0001-01-01T00:00:00Z"), ("time", "0001-01-01T00:00:00Z")),
+            r.Report(("fingerprint", Fp(2)), ("firstTime", r.Now.AddDays(-31).ToString("O")), ("time", r.Now.AddDays(-29).ToString("O"))),
+            r.Report(("fingerprint", Fp(3)), ("firstTime", "9999-12-31T23:59:59Z"), ("time", "9999-12-31T23:59:59Z")),
+        ]);
+        Assert.Equal((3, 0), (answer.Taken, answer.Dropped));
+        var groups = (await r.ReadAsync(OldInstall.OwnerId, r.App)).Value.Groups;
+        var oldest = r.Now.AddDays(-30).ToUnixTimeSeconds();
+        var one = groups.Single(g => g.Fingerprint == Fp(1));
+        Assert.Equal((oldest, oldest), (one.FirstSeen.ToUnixTimeSeconds(), one.LastSeen.ToUnixTimeSeconds()));
+        var two = groups.Single(g => g.Fingerprint == Fp(2));
+        Assert.Equal((oldest, r.Now.AddDays(-29).ToUnixTimeSeconds()), (two.FirstSeen.ToUnixTimeSeconds(), two.LastSeen.ToUnixTimeSeconds()));
+        var three = groups.Single(g => g.Fingerprint == Fp(3));
+        Assert.Equal((r.Now.ToUnixTimeSeconds(), r.Now.ToUnixTimeSeconds()), (three.FirstSeen.ToUnixTimeSeconds(), three.LastSeen.ToUnixTimeSeconds()));
+    }
+
+    [Fact]
     public async Task A_body_that_is_not_a_list_of_reports_is_400_and_reports_past_the_fiftieth_are_dropped_and_counted()
     {
         await using var r = await Reports.StartAsync();
@@ -261,6 +305,19 @@ public class ErrorDoorTests
         // 50 reports of a size an app really sends are below the cap
         var full = await r.SendAsync(Enumerable.Range(0, 50).Select(i => r.Report(("fingerprint", Fp(i)), ("frames", Enumerable.Repeat(new string('a', 58) + ":1", 10).ToArray()))));
         Assert.Equal(HttpStatusCode.Accepted, full.Status);
+    }
+
+    [Fact]
+    public async Task A_413_counts_toward_the_limit_of_calls()
+    {
+        await using var r = await Reports.StartAsync();
+        var big = JsonSerializer.Serialize(new { reports = new[] { r.Report() }, padding = new string('x', 70 * 1024) });
+        for (var i = 0; i < ErrorPaths.CallsPerHour; i++) Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await r.SendAsync(big)).Status);
+        var good = JsonSerializer.Serialize(new { reports = new[] { r.Report() } });
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await r.SendAsync(good)).Status);
+        Assert.Equal(HttpStatusCode.Accepted, (await r.SendAsync(good, key: r.KeyOther)).Status);          // the other link has its own count
+        // a wrong key's oversized body counts for nobody
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await r.SendAsync(big, key: "wrong")).Status);
     }
 
     [Fact]

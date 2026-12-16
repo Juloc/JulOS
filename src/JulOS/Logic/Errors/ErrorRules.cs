@@ -5,8 +5,8 @@ using System.Text.RegularExpressions;
 namespace JulOS.Errors;
 
 /// <summary>
-/// The pure rules of an error report (decision 132): what the door accepts. Strict on purpose: a report that is wrong in ANY field is dropped alone (the others of the call are kept). Nothing is repaired except one thing: a time in the future is taken as now, so a clock that runs ahead cannot
-/// place a group where the retention never reaches it. No database, no network.
+/// The pure rules of an error report (decision 132): what the door accepts. Strict on purpose: a report that is wrong in ANY field is dropped alone (the others of the call are kept). Nothing is repaired except one thing: a time outside [now minus the retention, now] is taken as the nearest end of it, so a clock that is wrong
+/// cannot place a group where the retention never reaches it or sweeps it at once. No database, no network.
 /// </summary>
 public static partial class ErrorRules
 {
@@ -18,11 +18,18 @@ public static partial class ErrorRules
     [GeneratedRegex(@"^[A-Za-z0-9_.`<>+,\[\]-]+:[0-9]+\z", RegexOptions.CultureInvariant)] private static partial Regex FrameShape();
     [GeneratedRegex(@"^[0-9a-f]{16}\z", RegexOptions.CultureInvariant)] private static partial Regex FingerprintShape();
 
+    // a .NET type name as the runtime writes it (generic arity, nested types, arrays, generic arguments); "http.404" has this shape too. No space, no free text.
+    [GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_.+`\[\],<>]*\z", RegexOptions.CultureInvariant)] private static partial Regex TypeShape();
+    [GeneratedRegex(@"^[0-9A-Za-z.+-]{1,50}\z", RegexOptions.CultureInvariant)] private static partial Regex VersionShape();
+
     public static bool FingerprintOk(string? s) => s is not null && FingerprintShape().IsMatch(s);
 
     public static bool FrameOk(string? s) => s is { Length: > 0 and <= MaxFrame } && FrameShape().IsMatch(s);
 
-    private static bool Plain(string s, int max) => s.Length > 0 && s.Length <= max && !s.Any(char.IsControl);
+    /// <summary>No control character and none of the invisible ones: format characters (Cf: zero-width, direction marks), line and paragraph separators (Zl, Zp).</summary>
+    private static bool Plain(string s, int max) => s.Length > 0 && s.Length <= max && !s.Any(c => char.IsControl(c) || char.GetUnicodeCategory(c) is UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator);
+
+    private static bool TypeName(string s) => s.Length <= MaxText && Plain(s, MaxText) && TypeShape().IsMatch(s);
 
     private static bool Text(JsonElement o, string name, out string? value)
     {
@@ -38,7 +45,10 @@ public static partial class ErrorRules
         value = default;
         if (!o.TryGetProperty(name, out var v) || v.ValueKind != JsonValueKind.String || v.GetString() is not { Length: > 0 and <= 40 } s) return false;
         if (!DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out value)) return false;
+        // inside the window the retention keeps: a time that is far in the past would be swept at once, one in the future would never be
+        var oldest = now - ErrorPaths.Retention;
         if (value > now) value = now;
+        else if (value < oldest) value = oldest;
         return true;
     }
 
@@ -54,12 +64,12 @@ public static partial class ErrorRules
     {
         if (o.ValueKind != JsonValueKind.Object) return null;
         if (!Text(o, "kind", out var kind) || kind is null || !Kinds.Contains(kind)) return null;
-        if (!Text(o, "type", out var type) || type is null || !Plain(type, MaxText)) return null;
+        if (!Text(o, "type", out var type) || type is null || !TypeName(type)) return null;
         if (!Text(o, "fingerprint", out var fingerprint) || !FingerprintOk(fingerprint)) return null;
-        if (!Text(o, "path", out var path) || path is not null && (!Plain(path, MaxPath) || path[0] != '/')) return null;
-        if (!Text(o, "source", out var source) || source is not null && !Plain(source, MaxText)) return null;
-        if (!Text(o, "appVersion", out var appVersion) || appVersion is null || !Plain(appVersion, MaxVersion)) return null;
-        if (!Text(o, "baseVersion", out var baseVersion) || baseVersion is null || !Plain(baseVersion, MaxVersion)) return null;
+        if (!Text(o, "path", out var path) || path is not null && (!Plain(path, MaxPath) || path[0] != '/' || path.AsSpan().IndexOfAny('?', '#') >= 0)) return null;
+        if (!Text(o, "source", out var source) || source is not null && !TypeName(source)) return null;
+        if (!Text(o, "appVersion", out var appVersion) || appVersion is null || !VersionShape().IsMatch(appVersion)) return null;
+        if (!Text(o, "baseVersion", out var baseVersion) || baseVersion is null || !VersionShape().IsMatch(baseVersion)) return null;
 
         int? status = null;
         if (o.TryGetProperty("status", out var st) && st.ValueKind != JsonValueKind.Null)

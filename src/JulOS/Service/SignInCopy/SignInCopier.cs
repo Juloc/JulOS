@@ -8,6 +8,7 @@ namespace JulOS.SignInCopy;
 /// The copy of the sign-in tables between JulOS's database and the sign-in service's (docs/SIGNIN-SERVICE.md, step 2, decision 131). ONE read transaction on the source (repeatable read, read only: every table is of the same moment) and ONE write
 /// transaction on the target. The steps, in this order, and nothing is kept unless all of them hold:
 /// <list type="number">
+/// <item>the two ends are not the same database (the system identifier, the oid and the schema the server says, never the strings of the connections), and the end that is the service holds none of the tables that only JulOS has (<c>same_database</c>, <c>target_is_julos</c>, <c>source_is_julos</c>);</item>
 /// <item>both databases hold every table of <see cref="CopyPlan"/> with the same columns (otherwise the scripts differ, <c>schema_differs</c>, or the target was never started once, <c>target_not_ready</c>);</item>
 /// <item>a target that already holds a person is refused (<c>target_has_people</c>) unless <c>replace</c> is given, which first takes away what the copy owns in it;</item>
 /// <item>every table is copied row for row (sealed values as the bytes they are), and its rows are counted and hashed on both sides (<see cref="CopyRows"/>);</item>
@@ -26,6 +27,11 @@ public static class SignInCopier
         await using var to = await target.OpenConnectionAsync(ct);
         await using var read = await CopyRows.BeginReadAsync(from, ct);
         await using var write = await CopyRows.BeginWriteAsync(to, ct);
+
+        // 0. two ends that are one database are refused: the copy empties what it writes into and would read nothing (compared by what the server says, not by the strings of the connections);
+        //    and the sign-in service's end never holds a table that only JulOS has (the end that is JulOS is the target of the way back, and the source of the way forward)
+        if (await CopyRows.IdentityAsync(from, read, ct) == await CopyRows.IdentityAsync(to, write, ct)) return Refused("same_database");
+        if (await CopyRows.HoldsJulosTablesAsync(reverse ? from : to, reverse ? read : write, ct)) return Refused(reverse ? "source_is_julos" : "target_is_julos");
 
         // 1. the tables are there and agree
         var layout = new Dictionary<string, (List<CopyColumn> Columns, List<string> Key)>();

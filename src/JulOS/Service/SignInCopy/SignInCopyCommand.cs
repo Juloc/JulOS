@@ -50,7 +50,6 @@ public static class SignInCopyCommand
                 to = (await File.ReadAllTextAsync(toFile)).Trim();
             }
             var local = env("BASE_DB") is { Length: > 0 } given ? given : BaseApp.DefaultConnection;
-            if (SameDatabase(local, to!)) { await error.WriteLineAsync("signin-copy: nothing was changed: same_database"); return ExitRefused; }
             await using var mine = Database.Create(local, env("BASE_DB_PASSWORD_FILE"));
             await using var other = NpgsqlDataSource.Create(to!);
             // the key of this server, only to OPEN the sealed values that were copied; it never makes a key (a missing key is said, not made)
@@ -81,14 +80,5 @@ public static class SignInCopyCommand
             await error.WriteLineAsync("signin-copy: nothing was changed: " + (ex is PostgresException pg ? $"database:{pg.SqlState} {pg.MessageText}" : ex.GetType().Name));
             return ExitRefused;
         }
-    }
-
-    /// <summary>Whether two connections name the same database (host, port, name, schema): a copy onto itself would delete what it reads.</summary>
-    internal static bool SameDatabase(string a, string b)
-    {
-        var x = new NpgsqlConnectionStringBuilder(a);
-        var y = new NpgsqlConnectionStringBuilder(b);
-        return string.Equals(x.Host, y.Host, StringComparison.OrdinalIgnoreCase) && x.Port == y.Port && string.Equals(x.Database, y.Database, StringComparison.Ordinal)
-            && string.Equals(x.SearchPath ?? "", y.SearchPath ?? "", StringComparison.Ordinal);
     }
 }

@@ -46,4 +46,7 @@ public static class CopyPlan
         new("oidc_refresh"),
         new("instance_settings", Where: Any(InstanceKeys)),
     ];
+
+    /// <summary>Tables that only JulOS has: a database that holds one of them is JulOS (or a copy of it), never the sign-in service, so the copy never writes toward it (decision 132).</summary>
+    public static readonly string[] JulosOnly = ["hosts", "vault_entries", "tool_clients", "store_installs"];
 }

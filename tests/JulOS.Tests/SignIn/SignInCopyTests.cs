@@ -297,6 +297,38 @@ public class SignInCopyTests
         Assert.Equal(1, await CountAsync(i.Service, "select count(*) from passkeys"));
     }
 
+    [Fact]
+    public async Task The_same_database_under_another_name_is_refused_by_what_the_server_says_and_a_JulOS_database_is_never_written_toward()
+    {
+        await using var i = await Install.CreateAsync();
+        // the same schema of the same server, named by localhost instead of 127.0.0.1: the strings differ, the database is one
+        var other = new NpgsqlConnectionStringBuilder(i.Julos.Connection);
+        Assert.Equal("127.0.0.1", other.Host);
+        other.Host = "localhost";
+        foreach (var args in new[] { new[] { "--to", other.ConnectionString, "--replace" }, ["--to", other.ConnectionString, "--reverse"] })
+        {
+            var same = await CopyAsync(i.Env(), args);
+            Assert.Equal(1, same.Exit);
+            Assert.Contains("same_database", same.Error);
+        }
+        Assert.Equal(1, await CountAsync(i.Julos, "select count(*) from hosts"));
+        Assert.Equal(3, await CountAsync(i.Julos, "select count(*) from users"));          // nothing was emptied
+
+        // another JulOS (its own tables hold hosts, the vault, tools) is no target of the way forward, and no source of the way back
+        await using var otherJulos = await AppKit.StartAsync(background: false);
+        var toJulos = await CopyAsync(i.Env(), "--to", otherJulos.Connection, "--replace");
+        Assert.Equal(1, toJulos.Exit);
+        Assert.Contains("target_is_julos", toJulos.Error);
+        var fromJulos = await CopyAsync(i.Env(), "--to", otherJulos.Connection, "--reverse");
+        Assert.Equal(1, fromJulos.Exit);
+        Assert.Contains("source_is_julos", fromJulos.Error);
+        Assert.Equal(0, await CountAsync(otherJulos, "select count(*) from users"));
+        Assert.Equal(3, await CountAsync(i.Julos, "select count(*) from users"));
+
+        // the service itself is neither
+        Assert.Equal(0, (await CopyAsync(i.Env(), "--to", i.Service.Connection)).Exit);
+    }
+
     // ---- the way back ----
 
     [Fact]

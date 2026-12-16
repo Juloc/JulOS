@@ -109,6 +109,24 @@ internal static class CopyRows
     public static bool Same(IReadOnlyList<CopyColumn> a, IReadOnlyList<CopyColumn> b) =>
         a.Count == b.Count && a.Zip(b).All(p => p.First.Name == p.Second.Name && p.First.Type == p.Second.Type && p.First.Nullable == p.Second.Nullable);
 
+    /// <summary>
+    /// Which tables this connection really reads: the system identifier of the server (<c>pg_control_system()</c>), the oid of the database and the schema in use. Two connection strings that name the same tables (<c>localhost</c> and <c>127.0.0.1</c>, a
+    /// name and its address, a port that is forwarded) give the same text, which the strings never show. A failed look is not caught: a copy that cannot tell is refused.
+    /// </summary>
+    public static async Task<string> IdentityAsync(NpgsqlConnection conn, NpgsqlTransaction tx, CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand("select (select system_identifier from pg_control_system())::text || ':' || (select oid from pg_database where datname = current_database())::text || ':' || coalesce(current_schema(), '')", conn, tx);
+        return (string)(await cmd.ExecuteScalarAsync(ct) ?? throw new InvalidOperationException("identity"));
+    }
+
+    /// <summary>Whether the schema in use holds a table that only JulOS has (<see cref="CopyPlan.JulosOnly"/>): then it is JulOS or a copy of it, never the sign-in service.</summary>
+    public static async Task<bool> HoldsJulosTablesAsync(NpgsqlConnection conn, NpgsqlTransaction tx, CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand("select exists (select 1 from information_schema.tables where table_schema = current_schema() and table_name = any ($1))", conn, tx)
+            { Parameters = { new() { Value = CopyPlan.JulosOnly } } };
+        return await cmd.ExecuteScalarAsync(ct) is true;
+    }
+
     /// <summary>Whether the database holds a person.</summary>
     public static async Task<bool> HasPeopleAsync(NpgsqlConnection conn, NpgsqlTransaction tx, CancellationToken ct)
     {

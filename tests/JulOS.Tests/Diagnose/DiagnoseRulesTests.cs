@@ -126,4 +126,16 @@ public class DiagnoseRulesTests
     [InlineData("1.4.2", null, null)]
     public void A_running_version_is_outdated_only_when_both_are_versions_and_the_catalog_is_newer(string? running, string? catalog, bool? expected) =>
         Assert.Equal(expected, DiagnoseRules.Outdated(running, catalog));
+
+    [Fact]
+    public void The_proxy_card_takes_caddys_status_widget_by_its_origin_and_nothing_of_another_app()
+    {
+        var other = new Base.Ui.WidgetEntry("files", "Files", "status", "Status", ["2x1"], "https://files.example.com/widgets/status");
+        var first = new Base.Ui.WidgetEntry("caddy", "Caddy", "traffic", "Traffic", ["2x1"], "https://caddy.example.com/widgets/traffic");
+        var status = new Base.Ui.WidgetEntry("caddy", "Caddy", "status", "Proxy status", ["1x1", "2x1"], "https://caddy.example.com/widgets/status");
+        Assert.Same(status, DiagnosePage.CaddyWidget("https://caddy.example.com", [other, first, status]));
+        Assert.Same(first, DiagnosePage.CaddyWidget("https://caddy.example.com/", [other, first]));
+        Assert.Null(DiagnosePage.CaddyWidget("https://caddy.example.com", [other]));
+        Assert.Null(DiagnosePage.CaddyWidget(null, [other, status]));
+    }
 }

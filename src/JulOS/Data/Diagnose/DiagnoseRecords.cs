@@ -31,9 +31,6 @@ public sealed record DiagnoseView(DateTimeOffset Now, IReadOnlyList<DiagConnecti
 
     public bool KeyOpen { get; init; }
 
-    /// <summary>Whether JulOS holds the key of Caddy's setup door (the start package made it); without it the domain and the certificates are not read here, and the page says where they are.</summary>
-    public bool CaddySetup { get; init; }
-
     /// <summary>The address of Caddy's own pages, when a live link names it.</summary>
     public string? CaddyOrigin { get; init; }
 }

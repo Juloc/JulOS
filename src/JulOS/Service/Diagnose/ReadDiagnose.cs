@@ -35,7 +35,6 @@ public sealed class ReadDiagnose(TimeProvider clock, JulOS.Desktop.AboutMemory a
         var config = batch.Add(BackupSettings.ReadSql, BackupSettings.ReadRow);
         var status = batch.Add(BackupStatusStore.ReadSql, BackupStatusStore.Read);
         var recovery = batch.Add(RecoveryStore.StateSql, RecoveryStore.ReadState);
-        var setupKey = batch.Add(JulOS.Setup.SetupLink.OriginSql, r => r.GetString(0), JulOS.Setup.StoreSetupKey.Scope);
         var caddy = batch.Add(CaddySql, r => r.GetString(0));
         await batch.RunAsync(c.Ct);
         if (!owner.Items.Single()) return CentreErrors.OwnerOnly;
@@ -48,7 +47,6 @@ public sealed class ReadDiagnose(TimeProvider clock, JulOS.Desktop.AboutMemory a
         {
             Silent = about.Silent(),
             KeyOpen = RecoveryStore.Parse(recovery.Items).State != "confirmed",
-            CaddySetup = setupKey.Items.Count > 0,
             CaddyOrigin = caddy.Items.FirstOrDefault(),
         };
     }

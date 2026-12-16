@@ -10,23 +10,35 @@ namespace JulOS.Diagnose;
 
 /// <summary>
 /// The diagnose page (area "Diagnose, only for you" of the settings, the owner of the centre alone: another administrator and everybody else get a 403): the state of the whole install at a glance, with a repair
-/// button where one exists. ONE read (<see cref="ReadDiagnose"/>: the links, the backup, the error groups), no outside call: Caddy's setup state and the versions are parts of fixed height
-/// (<see cref="DiagnoseDomainPart"/>, <see cref="DiagnoseVersionsPart"/>, SHELL-02) and do not count in the head. Only what has a real source is shown. "Back up now" is a post of the page itself and works without script.
+/// button where one exists. ONE read (<see cref="ReadDiagnose"/>: the links, the backup, the error groups), no outside call: Caddy's widget "Proxy status" is a frame of Caddy itself (decision 137) and the versions are a part of fixed height
+/// (<see cref="DiagnoseVersionsPart"/>, SHELL-02); neither counts in the head. Only what has a real source is shown. "Back up now" is a post of the page itself and works without script.
 /// </summary>
 [Page(DiagnosePage.Address, HubPermissions.Centre, MaxBody = 4096)]
-public sealed class DiagnosePage(ReadDiagnose read, RunBackup run) : Page
+public sealed class DiagnosePage(ReadDiagnose read, RunBackup run, JulOS.Desktop.AboutMemory about, DeskFrames frames) : Page
 {
     public const string Address = "/settings/diagnose", ErrorAt = "/settings/diagnose/errors";
 
     private const string RunForm = "diag-backup-run";
 
     private DiagnoseView _view = null!;
+    private WidgetEntry? _caddy;
 
     public override async ValueTask Load(PageContext c)
     {
         var result = await c.Run(read, default);
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = result.Value;
+        // Caddy's live link stands for its tile here (the page is the owner's alone): its widgets, as the desk's memory read them from its about, when a window may frame its address
+        if (_view.CaddyOrigin is { } caddy)
+            _caddy = CaddyWidget(caddy, about.Entries([new AppEntry("caddy", "Caddy", "", caddy.TrimEnd('/') + "/")], frames.Origins(), c.Caller!.Language == "de" ? "de" : "en"));
+    }
+
+    /// <summary>Caddy's own widget "Proxy status" (its <c>/widgets/status</c>, else its first widget), from the widgets the desk knows (memory, no outside call); null when Caddy has no live link or tells none.</summary>
+    public static WidgetEntry? CaddyWidget(string? origin, IReadOnlyList<WidgetEntry> entries)
+    {
+        if (origin is null) return null;
+        var own = entries.Where(e => string.Equals(DeskFrames.OriginOf(e.Src), origin.TrimEnd('/'), StringComparison.OrdinalIgnoreCase)).ToList();
+        return own.FirstOrDefault(e => e.Src.EndsWith("/widgets/status", StringComparison.Ordinal)) ?? own.FirstOrDefault();
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -59,7 +71,7 @@ public sealed class DiagnosePage(ReadDiagnose read, RunBackup run) : Page
         var tally = DiagnoseRules.Count(lines);
 
         page.Add(Head(tally, v.Now));
-        page.Add(new El(Tag.Div, v.CaddySetup ? DomainSlot() : InCaddy(v.CaddyOrigin), Connections(links), Backup(v, lastHealth, restoreHealth, scheduleHealth), VersionsSlot(), ErrorList(errors, v)).Class("diag"));
+        page.Add(new El(Tag.Div, Proxy(_caddy), Connections(links), Backup(v, lastHealth, restoreHealth, scheduleHealth), VersionsSlot(), ErrorList(errors, v)).Class("diag"));
     }
 
     private static string SettingsBack => "/settings";
@@ -81,15 +93,10 @@ public sealed class DiagnosePage(ReadDiagnose read, RunBackup run) : Page
 
     // ---- the sections ----
 
-    private static IComponent DomainSlot() => new Deferred(DiagnoseDomainPart.Address, 440, 560);
-
-    /// <summary>An install without the key of Caddy's setup door (one that ran before the start package): the domain and the certificates are on Caddy's own pages; one quiet line says so, with the way there when a link names Caddy. Not counted in the head.</summary>
-    private static IComponent InCaddy(string? origin) =>
-        new Card("diagnose.domain", new RowList(DiagRowPlain(origin)));
-
-    private static IComponent DiagRowPlain(string? origin) =>
-        new ListRow(new Lead(Ic.Globe), new T("diagnose.domain.in_caddy"), new T("diagnose.domain.in_caddy_text"),
-            origin is null ? [] : [new El(Tag.Div, new LinkButton(origin, "diagnose.domain.open_caddy", ButtonKind.Tonal) { IconName = Ic.Lock }).Class("row-end")]);
+    /// <summary>The domains and the certificates are Caddy's (decision 137): the page shows Caddy's own widget "Proxy status" as the desk does, at its wide size, or one quiet line while Caddy tells none. Not counted in the head.</summary>
+    private IComponent Proxy(WidgetEntry? caddy) => caddy is null
+        ? new Card("diagnose.proxy", new Muted("diagnose.proxy.none"))
+        : new Card("diagnose.proxy", new WidgetFrame(caddy, WidgetSize.Wide, Address, frames.Origins()));
 
     private static IComponent VersionsSlot() => new Deferred(DiagnoseVersionsPart.Address, 360, 520);
 

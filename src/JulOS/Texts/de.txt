@@ -956,9 +956,8 @@ diagnose.backup.key_ok = Bestätigt
 diagnose.backup.key_go = Einrichten
 diagnose.day = {d}.{m}.
 diagnose.day_year = {d}.{m}.{y}
-diagnose.domain.in_caddy = Domain und Zertifikate verwaltet Caddy
-diagnose.domain.in_caddy_text = Auf Caddys eigenen Seiten siehst du Domain, DNS und wann die Zertifikate ablaufen.
-diagnose.domain.open_caddy = Caddy öffnen
+diagnose.proxy = Proxy
+diagnose.proxy.none = Caddy zeigt hier seinen Proxy-Status, sobald es mit JulOS verbunden ist.
 err.errors.group_missing = Diese Fehlergruppe gibt es nicht (mehr).
 history.errors.clear = Fehlermeldungen einer App gelöscht
 

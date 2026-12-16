@@ -82,7 +82,7 @@ public partial class DiagnosePageTests
         var (_, admin) = await h.Host.Kit.AddPersonAsync("Other Admin", "admin");
         var app = await LinkAsync(h, "Calendar", "https://calendar.example.com", "calendar");
         await GroupAsync(h, app, "0123456789abcdef", 14, "2 hours");
-        var paths = new[] { Page, DiagnoseDomainPart.Address, DiagnoseVersionsPart.Address, "/settings/diagnose/errors/" + app.ToString("D") + "/0123456789abcdef" };
+        var paths = new[] { Page, DiagnoseVersionsPart.Address, "/settings/diagnose/errors/" + app.ToString("D") + "/0123456789abcdef" };
 
         foreach (var path in paths) Assert.Equal(HttpStatusCode.OK, (await GetAsync(h, path, owner)).Status);
         foreach (var path in paths)
@@ -94,7 +94,7 @@ public partial class DiagnosePageTests
         // a post of another administrator changes nothing
         Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(h, Page, admin, ("_form", "diag-backup-run"))).Status);
         Assert.Empty(BackupFiles.Dumps(h.Dir));
-        Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(h, paths[3], admin, ("_form", "diag-clear-app"))).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(h, paths[2], admin, ("_form", "diag-clear-app"))).Status);
         Assert.Equal(1, await h.Data.ScalarAsync<long>("select count(*) from app_errors", CancellationToken.None));
 
         // the services refuse a member and an administrator who is not the owner by their own check, too
@@ -153,14 +153,10 @@ public partial class DiagnosePageTests
         Assert.Matches(@"\b\d{2}:\d{2}\b", ok);
         Assert.Contains("2 KB", ok);
 
-        // without the key of Caddy's setup door the page says where the domain is, with the way to Caddy's pages when a link names Caddy; it is not counted
-        Assert.Contains("Domain und Zertifikate verwaltet Caddy", ok);
-        Assert.DoesNotContain(DiagnoseDomainPart.Address, ok);
+        // the domains and certificates are Caddy's: no cards of JulOS's own, one quiet line while Caddy tells no widget; it is not counted
+        Assert.DoesNotContain("Domain &amp; DNS", ok);
         Assert.DoesNotContain("Startpaket", ok);
-        await LinkAsync(h, "Caddy", "https://caddy.example.com", "caddy");
-        var caddy = (await GetAsync(h, Page, owner)).Html;
-        Assert.Contains("href=\"https://caddy.example.com\"", caddy);
-        Assert.Contains("Alles in Ordnung", caddy);
+        Assert.Contains("Proxy-Status", ok);
 
         // the recovery key not confirmed is the one thing left, with the way to the backup page
         await KeyAsync(h, confirmed: false);
@@ -257,14 +253,27 @@ public partial class DiagnosePageTests
     }
 
     [Fact]
-    public async Task The_parts_answer_without_caddy_or_apps_with_a_line_and_the_versions_of_julos()
+    public async Task The_proxy_card_is_caddys_own_widget_framed_at_its_address()
     {
         await using var h = await BackupHost.StartAsync();
         var owner = await h.Host.SessionOfAsync(OldInstall.OwnerId);
-        var domain = (await GetAsync(h, DiagnoseDomainPart.Address, owner)).Html;
-        Assert.Contains("Domain &amp; DNS", domain);
-        Assert.Contains("Zertifikate", domain);
-        Assert.Contains("Caddys Einrichtung", domain);          // the text of err.setup.off: no key for the door, said in one line, nothing invented
+        await LinkAsync(h, "Caddy", "https://caddy.example.com", "caddy");
+        var services = h.Host.Kit.App.Services;
+        await services.GetRequiredService<JulOS.Desktop.DeskMemory>().LoadAsync(services.GetRequiredService<Npgsql.NpgsqlDataSource>(), CancellationToken.None);
+        using var about = System.Text.Json.JsonDocument.Parse("""[{"id":"status","name":{"en":"Proxy status","de":"Proxy-Status"},"sizes":["1x1","2x1"],"path":"/widgets/status"}]""");
+        services.GetRequiredService<JulOS.Desktop.AboutMemory>().Set("https://caddy.example.com", about.RootElement.Clone());
+
+        var html = (await GetAsync(h, Page, owner)).Html;
+        Assert.Contains("src=\"https://caddy.example.com/widgets/status?size=2x1\"", html);
+        Assert.DoesNotContain("sobald es mit JulOS verbunden ist", html);
+        Assert.DoesNotContain("Domain &amp; DNS", html);
+    }
+
+    [Fact]
+    public async Task The_versions_part_answers_without_apps_with_the_versions_of_julos()
+    {
+        await using var h = await BackupHost.StartAsync();
+        var owner = await h.Host.SessionOfAsync(OldInstall.OwnerId);
         var versions = (await GetAsync(h, DiagnoseVersionsPart.Address, owner)).Html;
         Assert.Contains("JulOS", versions);
         Assert.Contains("Basis", versions);

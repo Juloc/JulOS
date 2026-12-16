@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- Diagnose: the cards "Domain & DNS" and "Certificates" are gone; the domains and certificates are Caddy's, and the page shows Caddy's own widget "Proxy status" in their place, the same tile as on the desk (decision 137). Until Caddy is linked and tells the widget, one quiet line says so.
 - Diagnose, on a long-running install: the head counts an app that does not answer and a link that was cut with nothing in its place; a link replaced by a newer one of the same app is shown as "Replaced" and not counted. Such rows get "Remove" (with a question; a live key is taken back first). Dates read the short way ("14.12., 20:12"). The backup card says when the recovery key is not confirmed yet, with the way to set it up. Without the key of Caddy's setup door (an install older than the start package) the domain card says that Caddy keeps the domain and the certificates and opens Caddy.
 - An install that had people before the guided setup came is never put into it: no banner "Setup: step n of 7" and no first visit to the steps (decision 136).
 - Diagnose (settings, "Diagnose · nur für dich", the owner alone): the state of the install at a glance: a head that counts what needs you, Caddy's setup state per name (DNS, certificate, route), the links of the apps with "Connect again", the backup with "Back up now", the versions against the store catalog and the error reports of the apps grouped as new, rare and fixed, each with its detail and a button to clear it.

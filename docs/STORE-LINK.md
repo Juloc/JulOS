@@ -134,7 +134,7 @@ Under the notify door of the apps of the family (`/api/apps/notify`), but its be
 | Audience | Who |
 |---|---|
 | `admins` | the people who hold the client's first role (the owner of the centre too) |
-| `everyone` | everybody who holds a role the client still offers (the owner too), at most 50 |
+| `everyone` | everybody who holds a role the client still offers (the owner too), every holder, up to a hard cap of 500 people per message (logged when it is hit); the delivery limits of every app stay (20 messages an hour for the client, 5 an hour for a person) |
 | `person` | `to` (the person's sub at JulOS, a Guid) only when they hold a role; else `dropped: no_recipient`, the same answer as for a sub nobody has |
 
 `link` is a path of the app (`/pages/7`) or an https address on the client's OWN origin (shown as origin + path); any other origin, a user in the address, another port or a path with a space is `400 bad_link`. The delivery is `NoticeDelivery`'s: 20 messages an hour for the client, 5 an hour for a person, a `key` seen for the same audience in the last 30 minutes is `dropped: duplicate`, one history line per person without text, the title begins with the app's name. The bell holds 120 characters of title and 300 of text: what does not fit is cut with an ellipsis, never refused. The severity is the bell's level (success is `ok`, warning `warn`, error `danger`). Errors: `401` (no or wrong token), `400 bad_title`, `bad_text`, `bad_severity`, `bad_key`, `bad_audience`, `bad_link`, `bad_request`, `403 app_disabled` (the client is blocked), `429 rate_limited`.

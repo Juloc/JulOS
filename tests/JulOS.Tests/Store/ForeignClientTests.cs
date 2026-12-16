@@ -456,6 +456,24 @@ public class ForeignClientTests
     }
 
     [Fact]
+    public async Task Everyone_reaches_every_holder_of_a_role_past_fifty_up_to_a_hard_cap_of_500()
+    {
+        await using var f = await Foreign.StartAsync();
+        var token = Str(await f.RegisterAsync(), "notifyToken");
+        await f.Centre.Data.ExecAsync("insert into users (id, name, password_hash, totp_secret) select gen_random_uuid(), 'crowd-' || g, 'x', 'x' from generate_series(1, 120) g", CancellationToken.None);
+        await f.Centre.Data.ExecAsync("insert into oidc_roles (app_id, user_id, role) select (select id from oidc_apps where client_id = 'wiki'), id, 'user' from users where name like 'crowd-%'", CancellationToken.None);
+        var all = await NotifyAsync(f, token, Message("everyone", title: "To the whole team"));
+        Assert.Equal(HttpStatusCode.Accepted, all.Status);
+        Assert.True(all.Body.GetProperty("results").GetArrayLength() >= 120, "the 50 cap is gone");
+        // the hard cap: 570 holders, 500 results (the limits of the delivery, 20 an hour for the client and 5 for a person, are NoticeDelivery's and stay)
+        await f.Centre.Data.ExecAsync("insert into users (id, name, password_hash, totp_secret) select gen_random_uuid(), 'more-' || g, 'x', 'x' from generate_series(1, 450) g", CancellationToken.None);
+        await f.Centre.Data.ExecAsync("insert into oidc_roles (app_id, user_id, role) select (select id from oidc_apps where client_id = 'wiki'), id, 'user' from users where name like 'more-%'", CancellationToken.None);
+        var capped = await NotifyAsync(f, token, Message("everyone", title: "Again"));
+        Assert.Equal(HttpStatusCode.Accepted, capped.Status);
+        Assert.Equal(NotifyRules.MaxForeignRecipients, capped.Body.GetProperty("results").GetArrayLength());
+    }
+
+    [Fact]
     public async Task Admins_reach_only_the_first_role_everyone_every_role_and_a_person_only_with_a_role_and_a_disabled_client_gets_403()
     {
         await using var f = await Foreign.StartAsync();

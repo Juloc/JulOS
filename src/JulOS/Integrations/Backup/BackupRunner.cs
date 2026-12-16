@@ -12,7 +12,7 @@ namespace JulOS.Backup;
 /// <summary>
 /// The backup runs (docs/BACKUP.md): a dump of the database and its checksum into the folder (<c>backup</c> in the data folder), the key files beside it, the retention, the copy to the second target, and the weekly test that reads the newest dump back into a throw-away schema.
 /// One run at a time (a click of the owner and the daily run wait for each other). A failure is a status with a code, never an exception that stops the server; a failure of the second target or of the test never makes the local backup a failure, and a failure of the key files (after a good dump) is a status of its own that leaves the dump, the retention and the copy as they are.
-/// Ported from the old JulOS's <c>BackupService</c> (folder target only). No cryptography of its own: the key files use <see cref="RecoveryKey"/>, which is AES-GCM of .NET.
+/// Ported from the old JulOS's <c>BackupService</c> (folder target only). No cryptography of its own: the dump file is the base's <see cref="EncryptedStream"/> (<see cref="DumpFile"/>), the key files use the base's <see cref="RecoveryKey"/>, the second target is the base's <see cref="FolderTarget"/> (decision 134).
 /// </summary>
 public sealed class BackupRunner(NpgsqlDataSource db, BackupPaths paths, BackupKey key, BackupSettings settings, BackupStatusStore status, RecoveryStore recovery, BackupDatabase database, TimeProvider clock, ILogger<BackupRunner> log)
 {

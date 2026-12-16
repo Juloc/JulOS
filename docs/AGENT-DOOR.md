@@ -4,7 +4,7 @@ An app (files, remote, calculator ...) can send a request to the agent on a pers
 
 ## Getting the right
 
-Ask for the scope `agent` in the connect flow. An administrator of this JulOS grants the right (the connect pages are for the administration, `BasePermissions.Settings`), and the consent says so: "Send requests to the agents on the machines of every person of this JulOS (the agent decides for itself what it allows)". The key is not bound to the person who agreed: the app names the person in `X-JulOS-Person` and may name any active person (decision 42, the same trust as the right `signin`). Grant it only to an app you trust with every person's machines. Find the machine ids with the hosts door (`docs/HOSTS-DOOR.md`, scope `hosts`).
+Ask for the scope `agent` in the connect flow. The owner of this JulOS grants the right (another administrator cannot give it, decision 122), and the consent says so: "Send requests to the agents on the machines of every person of this JulOS (the agent decides for itself what it allows)". The key is not bound to the person who agreed: the app names the person in `X-JulOS-Person` and may name any active person (decision 42, the same trust as the right `signin`). Grant it only to an app you trust with every person's machines. Find the machine ids with the hosts door (`docs/HOSTS-DOOR.md`, scope `hosts`).
 
 ## Asking
 
@@ -45,7 +45,7 @@ HTTP 200 whenever the agent answered, whatever its own status was:
 | 400 | `bad_method`, `bad_path`, `bad_body`, `bad_timeout` | a field breaks the rules above |
 | 401 | | no or a wrong key, or the key has no `agent` right |
 | 404 | `not_found` | the machine is unknown or is not the person's (one answer for both) |
-| 404 | `unknown_person` | the `sub` is unknown or the person is blocked |
+| 404 | `unknown_person` | the `sub` is unknown, the person is blocked, or the person holds no role in the calling app |
 | 409 | `no_agent` | no agent is set up on the machine |
 | 409 | `agent_offline` | the agent is not connected now (or the link broke meanwhile) |
 | 413 | | the request body is over 256 KiB |

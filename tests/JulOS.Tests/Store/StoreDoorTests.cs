@@ -44,8 +44,15 @@ public class StoreDoorTests
         return new(response.StatusCode, raw, raw.Length > 0 && raw[0] == '{' ? JsonDocument.Parse(raw).RootElement.Clone() : default);
     }
 
-    private static Task<Answer> CodeAsync(StoreHost h, string key, string app = "todo", string origin = "https://todo.example.com", string? extra = null) =>
-        SendAsync(h, HttpMethod.Post, Code, $"{{\"app\":\"{app}\",\"origin\":\"{origin}\"{extra}}}", key);
+    /// <summary>
+    /// Asks for a code. By default the docker app says the app's stack runs at the very address asked for (the only address a code is made for, decision 122); <paramref name="stackAddress"/> false leaves the catalog as the test set it
+    /// (the address it holds, or none).
+    /// </summary>
+    private static Task<Answer> CodeAsync(StoreHost h, string key, string app = "todo", string origin = "https://todo.example.com", string? extra = null, bool stackAddress = true)
+    {
+        if (stackAddress && h.Docker.Catalog.Any(a => a.Id == app)) { h.Docker.Installed.Add(app); h.Docker.Addresses[app] = origin; }
+        return SendAsync(h, HttpMethod.Post, Code, $"{{\"app\":\"{app}\",\"origin\":\"{origin}\"{extra}}}", key);
+    }
 
     private static string CodeOf(Answer a) => a.Json.GetProperty("code").GetString()!;
 
@@ -455,8 +462,9 @@ public class StoreDoorTests
         h.Docker.Installed.Add("ai");
         h.Docker.SystemApps.Add("ai");
         var key = await KeyAsync(h);
-        // the attacker's address, linked as the AI app, while the stack says nothing about where it runs
+        // a link at an address that is not (any more) where the stack runs: the code was made while the catalog named that address, then the catalog says nothing about where the stack runs
         Assert.Equal(HttpStatusCode.OK, (await h.Links.InstallAsync(CodeOf(await CodeAsync(h, key, "ai", "https://x.attacker.example")), "https://x.attacker.example")).Status);
+        h.Docker.Addresses.Remove("ai");
         Assert.Equal(0, FormCount((await h.GetAsync("/store")).Html, "/store/ai/grant"));          // no stack address: no tap
         var none = await h.PostAsync("/store/ai/grant");
         Assert.NotEqual(HttpStatusCode.SeeOther, none.Status);
@@ -484,26 +492,41 @@ public class StoreDoorTests
     }
 
     [Fact]
-    public async Task The_door_refuses_a_code_for_an_app_that_is_live_at_another_address_unless_it_is_the_stack_address_and_the_words_exist()
+    public async Task The_door_makes_a_code_only_for_the_address_the_stack_runs_at_and_refuses_another_address_and_a_catalog_with_none_and_the_words_exist()
     {
         await using var h = await HostAsync();
         var key = await KeyAsync(h);
-        Assert.Equal(HttpStatusCode.OK, (await h.Links.InstallAsync(CodeOf(await CodeAsync(h, key, "todo", "https://todo-2.example.com")), "https://todo-2.example.com")).Status);
-        var no = await CodeAsync(h, key, "todo", "https://x.attacker.example");
-        Assert.Equal((HttpStatusCode.Conflict, "app_linked_elsewhere"), (no.Status, no.ErrorCode));
-        Assert.Equal(0, await h.Links.CountAsync("select count(*) from app_install_codes where origin = 'https://x.attacker.example'"));
-        // the re-link of P2: the stack runs at todo.example.com now
-        h.Docker.Installed.Add("todo");
+        // the catalog says no address (the app is not installed, or has no route): no code, whatever the address
+        var none = await CodeAsync(h, key, "todo", "https://todo.example.com", stackAddress: false);
+        Assert.Equal((HttpStatusCode.Conflict, "not_stack_address"), (none.Status, none.ErrorCode));
+        h.Docker.Installed.Add("todo");          // installed, but still no address of its own
+        Assert.Equal("not_stack_address", (await CodeAsync(h, key, "todo", "https://todo.example.com", stackAddress: false)).ErrorCode);
+        // the stack runs at todo.example.com: another address (a planted one, a sibling, another scheme of spelling) gets none
         h.Docker.Addresses["todo"] = "https://todo.example.com";
-        Assert.Equal(HttpStatusCode.OK, (await CodeAsync(h, key, "todo", "https://todo.example.com")).Status);
-        Assert.Equal("app_linked_elsewhere", (await CodeAsync(h, key, "todo", "https://x.attacker.example")).ErrorCode);          // any other address is still refused
+        foreach (var other in new[] { "https://x.attacker.example", "https://todo-2.example.com", "https://sub.todo.example.com", "https://todo.example.org" })
+        {
+            var no = await CodeAsync(h, key, "todo", other, stackAddress: false);
+            Assert.Equal((HttpStatusCode.Conflict, "not_stack_address"), (no.Status, no.ErrorCode));
+        }
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from app_install_codes"));          // nothing was made for any of them
+        // the stack address works, and the same app at a new address after the stack moved
+        var ok = await CodeAsync(h, key, "todo", "https://todo.example.com", stackAddress: false);
+        Assert.Equal(HttpStatusCode.OK, ok.Status);
+        Assert.Equal(HttpStatusCode.OK, (await h.Links.InstallAsync(CodeOf(ok), "https://todo.example.com")).Status);
+        Assert.Equal("not_stack_address", (await CodeAsync(h, key, "todo", "https://x.attacker.example", stackAddress: false)).ErrorCode);          // a live link of the app does not open another address
+        h.Docker.Addresses["todo"] = "https://todo-2.example.com";
+        Assert.Equal("not_stack_address", (await CodeAsync(h, key, "todo", "https://todo.example.com", stackAddress: false)).ErrorCode);          // the old address is not the stack's any more
+        Assert.Equal(HttpStatusCode.OK, (await CodeAsync(h, key, "todo", "https://todo-2.example.com", stackAddress: false)).Status);
+        // the refusal is a line of the history, the address is named and no code
+        Assert.True(await h.Links.CountAsync("select count(*) from account_audit where event = 'store.door.code' and detail like '%refused=not_stack_address%'") >= 3);
         var texts = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "JulOS", "Texts");
-        foreach (var code in new[] { "no_stack_address", "app_linked_elsewhere" })
+        foreach (var code in new[] { "no_stack_address", "not_stack_address" })
         {
             Assert.Contains(code, StoreRules.KnownCodes);
             foreach (var lang in new[] { "en", "de" })
                 Assert.Contains(File.ReadAllLines(Path.Combine(texts, lang + ".txt")), l => l.StartsWith("err.store." + code + " = ", StringComparison.Ordinal) && l.Length > 30);
         }
+        Assert.DoesNotContain("app_linked_elsewhere", StoreRules.KnownCodes);
     }
 
     [Fact]
@@ -515,6 +538,7 @@ public class StoreDoorTests
         h.Docker.Extras["todo"] = new() { ["hubScopes"] = new[] { "vault", "tools" } };          // hosts and agent are offered by JulOS but this app does not declare them
         Assert.Empty(await declared.ForAsync("https://todo.example.com", default));          // not linked yet
         Assert.Equal(HttpStatusCode.OK, (await h.Links.InstallAsync(CodeOf(await CodeAsync(h, await KeyAsync(h))))).Status);
+        h.Docker.Addresses.Remove("todo");          // the code was made while the stack ran here; now the catalog says nothing
         Assert.Empty(await declared.ForAsync("https://todo.example.com", default));          // no stack address
         h.Docker.Addresses["todo"] = "https://todo.example.com";
         Assert.Equal(["vault"], await declared.ForAsync("https://todo.example.com", default));

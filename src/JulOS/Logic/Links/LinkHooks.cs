@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 using Base.Accounts;
 using Base.Data;
@@ -21,6 +22,12 @@ public sealed class LinkHooks(JulOS.Desktop.DeskMemory desk)
 
     /// <summary>The definition of the app is made before the services exist; the host hands them over once they do (the services are singletons).</summary>
     public void Bind(IServiceProvider services) => _services = services;
+
+    /// <summary>
+    /// The owner-only rights an exchange ADDED to the app (<see cref="LinkRules.OwnerOnly"/>), noted by <see cref="ChangedAsync"/> for the transaction of that exchange and read by <see cref="GrantedAsync"/> right after (the base calls the one, then the other, with the same
+    /// transaction object): a reconnect that only keeps a right the app already held is not a grant of it. Weak by the transaction, so nothing outlives it.
+    /// </summary>
+    private readonly ConditionalWeakTable<SqlTx, string[]> _added = new();
 
     private T Get<T>() where T : notnull => _services.GetRequiredService<T>();
 
@@ -48,6 +55,9 @@ public sealed class LinkHooks(JulOS.Desktop.DeskMemory desk)
         var link = await LinkStore.FindAsync(tx, app.Id, ct);
         var code = g.Via == ConnectGrant.Install ? await InstallCodes.SpentNowAsync(tx, ct) : null;
         if (g.Via == ConnectGrant.Install && code is null) throw new InvalidOperationException("An install without a code.");
+        // the strong rights and the AI entry are the owner's to give: an administrator who is not the owner may connect an app and give it every other right (decision 123)
+        if (g.Via == ConnectGrant.Consent && _added.TryGetValue(tx, out var strong) && strong.Length > 0 && (g.GrantedBy is not { } granter || !await AppRegistry.IsOwnerAsync(tx, granter, ct)))
+            throw new InvalidOperationException("Only the owner of the centre gives an app the rights " + string.Join(", ", strong) + ".");
         // only the owner of the centre makes sign-in clients: an administrator who is not the owner may connect an app, but not give it a way in to the people's accounts (decision 18)
         if (g.Via == ConnectGrant.Consent && app.Scopes.Contains(LinkRules.SignIn) && g.Extras.ContainsKey(ConnectExtra.SigninRedirect.Name) && (g.GrantedBy is not { } by || !await AppRegistry.IsOwnerAsync(tx, by, ct)))
             throw new InvalidOperationException("Only the owner of the centre lets an app sign people in.");
@@ -116,6 +126,7 @@ public sealed class LinkHooks(JulOS.Desktop.DeskMemory desk)
     {
         desk.Poke();
         var now = Get<TimeProvider>().GetUtcNow();
+        _added.AddOrUpdate(tx, [.. after.Except(before).Where(LinkRules.IsOwnerOnly)]);
         var lost = before.Except(after).ToArray();
         if (after.Count == 0) await InstallCodes.DeleteUnusedOfAsync(tx, app.Id, ct);          // the codes of an issuer die with its rights
         if (lost.Length == 0) return;

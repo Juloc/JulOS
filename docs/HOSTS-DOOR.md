@@ -4,7 +4,7 @@ JulOS keeps the list of the person's machines and the agent on each. A connected
 
 ## Getting the right
 
-The app connects to JulOS with the base's connect flow and asks for the scope `hosts`. An administrator of this JulOS agrees on the consent page; the app receives a key. The consent says that the right covers the machines of every person of this JulOS: the key is not bound to the person who agreed, and the app may name any active person in `X-JulOS-Person` (decision 42, the same trust as the right `signin`). Grant it only to an app you trust with every person's machine list.
+The app connects to JulOS with the base's connect flow and asks for the scope `hosts`. The owner of this JulOS agrees on the consent page (another administrator cannot give this right, decision 122); the app receives a key. The key is not bound to the person who agreed, and the app may name in `X-JulOS-Person` any active person who has a role in THAT app (decision 42, 122). Grant it only to an app you trust with its people's machine lists.
 
 ## Asking
 
@@ -33,6 +33,6 @@ curl https://julos.example.com/api/hosts/v1 \
 | Status | Code | When |
 |---|---|---|
 | 401 | | no or a wrong key, or the key has no `hosts` right |
-| 404 | `unknown_person` | the `sub` is unknown or the person is blocked (one answer for both) |
+| 404 | `unknown_person` | the `sub` is unknown, the person is blocked, or the person holds no role in the calling app (one answer for all three) |
 
 The same host address, 192.0.2.10 in these examples, is never a real one. Saved connections and logins are not here: keep them in the vault (`docs/VAULT.md`).

@@ -123,6 +123,8 @@ public class SealedColumnsTests
             ["base/src/Base.Web/Push/PushSender.cs"] = "the encryption of a push message (WebPush.Encrypt), nothing is stored",
             ["base/src/Base.Accounts/Logic/WebPush.cs"] = "the encryption of a push message, nothing is stored",
             ["base/src/Base.Accounts/Logic/SecretBox.cs"] = "the box itself",
+            ["base/src/Base.Accounts/Logic/Rfc8188.cs"] = "the content coding of a push message and of a backup file, nothing is stored in a column",
+            ["base/src/Base.Web/Backup/RecoveryKey.cs"] = "wraps the secret key with a recovery key into a file, no column",
             ["src/JulOS/Logic/Tools/ToolProposals.cs"] = "tool_proposals.args_sealed",
             ["src/JulOS.Core/Logic/Hub/IssuerKeys.cs"] = "oidc_keys.private_sealed",
             ["src/JulOS/Logic/Import/AccountPlanner.cs"] = "users.totp_secret and oidc_keys.private_sealed (the import)",

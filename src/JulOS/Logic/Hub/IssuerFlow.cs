@@ -73,8 +73,9 @@ public sealed class IssuerFlow(NpgsqlDataSource db)
     /// <summary>A whole family ends (reuse of a dead token, or the person lost the right): the tokens and the access tokens that came of it go. With <paramref name="logout"/> the session also ends at the app (the logout token is queued), as for a reused code.</summary>
     public async Task RevokeFamilyAsync(Guid family, Guid appId, Guid sessionId, bool logout, DateTimeOffset now, CancellationToken ct = default)
     {
-        await db.ExecAsync("delete from oidc_tokens where code_hash = $1", ct, FamilyKey(family));
-        await db.ExecAsync("delete from oidc_refresh where family = $1", ct, family);
+        // every access token the app got for this session goes (the first one from the exchange of the code too), and the family; both rows belong to the app (DATA-01)
+        await db.ExecAsync("delete from oidc_tokens where app_id = $1 and session_id = $2", ct, appId, sessionId);
+        await db.ExecAsync("delete from oidc_refresh where family = $1 and app_id = $2", ct, family, appId);
         if (logout) await EnqueueLogoutsAsync(appId, sessionId, userId: null, "refresh_reused", now, ct);
     }
 
@@ -84,7 +85,7 @@ public sealed class IssuerFlow(NpgsqlDataSource db)
     public async Task<bool> RevokeReusedCodeAsync(string codeHash, Guid appId, DateTimeOffset now, CancellationToken ct = default)
     {
         if (await db.ScalarAsync<Guid?>("select session_id from oidc_codes where hash = $1 and app_id = $2 and used_at is not null", ct, codeHash, appId) is not { } session) return false;
-        await db.ExecAsync("delete from oidc_tokens where code_hash = $1", ct, codeHash);
+        await db.ExecAsync("delete from oidc_tokens where code_hash = $1 and app_id = $2", ct, codeHash, appId);
         await EnqueueLogoutsAsync(appId, session, userId: null, "code_reused", now, ct);
         return true;
     }

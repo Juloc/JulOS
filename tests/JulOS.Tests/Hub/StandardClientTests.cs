@@ -10,7 +10,7 @@ using Microsoft.IdentityModel.Tokens;
 namespace JulOS.Tests.Hub;
 
 /// <summary>
-/// Decision 121 (docs/OIDC-CLIENTS.md): the sign-in centre as a standard OIDC client library uses it. The client is made through <see cref="StandardClients"/> on the imported made-up install, the tokens are checked the way a stock .NET client checks them
+/// Decision 124 (docs/OIDC-CLIENTS.md): the sign-in centre as a standard OIDC client library uses it. The client is made through <see cref="StandardClients"/> on the imported made-up install, the tokens are checked the way a stock .NET client checks them
 /// (Microsoft's <see cref="JsonWebTokenHandler"/> with keys read from <c>/oidc/jwks</c>), and the doors are driven as a browser and an app drive them. Nobody here is real, every secret is throwaway (SEC-06).
 /// </summary>
 public class StandardClientTests
@@ -601,6 +601,67 @@ public class StandardClientTests
             SigningCredentials = new SigningCredentials(new RsaSecurityKey(rsa), "RS256"), TokenType = "at+jwt",
         });
         Assert.Equal(HttpStatusCode.Unauthorized, await InfoAsync(forged));
+    }
+
+    [Fact]
+    public async Task The_reuse_of_a_dead_refresh_token_also_stops_the_first_access_token_from_the_exchange_of_the_code()
+    {
+        await using var host = await IssuerHost.StartAsync();
+        var client = await MakeAsync(host);
+        var first = await SignInAsync(host, client, await host.SessionOfAsync(OldInstall.MemberId));
+        async Task<HttpStatusCode> InfoAsync(string token)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/oidc/userinfo");
+            request.Headers.Add("Authorization", "Bearer " + token);
+            using var response = await host.Client.SendAsync(request);
+            return response.StatusCode;
+        }
+        Assert.Equal(HttpStatusCode.OK, await InfoAsync(first.AccessToken));
+        Assert.Equal(HttpStatusCode.OK, (await ReadAsync(await RefreshAsync(host, first.Refresh, client))).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await ReadAsync(await RefreshAsync(host, first.Refresh, client))).Status);          // the dead token comes back
+        Assert.Equal(HttpStatusCode.Unauthorized, await InfoAsync(first.AccessToken));                                                // the first access token goes with the family
+        Assert.Equal(0, await host.CountAsync("select count(*) from oidc_tokens"));
+    }
+
+    [Fact]
+    public async Task A_refresh_after_the_session_expired_is_refused_and_the_client_still_hears_of_the_sign_out()
+    {
+        await using var host = await IssuerHost.StartAsync();
+        var client = await MakeAsync(host);
+        var tokens = await SignInAsync(host, client, await host.SessionOfAsync(OldInstall.MemberId));
+        await host.Data.ExecAsync($"update sessions set last_seen = now() - interval '{Base.Accounts.SessionStore.IdleDays + 1} days' where user_id = $1", CancellationToken.None, OldInstall.MemberId);          // idle expiry
+        Assert.Equal((HttpStatusCode.BadRequest, "invalid_grant"), await RefusedAsync(host, tokens.Refresh, client));          // refused before the worker's sweep has run
+        Assert.Equal(0, await host.CountAsync("select count(*) from oidc_refresh"));
+        Assert.Equal(1, await host.DeliverAsync());                                                                            // the sweep queues the logout of the still known grant
+        Assert.Single(host.Posted, p => p.Url.ToString() == Back);
+        Assert.Equal(1, await host.CountAsync("select count(*) from oidc_logouts where reason = 'session_ended' and done_at is not null"));
+    }
+
+    [Fact]
+    public async Task Another_signing_algorithm_for_a_client_ends_its_refresh_tokens_and_access_tokens_so_people_sign_in_again()
+    {
+        await using var host = await IssuerHost.StartAsync();
+        var client = await MakeAsync(host);
+        var tokens = await SignInAsync(host, client, await host.SessionOfAsync(OldInstall.MemberId));
+        async Task<IReadOnlyList<(string, bool)>> UpsertAsync(string alg)
+        {
+            await using var tx = await SqlTx.BeginAsync(host.Data, CancellationToken.None);
+            var made = await StandardClients.UpsertAsync(tx, Slug, Origin, new StandardPaths("/signin-oidc", "/signed-out", "/backchannel-logout"), name: "Notes " + Slug, alg: alg, at: host.Clock.GetUtcNow());
+            Assert.True(made.Ok, made.Error?.Code);
+            await tx.CommitAsync(CancellationToken.None);
+            return [];
+        }
+        await UpsertAsync(IssuerTokens.RsAlg);                                                                                 // the same algorithm: nothing ends
+        Assert.Equal(1, await host.CountAsync("select count(*) from oidc_refresh"));
+        Assert.Equal(1, await host.CountAsync("select count(*) from oidc_tokens"));
+
+        await UpsertAsync(IssuerTokens.Alg);
+        Assert.Equal(0, await host.CountAsync("select count(*) from oidc_refresh"));
+        Assert.Equal(0, await host.CountAsync("select count(*) from oidc_tokens"));
+        Assert.Equal((HttpStatusCode.BadRequest, "invalid_grant"), await RefusedAsync(host, tokens.Refresh, client));
+        Assert.Equal(1, await host.DeliverAsync());                                                                            // the client hears that the session ends
+        var again = await SignInAsync(host, client, await host.SessionOfAsync(OldInstall.MemberId));
+        Assert.Equal("ES256", (await VerifyAsync(host, again.IdToken, "ES256")).Alg);
     }
 
     [Fact]

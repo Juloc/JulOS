@@ -3,8 +3,8 @@ using Base.Data;
 
 namespace JulOS.Hub;
 
-/// <summary>The paths of a standard client at its origin: where the sign-in comes back, where the person lands after signing out, and where the back-channel logout token is posted (none: no back-channel logout). Each starts with a slash.</summary>
-public sealed record StandardPaths(string Callback, string SignedOut, string? Backchannel = null);
+/// <summary>The paths of a standard client at its origin: where the sign-in comes back, where the person lands after signing out (none: the client registers no address after sign-out), and where the back-channel logout token is posted (none: no back-channel logout). Each starts with a slash.</summary>
+public sealed record StandardPaths(string Callback, string? SignedOut, string? Backchannel = null);
 
 /// <summary>
 /// A standard client after <see cref="StandardClients.UpsertAsync"/>: its client id (the slug), and the secret in the clear, which exists only in this answer (only its hash is stored). <see cref="Secret"/> is null when the client was there before and its secret was kept.
@@ -36,9 +36,9 @@ public static class StandardClients
         origin = origin.TrimEnd('/');
         foreach (var path in new[] { paths.Callback, paths.SignedOut, paths.Backchannel }) if (path is not null && PathProblem(path)) return Error.Invalid("hub.path", "A path starts with a slash and has no query or fragment.");
         var callback = origin + paths.Callback;
-        var signedOut = origin + paths.SignedOut;
+        var signedOut = paths.SignedOut is null ? null : origin + paths.SignedOut;
         var back = paths.Backchannel is null ? null : origin + paths.Backchannel;
-        if (IssuerRules.UriProblem(callback) is not null || IssuerRules.UriProblem(signedOut) is not null) return Error.Invalid("hub.address", "The address is not valid.");
+        if (IssuerRules.UriProblem(callback) is not null || (signedOut is not null && IssuerRules.UriProblem(signedOut) is not null)) return Error.Invalid("hub.address", "The address is not valid.");
         if (back is not null && IssuerRules.BackchannelProblem(back, await IssuerAddress.ReadAsync(tx, ct), backchannelPrivate) is not null) return Error.Invalid("hub.address", "The address is not valid.");
 
         var cleanRoles = roles;
@@ -56,12 +56,12 @@ public static class StandardClients
             var secret = IssuerRules.NewSecret();
             var made = (await tx.QueryAsync(
                 "insert into oidc_apps (name, client_id, secret_hash, redirect_uris, post_logout_uris, backchannel_uri, roles, created_at, secret_changed_at, backchannel_private, kind, id_token_signed_response_alg) values ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9, 'standard', $10) returning id",
-                r => r.GetGuid(0), ct, display, slug, IssuerRules.Hash(secret), new[] { callback }, new[] { signedOut }, back, cleanRoles ?? DefaultRoles, now, backchannelPrivate, alg))[0];
+                r => r.GetGuid(0), ct, display, slug, IssuerRules.Hash(secret), new[] { callback }, signedOut is null ? Array.Empty<string>() : new[] { signedOut }, back, cleanRoles ?? DefaultRoles, now, backchannelPrivate, alg))[0];
             return new StandardClient(made, slug, display, secret, Created: true);
         }
 
         // an existing client: addresses, name, algorithm and roles change; the secret stays unless asked. A role no longer offered loses its people, as at every change of roles (the logout is queued in this transaction)
-        await tx.ExecAsync("update oidc_apps set name = $2, redirect_uris = $3, post_logout_uris = $4, backchannel_uri = $5, backchannel_private = $6, id_token_signed_response_alg = $7 where id = $1", ct, id, display, new[] { callback }, new[] { signedOut }, back, backchannelPrivate, alg);
+        await tx.ExecAsync("update oidc_apps set name = $2, redirect_uris = $3, post_logout_uris = $4, backchannel_uri = $5, backchannel_private = $6, id_token_signed_response_alg = $7 where id = $1", ct, id, display, new[] { callback }, signedOut is null ? Array.Empty<string>() : new[] { signedOut }, back, backchannelPrivate, alg);
         if (cleanRoles is not null)
         {
             await tx.ExecAsync("update oidc_apps set roles = $2 where id = $1", ct, id, cleanRoles);
@@ -94,5 +94,6 @@ public static class StandardClients
         return IssuerRules.UriProblem(origin.TrimEnd('/'), allowQuery: false);
     }
 
-    private static bool PathProblem(string path) => path.Length is 0 or > 200 || path[0] != '/' || path.StartsWith("//", StringComparison.Ordinal) || path.Any(c => c is '?' or '#' or '*' || char.IsControl(c) || char.IsWhiteSpace(c));
+    /// <summary>Whether a path of a client is wrong: it starts with one slash and has no query, fragment, wildcard, space or control character (at most 200).</summary>
+    public static bool PathProblem(string path) => path.Length is 0 or > 200 || path[0] != '/' || path.StartsWith("//", StringComparison.Ordinal) || path.Any(c => c is '?' or '#' or '*' || char.IsControl(c) || char.IsWhiteSpace(c));
 }

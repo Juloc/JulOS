@@ -853,3 +853,5 @@ aicards.switch = Confirm AI suggestion cards at once
 aicards.switch_hint = On: a press on a card in the AI app is your yes. Off: every suggestion waits under AI approvals for your yes.
 aicards.base = AI settings (on or off, daily limit)
 aicards.saved = Saved.
+err.errors.app_missing = This app is not there (anymore).
+err.errors.bad_fingerprint = A group is named by 16 lowercase hexadecimal characters.

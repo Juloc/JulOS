@@ -853,3 +853,5 @@ aicards.switch = KI-Vorschlagskarten sofort bestätigen
 aicards.switch_hint = An: Ein Druck auf eine Karte in der KI-App ist dein Ja. Aus: Jeder Vorschlag wartet unter KI-Freigaben auf dein Ja.
 aicards.base = KI-Einstellungen (an oder aus, Tageslimit)
 aicards.saved = Gespeichert.
+err.errors.app_missing = Diese App gibt es nicht (mehr).
+err.errors.bad_fingerprint = Eine Gruppe heißt 16 kleine Hexadezimalzeichen.

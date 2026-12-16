@@ -12,7 +12,7 @@ namespace JulOS.Hub;
 /// request was wrong (it would help whoever probes). The reason is one of three fixed words in the address; any other word shows the first one. Public: an app sends people here without a session.
 /// </summary>
 [Page(IssuerPaths.Problem, PageAttribute.Public)]
-public abstract class IssuerProblemPage(BaseAppOptions options) : Page
+public sealed class IssuerProblemPage(BaseAppOptions options) : Page
 {
     private string _code = "bad_request";
 
@@ -37,7 +37,7 @@ public abstract class IssuerProblemPage(BaseAppOptions options) : Page
 // Budget: the name of the app and the state of the ask are read by services of the centre (the name by an Execute service, which owns its connection, PERF-02); the ask itself is the post.
 [Budget(Calls = 3, Trips = 3)]
 [Page(IssuerPaths.NoAccess, Permissions.Session, MaxBody = 4096)]
-public abstract class IssuerNoAccessPage(ReadAppName readName, ReadAskState readAsk, RequestAppAccess ask, BaseAppOptions options) : Page
+public sealed class IssuerNoAccessPage(ReadAppName readName, ReadAskState readAsk, RequestAppAccess ask, BaseAppOptions options) : Page
 {
     private string? _app;
     private AskState _state = AskState.Closed;
@@ -91,7 +91,7 @@ public abstract class IssuerNoAccessPage(ReadAppName readName, ReadAskState read
 // Budget: see IssuerNoAccessPage.
 [Budget(Calls = 3, Trips = 3)]
 [Page(IssuerPaths.SignedOut, PageAttribute.Public)]
-public abstract class IssuerSignedOutPage(ReadSignOut read, BaseAppOptions options) : Page
+public sealed class IssuerSignedOutPage(ReadSignOut read, BaseAppOptions options) : Page
 {
     private SignOutLook? _look;
 
@@ -118,7 +118,7 @@ public abstract class IssuerSignedOutPage(ReadSignOut read, BaseAppOptions optio
 // Budget: the hint is read by an Execute service of the centre, which owns its connections (PERF-02).
 [Budget(Calls = 3, Trips = 3)]
 [Page(IssuerPaths.EndSessionConfirm, Permissions.Session, MaxBody = 4096)]
-public abstract class IssuerEndSessionPage(ReadSignOut read, SignOutThroughApp signOut, BaseAppOptions options) : Page
+public sealed class IssuerEndSessionPage(ReadSignOut read, SignOutThroughApp signOut, BaseAppOptions options) : Page
 {
     private string _here = IssuerPaths.EndSessionConfirm;
 

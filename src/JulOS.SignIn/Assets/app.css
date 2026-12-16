@@ -1,0 +1,6 @@
+/* The look of the sign-in service: the base brings the look; here stands the colour of the app (COLOR-01), the same graphite as JulOS (src/JulOS/Assets/app.css), so the two programs look alike. */
+:root { --accent-color: #1f1f1f; }
+/* graphite on light, near white on dark, like Caddy (the owner's choice of 2026-12-08), set per scheme because a relative colour cannot read through light-dark() */
+@media (prefers-color-scheme: dark) { :root { --accent-color: #e8e8e8; } }
+:root[data-scheme="dark"] { --accent-color: #e8e8e8; }
+:root[data-scheme="light"] { --accent-color: #1f1f1f; }

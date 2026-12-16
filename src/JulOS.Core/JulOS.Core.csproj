@@ -18,8 +18,8 @@
     <Using Include="Microsoft.Extensions.Logging" />
   </ItemGroup>
   <ItemGroup>
-    <!-- the classes the base finds as pages: each program compiles this folder itself (see the file) -->
-    <Compile Remove="ProgramParts\**" />
+    <!-- the texts of the sign-in code, found by the base as a part (PartAssemblies, decision 791) -->
+    <EmbeddedResource Include="Texts\*.txt" LogicalName="texts/%(Filename)%(Extension)" WithCulture="false" />
   </ItemGroup>
   <ItemGroup>
     <!-- the two programs and the tests use what was internal to JulOS before the sign-in code moved here -->

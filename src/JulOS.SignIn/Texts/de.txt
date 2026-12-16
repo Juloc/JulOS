@@ -1,0 +1,1 @@
+# Die eigenen Texte des Anmeldedienstes: alle Texte kommen aus JulOS.Core (ein Teil der Basis). Jeder Schlüssel steht auch in en.txt (I18N-01).

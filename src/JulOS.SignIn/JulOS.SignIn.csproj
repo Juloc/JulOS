@@ -10,11 +10,9 @@
   <ItemGroup>
     <!-- the same sign-in tables as JulOS, the same scripts (one file each, in JulOS.Core); set "signin" in the database of the service -->
     <EmbeddedResource Include="..\JulOS.Core\Migrations\*.sql" LogicalName="migrations/signin/%(Filename)%(Extension)" />
-    <!-- the texts and the look are JulOS's own files, not copies: the sign-in pages are the same pages. The tool texts (tools.en.txt) are the tools of JulOS, which this program has none of -->
-    <EmbeddedResource Include="..\JulOS\Texts\de.txt;..\JulOS\Texts\en.txt" LogicalName="texts/%(Filename)%(Extension)" WithCulture="false" />
-    <EmbeddedResource Include="..\JulOS\Assets\app.css" LogicalName="assets/app.css" />
-    <!-- the classes of the sign-in pages that the base finds in the program's own assembly (JulOS.Core cannot hold them) -->
-    <Compile Include="..\JulOS.Core\ProgramParts\*.cs" Link="ProgramParts\%(Filename)%(Extension)" />
+    <!-- the app texts are empty (the base needs the two files); the texts of the sign-in code are JulOS.Core's, a part of the app; the look is the one variable of the app's colour (COLOR-01), the same graphite as JulOS -->
+    <EmbeddedResource Include="Texts/*.txt" LogicalName="texts/%(Filename)%(Extension)" WithCulture="false" />
+    <EmbeddedResource Include="Assets/app.css" LogicalName="assets/app.css" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\JulOS.Core\JulOS.Core.csproj" />

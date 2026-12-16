@@ -6,7 +6,7 @@ namespace JulOS.Notify;
 /// <summary>Pure rules for the messages of apps (ported from the old <c>NotifyRules</c>, decision 65): the limits, the code a wrong message is refused with, the address and the title that cannot pass for JulOS's own.</summary>
 public static class NotifyRules
 {
-    public const int PerAppPerHour = 20, PerPersonPerHour = 5, MaxRecipients = 50, MaxName = 40;
+    public const int PerAppPerHour = 20, PerPersonPerHour = 5, MaxRecipients = 50, MaxForeignRecipients = 500, MaxName = 40;
     public static readonly TimeSpan DedupeWindow = TimeSpan.FromMinutes(30), Hour = TimeSpan.FromHours(1);
 
     /// <summary>What is wrong with a message in the contract's words: the code the app reads and a text. The message's own check (<see cref="HubMessage.Problem"/>, the hub's limits that the app's outbox applies too) decides; the person must be the sub (a Guid).</summary>

@@ -16,3 +16,11 @@ public sealed record NoticeOutcome(string? Dropped, bool AppLimit, IReadOnlyList
 
 /// <summary><c>Person</c> is the sub of the person; null (left out of the answer) for a person who has no sub yet.</summary>
 public sealed record NoticeResult(string? Person, string Delivered);
+
+// ---- foreign apps (decision 129) ----
+
+/// <summary>What a foreign client's notify token stands for (found by the check of the door): the client's id, its name and its origin as JulOS holds them, never as a message says.</summary>
+public sealed record ForeignClient(Guid Id, string Name, string Origin);
+
+/// <summary>Who a message of a foreign app is for: <c>admins</c> (the first role), <c>everyone</c> (any role) or one <c>person</c> (the sub, a Guid; they must hold a role).</summary>
+public sealed record ForeignAudienceAsk(Guid ClientId, string Audience, Guid? To);

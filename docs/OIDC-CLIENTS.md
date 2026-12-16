@@ -51,3 +51,16 @@ Migration `021_standard_clients.sql` (020 belongs to `feat/session-grant-dangero
 9. **Access only with a role.** Unchanged and tested for the new kind: no role, no code, and again at the exchange, at every refresh and at userinfo. The owner of the centre has no `admin` role in an app that does not declare one: the first (most powerful) declared role counts for them.
 
 Not in this branch: filling the declaration from the app, quotas, `groups`, a page for the new kind, and a store door that calls `StandardClients`.
+
+## 4. A foreign app's client (decision 129)
+
+The "later store door" of section 3 is `POST /api/store/v1/oidc-client` of the docker app's own door (`docs/STORE-LINK.md`, "Foreign apps"). The docker app installs an app of another platform from its catalog (`foreign: true`) and asks JulOS for its client first, so signing in works at the app's first start:
+
+1. **Made by the door.** `StandardClients.UpsertAsync` with the client id = the app id, the origin the docker app gives, the paths it names (default `/signin-oidc`, `/signout-callback-oidc`, `/backchannel-logout`; `""` is none, which `StandardPaths.SignedOut` now allows: the client then registers no address after sign-out), RS256, the default roles `admin` and `user`, the back channel allowed in the private network (the app is on the same network as the docker app). The secret is in the first answer only; a repeat call changes the addresses and keeps it.
+2. **The row `foreign_clients`** (migration 022) says that this door made the client: the app id, the origin and the paths (what the later changes need), the hash of the notify token and the version of the secret it belongs to. It is deleted with the client. A client that exists without this row is never changed or removed by the door.
+3. **The roles come from the app.** Every 10 minutes the client's own `GET <origin>/api` is read (`roles`: 1 to 12 role keys) and the roles the client does not have yet are APPENDED at the end; nothing is removed or reordered, the first role and the registration default role stay (removing and ordering is the owner's job in the centre); an app that says nothing usable changes nothing. The owner of the centre holds the first role without a row.
+4. **Removed by the door.** `DELETE /api/store/v1/oidc-client?app=` calls `StandardClients.RemoveAsync`; sessions, tokens and refresh rows go with the client.
+5. **The app can tell its people things** with the notify token (`POST /api/apps/notify/v1/foreign`): the token is not a client secret and opens nothing else.
+
+What the client has to do is section 1: a stock library with the issuer, the client id and the secret from the answer, PKCE, the scopes `openid profile email roles offline_access`.
+

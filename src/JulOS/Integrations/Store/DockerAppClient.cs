@@ -79,7 +79,7 @@ public sealed class DockerSession(AppConnection connection, StoreConfig config, 
     private static DockerApp App(JsonElement a)
     {
         var id = Text(a, "id")!;
-        return new DockerApp(id, Text(a, "label") is { Length: > 0 } label ? label : id, Text(a, "version"), Bool(a, "installed"), Bool(a, "database"), Text(a, "reach") is StoreRules.Internet ? StoreRules.Internet : StoreRules.Home, Bool(a, "protected"), Int(a, "exceptionCount"), Text(a, "blocked"), OptBool(a, "system"), Summary(a), Symbol(a), Bool(a, "leftover"), HubScopes(a), StoreRules.AddressHost(Text(a, "address")));
+        return new DockerApp(id, Text(a, "label") is { Length: > 0 } label ? label : id, Text(a, "version"), Bool(a, "installed"), Bool(a, "database"), Text(a, "reach") is StoreRules.Internet ? StoreRules.Internet : StoreRules.Home, Bool(a, "protected"), Int(a, "exceptionCount"), Text(a, "blocked"), OptBool(a, "system"), Summary(a), Symbol(a), Bool(a, "leftover"), HubScopes(a), StoreRules.AddressHost(Text(a, "address")), Bool(a, "foreign"));
     }
 
     /// <summary>The optional <c>summary</c> <c>{"de","en"}</c>: a language that is not a string of 1 to 120 characters counts as missing; none left gives null (never a failure).</summary>

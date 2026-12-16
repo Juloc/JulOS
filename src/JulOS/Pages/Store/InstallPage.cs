@@ -43,6 +43,7 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
         page.Title("store.install_title").Sub("store.install_sub").Action(new LinkButton("/store", "approvals.back", ButtonKind.Outline) { IconName = Ic.Left });
         page.Add(new Card(null, new El(Tag.H2, new Text(v.Label)).Class("card-title"), new Muted(new Text(v.App))));
         if (!v.Open) { page.Add(new Notice("warn", new T(StoreRules.ProblemKey(v.Problem!)))); return; }
+        if (v.Foreign) page.Add(new Notice("warn", new T("store.foreign_text")));          // an app of another platform: said before anything else the page offers (decision 129)
         if (v.Installed)
         {
             var connectable = !v.Linked && StoreRules.Connectable(v.App);
@@ -63,7 +64,7 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
         if (v.Database && !v.DatabaseConfigured) page.Add(new Notice("warn", new T("store.database_off")));
         if (v.ExceptionCount > 0) page.Add(new Notice("info", new Say("store.exceptions", ("count", v.ExceptionCount.ToString(System.Globalization.CultureInfo.InvariantCulture)))));
         // the rights first, then the form: what the app gets is read before the button is pressed (decision 117); an address that is linked to an app of another way (the answer of a refused post) shows the box that allows the store to take that link back
-        page.Add(StoreConfirm.Rights(v.Rights ?? []));
+        if (!v.Foreign) page.Add(StoreConfirm.Rights(v.Rights ?? []));          // a foreign app gets no right of the family: the docker app registers its sign-in client itself (decision 129)
         page.Add(StoreConfirm.Card(v, Form, _linked, connect: false));
     }
 }

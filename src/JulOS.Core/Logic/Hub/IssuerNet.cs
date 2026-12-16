@@ -12,7 +12,7 @@ public readonly record struct IssuerNetPolicy(bool AllowPrivate, bool Dev)
 /// <summary>
 /// Which target addresses the delivery of logout tokens may reach (protection against SSRF). The address of an app is entered by an administrator, but it is checked on every connect, after the name was resolved (a name that
 /// only later points to an inner address does not help): never loopback (JulOS itself and everything that listens only locally), never link-local (169.254.0.0/16 with the cloud metadata, fe80::/10), never "unspecified",
-/// multicast or broadcast; addresses of the local network only with the app's tick. Only in development (<see cref="IssuerNetPolicy.Dev"/>) loopback is allowed too.
+/// multicast or broadcast; the IPv6 ranges that carry an IPv4 address (NAT64, 6to4, Teredo) never, so no inner IPv4 address hides in them; addresses of the local network only with the app's tick. Only in development (<see cref="IssuerNetPolicy.Dev"/>) loopback is allowed too.
 /// </summary>
 public static class IssuerNet
 {
@@ -36,6 +36,9 @@ public static class IssuerNet
         else if (address.AddressFamily == AddressFamily.InterNetworkV6)
         {
             var b = address.GetAddressBytes();
+            // the ranges that carry an IPv4 address inside (a way around the IPv4 rules above, so none of them is reachable at all): NAT64 (64:ff9b::/96 and 64:ff9b:1::/48), 6to4 (2002::/16) and Teredo (2001::/32)
+            if (b[0] == 0x00 && b[1] == 0x64 && b[2] == 0xff && b[3] == 0x9b && ((b[4] == 0 && b[5] == 0 && b[6] == 0 && b[7] == 0 && b[8] == 0 && b[9] == 0 && b[10] == 0 && b[11] == 0) || (b[4] == 0x00 && b[5] == 0x01))) return false;
+            if (b[0] == 0x20 && (b[1] == 0x02 || (b[1] == 0x01 && b[2] == 0 && b[3] == 0))) return false;
             if (b[0] == 0xfd && b[1] == 0x00 && b[2] == 0x0e && b[3] == 0xc2) return false;   // fd00:ec2::/32 (metadata at AWS)
             if ((b[0] & 0xfe) == 0xfc) return policy.AllowPrivate || policy.Dev;           // fc00::/7 (local network)
         }

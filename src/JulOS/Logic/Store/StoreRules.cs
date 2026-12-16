@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Base.Accounts;
 using Base.Web;
+using JulOS.Hub;
 using JulOS.Links;
 
 namespace JulOS.Store;
@@ -118,6 +119,35 @@ public static partial class StoreRules
         var found = origins.Where(o => Uri.TryCreate(o, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" && u.Host.Split('.')[0] == app).Take(2).ToList();
         return found.Count == 1 ? found[0] : null;
     }
+
+    // ---- foreign apps (decision 129): the sign-in client of an app of another platform ----
+
+    /// <summary>The names under which a bare, one-label parent is accepted (a local network without a domain of its own).</summary>
+    private static readonly string[] LocalParents = ["local", "lan", "test", "internal"];
+
+    /// <summary>The first labels of a registry's own two-label suffix (<c>co.uk</c>, <c>com.au</c>): a parent that is one of these is a public suffix and belongs to nobody, so no app can be placed under it. A short list, not a public-suffix database.</summary>
+    private static readonly string[] SuffixFirstLabels = ["co", "com", "org", "net", "gov", "edu", "ac", "or", "ne", "go"];
+
+    /// <summary>
+    /// The parent a foreign app's host must lie under: the docker app's host minus exactly ONE label (the stack's own address rule, <see cref="PlainHost"/>: the apps are <c>&lt;name&gt;.&lt;parent&gt;</c>). The parent must keep at least two labels and be no registry suffix
+    /// (<c>docker.co.uk</c> has none: <c>co.uk</c> is shared by everybody); a one-label parent is accepted only for the names of a local network. Null when there is none.
+    /// </summary>
+    public static string? ParentOf(string? dockerHost)
+    {
+        if (!HostOk(dockerHost) || !dockerHost!.Contains('.')) return null;
+        var parent = dockerHost[(dockerHost.IndexOf('.') + 1)..];
+        if (LocalParents.Contains(parent)) return parent;
+        var labels = parent.Split('.');
+        if (labels.Length < 2) return null;
+        return labels.Length == 2 && labels[1].Length == 2 && SuffixFirstLabels.Contains(labels[0]) ? null : parent;
+    }
+
+    /// <summary>Whether a host lies strictly under the parent of the docker app's host (a sibling of it, or deeper), as the stack's own address rule has it.</summary>
+    public static bool UnderParent(string host, string? dockerHost) =>
+        ParentOf(dockerHost) is { } parent && host.Length > parent.Length + 1 && host.EndsWith("." + parent, StringComparison.Ordinal);
+
+    /// <summary>The client id a foreign app gets: its id in the docker app's catalog when that is a slug of the sign-in centre (2 to 40, no dash at either end, never the shape of a made client id), else null.</summary>
+    public static string? ClientIdOf(string? app) => app is not null && AppOk(app) && IssuerRules.SlugOk(app) ? app : null;
 
     /// <summary>A code of the docker app that the owner can read in his own language (<c>err.store.&lt;code&gt;</c>); every other one is <c>store.failed</c>, so a text of an outside server never reaches a page.</summary>
     public static readonly IReadOnlySet<string> KnownCodes = new HashSet<string>(StringComparer.Ordinal)

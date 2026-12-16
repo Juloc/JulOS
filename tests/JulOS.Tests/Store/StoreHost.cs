@@ -151,12 +151,15 @@ internal sealed class FakeDockerApp : HttpMessageHandler
 internal sealed class FakeApps : HttpMessageHandler
 {
     public Dictionary<string, (HttpStatusCode Status, string Body)> Abouts { get; } = [];
+    /// <summary>What <c>GET /api</c> of an app answers (the roles a foreign app declares, decision 129), by host; no entry: the app does not answer.</summary>
+    public Dictionary<string, (HttpStatusCode Status, string Body)> Apis { get; } = [];
     public List<string> Asked { get; } = [];
 
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
         Asked.Add(request.RequestUri!.GetLeftPart(UriPartial.Path));
-        if (request.RequestUri.AbsolutePath != "/api/about" || !Abouts.TryGetValue(request.RequestUri.Host, out var a)) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+        var table = request.RequestUri.AbsolutePath == "/api" ? Apis : request.RequestUri.AbsolutePath == "/api/about" ? Abouts : null;
+        if (table is null || !table.TryGetValue(request.RequestUri.Host, out var a)) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
         return Task.FromResult(new HttpResponseMessage(a.Status) { Content = new StringContent(a.Body, Encoding.UTF8, "application/json") });
     }
 }

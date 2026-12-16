@@ -99,3 +99,48 @@ JulOS names the oldest base it links: `LinkRules.MinBaseVersion` (2.0.1-dev.38, 
 - **Consent page**: the exchange reads the about of the app's origin the same way. A too-old app gets `server_error` (the base's hook can only throw), nothing is linked and the code stays unused.
 - An about that cannot be read, or has no version field, never blocks.
 
+
+## Foreign apps: the sign-in client and the messages (decision 129)
+
+A **foreign app** is an app of another platform that the docker app installs from its catalog: it has no base code and no connect key, so it is not linked by `link-code`. The docker app's catalog marks it `foreign: true` (read only as the JSON `true`, `DockerApp.Foreign`); the same door as above makes its standard sign-in client (`docs/OIDC-CLIENTS.md`), so the admin installs once and signing in works at the app's first start.
+
+### `POST /api/store/v1/oidc-client` (register)
+
+The same key and check as `link-code` (a live link with `install` at `store.dockerapp_origin`; anything else is `401 unauthorized`), body at most 2 KB, at most 30 calls an hour per key (`too_many`, counted under a lock of the key like the other limits), one history line `store.door.client` per call that passed the key check (key, app, origin, outcome; never a secret, and nothing of a wrong body: `app=-`), so a wrong body or a wrong app counts toward the limit too (the limit is checked right after the key, before the shape). The catalog of the docker app is read by the door BEFORE the service takes the lock of the key and its transaction, so a slow docker app holds neither.
+
+| | |
+|---|---|
+| Body | `{"app": "<catalog id>", "origin": "https://<host>", "callback"?, "signedOut"?, "backchannel"?, "rotate"?}` |
+| Paths | relative, start with one slash, no query; absent is `/signin-oidc`, `/signout-callback-oidc`, `/backchannel-logout`; `""` is none (a callback cannot be none: `bad_request`); a value that is no text is `bad_request` |
+| `rotate` | only the JSON `true`, only for a client that exists: a new secret and a new notify token, both answered once. It is also the only way to move the app to another origin: a repeat call with another origin and no `rotate` is `409 origin_changed`; with `rotate` the origin changes, the people's sessions, access tokens and refresh tokens of the old address end (logout queued) |
+| Answer `200` | `{"authority", "internalUrl", "clientId", "clientSecret", "notifyUrl", "notifyToken"}` |
+
+`authority` is the issuer (the sign-in centre's address), `internalUrl` the setting `store.hub_inner` (null when not set), `clientId` the app id (2 to 40 characters of lowercase letters, digits and dashes, never the shape of a made client id), `notifyUrl` the issuer's address plus `/api/apps/notify/v1/foreign`. **`clientSecret` and `notifyToken` are in the first answer only**: a repeat call for the same app (the origin and the paths may change) answers `null` for both and the docker app keeps what it stored. Only hashes are stored.
+
+**Errors** (`{"error":{"code","message"}}`): `401 unauthorized`, `413 request_too_large`, `400 bad_request` (no object, a wrong app id, a wrong path), `400 bad_origin` (not an https origin with a full host name and no port, path or user; or not a host under the same parent as the docker app's host, the stack's own address rule: `<name>.<parent>`, `StoreRules.UnderParent`; the parent is the docker host minus exactly one label and keeps at least two, and is no registry suffix such as `co.uk`; a one-label parent only for `local`, `lan`, `test`, `internal`), `404 not_in_catalog`, `409 not_foreign` (the catalog entry has no `foreign: true`: a base app is linked by `link-code`), `409 own_origin` (JulOS's, the AI app's, the site's or the docker app's), `409 taken_origin` (a live link, another foreign app, or a sign-in address of any other client is at that origin), `409 origin_changed` (the app has another origin already; send `rotate`), `409 taken_app` (a client with that id exists that this door did not make, or its name is in use), `409`/`503 install_off` (the centre has no address, or the catalog cannot be read), `429 too_many`. The catalog is read by JulOS itself, as for `link-code`; no address of the stack is needed (the app is not installed yet at its first call).
+
+### `DELETE /api/store/v1/oidc-client?app=<id>` (remove)
+
+The same check and limit. Removes the client this door made (`StandardClients.RemoveAsync`: its people's sessions, access and refresh tokens and queued logouts go with it, the notify token too) and answers `200 {"removed": true}`; a repeat call, an app that has no such client or a client of another kind answers `{"removed": false}` and touches nothing (idempotent). No catalog is read. No `app` or a wrong one is `400 bad_request`.
+
+### The roles
+
+A new client has the roles `admin` and `user`; the owner of the centre holds the first without a row (decision 124). `ForeignRolesWorker` (every 10 minutes, the first round 30 seconds after the start) reads each foreign client's own `GET <origin>/api` with the guarded read of the about (`AboutClient.DeclaredRolesAsync`: 5 seconds, 64 kB, no redirect, never loopback or link-local, the name checked after it is resolved) and, when the answer is an object with a `roles` list (1 to 12 distinct role keys; each a text, or an object with a text `key`; all or nothing; the order is the app's for the new ones), APPENDS the ones the client does not have yet at the end of its roles (at most 12 in all). Roles are only added: nothing is removed or reordered, so the first role (the owner's) stays, nobody loses a role or a session, and the registration default role is pinned to what it was, so a new role never becomes the one people get by themselves. Taking a role away or changing the order is the owner's job in the centre. No answer, a status other than 200, no list or a wrong one: the roles stay as they are (the defaults, or the last list read).
+
+### The messages: `POST /api/apps/notify/v1/foreign`
+
+Under the notify door of the apps of the family (`/api/apps/notify`), but its bearer is the **notify token** of the client (`ForeignNotifyCheck`: SHA-256 hash lookup, valid only while the client's secret is the one the token was made with, so a new secret from anywhere makes it worthless; wrong tokens are counted per address like wrong keys). Body at most 8 KB: `{"title" (1 to 200), "text"? (0 to 2000), "severity"? (info, success, warning, error), "link"?, "key"?, "audience" (admins, everyone, person), "to"? }`. Answer `202 {"results":[{"person","delivered"}], "dropped"?}`.
+
+| Audience | Who |
+|---|---|
+| `admins` | the people who hold the client's first role (the owner of the centre too) |
+| `everyone` | everybody who holds a role the client still offers (the owner too), every holder, up to a hard cap of 500 people per message (logged when it is hit); the delivery limits of every app stay (20 messages an hour for the client, 5 an hour for a person) |
+| `person` | `to` (the person's sub at JulOS, a Guid) only when they hold a role; else `dropped: no_recipient`, the same answer as for a sub nobody has |
+
+`link` is a path of the app (`/pages/7`) or an https address on the client's OWN origin (shown as origin + path); any other origin, a user in the address, another port or a path with a space is `400 bad_link`. The delivery is `NoticeDelivery`'s: 20 messages an hour for the client, 5 an hour for a person, a `key` seen for the same audience in the last 30 minutes is `dropped: duplicate`, one history line per person without text, the title begins with the app's name. The bell holds 120 characters of title and 300 of text: what does not fit is cut with an ellipsis, never refused. The severity is the bell's level (success is `ok`, warning `warn`, error `danger`). Errors: `401` (no or wrong token), `400 bad_title`, `bad_text`, `bad_severity`, `bad_key`, `bad_audience`, `bad_link`, `bad_request`, `403 app_disabled` (the client is blocked), `429 rate_limited`.
+
+### On the store's pages
+
+A tile whose catalog entry has `foreign: true` shows the badge "Foreign app" ("Fremd-App") next to its state, and its install page says: "This app is not from the app family and gets access to Docker." ("Diese App kommt nicht aus der App-Familie und bekommt Zugriff auf Docker."). The Install tap of the store only starts the install for such an app: it makes NO install code (`POST /installs` carries no `hubLink`), the tile and the install page show no line or card of the family's rights, and a connect is refused (`not_connectable`); the docker app registers the app's sign-in client itself through this door. The history line of the install says `foreign` and has no rights.
+
+**Not checked:** against the real docker app and a real foreign app; the pages were tested by their text and not looked at in a browser; the notify token and the secret were not checked with a stock client library of another platform (the sign-in itself is tested with the centre's own test client).

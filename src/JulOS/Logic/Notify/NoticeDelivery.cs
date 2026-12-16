@@ -7,13 +7,13 @@ namespace JulOS.Notify;
 
 /// <summary>
 /// Delivers a message of an app to the people <see cref="ResolveNotice"/> found (decision 65): the limits (20 an hour for the app, 5 an hour for a person of an app), the dropping of a key that was delivered already, then the base's <see cref="Notifier"/> for each person (the bell and the phone's
-/// push, SHELL-05; it stores the notification in the person's own rows). The title always begins with the app's name. A line in the history for each person says app, audience as eight characters and the result, never a title, a body or a link. A failing person does not stop the others.
+/// push, SHELL-05; it stores the notification in the person's own rows; <c>level</c> is the bell's, info for an app of the family and the message's severity for a foreign app). The title always begins with the app's name. A line in the history for each person says app, audience as eight characters and the result, never a title, a body or a link. A failing person does not stop the others.
 /// </summary>
 public sealed class NoticeDelivery(Notifier notifier, Hits hits, NotifyDedupe dedupe, AuditStore audit, ILogger<NoticeDelivery> log)
 {
     public const string Kind = "app.notice";
 
-    public async Task<NoticeOutcome> DeliverAsync(NotifyAsk ask, NoticePlan plan, CancellationToken ct)
+    public async Task<NoticeOutcome> DeliverAsync(NotifyAsk ask, NoticePlan plan, CancellationToken ct, string level = "info")
     {
         var m = ask.Message;
         // the dedupe key holds the whole audience, the person in its one written form (any spelling of a sub is the same person); only the history line gets the short form
@@ -38,7 +38,7 @@ public sealed class NoticeDelivery(Notifier notifier, Hits hits, NotifyDedupe de
         }
         var link = NotifyRules.Join(ask.Origin, m.Href);
         if (link is not null && !NotificationRules.LinkOk(link)) link = null;          // only a path of this server or https may be a link: an app at http gets none
-        var draft = new NotificationDraft(Kind, NotifyRules.Title(ask.AppName, m.Title), m.Body.Trim(), link);
+        var draft = new NotificationDraft(Kind, NotifyRules.Title(ask.AppName, m.Title), m.Body.Trim(), link, level);
         var results = new List<NoticeResult>();
         foreach (var person in plan.Recipients)
         {

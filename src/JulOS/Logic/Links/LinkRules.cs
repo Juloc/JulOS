@@ -42,6 +42,14 @@ public static class LinkRules
     public static bool InstallAllowed(string? origin, string? dockerOrigin) =>
         origin is not null && dockerOrigin is not null && ConnectRules.OriginOf(origin) is { } o && ConnectRules.OriginOf(dockerOrigin) is { } d && string.Equals(o, d, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// The rights only the owner of the centre gives on the consent page (decision 123): the strong ones (<c>agent</c>, <c>hosts</c>, <c>vault</c>, <c>aihost</c>; <see cref="JulOS.Store.StoreRules.IsStrong"/>) reach a person's machines and secrets, and <c>ai</c> makes an entry at the AI app. Another
+    /// administrator may connect an app and give it every other right. An install code the owner made and the owner's tap in the store carry these rights as before; they are not a consent.
+    /// </summary>
+    public static readonly string[] OwnerOnly = [Agent, Hosts, Vault, AiHost, Ai];
+
+    public static bool IsOwnerOnly(string scope) => OwnerOnly.Contains(scope);
+
     public const string CodePrefix = "jos_inst_";
     public static readonly TimeSpan CodeLifetime = TimeSpan.FromMinutes(30);
 

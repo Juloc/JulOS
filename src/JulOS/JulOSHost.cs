@@ -84,6 +84,8 @@ public static class JulOSHost
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
             // the backup is a settings area of the owner (UI-12, night 12 Dec): the base adds Appearance, Account, AI and the installation around it
             new(BackupPage.Address, "settings.backup", "shield", HubPermissions.Centre, Check: owner.IsOwner, SettingsGroup: "settings.group.system", SubKey: "settings.sub.backup"),
+            // the diagnose page: the state of the whole install, for the owner of the centre alone
+            new(JulOS.Diagnose.DiagnosePage.Address, "settings.diagnose", "activity", HubPermissions.Centre, Check: owner.IsOwner, SettingsGroup: "settings.group.system", SubKey: "settings.sub.diagnose"),
         ],
         // the roles stay as the start app had them; they get their permissions with the features (steps 3 and later)
         Roles =

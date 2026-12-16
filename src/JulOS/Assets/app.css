@@ -7,3 +7,8 @@
 :root[data-scheme="light"] { --accent-color: #1f1f1f; }
 /* the code blocks of an approval wrap instead of scrolling sideways (user test 2026-12-12, #7) */
 .cat-code { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* The diagnose page (/settings/diagnose). The sentence of the head stands on a line of its own over the numbers, as in the owner's mockup. */
+.hero2 .hs:has(.diag-title) { flex-wrap: wrap; }
+.diag-title { flex: 1 0 100%; order: 3; white-space: normal; font-size: 1.9rem; line-height: 1.15; font-weight: 400; margin-top: 2px; }
+.diag { display: grid; gap: var(--s3, 12px); margin-top: var(--s3, 12px); }
+.diag .diag { margin-top: 0; }

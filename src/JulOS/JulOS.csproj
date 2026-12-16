@@ -6,7 +6,8 @@
     <StartupObject>JulOS.JulOSProgram</StartupObject>
   </PropertyGroup>
   <ItemGroup>
-    <EmbeddedResource Include="Migrations\*.sql" LogicalName="migrations/julos/%(Filename)%(Extension)" />
+    <!-- the scripts of the sign-in tables lie in JulOS.Core, with the code that owns them; they stay in this set under their own numbers, so the history of an installed JulOS is the same -->
+    <EmbeddedResource Include="Migrations\*.sql;..\JulOS.Core\Migrations\*.sql" LogicalName="migrations/julos/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Texts\*.txt" LogicalName="texts/%(Filename)%(Extension)" WithCulture="false" />
     <!-- the app's own stylesheet: the base links it after its own files when it exists (COLOR-01: the app's colour is one variable in it) -->
     <EmbeddedResource Include="Assets\app.css" LogicalName="assets/app.css" />

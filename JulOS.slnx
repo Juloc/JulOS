@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/JulOS.Core/JulOS.Core.csproj" />
     <Project Path="src/JulOS/JulOS.csproj" />
+    <Project Path="src/JulOS.SignIn/JulOS.SignIn.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/JulOS.Tests/JulOS.Tests.csproj" />

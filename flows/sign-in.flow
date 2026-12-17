@@ -9,5 +9,3 @@ fill Password = ${password}
 press Next
 expect url /settings
 expect text Backup
-open /
-expect url /

@@ -164,10 +164,10 @@ public sealed class IssuerKeys(NpgsqlDataSource db, SecretBox box, TimeProvider 
                     log?.LogError("The active signing key {Kid} cannot be opened (a wrong secret.key?). The sign-in centre is off; nothing is deleted. It goes on with the right key.", row.Kid);
                     continue;
                 }
-                var key = Build(row, Convert.FromBase64String(pkcs8));
+                if (Read(row, Convert.FromBase64String(pkcs8)) is not { } key) { unusable = true; continue; }
                 actives[row.Alg] = key; all.Add((row, key));
             }
-            else all.Add((row, Build(row, null)));
+            else if (Read(row, null) is { } key) all.Add((row, key));
         }
         var loaded = new Loaded(clock.GetUtcNow(), actives, all, unusable);
         // what the reload before dropped is out of every hand by now (the cache lives 30 seconds, a call a few milliseconds): dispose it; what this reload drops waits for the next one
@@ -175,6 +175,20 @@ public sealed class IssuerKeys(NpgsqlDataSource db, SecretBox box, TimeProvider 
         _dropped = before is null ? [] : [.. before.All.Select(k => k.Key).Where(k => !all.Any(n => ReferenceEquals(n.Item2, k)))];
         _last = loaded;
         return loaded;
+    }
+
+    /// <summary>
+    /// The key object of a row, or null when its bytes are not a key (a row written by hand or broken): that row alone is left out and logged, so one bad row never takes the whole key set, and with it every sign-in
+    /// and the JWKS, down. An active key that cannot be read counts as unusable, as one that cannot be opened.
+    /// </summary>
+    private SecurityKey? Read(Row row, byte[]? pkcs8)
+    {
+        try { return Build(row, pkcs8); }
+        catch (CryptographicException)
+        {
+            log?.LogError("The signing key {Kid} is not a readable key; it is left out. Nothing is deleted.", row.Kid);
+            return null;
+        }
     }
 
     /// <summary>The key object of a row: with its private part (<paramref name="pkcs8"/>) or the public part only.</summary>

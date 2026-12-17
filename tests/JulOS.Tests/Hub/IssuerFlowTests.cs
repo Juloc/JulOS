@@ -363,6 +363,20 @@ public class IssuerFlowTests
     }
 
     [Fact]
+    public async Task A_key_row_whose_bytes_are_not_a_key_is_left_out_and_the_keys_and_the_sign_in_go_on()
+    {
+        await using var host = await IssuerHost.StartAsync();
+        // a recently retired key (it would be published) whose public part is one zero byte: once this made every read of the keys throw
+        await host.Data.ExecAsync("insert into oidc_keys (id, kid, alg, public_key, private_sealed, created_at, retired_at) values ($1, 'broken-kid', 'ES256', '\\x00'::bytea, null, now() - interval '2 days', now() - interval '1 day')",
+            CancellationToken.None, Guid.NewGuid());
+
+        var kids = (await host.JwksAsync()).Keys.Select(k => k.Kid).ToArray();
+        Assert.Contains(OldInstall.ActiveKid, kids);
+        Assert.DoesNotContain("broken-kid", kids);
+        Assert.Equal(3, await host.CountAsync("select count(*) from oidc_keys"));          // nothing is deleted
+    }
+
+    [Fact]
     public async Task Without_an_issuer_address_the_centre_is_off_everywhere()
     {
         await using var host = await IssuerHost.StartAsync(withIssuer: false);

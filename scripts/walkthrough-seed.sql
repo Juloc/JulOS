@@ -40,9 +40,10 @@ insert into oidc_apps (id, name, client_id, secret_hash, redirect_uris, post_log
 insert into oidc_roles (app_id, user_id, role) values ('00000000-0000-7000-8000-0000000000f1', '00000000-0000-7000-8000-0000000000a1', 'user');
 -- the live Calendar is linked to the app Calendar of the centre with the right tools: this is how the AI app reaches it (decision 32)
 insert into app_links (connected_app_id, oidc_app_id, app_id, origin, linked_at) values ('00000000-0000-7000-8000-0000000000c1', '00000000-0000-7000-8000-0000000000f1', 'calendar', 'https://calendar.example', now() - interval '3 days');
+-- the public parts of two throwaway P-256 keys (their private parts were never kept), so the key set reads them as keys
 insert into oidc_keys (id, kid, alg, public_key, private_sealed, created_at, retired_at) values
-  ('00000000-0000-7000-8000-0000000000f3', 'seed-kid-retired', 'ES256', '\x00', null, now() - interval '90 days', now() - interval '60 days'),
-  ('00000000-0000-7000-8000-0000000000f4', 'seed-kid-active', 'ES256', '\x00', null, now() - interval '60 days', null);
+  ('00000000-0000-7000-8000-0000000000f3', 'seed-kid-retired', 'ES256', '\x3059301306072a8648ce3d020106082a8648ce3d03010703420004834a249f5f1373d81881bf932b47d0b18beaf80ece3e3aa3271590edfe6d3ec25b3efe58b2def2aa2a84e2ba62d840212d59a9ee1d4ea02c3fb53aaa02faf049', null, now() - interval '90 days', now() - interval '60 days'),
+  ('00000000-0000-7000-8000-0000000000f4', 'seed-kid-active', 'ES256', '\x3059301306072a8648ce3d020106082a8648ce3d03010703420004ccf23ee74b7a8177425f9d464ca805ffff7d04a3b58b76359fc55f092d1ea9bf5e4ea9491147f8e4ff496f64cf5927cf28f0012d98b201f7ba5e5e266cbde41a', null, now() - interval '60 days', null);
 
 -- The AI approvals (step 4): the app Calendar is reachable for the AI app, two clients of the owner (an assistant at level "propose", an agent that may read), a waiting normal request that carries a chat, a waiting dangerous one, a finished one and a denied one, and permissions for a chat
 -- (one running, one that ended). The made-up fingerprints are filler (no value is sealed: the sheet then shows no values). Made-up names and addresses (SEC-06).

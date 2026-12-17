@@ -86,7 +86,7 @@ public class HostDoorsTests
         {
             var id = Guid.NewGuid();
             await LinkRow(id, origin, key, scope);
-            // the app of the door for machines is signed in through the made-up client of the install (the member holds the role "editor" in it, the owner none): a person must hold a role in the calling app
+            // the app of the door for machines is signed in through the made-up client of the install (the member holds the role "editor" in it, the owner no row but admin in every app): a person must hold a role in the calling app
             if (signedIn) await Host.Data.ExecAsync("insert into app_links (connected_app_id, oidc_app_id, app_id, origin) values ($1, $2, 'todo', $3)", id, OldInstall.AppId, origin);
         }
 
@@ -158,10 +158,9 @@ public class HostDoorsTests
         Assert.Equal(["caps", "kind", "lastSeen", "online", "platform", "version"], agent.EnumerateObject().Select(p => p.Name).Order().ToArray());
         Assert.DoesNotContain("made-up-hash", answer.Raw);          // never the token's hash
 
-        // the owner holds no role in the calling app yet: the answer is the one for a person who does not exist
-        Assert.Equal(HttpStatusCode.NotFound, (await d.GetAsync(d.Key, OldInstall.OwnerSub.ToString())).Status);
-        await data.ExecAsync("insert into oidc_roles (app_id, user_id, role) values ($1, $2, 'user')", OldInstall.AppId, OldInstall.OwnerId);
+        // the owner of the centre holds admin in every app without a row of oidc_roles (the centre gives the owner none): served with the owner's own machines
         var owner = await d.GetAsync(d.Key, OldInstall.OwnerSub.ToString());
+        Assert.Equal(HttpStatusCode.OK, owner.Status);
         Assert.Equal(["Owner Desktop"], owner.Body.GetProperty("hosts").EnumerateArray().Select(x => x.GetProperty("name").GetString()).ToArray());
 
         foreach (var sub in new[] { Guid.NewGuid().ToString(), "not-a-sub", "" })
@@ -178,29 +177,36 @@ public class HostDoorsTests
     }
 
     [Fact]
-    public async Task The_door_serves_only_a_person_who_holds_a_role_in_the_calling_app_and_answers_everybody_else_as_not_found()
+    public async Task The_door_serves_a_person_who_holds_a_role_in_the_calling_app_and_the_owner_of_the_centre_and_answers_everybody_else_as_not_found()
     {
         await using var d = await Door.StartAsync();
         var data = d.Host.Data;
-        await data.ExecAsync("insert into hosts (id, user_id, name) values ($1, $2, 'Owner Desktop')", Guid.NewGuid(), OldInstall.OwnerId);
-        var ownerSub = OldInstall.OwnerSub.ToString();
-        // the owner exists and has a machine, but holds no role in the calling app: the same answer as for a sub nobody has
-        var none = await d.GetAsync(d.Key, ownerSub);
+        await data.ExecAsync("insert into hosts (id, user_id, name) values ($1, $2, 'Guest Desktop')", Guid.NewGuid(), OldInstall.GuestId);
+        var guestSub = OldInstall.GuestSub.ToString();
+        // the guest exists and has a machine, but holds a role only in ANOTHER app: the same answer as for a sub nobody has
+        var none = await d.GetAsync(d.Key, guestSub);
         var nobody = await d.GetAsync(d.Key, Guid.NewGuid().ToString());
         Assert.Equal((HttpStatusCode.NotFound, "unknown_person"), (none.Status, none.Body.GetProperty("error").GetProperty("code").GetString()));
         Assert.Equal(nobody.Raw, none.Raw);
-        Assert.DoesNotContain("Owner Desktop", none.Raw);
+        Assert.DoesNotContain("Guest Desktop", none.Raw);
         // a role the app does not offer any more counts for nothing
-        await data.ExecAsync("insert into oidc_roles (app_id, user_id, role) values ($1, $2, 'gone')", OldInstall.AppId, OldInstall.OwnerId);
-        Assert.Equal(HttpStatusCode.NotFound, (await d.GetAsync(d.Key, ownerSub)).Status);
-        // a role of ANOTHER app does not count either
-        await data.ExecAsync("update oidc_roles set app_id = $1, role = 'user' where user_id = $2", OldInstall.BlockedAppId, OldInstall.OwnerId);
-        Assert.Equal(HttpStatusCode.NotFound, (await d.GetAsync(d.Key, ownerSub)).Status);
-        // the member holds a role in the calling app: served
+        await data.ExecAsync("insert into oidc_roles (app_id, user_id, role) values ($1, $2, 'gone')", OldInstall.AppId, OldInstall.GuestId);
+        Assert.Equal(HttpStatusCode.NotFound, (await d.GetAsync(d.Key, guestSub)).Status);
+        // a role the app offers: served
+        await data.ExecAsync("update oidc_roles set role = 'user' where app_id = $1 and user_id = $2", OldInstall.AppId, OldInstall.GuestId);
+        Assert.Equal(HttpStatusCode.OK, (await d.GetAsync(d.Key, guestSub)).Status);
+        // the owner of the centre has no row and is served all the same (admin in every app), and so is the member with a role
+        Assert.Equal(0L, await data.ScalarAsync<long>("select count(*) from oidc_roles where user_id = $1", OldInstall.OwnerId));
+        Assert.Equal(HttpStatusCode.OK, (await d.GetAsync(d.Key, OldInstall.OwnerSub.ToString())).Status);
         Assert.Equal(HttpStatusCode.OK, (await d.GetAsync(d.Key, OldInstall.MemberSub.ToString())).Status);
-        // an app whose link has no sign-in client has no people at all
+        // a switched-off client serves nobody, not the owner either
+        await data.ExecAsync("update oidc_apps set enabled = false where id = $1", OldInstall.AppId);
+        Assert.Equal(HttpStatusCode.NotFound, (await d.GetAsync(d.Key, OldInstall.OwnerSub.ToString())).Status);
+        await data.ExecAsync("update oidc_apps set enabled = true where id = $1", OldInstall.AppId);
+        // an app whose link has no sign-in client has no people at all, not the owner either
         await data.ExecAsync("update app_links set oidc_app_id = null");
         Assert.Equal(HttpStatusCode.NotFound, (await d.GetAsync(d.Key, OldInstall.MemberSub.ToString())).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await d.GetAsync(d.Key, OldInstall.OwnerSub.ToString())).Status);
     }
 
     [Fact]

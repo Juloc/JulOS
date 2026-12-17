@@ -85,7 +85,7 @@ public class NotifyDoorTests
     }
 
     [Fact]
-    public async Task A_message_reaches_a_person_with_a_role_in_that_app_with_the_name_of_the_app_in_front_and_never_a_person_without_one()
+    public async Task A_message_reaches_a_person_with_a_role_in_that_app_and_the_owner_with_the_name_of_the_app_in_front_and_never_a_person_without_one()
     {
         await using var n = await Notices.StartAsync();
         var sent = await n.SendAsync(Notices.Message(Notices.ToPerson(OldInstall.MemberSub)));
@@ -94,21 +94,25 @@ public class NotifyDoorTests
         Assert.Equal("Todo: New list", await n.Host.Data.ScalarAsync<string>("select title from notifications where user_id = $1 and kind = 'app.notice'", OldInstall.MemberId));
         Assert.Equal("https://app.example.com/lists/1", await n.Host.Data.ScalarAsync<string>("select link from notifications where user_id = $1 and kind = 'app.notice'", OldInstall.MemberId));
 
-        // the owner and the guest hold no role in THIS app (the guest has one in another): nobody is reached and the answer says no more than for an unknown person
-        foreach (var sub in new[] { OldInstall.OwnerSub, OldInstall.GuestSub, Guid.NewGuid() })
+        // the guest holds no role in THIS app (only one in another): nobody is reached and the answer says no more than for an unknown person
+        foreach (var sub in new[] { OldInstall.GuestSub, Guid.NewGuid() })
         {
             var refused = await n.SendAsync(Notices.Message(Notices.ToPerson(sub)));
             Assert.Equal(HttpStatusCode.OK, refused.Status);
             Assert.Empty(refused.Delivered);
             Assert.Equal("no_recipient", refused.Dropped);
         }
-        Assert.Equal(0, await n.CountAsync(OldInstall.OwnerId));
         Assert.Equal(0, await n.CountAsync(OldInstall.GuestId));
         Assert.Equal(1, await n.CountAsync(OldInstall.MemberId));
+
+        // the owner of the centre holds admin in every app without a row of oidc_roles (the centre gives the owner none): reached all the same
+        Assert.Equal(0L, await n.Host.Data.ScalarAsync<long>("select count(*) from oidc_roles where user_id = $1", OldInstall.OwnerId));
+        Assert.Equal(["hub"], (await n.SendAsync(Notices.Message(Notices.ToPerson(OldInstall.OwnerSub), title: "For the owner"))).Delivered);
+        Assert.Equal(1, await n.CountAsync(OldInstall.OwnerId));
     }
 
     [Fact]
-    public async Task A_role_reaches_everybody_who_holds_it_in_that_app()
+    public async Task A_role_reaches_everybody_who_holds_it_in_that_app_and_admin_reaches_the_owner()
     {
         await using var n = await Notices.StartAsync();
         var sent = await n.SendAsync(Notices.Message(new { role = "editor" }));
@@ -119,6 +123,11 @@ public class NotifyDoorTests
         Assert.Empty(none.Delivered);
         Assert.Equal(0, await n.CountAsync(OldInstall.GuestId));
         Assert.Equal(0, await n.CountAsync(OldInstall.PendingId));
+        // "admin" is the owner's role in a base app, without a row: the owner is reached, and nobody else is
+        var admins = await n.SendAsync(Notices.Message(new { role = "admin" }, title: "To the admins"));
+        Assert.Equal(["hub"], admins.Delivered);
+        Assert.Equal(OldInstall.OwnerSub.ToString(), Assert.Single(admins.Body.GetProperty("results").EnumerateArray()).GetProperty("person").GetString());
+        Assert.Equal(1, await n.CountAsync(OldInstall.OwnerId));
     }
 
     [Fact]

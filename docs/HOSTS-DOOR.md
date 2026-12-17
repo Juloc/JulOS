@@ -33,6 +33,6 @@ curl https://julos.example.com/api/hosts/v1 \
 | Status | Code | When |
 |---|---|---|
 | 401 | | no or a wrong key, or the key has no `hosts` right |
-| 404 | `unknown_person` | the `sub` is unknown, the person is blocked, or the person holds no role in the calling app (one answer for all three) |
+| 404 | `unknown_person` | the `sub` is unknown, the person is blocked, or the person holds no role in the calling app (one answer for all three; the owner of the centre holds `admin` in every app without a row and always passes while the app's sign-in client is enabled) |
 
 The same host address, 192.0.2.10 in these examples, is never a real one. Saved connections and logins are not here: keep them in the vault (`docs/VAULT.md`).

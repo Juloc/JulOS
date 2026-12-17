@@ -374,6 +374,34 @@ public class AgentForwardTests
     }
 
     [Fact]
+    public async Task The_owner_of_the_centre_reaches_their_machine_without_a_row_of_roles_and_another_administrator_does_not()
+    {
+        await using var w = await World.StartAsync();
+        // the owner holds admin in every app without a row of oidc_roles, and the centre gives the owner none (hub.owner_role): the door must not ask for one
+        var owner = await w.H.Kit.AddPersonAsync("test-owner", "admin");
+        var other = await w.H.Kit.AddPersonAsync("test-admin", "admin");
+        await w.H.Kit.Data.ExecAsync("insert into instance_settings (key, value) values ('oidc.owner', to_jsonb($1::text)) on conflict (key) do update set value = excluded.value", CancellationToken.None, owner.Id.ToString());
+        var ownerHost = await w.H.AddHostAsync(owner.Id, "Owner Server");
+        await w.H.AddAgentAsync(owner.Id, ownerHost, legacy: true);
+        var otherHost = await w.H.AddHostAsync(other.Id, "Admin Server");
+        await w.H.AddAgentAsync(other.Id, otherHost, legacy: true);
+        var ownerSub = await w.SubOfAsync(owner.Id);
+        var otherSub = await w.SubOfAsync(other.Id);
+        Assert.Equal(0L, (await w.H.Kit.Data.ScalarAsync<long>("select count(*) from oidc_roles where user_id = $1", CancellationToken.None, owner.Id))!);
+        Assert.Equal("agent_offline", Code(await w.PostAsync(Ask(), host: ownerHost, sub: ownerSub)));          // past the person check (the agent is not connected)
+        // another administrator of JulOS is not the owner: with no role in the app the answer is the one for a person who does not exist
+        Assert.Equal("unknown_person", Code(await w.PostAsync(Ask(), host: otherHost, sub: otherSub)));
+        // the owner reaches only their own machines
+        Assert.Equal("not_found", Code(await w.PostAsync(Ask(), host: otherHost, sub: ownerSub)));
+        // a switched-off client and a link without a sign-in client serve nobody, not the owner either
+        await w.H.Kit.Data.ExecAsync("update oidc_apps set enabled = false where client_id = 'forward-test'", CancellationToken.None);
+        Assert.Equal("unknown_person", Code(await w.PostAsync(Ask(), host: ownerHost, sub: ownerSub)));
+        await w.H.Kit.Data.ExecAsync("update oidc_apps set enabled = true where client_id = 'forward-test'", CancellationToken.None);
+        await w.H.Kit.Data.ExecAsync("update app_links set oidc_app_id = null where connected_app_id = $1", CancellationToken.None, w.AppId.Agent);
+        Assert.Equal("unknown_person", Code(await w.PostAsync(Ask(), host: ownerHost, sub: ownerSub)));
+    }
+
+    [Fact]
     public async Task One_app_key_may_send_120_requests_a_minute()
     {
         await using var w = await World.StartAsync();          // an agent row but no link: the cheap 409 shows how far a request got

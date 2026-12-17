@@ -45,7 +45,7 @@ HTTP 200 whenever the agent answered, whatever its own status was:
 | 400 | `bad_method`, `bad_path`, `bad_body`, `bad_timeout` | a field breaks the rules above |
 | 401 | | no or a wrong key, or the key has no `agent` right |
 | 404 | `not_found` | the machine is unknown or is not the person's (one answer for both) |
-| 404 | `unknown_person` | the `sub` is unknown, the person is blocked, or the person holds no role in the calling app |
+| 404 | `unknown_person` | the `sub` is unknown, the person is blocked, or the person holds no role in the calling app (the owner of the centre holds `admin` in every app without a row and always passes while the app's sign-in client is enabled) |
 | 409 | `no_agent` | no agent is set up on the machine |
 | 409 | `agent_offline` | the agent is not connected now (or the link broke meanwhile) |
 | 413 | | the request body is over 256 KiB |

@@ -1,0 +1,17 @@
+# An app is connected to the sign-in centre by hand: the owner registers it (and says yes to the question before), copies its secret once, and it is in the list.
+open /centre
+press Register an app
+expect text Return addresses
+fill Name = Notes ${run}
+fill Return addresses = https://notes.example.com/signin/callback
+fill Roles of the app = admin, member
+press Register
+expect text Nothing happens until you press the button
+press Yes, do it
+expect text The app is registered
+expect text Copy the secret now
+press Done
+expect text Notes ${run}
+press Notes ${run}
+expect url /centre/apps/*
+expect text https://notes.example.com/signin/callback

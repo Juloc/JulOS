@@ -1,0 +1,13 @@
+# The owner signs out and back in with user name and password; JulOS opens where the sign-in was asked for.
+# The runner made the test account (${user}, ${password}); the flow leaves it signed in for the next flow.
+open /account
+press Sign out
+expect text Sign in
+open /settings
+fill User name = ${user}
+fill Password = ${password}
+press Next
+expect url /settings
+expect text Backup
+open /
+expect url /

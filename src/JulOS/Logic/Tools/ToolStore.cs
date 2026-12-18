@@ -110,14 +110,14 @@ public static class ToolStore
     }
 
     /// <summary>
-    /// A person at the limit of <see cref="ToolRules.MaxClients"/> loses the client that has been unused longest, so old clients (an AI app that reports a new id for each session) never lock the person out. Only an ACTIVE client (a blocked one stays: the block is the person's word) with no level
+    /// A person at the limit of <see cref="ToolRules.MaxClients"/> loses the client that has been unused longest, so old clients (an AI app that reports a new id for each session) never lock the person out. Only an ACTIVE client that is not automatic (a blocked one stays: the block is the person's word; an automatic one keeps the person's tap) with no level
     /// anywhere, no open request and no use for <see cref="ToolRules.UnusedAfter"/>. False: none is old enough, so the limit stands.
     /// </summary>
     private static async ValueTask<bool> PruneUnusedAsync(SqlTx tx, Guid userId, CancellationToken ct) =>
         await tx.ExecAsync("""
             delete from tool_clients where id = (
               select k.id from tool_clients k
-              where k.user_id = $1 and k.active and coalesce(k.last_used_at, k.created_at) < now() - $2::interval
+              where k.user_id = $1 and k.active and not k.auto and coalesce(k.last_used_at, k.created_at) < now() - $2::interval
                 and not exists (select 1 from tool_client_apps a where a.client_id = k.id)
                 and not exists (select 1 from tool_proposals p where p.client_id = k.id and p.state in ('waiting', 'approved', 'used'))
               order by coalesce(k.last_used_at, k.created_at) limit 1)

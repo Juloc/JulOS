@@ -27,13 +27,14 @@ public sealed class GrantRights(AuditStore audit, ConnectStore connect, DockerAp
         try
         {
             var entry = (await (await docker.OpenAsync(config, c.Ct)).AppsAsync(c.Ct)).Apps.FirstOrDefault(a => a.Id == c.In.App);
-            if (entry is null) return StoreErrors.From(new DockerAppException("not_found"));
-            var stack = entry.Address is { } host ? StoreRules.OriginOf(host) : null;
-            var dockerOrigin = c.In.App == "docker-app" ? config.DockerOrigin : null;          // the docker app's own address, when the catalog names none (decision 138)
-            if (stack is null && dockerOrigin is null) return StoreErrors.NoStackAddress;          // a link somebody planted at an address of their choice must never get a right
+            if (entry is null && c.In.App != "docker-app") return StoreErrors.From(new DockerAppException("not_found"));          // the docker app may be missing from its own catalog (decision 138)
             var links = await c.Tx.QueryAsync(StoreStore.LiveLinksSql, r => (App: r.GetString(0), Origin: r.GetString(1), Scopes: r.GetFieldValue<string[]>(2), Id: r.GetGuid(3), ByStore: r.GetBoolean(4)), c.Ct);
-            if (StoreRules.GrantLink(c.In.App, links.Where(l => l.App == c.In.App), stack, dockerOrigin) is not { } link) return StoreErrors.NotLinked;          // only a link the store made at the stack address; the docker app and Caddy: the live link there, whoever made it
-            var missing = StoreRules.Missing(c.In.App, entry.HubScopes, link.Scopes);
+            var stack = entry?.Address is { } host ? StoreRules.OriginOf(host) : null;
+            if (stack is null && c.In.App == "caddy") stack = StoreRules.OriginFor("caddy", links.Where(l => l.App == "caddy").Select(l => l.Origin));          // Caddy's entry names no address: the one live link whose first host label is "caddy" (decision 138)
+            var dockerOrigin = c.In.App == "docker-app" ? config.DockerOrigin : null;          // the docker app's own address, when the catalog names none (decision 138); its link there may name it by another id (a consent link: "docker")
+            if (stack is null && dockerOrigin is null) return StoreErrors.NoStackAddress;          // a link somebody planted at an address of their choice must never get a right
+            if (StoreRules.GrantLink(c.In.App, links.Where(l => l.App == c.In.App || dockerOrigin is not null && string.Equals(l.Origin, dockerOrigin, StringComparison.OrdinalIgnoreCase)), stack, dockerOrigin) is not { } link) return StoreErrors.NotLinked;          // only a link the store made at the stack address; the docker app and Caddy: the live link there, whoever made it
+            var missing = StoreRules.Missing(c.In.App, entry?.HubScopes, link.Scopes);
             if (missing.Length == 0) return missing;
             // the base writes its own table: it adds only what this app offers and only to the live row, in this transaction, with its history line and the hook of the change
             if (await connect.WidenAsync(c.Tx, link.Origin, missing, c.Ct, c.Caller.Name, c.Client.Address) is not { } widened) return StoreErrors.NotLinked;

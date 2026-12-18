@@ -1,11 +1,12 @@
 # State of JulOS (hand-over for a fresh chat)
 
-Updated 2026-12-16 (dev VM). Older state: [history/STATE-2026-12-13.md](history/STATE-2026-12-13.md).
+Updated 2026-12-18 (dev VM). Older state: [history/STATE-2026-12-13.md](history/STATE-2026-12-13.md).
 
 ## Live
 `ghcr.io/juloc/julos:1.0.1-dev.16` (base 2.0.1-dev.61) on the home server since 16 Dec, deployed by the coordinator (healthy, one migration: `notifications.held_until`; `julos_next` dumped before). New in it: the diagnose page, the guided first start, quiet hours. The first look on the phone found five faults of the diagnose page and the setup banner on this old install; 1.0.1-dev.17 fixes them (decision 136). The database of this JulOS is `julos_next`; the deploy dumps take it.
 
 ## dev
+- **After 1.0.1-dev.18 (untagged):** host agent 0.14.2: an app with the hub right `agent` sets the agent's Wake-on-LAN targets (`PUT`/`DELETE`/`GET /v1/host/wol/targets`, file `wol-targets.json` in the state folder; decision 137, the owner's yes of 18 Dec), so the `wol nas <MAC>` line needs no hand step after an install; a name in the root-owned file stays fixed; at most 4 targets, private broadcast only. The NAS app's side (send the target on save) is with the NAS chat. Flow tests in `flows/` (sign-in, store-install, connect-app; green against base dev 3d51b2ec, need a base tag with the runner).
 - **1.0.1-dev.13:** base 2.0.1-dev.45 (the second factor is optional for everyone, an invitation offers the passkey first, `PartAssemblies`); sign-in clients for foreign apps through the docker app's door, their messages and declared roles (decision 129).
 - **1.0.1-dev.11 and 1.0.1-dev.12 (tagged, images built):**
   - dev.11: the session choice for the docker app's terminal (decision 121); only the owner gives the strong rights and `ai`, and the machine doors serve only people of the calling app (122); the docker app's door makes a code only for the stack's own address (123).

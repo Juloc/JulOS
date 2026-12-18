@@ -565,7 +565,7 @@ public class StoreDoorTests
         await using var h = await HostAsync();
         // no catalog entry at all for docker-app
         await KeyAsync(h);          // the live link of the docker app's own door at that address (the right "install")
-        await h.Links.Centre.Data.ExecAsync("insert into app_links (connected_app_id, app_id, origin) select id, 'docker-app', origin from connected_apps where origin = $1 and key_hash is not null", CancellationToken.None, StoreHost.DockerOrigin);
+        await h.Links.Centre.Data.ExecAsync("insert into app_links (connected_app_id, app_id, origin) select id, 'docker', origin from connected_apps where origin = $1 and key_hash is not null", CancellationToken.None, StoreHost.DockerOrigin);
         Assert.Equal(0, FormCount((await h.GetAsync("/store")).Html, "/store/docker-app/grant"));          // no tile
         Assert.Equal(HttpStatusCode.OK, (await h.GetAsync("/store/docker-app/grant")).Status);
         Assert.Equal(HttpStatusCode.SeeOther, (await h.PostAsync("/store/docker-app/grant")).Status);

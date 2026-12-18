@@ -218,7 +218,7 @@ The design follows [INTEGRATIONS.md](archive/INTEGRATIONS.md) section 3. For thi
 - **Own user, no shell, locked down.** `julos-agent` has no login shell and no password; the unit has `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome=read-only`, `PrivateTmp`, an empty capability set, and writes only to its own two folders.
 - **No shell, no free command.** Programs are fixed argument lists (`subprocess` with a list, never a shell string); names are checked against patterns **and** against the lists the agent itself reported; the agent never gets `sudo` and keeps `NoNewPrivileges`.
   Reading uses only `apt-get -s` (simulate); everything that writes is in the [Actions](#actions-stage-3) section below and behind the keys described there.
-- **The agent can't give itself rights.** `/etc/julos-agent/permissions` counts only when **root owns it and it is not writable by group or others** (otherwise it is ignored and a warning is logged). The words are `updates`, `reboot`, `services`, `docker`, `logs`, `disks`, `files-root` and (agent 0.14.1) `wol` (see [Wake-on-LAN](#wake-on-lan-wol-agent-0141)); the file is empty of words after the installation. `disks` is the only word that grants a **read**: the SMART health of the disks through the root helper (never a default).
+- **The agent can't give itself rights.** `/etc/julos-agent/permissions` counts only when **root owns it and it is not writable by group or others** (otherwise it is ignored and a warning is logged). The words are `updates`, `reboot`, `services`, `docker`, `logs`, `disks`, `files-root` and (agent 0.14.1) `wol` (see [Wake-on-LAN](#wake-on-lan-wol-agent-0142)); the file is empty of words after the installation. `disks` is the only word that grants a **read**: the SMART health of the disks through the root helper (never a default). **One exception, for Wake-on-LAN targets only (agent 0.14.2, decision 137):** an app with the hub right `agent` can set the agent's own targets (name, MAC, broadcast) through the agent door, so nobody edits the file by hand after the installation. That gives no right: the targets live in `wol-targets.json` in the agent's state folder, never in the permission file, a name in the root-owned file always wins, the broadcast address must be `255.255.255.255` or private (the agent never sends to a public address), and at most 4 targets exist in all.
   (The command-line flags `--allow-updates` / `--allow-reboot` still add to the **agent's** answer, but the root helper reads only the file.)
 - **Two keys, plus your confirmation.** An action needs the server (`agents.control`, session, rate limit, pause switch) **and** the agent (the local file) to agree, **and** a one-time confirmation from you. The agent reports its local words in `hello` (`allow`) so the app can show why an action is not offered.
 - **The agent is not the server.** Its answers are untrusted input (see "Limits" above). It cannot ask the server for anything: the server only sends fixed requests.
@@ -331,16 +331,30 @@ The file verbs of the helper: `list` (up to 2000 entries, links with the kind of
 
 This is a very large right. The word is never a default; it works only with the level "Alles" for the host in the app, and every action is confirmed there. With this word the installer starts the helper **without** `ProtectHome` and a private `/tmp` (otherwise the Files app would see an empty `/home`). Anyone who can write to the agent's user or the helper socket can use the helper's file verbs **without a confirmation in the app** (as with the other verbs, but now on any file): that is the price of the word, and the reason it should be allowed only on machines where a compromise of the agent's account is already as bad.
 
-### Wake-on-LAN (`wol`, agent 0.14.1)
+### Wake-on-LAN (`wol`, agent 0.14.2)
 
-A container on a Docker bridge cannot broadcast into the LAN, but the system service (role `host`) can. `POST /v1/host/wol` with the body `{}` (the first target of the file) or `{"target":"nas"}` sends one magic packet (6 x `0xFF`, then the MAC 16 times, UDP port 9, `SO_BROADCAST`) and answers `200 {"sent":true,"target":"nas","mac":"aa:bb:cc:dd:ee:ff"}`. **The caller never chooses a MAC or an address**: the targets are lines of the root-owned `/etc/julos-agent/permissions`, one MAC each and an optional IPv4 broadcast address (default `255.255.255.255`), at most 4 targets, names `a-z 0-9 _ -`:
+A container on a Docker bridge cannot broadcast into the LAN, but the system service (role `host`) can. `POST /v1/host/wol` with the body `{}` (the first target) or `{"target":"nas"}` sends one magic packet (6 x `0xFF`, then the MAC 16 times, UDP port 9, `SO_BROADCAST`) and answers `200 {"sent":true,"target":"nas","mac":"aa:bb:cc:dd:ee:ff"}`. **The caller of a wake never chooses a MAC or an address**, only a name. The targets come from two places, the file first:
+
+1. Lines of the root-owned `/etc/julos-agent/permissions`, one MAC each and an optional IPv4 broadcast address (default `255.255.255.255`), names `a-z 0-9 _ -`:
 
 ```
 wol nas aa:bb:cc:dd:ee:ff 192.0.2.255
 wol desk 11:22:33:44:55:66
 ```
 
-A line that does not fit this form is ignored (with a warning in the agent log). Without a `wol` line: `403 {"error":"not_permitted","need":"wol"}`; unknown name: `403 {"error":"unknown_target"}`; any other body field: `400 invalid_request`; a second packet to the same target within 5 s: `429 rate_limited`. The agent lists `wol` in its capabilities only while the file allows it. It is not a stage 3 action: no confirmation and no root helper, because it changes nothing on the machine itself.
+2. Since 0.14.2, own targets that an app with the hub right `agent` sets through the agent door (below); they live in `wol-targets.json` in the agent's state folder (mode 0600, written atomically, read at every request; a broken file counts as empty, one warning in the log).
+
+File targets and own targets together are at most 4. On the same name the file wins. A line of the file that does not fit the form is ignored (with a warning in the agent log). Without the word `wol` and without an own target: `403 {"error":"not_permitted","need":"wol"}`; unknown name: `403 {"error":"unknown_target"}`; any other body field: `400 invalid_request`; a second packet to the same target within 5 s: `429 rate_limited`. The agent lists `wol` in its capabilities while the file allows it or an own target exists. It is not a stage 3 action: no confirmation and no root helper, because it changes nothing on the machine itself.
+
+Setting the own targets (role `host` only, like the wake; no word is needed):
+
+| Request | Answer |
+|---|---|
+| `PUT /v1/host/wol/targets/<name>` with `{"mac":"AA-BB-CC-DD-EE-01","broadcast":"192.0.2.255"}` (`broadcast` optional, default `255.255.255.255`) | `200 {"saved":true,"target":"<name>","mac":"aa:bb:cc:dd:ee:01"}`; the MAC may use `:` or `-` in any case and is stored in lower case with `:`; setting an existing own name replaces it |
+| `DELETE /v1/host/wol/targets/<name>` | `200 {"removed":true}` or `{"removed":false}` |
+| `GET /v1/host/wol/targets` | `200 {"targets":[{"name","mac","broadcast","source":"file"\|"app"}]}` |
+
+Refused: a bad name, MAC or broadcast, a broadcast that is not `255.255.255.255` and not a private address, or any other body field: `400 invalid_request`; a name that stands in the root-owned file (also on `DELETE`; the file is never overwritten): `409 {"error":"fixed_target"}`; a fifth target: `409 {"error":"too_many_targets"}`.
 
 ### Limits
 

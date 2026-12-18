@@ -286,8 +286,8 @@ internal sealed record AgentHello(AgentInfo Info, bool Accepted)
 
 public static class AgentLabels
 {
-    /// <summary>Die Faehigkeiten, die ein Agent melden darf (docs/HOST-AGENT.md): "desktop" und "host" sind die zwei Gruppen, die anderen vier die Lese-Faehigkeiten der Host-Gruppe. Andere Woerter im hello werden verworfen.</summary>
-    public static readonly string[] Caps = ["desktop", "host", "sysinfo", "updates", "services", "docker"];
+    /// <summary>Die Faehigkeiten, die ein Agent melden darf (docs/HOST-AGENT.md): "desktop" und "host" sind die zwei Gruppen, die naechsten vier die Lese-Faehigkeiten der Host-Gruppe, "wol" das Wecken anderer Rechner (Agent 0.14.1). Andere Woerter im hello werden verworfen.</summary>
+    public static readonly string[] Caps = ["desktop", "host", "sysinfo", "updates", "services", "docker", "wol"];
 
     /// <summary>Die Lese-Faehigkeiten der Host-Gruppe (je ein fester Pfad /v1/host/...).</summary>
     public static readonly string[] HostCaps = ["sysinfo", "updates", "services", "docker"];
@@ -305,10 +305,10 @@ public static class AgentLabels
     }
 
     /// <summary>Die lokalen Rechte (Aktionsarten), die ein Agent melden darf (dieselben Woerter wie AgentControl.Rights).</summary>
-    public static readonly string[] Rights = ["updates", "reboot", "services", "docker", "logs", "disks", "files-root"];
+    public static readonly string[] Rights = ["updates", "reboot", "services", "docker", "logs", "disks", "files-root", "wol"];
 
     /// <summary>Eine Liste von Woertern aus dem hello: nur aus <paramref name="allowed"/>, ohne Doppelte, in der Reihenfolge der Erlaubnisliste. Alles Falsche gibt eine leere Liste.</summary>
-    internal static IReadOnlyList<string> Words(JsonElement root, string name, string[] allowed)
+    public static IReadOnlyList<string> Words(JsonElement root, string name, string[] allowed)
     {
         if (!root.TryGetProperty(name, out var list) || list.ValueKind != JsonValueKind.Array) return [];
         var seen = new HashSet<string>(StringComparer.Ordinal);

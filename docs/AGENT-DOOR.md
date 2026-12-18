@@ -64,15 +64,23 @@ A machine with a desktop can have two agents (decision 93): the system service (
 
 ## Example: wake a machine
 
-An app such as the NAS app asks the system service of the server to send a Wake-on-LAN packet (the targets are lines `wol NAME MAC [BROADCAST]` in the agent's permission file, [HOST-AGENT.md](HOST-AGENT.md#wake-on-lan-wol-agent-0141); the app only names one):
+An app such as the NAS app asks the system service of the server to send a Wake-on-LAN packet. From agent 0.14.2 the app sets the target itself first (name, MAC, optional private broadcast address; no hand step on the machine, [HOST-AGENT.md](HOST-AGENT.md#wake-on-lan-wol-agent-0142)), then wakes it by name. Both go through the same door; `$HOST` is the machine's id:
 
 ```
-curl -X POST https://julos.example.com/api/agent/v1/hosts/00000000-0000-7000-8000-0000000000b1/request \
+curl -X PUT https://julos.example.com/api/agent/v1/hosts/$HOST/request \
+  -H "Authorization: Bearer $KEY" -H "X-JulOS-Person: $PERSON" -H "Content-Type: application/json" \
+  -d '{"method":"PUT","path":"/v1/host/wol/targets/nas","body":{"mac":"aa:bb:cc:dd:ee:ff","broadcast":"192.0.2.255"},"timeout":10}'
+```
+
+The answer is `{"saved":true,"target":"nas","mac":"aa:bb:cc:dd:ee:ff"}` (`409 fixed_target` if the root-owned file already has that name, `409 too_many_targets` after 4). Then:
+
+```
+curl -X POST https://julos.example.com/api/agent/v1/hosts/$HOST/request \
   -H "Authorization: Bearer $KEY" -H "X-JulOS-Person: $PERSON" -H "Content-Type: application/json" \
   -d '{"method":"POST","path":"/v1/host/wol","body":{"target":"nas"},"timeout":10}'
 ```
 
-The agent's answer is `{"sent":true,"target":"nas","mac":"aa:bb:cc:dd:ee:ff"}` (or a `403`, `429` as described there).
+The agent's answer is `{"sent":true,"target":"nas","mac":"aa:bb:cc:dd:ee:ff"}` (or a `403`, `429` as described there). Targets from the agent's permission file keep working and win on the same name.
 
 ## What JulOS does not do
 

@@ -1,6 +1,8 @@
-"""Wake-on-LAN through the host agent (word wol): targets only from the root-owned permission file. Run: python3 -I -m unittest discover -s tests/agent"""
+"""Wake-on-LAN through the host agent (word wol): targets from the root-owned permission file and, since 0.14.2, own targets an app sets (wol-targets.json). Run: python3 -I -m unittest discover -s tests/agent"""
+import json
 import os
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(__file__))
@@ -30,9 +32,19 @@ class Wol(unittest.TestCase):
         self.a = load()
         FakeSocket.sent = []
         self.clock = [100.0]
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.a.STATE_DIR = self.tmp.name
+        self.file = FILE
 
-    def send(self, body, text=FILE):
-        return self.a.wol_send(body, now=lambda: self.clock[0], sock_factory=FakeSocket, text=text)
+    def send(self, body, text=FILE, own=None):
+        return self.a.wol_send(body, now=lambda: self.clock[0], sock_factory=FakeSocket, text=text, own={} if own is None else own)
+
+    def api(self, method, name, body=None, text=None):
+        return self.a.wol_targets_api(method, name, body, text=FILE if text is None else text)
+
+    def own(self):
+        return self.a.read_own_wol_targets()
 
     def test_refused_without_the_word(self):
         status, body = self.send({}, text="updates\nreboot\n")
@@ -85,6 +97,84 @@ class Wol(unittest.TestCase):
     def test_route_is_reached_through_host_api(self):
         self.a.wol_send = lambda body: (200, {"routed": body})
         self.assertEqual((200, {"routed": {}}), self.a.host_api("POST", "/v1/host/wol", {}))
+
+    # ---- 0.14.2: targets an app sets
+    def test_set_replace_delete_list(self):
+        r = self.api("PUT", "lab", {"mac": "AA-BB-CC-DD-EE-01", "broadcast": "192.0.2.255"}, text="")
+        self.assertEqual((200, {"saved": True, "target": "lab", "mac": "aa:bb:cc:dd:ee:01"}), r)
+        self.assertEqual({"lab": ("aa:bb:cc:dd:ee:01", "192.0.2.255")}, self.own())
+        self.assertEqual(0o600, os.stat(os.path.join(self.tmp.name, "wol-targets.json")).st_mode & 0o777)
+        self.assertEqual(200, self.api("PUT", "lab", {"mac": "aa:bb:cc:dd:ee:02"}, text="")[0])
+        self.assertEqual({"lab": ("aa:bb:cc:dd:ee:02", "255.255.255.255")}, self.own())
+        self.assertEqual((200, {"targets": [{"name": "lab", "mac": "aa:bb:cc:dd:ee:02", "broadcast": "255.255.255.255", "source": "app"}]}), self.api("GET", None, text=""))
+        self.assertEqual((200, {"removed": True}), self.api("DELETE", "lab", text=""))
+        self.assertEqual((200, {"removed": False}), self.api("DELETE", "lab", text=""))
+        self.assertEqual({}, self.own())
+
+    def test_list_marks_the_source(self):
+        self.api("PUT", "lab", {"mac": "aa:bb:cc:dd:ee:01"})
+        got = self.api("GET", None)[1]["targets"]
+        self.assertEqual([("nas", "file"), ("pc", "file"), ("lab", "app")], [(t["name"], t["source"]) for t in got])
+
+    def test_fixed_target_is_never_overwritten_or_deleted(self):
+        for method, body in (("PUT", {"mac": "00:00:00:00:00:01"}), ("DELETE", None)):
+            self.assertEqual((409, {"error": "fixed_target"}), self.api(method, "nas", body))
+        self.assertEqual({}, self.own())
+
+    def test_too_many_targets(self):
+        for n in ("a", "b"):
+            self.assertEqual(200, self.api("PUT", n, {"mac": "aa:bb:cc:dd:ee:01"})[0])
+        self.assertEqual((409, {"error": "too_many_targets"}), self.api("PUT", "c", {"mac": "aa:bb:cc:dd:ee:01"}))
+        self.assertEqual(200, self.api("PUT", "a", {"mac": "aa:bb:cc:dd:ee:09"})[0])      # replacing is not counted twice
+        self.assertEqual(200, self.api("PUT", "c", {"mac": "aa:bb:cc:dd:ee:01"}, text="")[0])   # with an empty file there is room
+
+    def test_public_broadcast_and_bad_input_are_refused(self):
+        ok = {"mac": "aa:bb:cc:dd:ee:01"}
+        for body in ({**ok, "broadcast": "8.8.8.8"}, {**ok, "broadcast": "1.2.3.255"}, {**ok, "broadcast": "example.com"}, {**ok, "broadcast": 5},
+                     {**ok, "extra": 1}, {**ok, "target": "x"}, {}, {"mac": "aa:bb:cc:dd:ee"}, {"mac": "aa:bb:cc:dd:ee:gg"}, {"mac": "aa:bb-cc:dd-ee:ff"},
+                     {"mac": "aabbccddeeff"}, {"mac": 5}, [], None):
+            self.assertEqual((400, {"error": "invalid_request"}), self.api("PUT", "lab", body), body)
+        for name in ("Lab", "-x", "a b", "x" * 33, ""):
+            self.assertEqual(400, self.api("PUT", name, ok)[0], name)
+        self.assertEqual({}, self.own())
+        for bc in ("255.255.255.255", "10.0.0.255", "192.168.1.255", "172.16.0.255", "192.0.2.255"):
+            self.assertEqual(200, self.api("PUT", "lab", {**ok, "broadcast": bc})[0], bc)
+
+    def test_wol_send_works_with_only_an_own_target_and_no_word(self):
+        status, body = self.send({}, text="updates\n", own={"lab": ("aa:bb:cc:dd:ee:01", "192.0.2.255")})
+        self.assertEqual((200, {"sent": True, "target": "lab", "mac": "aa:bb:cc:dd:ee:01"}), (status, body))
+        self.assertEqual(("192.0.2.255", 9), FakeSocket.sent[0][1])
+        self.assertEqual(403, self.send({"target": "nas"}, text="updates\n", own={"lab": ("aa:bb:cc:dd:ee:01", "192.0.2.255")})[0])
+        self.assertEqual(403, self.send({}, text="updates\n")[0])       # no word and no own target
+
+    def test_file_target_wins_over_own_of_the_same_name(self):
+        own = {"nas": ("00:00:00:00:00:01", "10.0.0.255"), "lab": ("aa:bb:cc:dd:ee:01", "255.255.255.255")}
+        self.assertEqual("aa:bb:cc:dd:ee:ff", self.send({"target": "nas"}, own=own)[1]["mac"])
+        self.assertEqual("lab", self.send({"target": "lab"}, own=own)[1]["target"])
+        self.assertEqual([("nas", "file"), ("pc", "file"), ("lab", "app")], [(t[0], t[3]) for t in self.a.wol_all_targets(FILE, own)])
+
+    def test_broken_file_counts_as_empty_with_one_warning(self):
+        path = os.path.join(self.tmp.name, "wol-targets.json")
+        for junk in ("{not json", "[]", "\"x\""):
+            with open(path, "w") as f:
+                f.write(junk)
+            with self.assertLogs(self.a.log, "WARNING") as cm:
+                self.assertEqual({}, self.own())
+                self.assertEqual({}, self.own())
+            self.assertEqual(1, len(cm.output))
+            self.a._WOL_WARNED[0] = False
+        with open(path, "w") as f:
+            json.dump({"ok": {"mac": "aa:bb:cc:dd:ee:01"}, "bad": {"mac": "zz"}, "Bad": {"mac": "aa:bb:cc:dd:ee:01"}, "pub": {"mac": "aa:bb:cc:dd:ee:01", "broadcast": "8.8.8.8"}}, f)
+        self.assertEqual(["ok"], list(self.own()))
+        self.assertIn("wol", self.a.host_caps(exists=lambda p: False, which=lambda n: None))
+
+    def test_requests_are_reached_through_host_api(self):
+        self.a.wol_targets_api = lambda method, name, body, **kw: (200, {"routed": (method, name)})
+        self.assertEqual((200, {"routed": ("PUT", "lab")}), self.a.host_api("PUT", "/v1/host/wol/targets/lab", {}))
+        self.assertEqual((200, {"routed": ("DELETE", "lab")}), self.a.host_api("DELETE", "/v1/host/wol/targets/lab?x=1", None))
+        self.assertEqual((200, {"routed": ("GET", None)}), self.a.host_api("GET", "/v1/host/wol/targets", None))
+        self.a.ROLE = "desktop"
+        self.assertEqual(403, self.a.agent_api("PUT", "/v1/host/wol/targets/lab", {})[0])
 
 
 if __name__ == "__main__":

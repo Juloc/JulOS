@@ -39,10 +39,10 @@ MIN_PYTHON = (3, 8)
 if sys.version_info < MIN_PYTHON:
     sys.exit("julos-agent braucht Python %d.%d oder neuer (gefunden: %s). Auf Debian/Ubuntu: neueres python3 installieren." % (MIN_PYTHON + (sys.version.split()[0],)))
 
-import argparse, base64, hashlib, hmac, http.client, http.server, json, logging, logging.handlers, os, queue, random, re, shutil, signal, socket, socketserver, ssl, stat, struct, subprocess, tempfile, threading, time
+import argparse, base64, hashlib, hmac, http.client, http.server, ipaddress, json, logging, logging.handlers, os, queue, random, re, shutil, signal, socket, socketserver, ssl, stat, struct, subprocess, tempfile, threading, time
 import urllib.error, urllib.parse, urllib.request
 
-AGENT_VERSION = "0.14.1"     # der Server lehnt aeltere ab (AgentLinks.MinAgentVersion); ab 0.4.0 aktualisiert er sich auf Anweisung selbst; ab 0.5.0 gibt es den Host-Modus; ab 0.6.0 Schreib-Aktionen; ab 0.7.0 beantwortet auch der Desktop-Agent die Host-Anfragen (hello: caps desktop/host); ab 0.8.0 Dateien als root (Wort files-root, /v1/host/files/*); ab 0.9.1 erkennt der Agent eine tote Verbindung in rund 10 s (Ping alle 5 s, Frist 10 s, hello: hb) und verbindet mit zufaellig gestreutem Abstand neu; ab 0.10.0 nennt /v1/apps je Programm die Fensterklasse (wmclass) fuer den Dock; ab 0.11.0 nennt sysinfo die Temperatur echter CPU- und Board-Sensoren (temps); ab 0.12.0 nennt /v1/windows den Arbeitsbereich ohne Panels (workarea), damit JulOS die Leiste aus dem Bild schneidet; ab 0.13.0 nennt /v1/apps je Programm die Kategorien der .desktop-Datei (categories) fuer das Startmenue; ab 0.14.0 gibt es --role desktop|host (zwei Agenten je Rechner: der Dienst mit Rolle host beantwortet /v1/host/*, der Sitzungs-Agent mit Rolle desktop nie und oeffnet den root-Helfer nie; hello: role); ohne --role verhaelt er sich wie 0.13; ab 0.14.1 weckt POST /v1/host/wol per Wake-on-LAN einen Rechner aus der Erlaubnisdatei (Wort wol)
+AGENT_VERSION = "0.14.2"     # der Server lehnt aeltere ab (AgentLinks.MinAgentVersion); ab 0.4.0 aktualisiert er sich auf Anweisung selbst; ab 0.5.0 gibt es den Host-Modus; ab 0.6.0 Schreib-Aktionen; ab 0.7.0 beantwortet auch der Desktop-Agent die Host-Anfragen (hello: caps desktop/host); ab 0.8.0 Dateien als root (Wort files-root, /v1/host/files/*); ab 0.9.1 erkennt der Agent eine tote Verbindung in rund 10 s (Ping alle 5 s, Frist 10 s, hello: hb) und verbindet mit zufaellig gestreutem Abstand neu; ab 0.10.0 nennt /v1/apps je Programm die Fensterklasse (wmclass) fuer den Dock; ab 0.11.0 nennt sysinfo die Temperatur echter CPU- und Board-Sensoren (temps); ab 0.12.0 nennt /v1/windows den Arbeitsbereich ohne Panels (workarea), damit JulOS die Leiste aus dem Bild schneidet; ab 0.13.0 nennt /v1/apps je Programm die Kategorien der .desktop-Datei (categories) fuer das Startmenue; ab 0.14.0 gibt es --role desktop|host (zwei Agenten je Rechner: der Dienst mit Rolle host beantwortet /v1/host/*, der Sitzungs-Agent mit Rolle desktop nie und oeffnet den root-Helfer nie; hello: role); ohne --role verhaelt er sich wie 0.13; ab 0.14.1 weckt POST /v1/host/wol per Wake-on-LAN einen Rechner aus der Erlaubnisdatei (Wort wol); ab 0.14.2 kann eine App mit dem Hub-Recht agent die eigenen Wake-on-LAN-Ziele setzen (PUT/DELETE/GET /v1/host/wol/targets, Datei wol-targets.json im Statusordner; nur Ziele, nie ein Recht, nur private Broadcast-Adressen, hoechstens 4 Ziele)
 API_VERSION = 1
 PLATFORM = "linux-x11"         # im Host-Modus "linux-host" (HOST_PLATFORM)
 HOST_PLATFORM = "linux-host"
@@ -672,13 +672,18 @@ def read_permissions(path=None, trusted_uids=(0,)):
     return parse_permissions(read_permission_text(path, trusted_uids))
 
 
-# ---- Wake-on-LAN (Wort wol): die Ziele stehen NUR in der Rechte-Datei, der Aufrufer waehlt nur den Namen
+# ---- Wake-on-LAN (Wort wol): die Ziele stehen in der Rechte-Datei (root; sie gewinnt immer) und, seit 0.14.2, in wol-targets.json im Statusordner (von einer App gesetzt).
+# Der Aufrufer von wol_send waehlt nur den Namen. Die eigenen Ziele sind die EINE Ausnahme von "der Agent gibt sich keine Rechte" (Entscheidung 137): sie geben nie ein Recht, nur Ziele.
 WOL_MAX_TARGETS = 4
 WOL_PORT = 9
 WOL_MIN_GAP = 5.0            # Sekunden zwischen zwei Paketen an dasselbe Ziel
 WOL_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}\Z")
 WOL_MAC_RE = re.compile(r"^[0-9a-f]{2}(?::[0-9a-f]{2}){5}\Z")
+WOL_ANY_MAC_RE = re.compile(r"^[0-9a-fA-F]{2}(?:([:-])[0-9a-fA-F]{2}(?:\1[0-9a-fA-F]{2}){4})\Z")
+WOL_DEFAULT_BC = "255.255.255.255"
 _WOL_LAST = {}
+_WOL_LOCK = threading.Lock()
+_WOL_WARNED = [False]
 
 
 def parse_wol_targets(text):
@@ -690,7 +695,7 @@ def parse_wol_targets(text):
         if not parts or parts[0] != "wol" or len(parts) == 1:
             continue
         name, mac = parts[1], parts[2] if len(parts) > 2 else ""
-        bc = parts[3] if len(parts) > 3 else "255.255.255.255"
+        bc = parts[3] if len(parts) > 3 else WOL_DEFAULT_BC
         try:
             ok = len(parts) <= 4 and WOL_NAME_RE.match(name) and WOL_MAC_RE.match(mac) and socket.inet_aton(bc) and bc.count(".") == 3 and not any(t[0] == name for t in out)
         except OSError:
@@ -703,24 +708,80 @@ def parse_wol_targets(text):
     return out
 
 
+def wol_targets_path():
+    return os.path.join(STATE_DIR, "wol-targets.json")
+
+
+def wol_clean_mac(value):
+    """aa:bb:.. oder AA-BB-.. (nicht gemischt) -> klein mit ':'; sonst None."""
+    if not isinstance(value, str) or not WOL_ANY_MAC_RE.match(value):
+        return None
+    return value.lower().replace("-", ":")
+
+
+def wol_clean_broadcast(value):
+    """Eine IPv4-Adresse, die 255.255.255.255 oder privat ist (nie eine oeffentliche Adresse); sonst None."""
+    if not isinstance(value, str):
+        return None
+    try:
+        ip = ipaddress.IPv4Address(value)
+    except ValueError:
+        return None
+    return str(ip) if value == WOL_DEFAULT_BC or ip.is_private else None
+
+
+def read_own_wol_targets(path=None):
+    """Die eigenen Ziele: dict name -> (mac, broadcast), je Anfrage frisch gelesen. Eine kaputte Datei zaehlt als leer (eine Warnung); ungueltige Eintraege werden ausgelassen."""
+    path = path or wol_targets_path()
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.loads(f.read(65536))
+        if not isinstance(data, dict):
+            raise ValueError("kein Objekt")
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as e:
+        if not _WOL_WARNED[0]:
+            log.warning("wol-targets.json ignoriert (%s).", clean(e, 80))
+            _WOL_WARNED[0] = True
+        return {}
+    _WOL_WARNED[0] = False
+    out = {}
+    for name, v in data.items():
+        mac = wol_clean_mac(v.get("mac")) if isinstance(v, dict) else None
+        bc = wol_clean_broadcast(v.get("broadcast", WOL_DEFAULT_BC)) if isinstance(v, dict) else None
+        if mac and bc and isinstance(name, str) and WOL_NAME_RE.match(name):
+            out[name] = (mac, bc)
+    return out
+
+
+def wol_all_targets(text, own=None):
+    """Liste (name, mac, broadcast, quelle): erst die Ziele der Datei, dann die eigenen (die Datei gewinnt bei gleichem Namen); zusammen hoechstens WOL_MAX_TARGETS."""
+    own = read_own_wol_targets() if own is None else own
+    out = [(n, m, b, "file") for n, m, b in parse_wol_targets(text)]
+    out += [(n, v[0], v[1], "app") for n, v in own.items() if not any(t[0] == n for t in out)]
+    return out[:WOL_MAX_TARGETS]
+
+
 def wol_packet(mac):
     """Das Magic Packet: 6 mal 0xFF, dann die MAC 16 mal."""
     return b"\xff" * 6 + bytes.fromhex(mac.replace(":", "")) * 16
 
 
-def wol_send(body, now=time.monotonic, sock_factory=socket.socket, text=None):
-    """POST /v1/host/wol: {} oder {"target": "name"}. Der Aufrufer waehlt nur einen Namen aus der Erlaubnisdatei, nie eine MAC oder Adresse."""
+def wol_send(body, now=time.monotonic, sock_factory=socket.socket, text=None, own=None):
+    """POST /v1/host/wol: {} oder {"target": "name"}. Der Aufrufer waehlt nur einen Namen aus den Zielen (Erlaubnisdatei oder eigene), nie eine MAC oder Adresse."""
     if not isinstance(body, dict) or set(body) - {"target"} or not isinstance(body.get("target", ""), str):
         return err(400, "invalid_request")
     text = read_permission_text() if text is None else text
-    if "wol" not in parse_permissions(text):
+    own = read_own_wol_targets() if own is None else own
+    if "wol" not in parse_permissions(text) and not own:
         return 403, {"error": "not_permitted", "need": "wol"}
-    targets = parse_wol_targets(text)
+    targets = wol_all_targets(text, own)
     want = body.get("target") or (targets[0][0] if targets else None)
     hit = next((t for t in targets if t[0] == want), None)
     if hit is None:
         return err(403, "unknown_target")
-    name, mac, bc = hit
+    name, mac, bc = hit[:3]
     t = now()
     if name in _WOL_LAST and t - _WOL_LAST[name] < WOL_MIN_GAP:
         return err(429, "rate_limited")
@@ -736,6 +797,44 @@ def wol_send(body, now=time.monotonic, sock_factory=socket.socket, text=None):
     _WOL_LAST[name] = t
     log.info("wol an %s gesendet", name)
     return 200, {"sent": True, "target": name, "mac": mac}
+
+
+def wol_targets_api(method, name, body, text=None, path=None):
+    """GET /v1/host/wol/targets (name None), PUT und DELETE /v1/host/wol/targets/<name> (nur Rolle host, wie wol). Setzt nur Ziele (Entscheidung 137):
+    ein Name aus der root-eigenen Datei bleibt fest (409 fixed_target), nie eine oeffentliche Broadcast-Adresse, zusammen hoechstens WOL_MAX_TARGETS."""
+    text = read_permission_text() if text is None else text
+    path = path or wol_targets_path()
+    fixed = parse_wol_targets(text)
+    if name is None:
+        if method != "GET":
+            return err(404, "unbekannt")
+        return 200, {"targets": [{"name": n, "mac": m, "broadcast": b, "source": src} for n, m, b, src in wol_all_targets(text, read_own_wol_targets(path))]}
+    if not WOL_NAME_RE.match(name):
+        return err(400, "invalid_request")
+    if any(t[0] == name for t in fixed):
+        return err(409, "fixed_target")
+    with _WOL_LOCK:
+        own = read_own_wol_targets(path)
+        if method == "DELETE":
+            removed = name in own
+            if removed:
+                del own[name]
+                write_private(path, json.dumps({n: {"mac": v[0], "broadcast": v[1]} for n, v in own.items()}))
+            return 200, {"removed": removed}
+        if method != "PUT":
+            return err(404, "unbekannt")
+        if not isinstance(body, dict) or set(body) - {"mac", "broadcast"}:
+            return err(400, "invalid_request")
+        mac = wol_clean_mac(body.get("mac"))
+        bc = wol_clean_broadcast(body.get("broadcast", WOL_DEFAULT_BC))
+        if not mac or not bc:
+            return err(400, "invalid_request")
+        if name not in own and len(fixed) + len([n for n in own if not any(t[0] == n for t in fixed)]) >= WOL_MAX_TARGETS:
+            return err(409, "too_many_targets")
+        own[name] = (mac, bc)
+        write_private(path, json.dumps({n: {"mac": v[0], "broadcast": v[1]} for n, v in own.items()}))
+    log.info("wol-Ziel %s gesetzt", name)
+    return 200, {"saved": True, "target": name, "mac": mac}
 
 
 def permissions(args=None):
@@ -1407,7 +1506,7 @@ def host_caps(exists=os.path.exists, which=shutil.which):
         caps.append("services")
     if exists(getattr(ARGS, "docker_socket", None) or DOCKER_SOCKET):
         caps.append("docker")
-    if "wol" in permissions():
+    if "wol" in permissions() or read_own_wol_targets():
         caps.append("wol")
     return caps
 
@@ -2096,6 +2195,8 @@ def host_api(method, path, body, emit=None):
                 return 200, {"ok": True, "api": API_VERSION, "platform": HOST_PLATFORM, "mode": "host", "caps": host_caps(), "allow": sorted(permissions())}
             if path == "/v1/host/jobs":
                 return 200, public_jobs()
+            if path == "/v1/host/wol/targets":
+                return wol_targets_api("GET", None, None)
             if path == "/v1/host/units":
                 if "services" not in permissions():
                     return 403, {"error": "not_permitted", "need": "services"}
@@ -2110,6 +2211,8 @@ def host_api(method, path, body, emit=None):
             return files_root(path[len("/v1/host/files/"):], body)
         if method == "POST" and path == "/v1/host/wol":
             return wol_send(body)
+        if method in ("PUT", "DELETE") and path.startswith("/v1/host/wol/targets/"):
+            return wol_targets_api(method, path[len("/v1/host/wol/targets/"):], body)
         if method == "POST" and path in WRITE_ROUTES:
             need, action = WRITE_ROUTES[path]
             if need not in permissions():

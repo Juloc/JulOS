@@ -536,18 +536,50 @@ public class StoreDoorTests
         Assert.Equal(0, FormCount((await h.GetAsync("/store")).Html, "/store/" + app + "/grant"));
     }
 
+    /// <summary>Moves the consent link of the made-up app to another address (the address of a system app on the live install).</summary>
+    private static async Task MoveLinkAsync(StoreHost h, string origin)
+    {
+        await h.Links.Centre.Data.ExecAsync("update connected_apps set origin = $1 where origin = $2", CancellationToken.None, origin, LinksHost.TodoOrigin);
+        await h.Links.Centre.Data.ExecAsync("update app_links set origin = $1 where origin = $2", CancellationToken.None, origin, LinksHost.TodoOrigin);
+    }
+
     [Fact]
-    public async Task The_docker_app_with_no_address_in_the_catalog_is_granted_at_the_setting_store_dockerapp_origin_and_caddy_is_not()
+    public async Task Caddy_with_no_address_in_the_catalog_is_granted_at_its_one_link_whose_first_label_is_caddy_and_never_at_another()
+    {
+        await using var h = await HostAsync();
+        SystemApp(h, "caddy", null);
+        await ConsentAsync(h, "caddy", "signin,notify");
+        Assert.Equal(0, FormCount((await h.GetAsync("/store")).Html, "/store/caddy/grant"));          // the link's first label is "todo": no tap
+        Assert.NotEqual(HttpStatusCode.SeeOther, (await h.PostAsync("/store/caddy/grant")).Status);
+        Assert.Equal(["notify", "signin"], (await ScopesAsync(h)).Order());
+        await MoveLinkAsync(h, "https://caddy.example.com");
+        Assert.Equal(1, FormCount((await h.GetAsync("/store")).Html, "/store/caddy/grant"));
+        Assert.Equal(HttpStatusCode.SeeOther, (await h.TapAsync("/store/caddy/grant")).Answer.Status);
+        var scopes = await h.Links.ScalarAsync<string[]>("select scopes from connected_apps where origin = 'https://caddy.example.com'");
+        Assert.Contains("tools", scopes);
+    }
+
+    [Fact]
+    public async Task The_docker_app_missing_from_the_catalog_is_granted_at_the_setting_store_dockerapp_origin()
+    {
+        await using var h = await HostAsync();
+        // no catalog entry at all for docker-app
+        await KeyAsync(h);          // the live link of the docker app's own door at that address (the right "install")
+        await h.Links.Centre.Data.ExecAsync("insert into app_links (connected_app_id, app_id, origin) select id, 'docker-app', origin from connected_apps where origin = $1 and key_hash is not null", CancellationToken.None, StoreHost.DockerOrigin);
+        Assert.Equal(0, FormCount((await h.GetAsync("/store")).Html, "/store/docker-app/grant"));          // no tile
+        Assert.Equal(HttpStatusCode.OK, (await h.GetAsync("/store/docker-app/grant")).Status);
+        Assert.Equal(HttpStatusCode.SeeOther, (await h.PostAsync("/store/docker-app/grant")).Status);
+        var scopes = await h.Links.ScalarAsync<string[]>("select scopes from connected_apps where origin = '" + StoreHost.DockerOrigin + "' and key_hash is not null");
+        Assert.Contains("tools", scopes);
+        Assert.Contains("install", scopes);
+    }
+
+    [Fact]
+    public async Task The_docker_app_with_no_address_in_the_catalog_is_granted_at_the_setting_store_dockerapp_origin()
     {
         await using var h = await HostAsync();
         SystemApp(h, "docker-app", null);
-        SystemApp(h, "caddy", null);
-        await ConsentAsync(h, "caddy", "signin,notify");
-        Assert.Equal(0, FormCount((await h.GetAsync("/store")).Html, "/store/caddy/grant"));          // no stack address: no tap for Caddy
-        Assert.NotEqual(HttpStatusCode.SeeOther, (await h.PostAsync("/store/caddy/grant")).Status);
-        Assert.Equal(["notify", "signin"], (await ScopesAsync(h)).Order());
-        // the docker app's own link is the one the store keeps its key in (the setting store.dockerapp_origin): it names the app by its id and holds only "install"
-        await KeyAsync(h);          // the live link of the docker app's own door at that address (the right "install")
+        await KeyAsync(h);
         await h.Links.Centre.Data.ExecAsync("insert into app_links (connected_app_id, app_id, origin) select id, 'docker-app', origin from connected_apps where origin = $1 and key_hash is not null", CancellationToken.None, StoreHost.DockerOrigin);
         Assert.Equal(1, FormCount((await h.GetAsync("/store")).Html, "/store/docker-app/grant"));
         Assert.Equal(HttpStatusCode.SeeOther, (await h.TapAsync("/store/docker-app/grant")).Answer.Status);

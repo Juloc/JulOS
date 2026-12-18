@@ -47,7 +47,7 @@ The hint "Die Listen aktualisiert nur root, auf dem Host: sudo apt update." appe
 | Needs | Python 3.8+, PyGObject, GTK 3, Wnck, a display (the host abilities need only the standard library) | Python 3.8+ and nothing else (standard library) |
 | Runs as | **your user**, in your session (autostart or user service); never root, never sudo | its own system user `julos-agent` without login shell, as a systemd system service |
 | Platform in `hello` | `linux-x11` | `linux-host` |
-| `caps` in `hello` | `desktop`, `host`, and what the machine can: `sysinfo`, `updates`, `services`, `docker` | `host` and the same four (as far as the machine can) |
+| `caps` in `hello` | `desktop`, `host`, and what the machine can: `sysinfo`, `updates`, `services`, `docker`, `wol` (0.14.1, while a wake target is set) | `host` and the same words (as far as the machine can); JulOS keeps and shows `wol` since 18 Dec |
 | Requests | `/v1/windows`, `/v1/apps`, `/v1/mode`, clipboard, **and** `/v1/host/*` (below) | `/v1/host/*` (below) |
 
 The mode is chosen when the agent starts: `--host` forces the host mode, `--desktop` forces the desktop mode, and without either the agent uses the host mode **when the desktop Since 0.14.0 `--role host` (the system service: host mode) and `--role desktop` (the session: desktop mode, no host requests, no root helper) name the role; without `--role` the agent behaves as before (one agent for both).

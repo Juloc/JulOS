@@ -2879,6 +2879,11 @@ def ask_clipboard_image():
 
 
 # ---------------------------------------------------------------- Die Verbindung zum Server
+def link_method_ok(method, path):
+    """PUT und DELETE kommen ueber den Link nur fuer die Wake-on-LAN-Ziele an (0.14.2, Entscheidung 137); sonst bleibt es bei GET und POST."""
+    return method in ("PUT", "DELETE") and path.split("?")[0].startswith("/v1/host/wol/targets/")
+
+
 class Link:
     """Haelt die ausgehende WebSocket-Verbindung zum Server (mit Wiederverbinden) und beantwortet seine Anfragen."""
 
@@ -3008,7 +3013,7 @@ class Link:
             raise WsBye("Server weist diesen Agenten ab (%s): bitte aktualisieren" % m.get("reason", "?"))
         elif t == "req" and isinstance(id, int):
             method, path, body = m.get("method"), m.get("path"), m.get("body")
-            if method in ("GET", "POST") and isinstance(path, str) and path.startswith("/v1/"):
+            if isinstance(path, str) and path.startswith("/v1/") and (method in ("GET", "POST") or link_method_ok(method, path)):
                 if self.progress_ok:
                     self.background(id, lambda: self.reply(id, *self.handler(method, path, body, lambda text, done=None, total=None, lines=None: self.progress(id, text, done, total, lines))))
                 else:

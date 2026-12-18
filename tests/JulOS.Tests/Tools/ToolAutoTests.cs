@@ -56,7 +56,8 @@ public class ToolAutoTests
         Assert.Contains("Automatic: reads and normal changes run, dangerous ones wait for your yes", page);
         Assert.Contains("Turn automatic off", page);
         Assert.DoesNotContain("Allow in all apps", page);
-        Assert.Contains("Ask for changes", page);                                                // the effective level, with no row stored
+        Assert.Contains("All other apps", page);                                                 // the effective level (propose), with no row stored
+
         Assert.Equal(0, await h.Data.ScalarAsync<long>("select count(*) from tool_client_apps"));
     }
 
@@ -149,6 +150,7 @@ public class ToolAutoTests
         Assert.Equal("not_permitted", (await h.StatementAsync()).Code);
         var page = await person.HtmlAsync("/approvals/clients");
         Assert.Contains("No access", page);
+        Assert.Contains("All other apps", page);
 
         // raising it again is more rights: asks Really? and stores the level
         var up = await person.PostAsync("/approvals/clients", true, ("do", "level"), ("client", client.ToString()), ("app", h.AppId.ToString()), ("level", "propose"));

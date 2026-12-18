@@ -229,6 +229,7 @@ approvals.client_deleted = Deleted.
 approvals.auto_on = Allow in all apps
 approvals.auto_hint = Reads and normal changes then run, dangerous ones wait for your yes.
 approvals.auto_line = Automatic: reads and normal changes run, dangerous ones wait for your yes
+approvals.auto_rest = All other apps
 approvals.auto_off = Turn automatic off
 approvals.auto_set = Automatic is on. Dangerous steps still wait for your yes.
 approvals.auto_ended = Automatic is off.

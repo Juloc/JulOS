@@ -80,7 +80,7 @@ public sealed record ChatGrant(Guid Id, string Client, string App, string Chat, 
 
 public sealed record ChatGrantList(IReadOnlyList<ChatGrant> Grants);
 
-/// <summary>A client of the person with the apps it has a level in, as it is in effect (read or propose; an automatic client has propose in every app without a row of its own). The apps it could be given a level in are the list's own <see cref="ClientList.Apps"/>.</summary>
+/// <summary>A client of the person with the apps it has a row in (read or propose; an automatic client also its explicit none, and has propose in every other app: <see cref="Auto"/>). The apps it could be given a level in are the list's own <see cref="ClientList.Apps"/>.</summary>
 public sealed record ClientRow(Guid Id, string Name, ClientKind Kind, bool Trusted, bool Active, DateTimeOffset? LastUsedAt, IReadOnlyList<ClientAppLevel> Apps, bool Auto = false);
 public sealed record ClientAppLevel(Guid AppId, string AppName, ClientLevel Level);
 public sealed record ClientAppChoice(Guid AppId, string Name);

@@ -8,7 +8,9 @@ namespace JulOS.Tools;
 /// "Zugänge" (moved from the old dialog): which AI assistants and agents have shown up, and what each may do in each app: nothing, read, or ask for writes (propose, which is where the buttons of the approvals come from). Rights that grow (a level up, trust) ask "Really?";
 /// rights that shrink do not. The page reads the list once and decides the direction from the level it shows (the services refuse the wrong direction anyway: <c>tool.not_wider</c>, <c>tool.not_narrower</c>).
 /// </summary>
+// One block per client (its facts, its rows, its hint or line about the automatic mode, three or four buttons): with the 50 clients of the budget seed that is about 113 kB, which a list of 50 blocks cannot lose without hiding the hint the owner asked for (decision 138). Calls and trips stay at the default.
 [Page("/approvals/clients", Permissions.Session, MaxBody = 4096)]
+[Budget(Kb = 130)]
 public sealed class ToolClientsPage(ReadToolClients read, SetClientLevel widen, LowerClientLevel narrow, TrustClient trust, UntrustClient untrust, BlockToolClient block, DeleteToolClient delete, SetClientAuto autoOn, EndClientAuto autoOff) : Page
 {
     private IReadOnlyList<ClientRow> _clients = [];
@@ -76,6 +78,8 @@ public sealed class ToolClientsPage(ReadToolClients read, SetClientLevel widen, 
             foreach (var a in k.Apps) rows.Add(new El(Tag.P, new El(Tag.Strong, new Text(a.AppName + " ")), new Badge("approvals.level." + ToolStore.Word(a.Level), a.Level == ClientLevel.Propose ? "wait" : "")));
             // the one tap of decision 138: off, a button and what it does; on, the line that says how the client works now
             if (k.Active) rows.Add(k.Auto ? new Muted("approvals.auto_line") : new Muted("approvals.auto_hint"));
+            // an automatic client has propose in every app it has no row in: one line, not one per app
+            if (k.Auto && k.Active) rows.Add(new El(Tag.P, new El(Tag.Strong, new T("approvals.auto_rest")), new Text(" "), new Badge("approvals.level.propose", "wait")));
             // one small form for the three steps (PERF-04: a form of its own for each button made this page 119 kB with 50 clients); the buttons are the small ones of a list and say which step they post.
             // Stopping and deleting only take rights away: no "Really?", as for a lowered level
             var buttons = new List<IComponent>();

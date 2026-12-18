@@ -32,13 +32,9 @@ public sealed class ReadToolClients : Service<None, ClientList>
         // the apps to choose in the form: those a level can be given in, and those a client has a level in already (to lower it)
         var choices = apps.Items.Select(a => new ClientAppChoice(a.Id, a.Name)).ToList();
         foreach (var l in levels.Items) if (choices.All(x => x.AppId != l.App)) choices.Add(new ClientAppChoice(l.App, l.Name));
-        // the level in effect (decision 138): a row says it (an automatic client also shows its explicit none, the person's no); an automatic client has propose in every app it can reach that has no row
-        return new ClientList([.. clients.Items.Select(k =>
-        {
-            var own = levels.Items.Where(l => l.Client == k.Id && (l.Level != ClientLevel.None || k.Auto)).Select(l => new ClientAppLevel(l.App, l.Name, l.Level)).ToList();
-            if (k.Auto) own.AddRange(apps.Items.Where(a => levels.Items.All(l => l.Client != k.Id || l.App != a.Id)).Select(a => new ClientAppLevel(a.Id, a.Name, ClientLevel.Propose)));
-            return new ClientRow(k.Id, k.Name, k.Kind, k.Trusted, k.Active, k.Last, [.. own.OrderBy(a => a.AppName, StringComparer.CurrentCultureIgnoreCase)], k.Auto);
-        })], choices);
+        // the rows of a client (decision 138): an automatic client also shows its explicit none, the person's no; the apps it has no row in are one line "all other apps: propose" on the page, never a line per app (PERF-04: the page stays small with many apps)
+        return new ClientList([.. clients.Items.Select(k => new ClientRow(k.Id, k.Name, k.Kind, k.Trusted, k.Active, k.Last,
+            [.. levels.Items.Where(l => l.Client == k.Id && (l.Level != ClientLevel.None || k.Auto)).Select(l => new ClientAppLevel(l.App, l.Name, l.Level))], k.Auto))], choices);
     }
 }
 

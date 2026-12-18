@@ -57,6 +57,10 @@ from (values
 insert into tool_client_apps (client_id, app_id, level) values
   ('00000000-0000-7000-8000-000000000101', '00000000-0000-7000-8000-0000000000f1', 'propose'),
   ('00000000-0000-7000-8000-000000000102', '00000000-0000-7000-8000-0000000000f1', 'read');
+-- a third client with the automatic mode on (decision 138): no row of its own, so the page shows propose in every app it can reach
+insert into tool_clients (id, user_id, name, via_client, kind, trusted, auto, created_at, last_used_at)
+select '00000000-0000-7000-8000-000000000103'::uuid, u.id, 'Agent with automatic on', 'seed-client-3', 'agent', false, true, now() - interval '3 days', now() - interval '1 hour'
+from (select id from users order by created_at limit 1) as u;
 insert into tool_proposals (id, user_id, client_id, client_name, app_id, app_name, tool, title, danger, fingerprint, preview, reason, chat, state, created_at, decided_at)
 select t.id::uuid, u.id, t.client::uuid, t.cname, '00000000-0000-7000-8000-0000000000f1', 'Calendar', t.tool, t.title, t.danger, t.fp, t.preview, t.reason, t.chat, t.state, now() - t.ago, case when t.state in ('done', 'denied') then now() - t.ago + interval '1 minute' end
 from (values

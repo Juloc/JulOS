@@ -83,9 +83,15 @@ public static partial class StoreRules
         return ([.. all.Where(r => !IsStrong(r))], [.. all.Where(IsStrong)]);
     }
 
-    /// <summary>The strong rights an app declares (<see cref="RightsFor"/>) that its live link does not hold: what the tile's one tap grants. Order as declared.</summary>
+    /// <summary>The system apps whose link the owner made on the consent page, not the store (they are never linked in place, <see cref="Connectable"/>): the tap gives them what they declare (decision 139). JulOS itself is not one of them.</summary>
+    public static bool IsGrantSystem(string app) => app is "docker-app" or "caddy";
+
+    /// <summary>
+    /// What the tile's one tap grants: the strong rights an app declares (<see cref="RightsFor"/>) that its live link does not hold, order as declared. For the system apps <see cref="IsGrantSystem"/> (docker app, Caddy) the plain rights too (sign-in, tools, notices, error reports),
+    /// the ones the consent page did not give; a strong right only when the catalog declares it, as for every app.
+    /// </summary>
     public static string[] Missing(string app, IEnumerable<string>? declared, IEnumerable<string> linkScopes) =>
-        [.. RightsFor(app, false, declared).Where(r => IsStrong(r) && !linkScopes.Contains(r))];
+        [.. RightsFor(app, false, declared).Where(r => (IsGrantSystem(app) || IsStrong(r)) && !linkScopes.Contains(r))];
 
     /// <summary>The install code an install or a connect of the store asks for: <see cref="RightsFor"/> for the address of the app. The sign-in addresses are those every app on the base has (<see cref="HubPaths"/>).</summary>
     public static InstallCodeInput CodeFor(string app, string label, string origin, bool aiOn, IEnumerable<string>? declared = null, string? roles = null) => new(origin, label, app, RightsFor(app, aiOn, declared),
@@ -219,11 +225,16 @@ public static partial class StoreRules
         stackOrigin is not null && string.Equals(stackOrigin, origin, StringComparison.OrdinalIgnoreCase) ? Missing(app, hubScopes, []) : [];
 
     /// <summary>
-    /// The one link a strong grant may widen (decision 119): a link the STORE made (<c>by_store</c>) at the address the app's stack runs at. With no stack address (the docker app does not say where the app runs) there is none: a link somebody planted at an address of their choice must never
-    /// be the one a tap gives strong rights to. Null when there is no such link.
+    /// The one link a grant may widen (decisions 119 and 138): a link the STORE made (<c>by_store</c>) at the address the app's stack runs at. With no stack address (the docker app does not say where the app runs) there is none: a link somebody planted at an address of their choice must never
+    /// be the one a tap gives rights to. For the docker app and Caddy (<see cref="IsGrantSystem"/>) the owner linked them on the consent page: there the live link at the stack address counts whoever made it, and for the docker app, with no stack address, the link at the setting
+    /// <c>store.dockerapp_origin</c> (<paramref name="dockerOrigin"/>). Null when there is no such link.
     /// </summary>
-    public static (string App, string Origin, string[] Scopes, Guid Id, bool ByStore)? GrantLink(IEnumerable<(string App, string Origin, string[] Scopes, Guid Id, bool ByStore)> mine, string? stackOrigin) =>
-        stackOrigin is null ? null : mine.Where(l => l.ByStore && string.Equals(l.Origin, stackOrigin, StringComparison.OrdinalIgnoreCase)).Select(l => ((string App, string Origin, string[] Scopes, Guid Id, bool ByStore)?)l).FirstOrDefault();
+    public static (string App, string Origin, string[] Scopes, Guid Id, bool ByStore)? GrantLink(string app, IEnumerable<(string App, string Origin, string[] Scopes, Guid Id, bool ByStore)> mine, string? stackOrigin, string? dockerOrigin = null)
+    {
+        var system = IsGrantSystem(app);
+        var at = stackOrigin ?? (app == "docker-app" ? dockerOrigin : null);
+        return at is null ? null : mine.Where(l => (l.ByStore || system) && string.Equals(l.Origin, at, StringComparison.OrdinalIgnoreCase)).Select(l => ((string App, string Origin, string[] Scopes, Guid Id, bool ByStore)?)l).FirstOrDefault();
+    }
 
     /// <summary>
     /// The address a running app is reached at, for the link of a connect (docs/STORE-LINK.md): the address its stack says it has (<paramref name="stackAddress"/>, the docker app's <c>address</c>: it links the app there), else the host of its last install or connect here that succeeded (never one of a failed job), else the

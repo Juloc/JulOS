@@ -18,7 +18,7 @@ public sealed class RequestToolStatement(ToolSigner signer, TimeProvider clock) 
 {
     public override ServiceInfo Info => ServiceInfo.Door(Op.Write);
 
-    /// <summary>How long a statement of an automatic client lives as a "yes for this chat" (decision 138).</summary>
+    /// <summary>How long a statement of an automatic client lives as a "yes for this chat" (decision 139).</summary>
     public static readonly TimeSpan AutoLife = TimeSpan.FromMinutes(15);
 
 
@@ -74,7 +74,7 @@ public sealed class RequestToolStatement(ToolSigner signer, TimeProvider clock) 
         DateTimeOffset? sessionEnds = sessionAllowed ? await ChatGrants.TakeAsync(c.Tx, target.UserId, client.Id, target.AppId, ask.Chat!, tool, now, ct) : null;
         DateTimeOffset? chatEnds = canAsk && !session ? await ChatGrants.TakeAsync(c.Tx, target.UserId, client.Id, target.AppId, ask.Chat!, null, now, ct) : null;
         var mode = ToolModeRules.Decide(isMethod, level, client.Kind, ask.Outside ?? true, client.Trusted, taken is not null || sessionEnds is not null, chatEnds is not null, client.Auto);
-        // an automatic client without a stored yes of the person (decision 138): the statement is for the chat the AI app named, or "auto", and ends in 15 minutes (the base wants at most 24 hours); a stored yes keeps its own end
+        // an automatic client without a stored yes of the person (decision 139): the statement is for the chat the AI app named, or "auto", and ends in 15 minutes (the base wants at most 24 hours); a stored yes keeps its own end
         var autoOnly = mode == ToolMode.Chat && chatEnds is null;
 
         // no stp: the person's press is the confirmation of a dangerous call too (decision 575 of the base, which ignores the claim). An approval that came from a suggestion card says via "card" (decision 110): the base refuses such a yes for a dangerous tool

@@ -23,7 +23,7 @@ public class ToolModeRulesTests
         Assert.Equal(expected, ToolModeRules.Decide(method, level, kind, outside, trusted, approval, chat));
 
     [Theory]
-    // decision 138, automatic: approved first, a method or a level below propose reads (an explicit read or none wins), a stored yes is chat as before
+    // decision 139, automatic: approved first, a method or a level below propose reads (an explicit read or none wins), a stored yes is chat as before
     [InlineData(false, ClientLevel.Propose, ClientKind.Agent, true, false, true, false, ToolMode.Approved)]
     [InlineData(false, ClientLevel.Propose, ClientKind.Agent, true, false, true, true, ToolMode.Approved)]
     [InlineData(true, ClientLevel.Propose, ClientKind.Agent, true, false, false, false, ToolMode.Read)]

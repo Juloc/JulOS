@@ -4,7 +4,7 @@ using JulOS.Tools;
 
 namespace JulOS.Tests.Tools;
 
-/// <summary>The automatic mode of a client (decision 138): after one tap it works like Claude Code's auto mode in every app of the person, with dangerous steps still waiting for the person's yes.</summary>
+/// <summary>The automatic mode of a client (decision 139): after one tap it works like Claude Code's auto mode in every app of the person, with dangerous steps still waiting for the person's yes.</summary>
 public class ToolAutoTests
 {
     private static async Task<Guid> NewClientAsync(ToolsHost h, string via = ToolsHost.ClientA)

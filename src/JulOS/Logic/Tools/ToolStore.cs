@@ -135,7 +135,7 @@ public static class ToolStore
         await tx.ExecAsync("update tool_clients set last_used_at = $2 where id = $1 and (last_used_at is null or last_used_at < $2 - interval '1 minute')", ct, id, now);
 
     /// <summary>
-    /// Sets what a client may do in an app. <see cref="ClientLevel.None"/> takes the row away, except for an automatic client (decision 138): there no row means propose, so a "no" is stored as a row <c>none</c> and stays. False: not a client of this person.
+    /// Sets what a client may do in an app. <see cref="ClientLevel.None"/> takes the row away, except for an automatic client (decision 139): there no row means propose, so a "no" is stored as a row <c>none</c> and stays. False: not a client of this person.
     /// </summary>
     public static async ValueTask<bool> SetLevelAsync(SqlTx tx, Guid userId, Guid clientId, Guid appId, ClientLevel level, CancellationToken ct)
     {
@@ -149,7 +149,7 @@ public static class ToolStore
     public static async ValueTask<int> EndLevelsOfAppAsync(SqlTx tx, Guid appId, CancellationToken ct) =>
         await tx.ExecAsync("delete from tool_client_apps where app_id = $1", ct, appId);
 
-    /// <summary>Turns the automatic mode of a client of this person on or off (decision 138). False: not a client of this person. The rows of explicit levels stay as they are.</summary>
+    /// <summary>Turns the automatic mode of a client of this person on or off (decision 139). False: not a client of this person. The rows of explicit levels stay as they are.</summary>
     public static async ValueTask<bool> SetAutoAsync(SqlTx tx, Guid userId, Guid clientId, bool auto, CancellationToken ct) =>
         await tx.ExecAsync("update tool_clients set auto = $3 where id = $1 and user_id = $2", ct, clientId, userId, auto) == 1;
 

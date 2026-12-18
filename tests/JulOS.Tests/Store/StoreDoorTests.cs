@@ -491,6 +491,108 @@ public class StoreDoorTests
         Assert.False(await h.Links.ScalarAsync<bool>("select 'vault' = any(scopes) from connected_apps where origin = 'https://todo.example.com'"));
     }
 
+    // ---- the system apps Caddy and the docker app, linked on the consent page (decision 139) ----
+
+    /// <summary>A link on the consent page (not the store) that names the app by its id, at the origin of the made-up Todo app.</summary>
+    private static async Task ConsentAsync(StoreHost h, string app, string want)
+    {
+        var p = LinksHost.Pkce.New();
+        var url = LinksHost.ConnectUrl(p, want, app, clientId: app);
+        Assert.Equal(HttpStatusCode.OK, (await h.Links.GetAsync(url, h.Links.Owner)).Status);
+        var (_, code) = await h.Links.AllowAsync(url, h.Links.Owner, OldInstall.OwnerId, want.Split(','));
+        Assert.True(code is not null);
+        Assert.Equal(HttpStatusCode.OK, (await h.Links.ExchangeAsync(code!, p)).Status);
+    }
+
+    private static Task<string[]> ScopesAsync(StoreHost h) => h.Links.ScalarAsync<string[]>("select scopes from connected_apps where origin = 'https://todo.example.com'");
+
+    private static void SystemApp(StoreHost h, string app, string? address)
+    {
+        h.Docker.Catalog.Add((app, app, "1.0.0", false, "home", 0, null));
+        h.Docker.Installed.Add(app);
+        h.Docker.SystemApps.Add(app);
+        if (address is not null) h.Docker.Addresses[app] = address;
+    }
+
+    [Theory]
+    [InlineData("caddy")]
+    [InlineData("docker-app")]
+    public async Task One_tap_gives_a_system_app_linked_on_the_consent_page_the_plain_rights_it_declares_at_the_address_of_the_catalog(string app)
+    {
+        await using var h = await HostAsync();
+        SystemApp(h, app, "https://todo.example.com");
+        h.Docker.Extras[app] = new() { ["hubScopes"] = new[] { "tools" } };
+        await ConsentAsync(h, app, "signin,notify");
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from app_links where by_store"));
+        Assert.Equal(1, FormCount((await h.GetAsync("/store")).Html, "/store/" + app + "/grant"));
+        Assert.Equal(HttpStatusCode.Forbidden, (await h.Links.PostAsync("/store/" + app + "/grant", h.Member, OldInstall.MemberId)).Status);
+        Assert.Equal(["notify", "signin"], (await ScopesAsync(h)).Order());          // a member's tap changed nothing
+
+        Assert.Equal(HttpStatusCode.SeeOther, (await h.TapAsync("/store/" + app + "/grant")).Answer.Status);
+        var after = await ScopesAsync(h);
+        Assert.Contains("tools", after);
+        Assert.DoesNotContain(after, x => StoreRules.IsStrong(x));          // plain rights only: the catalog declared no strong one
+        Assert.Equal(1, await h.Links.CountAsync($"select count(*) from account_audit where event = 'store.grant' and detail like '{app} (%rights=%tools%'"));
+        Assert.Equal(0, FormCount((await h.GetAsync("/store")).Html, "/store/" + app + "/grant"));
+    }
+
+    [Fact]
+    public async Task The_docker_app_with_no_address_in_the_catalog_is_granted_at_the_setting_store_dockerapp_origin_and_caddy_is_not()
+    {
+        await using var h = await HostAsync();
+        SystemApp(h, "docker-app", null);
+        SystemApp(h, "caddy", null);
+        await ConsentAsync(h, "caddy", "signin,notify");
+        Assert.Equal(0, FormCount((await h.GetAsync("/store")).Html, "/store/caddy/grant"));          // no stack address: no tap for Caddy
+        Assert.NotEqual(HttpStatusCode.SeeOther, (await h.PostAsync("/store/caddy/grant")).Status);
+        Assert.Equal(["notify", "signin"], (await ScopesAsync(h)).Order());
+        // the docker app's own link is the one the store keeps its key in (the setting store.dockerapp_origin): it names the app by its id and holds only "install"
+        await KeyAsync(h);          // the live link of the docker app's own door at that address (the right "install")
+        await h.Links.Centre.Data.ExecAsync("insert into app_links (connected_app_id, app_id, origin) select id, 'docker-app', origin from connected_apps where origin = $1 and key_hash is not null", CancellationToken.None, StoreHost.DockerOrigin);
+        Assert.Equal(1, FormCount((await h.GetAsync("/store")).Html, "/store/docker-app/grant"));
+        Assert.Equal(HttpStatusCode.SeeOther, (await h.TapAsync("/store/docker-app/grant")).Answer.Status);
+        var scopes = await h.Links.ScalarAsync<string[]>("select scopes from connected_apps where origin = '" + StoreHost.DockerOrigin + "' and key_hash is not null");
+        Assert.Contains("tools", scopes);
+        Assert.Contains("install", scopes);          // nothing taken away
+    }
+
+    [Theory]
+    [InlineData("caddy")]
+    [InlineData("docker-app")]
+    public async Task A_system_app_linked_at_another_address_than_the_catalog_names_is_refused_and_a_strong_right_the_catalog_does_not_declare_is_never_added(string app)
+    {
+        await using var h = await HostAsync();
+        SystemApp(h, app, "https://other.example.com");
+        h.Docker.Extras[app] = new() { ["hubScopes"] = new[] { "tools" } };
+        await ConsentAsync(h, app, "signin,notify");
+        Assert.Equal(0, FormCount((await h.GetAsync("/store")).Html, "/store/" + app + "/grant"));
+        var refused = await h.PostAsync("/store/" + app + "/grant");
+        Assert.NotEqual(HttpStatusCode.SeeOther, refused.Status);
+        Assert.Equal(["notify", "signin"], (await ScopesAsync(h)).Order());
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from account_audit where event = 'store.grant'"));
+
+        h.Docker.Addresses[app] = "https://todo.example.com";          // the stack is at the link now: the tap works, and gives no strong right
+        Assert.Equal(HttpStatusCode.SeeOther, (await h.PostAsync("/store/" + app + "/grant", ("scopes", "vault,agent,hosts"))).Status);
+        var after = await ScopesAsync(h);
+        Assert.Contains("tools", after);
+        Assert.DoesNotContain(after, x => StoreRules.IsStrong(x));
+    }
+
+    [Fact]
+    public async Task An_app_that_is_not_a_system_app_linked_by_hand_is_still_refused_even_for_a_plain_right()
+    {
+        await using var h = await HostAsync();
+        h.Docker.Installed.Add("todo");
+        h.Docker.Addresses["todo"] = "https://todo.example.com";
+        await ConsentAsync(h, "todo", "signin,notify");
+        Assert.Equal(0, FormCount((await h.GetAsync("/store")).Html, "/store/todo/grant"));
+        Assert.NotEqual(HttpStatusCode.SeeOther, (await h.PostAsync("/store/todo/grant")).Status);
+        Assert.Equal(["notify", "signin"], (await ScopesAsync(h)).Order());
+        Assert.Empty(StoreRules.Missing("todo", ["tools"], ["signin"]));          // for another app the rule is the strong ones only
+        Assert.Equal(["tools", "report"], StoreRules.Missing("caddy", ["tools"], ["signin", "notify"]));
+        Assert.Empty(StoreRules.Missing("julos", null, []));          // JulOS itself is not covered
+    }
+
     [Fact]
     public async Task The_door_makes_a_code_only_for_the_address_the_stack_runs_at_and_refuses_another_address_and_a_catalog_with_none_and_the_words_exist()
     {

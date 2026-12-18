@@ -57,7 +57,7 @@ public sealed record ChatEndAsk(ToolCaller Caller, string? Chat);
 /// <summary>A client the AI app reports (a row of <c>tool_clients</c>) with what it may do in each app. Never a key: a client has none.</summary>
 public sealed record ToolClient(Guid Id, Guid UserId, string Name, string ViaClient, ClientKind Kind, bool Trusted, bool Active, DateTimeOffset CreatedAt, DateTimeOffset? LastUsedAt, IReadOnlyDictionary<Guid, ClientLevel> Apps, bool Auto = false)
 {
-    /// <summary>What the client may do in an app: an explicit row wins (also an explicit <c>none</c> or <c>read</c>); no row is <see cref="ClientLevel.Propose"/> for an automatic client (decision 138), else none.</summary>
+    /// <summary>What the client may do in an app: an explicit row wins (also an explicit <c>none</c> or <c>read</c>); no row is <see cref="ClientLevel.Propose"/> for an automatic client (decision 139), else none.</summary>
     public ClientLevel LevelIn(Guid appId) => Apps.TryGetValue(appId, out var level) ? level : Auto ? ClientLevel.Propose : ClientLevel.None;
 }
 

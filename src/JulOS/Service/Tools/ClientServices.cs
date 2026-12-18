@@ -32,7 +32,7 @@ public sealed class ReadToolClients : Service<None, ClientList>
         // the apps to choose in the form: those a level can be given in, and those a client has a level in already (to lower it)
         var choices = apps.Items.Select(a => new ClientAppChoice(a.Id, a.Name)).ToList();
         foreach (var l in levels.Items) if (choices.All(x => x.AppId != l.App)) choices.Add(new ClientAppChoice(l.App, l.Name));
-        // the rows of a client (decision 138): an automatic client also shows its explicit none, the person's no; the apps it has no row in are one line "all other apps: propose" on the page, never a line per app (PERF-04: the page stays small with many apps)
+        // the rows of a client (decision 139): an automatic client also shows its explicit none, the person's no; the apps it has no row in are one line "all other apps: propose" on the page, never a line per app (PERF-04: the page stays small with many apps)
         return new ClientList([.. clients.Items.Select(k => new ClientRow(k.Id, k.Name, k.Kind, k.Trusted, k.Active, k.Last,
             [.. levels.Items.Where(l => l.Client == k.Id && (l.Level != ClientLevel.None || k.Auto)).Select(l => new ClientAppLevel(l.App, l.Name, l.Level))], k.Auto))], choices);
     }
@@ -85,7 +85,7 @@ public sealed class LowerClientLevel(AuditStore audit, TimeProvider clock) : Ser
 }
 
 /// <summary>
-/// "Allow in all apps" (decision 138): the one tap after which the client works like Claude Code's auto mode in every app the person has a role in: reads and normal changes run, dangerous ones still wait for the person's yes. An explicit level of an app (none, read) wins over it.
+/// "Allow in all apps" (decision 139): the one tap after which the client works like Claude Code's auto mode in every app the person has a role in: reads and normal changes run, dangerous ones still wait for the person's yes. An explicit level of an app (none, read) wins over it.
 /// It gives more rights, so the person is asked "Really?" first (the purpose of a level up, AUTH-15).
 /// </summary>
 [NoTool("what an AI client may do is the person's own decision, never a tool (TOOL-04)")]

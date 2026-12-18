@@ -55,7 +55,7 @@ All under `/api/tools/v1`, JSON, errors `{"error":{"code","message"}}`. Bodies: 
 1. A taken approval: `approved` (one conditional update from approved to used for the same person, client, app, tool and fingerprint, inside 5 minutes).
 2. A method (`tools/list`, `ping`, `initialize`) or level `read`: `read`.
 3. Level `propose` and the person's **yes for this chat** (same person, client, app and chat, not ended, at least a minute left): `chat`. Its claims are `chat`, `app` (the app's own id) and `cex` (the end, at most 24 hours after `iat`); no fingerprint and no `stp`.
-4. Level `propose` and the client is **automatic** (decision 138: `tool_clients.auto`, set by the person's one tap): `chat`, with no stored yes. The claims are `chat` (the chat the AI app sent, else `auto`), `app` and `cex` = now + 15 minutes. History line `stmt:chat:auto`. The base's gate then runs a routine tool and refuses a dangerous one (`approval_needed`), which the AI app proposes and the person approves as always.
+4. Level `propose` and the client is **automatic** (decision 139: `tool_clients.auto`, set by the person's one tap): `chat`, with no stored yes. The claims are `chat` (the chat the AI app sent, else `auto`), `app` and `cex` = now + 15 minutes. History line `stmt:chat:auto`. The base's gate then runs a routine tool and refuses a dangerous one (`approval_needed`), which the AI app proposes and the person approves as always.
 5. Level `propose` and either an assistant of the AI app with `outside` false, or a trusted client: `freed`. 6. Everything else: `read`.
 
 | Client | Row in an app | Level in effect | Mode of a tool call |

@@ -179,3 +179,29 @@ class Wol(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LinkMethods(unittest.TestCase):
+    """The server's request reaches the handler over the link: PUT and DELETE only for the wake targets (the 0.14.2 build first refused them with 400)."""
+
+    def setUp(self):
+        self.a = load()
+        self.calls, self.replies = [], []
+        link = self.a.Link({}, handler=lambda m, p, b: (self.calls.append((m, p, b)) or (200, {"ok": True})), progress=False)
+        link.background = lambda id, fn: fn()
+        link.reply = lambda id, status, body: self.replies.append((status, body))
+        self.link = link
+
+    def req(self, method, path, body=None):
+        self.link.on_text({"t": "req", "id": 1, "method": method, "path": path, "body": body})
+        return self.replies[-1][0]
+
+    def test_put_and_delete_of_a_target_reach_the_handler(self):
+        self.assertEqual(200, self.req("PUT", "/v1/host/wol/targets/nas", {"mac": "aa:bb:cc:dd:ee:ff"}))
+        self.assertEqual(200, self.req("DELETE", "/v1/host/wol/targets/nas"))
+        self.assertEqual(["PUT", "DELETE"], [c[0] for c in self.calls])
+
+    def test_put_and_delete_elsewhere_are_still_refused(self):
+        for method, path in (("PUT", "/v1/host/wol"), ("DELETE", "/v1/host/files/x"), ("PATCH", "/v1/host/wol/targets/nas"), ("PUT", "/v1/apps")):
+            self.assertEqual(400, self.req(method, path))
+        self.assertEqual([], self.calls)

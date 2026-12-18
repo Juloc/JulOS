@@ -65,11 +65,11 @@ public static class ToolStore
 
     // ---- clients ----
 
-    private const string ClientColumns = "id, user_id, name, via_client, kind, trusted, active, created_at, last_used_at";
+    private const string ClientColumns = "id, user_id, name, via_client, kind, trusted, active, created_at, last_used_at, auto";
 
     private static (ToolClient Client, Guid Id) ReadClientRow(NpgsqlDataReader r) =>
         (new ToolClient(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.GetString(4) == "assistant" ? ClientKind.Assistant : ClientKind.Agent, r.GetBoolean(5), r.GetBoolean(6), r.Time(7),
-            r.IsDBNull(8) ? null : r.Time(8), new Dictionary<Guid, ClientLevel>()), r.GetGuid(0));
+            r.IsDBNull(8) ? null : r.Time(8), new Dictionary<Guid, ClientLevel>(), r.GetBoolean(9)), r.GetGuid(0));
 
     public static ClientLevel Level(string? text) => text switch { "propose" => ClientLevel.Propose, "read" => ClientLevel.Read, _ => ClientLevel.None };
 
@@ -134,11 +134,13 @@ public static class ToolStore
     public static async ValueTask TouchClientAsync(SqlTx tx, Guid id, DateTimeOffset now, CancellationToken ct) =>
         await tx.ExecAsync("update tool_clients set last_used_at = $2 where id = $1 and (last_used_at is null or last_used_at < $2 - interval '1 minute')", ct, id, now);
 
-    /// <summary>Sets what a client may do in an app (<see cref="ClientLevel.None"/> takes the row away). False: not a client of this person.</summary>
+    /// <summary>
+    /// Sets what a client may do in an app. <see cref="ClientLevel.None"/> takes the row away, except for an automatic client (decision 138): there no row means propose, so a "no" is stored as a row <c>none</c> and stays. False: not a client of this person.
+    /// </summary>
     public static async ValueTask<bool> SetLevelAsync(SqlTx tx, Guid userId, Guid clientId, Guid appId, ClientLevel level, CancellationToken ct)
     {
-        if (await ClientOfAsync(tx, userId, clientId, ct) is null) return false;
-        if (level == ClientLevel.None) await tx.ExecAsync("delete from tool_client_apps where client_id = $1 and app_id = $2", ct, clientId, appId);
+        if (await ClientOfAsync(tx, userId, clientId, ct) is not { } client) return false;
+        if (level == ClientLevel.None && !client.Auto) await tx.ExecAsync("delete from tool_client_apps where client_id = $1 and app_id = $2", ct, clientId, appId);
         else await tx.ExecAsync("insert into tool_client_apps (client_id, app_id, level) values ($1, $2, $3) on conflict (client_id, app_id) do update set level = excluded.level", ct, clientId, appId, Word(level));
         return true;
     }
@@ -146,6 +148,10 @@ public static class ToolStore
     /// <summary>Takes every level any client has in an app away (the app was unlinked). How many.</summary>
     public static async ValueTask<int> EndLevelsOfAppAsync(SqlTx tx, Guid appId, CancellationToken ct) =>
         await tx.ExecAsync("delete from tool_client_apps where app_id = $1", ct, appId);
+
+    /// <summary>Turns the automatic mode of a client of this person on or off (decision 138). False: not a client of this person. The rows of explicit levels stay as they are.</summary>
+    public static async ValueTask<bool> SetAutoAsync(SqlTx tx, Guid userId, Guid clientId, bool auto, CancellationToken ct) =>
+        await tx.ExecAsync("update tool_clients set auto = $3 where id = $1 and user_id = $2", ct, clientId, userId, auto) == 1;
 
     public static async ValueTask<bool> SetTrustedAsync(SqlTx tx, Guid userId, Guid clientId, bool trusted, CancellationToken ct) =>
         await tx.ExecAsync("update tool_clients set trusted = $3 where id = $1 and user_id = $2", ct, clientId, userId, trusted) == 1;

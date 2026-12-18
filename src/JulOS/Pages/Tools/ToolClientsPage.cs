@@ -9,7 +9,7 @@ namespace JulOS.Tools;
 /// rights that shrink do not. The page reads the list once and decides the direction from the level it shows (the services refuse the wrong direction anyway: <c>tool.not_wider</c>, <c>tool.not_narrower</c>).
 /// </summary>
 [Page("/approvals/clients", Permissions.Session, MaxBody = 4096)]
-public sealed class ToolClientsPage(ReadToolClients read, SetClientLevel widen, LowerClientLevel narrow, TrustClient trust, UntrustClient untrust, BlockToolClient block, DeleteToolClient delete) : Page
+public sealed class ToolClientsPage(ReadToolClients read, SetClientLevel widen, LowerClientLevel narrow, TrustClient trust, UntrustClient untrust, BlockToolClient block, DeleteToolClient delete, SetClientAuto autoOn, EndClientAuto autoOff) : Page
 {
     private IReadOnlyList<ClientRow> _clients = [];
     private IReadOnlyList<ClientAppChoice> _apps = [];
@@ -33,6 +33,12 @@ public sealed class ToolClientsPage(ReadToolClients read, SetClientLevel widen, 
             case "untrust":
                 var u = await c.Run(untrust, new ClientTrustInput(client));
                 return u.Ok ? PageResult.Redirect("/approvals/clients", "approvals.untrusted") : PageResult.Again(u.Error!);
+            case "auto":
+                var a = await c.Run(autoOn, new ClientTrustInput(client));
+                return a.Ok ? PageResult.Redirect("/approvals/clients", "approvals.auto_set") : PageResult.Again(a.Error!);
+            case "auto_off":
+                var o = await c.Run(autoOff, new ClientTrustInput(client));
+                return o.Ok ? PageResult.Redirect("/approvals/clients", "approvals.auto_ended") : PageResult.Again(o.Error!);
             case "block":
                 var b = await c.Run(block, new ClientTrustInput(client));
                 return b.Ok ? PageResult.Redirect("/approvals/clients", "approvals.client_stopped") : PageResult.Again(b.Error!);
@@ -68,10 +74,13 @@ public sealed class ToolClientsPage(ReadToolClients read, SetClientLevel widen, 
             };
             // what it may do where: the levels as they are; changing one is the form below (a button for each app of each client would grow with both lists)
             foreach (var a in k.Apps) rows.Add(new El(Tag.P, new El(Tag.Strong, new Text(a.AppName + " ")), new Badge("approvals.level." + ToolStore.Word(a.Level), a.Level == ClientLevel.Propose ? "wait" : "")));
+            // the one tap of decision 138: off, a button and what it does; on, the line that says how the client works now
+            if (k.Active) rows.Add(k.Auto ? new Muted("approvals.auto_line") : new Muted("approvals.auto_hint"));
             // one small form for the three steps (PERF-04: a form of its own for each button made this page 119 kB with 50 clients); the buttons are the small ones of a list and say which step they post.
             // Stopping and deleting only take rights away: no "Really?", as for a lowered level
             var buttons = new List<IComponent>();
             if (k.Active) buttons.Add(Step(k.Trusted ? "untrust" : "trust", k.Trusted ? "approvals.untrust" : "approvals.trust", "outline", k.Trusted ? Ic.Minus : Ic.Shield));
+            if (k.Active) buttons.Add(k.Auto ? Step("auto_off", "approvals.auto_off", "outline", Ic.Minus) : Step("auto", "approvals.auto_on", "outline", Ic.Check));
             if (k.Active) buttons.Add(Step("block", "approvals.client_stop", "outline", Ic.Lock));
             buttons.Add(Step("delete", "approvals.client_delete", "dgo", Ic.Trash));
             rows.Add(new Form("/approvals/clients", new HiddenField("client", k.Id.ToString()), new El(Tag.Div, [.. buttons]).Class("cluster")) { Layout = "" });

@@ -18,6 +18,9 @@ public sealed class RequestToolStatement(ToolSigner signer, TimeProvider clock) 
 {
     public override ServiceInfo Info => ServiceInfo.Door(Op.Write);
 
+    /// <summary>How long a statement of an automatic client lives as a "yes for this chat" (decision 138).</summary>
+    public static readonly TimeSpan AutoLife = TimeSpan.FromMinutes(15);
+
 
     /// <summary>The arguments as JulOS will hash them: the fingerprint, or the refusal. Nothing is made of arguments JulOS cannot hash.</summary>
     internal static (string? Fingerprint, string? Json, DoorRefusal? Refusal) Hash(JsonElement? arguments)
@@ -70,17 +73,19 @@ public sealed class RequestToolStatement(ToolSigner signer, TimeProvider clock) 
         var sessionAllowed = session && (client.Trusted || !(ask.Outside ?? true));
         DateTimeOffset? sessionEnds = sessionAllowed ? await ChatGrants.TakeAsync(c.Tx, target.UserId, client.Id, target.AppId, ask.Chat!, tool, now, ct) : null;
         DateTimeOffset? chatEnds = canAsk && !session ? await ChatGrants.TakeAsync(c.Tx, target.UserId, client.Id, target.AppId, ask.Chat!, null, now, ct) : null;
-        var mode = ToolModeRules.Decide(isMethod, level, client.Kind, ask.Outside ?? true, client.Trusted, taken is not null || sessionEnds is not null, chatEnds is not null);
+        var mode = ToolModeRules.Decide(isMethod, level, client.Kind, ask.Outside ?? true, client.Trusted, taken is not null || sessionEnds is not null, chatEnds is not null, client.Auto);
+        // an automatic client without a stored yes of the person (decision 138): the statement is for the chat the AI app named, or "auto", and ends in 15 minutes (the base wants at most 24 hours); a stored yes keeps its own end
+        var autoOnly = mode == ToolMode.Chat && chatEnds is null;
 
         // no stp: the person's press is the confirmation of a dangerous call too (decision 575 of the base, which ignores the claim). An approval that came from a suggestion card says via "card" (decision 110): the base refuses such a yes for a dangerous tool
         var request = new ToolStatementRequest(ask.Sub!.Value, target.Origin, ToolRules.Azp, viaClient, client.Name, tool, fingerprint!, mode,
-            mode == ToolMode.Chat ? ask.Chat : null, mode == ToolMode.Chat ? target.ToolAppId : null, mode == ToolMode.Chat ? chatEnds : null, taken?.Card == true && mode == ToolMode.Approved);
+            mode == ToolMode.Chat ? ask.Chat ?? "auto" : null, mode == ToolMode.Chat ? target.ToolAppId : null, mode == ToolMode.Chat ? chatEnds ?? now + AutoLife : null, taken?.Card == true && mode == ToolMode.Approved);
         // an ERROR, not a refusal: the transaction is rolled back, so a statement that could not be signed leaves the approval unused
         if (signer.Check(request) is not null) return Unavailable.Error;
         var signed = await signer.SignAsync(request, ct);
         if (!signed.Ok) return signed.Error!;
         await ToolStore.TouchClientAsync(c.Tx, client.Id, now, ct);
-        await ToolStore.AuditAsync(c.Tx, client.UserId, client.Name, tool, target.AppName, "stmt:" + ToolModeRules.Word(mode) + (sessionEnds is not null ? ":session" : ""), ct);
+        await ToolStore.AuditAsync(c.Tx, client.UserId, client.Name, tool, target.AppName, "stmt:" + ToolModeRules.Word(mode) + (sessionEnds is not null ? ":session" : autoOnly ? ":auto" : ""), ct);
         return DoorAnswer<StatementAnswer>.Yes(new StatementAnswer(signed.Value.Jwt, ToolModeRules.Word(mode), signed.Value.ExpiresAt));
     }
 }

@@ -38,7 +38,7 @@ public sealed class ReadApprovalSheet(ToolProposals proposals) : Service<Guid, A
         var row = batch.Add($"select {ToolProposals.Columns} from tool_proposals where id = $1 and user_id = $2", ToolProposals.Read, c.In, c.UserId);
         var sealedValues = batch.Add("select args_sealed from tool_proposals where id = $1 and user_id = $2 and state in ('waiting', 'approved') and args_sealed is not null", r => r.GetFieldValue<byte[]>(0), c.In, c.UserId);
         var client = batch.Add("""
-            select k.kind, k.active, coalesce((select a.level from tool_client_apps a where a.client_id = k.id and a.app_id = p.app_id), 'none')
+            select k.kind, k.active, coalesce((select a.level from tool_client_apps a where a.client_id = k.id and a.app_id = p.app_id), case when k.auto then 'propose' else 'none' end)
             from tool_proposals p join tool_clients k on k.id = p.client_id where p.id = $1 and p.user_id = $2
             """, r => (Kind: r.GetString(0) == "assistant" ? ClientKind.Assistant : ClientKind.Agent, Active: r.GetBoolean(1), Level: ToolStore.Level(r.GetString(2))), c.In, c.UserId);
         var origins = batch.Add($"select g.origin, (select value #>> '{{}}' from instance_settings where key = 'store.dockerapp_origin') from ({ToolStore.TargetsSql}) g join tool_proposals p on p.app_id = g.app_id where p.id = $1 and p.user_id = $2", ToolStore.ReadSessionOrigins, c.In, c.UserId);

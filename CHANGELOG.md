@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- AI clients, "Allow in all apps": one tap per client (with "Really?") makes it work like Claude Code's auto mode in every app you have a role in: reads and normal changes run at once, dangerous steps still wait for your yes at JulOS. A level you set in one app (no access, read) still wins there; "Turn automatic off" takes it back and ends what waited (decision 138). No client is automatic until you tap.
 - Host agent 0.14.2: an app with the hub right `agent` can set the agent's Wake-on-LAN targets itself (`PUT`/`DELETE`/`GET /v1/host/wol/targets`), so nobody edits the permission file by hand; the file still wins on a name, at most 4 targets, only private broadcast addresses (decision 137).
 - The owner of the centre is admin in every app without an entry of their own, and the doors of the apps now treat them so: an app can reach the owner's machines through the agent door and the machine list (a Wake-on-LAN of the NAS app answered "unknown person" before), and a message an app sends to the owner, or to the role "admin", reaches them. A switched-off app still reaches nobody.
 - The sign-in centre leaves out a stored signing key whose bytes are not a key (logged, nothing deleted) instead of failing every read of the keys, and with it the JWKS and each sign-in. The walkthrough's made-up keys are real public keys now.

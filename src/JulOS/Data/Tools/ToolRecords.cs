@@ -55,9 +55,10 @@ public sealed record ProposalEnded(bool Done);
 public sealed record ChatEndAsk(ToolCaller Caller, string? Chat);
 
 /// <summary>A client the AI app reports (a row of <c>tool_clients</c>) with what it may do in each app. Never a key: a client has none.</summary>
-public sealed record ToolClient(Guid Id, Guid UserId, string Name, string ViaClient, ClientKind Kind, bool Trusted, bool Active, DateTimeOffset CreatedAt, DateTimeOffset? LastUsedAt, IReadOnlyDictionary<Guid, ClientLevel> Apps)
+public sealed record ToolClient(Guid Id, Guid UserId, string Name, string ViaClient, ClientKind Kind, bool Trusted, bool Active, DateTimeOffset CreatedAt, DateTimeOffset? LastUsedAt, IReadOnlyDictionary<Guid, ClientLevel> Apps, bool Auto = false)
 {
-    public ClientLevel LevelIn(Guid appId) => Apps.TryGetValue(appId, out var level) ? level : ClientLevel.None;
+    /// <summary>What the client may do in an app: an explicit row wins (also an explicit <c>none</c> or <c>read</c>); no row is <see cref="ClientLevel.Propose"/> for an automatic client (decision 138), else none.</summary>
+    public ClientLevel LevelIn(Guid appId) => Apps.TryGetValue(appId, out var level) ? level : Auto ? ClientLevel.Propose : ClientLevel.None;
 }
 
 /// <summary>A request for the person's approval as the lists show it (no values, no preview).</summary>
@@ -79,8 +80,8 @@ public sealed record ChatGrant(Guid Id, string Client, string App, string Chat, 
 
 public sealed record ChatGrantList(IReadOnlyList<ChatGrant> Grants);
 
-/// <summary>A client of the person with the apps it has a level in (read or propose; no row is none). The apps it could be given a level in are the list's own <see cref="ClientList.Apps"/>.</summary>
-public sealed record ClientRow(Guid Id, string Name, ClientKind Kind, bool Trusted, bool Active, DateTimeOffset? LastUsedAt, IReadOnlyList<ClientAppLevel> Apps);
+/// <summary>A client of the person with the apps it has a level in, as it is in effect (read or propose; an automatic client has propose in every app without a row of its own). The apps it could be given a level in are the list's own <see cref="ClientList.Apps"/>.</summary>
+public sealed record ClientRow(Guid Id, string Name, ClientKind Kind, bool Trusted, bool Active, DateTimeOffset? LastUsedAt, IReadOnlyList<ClientAppLevel> Apps, bool Auto = false);
 public sealed record ClientAppLevel(Guid AppId, string AppName, ClientLevel Level);
 public sealed record ClientAppChoice(Guid AppId, string Name);
 public sealed record ClientList(IReadOnlyList<ClientRow> Clients, IReadOnlyList<ClientAppChoice> Apps);

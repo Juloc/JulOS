@@ -22,6 +22,31 @@ public class ToolModeRulesTests
     public void The_mode_is_decided_in_this_order(bool method, ClientLevel level, ClientKind kind, bool outside, bool trusted, bool approval, bool chat, ToolMode expected) =>
         Assert.Equal(expected, ToolModeRules.Decide(method, level, kind, outside, trusted, approval, chat));
 
+    [Theory]
+    // decision 138, automatic: approved first, a method or a level below propose reads (an explicit read or none wins), a stored yes is chat as before
+    [InlineData(false, ClientLevel.Propose, ClientKind.Agent, true, false, true, false, ToolMode.Approved)]
+    [InlineData(false, ClientLevel.Propose, ClientKind.Agent, true, false, true, true, ToolMode.Approved)]
+    [InlineData(true, ClientLevel.Propose, ClientKind.Agent, true, false, false, false, ToolMode.Read)]
+    [InlineData(true, ClientLevel.Propose, ClientKind.Assistant, false, true, false, true, ToolMode.Read)]
+    [InlineData(false, ClientLevel.Read, ClientKind.Agent, true, false, false, false, ToolMode.Read)]
+    [InlineData(false, ClientLevel.Read, ClientKind.Assistant, false, true, false, true, ToolMode.Read)]
+    [InlineData(false, ClientLevel.None, ClientKind.Agent, true, true, false, true, ToolMode.Read)]
+    [InlineData(false, ClientLevel.Propose, ClientKind.Agent, true, false, false, true, ToolMode.Chat)]
+    // at level propose with no stored yes: chat, for every kind, outside text or not, trusted or not (never freed)
+    [InlineData(false, ClientLevel.Propose, ClientKind.Agent, true, false, false, false, ToolMode.Chat)]
+    [InlineData(false, ClientLevel.Propose, ClientKind.Agent, false, true, false, false, ToolMode.Chat)]
+    [InlineData(false, ClientLevel.Propose, ClientKind.Assistant, false, false, false, false, ToolMode.Chat)]
+    [InlineData(false, ClientLevel.Propose, ClientKind.Assistant, true, true, false, false, ToolMode.Chat)]
+    public void An_automatic_client_is_in_the_mode_chat_at_level_propose_and_every_other_rule_stays(bool method, ClientLevel level, ClientKind kind, bool outside, bool trusted, bool approval, bool chat, ToolMode expected) =>
+        Assert.Equal(expected, ToolModeRules.Decide(method, level, kind, outside, trusted, approval, chat, auto: true));
+
+    [Fact]
+    public void A_client_that_is_not_automatic_is_decided_as_before()
+    {
+        Assert.Equal(ToolMode.Read, ToolModeRules.Decide(false, ClientLevel.Propose, ClientKind.Agent, true, false, false, false, auto: false));
+        Assert.Equal(ToolMode.Freed, ToolModeRules.Decide(false, ClientLevel.Propose, ClientKind.Agent, true, true, false, false, auto: false));
+    }
+
     [Fact]
     public void The_words_and_the_methods_are_the_ones_the_base_reads()
     {

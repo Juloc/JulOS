@@ -356,6 +356,8 @@ Setting the own targets (role `host` only, like the wake; no word is needed):
 
 Refused: a bad name, MAC or broadcast, a broadcast that is not `255.255.255.255` and not a private address, or any other body field: `400 invalid_request`; a name that stands in the root-owned file (also on `DELETE`; the file is never overwritten): `409 {"error":"fixed_target"}`; a fifth target: `409 {"error":"too_many_targets"}`.
 
+Over the server link the agent takes `PUT` and `DELETE` only for `/v1/host/wol/targets/<name>`; every other request stays `GET` or `POST`. An agent older than 0.14.2 answers `PUT`/`DELETE` with `400 {"error":"ungueltig"}` (and `GET /v1/host/wol/targets` with `404`): a caller reads that as "agent too old".
+
 ### Limits
 
 - Installing updates, refreshing lists and repairing: **apt only**. `dpkg` never gets a terminal (it keeps the existing configuration files, `--force-confold`); a held package or a broken state shows up as `apt_failed`, `dpkg_failed` or `dpkg_broken` with the summary and the log (see above).

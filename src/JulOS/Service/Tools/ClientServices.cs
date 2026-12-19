@@ -86,12 +86,12 @@ public sealed class LowerClientLevel(AuditStore audit, TimeProvider clock) : Ser
 
 /// <summary>
 /// "Allow in all apps" (decision 139): the one tap after which the client works like Claude Code's auto mode in every app the person has a role in: reads and normal changes run, dangerous ones still wait for the person's yes. An explicit level of an app (none, read) wins over it.
-/// It gives more rights, so the person is asked "Really?" first (the purpose of a level up, AUTH-15).
+/// It gives more rights, yet it is one plain tap with no "Really?" and no passkey or code (the owner, 19 Dec 2026: a proof is overkill here and is for a person who turns it on for themself), the one exception to decision 26.
 /// </summary>
 [NoTool("what an AI client may do is the person's own decision, never a tool (TOOL-04)")]
 public sealed class SetClientAuto(AuditStore audit) : Service<ClientTrustInput, None>
 {
-    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { StepUp = SetClientLevel.Purpose };
+    public override ServiceInfo Info => new(Op.Write, Permissions.Session);
 
     protected override async ValueTask<Result<None>> Run(Call<ClientTrustInput> c)
     {

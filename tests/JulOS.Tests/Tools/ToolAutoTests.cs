@@ -37,15 +37,15 @@ public class ToolAutoTests
     }
 
     [Fact]
-    public async Task The_tap_asks_Really_and_makes_the_client_automatic_once_and_the_page_shows_propose_and_the_line()
+    public async Task One_plain_tap_with_no_Really_makes_the_client_automatic_once_and_the_page_shows_propose_and_the_line()
     {
         await using var h = await ToolsHost.StartAsync();
         var client = await NewClientAsync(h);
         var person = await h.PersonAsync(OldInstall.MemberId);
-        var asked = await person.PostAsync("/approvals/clients", false, ("do", "auto"), ("client", client.ToString()));
-        Assert.True(ReallyKit.IsReally(asked.Status, asked.Html));
-        Assert.False(await h.Data.ScalarAsync<bool>("select auto from tool_clients"));          // no press, no change
-        Assert.Equal(HttpStatusCode.SeeOther, (await person.PostAsync("/approvals/clients", true, ("do", "auto"), ("client", client.ToString()))).Status);
+        Assert.False(await h.Data.ScalarAsync<bool>("select auto from tool_clients"));
+        var tapped = await person.PostAsync("/approvals/clients", false, ("do", "auto"), ("client", client.ToString()));          // no press of a "Really?", no passkey (the owner, 19 Dec)
+        Assert.False(ReallyKit.IsReally(tapped.Status, tapped.Html));
+        Assert.Equal(HttpStatusCode.SeeOther, tapped.Status);
         Assert.True(await h.Data.ScalarAsync<bool>("select auto from tool_clients"));
         Assert.Equal(1, await h.Data.ScalarAsync<long>("select count(*) from account_audit where event = 'tool.client.auto'"));
         // a second tap does not give more

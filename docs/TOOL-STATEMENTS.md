@@ -55,7 +55,19 @@ All under `/api/tools/v1`, JSON, errors `{"error":{"code","message"}}`. Bodies: 
 1. A taken approval: `approved` (one conditional update from approved to used for the same person, client, app, tool and fingerprint, inside 5 minutes).
 2. A method (`tools/list`, `ping`, `initialize`) or level `read`: `read`.
 3. Level `propose` and the person's **yes for this chat** (same person, client, app and chat, not ended, at least a minute left): `chat`. Its claims are `chat`, `app` (the app's own id) and `cex` (the end, at most 24 hours after `iat`); no fingerprint and no `stp`.
-4. Level `propose` and either an assistant of the AI app with `outside` false, or a trusted client: `freed`. 5. Everything else: `read`.
+4. Level `propose` and the client is **automatic** (decision 139: `tool_clients.auto`, set by the person's one tap): `chat`, with no stored yes. The claims are `chat` (the chat the AI app sent, else `auto`), `app` and `cex` = now + 15 minutes. History line `stmt:chat:auto`. The base's gate then runs a routine tool and refuses a dangerous one (`approval_needed`), which the AI app proposes and the person approves as always.
+5. Level `propose` and either an assistant of the AI app with `outside` false, or a trusted client: `freed`. 6. Everything else: `read`.
+
+| Client | Row in an app | Level in effect | Mode of a tool call |
+|---|---|---|---|
+| any | `none` (explicit) | none | refused `not_permitted` (an explicit no wins over automatic) |
+| any | `read` | read | `read` |
+| not automatic | none (no row) | none | refused `not_permitted` |
+| not automatic | `propose` | propose | `chat` with a yes, else `freed` or `read` (rules 3 and 5) |
+| automatic | none (no row) | propose | `chat` (rule 4) |
+| automatic | `propose` | propose | `chat` (rule 4) |
+
+A taken approval (rule 1) and a method (rule 2) come before all of this. Lowering an automatic client to `none` stores a row `none` (so it stays off); for a client that is not automatic it deletes the row as before. Turning automatic off ends the client's open requests and its yeses for a chat.
 
 `freed` and `chat` still mean only what the person allowed: the app's own gate decides, never frees a dangerous tool and never lets a chat's yes cover one (`approval_needed`).
 
@@ -76,7 +88,7 @@ Pages (session; each person sees only their own rows, an administrator's include
   - **Allowed, not used yet:** *Deny* and *Deny and stop*; the yes can be taken back until it is used or expires (5 minutes, "Not run").
   - **What is shown is cleaned:** zero-width and bidi marks are removed, runs of white space collapse, the values are cut at 600 characters and the preview at 300 with a visible `… +N`, and *Show everything* opens the whole cleaned text. The fingerprint is made of the real bytes (`SheetText`).
 - **`/approvals/chats`** every yes for a chat and every "for this session" (the tool's name stands beside the app's): end one or all (no proof). Ended by: you, all, access lowered, access blocked, expired, chat ended, link of the app ended.
-- **`/approvals/clients`** per client its kind, state and level in each app (also in an app that is no target any more); a form for a level (`none`, `read`, `propose`); *Trust* / *Stop trusting*; **Stop access** (the client is refused with `client_blocked`, its open requests and chat grants end) and **Delete** (levels, grants and open requests end; the same client coming again is a new one with no right).
+- **`/approvals/clients`** per client its kind, state and level **in effect** in each app (also in an app that is no target any more; an automatic client shows `propose` where it has no row of its own); one button per client: *Allow in all apps* (one plain tap, no "Really?" and no proof, the owner's decision of 19 Dec) while it is not automatic, with the line "Automatic: reads and normal changes run, dangerous ones wait for your yes" and *Turn automatic off* (no proof, ends what waited) while it is; a form for a level (`none`, `read`, `propose`); *Trust* / *Stop trusting*; **Stop access** (the client is refused with `client_blocked`, its open requests and chat grants end) and **Delete** (levels, grants and open requests end; the same client coming again is a new one with no right).
 
 Rights that **grow** ask "Really?" on the same page (decision 762 of the base; nobody signs in again): a level up, trust. Rights that **shrink** do not: a level down, stop trusting, stop, delete, deny, ending a chat grant. Lowering a level from `propose` ends that client's open requests and chat grants in the app. Unlinking an app ends every level, open request and chat grant for it. **Allow of a dangerous request asks no "Really?".**
 

@@ -18,8 +18,8 @@ public sealed class ReadToolClients : Service<None, ClientList>
     protected override async ValueTask<Result<ClientList>> Run(Call<None> c)
     {
         var batch = c.Sql.Batch();
-        var clients = batch.Add("select id, name, kind, trusted, active, last_used_at from tool_clients where user_id = $1 order by lower(name)",
-            r => (Id: r.GetGuid(0), Name: r.GetString(1), Kind: r.GetString(2) == "assistant" ? ClientKind.Assistant : ClientKind.Agent, Trusted: r.GetBoolean(3), Active: r.GetBoolean(4), Last: r.IsDBNull(5) ? (DateTimeOffset?)null : r.Time(5)), c.UserId);
+        var clients = batch.Add("select id, name, kind, trusted, active, last_used_at, auto from tool_clients where user_id = $1 order by lower(name)",
+            r => (Id: r.GetGuid(0), Name: r.GetString(1), Kind: r.GetString(2) == "assistant" ? ClientKind.Assistant : ClientKind.Agent, Trusted: r.GetBoolean(3), Active: r.GetBoolean(4), Last: r.IsDBNull(5) ? (DateTimeOffset?)null : r.Time(5), Auto: r.GetBoolean(6)), c.UserId);
         // every level a client has, by the name of its app: also one in an app that is no target now (so the person can see it and lower it, TOOLS-06)
         var levels = batch.Add("select a.client_id, a.app_id, a.level, o.name from tool_client_apps a join tool_clients k on k.id = a.client_id join oidc_apps o on o.id = a.app_id where k.user_id = $1 order by lower(o.name)",
             r => (Client: r.GetGuid(0), App: r.GetGuid(1), Level: ToolStore.Level(r.GetString(2)), Name: r.GetString(3)), c.UserId);
@@ -32,8 +32,9 @@ public sealed class ReadToolClients : Service<None, ClientList>
         // the apps to choose in the form: those a level can be given in, and those a client has a level in already (to lower it)
         var choices = apps.Items.Select(a => new ClientAppChoice(a.Id, a.Name)).ToList();
         foreach (var l in levels.Items) if (choices.All(x => x.AppId != l.App)) choices.Add(new ClientAppChoice(l.App, l.Name));
+        // the rows of a client (decision 139): an automatic client also shows its explicit none, the person's no; the apps it has no row in are one line "all other apps: propose" on the page, never a line per app (PERF-04: the page stays small with many apps)
         return new ClientList([.. clients.Items.Select(k => new ClientRow(k.Id, k.Name, k.Kind, k.Trusted, k.Active, k.Last,
-            [.. levels.Items.Where(l => l.Client == k.Id && l.Level != ClientLevel.None).Select(l => new ClientAppLevel(l.App, l.Name, l.Level))]))], choices);
+            [.. levels.Items.Where(l => l.Client == k.Id && (l.Level != ClientLevel.None || k.Auto)).Select(l => new ClientAppLevel(l.App, l.Name, l.Level))], k.Auto))], choices);
     }
 }
 
@@ -81,6 +82,46 @@ public sealed class LowerClientLevel(AuditStore audit, TimeProvider clock) : Ser
     public override ServiceInfo Info => new(Op.Write, Permissions.Session);
 
     protected override ValueTask<Result<None>> Run(Call<ClientLevelInput> c) => Levels.SetAsync(c, false, audit, clock);
+}
+
+/// <summary>
+/// "Allow in all apps" (decision 139): the one tap after which the client works like Claude Code's auto mode in every app the person has a role in: reads and normal changes run, dangerous ones still wait for the person's yes. An explicit level of an app (none, read) wins over it.
+/// It gives more rights, yet it is one plain tap with no "Really?" and no passkey or code (the owner, 19 Dec 2026: a proof is overkill here and is for a person who turns it on for themself), the one exception to decision 26.
+/// </summary>
+[NoTool("what an AI client may do is the person's own decision, never a tool (TOOL-04)")]
+public sealed class SetClientAuto(AuditStore audit) : Service<ClientTrustInput, None>
+{
+    public override ServiceInfo Info => new(Op.Write, Permissions.Session);
+
+    protected override async ValueTask<Result<None>> Run(Call<ClientTrustInput> c)
+    {
+        if (await ToolStore.ClientOfAsync(c.Tx, c.UserId, c.In.ClientId, c.Ct) is not { } client) return ToolErrors.ClientMissing;
+        if (client.Auto) return ToolErrors.NotWider;
+        await ToolStore.SetAutoAsync(c.Tx, c.UserId, client.Id, true, c.Ct);
+        await audit.AddAsync(c.Tx, c.Caller.Name, "tool.client.auto", c.Client.Address, client.Name, c.Ct);
+        return new None();
+    }
+}
+
+/// <summary>
+/// "Automatic off": the client keeps only its own rows (an app without a row is none again). It narrows, so no "Really?"; like lowering from propose it ends what waited or was approved for the client and its yes for a chat (every app: the person said stop).
+/// </summary>
+[NoTool("what an AI client may do is the person's own decision, never a tool (TOOL-04)")]
+public sealed class EndClientAuto(AuditStore audit, TimeProvider clock) : Service<ClientTrustInput, None>
+{
+    public override ServiceInfo Info => new(Op.Write, Permissions.Session);
+
+    protected override async ValueTask<Result<None>> Run(Call<ClientTrustInput> c)
+    {
+        var now = clock.GetUtcNow();
+        if (await ToolStore.ClientOfAsync(c.Tx, c.UserId, c.In.ClientId, c.Ct) is not { } client) return ToolErrors.ClientMissing;
+        if (!client.Auto) return ToolErrors.NotNarrower;
+        await ToolStore.SetAutoAsync(c.Tx, c.UserId, client.Id, false, c.Ct);
+        await ToolProposals.CancelOpenAsync(c.Tx, client.Id, null, "level_lowered", now, c.Ct);
+        await ChatGrants.EndForClientAsync(c.Tx, client.Id, null, "level", now, c.Ct);
+        await audit.AddAsync(c.Tx, c.Caller.Name, "tool.client.auto_end", c.Client.Address, client.Name, c.Ct);
+        return new None();
+    }
 }
 
 /// <summary>"Trust this agent": a trusted client at level propose may use the app's freed tools without asking. Widens what an outside agent may do: the person is asked "Really?" first.</summary>

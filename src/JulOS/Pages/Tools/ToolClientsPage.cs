@@ -8,8 +8,10 @@ namespace JulOS.Tools;
 /// "Zugänge" (moved from the old dialog): which AI assistants and agents have shown up, and what each may do in each app: nothing, read, or ask for writes (propose, which is where the buttons of the approvals come from). Rights that grow (a level up, trust) ask "Really?";
 /// rights that shrink do not. The page reads the list once and decides the direction from the level it shows (the services refuse the wrong direction anyway: <c>tool.not_wider</c>, <c>tool.not_narrower</c>).
 /// </summary>
+// One block per client (its facts, its rows, its hint or line about the automatic mode, three or four buttons): with the 50 clients of the budget seed that is about 113 kB, which a list of 50 blocks cannot lose without hiding the hint the owner asked for (decision 139). Calls and trips stay at the default.
 [Page("/approvals/clients", Permissions.Session, MaxBody = 4096)]
-public sealed class ToolClientsPage(ReadToolClients read, SetClientLevel widen, LowerClientLevel narrow, TrustClient trust, UntrustClient untrust, BlockToolClient block, DeleteToolClient delete) : Page
+[Budget(Kb = 130)]
+public sealed class ToolClientsPage(ReadToolClients read, SetClientLevel widen, LowerClientLevel narrow, TrustClient trust, UntrustClient untrust, BlockToolClient block, DeleteToolClient delete, SetClientAuto autoOn, EndClientAuto autoOff) : Page
 {
     private IReadOnlyList<ClientRow> _clients = [];
     private IReadOnlyList<ClientAppChoice> _apps = [];
@@ -33,6 +35,12 @@ public sealed class ToolClientsPage(ReadToolClients read, SetClientLevel widen, 
             case "untrust":
                 var u = await c.Run(untrust, new ClientTrustInput(client));
                 return u.Ok ? PageResult.Redirect("/approvals/clients", "approvals.untrusted") : PageResult.Again(u.Error!);
+            case "auto":
+                var a = await c.Run(autoOn, new ClientTrustInput(client));
+                return a.Ok ? PageResult.Redirect("/approvals/clients", "approvals.auto_set") : PageResult.Again(a.Error!);
+            case "auto_off":
+                var o = await c.Run(autoOff, new ClientTrustInput(client));
+                return o.Ok ? PageResult.Redirect("/approvals/clients", "approvals.auto_ended") : PageResult.Again(o.Error!);
             case "block":
                 var b = await c.Run(block, new ClientTrustInput(client));
                 return b.Ok ? PageResult.Redirect("/approvals/clients", "approvals.client_stopped") : PageResult.Again(b.Error!);
@@ -68,10 +76,15 @@ public sealed class ToolClientsPage(ReadToolClients read, SetClientLevel widen, 
             };
             // what it may do where: the levels as they are; changing one is the form below (a button for each app of each client would grow with both lists)
             foreach (var a in k.Apps) rows.Add(new El(Tag.P, new El(Tag.Strong, new Text(a.AppName + " ")), new Badge("approvals.level." + ToolStore.Word(a.Level), a.Level == ClientLevel.Propose ? "wait" : "")));
+            // the one tap of decision 139: off, a button and what it does; on, the line that says how the client works now
+            if (k.Active) rows.Add(k.Auto ? new Muted("approvals.auto_line") : new Muted("approvals.auto_hint"));
+            // an automatic client has propose in every app it has no row in: one line, not one per app
+            if (k.Auto && k.Active) rows.Add(new El(Tag.P, new El(Tag.Strong, new T("approvals.auto_rest")), new Text(" "), new Badge("approvals.level.propose", "wait")));
             // one small form for the three steps (PERF-04: a form of its own for each button made this page 119 kB with 50 clients); the buttons are the small ones of a list and say which step they post.
             // Stopping and deleting only take rights away: no "Really?", as for a lowered level
             var buttons = new List<IComponent>();
             if (k.Active) buttons.Add(Step(k.Trusted ? "untrust" : "trust", k.Trusted ? "approvals.untrust" : "approvals.trust", "outline", k.Trusted ? Ic.Minus : Ic.Shield));
+            if (k.Active) buttons.Add(k.Auto ? Step("auto_off", "approvals.auto_off", "outline", Ic.Minus) : Step("auto", "approvals.auto_on", "outline", Ic.Check));
             if (k.Active) buttons.Add(Step("block", "approvals.client_stop", "outline", Ic.Lock));
             buttons.Add(Step("delete", "approvals.client_delete", "dgo", Ic.Trash));
             rows.Add(new Form("/approvals/clients", new HiddenField("client", k.Id.ToString()), new El(Tag.Div, [.. buttons]).Class("cluster")) { Layout = "" });

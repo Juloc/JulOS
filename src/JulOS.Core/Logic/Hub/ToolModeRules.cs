@@ -28,13 +28,14 @@ public static class ToolModeRules
     /// The mode of a call. It runs only after every refusal (unknown app or person, person mismatch, level none, bad arguments) has passed, so it never sees level none.
     /// 1: a used approval (<paramref name="approvalTaken"/>, taken by the caller with its own conditional update): <c>approved</c>. A given proposal that cannot be taken never gets here: it is refused, never quietly a lower mode.
     /// 2: a method, or level <c>read</c>: <c>read</c>. 3: level <c>propose</c> and the person's "yes for this chat" is there (<paramref name="chatGranted"/>: the same person, client, app and chat, not ended, not over): <c>chat</c>. 4: level <c>propose</c> and either the AI app's own assistant that has seen no outside text, or an agent the person trusts: <c>freed</c>. 5: everything else is <c>read</c>; an outside agent that is not trusted is never freed.
+    /// Decision 139: an automatic client (<paramref name="auto"/>, the person's one tap) at level <c>propose</c> is in the mode <c>chat</c> at step 3 without a stored yes, so the base's gate runs its routine tools and refuses a dangerous one, which then waits for the person. A level <c>read</c> or <c>none</c> of an app stays what it is: an explicit no wins over auto.
     /// A chat's yes comes before the person's freed tools on purpose: the base's gate then also runs the routine writes the person did NOT free, which is what the person said yes to; a dangerous tool is still refused by the app in that mode and asks again.
     /// </summary>
-    public static ToolMode Decide(bool isMethod, ClientLevel level, ClientKind kind, bool outside, bool trusted, bool approvalTaken, bool chatGranted = false)
+    public static ToolMode Decide(bool isMethod, ClientLevel level, ClientKind kind, bool outside, bool trusted, bool approvalTaken, bool chatGranted = false, bool auto = false)
     {
         if (approvalTaken) return ToolMode.Approved;
         if (isMethod || level != ClientLevel.Propose) return ToolMode.Read;
-        if (chatGranted) return ToolMode.Chat;
+        if (chatGranted || auto) return ToolMode.Chat;
         if ((kind == ClientKind.Assistant && !outside) || trusted) return ToolMode.Freed;
         return ToolMode.Read;
     }

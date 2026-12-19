@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- AI clients, "Allow in all apps": one plain tap per client (no "Really?", no passkey) makes it work like Claude Code's auto mode in every app you have a role in: reads and normal changes run at once, dangerous steps still wait for your yes at JulOS. A level you set in one app (no access, read) still wins there; "Turn automatic off" takes it back and ends what waited (decision 139). No client is automatic until you tap.
 - The owner's one-tap grant for the system apps now works on a live install where the Docker app is missing from its own catalog (open `/store/docker-app/grant`) and Caddy's entry has no address (its one link at `caddy.<domain>` is used) (decision 138).
 - The owner can give Caddy and the Docker app, which are linked on the consent page, the plain rights they declare but lack (such as the tools, so they show in the list of apps) with one tap on their tile in the store; a strong right only when the catalog declares it (decision 138).
 - Host agent 0.14.2: an app with the hub right `agent` can set the agent's Wake-on-LAN targets itself (`PUT`/`DELETE`/`GET /v1/host/wol/targets`), so nobody edits the permission file by hand; the file still wins on a name, at most 4 targets, only private broadcast addresses (decision 137).

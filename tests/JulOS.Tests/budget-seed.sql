@@ -13,7 +13,7 @@ with apps as (
 ), link_rows as (
   insert into app_links (connected_app_id, oidc_app_id, app_id, origin) select l.id, a.id, l.client_id, l.origin from linked l join apps a on 'https://' || a.client_id || '.example.com' = l.origin
 ), clients as (
-  insert into tool_clients (user_id, name, via_client, kind, trusted) select $1, 'Client ' || g, 'budget-client-' || g, case when g % 2 = 0 then 'assistant' else 'agent' end, g % 5 = 0 from generate_series(1, 50) g
+  insert into tool_clients (user_id, name, via_client, kind, trusted, auto) select $1, 'Client ' || g, 'budget-client-' || g, case when g % 2 = 0 then 'assistant' else 'agent' end, g % 5 = 0, g % 3 = 0 from generate_series(1, 50) g
   returning id, name
 ), first_app as (
   select id from apps where name = 'App number 1'

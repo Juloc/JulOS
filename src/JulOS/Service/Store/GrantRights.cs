@@ -27,14 +27,7 @@ public sealed class GrantRights(AuditStore audit, ConnectStore connect, DockerAp
         try
         {
             var entry = (await (await docker.OpenAsync(config, c.Ct)).AppsAsync(c.Ct)).Apps.FirstOrDefault(a => a.Id == c.In.App);
-<<<<<<< HEAD
             if (entry is null && c.In.App != "docker-app") return StoreErrors.From(new DockerAppException("not_found"));          // the docker app may be missing from its own catalog (decision 138)
-=======
-            if (entry is null) return StoreErrors.From(new DockerAppException("not_found"));
-            var stack = entry.Address is { } host ? StoreRules.OriginOf(host) : null;
-            var dockerOrigin = c.In.App == "docker-app" ? config.DockerOrigin : null;          // the docker app's own address, when the catalog names none (decision 138)
-            if (stack is null && dockerOrigin is null) return StoreErrors.NoStackAddress;          // a link somebody planted at an address of their choice must never get a right
->>>>>>> origin/feat/agent-auto-mode
             var links = await c.Tx.QueryAsync(StoreStore.LiveLinksSql, r => (App: r.GetString(0), Origin: r.GetString(1), Scopes: r.GetFieldValue<string[]>(2), Id: r.GetGuid(3), ByStore: r.GetBoolean(4)), c.Ct);
             var stack = entry?.Address is { } host ? StoreRules.OriginOf(host) : null;
             if (stack is null && c.In.App == "caddy") stack = StoreRules.OriginFor("caddy", links.Where(l => l.App == "caddy").Select(l => l.Origin));          // Caddy's entry names no address: the one live link whose first host label is "caddy" (decision 138)

@@ -69,6 +69,9 @@ internal sealed class FakeDockerApp : HttpMessageHandler
     /// <summary>Extra members of an app of the catalog by id (<c>summary</c>, <c>symbol</c>, <c>leftover</c>, <c>hubScopes</c>, as the docker app may send them: the value goes out as it is, so a test can send a wrong one).</summary>
     public Dictionary<string, Dictionary<string, object?>> Extras { get; } = [];
 
+    /// <summary>Apps the docker app has no address to propose for (no web page): <c>GET /proposal/{id}</c> answers 409 <c>no_page</c>.</summary>
+    public HashSet<string> NoPage { get; } = [];
+
     private Dictionary<string, object?> AppJson((string Id, string Label, string Version, bool Database, string Reach, int Exceptions, string? Blocked) a)
     {
         var o = new Dictionary<string, object?> { ["id"] = a.Id, ["label"] = a.Label, ["version"] = a.Version, ["installed"] = Installed.Contains(a.Id), ["database"] = a.Database, ["reach"] = a.Reach, ["protected"] = false, ["exceptionCount"] = a.Exceptions, ["blocked"] = a.Blocked };
@@ -105,6 +108,7 @@ internal sealed class FakeDockerApp : HttpMessageHandler
         {
             var app = Catalog.FirstOrDefault(a => a.Id == path["/proposal/".Length..]);
             if (app.Id is null) return Error(HttpStatusCode.NotFound, "not_found");
+            if (NoPage.Contains(app.Id)) return Error(HttpStatusCode.Conflict, "no_page");
             if (!CaddyConnected) return Error(HttpStatusCode.Conflict, "caddy_not_connected");
             return Json(HttpStatusCode.OK, new { host = ProposalHosts.GetValueOrDefault(app.Id) ?? app.Id + ".example.com", label = app.Label, domain = "example.com", reach = app.Reach, @protected = false });
         }
@@ -112,6 +116,8 @@ internal sealed class FakeDockerApp : HttpMessageHandler
         {
             if (RefuseStart is { } code) return Error(HttpStatusCode.Conflict, code);
             var id = body.GetProperty("app").GetString()!;
+            // the docker app: a missing host, null and "" all mean no host; a foreign entry takes no hubLink (invalid)
+            if (Extras.TryGetValue(id, out var ex) && ex.TryGetValue("foreign", out var fv) && fv is true && body.TryGetProperty("hubLink", out var hl) && hl.ValueKind != JsonValueKind.Null) return Error(HttpStatusCode.Conflict, "invalid");
             var replace = body.TryGetProperty("replace", out var r) && r.GetBoolean();
             var connect = body.TryGetProperty("connect", out var cn) && cn.GetBoolean();
             if (connect && (replace || id is "docker-app" or "caddy")) return Error(HttpStatusCode.Conflict, replace ? "invalid" : "protected");

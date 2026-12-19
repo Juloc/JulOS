@@ -749,4 +749,51 @@ public class ForeignClientTests
         using var german = await f.Centre.Client.SendAsync(request);
         Assert.Contains("Diese App kommt nicht aus der App-Familie und bekommt Zugriff auf Docker.", await german.Content.ReadAsStringAsync());
     }
+
+    // ---- a foreign app with no web page (decision 141) ----
+
+    [Fact]
+    public async Task A_foreign_app_with_no_web_page_shows_the_line_and_no_address_field_and_installs_with_no_host()
+    {
+        await using var f = await Foreign.StartAsync();
+        f.Host.Docker.NoPage.Add(Wiki);
+        var page = (await f.Host.GetAsync("/store/wiki/install")).Html;
+        Assert.Contains("gets access to Docker", page);
+        Assert.Contains("This app has no web page; it is installed without an address.", page);
+        Assert.DoesNotContain("name=\"host\"", page);
+        Assert.DoesNotContain("name=\"reach\"", page);
+        Assert.DoesNotContain("name=\"protected\"", page);
+        Assert.Contains("name=\"nopage\"", page);
+        var proposals = f.Host.Docker.Requests.Count(r => r.Path.Contains("/proposal/"));
+
+        var job = StoreHost.JobIdOf(await f.Host.PostAsync("/store/wiki/install", ("nopage", "1")));
+        Assert.Equal(proposals, f.Host.Docker.Requests.Count(r => r.Path.Contains("/proposal/")));          // no proposal asked again
+        var start = f.Host.Docker.Requests.Last(r => r.Method == HttpMethod.Post && r.Path.EndsWith("/installs", StringComparison.Ordinal));
+        Assert.Equal(Wiki, start.Body.GetProperty("app").GetString());
+        Assert.False(start.Body.TryGetProperty("host", out _));
+        Assert.False(start.Body.TryGetProperty("hubLink", out _));
+        Assert.Equal(1, await f.CountAsync("select count(*) from store_installs where app = 'wiki' and host is null and origin is null"));
+        Assert.Equal(0, await f.CountAsync("select count(*) from app_install_codes"));
+        Assert.Contains("Wiki", (await f.Host.GetAsync("/store/installs/" + job.ToString("D"))).Html);
+    }
+
+    [Fact]
+    public async Task The_tile_of_a_foreign_app_with_no_web_page_installs_too_and_a_family_app_with_no_page_shows_an_error_and_an_unknown_id_stays_not_found()
+    {
+        await using var f = await Foreign.StartAsync();
+        f.Host.Docker.NoPage.Add(Wiki);
+        f.Host.Docker.NoPage.Add("todo");
+        StoreHost.JobIdOf(await f.Host.PostAsync("/store/wiki/install", ("quick", "1")));
+        Assert.False(f.Host.Docker.Requests.Last(r => r.Method == HttpMethod.Post && r.Path.EndsWith("/installs", StringComparison.Ordinal)).Body.TryGetProperty("host", out _));
+        Assert.Equal(1, await f.CountAsync("select count(*) from store_installs where app = 'wiki' and host is null"));
+
+        var family = await f.Host.GetAsync("/store/todo/install");
+        Assert.Contains("The docker app cannot propose an address for this app", family.Html);
+        Assert.DoesNotContain("name=\"host\"", family.Html);
+        var tap = await f.Host.PostAsync("/store/todo/install", ("quick", "1"));
+        Assert.NotEqual(HttpStatusCode.Redirect, tap.Status);
+        Assert.Equal(0, await f.CountAsync("select count(*) from store_installs where app = 'todo'"));
+
+        Assert.Equal(HttpStatusCode.NotFound, (await f.Host.GetAsync("/store/nothing/install")).Status);
+    }
 }

@@ -8,6 +8,7 @@ internal static class StoreErrors
 {
     public static readonly Error Busy = Error.Conflict("store.busy", "A job of this app is still running.");
     public static readonly Error NotThere = Error.NotFound("store.not_there", "This install is not there (anymore).");
+    public static readonly Error NoPage = Error.Conflict("store.no_page", "The docker app cannot propose an address for this app.");
     public static readonly Error SystemApp = Error.Conflict("store.system_app", "A system app is only updated, never uninstalled or reinstalled here.");
 
     public static readonly Error NotConnectable = Error.Conflict("store.not_connectable", "JulOS, the docker app and Caddy are not linked in place.");
@@ -18,7 +19,7 @@ internal static class StoreErrors
     public static readonly Error AlreadyLinked = Error.Conflict("store.already_linked", "This app is linked already.");
 
     /// <summary>A refusal or a failure of the docker app as one of its fixed codes (<see cref="StoreRules.Code"/>): another text of the outside server never gets here.</summary>
-    public static Error From(DockerAppException e) => e.Code == "not_found" ? Error.NotFound("store.not_found", "The docker app does not know this app.") : e.Code == "system_app" ? SystemApp : Error.Conflict("store." + e.Code, "The docker app refused: " + e.Code);
+    public static Error From(DockerAppException e) => e.Code == "not_found" ? Error.NotFound("store.not_found", "The docker app does not know this app.") : e.Code == "system_app" ? SystemApp : e.Code == "no_page" ? NoPage : Error.Conflict("store." + e.Code, "The docker app refused: " + e.Code);
 
     public static Error Field(string field, string code) => CentreErrors.Field(field, code);
 

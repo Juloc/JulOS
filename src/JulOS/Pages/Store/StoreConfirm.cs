@@ -18,6 +18,16 @@ internal static class StoreConfirm
     /// <summary>The text of a right: the one of the consent page for a right JulOS offers, else the plain name (never a raw word of an outside server: only rights from <see cref="StoreRules.RightsFor"/> get here).</summary>
     private static string TextOf(string right) => LinkRules.Scopes.FirstOrDefault(s => s.Key == right)?.TextKey ?? "store.rights.other";
 
+    /// <summary>The card of a foreign app with no web page: no address, reach or protection field, the post says so (<c>nopage=1</c>) and one Install button.</summary>
+    public static IComponent NoPageCard(ProposalView v, FormState form)
+    {
+        const string id = "install-form";
+        return new Card("store.confirm",
+            new ProblemNotice(form.Problem),
+            new Form($"/store/{v.App}/install", new HiddenField("nopage", "1")) { Id = id },
+            new El(Tag.Div, new Button("store.install") { FormId = id, IconName = Ic.Plus }, new LinkButton("/store", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }).Class("cluster"));
+    }
+
     /// <summary>The form and its button. <paramref name="moveLink"/>: the app is linked already; the address starts empty and another one moves the link there. <paramref name="connect"/>: the post goes to <c>/store/&lt;app&gt;/connect</c> and the button says Connect.</summary>
     public static IComponent Card(ProposalView v, FormState form, string? linked, bool connect, bool moveLink = false)
     {

@@ -35,18 +35,21 @@ public sealed class ProposeInstall(DockerAppClient docker, IAiEntries ai, JulOS.
             var catalog = await session.AppsAsync(c.Ct);
             if (catalog.Apps.FirstOrDefault(a => a.Id == c.In.App) is not { } app) return StoreErrors.From(new DockerAppException("not_found"));
             string? problem = null, known = null;
+            var noPage = false;
             DockerProposal? proposal = null;
             if (c.In.Connect) known = StoreRules.KnownHost(app.Id, lastHost.Items.FirstOrDefault(), desk.Origins(), app.Address);
             if (known is null)
             {
                 try { proposal = await session.ProposalAsync(c.In.App, c.Ct); }
+                // the docker app has no address to propose for an app without a web page: a foreign app is then installed without one (decision 141); a family app needs an address for its link
+                catch (DockerAppException e) when (e.Code == "no_page") { if (app.Foreign && !c.In.Connect) noPage = true; else return StoreErrors.From(e); }
                 catch (DockerAppException e) when (e.Code.StartsWith("caddy_", StringComparison.Ordinal) || e.Code == "catalog_unavailable") { problem = e.Code; }
             }
             var reach = proposal?.Reach ?? app.Reach;
             var aiOn = await ai.BaseAsync(c.Ct) is not null;
             var proposed = proposal is null ? null : c.In.Connect ? StoreRules.PlainHost(app.Id, proposal.Host, proposal.Domain) ?? proposal.Host : proposal.Host;          // a connect shows the plain name it will send
             return new ProposalView(app.Id, proposal?.Label ?? app.Label, known ?? proposed ?? "", proposal?.Domain ?? "", reach, proposal?.Protected ?? app.Protected, problem, app.Installed, app.Blocked, app.ExceptionCount, app.Database, catalog.DatabaseConfigured,
-                aiOn, System: StoreRules.IsSystem(app.Id, app.System), Rights: app.Foreign ? [] : StoreRules.RightsFor(app.Id, aiOn, app.HubScopes), Linked: StoreRules.LinkedAtStack(app.Id, live.Items, app.Address is { } stack ? StoreRules.OriginOf(stack) : null), Leftover: app.Leftover && !app.Installed, Foreign: app.Foreign);
+                aiOn, System: StoreRules.IsSystem(app.Id, app.System), Rights: app.Foreign ? [] : StoreRules.RightsFor(app.Id, aiOn, app.HubScopes), Linked: StoreRules.LinkedAtStack(app.Id, live.Items, app.Address is { } stack ? StoreRules.OriginOf(stack) : null), Leftover: app.Leftover && !app.Installed, Foreign: app.Foreign, NoPage: noPage);
         }
         catch (DockerAppException e) when (e.Code != "not_found") { return new ProposalView(c.In.App, c.In.App, "", "", StoreRules.Home, false, e.Code, false, null, 0, false, true, false, Open: false); }
         catch (DockerAppException e) { return StoreErrors.From(e); }

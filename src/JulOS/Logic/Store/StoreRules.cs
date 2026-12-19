@@ -160,7 +160,7 @@ public static partial class StoreRules
     {
         "not_found", "system_app", "no_version", "exists", "not_installed", "protected", "invalid", "invalid_link", "no_backup_dir", "install_busy", "db_not_configured", "catalog_unavailable",
         "caddy_not_connected", "caddy_unreachable", "caddy_unauthorized", "caddy_rate_limited", "caddy_bad_answer", "caddy_failed", "caddy_refused", "host_taken", "link_no_place", "no_stack_address", "not_stack_address",
-        "docker_off", "docker_not_connected", "docker_unreachable", "docker_unauthorized", "docker_bad_answer",
+        "docker_off", "docker_not_connected", "docker_unreachable", "docker_unauthorized", "docker_bad_answer", "no_page",
     };
 
     /// <summary>The codes a page shows as a problem of the connection or of Caddy (<c>store.problem.&lt;code&gt;</c>); any other is <c>other</c>.</summary>

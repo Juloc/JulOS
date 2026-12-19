@@ -57,6 +57,7 @@ class	src/JulOS/Pages/Start/StartParts.cs	start-end
 class	src/JulOS/Pages/Store/InstallPage.cs	card-title
 class	src/JulOS/Pages/Store/InstallPage.cs	card-title
 class	src/JulOS/Pages/Store/InstallProgressPage.cs	page-sub
+class	src/JulOS/Pages/Store/StoreFacts.cs	app-lead
 class	src/JulOS/Pages/Store/StorePage.cs	rm
 class	src/JulOS/Pages/Store/StorePage.cs	rm
 class	src/JulOS/Pages/Tools/ApprovalPages.cs	cat-code

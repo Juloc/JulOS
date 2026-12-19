@@ -43,12 +43,22 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
         if (_view.Open && StoreFacts.Gallery(_view) is { } gallery) page.Add(gallery);          // the screenshots last: they never push the buttons down
     }
 
+    /// <summary>The first card: icon (when there is one), name and id, category and the homepage as an external link.</summary>
+    private static IComponent Head(ProposalView v)
+    {
+        var text = new List<IComponent> { new El(Tag.H2, new Text(v.Label)).Class("card-title"), new Muted(new Text(v.App)) };
+        if (v.Category is { } category) text.Add(new Muted(new Say("store.category_line", ("category", category))));
+        if (v.Homepage is { } homepage) text.Add(new El(Tag.Div, new LinkButton(homepage, "store.homepage", ButtonKind.Outline) { IconName = Ic.External, NewTab = true, Mini = true }).Class("cluster"));
+        if (!v.HasIcon) return new Card(null, [.. text]);
+        return new Card(null, new El(Tag.Div, new Avatar(v.Label) { Image = StoreRules.MediaPath(v.App), Square = true, Size = AvatarSize.Head }, new El(Tag.Div, [.. text])).Class("cluster"));
+    }
+
     private void Body(PageBody page)
     {
         var v = _view;
         // the title is the app's name, never its id (decision 142); when the docker app cannot be asked the name is the id, and the page says why
         (v.Open ? page.TitleOf(v.Label) : page.Title("store.install_title")).Action(new LinkButton("/store", "approvals.back", ButtonKind.Outline) { IconName = Ic.Left });
-        page.Add(StoreFacts.Head(v));
+        page.Add(Head(v));
         if (v.Open && !v.Installed) page.Sub("store.install_sub");
         if (!v.Open) { page.Add(new Notice("warn", new T(StoreRules.ProblemKey(v.Problem!)))); return; }
         if (v.Foreign) page.Add(new Notice("warn", new T("store.foreign_text")));

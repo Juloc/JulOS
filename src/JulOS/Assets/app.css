@@ -5,11 +5,6 @@
 @media (prefers-color-scheme: dark) { :root { --accent-color: #e8e8e8; } }
 :root[data-scheme="dark"] { --accent-color: #e8e8e8; }
 :root[data-scheme="light"] { --accent-color: #1f1f1f; }
-/* the pictures of the store (the docker app's entries, served by JulOS): the icon in a tile takes the size and the shape of the themed icon, a screenshot stands in a box of one size so nothing jumps while it loads */
-.app-lead > .avatar { width: 36px; height: 36px; border-radius: calc(var(--ico-r) * 100%); }
-.store-shot { margin: 0; width: 160px; }
-.store-shot img { display: block; width: 160px; height: 120px; object-fit: contain; background: var(--surface-2); border-radius: var(--r-s, 6px); }
-.store-shot figcaption { margin-top: 4px; font-size: var(--text-s); overflow-wrap: anywhere; }
 /* the code blocks of an approval wrap instead of scrolling sideways (user test 2026-12-12, #7) */
 .cat-code { white-space: pre-wrap; overflow-wrap: anywhere; }
 /* The diagnose page (/settings/diagnose). The sentence of the head stands on a line of its own over the numbers, as in the owner's mockup. */

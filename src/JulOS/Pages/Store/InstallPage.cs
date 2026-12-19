@@ -39,13 +39,30 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
 
     public override void Define(PageBody page)
     {
+        Body(page);
+        if (_view.Open && StoreFacts.Gallery(_view) is { } gallery) page.Add(gallery);          // the screenshots last: they never push the buttons down
+    }
+
+    /// <summary>The first card: icon (when there is one), name and id, category and the homepage as an external link.</summary>
+    private static IComponent Head(ProposalView v)
+    {
+        var text = new List<IComponent> { new El(Tag.H2, new Text(v.Label)).Class("card-title"), new Muted(new Text(v.App)) };
+        if (v.Category is { } category) text.Add(new Muted(new Say("store.category_line", ("category", category))));
+        if (v.Homepage is { } homepage) text.Add(new El(Tag.Div, new LinkButton(homepage, "store.homepage", ButtonKind.Outline) { IconName = Ic.External, NewTab = true, Mini = true }).Class("cluster"));
+        if (!v.HasIcon) return new Card(null, [.. text]);
+        return new Card(null, new El(Tag.Div, new Avatar(v.Label) { Image = StoreRules.MediaPath(v.App), Square = true, Size = AvatarSize.Head }, new El(Tag.Div, [.. text])).Class("cluster"));
+    }
+
+    private void Body(PageBody page)
+    {
         var v = _view;
         // the title is the app's name, never its id (decision 142); when the docker app cannot be asked the name is the id, and the page says why
         (v.Open ? page.TitleOf(v.Label) : page.Title("store.install_title")).Action(new LinkButton("/store", "approvals.back", ButtonKind.Outline) { IconName = Ic.Left });
-        page.Add(new Card(null, new El(Tag.H2, new Text(v.Label)).Class("card-title"), new Muted(new Text(v.App))));
+        page.Add(Head(v));
         if (v.Open && !v.Installed) page.Sub("store.install_sub");
         if (!v.Open) { page.Add(new Notice("warn", new T(StoreRules.ProblemKey(v.Problem!)))); return; }
-        if (v.Foreign) page.Add(new Notice("warn", new T("store.foreign_text")));          // an app of another platform: said before anything else the page offers (decision 129)
+        if (v.Foreign) page.Add(new Notice("warn", new T("store.foreign_text")));
+        if (v.DockerAccess) page.Add(new Notice("warn", new T("store.docker_access_text")));          // only when the docker app says the app mounts the Docker socket          // an app of another platform: said before anything else the page offers (decision 129)
         if (v.Installed)
         {
             var connectable = !v.Linked && !v.Foreign && StoreRules.Connectable(v.App);          // a foreign app has no family link to make (decision 142)
@@ -53,9 +70,11 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
             var buttons = new List<IComponent>();
             if (connectable) buttons.Add(new LinkButton($"/store/{v.App}/connect", "store.connect_app", ButtonKind.Primary) { IconName = Ic.Link });
             if (v.OpenAt is { } at) buttons.Add(new LinkButton(at, "store.open", ButtonKind.Primary) { IconName = Ic.External, NewTab = true });
-            // Repair and Uninstall: one tap each, as on the tile; "Uninstall and delete data" is a different choice and is not here (decision 142)
+            // Repair and Uninstall: one tap each, as on the tile; "Uninstall and delete data" is a different choice and stands apart below (decision 142)
             buttons.AddRange(StorePage.Care(v.App, v.System, mini: false));
             if (buttons.Count > 0) page.Add(new El(Tag.Div, [.. buttons]).Class("cluster"));
+            // "Uninstall and delete data": a different choice, a card of its own with its own question (not for a system app, never on a tile)
+            if (!v.System) page.Add(new Card("store.delete_data", new Muted(new T("store.delete_data_hint")), new El(Tag.Div, new LinkButton($"/store/{v.App}/uninstall-data", "store.uninstall_data", ButtonKind.Outline) { IconName = Ic.Trash, Dialog = true }).Class("cluster")));
             return;
         }
         if (v.Blocked is not null) { page.Add(new Notice("danger", new T("store.blocked_text"))); return; }
@@ -197,3 +216,37 @@ public sealed class UninstallPage(ReadStoreApp read, UninstallApp uninstall) : P
             [new Muted(new El(Tag.Strong, new Text(_view.Label))), new Muted("store.uninstall_text")],
             "store.uninstall", $"/store/{_view.Id}/uninstall", "/store", problem: Form.Problem) { Confirms = UninstallApp.Purpose });
 }
+
+/// <summary>
+/// The one question before "Uninstall and delete data" (DIALOG-01, the owner's yes of 19 December): it says the data goes and that the docker app keeps a copy of the volumes for 7 days. The post sends <c>deleteData: true</c> (<see cref="UninstallAppAndData"/>), a dangerous step (AUTH-15: the button is the confirmation).
+/// A system app has no such question (404). The owner alone.
+/// </summary>
+// 5 trips like the install page: the docker app's key and the settings are read before it answers
+[Budget(Trips = 5)]
+[Page("/store/{app}/uninstall-data", HubPermissions.Centre, MaxBody = 4096)]
+public sealed class UninstallDataPage(ReadStoreApp read, UninstallAppAndData uninstall) : Page
+{
+    private DockerApp _view = null!;
+
+    private static string AppOf(PageContext c) => c.Route("app") ?? "";
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var result = await c.Run(read, new ProposeInput(AppOf(c)));
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        if (StoreRules.IsSystem(result.Value.Id, result.Value.System)) { c.Fail(StoreErrors.SystemApp); return; }
+        _view = result.Value;
+    }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var result = await c.Run(uninstall, new AppInput(AppOf(c)));
+        return result.Ok ? PageResult.Redirect("/store/installs/" + result.Value.ToString("D")) : PageResult.Again(result.Error!);
+    }
+
+    public override void Define(PageBody page) =>
+        page.Title("store.uninstall_data_title").AddDialog(new ConfirmDialog("store.uninstall_data_title",
+            [new Muted(new El(Tag.Strong, new Text(_view.Label))), new Muted("store.uninstall_data_text")],
+            "store.uninstall_data", $"/store/{_view.Id}/uninstall-data", $"/store/{_view.Id}/install", problem: Form.Problem) { Confirms = UninstallAppAndData.Purpose });
+}
+

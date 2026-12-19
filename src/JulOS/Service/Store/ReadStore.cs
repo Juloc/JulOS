@@ -23,7 +23,8 @@ public sealed class ReadStore(DockerAppClient docker, JulOS.Desktop.DeskMemory d
     {
         if (!a.Installed) return null;
         var fromStore = last is not null && last.Kind != "uninstall" ? storeOrigin : null;
-        return ToolRules.OriginOf(linkOrigin) ?? ToolRules.OriginOf(fromStore) ?? (a.Id == "docker-app" ? ToolRules.OriginOf(dockerOrigin) : null) ?? StoreRules.OriginFor(a.Id, deskOrigins);
+        // the start path the entry names (a clean path, else none) is added to the address; the origin comes from the owner's rows as before
+        return StoreRules.WithPath(ToolRules.OriginOf(linkOrigin) ?? ToolRules.OriginOf(fromStore) ?? (a.Id == "docker-app" ? ToolRules.OriginOf(dockerOrigin) : null) ?? StoreRules.OriginFor(a.Id, deskOrigins), a.Path);
     }
 
     /// <summary>The origin of the live link that names the app at its stack address (the one the app page and the tile open at, shared so both agree): when the docker app says where the stack runs only a link AT that address counts.</summary>
@@ -66,7 +67,7 @@ public sealed class ReadStore(DockerAppClient docker, JulOS.Desktop.DeskMemory d
                 var linked = rowLinked || a.Installed && byId.Origin is not null;
                 return new StoreApp(a.Id, a.Label, a.Version, a.Installed, linked, a.Reach, a.Protected, a.ExceptionCount, a.Blocked, a.Database, last?.Id, last?.State, StoreRules.IsSystem(a.Id, a.System), a.Summary, a.Symbol,
                     OpenAt(a, last, byId.Origin, opens.Items.FirstOrDefault(o => o.App == a.Id).Origin, settings.DockerOrigin, desk.Origins()), a.Leftover && !a.Installed, a.Foreign ? [] : StoreRules.RightsFor(a.Id, false, a.HubScopes),
-                    Grant: a.Installed && StoreRules.GrantLink(a.Id, mine, grantStack, settings.DockerOrigin) is { } grantLink ? StoreRules.Missing(a.Id, a.HubScopes, grantLink.Scopes) : null, Foreign: a.Foreign);          // the strong rights the app declares and its link at the stack address does not hold: the owner's one tap grants them (no stack address, no tap)
+                    Grant: a.Installed && StoreRules.GrantLink(a.Id, mine, grantStack, settings.DockerOrigin) is { } grantLink ? StoreRules.Missing(a.Id, a.HubScopes, grantLink.Scopes) : null, Foreign: a.Foreign, HasIcon: a.HasIcon);          // the strong rights the app declares and its link at the stack address does not hold: the owner's one tap grants them (no stack address, no tap)
             })];
         }
         catch (DockerAppException e) { problem = e.Code; }

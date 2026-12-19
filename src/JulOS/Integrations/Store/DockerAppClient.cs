@@ -79,7 +79,16 @@ public sealed class DockerSession(AppConnection connection, StoreConfig config, 
     private static DockerApp App(JsonElement a)
     {
         var id = Text(a, "id")!;
-        return new DockerApp(id, Text(a, "label") is { Length: > 0 } label ? label : id, Text(a, "version"), Bool(a, "installed"), Bool(a, "database"), Text(a, "reach") is StoreRules.Internet ? StoreRules.Internet : StoreRules.Home, Bool(a, "protected"), Int(a, "exceptionCount"), Text(a, "blocked"), OptBool(a, "system"), Summary(a), Symbol(a), Bool(a, "leftover"), HubScopes(a), StoreRules.AddressHost(Text(a, "address")), Bool(a, "foreign"));
+        return new DockerApp(id, Text(a, "label") is { Length: > 0 } label ? label : id, Text(a, "version"), Bool(a, "installed"), Bool(a, "database"), Text(a, "reach") is StoreRules.Internet ? StoreRules.Internet : StoreRules.Home, Bool(a, "protected"), Int(a, "exceptionCount"), Text(a, "blocked"), OptBool(a, "system"), Summary(a), Symbol(a), Bool(a, "leftover"), HubScopes(a), StoreRules.AddressHost(Text(a, "address")), Bool(a, "foreign"),
+            StoreRules.IconOk(id, Text(a, "iconUrl")), Shots(id, a), StoreRules.CategoryOf(Text(a, "category")), StoreRules.HomepageOf(Text(a, "homepage")), StoreRules.PathOf(Text(a, "path")), Bool(a, "dockerAccess"));
+    }
+
+    /// <summary>The optional <c>screenshots</c>: at most <see cref="StoreRules.MaxShots"/> items, each an object whose <c>url</c> is the door's own address of this app's screenshot (<see cref="StoreRules.ShotIndex"/>); the caption is text of 1 to 200 characters or none. An item that does not pass is left out, once each number. Never a failure.</summary>
+    internal static IReadOnlyList<AppShot> Shots(string app, JsonElement a)
+    {
+        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty("screenshots", out var list) || list.ValueKind != JsonValueKind.Array) return [];
+        return [.. list.EnumerateArray().Take(StoreRules.MaxShots).Where(x => x.ValueKind == JsonValueKind.Object).Select(x => (N: StoreRules.ShotIndex(app, Text(x, "url")), Caption: StoreRules.CaptionOf(Text(x, "caption"))))
+            .Where(x => x.N is not null).GroupBy(x => x.N).Select(g => new AppShot(g.Key!.Value, g.First().Caption))];
     }
 
     /// <summary>The optional <c>summary</c> <c>{"de","en"}</c>: a language that is not a string of 1 to 120 characters counts as missing; none left gives null (never a failure).</summary>
@@ -139,8 +148,48 @@ public sealed class DockerSession(AppConnection connection, StoreConfig config, 
         return Id(await SendAsync(HttpMethod.Post, "/installs", Encoding.UTF8.GetString(ms.ToArray()), ct));
     }
 
-    public async Task<string> UninstallAsync(string app, CancellationToken ct) =>
-        Id(await SendAsync(HttpMethod.Post, "/uninstalls", $"{{\"app\":{JsonSerializer.Serialize(app)}}}", ct));
+    /// <summary>Starts an uninstall. <paramref name="deleteData"/> false sends the app and nothing else (the data stays); true adds <c>"deleteData": true</c> (the docker app removes the volumes after a copy kept 7 days, and the database).</summary>
+    public async Task<string> UninstallAsync(string app, bool deleteData, CancellationToken ct) =>
+        Id(await SendAsync(HttpMethod.Post, "/uninstalls", $"{{\"app\":{JsonSerializer.Serialize(app)}{(deleteData ? ",\"deleteData\":true" : "")}}}", ct));
+
+    /// <summary>
+    /// One image of an app's entry from the docker app's door (<paramref name="path"/> is <see cref="StoreRules.IconDoor"/> or <see cref="StoreRules.ShotDoor"/>, made by JulOS, never taken from the entry): the same key as every call, <c>If-None-Match</c> when the caller holds an ETag. The body is read in pieces and
+    /// stops at <see cref="StoreRules.MaxImageBytes"/> (a longer one is refused, a declared length over the cap before a byte is read), its type is judged by its first bytes (<see cref="StoreRules.ImageType"/>: png, webp or jpeg, never the header, never svg). Gives the image, <c>null</c> for a 304 (the caller's copy stands), or a <see cref="DockerAppException"/>
+    /// (<c>not_found</c> for a missing image, <c>docker_bad_answer</c> for one that does not pass the checks).
+    /// </summary>
+    public async Task<DockerImage?> ImageAsync(string path, string? ifNoneMatch, CancellationToken ct)
+    {
+        using var client = http.Create(IssuerNetPolicy.For(true, config.Issuer));
+        client.Timeout = TimeSpan.FromSeconds(15);
+        using var request = new HttpRequestMessage(HttpMethod.Get, connection.Base + DockerAppClient.Prefix + path);
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", connection.Key);
+        if (ifNoneMatch is { Length: > 0 and <= 200 } && ifNoneMatch.All(ch => ch is >= ' ' and < '\u007f')) request.Headers.TryAddWithoutValidation("If-None-Match", ifNoneMatch);
+        try
+        {
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+            var status = (int)response.StatusCode;
+            if (status == 304) return null;
+            if (status is 401 or 403) throw new DockerAppException("docker_unauthorized");
+            if (status == 404) throw new DockerAppException("not_found");
+            if (status != 200) throw new DockerAppException("docker_bad_answer");
+            if (response.Content.Headers.ContentLength is { } declared && declared > StoreRules.MaxImageBytes) throw new DockerAppException("docker_bad_answer");
+            await using var stream = await response.Content.ReadAsStreamAsync(ct);
+            using var ms = new MemoryStream();
+            var buffer = new byte[16 * 1024];
+            int n;
+            while ((n = await stream.ReadAsync(buffer, ct)) > 0)
+            {
+                if (ms.Length + n > StoreRules.MaxImageBytes) throw new DockerAppException("docker_bad_answer");
+                ms.Write(buffer, 0, n);
+            }
+            var bytes = ms.ToArray();
+            var type = StoreRules.ImageType(bytes);
+            if (type is null) throw new DockerAppException("docker_bad_answer");
+            var etag = response.Headers.ETag?.ToString();
+            return new DockerImage(bytes, type, etag is { Length: > 0 and <= 200 } ? etag : null);
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException) { throw new DockerAppException("docker_unreachable"); }
+    }
 
     public async Task<DockerJob> JobAsync(string id, CancellationToken ct)
     {

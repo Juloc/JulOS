@@ -53,7 +53,7 @@ public sealed class StorePage(ReadStore read) : Page
     }
 
     /// <summary>
-    /// Repair and Uninstall of an installed app that is not a system app, one tap each: the button is the confirmation of the dangerous step (<see cref="PostButton.Confirms"/>, AUTH-15: the owner confirms who they are once, nothing asks twice). Uninstall keeps the data; "Uninstall and delete data" is not here.
+    /// Repair and Uninstall of an installed app that is not a system app, one tap each: the button is the confirmation of the dangerous step (<see cref="PostButton.Confirms"/>, AUTH-15: the owner confirms who they are once, nothing asks twice). Uninstall keeps the data; "Uninstall and delete data" is not here (it stands apart on the app's page).
     /// The same two on the tile and on the app's page (<see cref="InstallPage"/>).
     /// </summary>
     internal static IEnumerable<IComponent> Care(string app, bool system, bool mini)
@@ -96,7 +96,7 @@ public sealed class StorePage(ReadStore read) : Page
     }
 
     private static ListRow Tile(StoreApp a) =>
-        new(new AppLead(a.Label, a.Symbol), new El(Tag.A, new Text(a.Label)).Set(Attr.Href, "/store/" + a.Id + "/install"), a.Summary is null ? null : new Summary(a.Summary), a.Foreign ? new StateBadges(a) : State(a)) { Extra = Button(a) };
+        new(StoreFacts.TileLead(a), new El(Tag.A, new Text(a.Label)).Set(Attr.Href, "/store/" + a.Id + "/install"), a.Summary is null ? null : new Summary(a.Summary), a.Foreign ? new StateBadges(a) : State(a)) { Extra = Button(a) };
 
     /// <summary>The sentence about the app in the language of the page, the other language when that one is missing.</summary>
     private sealed class Summary(AppSummary summary) : IComponent

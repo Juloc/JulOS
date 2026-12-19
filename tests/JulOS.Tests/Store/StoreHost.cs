@@ -72,6 +72,18 @@ internal sealed class FakeDockerApp : HttpMessageHandler
     /// <summary>Apps the docker app has no address to propose for (no web page): <c>GET /proposal/{id}</c> answers 409 <c>no_page</c>.</summary>
     public HashSet<string> NoPage { get; } = [];
 
+    /// <summary>One image behind the doors <c>GET /apps/{id}/icon</c> and <c>GET /apps/{id}/screenshots/{n}</c>: the body, the ETag it carries and the type the header claims (a test sends a wrong one; JulOS judges by the bytes).</summary>
+    public sealed record Image(byte[] Body, string ETag, string Type = "image/png");
+
+    /// <summary>The images by their path under <c>/api/install/v1</c> (<c>/apps/todo/icon</c>); no entry is a 404. Every GET of one is recorded with its <c>If-None-Match</c> in <see cref="ImageAsked"/>.</summary>
+    public Dictionary<string, Image> Images { get; } = [];
+    public List<(string Path, string? IfNoneMatch, string? Bearer)> ImageAsked { get; } = [];
+    /// <summary>Sent as the length of the body of an image when set (a declared size a test says is too large).</summary>
+    public long? ImageDeclaredLength { get; set; }
+
+    /// <summary>The first bytes of a real png plus some body: what JulOS accepts as a png.</summary>
+    public static byte[] Png(int length = 64) { var b = new byte[length]; new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }.CopyTo(b, 0); return b; }
+
     private Dictionary<string, object?> AppJson((string Id, string Label, string Version, bool Database, string Reach, int Exceptions, string? Blocked) a)
     {
         var o = new Dictionary<string, object?> { ["id"] = a.Id, ["label"] = a.Label, ["version"] = a.Version, ["installed"] = Installed.Contains(a.Id), ["database"] = a.Database, ["reach"] = a.Reach, ["protected"] = false, ["exceptionCount"] = a.Exceptions, ["blocked"] = a.Blocked };
@@ -98,6 +110,18 @@ internal sealed class FakeDockerApp : HttpMessageHandler
         if (!path.StartsWith("/api/install/v1/", StringComparison.Ordinal)) return Error(HttpStatusCode.NotFound, "not_found");
         path = path["/api/install/v1".Length..];
 
+        if (request.Method == HttpMethod.Get && path.StartsWith("/apps/", StringComparison.Ordinal))
+        {
+            var inm = request.Headers.IfNoneMatch.FirstOrDefault()?.ToString();
+            ImageAsked.Add((path, inm, bearer));
+            if (!Images.TryGetValue(path, out var image)) return Error(HttpStatusCode.NotFound, "not_found");
+            if (inm is not null && inm == image.ETag) { var notModified = new HttpResponseMessage(HttpStatusCode.NotModified); notModified.Headers.ETag = new System.Net.Http.Headers.EntityTagHeaderValue(image.ETag); return notModified; }
+            var ok = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(image.Body) };
+            ok.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(image.Type);
+            if (ImageDeclaredLength is { } len) ok.Content.Headers.ContentLength = len;
+            ok.Headers.ETag = new System.Net.Http.Headers.EntityTagHeaderValue(image.ETag);
+            return ok;
+        }
         if (request.Method == HttpMethod.Get && path == "/apps")
             return Json(HttpStatusCode.OK, new
             {

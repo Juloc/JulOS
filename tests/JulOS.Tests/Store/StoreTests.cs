@@ -339,7 +339,7 @@ public class StoreTests
         h.Docker.Jobs.Values.Single().Outcome = "ok";
         await h.PollAsync();
         h.Docker.Installed.Add("todo");
-        Assert.Contains("Reinstall", (await h.GetAsync(Todo)).Html);          // an installed app's page offers the two other steps
+        Assert.Contains("Repair", (await h.GetAsync(Todo)).Html);          // an installed app's page offers the two other steps
 
         var job = StoreHost.JobIdOf(await h.PostAsync("/store/todo/reinstall"));
         var asked = h.Docker.Requests.Last(r => r.Path.EndsWith("/installs", StringComparison.Ordinal) && r.Method == HttpMethod.Post);

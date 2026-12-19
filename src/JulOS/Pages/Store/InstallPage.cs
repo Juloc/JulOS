@@ -40,21 +40,21 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
     public override void Define(PageBody page)
     {
         var v = _view;
-        page.Title("store.install_title").Sub("store.install_sub").Action(new LinkButton("/store", "approvals.back", ButtonKind.Outline) { IconName = Ic.Left });
+        // the title is the app's name, never its id (decision 142); when the docker app cannot be asked the name is the id, and the page says why
+        (v.Open ? page.TitleOf(v.Label) : page.Title("store.install_title")).Action(new LinkButton("/store", "approvals.back", ButtonKind.Outline) { IconName = Ic.Left });
         page.Add(new Card(null, new El(Tag.H2, new Text(v.Label)).Class("card-title"), new Muted(new Text(v.App))));
+        if (v.Open && !v.Installed) page.Sub("store.install_sub");
         if (!v.Open) { page.Add(new Notice("warn", new T(StoreRules.ProblemKey(v.Problem!)))); return; }
         if (v.Foreign) page.Add(new Notice("warn", new T("store.foreign_text")));          // an app of another platform: said before anything else the page offers (decision 129)
         if (v.Installed)
         {
-            var connectable = !v.Linked && StoreRules.Connectable(v.App);
-            page.Add(new Notice("info", new T(connectable ? "store.installed_unlinked_text" : "store.installed_text")));
+            var connectable = !v.Linked && !v.Foreign && StoreRules.Connectable(v.App);          // a foreign app has no family link to make (decision 142)
+            page.Add(new Notice("info", new T(v.System ? "store.installed_system_text" : connectable ? "store.installed_unlinked_text" : "store.installed_text")));
             var buttons = new List<IComponent>();
             if (connectable) buttons.Add(new LinkButton($"/store/{v.App}/connect", "store.connect_app", ButtonKind.Primary) { IconName = Ic.Link });
-            if (!v.System)
-            {
-                buttons.Add(new LinkButton($"/store/{v.App}/reinstall", "store.reinstall", connectable ? ButtonKind.Outline : ButtonKind.Primary) { IconName = Ic.Refresh });
-                buttons.Add(new LinkButton($"/store/{v.App}/uninstall", "store.uninstall", ButtonKind.Outline) { IconName = Ic.Trash });
-            }
+            if (v.OpenAt is { } at) buttons.Add(new LinkButton(at, "store.open", ButtonKind.Primary) { IconName = Ic.External, NewTab = true });
+            // Repair and Uninstall: one tap each, as on the tile; "Uninstall and delete data" is a different choice and is not here (decision 142)
+            buttons.AddRange(StorePage.Care(v.App, v.System, mini: false));
             if (buttons.Count > 0) page.Add(new El(Tag.Div, [.. buttons]).Class("cluster"));
             return;
         }

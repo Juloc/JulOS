@@ -270,7 +270,7 @@ public class ForeignClientTests
         Assert.Equal(gets + 1, System.Text.RegularExpressions.Regex.Matches((await f.Host.GetAsync("/store")).Html, "Gets:").Count);
         f.Host.Docker.Extras[Wiki]["foreign"] = true;
         var page = (await f.Host.GetAsync("/store/wiki/install")).Html;
-        Assert.Contains("gets access to Docker", page);
+        Assert.Contains("This app is not from the app family.", page);
         Assert.DoesNotContain("What the app gets", page);
         Assert.Contains("What the app gets", (await f.Host.GetAsync("/store/todo/install")).Html);
 
@@ -732,22 +732,23 @@ public class ForeignClientTests
     // ---- the store page ----
 
     [Fact]
-    public async Task The_tile_of_a_foreign_app_has_the_badge_and_its_install_page_says_it_gets_access_to_Docker_and_a_base_app_has_neither()
+    public async Task The_tile_of_a_foreign_app_has_the_badge_and_its_install_page_says_it_is_not_from_the_app_family_and_a_base_app_has_no_such_line()
     {
         await using var f = await Foreign.StartAsync();
         var store = await f.Host.GetAsync("/store");
         Assert.Equal(HttpStatusCode.OK, store.Status);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(store.Html, "Foreign app"));          // the tile of the wiki; "board" has "yes" and is none
         var page = await f.Host.GetAsync("/store/wiki/install");
-        Assert.Contains("This app is not from the app family and gets access to Docker.", page.Html);
-        Assert.DoesNotContain("gets access to Docker", (await f.Host.GetAsync("/store/todo/install")).Html);
-        Assert.DoesNotContain("gets access to Docker", (await f.Host.GetAsync("/store/board/install")).Html);
+        Assert.Contains("This app is not from the app family.", page.Html);
+        Assert.DoesNotContain("access to Docker", page.Html);          // the catalog has no field that says an entry asks for the Docker socket (docs/INSTALL-CONTRACT.md), so the page says nothing of it (decision 142)
+        Assert.DoesNotContain("not from the app family", (await f.Host.GetAsync("/store/todo/install")).Html);
+        Assert.DoesNotContain("not from the app family", (await f.Host.GetAsync("/store/board/install")).Html);
         // German: the texts exist in both languages
         using var request = new HttpRequestMessage(HttpMethod.Get, "/store/wiki/install");
         request.Headers.Add("Cookie", Base.Service.Cookies.SessionName(new Base.Service.AppId(JulOSHost.AppIdValue), https: false) + "=" + f.Host.Owner);
         request.Headers.Add("Accept-Language", "de");
         using var german = await f.Centre.Client.SendAsync(request);
-        Assert.Contains("Diese App kommt nicht aus der App-Familie und bekommt Zugriff auf Docker.", await german.Content.ReadAsStringAsync());
+        Assert.Contains("Diese App kommt nicht aus der App-Familie.", await german.Content.ReadAsStringAsync());
     }
 
     // ---- a foreign app with no web page (decision 141) ----
@@ -758,7 +759,7 @@ public class ForeignClientTests
         await using var f = await Foreign.StartAsync();
         f.Host.Docker.NoPage.Add(Wiki);
         var page = (await f.Host.GetAsync("/store/wiki/install")).Html;
-        Assert.Contains("gets access to Docker", page);
+        Assert.Contains("not from the app family", page);
         Assert.Contains("This app has no web page; it is installed without an address.", page);
         Assert.DoesNotContain("name=\"host\"", page);
         Assert.DoesNotContain("name=\"reach\"", page);

@@ -1,4 +1,5 @@
 using Base.Core;
+using Base.Data;
 using Base.Service;
 using JulOS.Hub;
 using JulOS.Links;
@@ -25,6 +26,8 @@ public sealed class ProposeInstall(DockerAppClient docker, IAiEntries ai, JulOS.
         var ownerRow = batch.Add(StoreErrors.IsOwnerSql, r => r.GetBoolean(0), c.UserId);
         var configRow = batch.Add(StoreSettings.ConfigSql, StoreSettings.ReadRow);
         var live = batch.Add(StoreStore.LiveLinksSql, r => (App: r.GetString(0), Origin: r.GetString(1)));
+        var latest = batch.Add($"select id, app, state, kind, linked, origin from ({StoreStore.LatestSql}) x where app = $1", r => new Latest(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetBoolean(4), r.TextOrNull(5)), c.In.App);
+        var storeOrigin = batch.Add("select origin from store_installs where app = $1 and kind <> 'uninstall' and state = 'done' and origin is not null order by started_at desc limit 1", r => r.GetString(0), c.In.App);
         var lastHost = batch.Add("select host from store_installs where app = $1 and kind in ('install', 'connect') and state = 'done' and host is not null order by started_at desc limit 1", r => r.GetString(0), c.In.App);
         await batch.RunAsync(c.Ct);
         if (!ownerRow.Items.Single()) return CentreErrors.OwnerOnly;
@@ -49,7 +52,8 @@ public sealed class ProposeInstall(DockerAppClient docker, IAiEntries ai, JulOS.
             var aiOn = await ai.BaseAsync(c.Ct) is not null;
             var proposed = proposal is null ? null : c.In.Connect ? StoreRules.PlainHost(app.Id, proposal.Host, proposal.Domain) ?? proposal.Host : proposal.Host;          // a connect shows the plain name it will send
             return new ProposalView(app.Id, proposal?.Label ?? app.Label, known ?? proposed ?? "", proposal?.Domain ?? "", reach, proposal?.Protected ?? app.Protected, problem, app.Installed, app.Blocked, app.ExceptionCount, app.Database, catalog.DatabaseConfigured,
-                aiOn, System: StoreRules.IsSystem(app.Id, app.System), Rights: app.Foreign ? [] : StoreRules.RightsFor(app.Id, aiOn, app.HubScopes), Linked: StoreRules.LinkedAtStack(app.Id, live.Items, app.Address is { } stack ? StoreRules.OriginOf(stack) : null), Leftover: app.Leftover && !app.Installed, Foreign: app.Foreign, NoPage: noPage);
+                aiOn, System: StoreRules.IsSystem(app.Id, app.System), Rights: app.Foreign ? [] : StoreRules.RightsFor(app.Id, aiOn, app.HubScopes), Linked: StoreRules.LinkedAtStack(app.Id, live.Items, app.Address is { } stack ? StoreRules.OriginOf(stack) : null), Leftover: app.Leftover && !app.Installed, Foreign: app.Foreign, NoPage: noPage,
+                OpenAt: ReadStore.OpenAt(app, latest.Items.FirstOrDefault(), ReadStore.LinkOriginOf(app, [.. live.Items.Where(l => l.App == app.Id).Select(l => l.Origin)]), storeOrigin.Items.FirstOrDefault(), config.DockerOrigin, desk.Origins()));
         }
         catch (DockerAppException e) when (e.Code != "not_found") { return new ProposalView(c.In.App, c.In.App, "", "", StoreRules.Home, false, e.Code, false, null, 0, false, true, false, Open: false); }
         catch (DockerAppException e) { return StoreErrors.From(e); }

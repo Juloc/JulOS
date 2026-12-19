@@ -34,20 +34,33 @@ public sealed class StorePage(ReadStore read) : Page
     }
 
     /// <summary>
-    /// What a tile gives to press (decision 118, the owner: one tap): Progress while a job runs; for an app that is installed and linked, Open (a new tab) when its address is known; installed and not linked, Connect (the app runs, it only needs its link; not for JulOS, the docker app
-    /// and Caddy, which get Open when their address is known); not installed (a system app or not, a leftover too), Install unless the docker app blocks it. Install and Connect are small forms (token and origin like every form, they work without script) that start the job AT ONCE with
+    /// What a tile gives to press (decision 118, the owner: one tap): Progress while a job runs; for an app that is installed and linked, Open (a new tab) when its address is known, Repair and Uninstall (one tap each, not for a system app); installed and not linked, Connect too (the app runs, it only needs its link; not for JulOS, the docker app
+    /// and Caddy, and never for a foreign app); not installed (a system app or not, a leftover too), Install unless the docker app blocks it. Install and Connect are small forms (token and origin like every form, they work without script) that start the job AT ONCE with
     /// the proposed address; before them stands what the app gets, the strong rights marked. Nothing is asked: only a step that loses data asks (reinstall, uninstall).
     /// </summary>
     private static IReadOnlyList<IComponent>? Button(StoreApp a)
     {
         if (a.LastState == "running" && a.LastInstall is { } job) return [new LinkButton("/store/installs/" + job.ToString("D"), "store.progress", ButtonKind.Outline) { IconName = Ic.Clock, Mini = true }];
         if (!a.Installed) return a.Blocked is null ? [.. a.Foreign ? [] : new IComponent[] { new RightsLine(a.Rights) }, new PostButton("/store/" + a.Id + "/install", "store.install") { Kind = ButtonKind.Primary, IconName = Ic.Plus, Fields = [("quick", "1")] }] : null;          // a foreign app gets no family rights: no line of them (decision 129)
-        if (!a.Linked && StoreRules.Connectable(a.Id)) return [new RightsLine(a.Rights), new PostButton("/store/" + a.Id + "/connect", "store.connect_app") { Kind = ButtonKind.Primary, IconName = Ic.Link, Fields = [("quick", "1")] }];
+        // installed (decision 144, the owner: install, repair and uninstall are one tap each): Open, Repair, Uninstall; a family app that no link names also gets Connect (never a foreign one: it has no family link); a system app gets no Repair and no Uninstall
+        List<IComponent> tools = [];
+        if (!a.Linked && !a.Foreign && StoreRules.Connectable(a.Id)) tools.AddRange([new RightsLine(a.Rights), new PostButton("/store/" + a.Id + "/connect", "store.connect_app") { Kind = ButtonKind.Primary, IconName = Ic.Link, Fields = [("quick", "1")] }]);
         // linked: when the app declares strong rights its link does not hold, the one tap that grants them (decision 119); the owner sees which before he taps
-        List<IComponent> linked = [];
-        if (a.Grant is { Count: > 0 } grant) linked.AddRange([new GrantLine(grant), new PostButton("/store/" + a.Id + "/grant", "store.grant") { Kind = ButtonKind.Outline, IconName = Ic.Key }]);
-        if (a.OpenAt is { } at) linked.Add(new LinkButton(at, "store.open", ButtonKind.Primary) { NewTab = true, Mini = true });
-        return linked.Count == 0 ? null : linked;
+        if (a.Grant is { Count: > 0 } grant) tools.AddRange([new GrantLine(grant), new PostButton("/store/" + a.Id + "/grant", "store.grant") { Kind = ButtonKind.Outline, IconName = Ic.Key }]);
+        if (a.OpenAt is { } at) tools.Add(new LinkButton(at, "store.open", ButtonKind.Primary) { NewTab = true, Mini = true });
+        tools.AddRange(Care(a.Id, a.System, mini: true));
+        return tools.Count == 0 ? null : tools;
+    }
+
+    /// <summary>
+    /// Repair and Uninstall of an installed app that is not a system app, one tap each: the button is the confirmation of the dangerous step (<see cref="PostButton.Confirms"/>, AUTH-15: the owner confirms who they are once, nothing asks twice). Uninstall keeps the data; "Uninstall and delete data" is not here.
+    /// The same two on the tile and on the app's page (<see cref="InstallPage"/>).
+    /// </summary>
+    internal static IEnumerable<IComponent> Care(string app, bool system, bool mini)
+    {
+        if (system) yield break;
+        yield return new PostButton("/store/" + app + "/reinstall", "store.repair") { Kind = ButtonKind.Outline, IconName = Ic.Refresh, Mini = mini, Confirms = Reinstall.Purpose };
+        yield return new PostButton("/store/" + app + "/uninstall", "store.uninstall") { Kind = ButtonKind.Outline, IconName = Ic.Trash, Mini = mini, Confirms = UninstallApp.Purpose };
     }
 
     /// <summary>The strong rights the link does not hold yet, as warn badges ("Not given yet: Vault, Agents"): the words of the tap beside it.</summary>

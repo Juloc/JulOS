@@ -567,7 +567,9 @@ public class StoreDoorTests
         await KeyAsync(h);          // the live link of the docker app's own door at that address (the right "install")
         await h.Links.Centre.Data.ExecAsync("insert into app_links (connected_app_id, app_id, origin) select id, 'docker', origin from connected_apps where origin = $1 and key_hash is not null", CancellationToken.None, StoreHost.DockerOrigin);
         Assert.Equal(0, FormCount((await h.GetAsync("/store")).Html, "/store/docker-app/grant"));          // no tile
-        Assert.Equal(HttpStatusCode.OK, (await h.GetAsync("/store/docker-app/grant")).Status);
+        var page = await h.GetAsync("/store/docker-app/grant");
+        Assert.Equal(HttpStatusCode.OK, page.Status);
+        Assert.Equal(1, FormCount(page.Html, "/store/docker-app/grant"));          // the page has the tap itself: the docker app has no tile
         Assert.Equal(HttpStatusCode.SeeOther, (await h.PostAsync("/store/docker-app/grant")).Status);
         var scopes = await h.Links.ScalarAsync<string[]>("select scopes from connected_apps where origin = '" + StoreHost.DockerOrigin + "' and key_hash is not null");
         Assert.Contains("tools", scopes);

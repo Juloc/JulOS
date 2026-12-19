@@ -114,12 +114,18 @@ public sealed class ConnectPage(ProposeInstall propose, ConnectApp connect) : Pa
 }
 
 /// <summary>
-/// The owner's one tap on "Grant" at a tile (decision 119): the strong rights the app declares and its live link does not hold yet are added to the link (<see cref="GrantRights"/>). The tile's form posts here and the page goes back to the store; a GET only says what the tap does and leads back. The owner of the centre alone.
+/// The owner's one tap on "Grant" at a tile (decision 119): the strong rights the app declares and its live link does not hold yet are added to the link (<see cref="GrantRights"/>). The tile's form posts here and the page goes back to the store; a GET says what the tap does and has the same button, for an app with no tile (the docker app). The owner of the centre alone.
 /// </summary>
 [Page("/store/{app}/grant", HubPermissions.Centre, MaxBody = 4096)]
 public sealed class GrantPage(GrantRights grant) : Page
 {
-    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
+    private string _app = "";
+
+    public override ValueTask Load(PageContext c)
+    {
+        _app = StoreRules.AppOk(c.Route("app")) ? c.Route("app")! : "";
+        return ValueTask.CompletedTask;
+    }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
@@ -131,6 +137,8 @@ public sealed class GrantPage(GrantRights grant) : Page
     {
         page.Title("store.grant_title").Sub("store.grant_sub").Action(new LinkButton("/store", "approvals.back", ButtonKind.Outline) { IconName = Ic.Left });
         page.Add(new Notice("info", new T("store.grant_text")));
+        // the tap itself, for an app with no tile of its own (the docker app is not in its own catalog, decision 138)
+        if (_app.Length > 0) page.Add(new PostButton("/store/" + _app + "/grant", "store.grant") { IconName = Ic.Key });
     }
 }
 

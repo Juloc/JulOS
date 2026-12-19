@@ -19,11 +19,18 @@ public sealed class ReadStore(DockerAppClient docker, JulOS.Desktop.DeskMemory d
     /// The address an installed app is opened at (step 5, decision 117): the origin of its live link (the id the app gave when it linked), else the one the owner confirmed at the last install, connect or reinstall of the store when nothing took the app away after, else, for the docker app, the
     /// address in the settings, else the one origin of the desk (<see cref="JulOS.Links.AppOrigins"/>) that fits the app's id. All of them rows or settings the owner or an install made, never a request; each is read as an origin, http or https only (<see cref="ToolRules.OriginOf"/>).
     /// </summary>
-    private string? OpenAt(DockerApp a, Latest? last, string? linkOrigin, string? storeOrigin, string? dockerOrigin)
+    internal static string? OpenAt(DockerApp a, Latest? last, string? linkOrigin, string? storeOrigin, string? dockerOrigin, IEnumerable<string> deskOrigins)
     {
         if (!a.Installed) return null;
         var fromStore = last is not null && last.Kind != "uninstall" ? storeOrigin : null;
-        return ToolRules.OriginOf(linkOrigin) ?? ToolRules.OriginOf(fromStore) ?? (a.Id == "docker-app" ? ToolRules.OriginOf(dockerOrigin) : null) ?? StoreRules.OriginFor(a.Id, desk.Origins());
+        return ToolRules.OriginOf(linkOrigin) ?? ToolRules.OriginOf(fromStore) ?? (a.Id == "docker-app" ? ToolRules.OriginOf(dockerOrigin) : null) ?? StoreRules.OriginFor(a.Id, deskOrigins);
+    }
+
+    /// <summary>The origin of the live link that names the app at its stack address (the one the app page and the tile open at, shared so both agree): when the docker app says where the stack runs only a link AT that address counts.</summary>
+    internal static string? LinkOriginOf(DockerApp a, IReadOnlyList<string> linkOrigins)
+    {
+        var stack = a.Address is { } stackHost ? StoreRules.OriginOf(stackHost) : null;
+        return linkOrigins.FirstOrDefault(o => stack is null || string.Equals(o, stack, StringComparison.OrdinalIgnoreCase));
     }
 
     protected override async ValueTask<Result<StoreView>> Run(Call<None> c)
@@ -55,11 +62,10 @@ public sealed class ReadStore(DockerAppClient docker, JulOS.Desktop.DeskMemory d
                 var mine = live.Items.Where(l => l.App == a.Id).ToList();
                 var grantStack = stack ?? (a.Id == "caddy" ? StoreRules.OriginFor("caddy", mine.Select(l => l.Origin)) : null);          // Caddy's entry names no address: its one link whose first host label is "caddy" (decision 138)
                 var byId = mine.FirstOrDefault(l => stack is null || string.Equals(l.Origin, stack, StringComparison.OrdinalIgnoreCase));
-                if (byId.Origin is null && stack is null) byId = mine.FirstOrDefault();
                 var rowLinked = last is not null && last.Kind != "uninstall" && last.Linked && (!a.Installed || stack is null || string.Equals(last.Origin, stack, StringComparison.OrdinalIgnoreCase));
                 var linked = rowLinked || a.Installed && byId.Origin is not null;
                 return new StoreApp(a.Id, a.Label, a.Version, a.Installed, linked, a.Reach, a.Protected, a.ExceptionCount, a.Blocked, a.Database, last?.Id, last?.State, StoreRules.IsSystem(a.Id, a.System), a.Summary, a.Symbol,
-                    OpenAt(a, last, byId.Origin, opens.Items.FirstOrDefault(o => o.App == a.Id).Origin, settings.DockerOrigin), a.Leftover && !a.Installed, a.Foreign ? [] : StoreRules.RightsFor(a.Id, false, a.HubScopes),
+                    OpenAt(a, last, byId.Origin, opens.Items.FirstOrDefault(o => o.App == a.Id).Origin, settings.DockerOrigin, desk.Origins()), a.Leftover && !a.Installed, a.Foreign ? [] : StoreRules.RightsFor(a.Id, false, a.HubScopes),
                     Grant: a.Installed && StoreRules.GrantLink(a.Id, mine, grantStack, settings.DockerOrigin) is { } grantLink ? StoreRules.Missing(a.Id, a.HubScopes, grantLink.Scopes) : null, Foreign: a.Foreign);          // the strong rights the app declares and its link at the stack address does not hold: the owner's one tap grants them (no stack address, no tap)
             })];
         }

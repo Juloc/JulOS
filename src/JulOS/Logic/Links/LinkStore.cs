@@ -56,6 +56,8 @@ public static class LinkStore
         select c.id, c.origin, c.name, c.scopes, l.app_id, (c.key_hash is not null and c.revoked_at is null), coalesce(i.name, case when l.by_store then 'JulOS' end), l.linked_at
         from app_links l join connected_apps c on c.id = l.connected_app_id left join connected_apps i on i.id = l.installed_by
         where l.oidc_app_id = $1
+        order by (c.key_hash is not null and c.revoked_at is null) desc, l.linked_at desc
+        limit 1
         """;
 
     public static LinkView ReadView(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetFieldValue<string[]>(3), r.TextOrNull(4), r.GetBoolean(5), r.TextOrNull(6), r.Time(7));

@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- Store, Connect: an app that is linked already (for example at an address that only redirects to the app's own domain) can be moved with one tap: on its connect page type the other address; JulOS makes the link there through the docker app (link, restart, address). The old link ends when the new one is made and shows as "Replaced" in Diagnose (decision 140).
 - AI clients, "Allow in all apps": one plain tap per client (no "Really?", no passkey) makes it work like Claude Code's auto mode in every app you have a role in: reads and normal changes run at once, dangerous steps still wait for your yes at JulOS. A level you set in one app (no access, read) still wins there; "Turn automatic off" takes it back and ends what waited (decision 139). No client is automatic until you tap.
 - The owner's one-tap grant for the system apps now works on a live install where the Docker app is missing from its own catalog (open `/store/docker-app/grant`) and Caddy's entry has no address (its one link at `caddy.<domain>` is used) (decision 138).
 - The owner can give Caddy and the Docker app, which are linked on the consent page, the plain rights they declare but lack (such as the tools, so they show in the list of apps) with one tap on their tile in the store; a strong right only when the catalog declares it (decision 138).

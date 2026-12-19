@@ -730,4 +730,57 @@ public class StoreTests
             Assert.DoesNotContain("/store/caddy/reinstall", page);
         }
     }
+
+    // ---- decision 140: move a link with one tap ----
+
+    private static async Task<StoreHost> LinkedTodoAsync()
+    {
+        var h = await StoreHost.StartAsync();
+        h.Docker.Installed.Add("todo");
+        await h.Links.ConnectAsync("signin,tools");          // on the consent page: todo, https://todo.example.com
+        return h;
+    }
+
+    [Fact]
+    public async Task A_linked_app_with_a_typed_other_address_gets_a_connect_for_that_origin_and_the_old_link_stays_live_until_the_new_one_is_made()
+    {
+        await using var h = await LinkedTodoAsync();
+        var page = (await h.GetAsync("/store/todo/connect")).Html;
+        Assert.Contains("linked to JulOS already", page);
+        Assert.Contains("Type another address to move the link there; the app restarts briefly", page);
+        Assert.Contains("name=\"host\"", page);
+        Assert.DoesNotContain("value=\"todo.example.com\"", page);          // the field starts empty
+
+        var job = StoreHost.JobIdOf(await h.PostAsync("/store/todo/connect", ("host", "app.example.com"), ("reach", "home")));
+        Assert.Equal("app.example.com", h.Docker.Requests.Last(r => r.Method == HttpMethod.Post).Body.GetProperty("host").GetString());
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from store_installs where kind = 'connect' and origin = 'https://app.example.com'"));
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from app_install_codes"));
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from connected_apps where origin = 'https://todo.example.com' and key_hash is not null and revoked_at is null"));          // the old link is left alone
+        Assert.NotEqual(Guid.Empty, job);
+
+        // the new link is made: both are of the same app, the older one is ended by the store's hook and is the "replaced" one of Diagnose
+        Assert.Equal(HttpStatusCode.OK, (await h.Links.InstallAsync(h.SentCode(), "https://app.example.com")).Status);
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from connected_apps where origin = 'https://app.example.com' and key_hash is not null and revoked_at is null"));
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from connected_apps where origin = 'https://todo.example.com' and key_hash is not null and revoked_at is null"));
+    }
+
+    [Fact]
+    public async Task A_linked_app_with_the_same_address_typed_or_none_is_still_linked_already()
+    {
+        await using var h = await LinkedTodoAsync();
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await h.PostAsync("/store/todo/connect", ("host", "todo.example.com"), ("reach", "home"))).Status);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await h.PostAsync("/store/todo/connect", ("quick", "1"))).Status);
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from app_install_codes"));
+        Assert.DoesNotContain(h.Docker.Requests, r => r.Method == HttpMethod.Post);
+    }
+
+    [Fact]
+    public async Task Moving_a_link_never_goes_to_an_own_address()
+    {
+        await using var h = await LinkedTodoAsync();
+        var own = await h.PostAsync("/store/todo/connect", ("host", new Uri(StoreHost.DockerOrigin).Host), ("reach", "home"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, own.Status);
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from app_install_codes"));
+        Assert.DoesNotContain(h.Docker.Requests, r => r.Method == HttpMethod.Post);
+    }
 }

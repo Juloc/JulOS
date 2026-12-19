@@ -18,8 +18,8 @@ internal static class StoreConfirm
     /// <summary>The text of a right: the one of the consent page for a right JulOS offers, else the plain name (never a raw word of an outside server: only rights from <see cref="StoreRules.RightsFor"/> get here).</summary>
     private static string TextOf(string right) => LinkRules.Scopes.FirstOrDefault(s => s.Key == right)?.TextKey ?? "store.rights.other";
 
-    /// <summary>The form and its button. <paramref name="connect"/>: the post goes to <c>/store/&lt;app&gt;/connect</c> and the button says Connect.</summary>
-    public static IComponent Card(ProposalView v, FormState form, string? linked, bool connect)
+    /// <summary>The form and its button. <paramref name="moveLink"/>: the app is linked already; the address starts empty and another one moves the link there. <paramref name="connect"/>: the post goes to <c>/store/&lt;app&gt;/connect</c> and the button says Connect.</summary>
+    public static IComponent Card(ProposalView v, FormState form, string? linked, bool connect, bool moveLink = false)
     {
         const string id = "install-form";
         var path = $"/store/{v.App}/{(connect ? "connect" : "install")}";
@@ -27,7 +27,7 @@ internal static class StoreConfirm
             new ProblemNotice(form.Problem),
             linked is null ? new Text("") : new Notice("warn", new Say("store.link_exists", ("name", linked))),
             new Form(path,
-                new FormControl("host", "store.host", form, maxLength: 253, start: v.Host).Hint(connect ? "store.host_hint_connect" : v.Problem is null ? "store.host_hint" : "store.host_hint_own").Hints("off").Raw().Required(),
+                new FormControl("host", "store.host", form, maxLength: 253, start: moveLink ? "" : v.Host).Hint(moveLink ? "store.host_hint_move" : connect ? "store.host_hint_connect" : v.Problem is null ? "store.host_hint" : "store.host_hint_own").Hints("off").Raw().Required(),
                 new FormSegmented("reach", "store.reach", form, [new Choice(StoreRules.Home, "store.reach.home"), new Choice(StoreRules.Internet, "store.reach.internet")], v.Reach),
                 new FormCheck("protected", "store.protected", form, start: v.Protected),
                 new Muted(new T("store.protected_hint")),

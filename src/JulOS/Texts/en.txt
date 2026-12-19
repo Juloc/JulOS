@@ -480,6 +480,7 @@ store.installed_unlinked_text = This app is installed, but no link to JulOS name
 store.leftover_text = The docker app found what is left of this app, but it does not run. Install brings it back.
 store.foreign_text = This app is not from the app family and gets access to Docker.
 store.host_hint_connect = The address the app is reached at now, taken from its last install or from the addresses of your desk, or proposed by Caddy. JulOS links exactly this address.
+store.host_hint_move = Type another address to move the link there; the app restarts briefly
 store.rights = What the app gets
 store.rights_hint = JulOS gives the app these rights when it links. A marked one gives the app much: look at it twice.
 store.rights.strong = Strong

@@ -105,7 +105,8 @@ public sealed class ConnectPage(ProposeInstall propose, ConnectApp connect) : Pa
         if (!v.Open) { page.Add(new Notice("warn", new T(StoreRules.ProblemKey(v.Problem!)))); return; }
         if (!StoreRules.Connectable(v.App)) { page.Add(new Notice("info", new T("store.not_connectable_text"))); return; }
         if (!v.Installed) { page.Add(new Notice("info", new T("store.not_installed_text"))); page.Add(new El(Tag.Div, new LinkButton($"/store/{v.App}/install", "store.install", ButtonKind.Primary) { IconName = Ic.Plus }).Class("cluster")); return; }
-        if (v.Linked) { page.Add(new Notice("ok", new T("store.linked_text"))); return; }
+        // linked already: the notice, and below it the form to move the link to another address (the field starts empty; the same address or none stays "linked already")
+        if (v.Linked) { page.Add(new Notice("ok", new T("store.linked_text"))); page.Add(StoreConfirm.Card(v, Form, _linked, connect: true, moveLink: true)); return; }
         page.Add(new Notice("info", new T("store.connect_text")));
         if (v.Problem is { } problem) page.Add(new Notice("warn", new T(StoreRules.ProblemKey(problem))));
         page.Add(StoreConfirm.Rights(v.Rights ?? []));

@@ -480,6 +480,7 @@ store.installed_unlinked_text = Diese App ist installiert, aber keine Verbindung
 store.leftover_text = Die Docker-App hat gefunden, was von dieser App übrig ist, aber sie läuft nicht. Installieren bringt sie zurück.
 store.foreign_text = Diese App kommt nicht aus der App-Familie und bekommt Zugriff auf Docker.
 store.host_hint_connect = Die Adresse, unter der die App jetzt erreicht wird, genommen von ihrer letzten Installation oder aus den Adressen deines Schreibtischs, sonst von Caddy vorgeschlagen. JulOS verbindet genau diese Adresse.
+store.host_hint_move = Gib eine andere Adresse ein, um die Verbindung dorthin zu verlegen; die App startet kurz neu
 store.rights = Was die App bekommt
 store.rights_hint = JulOS gibt der App diese Rechte, wenn sie sich verbindet. Ein markiertes gibt der App viel: sieh es dir zweimal an.
 store.rights.strong = Stark

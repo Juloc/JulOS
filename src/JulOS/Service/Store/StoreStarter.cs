@@ -12,7 +12,7 @@ namespace JulOS.Store;
 /// The one start of the store (<see cref="InstallApp"/> and <see cref="ConnectApp"/> are two doors to it, C-14): finds the address (typed, or, for the tile's one tap, the app's own or Caddy's proposal), checks it, makes the install code with the rights
 /// <see cref="StoreRules.RightsFor"/> says (the app's own declaration, cut to what JulOS offers a store code), asks the docker app (<c>POST /installs</c>, with <c>connect: true</c> for a connect) and keeps the row of the job with the rights. It works inside the transaction of
 /// the service that calls it, so when the docker app refuses or does not answer the code is never made and no row is left. A live link of this address is replaced only when the store made it (a code that says so); one made on the consent page or by the owner's own code is not
-/// touched. A connect is refused for JulOS, the docker app and Caddy, for an app that the docker app does not run (<c>not_installed</c>) and for an app that a live link names already. The history gets <c>store.install</c> or <c>store.connect</c> with the app, the address, how it is
+/// touched. A connect is refused for JulOS, the docker app and Caddy, for an app that the docker app does not run (<c>not_installed</c>) and for an app that a live link names already (unless the owner typed another address: then the link is made there, the old one stays). The history gets <c>store.install</c> or <c>store.connect</c> with the app, the address, how it is
 /// reached and the rights: never the code.
 /// </summary>
 public sealed class StoreStarter(AuditStore audit, TimeProvider clock, ConnectStore connect, ToolSettings tools, IAiEntries ai, DockerAppClient docker, JulOS.Desktop.DeskMemory desk, JulOS.Desktop.AboutClient about)
@@ -49,7 +49,9 @@ public sealed class StoreStarter(AuditStore audit, TimeProvider clock, ConnectSt
             if (catalog.Apps.FirstOrDefault(a => a.Id == c.In.App) is not { } entry) return StoreErrors.From(new DockerAppException("not_found"));
             if (connectMode && entry.Foreign) return StoreErrors.NotConnectable;          // a foreign app has no link to make: the docker app registers its sign-in client at its own door (decision 129)
             if (connectMode && !entry.Installed) return StoreErrors.From(new DockerAppException("not_installed"));
-            if (connectMode && StoreRules.LinkedAtStack(entry.Id, liveLinks, entry.Address is { } stack ? StoreRules.OriginOf(stack) : null)) return StoreErrors.AlreadyLinked;
+            // linked already: refused, unless the owner TYPED an address that no live link of this app sits at: then the link is moved there (a new link beside the old one; the old one is the newer's leftover, Diagnose shows it as replaced)
+            if (connectMode && StoreRules.LinkedAtStack(entry.Id, liveLinks, entry.Address is { } stack ? StoreRules.OriginOf(stack) : null)
+                && !StoreRules.MovesLink(entry.Id, liveLinks, c.In.Host)) return StoreErrors.AlreadyLinked;
 
             // the address: typed by the owner, or (the tile's tap) the app's own for a connect, else the proposal of the docker app and Caddy
             var (host, reach, isProtected) = (c.In.Host, c.In.Reach, c.In.Protected);

@@ -218,6 +218,10 @@ public static partial class StoreRules
     public static bool LinkedAtStack(string app, IEnumerable<(string App, string Origin)> live, string? stackOrigin) =>
         live.Any(l => l.App == app && (stackOrigin is null || string.Equals(l.Origin, stackOrigin, StringComparison.OrdinalIgnoreCase)));
 
+    /// <summary>Whether a connect of an app that is linked already makes a new link: the owner typed an address (<paramref name="typedHost"/>) whose origin no live link of the app sits at. No address, or the address of a live link: no.</summary>
+    public static bool MovesLink(string app, IEnumerable<(string App, string Origin)> live, string? typedHost) =>
+        typedHost is not null && HostOk(typedHost) && OriginOf(typedHost) is { } origin && !live.Any(l => l.App == app && string.Equals(l.Origin, origin, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>
     /// The rights an app declares that the base may add to its link at <paramref name="origin"/> (<c>IDeclaredScopes</c>): the strong ones of <see cref="Missing"/> for a link of none, and only when the app's stack runs at that very address (<paramref name="stackOrigin"/>); else none.
     /// </summary>

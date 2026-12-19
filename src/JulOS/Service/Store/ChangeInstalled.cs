@@ -20,7 +20,10 @@ public sealed class UninstallApp(AuditStore audit, TimeProvider clock, DockerApp
 
     protected override Error? Validate(AppInput input) => StoreRules.AppOk(input.App) ? null : StoreErrors.NotThere;
 
-    protected override async ValueTask<Result<Guid>> Run(Call<AppInput> c)
+    protected override ValueTask<Result<Guid>> Run(Call<AppInput> c) => Perform(c, audit, clock, docker, deleteData: false);
+
+    /// <summary>The one uninstall of both services: <paramref name="deleteData"/> false sends the app and nothing else (the data stays); true adds <c>deleteData: true</c> (the docker app removes the volumes after a copy kept 7 days, and the database).</summary>
+    internal static async ValueTask<Result<Guid>> Perform(Call<AppInput> c, AuditStore audit, TimeProvider clock, DockerAppClient docker, bool deleteData)
     {
         if (!await AppRegistry.IsOwnerAsync(c.Tx, c.UserId, c.Ct)) return CentreErrors.OwnerOnly;
         if (StoreRules.IsSystem(c.In.App, null)) return StoreErrors.SystemApp;
@@ -30,15 +33,30 @@ public sealed class UninstallApp(AuditStore audit, TimeProvider clock, DockerApp
         {
             // the docker app first (SD-01); the link is NOT touched here (SD-06): the poll takes it back when the job has succeeded
             var config = StoreSettings.Parse(await c.Tx.QueryAsync(StoreSettings.ConfigSql, StoreSettings.ReadRow, c.Ct));
-            var job = await (await docker.OpenAsync(config, c.Ct)).UninstallAsync(c.In.App, c.Ct);
+            var job = await (await docker.OpenAsync(config, c.Ct)).UninstallAsync(c.In.App, deleteData, c.Ct);
             var label = (await c.Tx.QueryAsync("select label from store_installs where app = $1 order by started_at desc limit 1", r => r.GetString(0), c.Ct, c.In.App)).FirstOrDefault() ?? c.In.App;
             var id = Ids.New();
             await StoreStore.AddAsync(c.Tx, id, "uninstall", c.In.App, label, null, origin, null, false, job, c.UserId, clock.GetUtcNow(), c.Ct);
-            await audit.AddAsync(c.Tx, c.Caller.Name, "store.uninstall", c.Client.Address, $"{label}{(origin is null ? "" : " (" + origin + ")")}, link kept until the job has succeeded", c.Ct);
+            await audit.AddAsync(c.Tx, c.Caller.Name, deleteData ? "store.uninstall_data" : "store.uninstall", c.Client.Address, $"{label}{(origin is null ? "" : " (" + origin + ")")}, " + (deleteData ? "data deleted after a copy" : "link kept until the job has succeeded"), c.Ct);
             return id;
         }
         catch (DockerAppException e) { return StoreErrors.From(e); }
     }
+}
+
+/// <summary>
+/// "Uninstall and delete data" (the owner's yes of 19 December): the same as <see cref="UninstallApp"/> but the docker app is sent <c>deleteData: true</c>: the app's volumes go after a copy (kept 7 days like every copy) and its database goes. A separate step with its own question on the app's page, never on a tile; a system app is refused as for an uninstall. A dangerous step (AUTH-15). History: <c>store.uninstall_data</c>. The owner alone. Gives the id of the row.
+/// </summary>
+[NoTool("the store is the administration of the owner, not a tool (TOOL-04)")]
+public sealed class UninstallAppAndData(AuditStore audit, TimeProvider clock, DockerAppClient docker) : Service<AppInput, Guid>
+{
+    public const string Purpose = "store.uninstall_data";
+
+    public override ServiceInfo Info => new(Op.Write, HubPermissions.Centre, Area.Admin) { StepUp = Purpose };
+
+    protected override Error? Validate(AppInput input) => StoreRules.AppOk(input.App) ? null : StoreErrors.NotThere;
+
+    protected override ValueTask<Result<Guid>> Run(Call<AppInput> c) => UninstallApp.Perform(c, audit, clock, docker, deleteData: true);
 }
 
 /// <summary>

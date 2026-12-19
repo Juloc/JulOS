@@ -170,6 +170,7 @@ public static class JulOSHost
         services.AddSingleton<StoreSettings>();
         services.TryAddSingleton<StoreHttp>();
         services.AddSingleton<DockerAppClient>();
+        services.AddSingleton<StoreMediaCache>();
         services.AddSingleton<Base.Accounts.IDeclaredScopes, DeclaredScopesFromCatalog>();          // the base's WidenConnect adds only what the catalog declares (decision 776)
         services.AddSingleton<StoreStarter>();
         services.AddHostedService<InstallPollWorker>();

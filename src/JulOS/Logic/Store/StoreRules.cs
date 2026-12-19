@@ -126,6 +126,65 @@ public static partial class StoreRules
         return found.Count == 1 ? found[0] : null;
     }
 
+    // ---- images and facts of an entry (decision of 19 December: icons, screenshots, category, homepage, start path) ----
+
+    /// <summary>The most screenshots of an entry, the biggest image JulOS takes from the docker app's door and the longest category and caption it shows.</summary>
+    public const int MaxShots = 6, MaxImageBytes = 256 * 1024, MaxCategory = 40, MaxCaption = 200, MaxPath = 200;
+
+    /// <summary>The door's own address of an app's icon (the end of <c>/api/install/v1</c>): what JulOS asks for, made here and never taken from an entry.</summary>
+    public static string IconDoor(string app) => "/apps/" + app + "/icon";
+
+    /// <summary>The door's own address of an app's screenshot <paramref name="n"/>.</summary>
+    public static string ShotDoor(string app, int n) => "/apps/" + app + "/screenshots/" + n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>The address of JulOS's own image route the browser loads (never a foreign one): <c>/store/media/{app}/icon</c> or <c>/store/media/{app}/screenshots/{n}</c>.</summary>
+    public static string MediaPath(string app, int? shot = null) => "/store/media/" + app + (shot is { } n ? "/screenshots/" + n.ToString(System.Globalization.CultureInfo.InvariantCulture) : "/icon");
+
+    /// <summary>The number of a screenshot in the route (0 to <see cref="MaxShots"/> - 1).</summary>
+    public static bool ShotOk(int n) => n is >= 0 and < MaxShots;
+
+    /// <summary>Whether an entry's <c>iconUrl</c> is the door's icon of this very app (the exact path of the contract); anything else is "no icon".</summary>
+    public static bool IconOk(string app, string? iconUrl) => iconUrl is not null && iconUrl == DockerAppClient.Prefix + IconDoor(app);
+
+    /// <summary>The number a screenshot's <c>url</c> ends in when it is the door's screenshot of this app (<c>/api/install/v1/apps/{app}/screenshots/{n}</c>, n 0 to 5, no leading zero); else null.</summary>
+    public static int? ShotIndex(string app, string? url)
+    {
+        var head = DockerAppClient.Prefix + "/apps/" + app + "/screenshots/";
+        if (url is null || !url.StartsWith(head, StringComparison.Ordinal) || url.Length != head.Length + 1) return null;
+        return url[^1] is >= '0' and <= '5' ? url[^1] - '0' : null;
+    }
+
+    private static string? Plain(string? text, int max) => text?.Trim() is { Length: > 0 } t && t.Length <= max && !t.Any(char.IsControl) ? t : null;
+
+    /// <summary>The category: text of 1 to 40 characters without control characters; else none. Only ever shown as text.</summary>
+    public static string? CategoryOf(string? category) => Plain(category, MaxCategory);
+
+    /// <summary>A screenshot's caption: text of 1 to 200 characters without control characters; else none. Only ever shown as text.</summary>
+    public static string? CaptionOf(string? caption) => Plain(caption, MaxCaption);
+
+    /// <summary>The homepage: an absolute <c>https</c> address with a host, no user, no fragment, no space, backslash or control character, at most 300 characters; else none. It is only ever an external link (<c>noopener noreferrer</c>).</summary>
+    public static string? HomepageOf(string? homepage) =>
+        homepage is { Length: > 0 and <= 300 } && homepage.All(ch => ch > ' ' && ch < '\u007f' && ch != '\\' && ch != '#' && ch != '"' && ch != '<' && ch != '>' && ch != '\'')
+        && Uri.TryCreate(homepage, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && uri.UserInfo.Length == 0 && uri.Host.Length > 0 ? homepage : null;
+
+    [GeneratedRegex("^/(?:[A-Za-z0-9._~-]+/)*[A-Za-z0-9._~-]*$")] private static partial Regex PathShape();
+
+    /// <summary>The start path: begins with one "/", only letters, digits and <c>. _ ~ -</c> between slashes, no empty or dot segment, at most 200 characters; else none (no query, no fragment, no markup is ever made from it).</summary>
+    public static string? PathOf(string? path) =>
+        path is { Length: > 0 and <= MaxPath } && PathShape().IsMatch(path) && !path.Split('/').Any(seg => seg is "." or "..") && !path.Contains("//", StringComparison.Ordinal) ? path : null;
+
+    /// <summary>The address an app is opened at: its origin and, when it has a clean start path, the path (a root path "/" adds nothing).</summary>
+    public static string? WithPath(string? origin, string? path) => origin is null ? null : PathOf(path) is { } p && p != "/" ? origin.TrimEnd('/') + p : origin;
+
+    /// <summary>The type of an image by its first bytes, <c>image/png</c>, <c>image/webp</c> or <c>image/jpeg</c>; anything else (svg, html, gif, a short body) is null. The header of the other server is never believed.</summary>
+    public static string? ImageType(ReadOnlySpan<byte> b)
+    {
+        if (b.Length >= 8 && b[..8].SequenceEqual(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A })) return "image/png";
+        if (b.Length >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF) return "image/jpeg";
+        if (b.Length >= 12 && b[..4].SequenceEqual("RIFF"u8) && b.Slice(8, 4).SequenceEqual("WEBP"u8)) return "image/webp";
+        return null;
+    }
+
     // ---- foreign apps (decision 129): the sign-in client of an app of another platform ----
 
     /// <summary>The names under which a bare, one-label parent is accepted (a local network without a domain of its own).</summary>

@@ -21,7 +21,7 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
     private static string AppOf(PageContext c) => c.Route("app") ?? "";
 
     /// <summary>The address the owner typed; null for the tile's tap (it posts <c>quick=1</c> and no address: <see cref="StoreStarter"/> finds it).</summary>
-    internal static string? HostOf(FormData form) => form.Get("quick") == "1" ? null : form.Get("host").Trim().ToLowerInvariant();
+    internal static string? HostOf(FormData form) => form.Get("quick") == "1" || form.Get("nopage") == "1" ? null : form.Get("host").Trim().ToLowerInvariant();
 
     public override async ValueTask Load(PageContext c)
     {
@@ -32,7 +32,7 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        var result = await c.Run(install, new InstallInput(AppOf(c), HostOf(form), form.Get("reach"), form.Get("protected") == "1", form.Get("replace_link") == "1"));
+        var result = await c.Run(install, new InstallInput(AppOf(c), HostOf(form), form.Get("reach"), form.Get("protected") == "1", form.Get("replace_link") == "1", form.Get("nopage") == "1"));
         if (!result.Ok && result.Error!.Fields?.ContainsKey("replace_link") == true) _linked = result.Error.Message;
         return result.Ok ? PageResult.Redirect("/store/installs/" + result.Value.ToString("D")) : PageResult.Again(result.Error!);
     }
@@ -64,6 +64,7 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
         if (v.Database && !v.DatabaseConfigured) page.Add(new Notice("warn", new T("store.database_off")));
         if (v.ExceptionCount > 0) page.Add(new Notice("info", new Say("store.exceptions", ("count", v.ExceptionCount.ToString(System.Globalization.CultureInfo.InvariantCulture)))));
         // the rights first, then the form: what the app gets is read before the button is pressed (decision 117); an address that is linked to an app of another way (the answer of a refused post) shows the box that allows the store to take that link back
+        if (v.NoPage) { page.Add(new Notice("info", new T("store.no_page_text"))); page.Add(StoreConfirm.NoPageCard(v, Form)); return; }          // no web page: no address, reach or protection, one button (decision 141)
         if (!v.Foreign) page.Add(StoreConfirm.Rights(v.Rights ?? []));          // a foreign app gets no right of the family: the docker app registers its sign-in client itself (decision 129)
         page.Add(StoreConfirm.Card(v, Form, _linked, connect: false));
     }

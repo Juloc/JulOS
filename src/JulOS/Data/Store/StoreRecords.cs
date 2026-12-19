@@ -57,11 +57,11 @@ public sealed record ProposeInput(string App, bool Connect = false);
 
 /// <summary>What the page of one app's install or connect shows: the entry, the proposal of the address, and what it will give the app (<see cref="Rights"/>, the rights of <see cref="StoreRules.RightsFor"/>; <see cref="Linked"/>: a live link names the app already; <see cref="Leftover"/>: only a record of it is left). <see cref="Problem"/> is a code of Caddy (the address could not be proposed), the page still lets the owner type one; <see cref="Open"/> false: the docker app could not be asked at all (the code is the problem), the page shows only that.</summary>
 public sealed record ProposalView(string App, string Label, string Host, string Domain, string Reach, bool Protected, string? Problem, bool Installed, string? Blocked, int ExceptionCount, bool Database, bool DatabaseConfigured, bool AiOn, bool Open = true, bool System = false,
-    IReadOnlyList<string>? Rights = null, bool Linked = false, bool Leftover = false, bool Foreign = false);
+    IReadOnlyList<string>? Rights = null, bool Linked = false, bool Leftover = false, bool Foreign = false, bool NoPage = false);
 
-/// <summary>The owner's confirmation of one install: the app, the address (edited or not) and how it is reached.</summary>
+/// <summary>The owner's confirmation of one install: the app, the address (edited or not) and how it is reached. <see cref="NoPage"/>: the page said the foreign app has no web page (decision 141): it is started with no address and no proposal is asked.</summary>
 /// <summary><see cref="Host"/> null: the tile's one tap, the address and the reach are the proposal (the app's own address for a connect); a typed host (also an empty one) is checked as it stands.</summary>
-public sealed record InstallInput(string App, string? Host, string? Reach, bool Protected, bool ReplaceLink = false);
+public sealed record InstallInput(string App, string? Host, string? Reach, bool Protected, bool ReplaceLink = false, bool NoPage = false);
 
 public sealed record AppInput(string App);
 

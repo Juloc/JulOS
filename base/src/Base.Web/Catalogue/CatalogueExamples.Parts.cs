@@ -7,7 +7,7 @@ internal static partial class CatalogueExamples
 {
     // ---- Lists ----
 
-    [Example("Lists", "Chips", "A row of filter chips. Each chip is a link, so the choice lives in the address and works without script. One choice links each chip to its own value; several choices link each chip to the state with itself switched.", typeof(Chips), typeof(Chip))]
+    [Example("Lists", "Chips", "A row of filter chips (a chip may carry a tone: ok, warn or danger; a row may wrap on a phone with Wrap instead of swiping). Each chip is a link, so the choice lives in the address and works without script. One choice links each chip to its own value; several choices link each chip to the state with itself switched.", typeof(Chips), typeof(Chip))]
     private static IComponent ChipsExample()
     {
         // show
@@ -16,12 +16,17 @@ internal static partial class CatalogueExamples
             new Chips("catalog.p7a.chips.label",
                 new Chip(Chips.Pick("/base/catalog", "kind", null), null, On: false, Text: "All"),
                 new Chip(Chips.Pick("/base/catalog", "kind", "invoice"), null, On: true, Text: "Invoices"),
-                new Chip(Chips.Pick("/base/catalog", "kind", "receipt"), null, Text: "Receipts", IconName: Ic.Bookmark)),
+                new Chip(Chips.Pick("/base/catalog", "kind", "receipt"), null, Text: "Receipts", IconName: Ic.Bookmark),
+                new Chip(Chips.Pick("/base/catalog", "kind", "open"), null, Text: "Receipts of the last financial year that still wait for a booking by the office")),
             new Chips("catalog.p7a.chips.label",
                 new Chip(Chips.Toggle("/base/catalog", "type", chosen, "pdf"), null, On: true, Text: "PDF"),
                 new Chip(Chips.Toggle("/base/catalog", "type", chosen, "csv"), null, On: true, Text: "CSV"),
                 new Chip(Chips.Toggle("/base/catalog", "type", chosen, "xml"), null, Text: "XML"),
-                new Chip("/base/catalog", null, Text: "+ Model", Add: true))).Class("stack");
+                new Chip("/base/catalog", null, Text: "+ Model", Add: true)),
+            new Chips("catalog.p7a.chips.label",
+                new Chip("/base/catalog", null, Text: "Torrent · no VPN tunnel", IconName: Ic.Alert, Tone: "warn"),
+                new Chip("/base/catalog", null, Text: "Usenet · connected", IconName: Ic.Check, Tone: "ok"),
+                new Chip("/base/catalog", null, Text: "Download client unreachable", IconName: Ic.XCircle, Tone: "danger")) { Wrap = true }).Class("stack");
         // end
     }
 
@@ -258,8 +263,18 @@ internal static partial class CatalogueExamples
         // show
         var failed = FormState.Failed(new Dictionary<string, string> { ["_form"] = "second", ["amount"] = "500" }, new Dictionary<string, string> { ["amount"] = "out_of_range" }, focus: false);
         return new El(Tag.Div,
-            new Form(Here, new FormControl("title", "catalog.field.title", failed, start: "Kept as it was"), new Button("common.save")) { Id = "first" },
-            new Form(Here, new FormControl("amount", "catalog.field.amount", failed, ControlKind.Number).Range("0", "100"), new Button("common.save")) { Id = "second" }).Class("stack");
+            new Form(Here, new FormControl("title", "catalog.field.title", failed, start: "Kept as it was"), Button.Primary("common.save")) { Id = "first" },
+            new Form(Here, new FormControl("amount", "catalog.field.amount", failed, ControlKind.Number).Range("0", "100"), Button.Primary("common.save")) { Id = "second" }).Class("stack");
+        // end
+    }
+
+    [Example("Forms", "Head field", "A value in the head that is its own field; Note holds its hint and error.", typeof(HeadField))]
+    private static IComponent HeadFieldExample()
+    {
+        // show
+        var failed = FormState.Failed(new Dictionary<string, string> { ["_form"] = "head", ["total"] = "12,5x" }, new Dictionary<string, string> { ["total"] = "invalid" }, focus: false);
+        var f = new HeadField("total", "catalog.field.amount", failed) { FormId = "head", Suffix = "€" };
+        return new El(Tag.Div, new Form(Here) { Id = "head" }, new RowList(new ListRow(null, new T("catalog.hf.title"), null, f.Input)), f.Note).Class("stack");
         // end
     }
 
@@ -282,7 +297,7 @@ internal static partial class CatalogueExamples
     private static IComponent FlashExample()
     {
         // show
-        return new Flash(new Notice("ok", new T("catalog.p7a.flash.text")));
+        return new Flash(Notice.Ok("catalog.p7a.flash.text"));
         // end
     }
 

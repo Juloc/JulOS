@@ -85,7 +85,7 @@ public sealed class DiagnoseDomainPart(ReadDomainSetup read) : Part
     public override IComponent Define()
     {
         var note = _error is null ? null : new Muted(new T("err." + _error.Code));
-        if (_status is null) return new El(Tag.Div, Section("diagnose.domain", note), Section("diagnose.certs", note)).Class("diag");
+        if (_status is null) return new El(Tag.Div, Section("diagnose.domain", note), Section("diagnose.certs", note)).Class("stack");
         var s = _status;
         var shown = s.Steps.Take(Shown).ToList();
         var more = s.Steps.Count - shown.Count;
@@ -104,7 +104,7 @@ public sealed class DiagnoseDomainPart(ReadDomainSetup read) : Part
         });
         return new El(Tag.Div,
             Section("diagnose.domain", fail, new RowList(domainRows), tail),
-            Section("diagnose.certs", null, new RowList(certRows), tail)).Class("diag");
+            Section("diagnose.certs", null, new RowList(certRows), tail)).Class("stack");
     }
 
     private static bool Known(string code) => code is "failed" or "done" or "forbidden" or "unreachable" or "off" or "not_started" or "invalid_request" or "invalid_domain" or "invalid_names" or "name_refused";

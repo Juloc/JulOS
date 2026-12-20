@@ -66,12 +66,12 @@ public sealed class StorePage(ReadStore read) : Page
     /// <summary>The strong rights the link does not hold yet, as warn badges ("Not given yet: Vault, Agents"): the words of the tap beside it.</summary>
     private sealed class GrantLine(IReadOnlyList<string> rights) : IComponent
     {
-        public void Write(ref Html h)
+        public void Write(ref Html h) => new Muted(new Markup(Line)).Write(ref h);
+
+        private void Line(ref Html h)
         {
-            h.Open(Tag.Span); h.Class("rm"u8);
             h.T("store.grant_line"); h.Text(" ");
             foreach (var r in rights) Badge.Write(ref h, "store.right." + r, "warn");
-            h.Close(Tag.Span);
         }
     }
 
@@ -81,17 +81,20 @@ public sealed class StorePage(ReadStore read) : Page
         public void Write(ref Html h)
         {
             if (rights is not { Count: > 0 }) return;
-            h.Open(Tag.Span); h.Class("rm"u8);
+            new Muted(new Markup(Line)).Write(ref h);
+        }
+
+        private void Line(ref Html h)
+        {
             h.T("store.rights_line"); h.Text(" ");
             var first = true;
-            foreach (var r in rights)
+            foreach (var r in rights ?? [])
             {
                 if (!first && !StoreRules.IsStrong(r)) h.Text(", ");
                 first = false;
                 if (StoreRules.IsStrong(r)) Badge.Write(ref h, "store.right." + r, "warn");
                 else h.T("store.right." + r);
             }
-            h.Close(Tag.Span);
         }
     }
 

@@ -47,8 +47,8 @@ public sealed class BackupPage(ReadBackup read, SaveBackupSettings save, ForgetK
             Badge.Write(ref h, "backup.state.failed", "danger");
             h.Text(" ");
             h.T("backup.err." + (error ?? "failed"));
-            if (!string.IsNullOrEmpty(detail)) { h.Open(Tag.Span); h.Class("muted"u8); h.Text(" (" + detail + ")"); h.Close(Tag.Span); }
-            if (lastGood is { } g && lastGoodKey is not null) { h.Open(Tag.Div); h.Class("muted"u8); h.T(lastGoodKey); h.Text(" "); h.Moment(g); h.Close(Tag.Div); }
+            if (!string.IsNullOrEmpty(detail)) h.Text(" (" + detail + ")");
+            if (lastGood is { } g && lastGoodKey is not null) new Muted(new Markup((ref Html w) => { w.T(lastGoodKey); w.Text(" "); w.Moment(g); })).Write(ref h);
         }
     }
 
@@ -196,7 +196,7 @@ public sealed class BackupPage(ReadBackup read, SaveBackupSettings save, ForgetK
                 buttons.Add(Make("backup.recovery_new", ButtonKind.Primary));
                 break;
         }
-        return new El(Tag.Div, new El(Tag.H3, new T("backup.recovery")).Class("ct"), new Muted("backup.recovery_text"), state, new El(Tag.Div, [.. buttons]).Class("cluster")).Class("stack");
+        return new El(Tag.Div, new BlockTitle(new T("backup.recovery")), new Muted("backup.recovery_text"), state, new El(Tag.Div, [.. buttons]).Class("cluster")).Class("stack");
     }
 
     private static PostButton Make(string key, ButtonKind kind) => new(Address, key) { Kind = kind, Mini = false, IconName = Ic.Key, Fields = [(FormState.FormField, "backup-key-new")] };

@@ -76,11 +76,11 @@ public sealed class BackupStepPage(ReadBackup read, SaveBackupSettings save, For
                 StartParts.Key(Key),
                 new HiddenField("do", "confirm"),
                 new HiddenField("pending", RecoveryStore.Token(shown.CreatedAt)),
-                new El(Tag.H3, new T("start.backup.key_title")).Class("ct"),
+                new BlockTitle(new T("start.backup.key_title")),
                 new ShownOnceBox([shown.Text], "julos-recovery-key.txt", $"JulOS recovery key\n{shown.CreatedAt.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)}\n\n{shown.Text}\n"),
-                new El(Tag.P, new T("start.backup.key_text")).Class("muted"),
+                new Muted(new T("start.backup.key_text")),
                 new FormCheck("saved", "start.backup.saved", Form),
-                new El(Tag.P, new T("stepup.for." + ConfirmRecoveryKey.Purpose)).Class("field-hint"),
+                new Muted(new T("stepup.for." + ConfirmRecoveryKey.Purpose)),
                 StartParts.End(Key, new Button("start.next", ButtonKind.Primary) { IconName = Ic.Right }, true)) { Confirms = ConfirmRecoveryKey.Purpose, Id = "start-backup-confirm" }));
             return;
         }
@@ -95,9 +95,9 @@ public sealed class BackupStepPage(ReadBackup read, SaveBackupSettings save, For
             return;
         }
         if (view.Recovery.State == "pending") body.Add(new Notice("warn", new T("start.backup.pending")));
-        body.Add(new El(Tag.P, new T("start.backup.folder_text")).Class("muted"));
+        body.Add(new Muted(new T("start.backup.folder_text")));
         body.Add(new FormControl("copy_path", "backup.copy_path", Form, maxLength: 300, start: view.Config.CopyPath ?? "").Hint("backup.copy_path_hint").Hints("off").Raw());
-        body.Add(new El(Tag.P, new T("stepup.for." + NewRecoveryKey.Purpose)).Class("field-hint"));
+        body.Add(new Muted(new T("stepup.for." + NewRecoveryKey.Purpose)));
         body.Add(StartParts.End(Key, new Button(view.Recovery.State == "pending" ? "start.backup.make_again" : "start.backup.make", ButtonKind.Primary), true));
         page.Add(new Card(null, new Form(action, [.. body]) { Confirms = NewRecoveryKey.Purpose, Id = "start-backup" }));
     }

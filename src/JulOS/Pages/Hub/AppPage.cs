@@ -46,7 +46,7 @@ public sealed class AppPage(ReadApp read) : Page
         _people = [.. _detail.People.Select(p => new PersonRole(_detail.App.Id, p, _detail.Assignments.FirstOrDefault(a => a.UserId == p.Id)?.Role))];
     }
 
-    private static IComponent Lines(string[] values) => values.Length == 0 ? new Muted(new T("centre.none")) : new El(Tag.Div, [.. values.Select(v => (IComponent)new El(Tag.Div, new Text(v)).Class("secret"))]);
+    private static IComponent Lines(string[] values) => values.Length == 0 ? new Muted(new T("centre.none")) : new El(Tag.Div, [.. values.Select(v => (IComponent)new CopyText(v))]);
 
     public override void Define(PageBody page)
     {

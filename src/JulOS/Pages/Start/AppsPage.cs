@@ -99,7 +99,7 @@ public sealed class AppsPage(ReadStore catalog, ReadSetupInstalls installs, Inst
         }
         else
         {
-            body.Add(new El(Tag.P, new Say("start.apps.intro", ("n", _tiles.Length.ToString(CultureInfo.InvariantCulture)))).Class("muted"));
+            body.Add(new Muted(new Say("start.apps.intro", ("n", _tiles.Length.ToString(CultureInfo.InvariantCulture)))));
             body.Add(new ChoiceChecks("app", "start.apps.choose", Form, _tiles));
             body.Add(StartParts.End(Key, new Button("start.apps.install", ButtonKind.Primary) { IconName = Ic.Right }, true));
         }
@@ -114,7 +114,7 @@ public sealed class AppsPage(ReadStore catalog, ReadSetupInstalls installs, Inst
             StartParts.Key(Key),
             InstallsPanel.Region(_rows, _jobs),
             .. _rest > 0 ? new IComponent[] { new Notice("info", new Say("start.apps.rest", ("max", MaxPerPost.ToString(CultureInfo.InvariantCulture)), ("n", _rest.ToString(CultureInfo.InvariantCulture)))), new El(Tag.Div, new LinkButton(StartParts.Own(Key), "start.apps.more", ButtonKind.Tonal)).Class("cluster") } : Array.Empty<IComponent>(),
-            new El(Tag.P, new T("start.apps.go_on")).Class("field-hint"),
+            new Muted(new T("start.apps.go_on")),
             StartParts.End(Key, new Button("start.next", ButtonKind.Primary) { IconName = Ic.Right, Name = "do", Value = "go" }, false),
         ];
         if (running) body.Add(new NoScriptRefresh(3));

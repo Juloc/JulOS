@@ -26,7 +26,7 @@ public sealed class IssuerProblemPage(BaseAppOptions options) : Page
     public override void Define(PageBody page)
     {
         page.Door().Title("oidc.problem.title");
-        page.Add(new AuthCard(AppMark.Of(options), "oidc.problem.title", null, null, 0, 0, new Notice("warn", new T("oidc.problem." + _code)), new El(Tag.Div, new LinkButton("/", "oidc.to_julos", ButtonKind.Primary) { Wide = true }).Class("auth-form")));
+        page.Add(new AuthCard(AppMark.Of(options), "oidc.problem.title", null, null, 0, 0, new Notice("warn", new T("oidc.problem." + _code)), new El(Tag.Div, new LinkButton("/", "oidc.to_julos", ButtonKind.Primary) { Wide = true }).Class("stack")));
     }
 }
 
@@ -81,9 +81,9 @@ public sealed class IssuerNoAccessPage(ReadAppName readName, ReadAskState readAs
         else if (_state == AskState.Waiting) body.Add(new Notice("info", new T("access.ask_waiting")));
         else if (_state == AskState.Refused) body.Add(new Notice("warn", new T("access.ask_refused")));
         var actions = new List<IComponent>();
-        if (_sent is null && _state == AskState.CanAsk) actions.Add(new Form(_here, new El(Tag.Div, new Button("access.ask_go", ButtonKind.Primary) { IconName = Ic.Check, Wide = true }).Class("form-actions")));
+        if (_sent is null && _state == AskState.CanAsk) actions.Add(new Form(_here, new El(Tag.Div, new Button("access.ask_go", ButtonKind.Primary) { IconName = Ic.Check, Wide = true }).Class("stack")));
         actions.Add(new LinkButton("/", "oidc.to_julos", _sent is null && _state == AskState.CanAsk ? ButtonKind.Quiet : ButtonKind.Primary) { Wide = true });
-        page.Add(new AuthCard(AppMark.Of(options), "oidc.noaccess.title", null, _problem, 0, 0, [.. body, new El(Tag.Div, [.. actions]).Class("auth-form")]));
+        page.Add(new AuthCard(AppMark.Of(options), "oidc.noaccess.title", null, _problem, 0, 0, [.. body, new El(Tag.Div, [.. actions]).Class("stack")]));
     }
 }
 
@@ -106,7 +106,7 @@ public sealed class IssuerSignedOutPage(ReadSignOut read, BaseAppOptions options
         page.Door().Title("oidc.signedout.title");
         var items = new List<IComponent> { new El(Tag.P, new T("oidc.signedout.text")) };
         if (_look is { BackUri: { } uri, BackName: { } name }) items.Add(new El(Tag.P, new El(Tag.A, new Say("oidc.signedout.back", ("app", name))).Set(Attr.Href, uri)));
-        items.Add(new El(Tag.Div, new LinkButton("/", "oidc.to_julos", ButtonKind.Primary) { Wide = true }).Class("auth-form"));
+        items.Add(new El(Tag.Div, new LinkButton("/", "oidc.to_julos", ButtonKind.Primary) { Wide = true }).Class("stack"));
         page.Add(new AuthCard(AppMark.Of(options), "oidc.signedout.title", null, null, 0, 0, [.. items]));
     }
 }
@@ -145,6 +145,6 @@ public sealed class IssuerEndSessionPage(ReadSignOut read, SignOutThroughApp sig
         page.Door().Title("oidc.end.title");
         page.Add(new AuthCard(AppMark.Of(options), "oidc.end.title", null, null, 0, 0,
             new El(Tag.P, new T("oidc.end.text")),
-            new Form(_here, new El(Tag.Div, new Button("oidc.end.go", ButtonKind.Primary) { IconName = Ic.Check }, new LinkButton("/", "oidc.cancel", ButtonKind.Quiet) { IconName = Ic.X }).Class("form-actions").Class("reverse"))));
+            new Form(_here, new El(Tag.Div, new LinkButton("/", "oidc.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("oidc.end.go", ButtonKind.Primary) { IconName = Ic.Check }).Class("cluster").Class("end"))));
     }
 }

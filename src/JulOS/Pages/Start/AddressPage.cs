@@ -120,14 +120,14 @@ public sealed class AddressPage(ReadSetupAddress read, ReadDomainSetup status, S
         List<IComponent> part =
         [
             new Notice("info", new T("start.addr.home_note")),
-            new El(Tag.H3, new T("start.addr.trust")).Class("ct"),
+            new BlockTitle(new T("start.addr.trust")),
             new Capsule("start.addr.device", [.. Systems.Select(s => new NavLink(Href(s), "start.addr.os." + s, s == os))]),
             new ApplySteps("start.addr.guide", [.. new[] { 1, 2, 3 }.Select(n => new ApplyStep($"start.addr.os.{os}.{n}", ApplyState.Waiting, $"start.addr.os.{os}.{n}.note"))]),
         ];
         part.Add(_view.Certificate
             ? new El(Tag.Div, new LinkButton(CertificateAddress, "start.addr.cert", ButtonKind.Tonal) { IconName = "download" }).Class("cluster")
             : new Notice("warn", new T("start.addr.cert_missing")));
-        part.Add(new El(Tag.P, new T("start.addr.later")).Class("field-hint"));
+        part.Add(new Muted(new T("start.addr.later")));
         return [.. part];
     }
 
@@ -148,7 +148,7 @@ public sealed class AddressPage(ReadSetupAddress read, ReadDomainSetup status, S
             new Notice("info", new T("start.addr.dns_note")),
             new FormSelect("provider", "start.addr.provider", Form, providers, "").Hint("start.addr.provider_hint"),
             new El(Tag.Div, [.. token]).Class("stack").Class("start-when-netcup"),
-            new El(Tag.P, new T("stepup.for." + StartDomainSetup.Purpose)).Class("field-hint"),
+            new Muted(new T("stepup.for." + StartDomainSetup.Purpose)),
         ];
     }
 
@@ -158,21 +158,21 @@ public sealed class AddressPage(ReadSetupAddress read, ReadDomainSetup status, S
     {
         // another setup in Caddy: told, not shown as the owner's
         if (_foreign is { } other)
-            return [new Notice("warn", new Say("start.addr.foreign", ("domain", other))), new El(Tag.P, new T("start.addr.foreign_text")).Class("field-hint")];
+            return [new Notice("warn", new Say("start.addr.foreign", ("domain", other))), new Muted(new T("start.addr.foreign_text"))];
         var done = DomainPanel.IsFinal(_status, _statusError);
         var works = _status is not null && DomainPanel.Works(_status);
         List<IComponent> part =
         [
-            new El(Tag.H3, new T("start.addr.status")).Class("ct"),
+            new BlockTitle(new T("start.addr.status")),
             new LiveRegion(SetupTicker.Region, StatusPart, SetupTicker.Stream, new DomainPanel(_status, _statusError)),
-            new El(Tag.P, new T("start.addr.go_on")).Class("field-hint"),
+            new Muted(new T("start.addr.go_on")),
         ];
         if (!done) part.Add(new NoScriptRefresh(5));
         // not working (failed or still running): the form again with the values kept ("try again"), and the other tile ("only at home") stays open until the domain works
         if (!works)
         {
-            part.Add(new El(Tag.H3, new T("start.addr.retry_title")).Class("ct"));
-            part.Add(new El(Tag.P, new T("start.addr.retry_text")).Class("muted"));
+            part.Add(new BlockTitle(new T("start.addr.retry_title")));
+            part.Add(new Muted(new T("start.addr.retry_text")));
             part.AddRange(DomainFields(_view.Domain ?? _status?.Domain ?? ""));
             part.Add(new El(Tag.Div, new Button("start.addr.retry", ButtonKind.Tonal) { Name = "do", Value = "retry" }).Class("cluster"));
         }

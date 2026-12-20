@@ -10,7 +10,7 @@ internal static class StoreFacts
 {
     /// <summary>The lead of a tile: the app's picture in the place and the size of the themed icon, else the letter or symbol as before.</summary>
     public static IComponent TileLead(StoreApp a) =>
-        a.HasIcon ? new El(Tag.Span, new Avatar(a.Label) { Image = StoreRules.MediaPath(a.Id), Square = true, Size = AvatarSize.Small }).Class("app-lead") : new AppLead(a.Label, a.Symbol);
+        a.HasIcon ? new Avatar(a.Label) { Image = StoreRules.MediaPath(a.Id), Square = true, Size = AvatarSize.Small } : new AppLead(a.Label, a.Symbol);
 
     /// <summary>The screenshots as a small gallery of images of one size (the width and height of the image itself, no style of the app), each with its caption as plain text; null when the entry has none.</summary>
     public static IComponent? Gallery(ProposalView v)

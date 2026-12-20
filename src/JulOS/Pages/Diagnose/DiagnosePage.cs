@@ -59,7 +59,7 @@ public sealed class DiagnosePage(ReadDiagnose read, RunBackup run) : Page
         var tally = DiagnoseRules.Count(lines);
 
         page.Add(Head(tally, v.Now));
-        page.Add(new El(Tag.Div, v.CaddySetup ? DomainSlot() : InCaddy(v.CaddyOrigin), Connections(links), Backup(v, lastHealth, restoreHealth, scheduleHealth), VersionsSlot(), ErrorList(errors, v)).Class("diag"));
+        page.Add(new El(Tag.Div, v.CaddySetup ? DomainSlot() : InCaddy(v.CaddyOrigin), Connections(links), Backup(v, lastHealth, restoreHealth, scheduleHealth), VersionsSlot(), ErrorList(errors, v)).Class("stack"));
     }
 
     private static string SettingsBack => "/settings";
@@ -71,7 +71,7 @@ public sealed class DiagnosePage(ReadDiagnose read, RunBackup run) : Page
         var stand = new SayAtNow("diagnose.stand", now);
         if (t.Needs == 0) return new Notice("ok", new El(Tag.Strong, new T("diagnose.all_ok")), new Text(" "), new Muted(stand));
         var (badge, kind) = t.Fail > 0 ? ("diagnose.badge.broken", "danger") : ("diagnose.badge.attention", "warn");
-        return new HeroCard(new El(Tag.Span, stand).Class("muted"),
+        return new HeroCard(stand,
             new NumberTrio(
                 new TrioItem(new Text(N(t.Ok)), new T("diagnose.trio.ok")),
                 new TrioItem(new Text(N(t.Warn)), new T("diagnose.trio.needs")),
@@ -89,7 +89,7 @@ public sealed class DiagnosePage(ReadDiagnose read, RunBackup run) : Page
 
     private static IComponent DiagRowPlain(string? origin) =>
         new ListRow(new Lead(Ic.Globe), new T("diagnose.domain.in_caddy"), new T("diagnose.domain.in_caddy_text"),
-            origin is null ? [] : [new El(Tag.Div, new LinkButton(origin, "diagnose.domain.open_caddy", ButtonKind.Tonal) { IconName = Ic.Lock }).Class("row-end")]);
+            origin is null ? [] : [new El(Tag.Div, new LinkButton(origin, "diagnose.domain.open_caddy", ButtonKind.Tonal) { IconName = Ic.Lock }).Class("cluster").Class("end")]);
 
     private static IComponent VersionsSlot() => new Deferred(DiagnoseVersionsPart.Address, 360, 520);
 
@@ -112,7 +112,7 @@ public sealed class DiagnosePage(ReadDiagnose read, RunBackup run) : Page
                 buttons.Add(new LinkButton("/store/" + Uri.EscapeDataString(c.StoreApp) + "/connect", "diagnose.conn.again", ButtonKind.Tonal) { IconName = Ic.Refresh });
             if (DiagnoseRules.Removable(state))
                 buttons.Add(new LinkButton(DiagnoseRemovePage.For(c.Id), "diagnose.conn.remove", ButtonKind.Quiet) { IconName = Ic.Trash });
-            IComponent? end = buttons.Count == 0 ? null : new El(Tag.Div, [.. buttons]).Class("row-end");
+            IComponent? end = buttons.Count == 0 ? null : new El(Tag.Div, [.. buttons]).Class("cluster").Class("end");
             return (IComponent)DiagRow.Of(Ic.Grid, new Text(c.Name), sub, badge, kind, end);
         })));
     }
@@ -127,7 +127,7 @@ public sealed class DiagnosePage(ReadDiagnose read, RunBackup run) : Page
         if (s.LastOk == false) lastSub = new El(Tag.Span, new T("backup.err." + (s.LastError ?? "failed")), new Text(" · "), lastSub);
         var (lk, lkind) = last switch { Health.Ok => ("diagnose.badge.ok", "ok"), Health.Fail => ("diagnose.badge.failed", "danger"), Health.Warn => ("diagnose.badge.never", "warn"), _ => ("diagnose.badge.never", "") };
         // in the kit's "row-end" so the row wraps under the text on a narrow list like the others (the kit rule names a direct .btn or .row-end; a post button is a form around its button)
-        var runNow = new El(Tag.Div, new PostButton(Address, "diagnose.backup.run") { Kind = ButtonKind.Tonal, IconName = Ic.Refresh, Fields = [(FormState.FormField, RunForm)] }).Class("row-end");
+        var runNow = new El(Tag.Div, new PostButton(Address, "diagnose.backup.run") { Kind = ButtonKind.Tonal, IconName = Ic.Refresh, Fields = [(FormState.FormField, RunForm)] }).Class("cluster").Class("end");
 
         IComponent nextSub = b.Next is { } next ? new When(next) : new T("diagnose.backup.off");
         IComponent restoreSub = s.RestoreAt is { } rat
@@ -156,7 +156,7 @@ public sealed class DiagnosePage(ReadDiagnose read, RunBackup run) : Page
     private static IComponent ErrorList(IReadOnlyList<DiagErrorGroup> groups, DiagnoseView v)
     {
         var parts = new List<IComponent> { new BlockTitle(new T("diagnose.errors")) };
-        if (groups.Count == 0) { parts.Add(new Card(null, new EmptyState(Ic.CheckCircle, "diagnose.errors.none_title", "diagnose.errors.none_text"))); return new El(Tag.Div, [.. parts]).Class("diag"); }
+        if (groups.Count == 0) { parts.Add(new Card(null, new EmptyState(Ic.CheckCircle, "diagnose.errors.none_title", "diagnose.errors.none_text"))); return new El(Tag.Div, [.. parts]).Class("stack"); }
         foreach (var g in groups)
         {
             var state = DiagnoseRules.StateOf(g.Group.LastSeen, g.Group.Count, v.Now);
@@ -166,7 +166,7 @@ public sealed class DiagnosePage(ReadDiagnose read, RunBackup run) : Page
             parts.Add(new Card(null, new RowList(new ListRow(null, new Text(g.AppName + " · " + TitleOf(g.Group)), sub, new Badge(key, kind)) { Href = href })));
         }
         if (v.ErrorsTotal > groups.Count) parts.Add(new Muted(new Say("diagnose.more", ("n", N(v.ErrorsTotal - groups.Count)))));
-        return new El(Tag.Div, [.. parts]).Class("diag");
+        return new El(Tag.Div, [.. parts]).Class("stack");
     }
 
     /// <summary>What the owner reads first of a group: the type, or for a status the code and the path (a text the app sent, always shown as text, SEC-05).</summary>
@@ -201,6 +201,6 @@ internal sealed class HeadMark(IComponent badge, IComponent sentence) : ICompone
     public void Write(ref Html h)
     {
         badge.Write(ref h);
-        h.Open(Tag.Span); h.Class("diag-title"u8); sentence.Write(ref h); h.Close(Tag.Span);
+        sentence.Write(ref h);
     }
 }

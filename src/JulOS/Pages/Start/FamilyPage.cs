@@ -52,13 +52,13 @@ public sealed class FamilyPage(ReadSetupProgress read, AddPerson add) : Page
         {
             page.Add(new Card(null, new El(Tag.Div,
                 new Notice("ok", new Say("start.family.made", ("name", made.Person.Name))),
-                new El(Tag.H3, new T("start.family.link_title")).Class("ct"),
-                new El(Tag.P, new SayAt("start.family.link_text", "date", made.Invite.ExpiresAt, ("name", made.Person.Name))).Class("muted"),
+                new BlockTitle(new T("start.family.link_title")),
+                new Muted(new SayAt("start.family.link_text", "date", made.Invite.ExpiresAt, ("name", made.Person.Name))),
                 new CopyText(_link),
-                new El(Tag.Div, new QrCode(_link, "start.family.qr")).Class("start-qr"),
-                new El(Tag.Div,
+                new QrCode(_link, "start.family.qr"),
+                new StepEnd(
                     new LinkButton(StartParts.Back(Key), "start.back", ButtonKind.Quiet) { IconName = Ic.Left, Mini = true },
-                    new LinkButton(SetupFrame.AfterStep(Key), "start.next", ButtonKind.Primary) { IconName = Ic.Right }).Class("cluster").Class("start-end")).Class("stack")));
+                    new LinkButton(SetupFrame.AfterStep(Key), "start.next", ButtonKind.Primary) { IconName = Ic.Right })).Class("stack")));
             return;
         }
         List<IComponent> body = [new ProblemNotice(Form.Problem), StartParts.Key(Key)];

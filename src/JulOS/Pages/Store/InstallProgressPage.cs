@@ -45,7 +45,7 @@ public sealed class InstallProgressPage(ReadInstall read) : Page
     {
         var row = _view.Row;
         page.Title("store.job_title");
-        page.Add(new El(Tag.P, new Say("store.job_sub." + row.Kind, ("app", row.Label))).Class("page-sub"));
+        page.Add(new Muted(new Say("store.job_sub." + row.Kind, ("app", row.Label))));
         page.Action(new LinkButton("/store", "approvals.back", ButtonKind.Outline) { IconName = Ic.Left });
         if (row.State == "running" && _view.AnswerUrl is { } answer)
             page.Add(new Notice("warn", new T("store.asks." + (row.Question == "address" ? "address" : "exceptions")), new Text(" "), new LinkButton(answer, "store.answer", ButtonKind.Primary) { IconName = Ic.External, NewTab = true }));

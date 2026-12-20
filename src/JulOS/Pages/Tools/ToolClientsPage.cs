@@ -68,7 +68,7 @@ public sealed class ToolClientsPage(ReadToolClients read, SetClientLevel widen, 
         {
             var rows = new List<IComponent>
             {
-                new El(Tag.H2, new Text(k.Name)).Class("ct"),
+                new BlockTitle(new Text(k.Name)),
                 new Facts(
                     ("approvals.client.kind", new T(k.Kind == ClientKind.Assistant ? "approvals.client.assistant" : "approvals.client.agent")),
                     ("approvals.client.state", new Badge(k.Active ? "approvals.client.active" : "approvals.client.blocked", k.Active ? "ok" : "danger")),
@@ -83,10 +83,10 @@ public sealed class ToolClientsPage(ReadToolClients read, SetClientLevel widen, 
             // one small form for the three steps (PERF-04: a form of its own for each button made this page 119 kB with 50 clients); the buttons are the small ones of a list and say which step they post.
             // Stopping and deleting only take rights away: no "Really?", as for a lowered level
             var buttons = new List<IComponent>();
-            if (k.Active) buttons.Add(Step(k.Trusted ? "untrust" : "trust", k.Trusted ? "approvals.untrust" : "approvals.trust", "outline", k.Trusted ? Ic.Minus : Ic.Shield));
-            if (k.Active) buttons.Add(k.Auto ? Step("auto_off", "approvals.auto_off", "outline", Ic.Minus) : Step("auto", "approvals.auto_on", "outline", Ic.Check));
-            if (k.Active) buttons.Add(Step("block", "approvals.client_stop", "outline", Ic.Lock));
-            buttons.Add(Step("delete", "approvals.client_delete", "dgo", Ic.Trash));
+            if (k.Active) buttons.Add(Step(k.Trusted ? "untrust" : "trust", k.Trusted ? "approvals.untrust" : "approvals.trust", ButtonKind.Outline, k.Trusted ? Ic.Minus : Ic.Shield));
+            if (k.Active) buttons.Add(k.Auto ? Step("auto_off", "approvals.auto_off", ButtonKind.Outline, Ic.Minus) : Step("auto", "approvals.auto_on", ButtonKind.Outline, Ic.Check));
+            if (k.Active) buttons.Add(Step("block", "approvals.client_stop", ButtonKind.Outline, Ic.Lock));
+            buttons.Add(Step("delete", "approvals.client_delete", ButtonKind.Danger, Ic.Trash));
             rows.Add(new Form("/approvals/clients", new HiddenField("client", k.Id.ToString()), new El(Tag.Div, [.. buttons]).Class("cluster")) { Layout = "" });
             page.Add(new Card(null, [.. rows]));
         }
@@ -103,7 +103,7 @@ public sealed class ToolClientsPage(ReadToolClients read, SetClientLevel widen, 
                 new Button("common.save") { IconName = Ic.Check }) { Id = id }));
     }
 
-    /// <summary>A small button of a client's form: it posts its step in the field "do" (the look is the base's own button classes, as <see cref="PostButton"/> writes them).</summary>
-    private static El Step(string step, string labelKey, string look, string icon) =>
-        new El(Tag.Button, new Icon(icon), new T(labelKey)).Class("btn").Class(look).Class("sm").Set(Attr.Type, "submit").Set(Attr.NameOf, "do").Set(Attr.Value, step);
+    /// <summary>A button of a client's form: it posts its step in the field "do" (the base's own Button).</summary>
+    private static Button Step(string step, string labelKey, ButtonKind look, string icon) =>
+        new(labelKey, look) { IconName = icon, Name = "do", Value = step };
 }

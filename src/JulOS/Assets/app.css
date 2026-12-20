@@ -5,23 +5,7 @@
 @media (prefers-color-scheme: dark) { :root { --accent-color: #e8e8e8; } }
 :root[data-scheme="dark"] { --accent-color: #e8e8e8; }
 :root[data-scheme="light"] { --accent-color: #1f1f1f; }
-/* the code blocks of an approval wrap instead of scrolling sideways (user test 2026-12-12, #7) */
-.cat-code { white-space: pre-wrap; overflow-wrap: anywhere; }
-/* The diagnose page (/settings/diagnose). The sentence of the head stands on a line of its own over the numbers, as in the owner's mockup. */
-.hero2 .hs:has(.diag-title) { flex-wrap: wrap; }
-.diag-title { flex: 1 0 100%; order: 3; white-space: normal; font-size: 1.9rem; line-height: 1.15; font-weight: 400; margin-top: 2px; }
-.diag { display: grid; gap: var(--s3, 12px); margin-top: var(--s3, 12px); }
-.diag .diag { margin-top: 0; }
-/* the guided setup after the first account (decision 135), Pages/Start. Three small rules, none of them a colour:
- * 1. the step "address" shows the part that belongs to the chosen tile, and the token fields only for a provider that has them, by the style, so the page needs no script (PAGE-01): the radio and the select are the form's own fields;
- * 2. the one row at the foot of a step ("Zurück", "Später", the primary) stays on ONE line on a phone: Zurück at the left, the rest at the right;
- * 3. the QR code of an invitation stays a size a phone camera reads. */
+/* The one rule left that is not a colour (the guided setup, Pages/Start/AddressPage): the step "address" shows the part that belongs to the chosen tile, and the token fields only for a provider that has them, by the style, so the page needs no script (PAGE-01). Base has no part that shows a section by a radio or a select; it is listed for the base chief in the report of the css clean-up. */
 .start-addr:has(input[name="how"][value="home"]:checked) .start-when-domain,
 .start-addr:has(input[name="how"][value="domain"]:checked) .start-when-home,
 .start-addr:not(:has(select[name="provider"] option[value="netcup"]:checked)) .start-when-netcup { display: none; }
-.start-end { flex-wrap: nowrap; }
-.start-end > :first-child { margin-right: auto; }
-.page.narrow .card .start-end > .btn.ghost { min-height: 34px; padding-inline: 6px; font-size: var(--text-s); }          /* "Later" is a button of the form, "Back" a link: both as small as the kit's .sm, and with no padding to show (they have no box), so a long primary fits on a 375 px phone */
-.start-end > * { flex: none; }
-.start-qr { display: flex; justify-content: center; }
-.start-qr > * { width: min(100%, 220px); }

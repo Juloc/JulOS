@@ -23,7 +23,7 @@ public sealed class HostsPage(ReadHosts read) : Page
     private static void NameCell(ref Html h, HostView x)
     {
         h.Text(x.Name);
-        if (System(x) is { Length: > 0 } sys) { h.Open(Tag.Div); h.Class("muted"u8); h.Text(sys); h.Close(Tag.Div); }
+        if (System(x) is { Length: > 0 } sys) new Muted(new Text(sys)).Write(ref h);
     }
 
     internal static string System(HostView x) => string.Join(" · ", new[] { x.Hostname, x.Os }.Where(s => !string.IsNullOrEmpty(s)));

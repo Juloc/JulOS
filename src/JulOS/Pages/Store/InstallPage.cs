@@ -46,7 +46,7 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
     /// <summary>The first card: icon (when there is one), name and id, category and the homepage as an external link.</summary>
     private static IComponent Head(ProposalView v)
     {
-        var text = new List<IComponent> { new El(Tag.H2, new Text(v.Label)).Class("card-title"), new Muted(new Text(v.App)) };
+        var text = new List<IComponent> { new BlockTitle(new Text(v.Label)), new Muted(new Text(v.App)) };
         if (v.Category is { } category) text.Add(new Muted(new Say("store.category_line", ("category", category))));
         if (v.Homepage is { } homepage) text.Add(new El(Tag.Div, new LinkButton(homepage, "store.homepage", ButtonKind.Outline) { IconName = Ic.External, NewTab = true, Mini = true }).Class("cluster"));
         if (!v.HasIcon) return new Card(null, [.. text]);
@@ -121,7 +121,7 @@ public sealed class ConnectPage(ProposeInstall propose, ConnectApp connect) : Pa
     {
         var v = _view;
         page.Title("store.connect_title").Sub("store.connect_sub").Action(new LinkButton("/store", "approvals.back", ButtonKind.Outline) { IconName = Ic.Left });
-        page.Add(new Card(null, new El(Tag.H2, new Text(v.Label)).Class("card-title"), new Muted(new Text(v.App))));
+        page.Add(new Card(null, new BlockTitle(new Text(v.Label)), new Muted(new Text(v.App))));
         if (!v.Open) { page.Add(new Notice("warn", new T(StoreRules.ProblemKey(v.Problem!)))); return; }
         if (!StoreRules.Connectable(v.App)) { page.Add(new Notice("info", new T("store.not_connectable_text"))); return; }
         if (!v.Installed) { page.Add(new Notice("info", new T("store.not_installed_text"))); page.Add(new El(Tag.Div, new LinkButton($"/store/{v.App}/install", "store.install", ButtonKind.Primary) { IconName = Ic.Plus }).Class("cluster")); return; }

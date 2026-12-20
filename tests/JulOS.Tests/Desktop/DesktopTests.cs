@@ -101,7 +101,7 @@ public class DesktopTests
         return await response.Content.ReadAsStringAsync();
     }
 
-    private static int Windows(string html) => System.Text.RegularExpressions.Regex.Matches(html, "<section class=\"d-win[ \"]").Count;
+    private static int Windows(string html) => System.Text.RegularExpressions.Regex.Matches(html, "class=\"d-wbody\"><div><a ").Count;
 
     [Theory]
     [InlineData("/approvals")]

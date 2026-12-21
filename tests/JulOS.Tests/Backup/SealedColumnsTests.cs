@@ -33,6 +33,7 @@ public class SealedColumnsTests
         Assert.True(await outside.SetFlowCodeAsync("google", "state-hash-1", "a-code"));
         var tx = await SqlTx.BeginAsync(data, CancellationToken.None);
         await outside.SaveAsync(tx, user, "google", "label", "refresh-token", "access-token", now.AddHours(1), "scope");
+        await JulOS.Google.GoogleStore.InsertAsync(tx, BackupHost.Box, "google-client-id", "google-client-secret", ["https://a.example.com/outside/google/callback"], now, CancellationToken.None);
         var connections = s.GetRequiredService<AppConnectionStore>();
         await connections.AddAskAsync(tx, user, sessionId, "ask-state-hash", "ask-verifier", "granter", "app", ["vault"], "https://example.com/back", CancellationToken.None);
         await connections.SaveAsync(tx, "https://A.example.com", "app", "An app", "https://a.example.com", "a-key", ["vault"], null, null, null, null, null, null, null, CancellationToken.None);
@@ -129,6 +130,7 @@ public class SealedColumnsTests
             ["src/JulOS.Core/Logic/Hub/IssuerKeys.cs"] = "oidc_keys.private_sealed",
             ["src/JulOS/Logic/Import/AccountPlanner.cs"] = "users.totp_secret and oidc_keys.private_sealed (the import)",
             ["src/JulOS/Logic/Vault/VaultStore.cs"] = "vault_entries.value",
+            ["src/JulOS/Logic/Google/GoogleStore.cs"] = "google_client.secret_sealed",
         };
         var found = Directory.EnumerateFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories)
             .Concat(Directory.EnumerateFiles(Path.Combine(root, "base", "src"), "*.cs", SearchOption.AllDirectories))

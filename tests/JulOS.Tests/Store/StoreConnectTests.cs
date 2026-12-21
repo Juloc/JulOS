@@ -72,7 +72,7 @@ public class StoreConnectTests
         Assert.Equal(["signin", "tools", "notify", "report", "hosts"], Rights("todo", false, "hosts", "nonsense", "root", "signin"));        // an unknown word is dropped, a right twice stays once
         Assert.Equal(["signin", "tools", "notify", "report", "ai"], Rights("todo", true, "aihost"));                                         // aihost belongs to the AI app alone
         Assert.Equal(["signin", "tools", "notify", "report", "aihost", "vault"], Rights("ai", true, "ai", "aihost", "vault"));               // the AI app: never "ai" (no entry at itself), aihost as always
-        Assert.True(StoreRules.IsStrong("agent") && StoreRules.IsStrong("hosts") && StoreRules.IsStrong("vault") && StoreRules.IsStrong("aihost"));
+        Assert.True(StoreRules.IsStrong("agent") && StoreRules.IsStrong("hosts") && StoreRules.IsStrong("vault") && StoreRules.IsStrong("aihost") && StoreRules.IsStrong("google"));
         Assert.False(StoreRules.IsStrong("tools") || StoreRules.IsStrong("signin") || StoreRules.IsStrong("notify") || StoreRules.IsStrong("ai"));
     }
 

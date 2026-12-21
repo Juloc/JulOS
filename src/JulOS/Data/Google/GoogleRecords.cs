@@ -1,0 +1,25 @@
+namespace JulOS.Google;
+
+/// <summary>
+/// What the owner's form posts: the pasted client file (Google's JSON, the "web" part) OR the client id and the secret typed, and the return addresses one per line. The secret is in it: it never gets into a text
+/// (<see cref="ToString"/> says only the type), so no log of a call, an error or a history line can carry it.
+/// </summary>
+public sealed record GoogleSaveInput(string ClientJson, string ClientId, string ClientSecret, string RedirectUris)
+{
+    public override string ToString() => nameof(GoogleSaveInput);
+}
+
+/// <summary>One linked app that holds the right <c>google</c>: its name, the origin of its link, the return address Google must list for it (<see cref="GooglePaths.Callback"/>) and whether the stored client already lists it.</summary>
+public sealed record GoogleAppRow(string Name, string Origin, string Callback, bool Listed);
+
+/// <summary>The client as the owner's page sees it: the id and whether a secret is stored (never the secret), the version, the addresses the client lists, and the apps with the right, each with its address and whether it is listed.</summary>
+public sealed record GoogleView(string? ClientId, bool SecretSet, int Version, DateTimeOffset? UpdatedAt, IReadOnlyList<string> RedirectUris, IReadOnlyList<GoogleAppRow> Apps);
+
+/// <summary>The door's question: the id of the link whose key passed the check.</summary>
+public sealed record GoogleAsk(Guid KeyId);
+
+/// <summary>The door's answer, the client with its secret. The secret never gets into a text (<see cref="ToString"/> says only the type).</summary>
+public sealed record GoogleClientDone(string ClientId, string ClientSecret, int Version)
+{
+    public override string ToString() => nameof(GoogleClientDone);
+}

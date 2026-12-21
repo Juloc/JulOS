@@ -64,9 +64,9 @@ What an install or a connect gives is `StoreRules.RightsFor(app, aiOn, declared)
 
 1. `signin`, `tools`, `notify`, `report` always (`report` is the plain right of the error door, see the end of this page); `ai` when the AI app is connected (the code asks for an entry there, which fails otherwise).
 2. The AI app (catalog id `ai`) gets `aihost` instead of `ai` (decision 113: it is the AI app, it gets no entry at itself).
-3. What the app declares (`hubScopes`), added after those, cut to what `LinkRules.Cap(..., byStore: true)` offers a store code: `ai`, `signin`, `tools`, `notify`, `report`, `vault`, `hosts`, `agent`; an unknown word is dropped. `aihost` is kept only for the app `ai`; `ai` is dropped when no AI app is connected and for the AI app itself.
+3. What the app declares (`hubScopes`), added after those, cut to what `LinkRules.Cap(..., byStore: true)` offers a store code: `ai`, `signin`, `tools`, `notify`, `report`, `vault`, `hosts`, `agent`, `google`; an unknown word is dropped. `aihost` is kept only for the app `ai`; `ai` is dropped when no AI app is connected and for the AI app itself.
 
-The tile shows the rights as a line of words (without `ai`: the tile does not ask whether the AI app is connected, to keep the page's budget). The app's page lists them in plain words (the texts of the consent page, `connect.scope.*`) before its form, a strong one (`agent`, `hosts`, `vault`, `aihost`, `StoreRules.IsStrong`) with a warn badge. The row keeps exactly the rights the code carried (`store_installs.rights`) and the job page lists them. The list and the install code come from the one function, so nothing can promise what the code does not carry. A right outside `LinkRules.Offered` and `StoreOnly` can never reach a code.
+The tile shows the rights as a line of words (without `ai`: the tile does not ask whether the AI app is connected, to keep the page's budget). The app's page lists them in plain words (the texts of the consent page, `connect.scope.*`) before its form, a strong one (`agent`, `hosts`, `vault`, `aihost`, `google`, `StoreRules.IsStrong`) with a warn badge. The row keeps exactly the rights the code carried (`store_installs.rights`) and the job page lists them. The list and the install code come from the one function, so nothing can promise what the code does not carry. A right outside `LinkRules.Offered` and `StoreOnly` can never reach a code.
 
 A connect code behaves like an install code of the store (`by_store`): with the right `aihost` it makes the app THE AI app in the transaction of its link (`LinkHooks`, decision 113), and the sign-in client, the entry at the AI app and the link are made by the same hooks.
 
@@ -190,3 +190,37 @@ Migration `023_app_errors.sql`: `app_errors (app_id, fingerprint, kind, type, pa
 `ReadAppErrors` (`AppErrorsAsk(appId, page)`: the groups of one app, newest `last_seen` first, 25 to a page, with the total) and `ClearAppErrors` (`AppErrorsClear(appId, fingerprint?)`: one group, or all of the app's; the history line `errors.clear` names the app, the group or "all" and the number, never a report). Both are for the **owner of the centre alone** (decision 18; another administrator gets `hub.owner_only`, a member is refused by the permission `julos.centre`). A missing app is `errors.app_missing`, a fingerprint of a wrong form `errors.bad_fingerprint`.
 
 **Not checked:** against a real app of base 784 (its sender was not there when this was built); the consent page with `report` among the boxes was not looked at in a browser; the backup and restore of the new table is covered by the generic dump, not by a test of its own.
+
+## The right `google` and the one Google client (decision 144)
+
+The owner sets up ONE Google OAuth client for the web in JulOS, once. Every linked app that holds the hub right `google` may fetch it from JulOS and use it when it has no client of its own. Every app stays usable alone: without the right, or without a client set, the door says so and the app uses its own.
+
+### The right
+
+`google` is a **strong** right (`LinkRules.Google`; `StoreRules.IsStrong` includes it): it hands out a secret. It is in `LinkRules.Scopes` (the consent page lists it with `connect.scope.google`), in `LinkRules.Offered` (the owner's page `/centre/install` has a box `scope_google`, `link.scope.google`) and in `LinkRules.OwnerOnly` (another administrator cannot give it at the consent). An app declares it in its `hubScopes`; **a code of the docker app's door never carries it**: `StoreRules.DoorRights` answers it as `pending`, and the owner's tap **Grant** in the store adds it to the live link at the stack's own address (`StoreRules.Missing`, decisions 119 and 138); the key stays. The tile and the page show it as "Google client" with the warn badge (`store.right.google`).
+
+### `GET /api/apps/v1/google-client`
+
+Own door (SEC-07: no cookie, no Origin), `Data/Google/GooglePaths.cs`, `Service/Google/GoogleDoors.cs` (the raw door) and `GoogleServices.cs` (`ReadGoogleForApp`). The bearer is the connect key of a **live link that holds `google`**:
+
+| Answer | When |
+|---|---|
+| `401 unauthorized` | no key, a wrong one, a revoked one (wrong keys are counted and limited by the base) |
+| `403 forbidden` | a live key that does not hold `google` (the guard knows only "no", so the check lets such a key pass and the handler says 403; the lookup is itself limited to 30 an address a minute) |
+| `404 not_set` | the right is held and no client is stored |
+| `429 rate_limited` + `Retry-After: 60` | more than **30 answers an hour for one link** (in memory, `Hits`, as the error door; a call that does not pass the key or lacks the right does not count) |
+| `200 {"clientId","clientSecret","version"}` | the client |
+
+Every answer has `Cache-Control: no-store`; errors have the form `{"error":{"code","message"}}`. **One line of the history per answered call** (200 and 404, not 401, 403, 429): event `google.client`, the app's name as the actor, detail `app=<origin> version=<n|none>`. The secret is never in a log, a history line, a text of an error or a model's `ToString`; it is written into the one response that holds it. The app should keep the client by `version` and ask again when its own use fails.
+
+### Where the client is stored
+
+Base 2.0.1-dev.66 (the copy here) has `outside_clients` (id and sealed secret) but no `redirect_uris` (base migration 034 came after, in an untagged dev) and JulOS names no outside provider, so base's settings page `/settings/outside` does not exist here. JulOS therefore has its own table, **migration `026_google_client.sql`**: `google_client (id, client_id, secret_sealed bytea, redirect_uris text[], version, updated_at)`, at most one row. The secret is sealed by the base's `SecretBox` bound to the row's id (`GoogleStore`; the place is in `SealedColumns`, so a restore opens it with the key that applies). **When JulOS takes a base with migration 034 and wants the one store**, `google_client` moves into `outside_clients` for the provider `google` in one migration; nothing else changes (the door and the page read through `GoogleStore`).
+
+### The owner's page `/settings/google`
+
+A settings area of the owner of the centre (the area "Google", group Administration; anybody else gets a 403). **Paste Google's client file** (the JSON with the part `web`; an `installed` file or any other is refused as a whole) **or type the client id and the secret**; the return addresses come with the file or are typed one per line. An empty secret keeps the stored one; a first save needs one. The secret is write-only: the field is empty, the page says only "Stored, never shown again", and no field writes it back, not even after a wrong post. The **version** grows by one when the id or the secret changes (an address list alone does not change it). Saving and removing are dangerous steps (AUTH-15, `StepUp`): the press confirms. History: `google.saved` (the id, the version, the number of addresses) and `google.removed`.
+
+Under the form is the list of the **linked apps that hold the right**, each with its return address, **its origin and `/outside/google/callback`** (exact, no trailing slash; the base's `OutsidePaths.Callback("google")`), to copy, and a tick or a cross in words: "Listed at Google" when the stored client's `redirect_uris` has that address (exact comparison), "Add it at Google" when not. The owner copies the missing ones into the authorised redirect URIs of the client at Google. The list is read from the live links, so an app that is unlinked or loses the right leaves it.
+
+**Not checked:** against a real app that fetches the client; at Google itself (no real client was made); the page in a browser at 375 px and wide (the HTML and its parts were tested, not looked at).

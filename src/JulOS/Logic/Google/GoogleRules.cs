@@ -1,0 +1,105 @@
+using System.Text.Json;
+
+namespace JulOS.Google;
+
+/// <summary>What the form of the owner says once it is read: the client id, the secret (null: keep the stored one) and the return addresses (what is posted is what is stored), or the fields that are wrong.</summary>
+public sealed record GoogleRead(string ClientId, string? Secret, IReadOnlyList<string> RedirectUris, IReadOnlyDictionary<string, string>? Problems)
+{
+    public override string ToString() => nameof(GoogleRead);
+}
+
+/// <summary>
+/// The pure rules of the Google client (decision 144): what a client id, a secret and a return address look like, how Google's client file is read and how the list of the apps is compared with the addresses the client lists. No database, no network, nothing here
+/// keeps or writes a secret.
+/// </summary>
+public static class GoogleRules
+{
+    public const int MaxClientId = 200, MaxSecret = 500, MaxUris = 100, MaxUri = 300, MaxJson = 6000, MaxLines = 20000;
+
+    /// <summary>The form field of each part, so the page and the rules say the same words.</summary>
+    public const string Json = "client_json", Id = "client_id", Secret = "client_secret", Uris = "redirect_uris";
+
+    private static bool Plain(string text, int max) => text.Length is >= 1 and <= 1000 && text.Length <= max && text.All(ch => ch > ' ' && ch != '\u007f');
+
+    public static bool ClientIdOk(string? id) => id is not null && Plain(id, MaxClientId);
+
+    public static bool SecretOk(string? secret) => secret is not null && Plain(secret, MaxSecret);
+
+    /// <summary>
+    /// A return address as Google takes it for a web client: absolute, <c>https</c> (<c>http</c> only for this machine), a host, no user, no fragment, no space or control character, at most 300 characters.
+    /// </summary>
+    public static bool UriOk(string? uri)
+    {
+        if (uri is null || !Plain(uri, MaxUri) || !Uri.TryCreate(uri, UriKind.Absolute, out var u) || u.UserInfo.Length > 0 || u.Fragment.Length > 0 || u.Host.Length == 0) return false;
+        return u.Scheme == Uri.UriSchemeHttps || (u.Scheme == Uri.UriSchemeHttp && (u.Host is "localhost" or "127.0.0.1" or "[::1]"));
+    }
+
+    /// <summary>The addresses of the list the owner typed (one per line, empty lines and doubles left out, order kept), or null when a line is no return address or there are too many.</summary>
+    public static IReadOnlyList<string>? Lines(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return [];
+        if (text.Length > MaxLines) return null;
+        var list = new List<string>();
+        foreach (var line in text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0))
+        {
+            if (!UriOk(line)) return null;
+            if (!list.Contains(line, StringComparer.Ordinal)) list.Add(line);
+        }
+        return list.Count <= MaxUris ? list : null;
+    }
+
+    /// <summary>
+    /// Google's client file (the file one downloads for a client): an object with ONE key <c>web</c> that holds <c>client_id</c>, <c>client_secret</c> and, when there are any, <c>redirect_uris</c>. An <c>installed</c> client (a desktop app), a file with both, a missing or wrong part, too deep or too long
+    /// is refused as a whole: null. The values are texts of the file, never evaluated.
+    /// </summary>
+    public static (string ClientId, string Secret, IReadOnlyList<string> Uris)? File(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text) || text.Length > MaxJson) return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(text, new JsonDocumentOptions { MaxDepth = 8, AllowTrailingCommas = false, CommentHandling = JsonCommentHandling.Disallow });
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("web", out var web) || web.ValueKind != JsonValueKind.Object || root.EnumerateObject().Count() != 1) return null;
+            if (!web.TryGetProperty("client_id", out var id) || id.ValueKind != JsonValueKind.String || !ClientIdOk(id.GetString())) return null;
+            if (!web.TryGetProperty("client_secret", out var secret) || secret.ValueKind != JsonValueKind.String || !SecretOk(secret.GetString())) return null;
+            var uris = new List<string>();
+            if (web.TryGetProperty("redirect_uris", out var list))
+            {
+                if (list.ValueKind != JsonValueKind.Array || list.GetArrayLength() > MaxUris) return null;
+                foreach (var item in list.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.String || !UriOk(item.GetString())) return null;
+                    if (!uris.Contains(item.GetString()!, StringComparer.Ordinal)) uris.Add(item.GetString()!);
+                }
+            }
+            return (id.GetString()!, secret.GetString()!, uris);
+        }
+        catch (JsonException) { return null; }
+    }
+
+    /// <summary>
+    /// Reads the form: the pasted file alone, or the typed id and secret (an empty secret keeps the stored one) with the typed addresses. Every wrong field is named at once (FORM-02); a file together with typed values is refused (which one counts?).
+    /// </summary>
+    public static GoogleRead Read(GoogleSaveInput input)
+    {
+        var problems = new Dictionary<string, string>(StringComparer.Ordinal);
+        var json = input.ClientJson?.Trim() ?? "";
+        var id = input.ClientId?.Trim() ?? "";
+        var secret = input.ClientSecret?.Trim() ?? "";
+        if (json.Length > 0)
+        {
+            if (id.Length > 0 || secret.Length > 0) problems[Json] = "google.either";
+            else if (File(json) is { } file) return new GoogleRead(file.ClientId, file.Secret, file.Uris, null);
+            else problems[Json] = "google.json";
+            return new GoogleRead("", null, [], problems);
+        }
+        if (id.Length == 0) problems[Id] = "required"; else if (!ClientIdOk(id)) problems[Id] = "invalid";
+        if (secret.Length > 0 && !SecretOk(secret)) problems[Secret] = "invalid";
+        var uris = Lines(input.RedirectUris);
+        if (uris is null) problems[Uris] = "google.uri";
+        return problems.Count > 0 ? new GoogleRead("", null, [], problems) : new GoogleRead(id, secret.Length > 0 ? secret : null, uris!, null);
+    }
+
+    /// <summary>Whether the stored client lists this return address (exact, as Google compares it).</summary>
+    public static bool Listed(IEnumerable<string> redirectUris, string callback) => redirectUris.Contains(callback, StringComparer.Ordinal);
+}

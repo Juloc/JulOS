@@ -8,12 +8,12 @@ using JulOS.Tests.Import;
 namespace JulOS.Tests.Links;
 
 /// <summary>
-/// Who gives an app which right on the consent page (decision 123): only the owner of the centre gives the strong rights (<c>agent</c>, <c>hosts</c>, <c>vault</c>, <c>aihost</c>) and <c>ai</c>; another administrator connects an app and gives it
+/// Who gives an app which right on the consent page (decision 123): only the owner of the centre gives the strong rights (<c>agent</c>, <c>hosts</c>, <c>vault</c>, <c>aihost</c>, <c>google</c>) and <c>ai</c>; another administrator connects an app and gives it
 /// every other right. The refusal is the one of the owner-only <c>signin</c> rule: the exchange ends with no key and no link. Every person and app here is made up (SEC-06).
 /// </summary>
 public class OwnerRightsTests
 {
-    private static readonly string[] OwnerOnly = ["agent", "hosts", "vault", "aihost", "ai"];
+    private static readonly string[] OwnerOnly = ["agent", "hosts", "vault", "aihost", "google", "ai"];
 
     private static string Str(JsonElement e, params string[] path) { foreach (var p in path) e = e.GetProperty(p); return e.GetString()!; }
 
@@ -49,6 +49,7 @@ public class OwnerRightsTests
     [InlineData("hosts")]
     [InlineData("vault")]
     [InlineData("aihost")]
+    [InlineData("google")]
     [InlineData("ai")]
     public async Task An_administrator_who_is_not_the_owner_cannot_give_an_owner_only_right_at_the_consent_and_the_exchange_makes_no_key(string right)
     {
@@ -80,7 +81,7 @@ public class OwnerRightsTests
     public async Task The_owner_gives_every_owner_only_right_and_the_others_with_it()
     {
         await using var h = await HostAsync();
-        var all = new[] { "signin", "tools", "notify", "ai", "vault", "hosts", "agent", "aihost" };
+        var all = new[] { "signin", "tools", "notify", "ai", "vault", "hosts", "agent", "aihost", "google" };
         var answer = await h.ConnectAsync(string.Join(',', all));
         Assert.Equal(all.Order(), answer.GetProperty("scopes").EnumerateArray().Select(x => x.GetString()!).Order().ToArray());
         Assert.StartsWith("cak_", Str(answer, "key"));

@@ -62,7 +62,7 @@ public sealed class GooglePage(ReadGoogleClient read, SaveGoogleClient save, Rem
                 new FormControl(GoogleRules.Id, "google.client_id", Form, maxLength: GoogleRules.MaxClientId, start: v.ClientId ?? "").Hints("off").Raw(),
                 new FormControl(GoogleRules.Secret, "google.secret", Form, ControlKind.Password, GoogleRules.MaxSecret).Hint(v.SecretSet ? "google.secret_keep_hint" : "google.secret_hint").Hints("off").NoEcho(),
                 new FormControl(GoogleRules.Uris, "google.uris", Form, ControlKind.Multiline, 3000, string.Join('\n', v.RedirectUris)).Hint("google.uris_hint").Hints("off").Raw(),
-                new El(Tag.Div, new Button("common.save", ButtonKind.Primary) { FormId = id, IconName = Ic.Check }).Class("form-actions").Class("reverse")) { Id = id, Confirms = SaveGoogleClient.Purpose }));
+                new El(Tag.Div, new Button("common.save", ButtonKind.Primary) { FormId = id, IconName = Ic.Check }).Class("cluster")) { Id = id, Confirms = SaveGoogleClient.Purpose }));
 
         // the apps that hold the right, each with the address Google must list for it
         page.Add(new Card("google.apps",

@@ -69,6 +69,7 @@ public sealed class InstallCodePage(ReadCentre gate, IssueInstallCode issue) : P
                     new FormCheck("scope_vault", "link.scope.vault", Form),
                     new FormCheck("scope_hosts", "link.scope.hosts", Form),
                     new FormCheck("scope_agent", "link.scope.agent", Form),
+                    new FormCheck("scope_google", "link.scope.google", Form),
                     new FormControl("signin_redirect", "link.signin_redirect", Form, maxLength: 300, start: "").Hint("link.signin_redirect_hint").Hints("off").Raw(),
                     new FormControl("signin_post_logout", "link.signin_post_logout", Form, maxLength: 300, start: "").Hints("off").Raw(),
                     new FormControl("signin_roles", "link.signin_roles", Form, maxLength: 300, start: "admin, member").Hint("link.signin_roles_hint").Hints("off").Raw()) { Id = id },

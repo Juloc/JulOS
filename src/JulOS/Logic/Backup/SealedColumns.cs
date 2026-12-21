@@ -44,6 +44,7 @@ public static class SealedColumns
         Bytea("oidc_keys", "private_sealed"),                       // the signing key of the sign-in centre (the id of the row)
         Bytea("tool_proposals", "args_sealed"),                     // the values of an AI's request, until it ends (the id of the row)
         Bytea("vault_entries", "value"),                            // the vault of the apps (the id of the row)
+        Bytea("google_client", "secret_sealed"),                    // the one Google client of the owner (decision 144; the id of the row)
         // the accounts of the base
         Text("users", "totp_secret"),                               // the authenticator secret (the id of the person)
         new("connect_asks", "verifier_sealed", "select verifier_sealed, state_hash from connect_asks", r => (Convert.FromBase64String(r.GetString(0)), Hashed("ask|" + r.GetString(1)))),

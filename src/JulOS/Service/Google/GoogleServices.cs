@@ -1,0 +1,124 @@
+using Base.Accounts;
+using Base.Core;
+using Base.Data;
+using Base.Service;
+using JulOS.Hub;
+using JulOS.Links;
+using JulOS.Store;
+using JulOS.Tools;
+
+namespace JulOS.Google;
+
+/// <summary>
+/// The owner's page of the Google client: what is stored (the id and whether a secret is there, never the secret), the version, the return addresses the client lists, and the linked apps that hold the right <c>google</c>, each with the return address Google must list
+/// for it (its origin and <c>/outside/google/callback</c>) and whether the client lists it already. The owner of the centre alone (decision 18). ONE batch of the read connection.
+/// </summary>
+[NoTool("the Google client is the owner's setting and holds a secret, never a tool (TOOL-04)")]
+public sealed class ReadGoogleClient : Service<None, GoogleView>
+{
+    public override ServiceInfo Info => new(Op.Read, HubPermissions.Centre, Area.Admin);
+
+    protected override async ValueTask<Result<GoogleView>> Run(Call<None> c)
+    {
+        var batch = c.Sql.Batch();
+        var owner = batch.Add(StoreErrors.IsOwnerSql, r => r.GetBoolean(0), c.UserId);
+        var row = batch.Add(GoogleStore.Select, GoogleStore.Read);
+        var apps = batch.Add(GoogleStore.AppsWith, r => (Name: r.GetString(0), Origin: r.GetString(1)), LinkRules.Google);
+        await batch.RunAsync(c.Ct);
+        if (!owner.Items.Single()) return CentreErrors.OwnerOnly;
+        var stored = row.Items.FirstOrDefault();
+        var listed = stored?.RedirectUris ?? [];
+        return new GoogleView(stored?.ClientId, stored is not null, stored?.Version ?? 0, stored?.UpdatedAt, listed,
+            [.. apps.Items.Select(a => new GoogleAppRow(a.Name, a.Origin, GooglePaths.Callback(a.Origin), GoogleRules.Listed(listed, GooglePaths.Callback(a.Origin))))]);
+    }
+}
+
+/// <summary>
+/// The owner enters the client: Google's client file pasted, or the id and the secret typed (an empty secret keeps the stored one; a first save needs one), and the return addresses. The secret is sealed by the base's <see cref="SecretBox"/> before any statement and is never shown again.
+/// The version grows by one when the id or the secret changes (the apps cache by it), not for an address list alone. A dangerous step (AUTH-15: a secret that lets an app act at Google, and the owner confirms who they are); the owner alone. History: <c>google.saved</c> with the
+/// id and the version, never the secret.
+/// </summary>
+[NoTool("a secret is entered by a person, never by an AI; a step-up guards it.")]
+public sealed class SaveGoogleClient(SecretBox box, AuditStore audit, TimeProvider clock) : Service<GoogleSaveInput, None>
+{
+    public const string Purpose = "google.client", Event = "google.saved";
+
+    public override ServiceInfo Info => new(Op.Write, HubPermissions.Centre, Area.Admin) { StepUp = Purpose, Secret = true };
+
+    protected override Error? Validate(GoogleSaveInput input) => GoogleRules.Read(input).Problems is { } p ? new Error(ErrorKind.Invalid, "invalid", "Some fields are not valid.", new Dictionary<string, string>(p)) : null;
+
+    protected override async ValueTask<Result<None>> Run(Call<GoogleSaveInput> c)
+    {
+        if (!await AppRegistry.IsOwnerAsync(c.Tx, c.UserId, c.Ct)) return CentreErrors.OwnerOnly;
+        var read = GoogleRules.Read(c.In);
+        var old = await GoogleStore.FindForUpdateAsync(c.Tx, c.Ct);
+        var oldSecret = old is null ? null : GoogleStore.Open(box, old);
+        var secret = read.Secret ?? (old?.ClientId == read.ClientId ? oldSecret : null);
+        if (secret is null) return CentreErrors.Field(GoogleRules.Secret, "required");          // a first save, a new client id, or a stored secret that no longer opens: the person types one (an old secret never pairs with another client)
+        var now = clock.GetUtcNow();
+        int version;
+        if (old is null)
+        {
+            version = 1;
+            await GoogleStore.InsertAsync(c.Tx, box, read.ClientId, secret, read.RedirectUris, now, c.Ct);
+        }
+        else
+        {
+            version = old.ClientId != read.ClientId || oldSecret != secret ? old.Version + 1 : old.Version;
+            await GoogleStore.UpdateAsync(c.Tx, box, old, read.ClientId, secret, read.RedirectUris, version, now, c.Ct);
+        }
+        await audit.AddAsync(c.Tx, c.Caller.Name, Event, c.Client.Address, $"client id: {read.ClientId}, version {version}, {read.RedirectUris.Count} return addresses", c.Ct);
+        return new None();
+    }
+}
+
+/// <summary>The owner takes the Google client away: the apps that ask are told "not set" (404) from then on. The same fresh proof as a save (AUTH-15); the owner alone. History: <c>google.removed</c>.</summary>
+[NoTool("a secret is the owner's setting, never an AI's; a step-up guards it.")]
+public sealed class RemoveGoogleClient(AuditStore audit) : Service<None, None>
+{
+    public const string Purpose = "google.remove", Event = "google.removed";
+
+    public override ServiceInfo Info => new(Op.Write, HubPermissions.Centre, Area.Admin) { StepUp = Purpose };
+
+    protected override async ValueTask<Result<None>> Run(Call<None> c)
+    {
+        if (!await AppRegistry.IsOwnerAsync(c.Tx, c.UserId, c.Ct)) return CentreErrors.OwnerOnly;
+        if (await GoogleStore.DeleteAsync(c.Tx, c.Ct) > 0) await audit.AddAsync(c.Tx, c.Caller.Name, Event, c.Client.Address, "the Google client was removed", c.Ct);
+        return new None();
+    }
+}
+
+/// <summary>
+/// The door's answer (<see cref="GooglePaths"/>, decision 144): the client for the link whose key passed the check. The check is made again here, inside the transaction: the link is live and holds <c>google</c> (<c>401</c> otherwise: it ended a moment ago). No client stored is
+/// <c>404 not_set</c>. Every answered call is ONE line of the history (<c>google.client</c>: the app's name in the actor, its origin, the version or none), never the secret. The secret is opened here and goes into the one answer that holds it: no text of it is made
+/// (<see cref="GoogleClientDone.ToString"/>). The limit of calls is the door's.
+/// </summary>
+[NoTool("a door for connected apps that hands out a secret, never a tool (TOOL-04)")]
+public sealed class ReadGoogleForApp(SecretBox box, AuditStore audit) : Service<GoogleAsk, DoorAnswer<GoogleClientDone>>
+{
+    public const string Event = "google.client";
+
+    public static readonly DoorRefusal Unauthorized = new(401, "unauthorized", "The key is not valid."), NotSet = new(404, "not_set", "No Google client is set in JulOS."), Unreadable = new(503, "unavailable", "The stored client cannot be read.");
+
+    public override ServiceInfo Info => ServiceInfo.Door(Op.Write) with { Secret = true };
+
+    protected override async ValueTask<Result<DoorAnswer<GoogleClientDone>>> Run(Call<GoogleAsk> c)
+    {
+        var app = (await c.Tx.QueryAsync("select name, origin from connected_apps where id = $1 and key_hash is not null and revoked_at is null and $2 = any(scopes)", r => (Name: r.GetString(0), Origin: r.GetString(1)), c.Ct, c.In.KeyId, LinkRules.Google))
+            .Cast<(string Name, string Origin)?>().FirstOrDefault();
+        if (app is not { } who) return DoorAnswer<GoogleClientDone>.No(Unauthorized);
+        var row = await GoogleStore.FindAsync(c.Tx, c.Ct);
+        if (row is null)
+        {
+            await audit.AddAsync(c.Tx, who.Name, Event, c.Client.Address, $"app={who.Origin} version=none (not set)", c.Ct);
+            return DoorAnswer<GoogleClientDone>.No(NotSet);
+        }
+        if (GoogleStore.Open(box, row) is not { } secret)
+        {
+            await audit.AddAsync(c.Tx, who.Name, Event, c.Client.Address, $"app={who.Origin} version={row.Version} (unreadable)", c.Ct);
+            return DoorAnswer<GoogleClientDone>.No(Unreadable);
+        }
+        await audit.AddAsync(c.Tx, who.Name, Event, c.Client.Address, $"app={who.Origin} version={row.Version}", c.Ct);
+        return DoorAnswer<GoogleClientDone>.Yes(new GoogleClientDone(row.ClientId, secret, row.Version));
+    }
+}

@@ -401,6 +401,36 @@ public class StoreDoorTests
     }
 
     [Fact]
+    public async Task The_right_google_is_strong_so_the_door_leaves_it_pending_and_the_tap_on_Grant_adds_it_with_the_same_key()
+    {
+        Assert.True(StoreRules.IsStrong("google"));
+        var (granted, pending) = StoreRules.DoorRights("todo", aiOn: false, declared: ["google", "notify"]);
+        Assert.DoesNotContain("google", granted);
+        Assert.Equal(["google"], pending);
+        Assert.Equal(["google"], StoreRules.Missing("todo", ["google"], ["signin", "tools", "notify", "report"]));
+        Assert.Empty(StoreRules.Missing("todo", ["google"], ["google"]));
+
+        await using var h = await HostAsync();
+        h.Docker.Installed.Add("todo");
+        h.Docker.Addresses["todo"] = "https://todo.example.com";
+        h.Docker.Extras["todo"] = new() { ["hubScopes"] = new[] { "google" } };
+        var answer = await CodeAsync(h, await KeyAsync(h));
+        Assert.Equal(["google"], answer.Json.GetProperty("pending").EnumerateArray().Select(p => p.GetString()!));
+        Assert.DoesNotContain("google", await h.Links.ScalarAsync<string[]>("select scopes from app_install_codes where hash = $1", LinkRules.Hash(CodeOf(answer))));          // no code carries it
+        Assert.Equal(HttpStatusCode.OK, (await h.Links.InstallAsync(CodeOf(answer))).Status);
+        var before = await h.Links.ScalarAsync<string>("select key_hash from connected_apps where origin = 'https://todo.example.com'");
+        Assert.False(await h.Links.ScalarAsync<bool>("select 'google' = any(scopes) from connected_apps where origin = 'https://todo.example.com'"));
+
+        var tiles = (await h.GetAsync("/store")).Html;
+        Assert.Equal(1, FormCount(tiles, "/store/todo/grant"));
+        Assert.Contains(">Google client<", tiles);
+        Assert.Equal(HttpStatusCode.SeeOther, (await h.TapAsync("/store/todo/grant")).Answer.Status);
+        Assert.True(await h.Links.ScalarAsync<bool>("select 'google' = any(scopes) from connected_apps where origin = 'https://todo.example.com'"));
+        Assert.Equal(before, await h.Links.ScalarAsync<string>("select key_hash from connected_apps where origin = 'https://todo.example.com'"));
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from account_audit where event = 'store.grant' and detail like '%todo%rights=google%'"));
+    }
+
+    [Fact]
     public async Task Grant_adds_only_what_the_catalog_declares_and_an_app_with_no_live_link_is_refused()
     {
         await using var h = await HostAsync();

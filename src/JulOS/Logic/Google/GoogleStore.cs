@@ -1,0 +1,41 @@
+using Base.Accounts;
+using Base.Data;
+
+namespace JulOS.Google;
+
+/// <summary>
+/// The one row of <c>google_client</c> (migration 026, decision 144). The secret is sealed with the base's <see cref="SecretBox"/> bound to the row's id (<c>SealedColumns</c> knows the place); this class opens it only for the door and for a save that must tell whether it changed. Runs inside the caller's
+/// transaction or read scope, opens none (SVC-01). There is at most one row, so no statement names an owner of the row: the client belongs to the installation and only the owner of the centre writes it (DATA-01).
+/// </summary>
+public static class GoogleStore
+{
+    public sealed record Row(Guid Id, string ClientId, byte[] Sealed, string[] RedirectUris, int Version, DateTimeOffset UpdatedAt);
+
+    private const string Columns = "id, client_id, secret_sealed, redirect_uris, version, updated_at";
+
+    public static Row Read(Npgsql.NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), (byte[])r[2], r.GetFieldValue<string[]>(3), r.GetInt32(4), r.GetFieldValue<DateTimeOffset>(5));
+
+    public const string Select = "select " + Columns + " from google_client";
+
+    public static async ValueTask<Row?> FindAsync(ISqlRead sql, CancellationToken ct) => (await sql.QueryAsync(Select, Read, ct)).FirstOrDefault();
+
+    /// <summary>The row, locked until the end of the transaction (a save reads it, compares and writes it).</summary>
+    public static async ValueTask<Row?> FindForUpdateAsync(SqlTx tx, CancellationToken ct) => (await tx.QueryAsync(Select + " for update", Read, ct)).FirstOrDefault();
+
+    /// <summary>The secret of the row opened, or null when it cannot be opened (another key, damaged).</summary>
+    public static string? Open(SecretBox box, Row row) => box.Decrypt(row.Sealed, row.Id);
+
+    public static ValueTask<int> InsertAsync(SqlTx tx, SecretBox box, string clientId, string secret, IReadOnlyList<string> uris, DateTimeOffset now, CancellationToken ct)
+    {
+        var id = Guid.NewGuid();
+        return tx.ExecAsync("insert into google_client (id, client_id, secret_sealed, redirect_uris, version, updated_at) values ($1, $2, $3, $4, 1, $5)", ct, id, clientId, box.Encrypt(secret, id), uris.ToArray(), now);
+    }
+
+    public static ValueTask<int> UpdateAsync(SqlTx tx, SecretBox box, Row old, string clientId, string secret, IReadOnlyList<string> uris, int version, DateTimeOffset now, CancellationToken ct) =>
+        tx.ExecAsync("update google_client set client_id = $2, secret_sealed = $3, redirect_uris = $4, version = $5, updated_at = $6 where id = $1", ct, old.Id, clientId, box.Encrypt(secret, old.Id), uris.ToArray(), version, now);
+
+    public static ValueTask<int> DeleteAsync(SqlTx tx, CancellationToken ct) => tx.ExecAsync("delete from google_client", ct);
+
+    /// <summary>The live links that hold the right <paramref name="scope"/>: the name and the origin of each, in a fixed order.</summary>
+    public const string AppsWith = "select name, origin from connected_apps where key_hash is not null and revoked_at is null and $1 = any(scopes) order by lower(name), origin";
+}

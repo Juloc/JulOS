@@ -119,7 +119,7 @@ class BNotify extends HTMLElement {
   // every bell of the page shows the same number: the badge that is there changes, one that is missing is made (inside the bell's own box), one at 0 goes
   #counts(unread) {
     const text = unread > 99 ? '99+' : String(unread);
-    for (const bell of document.querySelectorAll('a.bell, .d-rel')) {
+    for (const bell of document.querySelectorAll('a.bell, .d-rel, .person-button, .notif-line')) {
       let badge = bell.querySelector('[data-bell="count"]');
       if (unread <= 0) { badge?.remove(); continue; }
       if (!badge) {

@@ -57,6 +57,52 @@ export function dropStale(entries, live) {
   return entries.filter((e) => !e.session || (live.get(e.session)?.has(e.id) ?? false));
 }
 
+/** the remote sessions that have a window, in the order they were first seen: session id -> its entries */
+export function sessionsOf(entries) {
+  const out = new Map();
+  for (const e of entries) {
+    if (!e.session) continue;
+    if (!out.has(e.session)) out.set(e.session, []);
+    out.get(e.session).push(e);
+  }
+  return out;
+}
+
+/**
+ * The session whose programs the remote group of the taskbar shows (one group, never two): the session of the front window when a remote window is in front; else the one that was active last, while it still has a window
+ * (a local app in front leaves the last session in the group, away); else the first one; '' when no session has a window.
+ */
+export function activeSession(entries, last) {
+  const sessions = sessionsOf(entries);
+  const front = entries.find((e) => e.session && e.front && !e.min);
+  if (front) return front.session;
+  if (last && sessions.has(last)) return last;
+  return sessions.keys().next().value ?? '';
+}
+
+/** the keys of the remote group: the programs (apps) of the active session in the order they were first seen, each with its windows; the programs of another session are not in the group */
+export function groupKeys(entries, session) {
+  if (!session) return [];
+  const out = new Map();
+  for (const e of entries) {
+    if (e.session !== session) continue;
+    if (!out.has(e.app)) out.set(e.app, []);
+    out.get(e.app).push(e);
+  }
+  return [...out].map(([app, list]) => ({ app, list }));
+}
+
+/** the rows of the list the remote key opens when there are several sessions: one per session (also one whose windows are all minimised); the active session's row is the current one */
+export function sessionRows(entries, active) {
+  return [...sessionsOf(entries)].map(([session, list]) => ({ session, current: session === active, min: list.every((e) => e.min) }));
+}
+
+/** the window a click on a session's row brings to the front: the one that was last in front there while it exists, else the first that is not minimised, else the first; null when the session is gone */
+export function sessionTarget(entries, session, lastId) {
+  const list = entries.filter((e) => e.session === session);
+  return list.find((e) => e.id === lastId) ?? list.find((e) => !e.min) ?? list[0] ?? null;
+}
+
 /** the room the wall's icon row takes at the top of the work area (icon 54 px, name, margin): a new window starts below it; maximise and the snap layouts still use the whole area (decision 843) */
 export const WALL_ROW = 112;
 

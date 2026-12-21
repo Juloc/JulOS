@@ -6,6 +6,8 @@
 .nav-back { margin-bottom: var(--s1); color: var(--text); font-weight: 600; }
 .nav-settings { flex: 1 1 auto; }
 /* a phone has no side menu: the settings are the list of areas (.area-list) and the page of an area with its way back in the head; the pill of places has no place there, only the actions of the page */
+/* in a frame of the PHONE shell (Dock.js sets in-phone-shell from the frame's name; a computer's window keeps its bar at any width) the shell's three buttons are the navigation (decision 851): the page keeps its head and its page actions, not a second bar of places at the bottom */
+@media (max-width: 599px) { html.in-phone-shell .shell.hub-framed .pill { display: none; } }
 @media (max-width: 899px) {
   .settings-mode .shell-tabs { display: none; }
   .settings-mode .pill { display: none; }

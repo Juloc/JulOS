@@ -171,6 +171,9 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
     /// <summary>The 3D picture of the start button (a path of this server, e.g. the family's <c>julos</c> picture); none, or a picture that is not a path of this server: the kit's grid symbol (decision 850).</summary>
     public string? StartImage { get; init; }
 
+    /// <summary>The 3D picture of the remote key, the first key of the remote group of the taskbar (a path of this server, e.g. the family's <c>remote</c> picture); none, or a path that is not one of this server: the kit's monitor symbol.</summary>
+    public string? RemoteImage { get; init; }
+
 
     internal static bool Searching(string? query) => query is { } q && AppSearch.Fold(q).Length > 0;
 
@@ -216,6 +219,7 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         h.Close(Tag.Nav);
         h.Open(Tag.BDesk); h.Class("d-desk"u8);
         if (SaveTo is { } save) h.Set(DataSave, save);
+        if (Base.Service.RequestChecks.IsOwnImagePath(RemoteImage)) h.Set(Attr.Data("remote-icon"), RemoteImage!);
         // the places of this app open as windows (decision 502): the script reads the id of the app and the path of this desk (it never opens that one); a deep link names the place to open
         var places = OwnPlaces && Places is not null;
         if (places) { h.Set(Attr.Data("places"), Places!.Id); h.Set(Attr.Data("places-name"), Places.Name); h.Set(Attr.Data("desk-path"), action); if (DeskPlaces.OpenPath(Open, action) is { } open) h.Set(Attr.Data("open"), open); }
@@ -346,20 +350,18 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         h.Open(Tag.Div); h.Class("d-altab"u8); h.Set(Attr.Role, "listbox"); h.AttrT(Attr.AriaLabel, "desk.switcher"); h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("d-over-empty"u8); h.Open(Tag.Span); h.T("desk.overview_empty"); h.Close(Tag.Span); h.Close(Tag.Div);
         h.Open(Tag.Button); ButtonLook.Classes(ref h, ButtonKind.Tonal, false, false); h.Class("d-clear"u8); h.Set(Attr.Type, "button"); h.Set(DataSwitch, "clear"); h.T("desk.recents_clear"); h.Close(Tag.Button);
+        // the round close of the card in the middle (the mock-up of decision 851; a swipe up closes it as well); shown on a phone's cards only
+        h.Open(Tag.Button); h.Class("d-card-x"u8); h.Set(Attr.Type, "button"); h.Set(DataSwitch, "close"); h.AttrT(Attr.AriaLabel, "common.close"); h.AttrT(Attr.Title, "common.close"); Icon.Write(ref h, Ic.X); h.Close(Tag.Button);
         h.Close(Tag.BSwitch);
     }
 
     /// <summary>
-    /// The right end of the taskbar (decisions 500, 817 and 850): the overview of all windows (only script shows it) and the <see cref="Tray"/> part: the status the page gives (<see cref="Status"/>), the number of notices and the time over the
+    /// The right end of the taskbar (decisions 500, 817 and 850): the <see cref="Tray"/> part (the overview of all windows is a line of the start menu, decision 850): the status the page gives (<see cref="Status"/>), the number of notices and the time over the
     /// date, which opens the notices above a calendar. There is no search field and no loose person button here: the search and the person menu are in the start menu.
     /// </summary>
     private void WriteTray(ref Html h, Caller caller, int unread)
     {
         h.Open(Tag.Span); h.Class("d-tray"u8);
-        // the overview of all windows: a button that only the script of the switcher shows (Alt+O is its key)
-        h.Open(Tag.Button); h.Class("d-mb"u8); h.Class("d-sw-btn"u8); h.Set(Attr.Type, "button"); h.Set(DataSwitch, "overview"); h.AttrT(Attr.AriaLabel, "desk.overview"); h.AttrT(Attr.Title, "desk.overview");
-        Icon.Write(ref h, Ic.Monitor);
-        h.Close(Tag.Button);
         new Tray(new TrayData { Notices = unread, Status = Status, Zone = caller.Zone, DeviceZone = caller.DeviceZone }, NoticesId).Write(ref h);
         h.Close(Tag.Span);
     }
@@ -401,6 +403,10 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
             Icon.Write(ref h, Ic.Search); h.Open(Tag.Span); h.T("search.title"); h.Close(Tag.Span);
             h.Close(Tag.Button);
         }
+        // the overview of all windows (Alt+O): a line here, not a loose key in the tray (decision 850); only the script of the switcher shows it
+        h.Open(Tag.Button); h.Class("d-sf"u8); h.Class("d-sw-btn"u8); h.Set(Attr.Type, "button"); h.Set(DataSwitch, "overview"); h.AttrT(Attr.Title, "desk.overview");
+        Icon.Write(ref h, Ic.Monitor); h.Open(Tag.Span); h.T("desk.overview"); h.Close(Tag.Span);
+        h.Close(Tag.Button);
         if (personName is { Length: > 0 } person)
         {
             h.Open(Tag.Button); h.Class("d-sf"u8); h.Class("d-sf-person"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, "person-menu"); h.Set(Attr.AriaHasPopup, "menu"); h.AttrT(Attr.AriaLabel, "shell.person_menu");
@@ -465,6 +471,7 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
             {
                 h.Open(Tag.Button); h.Class("p-q"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, SearchPanel.Id);
                 Icon.Write(ref h, Ic.Search); h.Open(Tag.B); h.T("search.title"); h.Close(Tag.B);
+                h.Open(Tag.Span); h.T("search.quick_sub"); h.Close(Tag.Span);
                 h.Close(Tag.Button);
             }
             if (i == tiles.Count) break;

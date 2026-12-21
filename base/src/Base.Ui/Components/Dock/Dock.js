@@ -1,3 +1,6 @@
+/* A page in a frame of the phone shell (decision 851: the frame is named 'b-phone-shell', PhoneBack.js) says so on <html>, so the stylesheet leaves out this bar of places (the shell's three buttons are the navigation); a computer's window never has the name. */
+if (window.parent !== window && window.name === 'b-phone-shell') document.documentElement.classList.add('in-phone-shell');
+
 /* Once, at load, and only an improvement (PAGE-01): a whole number of a number box counts up. No listener. */
 if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
   for (const el of document.querySelectorAll('.trio b')) {

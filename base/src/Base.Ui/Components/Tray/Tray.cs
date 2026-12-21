@@ -91,6 +91,7 @@ public sealed class Tray(TrayData data, string? popover = null) : IComponent
         h.Open(Tag.Span); h.Class("d-rel"u8); Bell.Count(ref h, data.Total, "d-cnt"u8); h.Close(Tag.Span);
         WriteClock(ref h, data);
         h.Close(!Compact && popover is not null ? Tag.Button : Tag.Span);
+        if (!Compact) { h.Open(Tag.Span); h.Class("tray-div"u8); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Span); }       // the thin divider at the right end of the taskbar
         h.Close(Tag.Span);
     }
 

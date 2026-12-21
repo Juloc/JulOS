@@ -520,6 +520,7 @@ glance.day.6 = Saturday
 glance.day.7 = Sunday
 desk.search_key = Search (Ctrl K)
 search.title = Search
+search.quick_sub = Find apps
 search.placeholder = Search apps and settings
 search.go = Search
 search.none = Nothing found.

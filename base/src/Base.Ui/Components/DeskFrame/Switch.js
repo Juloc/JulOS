@@ -7,7 +7,7 @@
 // A program that cannot be shown in a window (no data-frame) is not a card. Without this script nothing of it shows (PAGE-01: the windows, the launcher's recents and the button's place are server markup that works without it).
 // Text is made with createElement and textContent (SEC-05); the words are what the server wrote into the element.
 import { isTextTarget } from './DeskKeys.js';
-import { backStep } from './PhoneBack.js';
+import { backStep, recentsOrder } from './PhoneBack.js';
 
 const PHONE = '(max-width: 599px)';
 const MODES = ['sw-over', 'sw-cards', 'sw-app'];
@@ -155,7 +155,7 @@ class BSwitch extends HTMLElement {
   // the windows, the most recent first; a phone shows only the programs that live in a frame
   #windows() {
     const all = this.#desk.windows().filter((w) => !this.#phone || w.hasAttribute('data-frame'));
-    return all.sort((a, b) => z(b) - z(a));
+    return recentsOrder(all, z);
   }
 
   #front() { return this.#windows().find((w) => w.classList.contains('focus') && !w.classList.contains('st-min')) ?? this.#windows()[0] ?? null; }
@@ -368,8 +368,9 @@ class BSwitch extends HTMLElement {
     if (control) {
       e.preventDefault();
       const what = control.dataset.switch;
-      if (what === 'overview') this.#toggleOverview();
+      if (what === 'overview') { control.closest('[popover]')?.hidePopover?.(); this.#toggleOverview(); }
       else if (what === 'clear') this.#clearAll();
+      else if (what === 'close') { const win = this.#windows()[this.#pick]; if (win) this.#closeCard(win, false); }
       return;
     }
     const mode = this.#mode;

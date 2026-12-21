@@ -12,12 +12,19 @@ internal static class DeskDemoWindows
 
     private static string K(string key) => "deskdemo." + key;
 
-    /// <summary>An element with a label by key (<c>aria-label</c>), so the label too is in the person's language.</summary>
+    /// <summary>An element with a label by key (<c>aria-label</c>), so the label too is in the person's language; a link (<see cref="Href"/>), the current one (<see cref="Current"/>) or a button.</summary>
     private sealed class Named(Tag tag, string cls, string labelKey, params IComponent[] children) : IComponent
     {
+        public string? Href { get; init; }
+        public bool Current { get; init; }
+        public bool Button { get; init; }
+
         public void Write(ref Html h)
         {
             h.Open(tag); h.Class(cls); h.AttrT(Attr.AriaLabel, labelKey);
+            if (Button) h.Set(Attr.Type, "button");
+            if (Href is not null) h.Set(Attr.Href, Href);
+            if (Current) h.Set(Attr.AriaCurrent, "page");
             foreach (var c in children) c.Write(ref h);
             h.Close(tag);
         }
@@ -52,27 +59,78 @@ internal static class DeskDemoWindows
 
     private static Say Count(string key, int n) => new(K(key), ("n", n.ToString(System.Globalization.CultureInfo.InvariantCulture)));
 
-    private static ListRow Item(string icon, string tone, string name, string when, IComponent size) => new(new Lead(icon, tone), W(name), W(when), size);
+    private static IComponent Span(string cls, IComponent inner) => new El(Tag.Span, inner).Class(cls);
 
-    /// <summary>A Files window: the places at the left, the toolbar and the rows of a folder.</summary>
+    /// <summary>The three dots of a row (<c>d-ic</c>): one quiet button.</summary>
+    private static IComponent More() => new Named(Tag.Button, "btn ghost d-ic", K("more"), new Icon(Ic.More)) { Button = true };
+
+    /// <summary>A row of Files: the picture, the name, when it changed, the size (a folder has none) and the three dots; the heads of the columns above it have the same widths.</summary>
+    private static ListRow Item(string icon, string tone, string name, string when, string? size) => new(new Lead(icon, tone), W(name), null, Span("d-c when", W(when)), Span("d-c size", size is null ? new Text("\u2013") : W(size)), More());
+
+    /// <summary>A Files window: the places at the left with the storage at its foot, the toolbar with the list and tiles switch, the heads of the columns and the rows of a folder.</summary>
     public static IComponent Files() => new El(Tag.Div,
-        new El(Tag.Aside, Side("mine", (Ic.Folder, "mine"), (Ic.Clock, "recent"), (Ic.Star, "fav"), (Ic.Inbox, "downloads")), Label("folders"), Side("", (Ic.Folder, "documents"), (Ic.Folder, "pictures"), (Ic.Folder, "projects")), Label("locations"), Side("", (Ic.Disk, "server"), (Ic.Trash, "bin"))).Class("d-app-side"),
+        new El(Tag.Aside, Side("mine", (Ic.Folder, "mine"), (Ic.Clock, "recent"), (Ic.Star, "fav"), (Ic.Inbox, "downloads")), Label("folders"), Side("", (Ic.Folder, "documents"), (Ic.Folder, "pictures"), (Ic.Folder, "projects")), Label("locations"), Side("", (Ic.Disk, "server"), (Ic.Trash, "bin")),
+            new El(Tag.Div, new Meter(39, 100) { Bare = true, LabelKey = K("storagename") }, new El(Tag.Span, Count("storage", 39))).Class("d-store")).Class("d-app-side"),
         new El(Tag.Div,
             new El(Tag.Div, new El(Tag.H2, W("mine")), new Find(K("search"))).Class("d-app-head"),
-            new El(Tag.Div, Button("newfolder", Ic.Plus, true), Button("sort", Ic.Sort, false)).Class("d-app-bar"),
-            new RowList(Item(Ic.Folder, "f", "pictures", "mon", Count("items", 6)), Item(Ic.Folder, "f", "documents", "yest", Count("items", 12)), Item(Ic.Music, "f", "music", "sun", Count("items", 48)), Item(Ic.Folder, "f", "projects", "today", Count("items", 3)),
-                Item(Ic.Video, "f", "videos", "fri", Count("items", 9)), Item(Ic.Disk, "c", "budget", "yest", W("s1")), Item(Ic.Image, "c", "sunset", "mon", W("s2")), Item(Ic.Draft, "d", "plan", "todaytime", W("s3"))),
+            new El(Tag.Div, Button("newfolder", Ic.Plus, true), Button("sort", Ic.Sort, false),
+                new Named(Tag.Nav, "tabbar d-view", K("views"), new Named(Tag.A, "tabbar-item", K("view.list"), new Icon(Ic.List)) { Href = "#", Current = true }, new Named(Tag.A, "tabbar-item", K("view.tiles"), new Icon(Ic.Grid)) { Href = "#" })).Class("d-app-bar"),
+            new El(Tag.Div, Span("d-c-name", W("col.name")), Span("d-c when", W("col.when")), Span("d-c size", W("col.size"))).Class("d-cols"),
+            new RowList(Item(Ic.Folder, "f", "pictures", "mon", null), Item(Ic.Folder, "f", "documents", "yest", null), Item(Ic.Music, "f", "music", "sun", null), Item(Ic.Folder, "f", "projects", "today", null),
+                Item(Ic.Video, "f", "videos", "fri", null), Item(Ic.Disk, "c", "budget", "yest", "s1"), Item(Ic.Image, "c", "sunset", "mon", "s2"), Item(Ic.Draft, "d", "plan", "todaytime", "s3")),
             new El(Tag.Div, Count("count", 8)).Class("d-app-foot")).Class("d-app-main")).Class("d-app");
 
-    private static ListRow TaskRow(string n, bool done) => new(new Lead(Ic.Check, done ? "c" : null), W(n), W(n + "s"));
+    /// <summary>A task row: a round tick (ticked when done), the title, the second line and a star.</summary>
+    private static ListRow TaskRow(string n, bool done, bool star = false) => new(new El(Tag.Span, done ? new Icon(Ic.Check) : new Text("")).Class(done ? "d-tick on" : "d-tick"), W(n), W(n + "s"),
+        new Named(Tag.Button, star ? "btn ghost d-ic d-star on" : "btn ghost d-ic d-star", K("star"), new Icon(Ic.Star)) { Button = true });
 
-    /// <summary>A To-Do window: tabs over the day's list, the open tasks, then the done ones.</summary>
+    /// <summary>The days of the week of <paramref name="today"/>, Monday first, today chosen; a few days have things due (made-up).</summary>
+    public static IReadOnlyList<StripDay> Week(DateOnly today)
+    {
+        var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+        var days = new List<StripDay>();
+        for (var i = 0; i < 7; i++)
+        {
+            var d = monday.AddDays(i);
+            days.Add(new StripDay(new DayHead(i + 1, d.Day, d == today), i % 3 == 0 ? 1 : i % 3, d == today, "#"));
+        }
+        return days;
+    }
+
+    /// <summary>The week strip with an arrow at each end: the week of today in the person's calendar.</summary>
+    private sealed class WeekBar : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            h.Open(Tag.Div); h.Class("d-week"u8);
+            new Named(Tag.Button, "btn ghost d-ic", K("prevweek"), new Icon(Ic.Left)) { Button = true }.Write(ref h);
+            new WeekStrip(K("week"), Week(DateOnly.FromDateTime(h.Context.Now.UtcDateTime))).Write(ref h);
+            new Named(Tag.Button, "btn ghost d-ic", K("nextweek"), new Icon(Ic.Right)) { Button = true }.Write(ref h);
+            h.Close(Tag.Div);
+        }
+    }
+
+    /// <summary>The input at the foot of the To-Do window: a round plus and the placeholder.</summary>
+    private sealed class AddField(string key) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            h.Open(Tag.Label); h.Class("d-addbar"u8);
+            h.Open(Tag.Span); h.Class("d-plus"u8); Icon.Write(ref h, Ic.Plus); h.Close(Tag.Span);
+            h.Open(Tag.Input); h.Set(Attr.Type, "text"); h.AttrT(Attr.Placeholder, key); h.AttrT(Attr.AriaLabel, key); h.Close(Tag.Input);
+            h.Close(Tag.Label);
+        }
+    }
+
+    /// <summary>A To-Do window: tabs, the week, the day's open tasks, the group of the done ones that folds, and the input to add one.</summary>
     public static IComponent Todo() => new El(Tag.Div,
         new El(Tag.Div,
             new Named(Tag.Nav, "tabbar", K("lists"), Tab("inbox", false), Tab("today", true), Tab("next", false), Tab("all", false)),
-            new El(Tag.Div, new El(Tag.H2, W("today")), new El(Tag.Span, Count("open", 3)).Class("d-app-count")).Class("d-app-head"),
-            new RowList(TaskRow("t1", false), TaskRow("t2", false), TaskRow("t3", false), TaskRow("t4", true), TaskRow("t5", true)),
-            new El(Tag.Div, Button("add", Ic.Plus, true)).Class("d-app-bar")).Class("d-app-main")).Class("d-app single");
+            new WeekBar(),
+            new El(Tag.Div, new El(Tag.H2, W("today")), new El(Tag.Span, new Say(K("openlate"), ("n", "3"), ("m", "1"))).Class("d-app-count")).Class("d-app-head"),
+            new RowList(TaskRow("t1", false), TaskRow("t2", false, true), TaskRow("t3", false)),
+            new El(Tag.Details, new El(Tag.Summary, new Icon(Ic.Down), new Say(K("done"), ("n", "2"))), new RowList(TaskRow("t4", true), TaskRow("t5", true))).Class("d-doneg").Flag(Attr.Open),
+            new AddField(K("add"))).Class("d-app-main")).Class("d-app single");
 
     private static El Tab(string key, bool current)
     {

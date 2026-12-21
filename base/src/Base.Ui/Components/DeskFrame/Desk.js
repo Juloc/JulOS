@@ -7,8 +7,9 @@
 // calls the few public methods below. An app in a window may ask for another window of its own origin or set its title (decision 501, D3) through ONE message listener that takes a message only from that window's own frame and exact origin
 // (DeskOpenFilter.js) and draws text only; a frame that moves in the document is loaded again, so no window is ever moved out of the work area.
 import { acceptOpen, placeAllowed } from './DeskOpenFilter.js';
+import { frameName } from './PhoneBack.js';
 import { dragGesture } from './Drag.js';
-import { frontOf, groupEntries, strokes, resolve, closeTarget, startPlace } from './DeskModel.js';
+import { frontOf, groupEntries, strokes, resolve, closeTarget, startPlace, sessionsOf, activeSession, groupKeys, sessionRows, sessionTarget } from './DeskModel.js';
 import { ZONES, zoneAt, snapStep } from './DeskLayouts.js';
 import { resolveBindings, matchBinding, isTextTarget } from './DeskKeys.js';
 
@@ -71,6 +72,8 @@ class BDesk extends HTMLElement {
   #wid = 0;                     // the counter of the ids of this desk's windows in the taskbar's model
   #remote = new Map();          // session id -> { name, windows } of the remote desks the host told about (setSession)
   #frontRemote = null;          // { session, id } of the remote window in front, or null when a window of this desk is
+  #session = '';                // the remote session whose programs the remote group of the taskbar shows (the front one, else the last one; DeskModel.activeSession)
+  #lastWin = new Map();         // session id -> the id of the window that was last in front there (a click on the session brings that one back)
   #hover = 0;                   // timer of the hover that opens or closes the list
   #lastOpen = new WeakMap();    // window -> the time of its last request for a window (a flood of requests costs nothing more)
 
@@ -198,6 +201,7 @@ class BDesk extends HTMLElement {
     if (!body || !win.hasAttribute('data-frame') || body.querySelector('iframe') || !web(href)) return;
     const frame = document.createElement('iframe');
     frame.src = href;
+    frame.name = frameName(matchMedia(PHONE).matches);      // the phone shell's frames say so (PhoneBack.js): the page in it leaves out its own bar of places
     frame.title = win.getAttribute('aria-label') ?? '';
     frame.setAttribute('sandbox', SANDBOX);
     frame.referrerPolicy = 'no-referrer';
@@ -281,6 +285,7 @@ class BDesk extends HTMLElement {
   activateRemote(session, id) {
     if (!this.#remote.get(session)?.windows.some((w) => w.id === id)) return;
     this.#frontRemote = { session, id };
+    this.#lastWin.set(session, id);
     for (const w of this.#all) w.classList.remove('focus');
     this.#dock();
   }
@@ -334,20 +339,21 @@ class BDesk extends HTMLElement {
     const entries = this.#entries();
     const front = frontOf(entries);
     const room = this.querySelector('.d-keys .d-open');
+    const active = this.#session = activeSession(entries, this.#session);      // the one session the remote group shows
     const seen = new Set(), covered = new Set();
     for (const item of this.querySelectorAll('.d-keys a.d-dk[data-app]')) {
       const extra = item.hasAttribute('data-extra');
       const remote = !!item.dataset.session;
       let list = this.#entriesOf(item, entries);
       if (extra && !remote) list = list.filter((e) => !covered.has(e.win));      // a window that a pinned entry shows gives no extra key
-      if (extra && !list.length) { item.closest('b-context.d-item')?.remove(); continue; }
+      if (extra && (!list.length || (remote && item.dataset.session !== active))) { item.closest('b-context.d-item')?.remove(); continue; }      // a key of a session that is not the shown one is not in the group
       this.#mark(item, list, front);
       this.#fillMenu(item, list, front);
       seen.add((item.dataset.session ?? '') + '|' + item.dataset.app);
       if (!extra && !remote) for (const e of list) covered.add(e.win);
     }
     if (room) {
-      for (const [key, list] of groupEntries(entries.filter((e) => !(e.win && covered.has(e.win))))) {
+      for (const [key, list] of groupEntries(entries.filter((e) => !e.session && !(e.win && covered.has(e.win))))) {
         if (seen.has(key)) continue;
         seen.add(key);
         const first = list[0];
@@ -358,7 +364,46 @@ class BDesk extends HTMLElement {
         this.#fillMenu(key_, this.#entriesOf(key_, entries), front);
       }
     }
+    this.#remoteGroup(entries, front, active, seen);
     this.#refreshList(entries, front);
+  }
+
+  // The remote group (the owner's reference of 18 Dec): ONE pill at the end of the keys, the remote key first, then the programs of the active session only (no space kept for another session). A local app in front leaves the last
+  // session in the group, a little dimmed (away); no session with a window, no group. The programs' keys are the same keys as the local ones (#extraKey).
+  #remoteGroup(entries, front, active, seen) {
+    const keys = this.querySelector('.d-keys');
+    let group = keys?.querySelector(':scope > .d-rgroup') ?? null;
+    if (!keys || !active) { group?.remove(); return; }
+    if (!group) {
+      group = document.createElement('span');
+      group.className = 'd-rgroup';
+      group.setAttribute('role', 'group');
+      const key = document.createElement('button');
+      key.type = 'button';
+      key.className = 'd-dk d-rkey';
+      key.append(this.#remoteIcon());
+      const room = document.createElement('span');
+      room.className = 'd-rkeys';
+      group.append(key, room);
+      keys.append(group);
+    }
+    const name = this.#remote.get(active)?.name ?? '';
+    const key = group.querySelector('.d-rkey');
+    group.classList.toggle('away', !(front && front.session === active));
+    group.setAttribute('aria-label', name);
+    key.setAttribute('aria-label', name);
+    this.#mark(key, entries.filter((e) => e.session === active), null);      // open, never active: a short grey stroke
+    key.title = name;
+    const room = group.querySelector('.d-rkeys');
+    for (const { app, list } of groupKeys(entries, active)) {
+      if (seen.has(active + '|' + app)) continue;
+      seen.add(active + '|' + app);
+      const a = this.#extraKey(list[0], list);
+      if (!a) continue;
+      room.append(a.closest('b-context.d-item') ?? a);
+      this.#mark(a, this.#entriesOf(a, entries), front);
+      this.#fillMenu(a, this.#entriesOf(a, entries), front);
+    }
   }
 
   // an app that is open and not pinned: its key stands at the end of the pinned ones while a window is open (the key is the server's own template, K01: an empty key is never made; remote sessions' keys the same)
@@ -378,7 +423,7 @@ class BDesk extends HTMLElement {
     if (remote) a.dataset.session = first.session;
     a.setAttribute('data-frame', '');
     a.setAttribute('data-extra', '');
-    const icon = remote ? this.#remoteIcon() : first.win?.querySelector('.d-wbar .ico');
+    const icon = remote ? this.#appIcon(first.app) : first.win?.querySelector('.d-wbar .ico');
     const own = a.querySelector('.ico');
     if (icon) (own ? own.replaceWith(icon.cloneNode(true)) : a.prepend(icon.cloneNode(true)));
     else if (own) own.remove();
@@ -390,12 +435,29 @@ class BDesk extends HTMLElement {
     return a;
   }
 
+  // the icon of a program of a remote session: the picture of the same app on this desk when it has a key (pinned), else the remote picture
+  #appIcon(app) {
+    const own = [...this.querySelectorAll('.d-keys a.d-dk[data-app]')].find((a) => a.dataset.app === app && !a.dataset.session)?.querySelector('.ico');
+    return own ? own.cloneNode(true) : this.#remoteIcon();
+  }
+
+  // the remote picture the host gave (data-remote-icon, a path of this server) over the monitor symbol, which stays under it while it loads
   #remoteIcon() {
     const shell = document.createElement('span');
     shell.className = 'ico themed';
     shell.setAttribute('aria-hidden', 'true');
     const svg = this.querySelector('.d-sw-btn svg');
     if (svg) shell.append(svg.cloneNode(true));
+    const src = this.dataset.remoteIcon ?? '';
+    if (/^\/(?!\/)[^\\]*$/.test(src) && !src.includes('..')) {
+      const img = document.createElement('img');
+      img.className = 'ico-img';
+      img.alt = '';
+      img.width = img.height = 128;
+      img.src = src;
+      shell.classList.add('has-img');
+      shell.append(img);
+    }
     return shell;
   }
 
@@ -437,6 +499,24 @@ class BDesk extends HTMLElement {
 
   #entriesOfKey(item) { return this.#entriesOf(item, this.#entries()); }
 
+  // the remote key: one session brings its window back; several show the list of the sessions
+  #remoteKey(key) {
+    const entries = this.#entries();
+    if (sessionsOf(entries).size > 1) {
+      if (this.#listItem === key && this.#list && !this.#list.hidden) this.#closeList(); else this.#showList(key, true);
+      return;
+    }
+    this.#pickSession(this.#session);
+  }
+
+  // a session's row (or the remote key of the only session) was used: the host brings the window that was last in front there, or the first one; a session that is gone does nothing
+  #pickSession(session) {
+    this.#closeList();
+    const t = sessionTarget(this.#entries(), session, this.#lastWin.get(session));
+    if (t) this.#askRemote('activate', t);
+    else this.#dock();
+  }
+
   // a click on the key of an app that has windows: one window comes to the front, or goes to the taskbar when it is in front already; several: their list. False: the app has no window, the link opens one.
   #taskbar(item) {
     const entries = this.#entries();
@@ -455,8 +535,8 @@ class BDesk extends HTMLElement {
   // the rows of an app's windows above its key: titles as text only (SEC-05), each with its round X
   #showList(item, focus) {
     const entries = this.#entries();
-    const list = this.#entriesOf(item, entries);
-    if (list.length < 2) { this.#closeList(); return; }
+    const rows = this.#listRows(item, entries, frontOf(entries));
+    if (rows.length < 2) { this.#closeList(); return; }
     if (!this.#list) {
       this.#list = document.createElement('div');
       this.#list.className = 'd-wlist';
@@ -468,7 +548,7 @@ class BDesk extends HTMLElement {
     }
     this.#listItem = item;
     this.#list.hidden = false;
-    this.#fillList(list, frontOf(entries));
+    this.#list.replaceChildren(...rows);
     const desk = this.getBoundingClientRect();
     const at = item.getBoundingClientRect();
     const w = this.#list.offsetWidth;
@@ -476,15 +556,28 @@ class BDesk extends HTMLElement {
     if (focus) this.#list.querySelector('.wrow-t')?.focus();
   }
 
-  #fillList(list, front) { this.#list.replaceChildren(...list.map((e) => this.#row(e, front)).filter(Boolean)); }
+  // the rows a list shows: the windows of an app's key (one row each), or, for the remote key, the sessions (one row each, the active one marked; no X: a session is not closed here)
+  #listRows(item, entries, front) {
+    if (item.classList.contains('d-rkey')) return sessionRows(entries, this.#session).map((s) => this.#sessionRow(s)).filter(Boolean);
+    return this.#entriesOf(item, entries).map((e) => this.#row(e, front)).filter(Boolean);
+  }
+
+  #sessionRow(s) {
+    const e = { session: s.session, id: '', title: this.#remote.get(s.session)?.name || s.session, min: s.min };
+    const row = this.#row(e, s.current ? e : null);
+    if (!row) return null;
+    row.dataset.pick = '1';
+    row.querySelector('.rx')?.remove();
+    return row;
+  }
 
   // a window came or went while the list is open: the rows follow; the list is gone when fewer than two windows are left (a stale row is dropped with it)
   #refreshList(entries, front) {
     if (!this.#list || this.#list.hidden || !this.#listItem) return;
-    const list = this.#listItem.isConnected ? this.#entriesOf(this.#listItem, entries) : [];
-    if (list.length < 2) { this.#closeList(); return; }
+    const rows = this.#listItem.isConnected ? this.#listRows(this.#listItem, entries, front) : [];
+    if (rows.length < 2) { this.#closeList(); return; }
     const focused = this.#list.contains(document.activeElement);
-    this.#fillList(list, front);
+    this.#list.replaceChildren(...rows);
     if (focused) this.#list.querySelector('.wrow-t')?.focus();
   }
 
@@ -498,6 +591,7 @@ class BDesk extends HTMLElement {
 
   // a row of the list or of a menu was used: the title activates its window, the X closes ONLY that window (not switching to it first); the row is looked up again here, so a row whose session or window is gone does nothing
   #rowAct(act, row) {
+    if (row.dataset.pick) { this.#pickSession(row.dataset.sid ?? ''); return; }
     const entries = this.#entries();
     const ref = { session: row.dataset.sid ?? '', id: row.dataset.wid ?? '' };
     const target = act === 'close' ? closeTarget(entries, ref) : resolve(entries, ref);
@@ -629,7 +723,7 @@ class BDesk extends HTMLElement {
 
   // a press outside the taskbar and its list closes the list
   #outside = (e) => {
-    if (this.#list && !this.#list.hidden && !e.target.closest?.('.d-wlist, .d-keys a.d-dk[data-app]')) this.#closeList();
+    if (this.#list && !this.#list.hidden && !e.target.closest?.('.d-wlist, .d-keys a.d-dk[data-app], .d-rkey')) this.#closeList();
   };
 
   // ---- the places of the app itself as windows (decision 502, D2) ----
@@ -882,6 +976,8 @@ class BDesk extends HTMLElement {
       if (win) this.#snapTo(win, zone.dataset.zone);
       return;
     }
+    const rk = e.target.closest?.('.d-rkey');
+    if (rk && e.button === 0) { e.preventDefault(); this.#remoteKey(rk); return; }
     const tb = e.target.closest?.('.d-keys a.d-dk[data-app]');
     if (tb && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && this.#taskbar(tb)) { e.preventDefault(); return; }
     const act = e.target.closest('[data-act]');

@@ -69,6 +69,7 @@ public sealed class DesktopPage(ReadDesk readDesk, ChangeDesk changeDesk, DeskMe
             WidgetsOpen = _pick,
             Places = places,        // JulOS's own pages open as windows of the desk (the owner's rule: no ordinary page but the sign-in)
             Open = _open,
+            StartImage = Base.Web.FamilyIcons.Path("julos"),        // the start button is the JulOS 3D picture (base decision 850); none: the kit's symbol
         });
     }
 }

@@ -479,7 +479,7 @@ b-search { display: block; }
 .search-open { display: block; padding: var(--s2) var(--s1) 0; color: var(--text-2); font-size: var(--text-xs); }
 .search-sources { margin-top: var(--s4); }
 
-/* the windows of the catalogue's demo desk (DeskDemoWindows): a side list at the left, a head, a toolbar and rows, all of the kit's own parts; wide only, the desk is hidden below 600 px */
+/* the windows of the catalogue's demo desk (DeskDemoWindows): a side list at the left, a head, a toolbar and rows, all of the kit's own parts; a phone has its own rules below */
 .d-app { display: grid; grid-template-columns: 196px minmax(0, 1fr); height: 100%; min-height: 0; }
 .d-app.single { grid-template-columns: minmax(0, 1fr); }
 .d-app-side { display: flex; flex-direction: column; margin: 0 0 var(--s3) var(--s3); padding: var(--s3) var(--s2); border-radius: var(--r-l); background: var(--set-in-fill); box-shadow: var(--set-in); overflow: hidden; }
@@ -524,6 +524,22 @@ b-search { display: block; }
 .d-find { display: inline-flex; align-items: center; gap: var(--s2); width: 220px; height: 36px; padding: 0 var(--s3); border-radius: var(--r-full); background: var(--set-in-fill); box-shadow: var(--set-in); color: var(--text-2); }
 .d-find .icon { width: 16px; height: 16px; flex: none; }
 .d-find input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; box-shadow: none; color: var(--text); font: inherit; outline: none; }
+
+/* the same windows on a phone (decision 851): the window is the app and fills the screen, so the side list becomes one scrolling row of places above the list (as the pages of base do on a phone), the list fills the room and the columns that do not fit go */
+@media (max-width: 599px) {
+  .d-app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .d-app.single { grid-template-rows: minmax(0, 1fr); }
+  .d-app-side { flex-direction: row; align-items: center; gap: var(--s1); margin: var(--s2) var(--s3) 0; padding: var(--s1); border-radius: var(--r-full); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; position: relative; }
+  .d-app-side > .nav { flex-direction: row; flex: none; gap: var(--s1); }
+  .d-app-side .nav-item { flex: none; width: auto; white-space: nowrap; }
+  .d-view { flex: none; margin-left: auto; width: auto; }
+  .d-app-side > .nav-label, .d-store, .d-cols, .d-c.when { display: none; }
+  .d-app-main { padding: var(--s2) var(--s3) var(--s3); overflow-y: auto; }
+  .d-app-main > .list { overflow: visible; flex: none; }
+  .d-app-head { flex-wrap: wrap; }
+  .d-find { flex: 1; width: auto; min-width: 0; }
+  .d-app-bar { flex-wrap: wrap; }
+}
 
 /* the status of the tray (decision 850): a small icon and the number, then the notice count as a round badge */
 .tray-load { display: inline-flex; align-items: center; gap: var(--s1); }

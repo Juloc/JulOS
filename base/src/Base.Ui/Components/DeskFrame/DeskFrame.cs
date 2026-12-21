@@ -27,10 +27,13 @@ public sealed class DeskWin(AppEntry app, DeskWindow place, IComponent body) : I
     /// <summary>The script shows the program itself (its address, <c>DeskWindow.Href</c>) in this window instead of <c>body</c>, when the host lists its origin (<see cref="DeskFrame.Frames"/>); the body is what a window without script and a program that cannot be shown have.</summary>
     public bool Live { get; init; }
 
+    /// <summary>The window is made of <c>body</c> and stays so (the demo desk's Files and To-Do windows, decision 851): on a phone it counts as a program (a card in the open apps, an app that fills the screen) though the script never puts a frame in it.</summary>
+    public bool Own { get; init; }
+
     /// <summary>A fraction of the work area as the step of 5 % a stylesheet class names (0 to 100).</summary>
     private static string Step(string prefix, double fraction) => prefix + ((int)Math.Round(Math.Clamp(fraction, 0, 1) * 20, MidpointRounding.AwayFromZero) * 5).ToString(CultureInfo.InvariantCulture);
 
-    private static readonly Attr DataApp = Attr.Data("app"), DataHref = Attr.Data("href"), DataFrame = Attr.Data("frame"), DataDock = Attr.Data("dock"), DataAct = Attr.Data("act");
+    private static readonly Attr DataApp = Attr.Data("app"), DataHref = Attr.Data("href"), DataFrame = Attr.Data("frame"), DataDock = Attr.Data("dock"), DataOwn = Attr.Data("own"), DataAct = Attr.Data("act");
 
     public void Write(ref Html h) => Write(ref h, false);
 
@@ -51,7 +54,8 @@ public sealed class DeskWin(AppEntry app, DeskWindow place, IComponent body) : I
         h.Set(Attr.AriaLabel, app.Name);
         var filled = Symbols?.Fill([app])[0] ?? app;
         h.Set(DataApp, app.Id); h.Set(DataHref, place.Href); if (Title is { Length: > 0 } own) h.Set(Attr.Data("title"), own);
-        if (framed && Live) { h.Flag(DataFrame); if (filled.Dock) h.Flag(DataDock); }      // data-dock: only the window of an app whose manifest opted in (decision 475)
+        if (Own) { h.Flag(DataFrame); h.Flag(DataOwn); }
+        else if (framed && Live) { h.Flag(DataFrame); if (filled.Dock) h.Flag(DataDock); }      // data-dock: only the window of an app whose manifest opted in (decision 475)
         var a = app;
         var title = new Inline((ref Html w) =>
         {

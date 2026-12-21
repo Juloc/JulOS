@@ -474,8 +474,8 @@ b-speak { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(-
 .card .list, .list.lines { gap: 0; }
 .row-end { display: flex; align-items: center; gap: var(--s1); flex: none; color: var(--text-2); }
 /* a row of a settings card: its text wraps instead of being cut, and where the button leaves too little room it moves to a line of its own */
-.row.wrap { flex-wrap: wrap; }
-.row.wrap .g { flex-basis: 10rem; }
+.row.wrap:not(:has(> .row-end)) { flex-wrap: wrap; }     /* a row with an end (an amount) stays in one line: its text shrinks and wraps instead */
+.row.wrap:not(:has(> .row-end)) .g { flex-basis: 10rem; }
 .row.wrap .rn, .row.wrap .rm { white-space: normal; overflow-wrap: break-word; }
 .row.wrap > .btn { margin-left: auto; }
 .row.wrap > .row-end { flex-wrap: wrap; justify-content: flex-end; max-width: 100%; margin-left: auto; }     /* its buttons wrap too when there are more than the row holds (0.5.1) */
@@ -526,7 +526,7 @@ html:has(.sheet.blocking[open]) { overflow: hidden; }
 .sheet-foot .btn-split > .split-more { flex: none; padding: 0; }
 /* the phone (0.4.7, the owner's wish): the start-side buttons keep symbol and name and stand side by side in a row of their own above cancel and the main action */
 @media (max-width: 599px) {
-  .sheet-foot-start .btn { flex: 1 1 0; min-width: 0; }
+  .sheet-foot-start .btn { flex: 1 1 auto; min-width: 0; }
 }
 .sheet-foot-start { display: flex; align-items: center; gap: var(--s2); }
 /* it wraps: a third button (a secondary step with its own address) goes to a second row on a phone instead of widening the page */
@@ -835,16 +835,20 @@ a.chip.danger:hover { background: color-mix(in oklab, var(--danger-soft) 88%, va
 .fold-head { display: flex; align-items: center; gap: var(--s2); padding-right: var(--s3); }
 /* the chevron stands before the name (0.4.7): right while closed, down while open, as the fold button of a table row */
 .fold-toggle { display: flex; align-items: center; flex: 1 1 auto; gap: var(--s3); min-width: 0; min-height: 64px; padding: var(--s2) var(--s2) var(--s2) var(--s3); border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; }
-.fold-text { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; }
+.fold-text { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
 .fold-text b { font: 700 var(--text-m)/1.3 var(--font); }
 .fold-text span { font-size: var(--text-xs); color: var(--text-2); }
 .fold-toggle > .fold-chevron { flex: none; width: 20px; height: 20px; color: var(--text-2); transform: rotate(-90deg); transition: transform var(--dur) var(--ease); }
 .fold-toggle[aria-expanded="true"] > .fold-chevron { transform: none; }
 .fold-toggle:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; border-radius: calc(22px * var(--r-k)); }
-.fold-values { flex: 0 1 auto; max-width: 50%; margin-left: auto; text-align: right; font-size: var(--text-s); font-variant-numeric: tabular-nums; color: var(--text-2); overflow-wrap: anywhere; }
-.fold-card > summary.fold-toggle.has-values { flex-wrap: wrap; }     /* only a head with figures may wrap them under the name */
-@media (max-width: 599px) { .fold-values { flex: 1 0 100%; max-width: none; margin-left: 0; padding-left: var(--s6); text-align: left; } }     /* on a phone the figures take a line under the name instead of squeezing it */
+.fold-values { flex: 0 0 auto; white-space: nowrap; margin-left: auto; text-align: right; font-size: var(--text-s); font-variant-numeric: tabular-nums; color: var(--text-2); }
 .fold-extra { display: flex; align-items: center; gap: var(--s2); flex: none; }
+@media (max-width: 599px) {     /* on a phone the head is two rows: chevron, lead, name and actions, then the sums on a line of their own at the right */
+  .fold-toggle { gap: var(--s2); flex-wrap: wrap; row-gap: var(--s1); }
+  .fold-text { flex: 1 1 0; overflow-wrap: normal; word-break: normal; }
+  .fold-extra { order: 2; }
+  .fold-values { order: 3; flex: 1 0 100%; white-space: normal; max-width: none; margin-left: 0; text-align: right; }
+}
 .fold-body { padding: var(--s3) var(--s4) var(--s4); background: var(--surface-1); border-top: 1px solid var(--hair); }
 
 /* timeline */
@@ -905,7 +909,7 @@ a.chip.danger:hover { background: color-mix(in oklab, var(--danger-soft) 88%, va
 .ch-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .ch-guide { stroke: color-mix(in oklab, var(--text) 11%, transparent); stroke-width: 1; vector-effect: non-scaling-stroke; stroke-dasharray: 1 5; stroke-linecap: round; }
 .ch-y span { position: absolute; right: calc(100% + 6px); transform: translateY(-50%); white-space: nowrap; text-align: right; font-size: 11px; font-weight: 600; color: var(--text-2); font-variant-numeric: tabular-nums; }
-.ch-axis { position: relative; height: 20px; margin-top: 6px; font-size: 11px; font-weight: 600; color: var(--text-2); }
+.ch-axis { position: relative; height: 20px; margin-top: 6px; font-size: 11px; font-weight: 600; color: var(--text-2); container: ch-axis / inline-size; }
 .ch-axis span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
 .ch-axis span.first { transform: none; }
 .ch-axis span.last { transform: translateX(-100%); }
@@ -938,7 +942,7 @@ a.chip.danger:hover { background: color-mix(in oklab, var(--danger-soft) 88%, va
 /* the name takes all the room the controls leave and is cut with an ellipsis; the fold button, the count, the page's buttons, the menu and the switch never shrink or leave the row (found by caddy, CODE-07) */
 .t-ghead > * { flex: none; }
 .t-ghead > .t-gname { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.t-ghead > .grow { flex: 1 1 0; min-width: 0; }
+.t-ghead > .grow { flex: 1 1 auto; min-width: 0; }
 .t-gname { font: 700 var(--text-m)/1.2 var(--font); }
 .t-gcount { margin-left: 2px; font: 600 var(--text-xs)/1 var(--font); color: var(--text-2); }
 .t-name { display: flex; align-items: center; min-height: 50px; }
@@ -1558,8 +1562,9 @@ b-chart { display: block; }
 .ch-x-99 { left: 99%; }
 .ch-x-100 { left: 100%; }
 
-/* on a phone the labels that would run into each other are dropped: the first, the middle and the last stay */
-@media (max-width: 599px) { .ch-axis .ch-opt { display: none; } }
+/* on a narrow axis (a phone, or a chart in a third of a wide row) the labels that would run into each other are dropped: the first, the middle and the last stay.
+   By the width of the axis itself, not of the screen: seven day labels ("15. Dez.") in a 300 px panel of a wide page ran into each other. */
+@container ch-axis (max-width: 479px) { .ch-axis .ch-opt { display: none; } }
 /* what exists only with script: the dashed cursor and the tip (they are made by Chart.js and sit on the plot, so nothing moves) */
 @media (scripting: none) { .ch-plot { cursor: default; } }
 /* ---- part: Components/Color/Color.css ---- */
@@ -1569,6 +1574,30 @@ b-chart { display: block; }
 /* ---------- Color.css ---------- */
 /* <b-color> is the field of the colour choice itself (class field); the swatches are base.css. A custom element is inline by default, so it is made a column like every field. */
 b-color { display: flex; flex-direction: column; gap: 6px; }
+/* ---- part: Components/CodeView/CodeView.css ---- */
+/* CodeView and DiffView (CodeView.cs, DiffView.cs): a text with its line numbers and the difference of two texts. The numbers are drawn by a counter or sit in aria-hidden, unselectable cells, so copying takes only the text.
+   A long line scrolls inside the box (never the page): the box has min-width 0 and its own overflow. Colours only through tokens; a tint is never the only sign (the + and - column says it too). */
+.code-view, .diff-view { min-width: 0; max-width: 100%; }
+.code-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s2); margin-bottom: var(--s1); }
+.code-title { font: 600 var(--text-s)/1.4 var(--font); color: var(--text); overflow-wrap: anywhere; }
+.diff-title { margin-bottom: var(--s1); font: 600 var(--text-s)/1.4 var(--font); color: var(--text); overflow-wrap: anywhere; }
+.code-lang { font: 600 var(--text-xs)/1.4 var(--font); color: var(--text-3); text-transform: uppercase; letter-spacing: 0.04em; }
+.code-empty, .diff-note { margin: 0; padding: var(--s2) var(--s3); border-radius: var(--r-m); background: var(--surface-1); color: var(--text-3); font: 400 var(--text-s)/1.5 var(--font); font-style: italic; }
+.code-more { margin: var(--s1) 0 0; color: var(--text-3); font: 400 var(--text-xs)/1.5 var(--font); }
+.code-box, .diff-box { position: relative; min-width: 0; max-width: 100%; overflow-x: auto; border-radius: var(--r-m); background: var(--surface-1); padding: var(--s2) 0; font: 12px/1.6 var(--font-mono); }
+.code-box:focus-visible, .diff-box:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.code-lines { margin: 0; padding: 0; list-style: none; counter-reset: ln; width: max-content; min-width: 100%; }
+.code-lines > li { counter-increment: ln; display: grid; grid-template-columns: 4ch minmax(0, 1fr); gap: 0 14px; min-height: 1.6em; padding: 0 var(--s3); white-space: pre; }
+.code-lines > li::before { content: counter(ln); text-align: right; color: var(--text-3); user-select: none; -webkit-user-select: none; }
+.diff-grid { width: max-content; min-width: 100%; }
+.diff-row { display: grid; grid-template-columns: 4ch 4ch 2ch minmax(0, 1fr); gap: 0 8px; min-height: 1.6em; padding: 0 var(--s3); white-space: pre; }
+.diff-no { color: var(--text-3); text-align: right; user-select: none; -webkit-user-select: none; }
+.diff-sign { text-align: center; font-weight: 700; user-select: none; -webkit-user-select: none; }
+.diff-row.add { background: var(--ok-soft); }
+.diff-row.del { background: var(--danger-soft); }
+.diff-row.add .diff-sign { color: var(--ok); }
+.diff-row.del .diff-sign { color: var(--danger); }
+.diff-row.gap { grid-template-columns: minmax(0, 1fr); color: var(--text-3); font-style: italic; }
 /* ---- part: Components/Copy/Copy.css ---- */
 
 
@@ -1652,6 +1681,31 @@ a.day-row:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 
 /* an action bar that holds nothing but the select button is of no use without script */
 /* rows without a day: the label is a quiet word, there is no date to be "today" */
 .day.undated .day-label { color: var(--text-2); }
+
+/* dense on a wide screen (DayList.Dense): from 1100 px the days are ONE card, a day head is slim and a row is one line: mark, title, sub, the extra columns (fixed widths, so they line up), the amount at the end.
+ * Below that the extra cells are not shown. The columns are fixed classes (dc-n, dc-m, dc-w), no style attribute. */
+.day-dense .day-col { display: none; }
+@media (min-width: 1100px) {
+  .day-dense .day-days { gap: 0; background: var(--surface); border-radius: var(--r-card); box-shadow: var(--sh); overflow: clip; }
+  .day-dense .day { background: none; box-shadow: none; border-radius: 0; }
+  .day-dense .day-head { min-height: 32px; padding: var(--s1) var(--s4); background: var(--surface-1); }
+  .day-dense .day-rows { padding: 0; }
+  .day-dense .day-item + .day-item::before { left: var(--s4); right: var(--s4); }
+  .day-dense .day-row { gap: var(--s3); min-height: 40px; padding: var(--s1) var(--s4); }
+  .day-dense .day-lead.has-mark { width: 28px; height: 28px; }
+  .day-dense .day-lead .avatar.av-row { width: 28px; height: 28px; font-size: var(--text-xs); }
+  .day-dense .day-lead .avatar.av-row .icon { width: 16px; height: 16px; }
+  .day-dense .day-text { display: contents; }
+  .day-dense .day-title { flex: 1.1 1 0; min-width: 0; }
+  .day-dense .day-sub { flex: 1.6 1 0; min-width: 0; }
+  .day-dense .day-sub-low { display: none; }
+  .day-dense .day-col { display: flex; align-items: center; flex: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); font-size: var(--text-s); }
+  .day-dense .day-col > .badge { display: block; min-width: 0; max-width: 100%; line-height: 24px; overflow: hidden; text-overflow: ellipsis; }     /* a long name ends in an ellipsis, the pill stays whole */
+  .day-dense .day-col.dc-n { width: 6em; }
+  .day-dense .day-col.dc-m { width: 7.5em; }
+  .day-dense .day-col.dc-w { width: 10em; }
+  .day-dense .day-amount { width: 8.5em; display: flex; justify-content: flex-end; }
+}
 /* ---- part: Components/Deferred/Deferred.css ---- */
 
 
@@ -2003,6 +2057,24 @@ b-log { display: block; }
 b-feed .feed-toggle { flex: none; }
 .feed-toggle .icon { width: 16px; height: 16px; }
 .feed-title-line a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+/* ---- part: Components/LiveTerminal/LiveTerminal.css ---- */
+/* The live terminal (decision 841): the frame of .term (kit) with a screen of fixed rows that the script fills; only what the frame lacks. Tokens only (COLOR-01). */
+b-terminal { display: block; min-width: 0; }
+b-terminal[hidden] { display: none; }
+b-terminal .term { position: relative; }
+b-terminal .term-bar { flex-wrap: wrap; }
+b-terminal .term-bar .btn, b-terminal .term-ask .btn:not(.term-go) { flex: none; background: var(--screen-key); color: var(--screen-key-ink); box-shadow: none; }
+b-terminal .term-bar .btn:focus-visible, b-terminal .term-ask .btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-soft), 0 0 0 1.5px var(--accent-ink); }
+b-terminal .term-screen { height: min(70dvh, 720px); min-height: 14rem; overflow-x: hidden; overflow-y: auto; white-space: pre; overflow-wrap: normal; cursor: text; }
+b-terminal .term:focus-within .term-screen { box-shadow: inset 0 0 0 2px var(--accent-ink); }
+b-terminal .term-cursor { width: auto; height: auto; vertical-align: baseline; color: var(--screen-bg); }
+b-terminal .term-cursor.off { background: none; color: inherit; animation: none; }
+b-terminal .term-probe { position: absolute; left: 0; top: 0; visibility: hidden; pointer-events: none; }
+b-terminal .term-input { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; overflow: hidden; font-size: 16px; }
+b-terminal .term-keys .btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); }
+b-terminal .term-ask { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); padding: var(--s2) 14px; background: var(--screen-bar); font-size: 13px; }
+b-terminal .term-ask-text { flex: 1 1 12rem; min-width: 0; }
+@media (max-width: 599px) { b-terminal .term-screen { height: min(60dvh, 520px); font-size: 12px; } }
 /* ---- part: Components/LiveRegion/LiveRegion.css ---- */
 
 
@@ -2290,6 +2362,40 @@ b-panel { display: contents; }
 .btn-split > .split-wrap > summary.split-more .icon { width: 18px; height: 18px; }
 .btn-split > .split-wrap[open] > summary.split-more .icon { transform: rotate(180deg); }
 .sheet-foot .btn-split > .split-wrap > summary.split-more { flex: none; padding: 0; }
+/* ---- part: Components/ShownWhen/ShownWhen.css ---- */
+/* ShownWhen: a block shows only while a marked option is chosen (static, no script; a browser without :has shows every block). Slots a..p come from FormState.When. */
+form:not(:has(:checked[data-on~="a"])) [data-if~="a"] { display: none; }
+form:not(:has(:checked[data-on~="b"])) [data-if~="b"] { display: none; }
+form:not(:has(:checked[data-on~="c"])) [data-if~="c"] { display: none; }
+form:not(:has(:checked[data-on~="d"])) [data-if~="d"] { display: none; }
+form:not(:has(:checked[data-on~="e"])) [data-if~="e"] { display: none; }
+form:not(:has(:checked[data-on~="f"])) [data-if~="f"] { display: none; }
+form:not(:has(:checked[data-on~="g"])) [data-if~="g"] { display: none; }
+form:not(:has(:checked[data-on~="h"])) [data-if~="h"] { display: none; }
+form:not(:has(:checked[data-on~="i"])) [data-if~="i"] { display: none; }
+form:not(:has(:checked[data-on~="j"])) [data-if~="j"] { display: none; }
+form:not(:has(:checked[data-on~="k"])) [data-if~="k"] { display: none; }
+form:not(:has(:checked[data-on~="l"])) [data-if~="l"] { display: none; }
+form:not(:has(:checked[data-on~="m"])) [data-if~="m"] { display: none; }
+form:not(:has(:checked[data-on~="n"])) [data-if~="n"] { display: none; }
+form:not(:has(:checked[data-on~="o"])) [data-if~="o"] { display: none; }
+form:not(:has(:checked[data-on~="p"])) [data-if~="p"] { display: none; }
+form:has(:checked[data-on~="a"]) [data-unless~="a"] { display: none; }
+form:has(:checked[data-on~="b"]) [data-unless~="b"] { display: none; }
+form:has(:checked[data-on~="c"]) [data-unless~="c"] { display: none; }
+form:has(:checked[data-on~="d"]) [data-unless~="d"] { display: none; }
+form:has(:checked[data-on~="e"]) [data-unless~="e"] { display: none; }
+form:has(:checked[data-on~="f"]) [data-unless~="f"] { display: none; }
+form:has(:checked[data-on~="g"]) [data-unless~="g"] { display: none; }
+form:has(:checked[data-on~="h"]) [data-unless~="h"] { display: none; }
+form:has(:checked[data-on~="i"]) [data-unless~="i"] { display: none; }
+form:has(:checked[data-on~="j"]) [data-unless~="j"] { display: none; }
+form:has(:checked[data-on~="k"]) [data-unless~="k"] { display: none; }
+form:has(:checked[data-on~="l"]) [data-unless~="l"] { display: none; }
+form:has(:checked[data-on~="m"]) [data-unless~="m"] { display: none; }
+form:has(:checked[data-on~="n"]) [data-unless~="n"] { display: none; }
+form:has(:checked[data-on~="o"]) [data-unless~="o"] { display: none; }
+form:has(:checked[data-on~="p"]) [data-unless~="p"] { display: none; }
 /* ---- part: Components/Steps/Steps.css ---- */
 
 
@@ -2307,6 +2413,9 @@ b-panel { display: contents; }
 /* A table with script (Table.js): a click anywhere on a row opens its link, and rows can be chosen together. <b-table> is the panel itself (class panel table-panel), so it adds no box.
  * What exists only with script shows through (scripting: enabled) from the first paint and holds its room (SHELL-02); without script every row has its check box and the actions stand under the table. */
 b-table { display: block; }
+/* the notice "list changed" of a live table (decision 838): written hidden, Table.js shows it; one line in the card, above the rows */
+.t-changed { padding: var(--s2) var(--s4); font-size: var(--text-s); color: var(--text-2); border-bottom: 1px solid var(--hair); }
+.t-changed a { font-weight: 600; }
 /* defaults first (without script), then what script changes: a later rule of the same weight wins, so the order matters */
 .bulk-tools { display: none; }
 .bulk-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); padding: var(--s3) var(--s4); border-top: 1px solid var(--hair); }
@@ -2379,6 +2488,7 @@ b-table { display: block; }
   .t-explorer .table.rich th { position: relative; height: var(--t-h); padding: 0 12px; background: none; font: 600 var(--text-m)/1.2 var(--font); letter-spacing: 0; text-transform: none; color: var(--text); white-space: nowrap; user-select: none; }
   .t-explorer .table.rich td { height: var(--t-h); padding: 0 12px; border-top: 0; }
   .t-explorer .table.rich td.c-col, .t-explorer .table.rich td.c-title .t-text { overflow: hidden; text-overflow: ellipsis; }
+  .t-explorer .table.rich td.c-col.c-wrap { padding-block: 6px; white-space: normal; overflow-wrap: anywhere; }     /* Column.Wrap on a column that is not the title: the cell breaks, the row grows */
   .t-explorer .table.rich th.c-title { width: 44%; }
   .t-explorer .table.rich :is(th, td).c-sel { box-sizing: border-box; width: calc(26px + 2 * var(--s3)); padding: 0; }     /* the 26 px box is centred in the cell (a step each side) */
   .t-explorer .table.rich :is(th, td).c-act { width: 92px; padding: 0 8px 0 0; }
@@ -2527,6 +2637,7 @@ b-table { display: block; }
   .t-explorer .t-sub-m > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .t-explorer .t-sub-m > span.c-state { flex: none; }     /* the state of a phone row is never cut to dots; the other parts shrink first (decision 430) */
   .t-explorer .t-sub-m code, .t-explorer .t-sub-m .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .t-explorer .t-sub-m.t-own :is(code, .mono) { overflow: visible; white-space: normal; overflow-wrap: anywhere; }     /* a cell with a line of its own (Column.OwnLine) may wrap: fixed-width text in it too */
   .t-explorer .table.rich tr.t-group { display: flex; align-items: center; margin: var(--s4) var(--s2) 0; padding-inline: var(--s2); }
   .t-explorer .table.rich tr.t-group:first-child { margin-top: 0; }
   .t-explorer .table.rich tr.t-group > td { display: block; height: auto; min-height: 36px; padding: 0; border: 0; }
@@ -2537,8 +2648,8 @@ b-table { display: block; }
   .t-explorer .t-more .btn, .t-explorer .t-more .menu-wrap > summary, .t-explorer .t-more .menu-wrap > summary.btn.ghost.icon-only { width: 36px; height: 36px; }
 }
 /* a table in a flush card (the security history of the account) is part of the card in dark: no plate of its own, so no second rounded edge and shadow over the card's edge */
-@media (prefers-color-scheme: dark) { :root:not([data-scheme="light"]) .card.flush > .panel.table-panel { background: transparent; box-shadow: none; border-radius: 0; } }
-:root[data-scheme="dark"] .card.flush > .panel.table-panel { background: transparent; box-shadow: none; border-radius: 0; }
+@media (prefers-color-scheme: dark) { :root:not([data-scheme="light"]) .card.flush > .panel.table-panel { background: transparent; box-shadow: none; border-radius: inherit; } }
+:root[data-scheme="dark"] .card.flush > .panel.table-panel { background: transparent; box-shadow: none; border-radius: inherit; }
 
 /* ---------- Rows of an explorer table (owner, 19 Dec): CARDS, and one header look: a set-in strip with a raised key per label ----------
  * Every row is ONE small RAISED card (--key-fill on --raised, carried by the row, never by a cell) with rounded ends and an even gap; the padding of the panel keeps the shadow from being clipped. The check box, the actions and the "⋮" are cells of the card.
@@ -4392,7 +4503,7 @@ b-search { display: block; }
 .search-open { display: block; padding: var(--s2) var(--s1) 0; color: var(--text-2); font-size: var(--text-xs); }
 .search-sources { margin-top: var(--s4); }
 
-/* the windows of the catalogue's demo desk (DeskDemoWindows): a side list at the left, a head, a toolbar and rows, all of the kit's own parts; wide only, the desk is hidden below 600 px */
+/* the windows of the catalogue's demo desk (DeskDemoWindows): a side list at the left, a head, a toolbar and rows, all of the kit's own parts; a phone has its own rules below */
 .d-app { display: grid; grid-template-columns: 196px minmax(0, 1fr); height: 100%; min-height: 0; }
 .d-app.single { grid-template-columns: minmax(0, 1fr); }
 .d-app-side { display: flex; flex-direction: column; margin: 0 0 var(--s3) var(--s3); padding: var(--s3) var(--s2); border-radius: var(--r-l); background: var(--set-in-fill); box-shadow: var(--set-in); overflow: hidden; }
@@ -4437,6 +4548,22 @@ b-search { display: block; }
 .d-find { display: inline-flex; align-items: center; gap: var(--s2); width: 220px; height: 36px; padding: 0 var(--s3); border-radius: var(--r-full); background: var(--set-in-fill); box-shadow: var(--set-in); color: var(--text-2); }
 .d-find .icon { width: 16px; height: 16px; flex: none; }
 .d-find input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; box-shadow: none; color: var(--text); font: inherit; outline: none; }
+
+/* the same windows on a phone (decision 851): the window is the app and fills the screen, so the side list becomes one scrolling row of places above the list (as the pages of base do on a phone), the list fills the room and the columns that do not fit go */
+@media (max-width: 599px) {
+  .d-app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .d-app.single { grid-template-rows: minmax(0, 1fr); }
+  .d-app-side { flex-direction: row; align-items: center; gap: var(--s1); margin: var(--s2) var(--s3) 0; padding: var(--s1); border-radius: var(--r-full); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; position: relative; }
+  .d-app-side > .nav { flex-direction: row; flex: none; gap: var(--s1); }
+  .d-app-side .nav-item { flex: none; width: auto; white-space: nowrap; }
+  .d-view { flex: none; margin-left: auto; width: auto; }
+  .d-app-side > .nav-label, .d-store, .d-cols, .d-c.when { display: none; }
+  .d-app-main { padding: var(--s2) var(--s3) var(--s3); overflow-y: auto; }
+  .d-app-main > .list { overflow: visible; flex: none; }
+  .d-app-head { flex-wrap: wrap; }
+  .d-find { flex: 1; width: auto; min-width: 0; }
+  .d-app-bar { flex-wrap: wrap; }
+}
 
 /* the status of the tray (decision 850): a small icon and the number, then the notice count as a round badge */
 .tray-load { display: inline-flex; align-items: center; gap: var(--s1); }
@@ -5349,8 +5476,8 @@ a.chip.ok:hover { background: color-mix(in oklab, var(--ok-soft) 88%, var(--on-o
 /* ---- the weekday chips (WeekdayChips): seven of the same width on ONE row, also on a phone, at most 64 px each; the phone's scrolling row of chips does not apply to them ---- */
 .chips.wdays:not(.start-chips) { display: flex; flex-wrap: nowrap; gap: 6px; width: 100%; overflow: visible; }
 .chips.wdays:not(.start-chips) > .chip { flex: 1 1 0; justify-content: center; min-width: 0; max-width: 64px; padding: 0; transform: none; }
-/* chosen or not is what the box says (:has), never the class "on" written at the load: a chip toggled without a reload, or without script, follows its own check box */
-.chips.wdays:not(.start-chips) > .chip:not(:has(input:checked)) { background: var(--surface-2); color: var(--text-2); font-weight: 500; box-shadow: none; }
+/* chosen or not is what the box says (:has), never the class "on" written at the load: a chip toggled without a reload, or without script, follows its own check box (the unchosen look is shared with CheckChips, KitParts/CheckChips.css) */
+.chips:is(.wdays, .cchips):not(.start-chips) > .chip:not(:has(input:checked)) { background: var(--surface-2); color: var(--text-2); font-weight: 500; box-shadow: none; }
 .chips.wdays:not(.start-chips) > .chip:has(input:checked) { background: var(--accent-fill); color: var(--on-accent); font-weight: 700; box-shadow: none; }
 .chips.wdays:not(.start-chips) > .chip:has(input:focus-visible) { text-decoration: underline; text-underline-offset: 3px; }
 
@@ -5415,6 +5542,22 @@ a.chip.ok:hover { background: color-mix(in oklab, var(--ok-soft) 88%, var(--on-o
 .badge.danger, .badge.countdown.danger { color: var(--on-danger-soft); }
 .t-sub-m .badge.danger { background-color: transparent; color: var(--on-danger-soft); }
 .badge.info { background: var(--info-soft); color: var(--on-info-soft); }
+/* ---- part: Components/Badge/QuietMark.css ---- */
+/* QuietMark: a small mark in the quiet text colour, no pill; cut with an ellipsis when the column is narrow. A guessed category badge is italic. */
+.quiet-mark { display: inline-block; max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; color: var(--text-2); font-size: var(--text-s); }
+.badge.guess { font-style: italic; }
+/* ---- part: Components/Money/Money.css ---- */
+/* Money: an amount an app has formatted. Tokens only. */
+.money { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.money.in { color: var(--income); font-weight: 600; }
+.money.zero { color: var(--text-2); }
+.money-sub { display: block; text-align: end; }
+
+/* ---- part: Components/Money/DayEndAmount.css ---- */
+/* DayEndAmount: the balance at the end of a day. Tokens only. */
+.day-end-amount { display: inline-flex; align-items: center; gap: var(--s1); font-weight: 500; }
+.day-end-amount.expected, .day-end-amount.expected .money { color: var(--text-2); font-weight: 400; }
+.day-end-amount-alert { display: inline-flex; color: var(--warn); }
 /* ---- part: Components/Tabs/Tabs.css ---- */
 /* Tabs.Wrap: the tabs wrap onto a second line on a phone instead of swiping sideways; a tab is as wide as its words, never wider than the row. Structure only, no colour or size. */
 .tabbar.wraps { flex-wrap: wrap; overflow: visible; min-width: 0; }
@@ -5435,6 +5578,14 @@ a.gal-item:hover .gal-cap { text-decoration: underline; }
 /* ---- part: Components/KitParts/StateChip.css ---- */
 /* StateChip: the state paused (quiet, a pause mark); wait, ok and fail stay with .schip in Styles/legacy.css. */
 .schip.paused { background: var(--surface-2); color: var(--text-2); }
+/* ---- part: Components/KitParts/CheckChips.css ---- */
+/* CheckChips: choices from data as chips you tick. The row wraps (.chips.wraps); the unchosen look is shared with the weekday chips (Chips/Chips.css). */
+.chips.cchips:not(.start-chips) > .chip { max-width: 100%; transform: none; box-shadow: none; }
+.chips.cchips:not(.start-chips) > .chip > .tint-dot { margin-inline-end: 0; }
+/* ticked = the chosen-chip look of the base (accent soft and a ring of the accent), read from the box so it follows it without script */
+.chips.cchips:not(.start-chips) > .chip:has(input:checked) { background: var(--accent-soft); color: var(--on-accent-soft); font-weight: 600; box-shadow: inset 0 0 0 1.5px var(--accent-ink); }
+.chips.cchips:not(.start-chips) > .chip:has(input:focus-visible) { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+@media (pointer: coarse), (max-width: 899px) { .chips.cchips:not(.start-chips) > .chip { min-height: var(--touch); } }
 /* ---- part: Components/Notice/Notice.css ---- */
 /* Notice: every rule whose subject is the notice (.notice or its text .notice-text), in the order they had in legacy.css, with their contexts.
    Not in a @layer yet: a layered rule loses to every unlayered rule of legacy.css and the look would change; the layers come when legacy.css is empty (docs/PLAN-UI-LAYER.md, section 2).
@@ -5609,6 +5760,27 @@ a.gal-item:hover .gal-cap { text-decoration: underline; }
 /* in a row (the head of an item) the field keeps its place at the right, as a badge does: the text column gives way and wraps its words */
 .row.wrap:has(> .head-field) { flex-wrap: nowrap; }
 .row.wrap:has(> .head-field) > .g { flex: 1 1 0; min-width: 0; }
+/* ---- part: Components/WidgetGrid/WidgetGrid.css ---- */
+/* WidgetGrid: the widgets of a start page, one column on a phone, two from 900 px; Span 2 spans both; an item that wrote nothing takes no room */
+.widget-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); align-items: start; }
+.widget-grid-item { min-width: 0; }
+.widget-grid-item:empty { display: none; }
+@media (min-width: 900px) {
+  .widget-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .widget-grid-item.w2 { grid-column: 1 / -1; }
+}
+/* ---- part: Components/MoreLink/MoreLink.css ---- */
+/* MoreLink: a quiet small link with a trailing icon under a widget. Tokens only. */
+.more-link { margin: var(--s2) 0 0; }
+.more-link a { display: inline-flex; align-items: center; gap: var(--s1); font: 600 var(--text-s) var(--font); color: var(--text-2); text-decoration: none; }
+.more-link a:hover { color: var(--text); }
+.more-link .icon { width: 1.1em; height: 1.1em; }
+/* ArrowLink: an inline underlined link with an arrow inside a sentence */
+.arrow-link { display: inline-flex; align-items: center; gap: 2px; font-weight: 600; color: var(--accent-text, inherit); text-decoration: underline; text-underline-offset: 2px; }
+.arrow-link .icon { width: 1em; height: 1em; }
+/* ---- part: Components/DayList/DayLead.css ---- */
+/* DayLead: a short day label at the start of a row, a fixed least width so the texts after it line up */
+.day-word { display: inline-block; min-width: 2.6rem; font-size: 12px; color: var(--text-2); }
 /* ---- part: Components/FormRange/FormRange.css ---- */
 /* FormRange: a range with two ends ("meter look", owner 20 Dec): a set-in groove, the chosen span filled in the accent colour, two white raised knobs, and under it two number fields "From" and "To".
    The groove is written by the server in a slot of 44 px (the height of a finger), so FormRange.js only paints into it: the fill and the knobs are absolute, nothing moves when the script starts.
@@ -5672,6 +5844,10 @@ a.gal-item:hover .gal-cap { text-decoration: underline; }
 .card:has(> .card-head:first-child) { position: relative; margin-top: var(--s6); }
 .card.flush:has(> .card-head:first-child) > .card-head:first-child { position: absolute; inset: auto 0 100% 0; align-items: flex-end; padding: var(--pad-card); padding-block: 0 var(--s1); }
 .card.pad:has(> .ct:first-child) { padding-top: var(--s3); }     /* the title above the card no longer gives the first line room inside it */
+/* a flush card clips what lies at its round edge, but its title stands above the card and would be clipped with it: the card with a title lets it out and its first and last part take the round corners */
+.card.flush:has(> :is(.ct, .card-head):first-child):not(:has(> .list)) { overflow: visible; }
+.card.flush:has(> :is(.ct, .card-head):first-child):not(:has(> .list)) > :nth-child(2) { border-start-start-radius: inherit; border-start-end-radius: inherit; overflow: hidden; }
+.card.flush:has(> :is(.ct, .card-head):first-child):not(:has(> .list)) > :last-child:not(:first-child) { border-end-start-radius: inherit; border-end-end-radius: inherit; overflow: hidden; }
 /* ---- part: Components/Button/ButtonPages.css ---- */
 /* Buttons on a page (look 3D, owner 18 Dec). The white button's edge and shadow are neutral (tokens.css, --raised-neutral): no hue of the accent in a border or a tint.
    A danger button on a page is the white button with red text; solid red stands only in the confirmation dialog (a small dialog that is not a form dialog), where the question is the whole page. */
@@ -5772,3 +5948,60 @@ b-sortable { display: block; }
   .panel-row-item.w5 { flex-grow: 5; }
   .panel-row-item.w6 { flex-grow: 6; }
 }
+/* ---- part: Components/MarkedField/MarkedField.css ---- */
+/* MarkedField: a text field with a quiet highlight under the words an app's script marks, and an empty chip row for that script. Tokens only; light and dark follow the tokens.
+   The box carries the field's look (as .input does), the field inside is see-through, so the mirror behind it can show the marks and the typed text stays on top. */
+b-marked.marked-field { display: block; min-width: 0; }
+.mf-box { position: relative; border-radius: var(--r-btn); background: var(--field); box-shadow: var(--shadow-field); transition: box-shadow 0.25s; }
+.mf-box:has(textarea) { border-radius: var(--r-xl); }
+.mf-box:focus-within { box-shadow: var(--field-focus); }
+.mf-input { position: relative; z-index: 1; display: block; box-sizing: border-box; width: 100%; margin: 0; border: 0; outline: 0; border-radius: inherit; background: transparent; box-shadow: none; color: var(--text); font: inherit; font-weight: 400; line-height: 1.45; }
+input.mf-input { min-height: 44px; padding: 0 var(--s4); }
+textarea.mf-input { padding: 12px var(--s4); resize: none; }
+.mf-input::placeholder { color: var(--text-2); opacity: 0.75; }
+/* the mirror: behind the field, never hit, never read; its own text is clear, only a marked word is drawn */
+.mf-mirror { position: absolute; inset: 0; z-index: 0; box-sizing: border-box; overflow: hidden; pointer-events: none; color: transparent; user-select: none; -webkit-user-select: none; }
+.mf-mark { color: transparent; background: var(--accent-soft); border-radius: 6px; box-shadow: 0 0 0 2px var(--accent-soft), inset 0 -2px 0 color-mix(in oklab, var(--accent-ink) 45%, transparent); }
+/* the chip row: the base's chips, wrapping; empty (before the script fills it) it takes no room */
+.mf-chips { padding-top: var(--s3); }
+.mf-chips:empty { display: none; }
+.marked-field.invalid .mf-box { background: var(--field-error-fill); box-shadow: var(--field-error); }
+.marked-field.invalid .mf-box:focus-within { box-shadow: var(--field-error-focus); }
+/* ---- part: Components/TickCell/TickCell.css ---- */
+/* TickCell: the task cell of a table row. The ring is the base's .tick-button (26 px ring, 44 px hit area); a tone only colours the ring of an open row. */
+.tick-cell { display: flex; align-items: flex-start; gap: 2px; min-width: 0; scroll-margin-top: calc(var(--head-h) + var(--s4)); }
+.tick-cell .tick-button { margin: 0 0 0 -9px; }
+.tick-cell:target { background: var(--surface-2); border-radius: var(--r-field); }
+.tick-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; padding-top: 11px; color: inherit; text-decoration: none; }
+.tick-title { font-size: 16px; line-height: 1.3; overflow-wrap: anywhere; }
+.tick-title.done { color: var(--text-3); text-decoration: line-through; }
+.tick-main:hover .tick-title { text-decoration: underline; }
+.tick-main:hover .tick-title.done { text-decoration: line-through; }
+.tick-cell:target .tick-title.done { color: var(--text-2); }
+.tick-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; margin-top: 3px; font-size: 13px; color: var(--text-2); }
+.tick-sub > span { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.tick-sub .icon { width: 14px; height: 14px; }
+.tick-sub .tm { color: var(--accent-ink); }
+.tick-cell.tone-danger .tick-button:not(.done)::before { box-shadow: inset 0 0 0 2px var(--danger); background: color-mix(in oklch, var(--danger) 10%, transparent); }
+.tick-cell.tone-accent .tick-button:not(.done)::before { box-shadow: inset 0 0 0 2px var(--accent-ink); background: color-mix(in oklch, var(--accent-ink) 10%, transparent); }
+.tick-cell:not(:has(.tick-sub)) { align-items: center; }
+.tick-cell:not(:has(.tick-sub)) .tick-main { padding-top: 0; }
+/* a mouse on a wide table: one dense line, the table's other columns say what the meta line says */
+@media not (pointer: coarse) {
+  @container t-table (min-width: 640px) {
+    .tick-cell.compact { align-items: center; }
+    .tick-cell.compact .tick-main { padding-top: 0; overflow: hidden; }
+    .tick-cell.compact .tick-title { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tick-cell.compact .tick-sub { display: none; }
+  }
+}
+/* ---- part: Components/MainSide/MainSide.css ---- */
+/* MainSide: a main column and a side column of 320 px, side by side from 1000 px of the content's own width, stacked below (a container query). */
+.main-side { container: main-side / inline-size; }
+.main-side-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-items: start; }
+.main-side-main, .main-side-side { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
+@container main-side (min-width: 1000px) { .main-side-grid { grid-template-columns: minmax(0, 1fr) 320px; gap: var(--s5); } }
+/* ---- part: Components/Flag/Flag.css ---- */
+/* Flag: the picture of a country (Flag.cs). A small rounded corner of the look and a hairline inside the edge, so a white flag shows on a white page. Tokens only. */
+.flag { display: inline-block; flex: none; vertical-align: -0.2em; border-radius: calc(var(--r-xs) / 2); outline: 1px solid color-mix(in oklab, var(--text) 16%, transparent); outline-offset: -1px; background: var(--surface-2); object-fit: cover; }
+.flag-code { color: var(--text-2); font: 600 var(--text-xs)/1 var(--font); letter-spacing: 0.04em; }

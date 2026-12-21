@@ -6,9 +6,11 @@ ai-card
 app-grid-with-a-folder
 appearance-card
 apply-steps-with-states
+arrow-link
 attachments
 auth-card
 avatar
+badge-with-a-text
 bar-chart--donut-and-line-chart
 bottom-sheet
 buttons
@@ -25,6 +27,7 @@ chart-data-selector
 chart-donut
 chart-lines
 chart-with-legend
+check-chips
 check-list
 chips
 chips-with-a-label-and-numbers
@@ -32,6 +35,8 @@ choice-tiles
 choice-tiles-in-error
 choices
 choosing-rows
+code-field
+code-view
 colour-choice
 confirm
 confirm-dialog
@@ -39,6 +44,8 @@ context-menu
 copy-text
 country-list
 date--month-and-time-fields--and-a-choice-of-three
+day-balance
+day-lead
 day-list
 day-list-without-a-date
 dense-list
@@ -46,7 +53,7 @@ desktop-shell--dock--window--launcher
 dialog-in-two-columns
 dialog-page
 dialog-with-a-notice
-drag-helper
+difference-of-two-texts
 dropdown-with-search
 el--text--t--say-and-sayat
 empty-state
@@ -60,13 +67,13 @@ file-rows-and-file-tiles
 filter-bar
 filter-chips-with-counts
 filter-sheet
+flag
 flash
 folding-card
 foot-bar-of-a-step-flow
 form-dialog
 form-with-fields
 gallery
-glance-parts
 grouped-list
 head-field
 hero-card-with-a-number-trio
@@ -86,14 +93,20 @@ list-with-an-add-row-and-a-delete-row
 live-feed
 live-log
 live-region
+live-table--list-changed
+live-terminal
 log
+main-and-side-column
 mark-choice
 mark-of-an-app
+marked-field
 menu
 menu-badge
 meter-with-a-threshold-mark
+money
 monotext
 month-grid
+more-link
 notices-and-badges
 notifications
 number-boxes
@@ -105,7 +118,6 @@ part-that-arrives-later
 passkey-button
 period-stepper
 pill
-popover-anchored-to-a-button
 post-and-swap
 post-button
 problem-notice
@@ -118,7 +130,6 @@ range-with-two-ends
 result-box
 result-card
 ring--meter-and-spark
-round-close-button
 rows-with-meters--links-and-tags
 search-results-and-sources
 secret-shown-once
@@ -129,6 +140,7 @@ settings-layout
 settings-under-one-form
 settings-with-a-placeholder
 short-date
+shown-when
 side-menu
 side-panel
 small-bars
@@ -156,8 +168,8 @@ table-with-detail
 table-with-groups
 table-with-row-keys
 table-with-tinted-rows
+task-row-with-a-tick-ring
 taskbar--windows-of-an-app
-taskbar-key-with-strokes
 terminal-and-remote-desktop-screens
 text-cut-after-some-lines
 text-steps-and-flow-steps
@@ -171,7 +183,6 @@ title--back-link-and-big-head
 toast-with-undo
 toggle-chip
 toolbar
-tray--the-status-area
 twelve-months
 two-fields--password-eye-and-a-wide-button
 two-forms-on-a-page
@@ -181,6 +192,7 @@ wake-a-sleeping-resource
 week-grid-and-weekday-strip
 week-square-year-grid
 weekday-chips
+widget-grid
 widget-tiles
 words-of-time
 workspace--first-state

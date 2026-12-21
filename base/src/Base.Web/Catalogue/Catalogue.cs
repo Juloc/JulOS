@@ -305,7 +305,7 @@ internal sealed class CatalogueDeskPage(BaseAppOptions options, TextCatalog text
         string N(string id) => System.Text.Encoding.UTF8.GetString(set.Get("deskdemo.app." + id));
         return
         [
-            new("todo", N("todo"), "/icon.svg", Path, "tasks", Symbol: "check", ImageHref: AppIcons.FamilyPath("to-do")), new("calendar", N("calendar"), "/icon.svg", "https://calendar.example.com/", "dates", Symbol: "calendar", ImageHref: AppIcons.FamilyPath("calendar")),
+            new("todo", N("todo"), "/icon.svg", Path, "tasks", Frame: true, Symbol: "check", ImageHref: AppIcons.FamilyPath("to-do")), new("calendar", N("calendar"), "/icon.svg", "https://calendar.example.com/", "dates", Symbol: "calendar", ImageHref: AppIcons.FamilyPath("calendar")),
             new("files", N("files"), "/icon.svg", "https://files.example.com/", Symbol: "folder", ImageHref: AppIcons.FamilyPath("files")), new("mail", N("mail"), "/icon.svg", "https://mail.example.com/", Symbol: "inbox", ImageHref: AppIcons.FamilyPath("mail")),
             new("photos", N("photos"), "/icon.svg", "https://photos.example.com/", Symbol: "image", ImageHref: AppIcons.FamilyPath("photos")), new("finance", N("finance"), "/icon.svg", "https://finance.example.com/", Symbol: "coin", ImageHref: AppIcons.FamilyPath("finance")),
             new("nas", "NAS", "/icon.svg", "https://nas.example.com/", Symbol: "disk", ImageHref: AppIcons.FamilyPath("nas")), new("docker", "Docker", "/icon.svg", "https://docker.example.com/", Symbol: "cpu", ImageHref: AppIcons.FamilyPath("docker")),
@@ -375,7 +375,7 @@ internal sealed class CatalogueDeskPage(BaseAppOptions options, TextCatalog text
             Frames = _local is null ? Framed : [.. Framed, _local],       // ?frame=http://localhost:PORT: a program of this machine, for a look at windows of another origin (only this machine is taken)
             Places = All[8],       // decision 502: with DeskOptions.OwnPlaces its own pages open as windows
             Open = _open,
-            Windows = [new DeskWin(Apps[2], state.Windows[0], DeskDemoWindows.Files()) { Live = _live }, new DeskWin(Apps[0], state.Windows[1], DeskDemoWindows.Todo()) { Focus = true, Title = _many ? "Todo \u00b7 shopping" : null }, .. ManyMore(state.Windows[1])],
+            Windows = [new DeskWin(Apps[2], state.Windows[0], DeskDemoWindows.Files()) { Live = _live, Own = !_live }, new DeskWin(Apps[0], state.Windows[1], DeskDemoWindows.Todo()) { Own = true, Focus = true, Title = _many ? "Todo \u00b7 shopping" : null }, .. ManyMore(state.Windows[1])],
             WidgetCatalog = _empty ? [] : WidgetsDemo.All, WidgetsOpen = _widgets,
             Status = _remote ? new DeskDemoRemote() : new DeskDemoStatus(),       // a made-up battery value: a real host gives its own
             StartImage = AppIcons.FamilyPath("julos"),       // the start button is the JulOS picture
@@ -422,7 +422,7 @@ internal static class WidgetsDemo
             new(3, "To-Do", Pick(l, "Tidy up", "Bad putzen"), Pick(l, "Due today \u00b7 home", "Heute f\u00e4llig \u00b7 Wohnung"), null, "info", now.AddMinutes(-20), false)];
     }
 
-    public static IComponent Number(string value, string label) => new El(Tag.Div, new El(Tag.B, new Text(value)), new El(Tag.Span, new Text(label))).Class("d-big");
+    public static IComponent Number(string value, string label) => new WidgetNumber(new Text(value), new Text(label));
 
     private static IComponent Dates() => new RowList(new ListRow(null, new Text("Dentist"), new Text("10:30")), new ListRow(null, new Text("Parents' evening"), new Text("14:00")), new ListRow(null, new Text("Training"), new Text("18:30"))) { Variant = ListVariant.Dense };
 

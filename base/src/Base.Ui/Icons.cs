@@ -17,6 +17,9 @@ public sealed class IconSet(string file, bool filled)
     /// <summary>The address of the sprite under the build id.</summary>
     public string File => file;
 
+    /// <summary>The address of another file of the base under the same build id (<c>flags/de.svg</c>): the icon file's folder.</summary>
+    internal string Asset(string path) => file[..(file.LastIndexOf('/') + 1)] + path;
+
     /// <summary>The filled pack: the areas of an icon are filled; else the lines only (the default pack).</summary>
     public bool Filled => filled;
 }

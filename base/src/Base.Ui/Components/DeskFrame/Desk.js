@@ -59,6 +59,7 @@ class BDesk extends HTMLElement {
   #hint = null;                 // the preview of a snap
   #timer = 0;
   #drag = null;
+  #closedOwn = new Map();       // a closed own program window (data-own, decision 851): kept by app id so its tile opens it again with its content, never as an empty frame
   #places = '';                 // the id of the app whose own places open as windows (data-places, decision 502); '' when the desk has none
   #deskPath = '';               // the path of this desk: it never opens inside a window
   #picker = null;               // the picker of snap layouts (.d-snaps), shown under the maximise button of #pickFor
@@ -198,7 +199,7 @@ class BDesk extends HTMLElement {
   #live(win) {
     const body = win.querySelector('.d-wbody');
     const href = win.dataset.href ?? '';
-    if (!body || !win.hasAttribute('data-frame') || body.querySelector('iframe') || !web(href)) return;
+    if (!body || !win.hasAttribute('data-frame') || win.hasAttribute('data-own') || body.querySelector('iframe') || !web(href)) return;
     const frame = document.createElement('iframe');
     frame.src = href;
     frame.name = frameName(matchMedia(PHONE).matches);      // the phone shell's frames say so (PhoneBack.js): the page in it leaves out its own bar of places
@@ -853,6 +854,8 @@ class BDesk extends HTMLElement {
     const href = absolute(link.getAttribute('href') ?? '');
     const have = this.#windowsOf(id);
     if (have.length) { this.#focus(have.find((w) => absolute(w.dataset.href ?? '') === href) ?? have.at(-1)); return true; }
+    const kept = this.#closedOwn.get(id);
+    if (kept) { this.#closedOwn.delete(id); this.#work.append(kept); this.#focus(kept); return true; }      // an own program comes back with its content
     const name = link.getAttribute('aria-label') || link.textContent.trim();
     return !!this.#make(id, name, href, link.querySelector('.ico'));
   }
@@ -888,6 +891,7 @@ class BDesk extends HTMLElement {
   #close(win) {
     const wasFront = win.classList.contains('focus');
     const had = wasFront || win.contains(document.activeElement);
+    if (win.hasAttribute('data-own') && win.dataset.app) { win.classList.remove('focus'); this.#closedOwn.set(win.dataset.app, win); }
     win.remove();
     if (wasFront) this.#next(); else this.#sync(true);
     if (had) this.#enter(this.#all.find((w) => w.classList.contains('focus')));

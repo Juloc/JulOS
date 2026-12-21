@@ -213,7 +213,7 @@ public partial class GoogleClientTests
     }
 
     [Fact]
-    public async Task Typed_values_work_an_empty_secret_keeps_the_stored_one_and_the_version_grows_only_when_the_id_or_the_secret_changes()
+    public async Task Typed_values_work_an_empty_secret_keeps_the_stored_one_for_the_same_id_alone_and_the_version_grows_only_when_the_id_or_the_secret_changes()
     {
         await using var w = await World.StartAsync();
         // a first save needs the secret
@@ -232,7 +232,10 @@ public partial class GoogleClientTests
         // a new secret and a new id are a new version
         Assert.Equal(HttpStatusCode.SeeOther, (await w.SaveAsync(("client_id", ClientId), ("client_secret", Secret + "-2"), ("redirect_uris", Callback(Todo)))).Status);
         Assert.Equal(2, await w.Host.ScalarAsync<int>("select version from google_client"));
-        Assert.Equal(HttpStatusCode.SeeOther, (await w.SaveAsync(("client_id", "another." + ClientId), ("client_secret", ""), ("redirect_uris", ""))).Status);
+        // a new id with the secret left empty is refused: the old secret belongs to the old client
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await w.SaveAsync(("client_id", "another." + ClientId), ("client_secret", ""), ("redirect_uris", ""))).Status);
+        Assert.Equal(2, await w.Host.ScalarAsync<int>("select version from google_client"));
+        Assert.Equal(HttpStatusCode.SeeOther, (await w.SaveAsync(("client_id", "another." + ClientId), ("client_secret", Secret + "-2"), ("redirect_uris", ""))).Status);
         var answer = await w.FetchAsync(w.Key);
         Assert.Equal((3, "another." + ClientId, Secret + "-2"), (answer.Body.GetProperty("version").GetInt32(), answer.Body.GetProperty("clientId").GetString(), answer.Body.GetProperty("clientSecret").GetString()));
         Assert.Equal(1, await w.Host.CountAsync("select count(*) from google_client"));

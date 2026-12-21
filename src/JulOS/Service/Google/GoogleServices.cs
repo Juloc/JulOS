@@ -53,8 +53,8 @@ public sealed class SaveGoogleClient(SecretBox box, AuditStore audit, TimeProvid
         var read = GoogleRules.Read(c.In);
         var old = await GoogleStore.FindForUpdateAsync(c.Tx, c.Ct);
         var oldSecret = old is null ? null : GoogleStore.Open(box, old);
-        var secret = read.Secret ?? oldSecret;
-        if (secret is null) return CentreErrors.Field(GoogleRules.Secret, "required");          // a first save, or a stored secret that no longer opens: the person types one
+        var secret = read.Secret ?? (old?.ClientId == read.ClientId ? oldSecret : null);
+        if (secret is null) return CentreErrors.Field(GoogleRules.Secret, "required");          // a first save, a new client id, or a stored secret that no longer opens: the person types one (an old secret never pairs with another client)
         var now = clock.GetUtcNow();
         int version;
         if (old is null)

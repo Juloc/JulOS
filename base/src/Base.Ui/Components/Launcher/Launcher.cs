@@ -99,9 +99,9 @@ public sealed class Launcher(DeskState state, IReadOnlyList<AppEntry> apps, stri
     private const int HomeDock = 4;
 
     /// <summary>The apps of the dock (the phone's row, the PC's taskbar), the one rule: the pinned apps, else, for a person who has not arranged anything, the first four. Shared, so the two never differ.</summary>
-    internal static List<string> DockIds(DeskState state, IReadOnlyList<AppEntry> apps, IReadOnlyDictionary<string, AppEntry> byId)
+    internal static List<string> DockIds(DeskState state, IReadOnlyList<AppEntry> apps, IReadOnlyDictionary<string, AppEntry> byId, bool allPinned = false)
     {
-        var dock = state.Pinned.Where(byId.ContainsKey).Take(HomeDock).ToList();
+        var dock = state.Pinned.Where(byId.ContainsKey).Take(allPinned ? int.MaxValue : HomeDock).ToList();       // the PC's taskbar shows every pinned app; the phone's row keeps four
         if (dock.Count == 0 && !state.Arranged) dock = apps.Select(a => a.Id).Distinct(StringComparer.Ordinal).Take(HomeDock).ToList();
         return dock;
     }

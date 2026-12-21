@@ -261,6 +261,18 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Forms", "Range with two ends", "A range from and to: a set-in track with the chosen span in the accent colour and two knobs, and under it two number fields (From, To) that post under their own names. Without script the two fields work alone; with script the knobs and the fields follow each other (arrow keys on a knob), from never goes above to. FormRange.Read gives the posted ends kept inside the range and swapped when crossed.", typeof(FormRange))]
+    private static IComponent FormRangeExample()
+    {
+        // show
+        var state = FormState.Empty;
+        return new Form(Here,
+            new FormRange("year_from", "year_to", "catalog.range.year", state, 1950, 2026, 1990, 2010),
+            new FormRange("rating_from", "rating_to", "catalog.range.rating", state, 0, 10, 0, 10) { HintKey = "catalog.range.hint" },
+            Button.Primary("common.save"));
+        // end
+    }
+
     [Example("Forms", "Choice tiles in error", "The same tiles after a failed post: the error stands under them in words with a mark, like every other control's (FORM-02).", typeof(ChoiceTiles))]
     private static IComponent ChoiceTilesErrorExample()
     {

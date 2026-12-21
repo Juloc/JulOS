@@ -32,6 +32,7 @@ Styles/legacy-late-2.css
 Components/DeskFrame/DeskFrame.css
 Components/TaskParts/TaskParts.css
 Components/Tray/Tray.css
+Components/Glance/Glance.css
 Components/MonthGrid/MonthGrid.css
 Components/Files/Files.css
 Styles/legacy-late-3.css
@@ -55,6 +56,7 @@ Components/States/States.css
 Components/TopBar/TopBar.css
 Components/SettingsLayout/SettingsLayout.css
 Components/HeadField/HeadField.css
+Components/FormRange/FormRange.css
 Components/ItemPage/ItemPage.css
 Components/FormDialog/FormDialog.css
 Components/Card/CardTitle.css

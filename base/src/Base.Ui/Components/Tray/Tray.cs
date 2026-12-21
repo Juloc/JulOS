@@ -20,6 +20,12 @@ public sealed record TrayData
 
     public string? Remote { get; init; }
 
+    /// <summary>Only for a fixed demo (the catalogue): the charge in percent the phone's status bar shows. A real device gives none: the script asks <c>navigator.getBattery</c> and shows nothing where the browser has no battery (decision 852).</summary>
+    public int? Battery { get; init; }
+
+    /// <summary>Only for a fixed demo: whether the connection mark shows "on" (true) or "off" (false). None: the script reads <c>navigator.onLine</c>.</summary>
+    public bool? Online { get; init; }
+
     public string? Zone { get; init; }
 
     public string? DeviceZone { get; init; }
@@ -79,7 +85,7 @@ public sealed class Tray(TrayData data, string? popover = null) : IComponent
         h.Open(Tag.Span); h.Class(Compact ? "tray compact"u8 : "tray"u8);
         if (!Compact && data.Status is { } status) { h.Open(Tag.Span); h.Class("tray-status"u8); status.Write(ref h); h.Close(Tag.Span); }
         if (data.Remote is { Length: > 0 } remote) { h.Open(Tag.Span); h.Class("tray-remote"u8); Icon.Write(ref h, Ic.Monitor); h.Open(Tag.Span); h.Text(remote); h.Close(Tag.Span); h.Close(Tag.Span); }
-        if (Compact) AppIcons(ref h);
+        if (Compact) { AppIcons(ref h); WriteSystem(ref h); }
         if (!Compact && popover is not null) { h.Open(Tag.Button); h.Class("tray-key"u8); h.Class("d-clockkey"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, popover); h.AttrT(Attr.AriaLabel, "desk.clock"); }
         else { h.Open(Tag.Span); h.Class("tray-key"u8); }
         h.Open(Tag.Span); h.Class("d-rel"u8); Bell.Count(ref h, data.Total, "d-cnt"u8); h.Close(Tag.Span);
@@ -89,15 +95,32 @@ public sealed class Tray(TrayData data, string? popover = null) : IComponent
     }
 
     /// <summary>The clock (<c>b-clock</c>): the time over the date, in the person's zone, else the device's; the script keeps it running. The notices panel of a phone writes the same one, larger.</summary>
-    internal static void WriteClock(ref Html h, TrayData data)
+    internal static void WriteClock(ref Html h, TrayData data, string cls = "d-clock", bool longDate = false)
     {
         h.Use("c/Clock.js");
-        h.Open(Tag.BClock); h.Class("d-clock"u8);
+        h.Open(Tag.BClock); h.Class(cls); if (longDate) h.Set(Attr.Data("long"), "1");
         if (data.Zone is { Length: > 0 } chosen && chosen != Base.Service.Zones.Device) h.Set(Attr.Data("zone"), chosen);
         else if (data.DeviceZone is { Length: > 0 } device) h.Set(Attr.Data("zone"), device);
         h.Open(Tag.B); h.Clock(h.Context.Now); h.Close(Tag.B);
         h.Open(Tag.Span); h.ShortDate(h.Context.Now); h.Close(Tag.Span);
         h.Close(Tag.BClock);
+    }
+
+    /// <summary>
+    /// The right end of the phone's status bar (decision 852): a connection mark and a battery, both hidden until <c>Phone.js</c> knows what the device says (<c>navigator.onLine</c>, <c>navigator.getBattery</c>; a device that tells nothing shows nothing).
+    /// A fixed demo gives <see cref="TrayData.Battery"/> and <see cref="TrayData.Online"/>: the script then shows those instead.
+    /// </summary>
+    private void WriteSystem(ref Html h)
+    {
+        h.Open(Tag.Span); h.Class("tray-sys"u8);
+        if (data.Battery is { } battery) h.Set(Attr.Data("battery"), battery.ToString(CultureInfo.InvariantCulture));
+        if (data.Online is { } online) h.Set(Attr.Data("online"), online ? "1" : "0");
+        h.AttrT(Attr.Data("battery-label"), "tray.battery", ("n", "{n}"));
+        h.AttrT(Attr.Data("online-label"), "tray.online");
+        h.AttrT(Attr.Data("offline-label"), "tray.offline");
+        h.Open(Tag.Span); h.Class("tray-net"u8); h.Set(Attr.Hidden, ""); h.Set(Attr.Role, "img"); Icon.Write(ref h, Ic.Wifi); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("tray-batt"u8); h.Set(Attr.Hidden, ""); h.Set(Attr.Role, "img"); h.Open(Tag.I); h.Close(Tag.I); h.Close(Tag.Span);
+        h.Close(Tag.Span);
     }
 
     /// <summary>The apps that have notices, as their small icons with the count (a phone's status bar).</summary>

@@ -59,7 +59,7 @@ public sealed class Tag
     public static readonly Tag Svg = E("svg"), Path = E("path"), Circle = E("circle"), Rect = E("rect"), Ellipse = E("ellipse"), Use = E("use");
 
     // the script of a page (a module file under the build id; never inline, SEC-02) and the custom elements of the parts that need script (CODE-06: the element wraps working markup, no shadow DOM)
-    public static readonly Tag Script = E("script"), BDeferred = E("b-deferred"), Noscript = E("noscript"), BDropdown = E("b-dropdown"), BDate = E("b-date"), BTable = E("b-table"), BColor = E("b-color");
+    public static readonly Tag Script = E("script"), BDeferred = E("b-deferred"), Noscript = E("noscript"), BDropdown = E("b-dropdown"), BDate = E("b-date"), BTable = E("b-table"), BColor = E("b-color"), BRange = E("b-range");
 
     // step 7a: the browser's own disclosure (a folding card, a menu, a split button) and the one custom element that closes it on a press outside
     public static readonly Tag Details = E("details"), Summary = E("summary"), BMenu = E("b-menu");

@@ -63,8 +63,9 @@ button.d-mb:hover, button.d-mb:focus-visible { background: color-mix(in oklab, v
 .d-cell { position: absolute; z-index: 1; pointer-events: none; border-radius: 10px; background: color-mix(in oklab, var(--accent) 22%, transparent); box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--accent) 60%, transparent); }
 .d-icons > * { pointer-events: auto; }
 /* the default arrangement (decision 850): icons nobody has put in a cell stand in ONE row along the top, centred, large, the name under each; an icon the person drags into a cell leaves the row and keeps its cell */
-.d-icons > .d-row { position: absolute; top: 0; left: 0; right: 0; display: flex; justify-content: center; align-items: flex-start; gap: 4px; pointer-events: none; }
-.d-icons > .d-row > .tl { pointer-events: auto; flex: none; width: 92px; height: 92px; }
+.d-icons > .d-row { position: absolute; top: 14px; left: 0; right: 0; display: flex; justify-content: center; align-items: flex-start; gap: 12px; pointer-events: none; }
+.d-icons > .d-row > .tl { pointer-events: auto; flex: none; width: 92px; height: 108px; }
+.d-icons > .d-row > .tl .ico { --i: 64px; }     /* the row on the wall: large pictures with room (the reference), the icons put in a cell stay at the size of the cell */
 .d-icons .tl .ico { --i: 54px; }
 .d-icons .tl { width: 100%; height: 100%; box-sizing: border-box; padding: var(--s1); gap: var(--s1); }
 .d-icons .tl > span:last-child { max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: normal; color: var(--text); text-shadow: 0 0 2px var(--surface), 0 0 6px var(--surface), 0 1px 12px var(--surface); font-weight: 500; }     /* names on the wallpaper, readable in light and dark */
@@ -210,13 +211,14 @@ b-desk.dragging iframe { pointer-events: none; }
 /* the taskbar (decision 500, D1): full width at the bottom, 48 px; the start button, the pinned apps and (from script) the open ones, one icon per app; the tray at the right. An app with several windows lists them above its icon (.d-wlist, Desk.js) */
 .d-dock { position: absolute; z-index: 20; left: var(--bar-m); right: var(--bar-m); bottom: var(--bar-m); height: var(--bar-h); display: flex; align-items: center; gap: var(--s2); padding: 0 var(--s3) 0 var(--s2); border-radius: calc(var(--bar-h) * 0.36); background: var(--g-strong); backdrop-filter: var(--g-blur); -webkit-backdrop-filter: var(--g-blur); box-shadow: var(--g-edge), var(--lift-2); }
 .d-dock.inline { position: relative; inset: auto; height: 60px; width: 100%; max-width: 760px; margin: 0 auto; border-radius: 22px; }
-.d-dk { position: relative; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--r-s); background: none; color: inherit; cursor: pointer; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.d-dk { position: relative; display: grid; place-items: center; width: calc(var(--bar-h) - 8px); height: calc(var(--bar-h) - 8px); padding: 0; border: 0; border-radius: var(--r-s); background: none; color: inherit; cursor: pointer; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .d-dk:hover, .d-dk:focus-visible, .d-dk.open { background: color-mix(in oklab, var(--text) 10%, transparent); outline: none; }
-.d-dk .ico { --i: 30px; }
-.d-dk[data-focused] { background: var(--accent-soft); }
+.d-dk .ico { --i: calc(var(--bar-h) - 20px); }
+.d-dk[data-focused] { background: var(--key-fill); box-shadow: var(--raised); }       /* the active app: a light raised plate under its picture (decision 850) */
 .d-dk[data-focused]:hover, .d-dk[data-focused]:focus-visible { background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent-ink) 30%, transparent); }
 .d-item { display: grid; }
-.d-dock .d-start-btn { margin-right: 4px; width: 46px; height: 46px; }
+.d-dock .d-start-btn { margin-right: 4px; width: calc(var(--bar-h) - 6px); height: calc(var(--bar-h) - 6px); }
+.d-start-btn .ico { --i: calc(var(--bar-h) - 12px); }      /* the JulOS 3D picture, no plate behind it */
 .d-start-btn .ico.soft { --i: 40px; border-radius: var(--r-m); background: var(--accent-fill); color: var(--on-accent-mark); box-shadow: var(--raised-small); }
 .d-open { display: contents; }
 /* one continuous taskbar (decision 817): the start and the search at the left, the keys of the apps in the middle, the status, the clock with the notices and the person at the right */
@@ -283,12 +285,13 @@ b-context:defined > b-menu > .menu-wrap:not([open]) > summary:focus-visible { po
 .d-glance > b { display: block; font: 300 40px/1.05 var(--font-head); letter-spacing: -0.035em; }
 .d-glance > span { display: block; margin-top: 6px; font: 500 var(--text-m)/1.2 var(--font); }
 .l-widgets:empty { display: none; }
-.l-widgets { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 160px; gap: 12px; padding: var(--s3) var(--s3) 0; align-content: start; flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 12px; }       /* the widgets take the room left and scroll in their own box only when they do not fit (decision 469) */
+.l-widgets { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 176px; gap: 12px; padding: var(--s3) var(--s3) 0; align-content: start; flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 12px; }       /* the widgets take the room left and scroll in their own box only when they do not fit (decision 469) */
 .l-scroll { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }       /* the home screen as a whole does not scroll: the glance, the widgets' box, the apps, then the dock and the search bar */
-.l-top { display: flex; align-items: flex-start; margin: var(--s2) var(--s3) 0; padding: var(--s3) var(--s4); border-radius: 28px; background: var(--plate-fill); box-shadow: var(--plate); flex-shrink: 0; }       /* the glance stands on the base's plate, like the widgets and the dock (decision 851) */
+.l-top { display: flex; align-items: flex-start; margin: var(--s2) var(--s3) 0; padding: var(--s3) var(--s4); border-radius: 28px; background: var(--glass); box-shadow: var(--plate); flex-shrink: 0; }       /* the glance stands on the base's plate, like the widgets and the dock (decision 851) */
 .l-top:has(.l-glance:empty) { display: none; }
-.l-wmore { flex-shrink: 0; height: calc(6px + var(--touch)); padding: 6px var(--s4) 0; display: flex; justify-content: center; }
-.l-widgets .wg { border-radius: 28px; background: var(--plate-fill); box-shadow: var(--plate); }
+.l-wmore { display: none; flex-shrink: 0; height: calc(6px + var(--touch)); padding: 6px var(--s4) 0; justify-content: center; }
+.l-widgets .wg { border-radius: 28px; background: var(--glass); box-shadow: var(--plate); }       /* the cards are white glass (the kit's card material); the dock keeps the plate fill */
+.l-widgets .wg:has(.wg-inline) .wg-skel { display: none; }       /* the host's own content is there with the page: the skeleton's tint would only grey the plate (decision 852) */
 .l-fav { flex-shrink: 0; grid-template-columns: repeat(4, 1fr); gap: 12px 0; padding: var(--s4) 12px 0; align-content: start; margin-top: auto; max-height: calc(5 * 92px + 20px); overflow-y: auto; overscroll-behavior: contain; padding-bottom: 12px; --rows: 0; min-height: calc(32px + var(--rows) * (62px + 1.3 * var(--text-xs)) + max(var(--rows) - 1, 0) * 12px); }       /* the server names the rows (r1 to r5): their height is held while the tiles are still being read (decision 721) */
 .l-fav.r1 { --rows: 1; } .l-fav.r2 { --rows: 2; } .l-fav.r3 { --rows: 3; } .l-fav.r4 { --rows: 4; } .l-fav.r5 { --rows: 5; }
 .l-edge { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; height: calc(22px + env(safe-area-inset-bottom)); touch-action: none; }       /* a swipe up from the bottom edge opens the open apps (Switch.js) */
@@ -317,6 +320,7 @@ b-home .l-remove.drop { background: color-mix(in oklab, var(--danger, var(--acce
 .l-editbar { display: none; gap: var(--s2); }
 b-home.editing .l-pill { display: none; }
 b-home.editing .l-editbar { display: flex; }
+b-home.editing .l-wmore { display: flex; }
 b-home.editing .l-fav { background-color: color-mix(in oklab, var(--text) 6%, transparent); border-radius: 28px; }
 b-home.editing .l-fav > *, b-home.editing .l-dock > * { position: relative; scale: 0.94; }
 b-home.editing .tl, b-home.editing .tl.folder { touch-action: none; }
@@ -425,7 +429,7 @@ b-switch:defined ~ .d-dock .d-sw-btn { display: inline-flex; }
   .p-home i { display: block; width: 18px; height: 18px; border: 2.5px solid currentColor; border-radius: 50%; }
   .p-recents i { display: block; width: 18px; height: 18px; border: 2.5px solid currentColor; border-radius: 5px; }
   /* the panel from the top: the whole screen above the navigation, the head with the clock, the quick buttons, then the notices; "Clear all" stays at the foot */
-  .anchored.d-notices:not(.placed) { inset: 0 0 var(--p-nav) 0; width: auto; max-height: none; margin: 0; padding: calc(env(safe-area-inset-top) + var(--s4)) var(--s3) 0; border-radius: 0 0 32px 32px; background: color-mix(in oklab, var(--surface-2) 94%, transparent); box-shadow: var(--lift-3); }
+  .anchored.d-notices:not(.placed) { inset: 0 0 calc(var(--p-nav) + env(safe-area-inset-bottom)) 0; width: auto; height: auto; max-height: none; margin: 0; padding: calc(env(safe-area-inset-top) + var(--s4)) var(--s3) 0; border-radius: 0 0 32px 32px; background: color-mix(in oklab, var(--surface-2) 94%, transparent); box-shadow: var(--lift-3); }
   .d-notices::backdrop, .l-drawer::backdrop, .l-recents::backdrop { background: none; backdrop-filter: none; -webkit-backdrop-filter: none; pointer-events: none; }       /* nothing dims the navigation under a panel, and a press on it goes through */
   .d-notices > .grid-title { margin: var(--s4) var(--s2) var(--s2); }
   .p-head { display: flex; align-items: center; justify-content: space-between; padding: 0 var(--s2); }
@@ -458,3 +462,23 @@ b-search { display: block; }
 .search-group .row .ico { --i: 30px; }
 .search-open { display: block; padding: var(--s2) var(--s1) 0; color: var(--text-2); font-size: var(--text-xs); }
 .search-sources { margin-top: var(--s4); }
+
+/* the windows of the catalogue's demo desk (DeskDemoWindows): a side list at the left, a head, a toolbar and rows, all of the kit's own parts; wide only, the desk is hidden below 600 px */
+.d-app { display: grid; grid-template-columns: 196px minmax(0, 1fr); height: 100%; min-height: 0; }
+.d-app.single { grid-template-columns: minmax(0, 1fr); }
+.d-app-side { margin: 0 0 var(--s3) var(--s3); padding: var(--s3) var(--s2); border-radius: var(--r-l); background: var(--set-in-fill); box-shadow: var(--set-in); overflow: hidden; }
+.d-app-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: var(--s2) var(--s4) var(--s3); overflow: hidden; }
+.d-app-main > .list { flex: 1; min-height: 0; overflow: hidden; }
+.d-app-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); margin: var(--s2) 0 var(--s3); }
+.d-app-head h2 { margin: 0; font: 600 var(--text-l)/1.2 var(--font-head); letter-spacing: -0.015em; }
+.d-app-count, .d-app-foot { color: var(--text-2); font-size: var(--text-xs); }
+.d-app-bar { display: flex; align-items: center; gap: var(--s2); margin: 0 0 var(--s3); }
+.d-app-main > .tabbar { margin-bottom: var(--s2); }
+.d-find { display: inline-flex; align-items: center; gap: var(--s2); width: 220px; height: 36px; padding: 0 var(--s3); border-radius: var(--r-full); background: var(--set-in-fill); box-shadow: var(--set-in); color: var(--text-2); }
+.d-find .icon { width: 16px; height: 16px; flex: none; }
+.d-find input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; box-shadow: none; color: var(--text); font: inherit; outline: none; }
+
+/* the status of the tray (decision 850): a small icon and the number, then the notice count as a round badge */
+.tray-batt { display: inline-flex; align-items: center; gap: var(--s1); }
+.tray-batt .icon { width: 15px; height: 15px; }
+.d-dock .tray .d-cnt { min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px; font-size: 12px; }

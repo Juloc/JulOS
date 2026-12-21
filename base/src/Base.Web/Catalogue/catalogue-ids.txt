@@ -66,6 +66,7 @@ foot-bar-of-a-step-flow
 form-dialog
 form-with-fields
 gallery
+glance-parts
 grouped-list
 head-field
 hero-card-with-a-number-trio
@@ -113,6 +114,7 @@ progress-and-numbers
 push-switch
 qr-code-and-steps
 quiet-link
+range-with-two-ends
 result-box
 result-card
 ring--meter-and-spark

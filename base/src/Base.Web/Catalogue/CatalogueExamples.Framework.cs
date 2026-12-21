@@ -450,6 +450,19 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Frame", "Glance parts", "What a phone's home shows at a glance, as parts an app only fills with data (decision 852): GlanceCard is the big time, the date and \"Up next\" with the next appointment (a bar in its colour, the title, time and place; the part picks the next one from the appointments the app gives); TasksCard is a card of tasks (the title, a chip with how many are open, the first three open ones with a round tick, \"+n more\"); AgendaCard is a day's card (the number and weekday, the first two appointments, \"+n more\"). GlanceCard goes into Launcher.Glance (DeskFrame.Glance); the two cards are the content of a widget tile (WidgetEntry.Content, or the Content of an app's own Widget). They are for display: the app's own page changes the data. The colours are the ten category colours of the base.", typeof(GlanceCard), typeof(TasksCard), typeof(AgendaCard), typeof(AgendaEvent), typeof(TaskLine), typeof(GlanceText))]
+    private static IComponent GlanceExample()
+    {
+        // show
+        AgendaEvent[] Events(DateTimeOffset at) => [new("Doctor's appointment", at.AddHours(2), "15:00", "Park Clinic", 0), new("Weekly market", at.AddHours(5), "17:30", "Market square", 2), new("Training", at.AddHours(8), "20:00", "Sports hall", 5)];
+        var tasks = new WidgetEntry("todo", "Todo", "today", "Today", [WidgetSize.Small], "/base/catalog", new TasksCard("Today", [new("Tidy up"), new("Take out trash"), new("Gift for Olivia"), new("Call the dentist")]));
+        var agenda = new WidgetEntry("calendar", "Calendar", "today", "Today", [WidgetSize.Small], "/base/catalog", new ByLanguage((_, now) => new AgendaCard(DateOnly.FromDateTime(now.UtcDateTime), Events(now))));
+        return new El(Tag.Div,
+            new El(Tag.Div, new ByLanguage((_, now) => new GlanceCard(Events(now)))).Class("l-top"),
+            new El(Tag.Div, new WidgetFrame(tasks, WidgetSize.Small, "/base/catalog"), new WidgetFrame(agenda, WidgetSize.Small, "/base/catalog")).Class("wg-showcase")).Class("stack");
+        // end
+    }
+
     [Example("Actions", "Context menu", "The Menu of an app tile, a dock item, a window's title bar or the desktop, opened where the person points (decision 389 part 5): a right click, a long press on a touch screen (about half a second) or the Menu key / Shift+F10; Escape and a press outside close it. ContextMenu(kind, menu, host) writes the custom element b-context around the host and its existing Menu; kind is app, dock, window or desk. Without script the Menu's own \"⋯\" is there, so nothing needs the script (PAGE-01). The changes of the desk post to the page of the desktop, which hands the fields to ChangeDesk (DeskChange.FromForm).", typeof(ContextMenu))]
     private static IComponent ContextMenuExample()
     {

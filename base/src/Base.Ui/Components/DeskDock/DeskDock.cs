@@ -25,6 +25,9 @@ public sealed class DeskDock(IReadOnlyList<AppEntry> pinned, string action) : IC
         if (app.Frame && app.Dock) h.Flag(DataDock);        // the app says in its manifest that it sends sub-items to the dock (decision 475): its window may be heard, no other
     }
 
+    /// <summary>The picture of the start button (decision 850): a path of this server; null (or any other address) keeps the kit's grid symbol, which also stands under the picture while it loads.</summary>
+    public string? StartImage { get; init; }
+
     /// <summary>What stands at the right of the bar: the overview, the status, the clock with the number of notices and the person (written by <see cref="DeskFrame"/>).</summary>
     public IComponent? Tray { get; init; }
 
@@ -37,7 +40,8 @@ public sealed class DeskDock(IReadOnlyList<AppEntry> pinned, string action) : IC
         var act = action;
         h.Open(Tag.Nav); h.Class(Inline ? "d-dock bottom inline" : "d-dock bottom"); h.AttrT(Attr.AriaLabel, "desk.dock");
         h.Open(Tag.Button); h.Class("d-dk"u8); h.Class("d-start-btn"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, DeskFrame.StartId); h.AttrT(Attr.AriaLabel, "desk.start");
-        h.Open(Tag.Span); h.Class("ico"u8); h.Class("soft"u8); Icon.Write(ref h, Ic.Grid); h.Close(Tag.Span);
+        if (Base.Service.RequestChecks.IsOwnImagePath(StartImage)) new AppIcon("/icon.svg", "Start", Ic.Grid, StartImage).Write(ref h);
+        else { h.Open(Tag.Span); h.Class("ico"u8); h.Class("soft"u8); Icon.Write(ref h, Ic.Grid); h.Close(Tag.Span); }
         h.Close(Tag.Button);
         Lead?.Write(ref h);
         // the keys of the apps in the middle: the pinned ones, then (from script) the ones that are open without being pinned, local and remote alike (decision 817)

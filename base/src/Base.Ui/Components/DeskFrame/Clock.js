@@ -18,7 +18,8 @@ class BClock extends HTMLElement {
     const lang = document.documentElement.lang || undefined;
     let zone = this.dataset.zone || undefined;
     try { new Intl.DateTimeFormat(lang, { timeZone: zone }); } catch { zone = undefined; }      // a zone this browser does not know: the device's
-    this.#date = new Intl.DateTimeFormat(lang, { timeZone: zone, weekday: 'short', day: 'numeric', month: 'short' });
+    const long = this.hasAttribute('data-long');      // the glance on a phone's home: the weekday and the month in full (decision 852)
+    this.#date = new Intl.DateTimeFormat(lang, { timeZone: zone, weekday: long ? 'long' : 'short', day: 'numeric', month: long ? 'long' : 'short' });
     this.#time = new Intl.DateTimeFormat(lang, { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   }
 

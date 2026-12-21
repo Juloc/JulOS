@@ -3,7 +3,8 @@ using System.Globalization;
 namespace Base.Ui;
 
 /// <summary>
-/// The launcher of a phone (SHELL-03, below 600 px; above it the stylesheet hides it): what is at a glance, the widgets, the favourites, the pinned apps of the dock in a row and the search pill that opens the app drawer.
+/// The launcher of a phone (SHELL-03, below 600 px; above it the stylesheet hides it): what is at a glance, the widgets, the free grid of icons, the pinned apps of the dock in a row and the "All apps" pill that opens the app drawer
+/// (a swipe up does too). A long press edits the home screen (Home.js): icons move, one is taken off, widgets are added. The status bar, the notices and the three navigation buttons are not here: <see cref="DeskFrame"/> writes them for every screen of the phone (decision 851).
 /// The drawer (the whole grid with its search) and the recent apps (the windows the desk remembers, as cards) are the browser's own popovers, so they open and close without script; the search is a GET form, and a page that
 /// comes back with <c>?q=</c> shows the drawer open, filtered on the server (a popover cannot start open). Written next to the desktop on the one address: the stylesheet chooses which shows.
 /// </summary>
@@ -13,9 +14,6 @@ public sealed class Launcher(DeskState state, IReadOnlyList<AppEntry> apps, stri
 
     /// <summary>Where the script of the drawer's grid posts the folders and the order (<c>POST /api/desk</c>); the desktop passes its own.</summary>
     public string? SaveTo { get; init; }
-
-    /// <summary>The address of the search page (decision 398): the pill opens the search of every source, and a round button beside it the drawer of the apps. None: the pill opens the drawer.</summary>
-    public string? SearchAt { get; init; }
 
     /// <summary>The words of the search the page came back with (<c>?q=</c>): the drawer shows, filtered.</summary>
     public string? Query { get; init; }
@@ -32,12 +30,6 @@ public sealed class Launcher(DeskState state, IReadOnlyList<AppEntry> apps, stri
     /// <summary>There are widgets to choose from: a link under the tiles opens the picker (<c>?widgets=1</c>).</summary>
     public bool WidgetsAvailable { get; init; }
 
-    /// <summary>The name of the person: their initial opens the person menu (<c>person-menu</c>) from the launcher. None: no button (the catalogue).</summary>
-    public string? PersonName { get; init; }
-
-    /// <summary>The number of unread notifications (decision 399): the bell beside the person's initial opens the panel <c>d-notices</c>, which stands outside the desk. Negative: no bell (the catalogue's inline launcher).</summary>
-    public int Unread { get; init; } = -1;
-
     /// <summary>Only for the catalogue: the launcher is a box in the page, not the whole screen.</summary>
     public bool Inline { get; init; }
 
@@ -53,18 +45,6 @@ public sealed class Launcher(DeskState state, IReadOnlyList<AppEntry> apps, stri
         h.Open(Tag.Div); h.Class("l-scroll"u8);
         h.Open(Tag.Div); h.Class("l-top"u8);
         h.Open(Tag.Div); h.Class("l-glance"u8); Glance?.Write(ref h); h.Close(Tag.Div);
-        if (Unread >= 0)
-        {
-            h.Open(Tag.Button); h.Class("d-mb"u8); h.Class("l-bell"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, DeskFrame.NoticesId); h.AttrT(Attr.AriaLabel, "notif.bell"); h.AttrT(Attr.Title, "notif.bell");
-            h.Open(Tag.Span); h.Class("d-rel"u8); Icon.Write(ref h, Ic.Bell); Bell.Count(ref h, Unread, "d-cnt"u8); h.Close(Tag.Span);
-            h.Close(Tag.Button);
-        }
-        if (PersonName is { } name)
-        {
-            h.Open(Tag.Button); h.Class("d-mb"u8); h.Class("d-person"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, "person-menu"); h.Set(Attr.AriaHasPopup, "menu"); h.AttrT(Attr.AriaLabel, "shell.person_menu");
-            DeskFrame.Initial(ref h, name);
-            h.Close(Tag.Button);
-        }
         h.Close(Tag.Div);
 
         if (WidgetTiles.Count > 0 || WidgetsAvailable)
@@ -99,21 +79,16 @@ public sealed class Launcher(DeskState state, IReadOnlyList<AppEntry> apps, stri
         // the strip at the bottom edge: a swipe up from it opens the open apps (Switch.js); the button of the recents does the same for a person who does not swipe
         if (!Inline) { h.Open(Tag.Div); h.Class("l-edge"u8); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Div); }
 
+        // the pill that opens the drawer; while the home screen is edited the same place holds "Widgets" and "Done" (the stylesheet swaps them, Home.js sets the mode)
         h.Open(Tag.Div); h.Class("l-bar"u8);
-        h.Open(Tag.Button); h.Class("l-pill"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, SearchAt is null ? DrawerId : SearchPanel.Id);
-        Icon.Write(ref h, Ic.Search);
-        h.Open(Tag.Span); h.T(SearchAt is null ? "desk.launcher_search" : "search.pill"); h.Close(Tag.Span);
+        h.Open(Tag.Button); h.Class("l-pill"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, DrawerId);
+        Icon.Write(ref h, Ic.Down);
+        h.Open(Tag.Span); h.T("desk.all_apps"); h.Close(Tag.Span);
         h.Close(Tag.Button);
-        if (SearchAt is not null)
-        {
-            // the apps, all of them: the drawer that the pill opened before
-            h.Open(Tag.Button); h.Class("l-round"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, DrawerId); h.AttrT(Attr.AriaLabel, "desk.start"); h.AttrT(Attr.Title, "desk.start");
-            Icon.Write(ref h, Ic.Grid);
-            h.Close(Tag.Button);
-        }
-        h.Open(Tag.Button); h.Class("l-round"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, RecentsId); h.AttrT(Attr.AriaLabel, "desk.recents"); h.AttrT(Attr.Title, "desk.recents");
-        Icon.Write(ref h, Ic.Clock);
-        h.Close(Tag.Button);
+        h.Open(Tag.Div); h.Class("l-editbar"u8);
+        if (WidgetsAvailable) new LinkButton(action + "?widgets=1", "desk.widgets", ButtonKind.Tonal) { IconName = Ic.Plus }.Write(ref h);
+        h.Open(Tag.Button); ButtonLook.Classes(ref h, ButtonKind.Primary, false, false); h.Set(Attr.Type, "button"); h.Set(Attr.Data("act"), "done"); h.T("desk.edit_done"); h.Close(Tag.Button);
+        h.Close(Tag.Div);
         h.Close(Tag.Div);
 
         WriteDrawer(ref h);
@@ -157,7 +132,7 @@ public sealed class Launcher(DeskState state, IReadOnlyList<AppEntry> apps, stri
         var made = folders.Select(f => new AppFolder(prefix + f.N.ToString(CultureInfo.InvariantCulture), f.Name, f.Apps) { AllApps = apps, Action = action }).ToList();
         return (shown, made);
     }
-    private static readonly Attr DataSave = Attr.Data("save"), DataFolderName = Attr.Data("folder-name"), DataPicked = Attr.Data("picked"), DataMoved = Attr.Data("moved");
+    private static readonly Attr DataSave = Attr.Data("save"), DataFolderName = Attr.Data("folder-name"), DataPicked = Attr.Data("picked"), DataMoved = Attr.Data("moved"), DataRemove = Attr.Data("remove");
 
     /// <summary>What the script needs of the page: where to save (<c>POST /api/desk</c>; none in the catalogue's demo) and the words it says, in the language of the page (I18N-01).</summary>
     private void WriteScript(ref Html h)
@@ -166,6 +141,7 @@ public sealed class Launcher(DeskState state, IReadOnlyList<AppEntry> apps, stri
         h.AttrT(DataFolderName, "grid.folder_new");
         h.AttrT(DataPicked, "grid.picked", ("name", "{name}"));
         h.AttrT(DataMoved, "grid.moved", ("name", "{name}"));
+        h.AttrT(DataRemove, "home.remove");
     }
 
     private void WriteDrawer(ref Html h)

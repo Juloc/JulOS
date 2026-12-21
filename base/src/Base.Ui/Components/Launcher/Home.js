@@ -1,9 +1,10 @@
 // <b-home class="launcher" data-save="/api/desk">: the home screen of a phone arranged like the Pixel launcher (decision 469, SHELL-03). The server writes the whole launcher and it works without this
 // (PAGE-01: the apps open, the app menu "⋯" and the forms of the folders change the desk); this adds what a hand does:
-//   - hold an icon: it lifts and its menu opens; move the finger and the menu closes and the icon follows (a mouse drags after a few pixels, without a hold);
+//   - hold an icon of the home screen or the dock, or an empty place: the home screen is edited (decision 851): the icons shrink a little, each has a "-" that takes it off the home screen, a finger drags an icon at once,
+//     a tap on an icon opens its menu, "Widgets" opens the picker and "Done", Escape or Back end it; hold an icon of the drawer and the icon is carried onto the home screen;
+//   - a mouse drags an icon after a few pixels, without a hold (and a hold of a mouse opens the menu, as before);
 //   - drop between icons: the order changes; on an icon: a folder of both; on a folder: it joins; on the dock: it is pinned (a full dock swaps with the icon under the finger); the "Remove" target at the top takes the
 //     icon from the home screen only (it is never uninstalled); an icon of the dock dragged up onto the home screen leaves the dock;
-//   - hold an app in the drawer: the drawer closes and the icon is carried onto the home screen;
 //   - a swipe up on the home screen opens the drawer, a swipe down at the top of the drawer closes it (not from the strip at the bottom edge, which Switch.js uses for the open apps).
 // What it sends to POST /api/desk (this origin, header X-Base): kind "home" (an app, where it goes, the place, and the favourites and dock as they were shown, so the first arrangement of a desk makes the shown apps the
 // favourites) and kind "folder" (a folder's name and its apps). Each change is sent as it is made, one after the other. No markup is made from text: nodes are made with createElement and textContent (dom.js, SEC-05).
@@ -56,6 +57,29 @@ class BHome extends HTMLElement {
     this.#end();
   }
 
+  // ---- the editing of the home screen ----
+
+  get editing() { return this.classList.contains('editing'); }
+
+  /** Starts or ends the editing: the class shows the mode, every icon of the home screen and the dock gets its "-" (made with createElement, SEC-05). */
+  edit(on) {
+    if (on === this.editing) return;
+    this.classList.toggle('editing', on);
+    this.#decorate();
+    if (!on) this.#end();
+  }
+
+  #decorate() {
+    for (const b of this.querySelectorAll('.l-rm')) b.remove();
+    if (!this.editing) return;
+    for (const unit of [...this.#homeUnits(), ...this.#dockUnits()]) {
+      const tile = this.#tileOf(unit);
+      if (!tile) continue;
+      const label = `${word(this, 'remove')} ${this.#name(tile)}`;
+      unit.append(h('button', { class: 'l-rm', type: 'button', 'aria-label': label, title: label }));
+    }
+  }
+
   // ---- what the home screen is: read from the markup the server wrote ----
 
   get #fav() { return this.querySelector('.l-fav'); }
@@ -93,19 +117,36 @@ class BHome extends HTMLElement {
 
   #touchmove = (e) => { if (this.#drag) e.preventDefault(); };
 
-  #click = (e) => { if (this.#swallow) { e.preventDefault(); e.stopPropagation(); } };
+  #click = (e) => {
+    if (this.#swallow) { e.preventDefault(); e.stopPropagation(); return; }
+    if (e.target.closest?.('[data-act="done"]')) { e.preventDefault(); this.edit(false); return; }
+    if (!this.editing) return;
+    const rm = e.target.closest?.('.l-rm');
+    if (rm) {
+      e.preventDefault(); e.stopPropagation();
+      const tile = this.#tileOf(rm.parentElement);
+      if (tile) this.#drop({ tile, zone: this.#zone(tile), ids: { home: this.#ids(this.#homeUnits()), dock: this.#ids(this.#dockUnits()) } }, { kind: 'remove' });
+      return;
+    }
+    const tile = e.target.closest?.(TILE);
+    if (!tile || this.#zone(tile) === 'drawer') return;
+    e.preventDefault(); e.stopPropagation();            // editing: a tap on an icon opens its menu, it does not start the app
+    const details = this.#details(tile);
+    if (details) { const r = tile.getBoundingClientRect(); openMenuAt(details, r.left, r.bottom + 6); }
+  };
 
   #down = (e) => {
     this.#unpick();                                                       // a pick of the keyboard does not block the pointer
     if (this.#drag || this.#press || (e.pointerType === 'mouse' && e.button !== 0)) return;
     const tile = e.target.closest?.(TILE);
-    if (!tile || !this.contains(tile)) return;
+    if (!tile || !this.contains(tile)) { this.#emptyDown(e); return; }
+    if (this.editing && e.target.closest?.('.l-rm')) return;
     const zone = this.#zone(tile);
     const touch = e.pointerType !== 'mouse';
     if (!zone) return;
     const press = { id: e.pointerId, tile, zone, sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY, touch, timer: 0, held: false };
     this.#press = press;
-    if (touch) press.timer = setTimeout(() => this.#hold(press), HOLD);
+    if (touch && !(this.editing && zone !== 'drawer')) press.timer = setTimeout(() => this.#hold(press), HOLD);
     addEventListener('pointermove', this.#move);
     addEventListener('pointerup', this.#up);
     addEventListener('pointercancel', this.#cancel);
@@ -120,6 +161,7 @@ class BHome extends HTMLElement {
     if (this.#drag) { this.#follow(e.clientX, e.clientY); return; }
     if (press.held) { if (far > SLOP) this.#lift(press); return; }        // the menu is open: moving closes it and drags
     if (!press.touch && far > SLOP) this.#lift(press);
+    else if (press.touch && this.editing && far > SLOP) this.#lift(press);          // editing: a finger drags an icon at once
     else if (press.touch && far > SLOP * 2) this.#end();                  // a swipe: the page scrolls, nothing lifts
   };
 
@@ -142,6 +184,19 @@ class BHome extends HTMLElement {
 
   #esc = (e) => { if (e.key === 'Escape' && (this.#drag || this.#press)) { e.preventDefault(); e.stopPropagation(); this.#end(); } };
 
+  /** A finger that holds still on a free place of the home screen (not on a widget, a button or a link) starts the editing. */
+  #emptyDown(e) {
+    if (e.pointerType === 'mouse' || this.editing || this.#press || this.#drag) return;
+    if (!e.target.closest?.('.l-scroll') || e.target.closest?.('.wg, button, a, .fo, [popover]')) return;
+    const press = { id: e.pointerId, tile: null, zone: '', sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY, touch: true, timer: 0, held: false };
+    this.#press = press;
+    press.timer = setTimeout(() => { if (this.#press === press) { this.#end(); this.edit(true); this.#swallow = true; setTimeout(() => { this.#swallow = false; }, 400); } }, HOLD);
+    addEventListener('pointermove', this.#move);
+    addEventListener('pointerup', this.#up);
+    addEventListener('pointercancel', this.#cancel);
+    addEventListener('keydown', this.#esc, true);
+  }
+
   /** The menu of an icon, when it has one. */
   #details(tile) { return tile.closest('b-context')?.querySelector(':scope > b-menu > details') ?? null; }
 
@@ -151,6 +206,7 @@ class BHome extends HTMLElement {
     press.held = true;
     this.#swallow = true;
     press.tile.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true }));       // the context menu's own timer must not open a second menu
+    if (press.zone === 'home' || press.zone === 'dock') { this.edit(true); return; }          // the finger moves on: #move lifts the icon
     const details = press.zone === 'drawer' ? null : this.#details(press.tile);
     if (!details) { this.#lift(press); return; }
     press.tile.classList.add('held');
@@ -294,7 +350,7 @@ class BHome extends HTMLElement {
     const press = this.#press;
     this.#press = null;
     this.#drag = null;
-    press?.tile.classList.remove('held');
+    press?.tile?.classList.remove('held');
     if (drag) {
       this.#mark(drag.over, false);
       for (const box of [this.#fav, this.#dock]) if (box) for (const k of box.children) { k.style.transition = 'none'; k.style.transform = ''; }
@@ -350,6 +406,7 @@ class BHome extends HTMLElement {
   // ---- the keyboard: Space picks an icon of the home screen up, the arrow keys choose the place, Enter drops it, Escape cancels ----
 
   #key = (e) => {
+    if (e.key === 'Escape' && this.editing && !this.#pick && !document.querySelector(':popover-open')) { e.preventDefault(); this.edit(false); return; }
     if (this.#pick) { this.#pickKey(e); return; }
     if (e.key !== ' ' || e.altKey || e.ctrlKey || e.metaKey) return;
     const tile = e.target.closest?.(TILE);
@@ -484,6 +541,7 @@ class BHome extends HTMLElement {
       for (const p of panels) { after.after(p); after = p; }
       fav.scrollTop = was;
       this.#unpick();
+      this.#decorate();
     } catch { location.reload(); }
   }
 }

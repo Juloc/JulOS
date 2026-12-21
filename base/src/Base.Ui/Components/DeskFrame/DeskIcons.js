@@ -1,9 +1,10 @@
 // The icons on the wall of the desktop (decision 506) get ONE shared menu (decision 554): the page carries a single <b-context class="d-icon-menu"> (Open, Pin or Unpin, Into a folder, New folder, Remove from desk) and this script opens it for the
 // icon under the pointer: a right click, Shift+F10 or the menu key on a focused icon, a long press (touch). Before it opens, the id of the icon goes into the hidden fields of the menu's forms; every line is a post to the desk page like the
 // menus of the grids (ChangeDesk), so the server decides what is kept. The script also makes a folder when an icon is dragged onto another icon or onto a folder, and "New folder" picks the icon up for the next click.
-// An icon can also be dragged to any free cell of the wall's grid (decision 737, cells of 96 px from the top left of the icons; a drop on another icon is still a folder) and moved a cell with Alt+Shift+an arrow; the cells are kept per device
+// An icon can also be dragged (the shared drag helper Drag.js: a mouse after a few pixels, a finger after a long press; a finger that lets go without moving gets the menu) to any free cell of the wall's grid (decision 737, cells of 96 px from the top left of the icons; a drop on another icon is still a folder), into the taskbar (a pin, decision 822), and moved a cell with Alt+Shift+an arrow; "Sort icons" in the wall's menu puts them in order by name; the cells are kept per device
 // (ChangeDesk kind icons) and written as classes (ic-c and ic-r), so the page shows them without script too. No markup is made from text (SEC-05): the names come from the page and are set with textContent only. Without this script the icons stay plain links and the menu stays hidden.
 import { openMenuAt } from './menu-at.js';
+import { dragGesture } from './Drag.js';
 
 const LONG_PRESS = 500;
 const SLOP = 8;
@@ -29,8 +30,6 @@ if (icons && box && desk) {
   let current = null;       // the icon the menu is open for
   let pick = null;          // an icon picked up by "New folder": the next click on another icon makes the folder
   let dragged = null;       // the icon under a drag
-  let press = null;         // a long press of a finger: { x, y, timer }
-  let swallow = false;      // the release after a long press must not open the icon under the finger
 
   const close = () => { const d = details(); if (d) d.open = false; };
   const pinned = (id) => !!document.querySelector(`.d-dock a.d-dk[data-app="${CSS.escape(id)}"]:not([data-extra])`);
@@ -85,10 +84,8 @@ if (icons && box && desk) {
   };
   const isPlaced = (t) => [...t.classList].some((c) => /^ic-c\d+$/.test(c));
 
-  // an icon in a cell: its classes change at once, the cells of every placed icon are kept (a failed save shows the page as the server has it)
-  const put = async (tile, col, row) => {
-    for (const c of [...tile.classList]) if (/^ic-[cr]\d+$/.test(c)) tile.classList.remove(c);
-    tile.classList.add(`ic-c${col}`, `ic-r${row}`);
+  // the cells of every placed icon are kept (a failed save shows the page as the server has it)
+  const save = async () => {
     const url = desk.dataset.save;
     if (!url) return;
     const list = [...icons.querySelectorAll('a.tl[data-app]')].filter(isPlaced).map((t) => { const c = cellOfTile(t); return { app: t.dataset.app, col: c.col, row: c.row }; });
@@ -96,6 +93,13 @@ if (icons && box && desk) {
       const r = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Base': '1' }, body: JSON.stringify({ kind: 'icons', icons: list }) });
       if (!r.ok) location.reload();
     } catch { location.reload(); }
+  };
+
+  // an icon in a cell: its classes change at once, then the cells are kept
+  const put = async (tile, col, row) => {
+    for (const c of [...tile.classList]) if (/^ic-[cr]\d+$/.test(c)) tile.classList.remove(c);
+    tile.classList.add(`ic-c${col}`, `ic-r${row}`);
+    await save();
   };
 
   let marker = null;      // the cell a dragged icon would drop into
@@ -107,31 +111,90 @@ if (icons && box && desk) {
     marker.style.top = (g.y - d.top + cell.row * CELL) + 'px';
     marker.style.width = marker.style.height = '92px';
   };
-  // the cell under a drag: empty, on the wall (not over a window, the dock, the widgets or a panel)
-  const freeCell = (e) => {
-    if (!dragged || e.target.closest?.(`${TILE}, .d-win, .d-dock, .d-widgets, .d-bar, [popover]`)) return null;
-    const cell = cellAt(e.clientX, e.clientY);
-    return cell && !occupied(cell.col, cell.row, dragged) ? cell : null;
+  // ---- dragging an icon (decision 822): onto a free cell, onto another icon (a folder), into the taskbar (a pin) ----
+
+  let ghost = null, hover = null;
+  const dock = () => desk.querySelector('.d-dock');
+  const clearHover = () => { hover?.classList.remove('drop-on'); hover = null; dock()?.classList.remove('drop-pin'); };
+  const pinned_ = (id) => pinned(id);
+
+  // what is under the pointer: the taskbar (a pin), another icon (a folder), a free cell of the wall; a window, a widget or a panel is none
+  const targetAt = (x, y, tile) => {
+    const el = document.elementFromPoint(x, y);
+    if (!el) return { kind: 'none' };
+    if (el.closest('.d-dock')) return { kind: 'dock' };
+    const other = el.closest(TILE);
+    if (other && other !== tile) return { kind: 'tile', tile: other };
+    if (el.closest('.d-win, .d-widgets, .d-bar, [popover], .d-snaps')) return { kind: 'none' };
+    const cell = cellAt(x, y);
+    return cell && !occupied(cell.col, cell.row, tile) ? { kind: 'cell', cell } : { kind: 'none' };
   };
-  // a dragged icon is always taken by the wall: a drop that nobody handles would make the browser open the icon's link (it navigates to a dragged link)
-  desk.addEventListener('dragover', (e) => {
-    if (!dragged || e.target.closest?.(TILE)) return;
-    const cell = freeCell(e);
-    showCell(cell);
-    e.preventDefault();
-    if (e.dataTransfer) e.dataTransfer.dropEffect = cell ? 'move' : 'none';
-  });
-  desk.addEventListener('drop', (e) => {
-    if (!dragged || e.target.closest?.(TILE)) return;
-    e.preventDefault();
-    const cell = freeCell(e);
-    showCell(null);
-    if (!cell) return;
-    const tile = dragged;
-    dragged = null;
-    put(tile, cell.col, cell.row);
+
+  // an icon dropped on the taskbar is pinned: the same change as the menu's "Pin to the taskbar" (kind pin), then the page is written again with the key in its place
+  const pin = async (id) => {
+    const url = desk.dataset.save;
+    if (!url || !id || pinned_(id)) return;
+    try {
+      const r = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Base': '1' }, body: JSON.stringify({ kind: 'pin', value: id, on: true }) });
+      if (r.ok) location.reload();
+    } catch { /* nothing changed */ }
+  };
+
+  const moveGhost = (p) => { if (ghost) { ghost.style.left = p.x + 'px'; ghost.style.top = p.y + 'px'; } };
+  const endDrag = () => { ghost?.remove(); ghost = null; dragged?.classList.remove('dragging'); dragged = null; clearHover(); showCell(null); };
+
+  icons.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const tile = e.target.closest(TILE);
+    if (!tile) return;
+    if (e.pointerType === 'touch') e.stopPropagation(); else e.preventDefault();      // a finger: the wall's own context menu would start a press of its own; a mouse: no text selection, no ghost picture of the link
+    const app = tile.matches('a.tl[data-app]');
+    dragGesture(e, {
+      onStart: (p) => {
+        if (!app) return;       // a folder opens or gets its menu, it is not moved
+        dragged = tile;
+        tile.classList.add('dragging');
+        ghost = tile.cloneNode(true);
+        ghost.classList.add('d-ghost');
+        ghost.removeAttribute('href');
+        ghost.setAttribute('aria-hidden', 'true');
+        desk.append(ghost);
+        moveGhost(p);
+      },
+      onMove: (p) => {
+        if (!dragged) return;
+        moveGhost(p);
+        clearHover();
+        const t = targetAt(p.x, p.y, dragged);
+        if (t.kind === 'tile') { hover = t.tile; hover.classList.add('drop-on'); showCell(null); }
+        else if (t.kind === 'dock') { if (desk.dataset.save && !pinned_(dragged.dataset.app)) dock()?.classList.add('drop-pin'); showCell(null); }
+        else showCell(t.kind === 'cell' ? t.cell : null);
+      },
+      // a finger held and let go without moving: the icon's menu, as a long press does everywhere
+      onTap: (p) => openFor(tile, p.x, p.y),
+      onEnd: (p, cancelled) => {
+        const tileEl = dragged;
+        const t = tileEl && !cancelled ? targetAt(p.x, p.y, tileEl) : { kind: 'none' };
+        endDrag();
+        if (!tileEl) return;
+        if (t.kind === 'cell') put(tileEl, t.cell.col, t.cell.row);
+        else if (t.kind === 'tile') combine(tileEl.dataset.app, t.tile);
+        else if (t.kind === 'dock') pin(tileEl.dataset.app);
+      },
+    });
   });
 
+  // "Sort icons" in the wall's menu: the icons stand in order by name, top to bottom and then the next column, and the cells are kept
+  desk.addEventListener('click', (e) => {
+    const sort = e.target.closest?.('b-context[data-context="desk"] .menu a[href="#sort"]');
+    if (!sort) return;
+    e.preventDefault();
+    sort.closest('details')?.removeAttribute('open');
+    const g = grid();
+    const tiles = [...icons.querySelectorAll('a.tl[data-app]')].sort((a, b) => nameOf(a).localeCompare(nameOf(b), document.documentElement.lang || undefined, { sensitivity: 'base' }));
+    tiles.forEach((t, i) => { for (const c of [...t.classList]) if (/^ic-[cr]\d+$/.test(c)) t.classList.remove(c); t.classList.add(`ic-c${Math.floor(i / g.rows)}`, `ic-r${i % g.rows}`); });
+    save();
+  });
   // ---- the ways to open it ----
 
   icons.addEventListener('contextmenu', (e) => {
@@ -159,24 +222,6 @@ if (icons && box && desk) {
     const r = tile.getBoundingClientRect();
     openFor(tile, r.left, r.bottom);
   });
-
-  const cancelPress = () => { if (press) clearTimeout(press.timer); press = null; };
-  icons.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'mouse') return;
-    const tile = e.target.closest(TILE);
-    if (!tile) return;
-    e.stopPropagation();       // the wall's own context menu would start a press of its own
-    press = { x: e.clientX, y: e.clientY, timer: setTimeout(() => {
-      swallow = true;
-      setTimeout(() => { swallow = false; }, 800);
-      const at = press;
-      press = null;
-      if (at) openFor(tile, at.x, at.y);
-    }, LONG_PRESS) };
-  });
-  icons.addEventListener('pointermove', (e) => { if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > SLOP) cancelPress(); });
-  icons.addEventListener('pointerup', cancelPress);
-  icons.addEventListener('pointercancel', cancelPress);
 
   // ---- the lines that are not forms ----
 
@@ -225,7 +270,6 @@ if (icons && box && desk) {
   };
 
   icons.addEventListener('click', (e) => {
-    if (swallow) { swallow = false; e.preventDefault(); e.stopPropagation(); return; }
     if (!pick) return;
     const tile = e.target.closest(TILE);
     const id = pick;
@@ -237,36 +281,6 @@ if (icons && box && desk) {
     combine(id, tile);
   }, true);
 
-  const over = (e) => {
-    if (!dragged) return null;
-    const tile = e.target.closest?.(TILE);
-    return tile && tile !== dragged ? tile : null;
-  };
-  icons.addEventListener('dragstart', (e) => {
-    const tile = e.target.closest?.('a.tl[data-app]');
-    if (!tile) return;
-    dragged = tile;
-    cancelPress();
-    e.dataTransfer?.setData('text/plain', tile.dataset.app);
-    if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
-  });
-  icons.addEventListener('dragover', (e) => {
-    const tile = over(e);
-    icons.querySelector('.drop-on')?.classList.remove('drop-on');
-    if (!tile) return;
-    e.preventDefault();
-    tile.classList.add('drop-on');
-  });
-  icons.addEventListener('drop', (e) => {
-    const tile = over(e);
-    if (!tile) return;
-    e.preventDefault();
-    const id = dragged.dataset.app;
-    icons.querySelector('.drop-on')?.classList.remove('drop-on');
-    dragged = null;
-    combine(id, tile);
-  });
-  icons.addEventListener('dragend', () => { dragged = null; showCell(null); icons.querySelector('.drop-on')?.classList.remove('drop-on'); });
 }
 }
 

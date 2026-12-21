@@ -1,0 +1,43 @@
+/* The shared parts of the desktop's taskbar (decision 817): the round close button, the anchored popover, the window-list row and the taskbar key with its strokes. Only tokens; the same key, fill, rounding, strokes and menu for a local and a remote app. */
+
+/* the round close button: a 28 px circle (a small raised key), a 44 px hit area around it; pressed it moves one pixel down and takes the -down shadow (the one press of the look) */
+.rx { position: relative; flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--r-full); background: var(--key-fill); color: var(--text-2); box-shadow: var(--raised-small); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.rx::after { content: ""; position: absolute; inset: -8px; border-radius: var(--r-full); }
+.rx .icon { width: 14px; height: 14px; }
+.rx:hover { color: var(--text); }
+.rx:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.rx:active { transform: translateY(1px); box-shadow: var(--raised-down); }
+
+/* a panel that opens at its button: above it (a taskbar) or under it; the script puts it at the button, without script a corner above the taskbar */
+.anchored { position: fixed; inset: auto; margin: 0; z-index: 25; border: 0; color: var(--text); overflow-y: auto; }
+.anchored:not(.placed) { right: 10px; bottom: 58px; }
+.anchored:not(.placed)[data-align="start"] { right: auto; left: 10px; }
+
+/* one row of the window list: the title (it activates), at the right the small round X (it closes only this window); the active window's row is coloured; no tick, no app head, no "⋮" */
+.wrow { display: flex; align-items: center; gap: var(--s1); min-height: 44px; padding: 0 var(--s1) 0 0; border-radius: var(--r-s); }
+.wrow-t { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: var(--s2); align-self: stretch; padding: 0 var(--s2); border: 0; border-radius: var(--r-s); background: none; color: var(--text); font: 500 var(--text-s)/1.2 var(--font); text-align: left; cursor: pointer; }
+.wrow-t > span { min-width: 0; align-self: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wrow-t > em { display: none; flex: none; align-self: center; margin-left: auto; font-style: normal; font-size: var(--text-xs); color: var(--text-2); }
+.wrow.min .wrow-t > em { display: block; }
+.wrow:hover { background: color-mix(in oklab, var(--text) 7%, transparent); }
+.wrow-t:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
+.wrow.cur { background: var(--accent-soft); }
+.wrow.cur .wrow-t { color: var(--accent-ink); font-weight: 650; }
+
+/* the strokes under a key of the taskbar (the key itself is .d-dk in DeskFrame.css) */
+.d-strokes { position: absolute; left: 0; right: 0; bottom: 3px; display: flex; justify-content: center; align-items: center; gap: 3px; pointer-events: none; }
+.d-strokes i { display: block; width: 6px; height: 3px; border-radius: 2px; background: color-mix(in oklab, var(--text-2) 70%, transparent); transition: width 0.15s var(--ease-soft); }
+.d-strokes i.on { width: 10px; background: var(--accent-ink); }
+.d-strokes:has(i.on:nth-child(4)) i.on { width: 7px; }
+.d-strokes:has(i.on:nth-child(5)) i.on { width: 5px; }
+.d-kn { position: absolute; top: 1px; right: 1px; min-width: 16px; height: 16px; padding: 0 4px; display: grid; place-items: center; border-radius: var(--r-full); background: var(--accent-fill); color: var(--on-accent); font: 650 10px/1 var(--font); font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .d-dock .d-strokes i { transition: none; } }
+
+/* while a drag runs nothing is selected and no ghost picture of a link starts (Drag.js) */
+.drag-on, .drag-on * { user-select: none; -webkit-user-select: none; cursor: grabbing; }
+.drag-on iframe { pointer-events: none; }
+
+/* the catalogue's examples */
+b-dragdemo.drag-box { display: block; position: relative; height: 96px; border-radius: var(--r-s); background: var(--set-in-fill); box-shadow: var(--set-in); }
+.drag-chip { position: absolute; left: 12px; top: 12px; padding: 8px 14px; border-radius: var(--r-full); background: var(--key-fill); box-shadow: var(--raised-small); cursor: grab; touch-action: none; }
+.anchor-demo { width: 260px; padding: var(--s3); border-radius: var(--r-m); background: var(--surface); box-shadow: var(--plate-float); }

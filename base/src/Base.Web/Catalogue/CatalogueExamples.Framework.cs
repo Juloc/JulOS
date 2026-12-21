@@ -367,7 +367,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Frame", "Desktop shell: dock, window, launcher", "The desktop shell of a page with Workspace.Desktop (SHELL-03, decision 389; the whole thing is at /base/catalog/desk). From 600 px wide a page is framed by DeskFrame instead of the side menu and the pill: the menu bar, the wallpaper with its windows, and the dock (DeskDock) with the pinned apps at the bottom, left or right as the person chose (DeskState.Dock). A window (DeskWin) is where the desk left it, with its title bar and menu; a phone gets the launcher (Launcher): at a glance, the favourites, the search pill that opens the app drawer, and the recent apps as cards, all of it the browser's own popovers and a GET form, so it works without script. With script the switcher (b-switch, decision 395) adds Alt+Tab, the overview and the phone's swipe cards of the live windows. Here the dock and the launcher stand in the flow of the page.", typeof(DeskFrame), typeof(DeskDock), typeof(DeskWin), typeof(Launcher), typeof(DeskWindow))]
+    [Example("Frame", "Desktop shell: dock, window, launcher", "The desktop shell of a page with Workspace.Desktop (SHELL-03, decision 389; the whole thing is at /base/catalog/desk). From 600 px wide a page is framed by DeskFrame instead of the side menu and the pill: the menu bar, the wallpaper with its windows, and the dock (DeskDock) with the pinned apps at the bottom, left or right as the person chose (DeskState.Dock). A window (DeskWin) is where the desk left it, with its title bar and menu; a phone gets the launcher (Launcher): at a glance, the favourites, the search pill that opens the app drawer, and the recent apps as cards, all of it the browser's own popovers and a GET form, so it works without script. With script the switcher (b-switch, decision 395) adds Alt+` (never Alt+Tab), the overview and the phone's swipe cards of the live windows. Here the dock and the launcher stand in the flow of the page.", typeof(DeskFrame), typeof(DeskDock), typeof(DeskWin), typeof(Launcher), typeof(DeskWindow))]
     private static IComponent DeskShellExample()
     {
         // show
@@ -380,18 +380,60 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Frame", "Taskbar: windows of an app", "The list of an app's windows above its icon in the taskbar (decision 500, D1; Desk.js): an app with several windows shows their titles, hovering or a click on the icon opens the list, a click on a title brings that window to the front. An app in a window asks the desk for another window of its own with baseDesk.open(url, title) and sets its title with baseDesk.title(text) (Kit/dock.js, decision 501; BaseAppOptions.Dock); the desk takes the message only from that window's own frame and exact origin, only for an address of that origin, and draws the title as text. The markup here is what the script makes, written with the same classes; with no script the icon is the link of the app.", typeof(DeskDock))]
+    [Example("Frame", "Taskbar: windows of an app", "The list of an app's windows above its key in the taskbar and in its right-click menu (decisions 500 and 817; Desk.js): one WindowRow per window, its title (it activates the window) and the small round X (RoundClose, it closes only that window, without switching to it); the row of the active window is coloured; no tick, no app head, no \u22ee. The list shows when a key of an app with several windows is clicked. An app in a window asks the desk for another window of its own with baseDesk.open(url, title) and sets its title with baseDesk.title(text) (Kit/dock.js, decision 501; BaseAppOptions.Dock); the desk takes the message only from that window's own frame and exact origin, only for an address of that origin, and draws the title as text. A remote window is a row of the same shape: its X is bound to the session and the window id. The markup here is what the script makes, written with the same parts; with no script the key is the link of the app.", typeof(DeskDock), typeof(WindowRow))]
     private static IComponent TaskbarWindowsExample()
     {
         // show
-        static IComponent Row(string title, bool current)
-        {
-            var b = new El(Tag.Button, new El(Tag.Span, new Text(title))).Set(Attr.Type, "button").Set(Attr.Role, "menuitem");
-            if (current) b.Set(Attr.AriaCurrent, "true");
-            return b;
-        }
         return new El(Tag.Div,
-            new El(Tag.Div, Row("Session 1 · build", true), Row("Session 2 · logs", false), Row("Session 3 · a page with a very long title that is cut", false)).Class("d-wlist").Class("inline").Set(Attr.Role, "menu")).Class("stack");
+            new El(Tag.Div,
+                new WindowRow("Session 1 \u00b7 build") { Current = true },
+                new WindowRow("Session 2 \u00b7 logs") { Minimised = true },
+                new WindowRow("Session 3 \u00b7 a page with a very long title that is cut")).Class("d-wlist").Class("inline").Set(Attr.Role, "menu")).Class("stack");
+        // end
+    }
+
+    [Example("Frame", "Round close button", "The small round X (RoundClose, decision 817): an icon only, a 28 px raised circle with a 44 px hit area and an accessible name (\"Close Session 2\" when it names the thing it closes). It carries no action itself; the part that owns the row listens for data-act=\"close\". Used in the window list of the taskbar and free for a tab, a chip or a file row.", typeof(RoundClose))]
+    private static IComponent RoundCloseExample()
+    {
+        // show
+        return new El(Tag.Div, new RoundClose(), new RoundClose { Name = "Session 2" }).Class("stack");
+        // end
+    }
+
+    [Example("Frame", "Popover anchored to a button", "A popover that opens at its button (AnchoredPopover, decision 817): the browser's own popover, opened by popovertarget without script, put above (or, with Below, under) the button and aligned to its start, centre or end, kept inside the window (Anchored.js). The clock of the taskbar opens one with the notices above a calendar. A button outside the taskbar keeps the place its class gives it; give the button's box the class anchor-here to have it placed.", typeof(AnchoredPopover))]
+    private static IComponent AnchoredPopoverExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new El(Tag.Div, new El(Tag.Button, new Text("Open the panel")).Set(Attr.Type, "button").Set(Attr.PopoverTarget, "anchor-demo").Class("btn")).Class("anchor-here"),
+            new AnchoredPopover("anchor-demo", new Text("Anything small: a few lines, a list, a calendar.")) { Align = PopoverAlign.Start, Below = true, Class = "anchor-demo" }).Class("stack");
+        // end
+    }
+
+    [Example("Frame", "Taskbar key with strokes", "The key of an app in the taskbar (TaskKey, decision 817), the same for a local and a remote app: one accent stroke for each open window of the ACTIVE app (three to five too), a short grey stroke for an app that is open in the background, a number only for notices. The active app's key is filled with the accent tint. Desk.js writes the strokes from the windows; the parts here show the three states.", typeof(TaskKey))]
+    private static IComponent TaskKeyExample()
+    {
+        // show
+        AppEntry todo = new("todo", "Todo", "/icon.svg", "/base/catalog", Symbol: "check"), files = new("files", "Files", "/icon.svg", "/base/catalog", Symbol: "folder"), notes = new("notes", "Notes", "/icon.svg", "/base/catalog", Symbol: "school");
+        return new El(Tag.Div, new El(Tag.Nav, new TaskKey(todo), new TaskKey(files) { Background = true }, new TaskKey(notes) { Strokes = 3, Notices = 2 }, new TaskKey(files) { Strokes = 5 }).Class("d-dock").Class("inline").Class("bottom")).Class("stack");
+        // end
+    }
+
+    [Example("Frame", "Tray, the status area", "The status area (Tray, decision 850) at the right of the taskbar: the status the host gives (a battery or CPU load), the number of unread notices, and the time over the date; the whole key opens the notices above the calendar (Notify and the calendar of the desk). The same data (TrayData) writes the compact form for a phone's status bar: the time and date in one line, the apps that have notices as small icons with their count, and a chip for an open remote session. The number is for notices only; the clock keeps itself current (b-clock).", typeof(Tray), typeof(TrayData))]
+    private static IComponent TrayExample()
+    {
+        // show
+        AppEntry mail = new("mail", "Mail", "/icon.svg", "/base/catalog", Symbol: "check"), files = new("files", "Files", "/icon.svg", "/base/catalog", Symbol: "folder");
+        var data = new TrayData { Notices = 3, Apps = [new(mail, 2), new(files, 1)], Status = new Text(TrayText.Percent(24.4)), Remote = "Office PC" };
+        return new El(Tag.Div, new El(Tag.Nav, new Tray(data)).Class("d-dock").Class("inline").Class("bottom"), new El(Tag.Div, new Tray(data) { Compact = true })).Class("stack");
+        // end
+    }
+
+    [Example("Frame", "Drag helper", "The one drag helper of the desk (Drag.js, decision 817): a window by its title bar or edge, an icon of the wall and anything that wants a drag use dragGesture(event, { onStart, onMove, onEnd, onTap }). A mouse starts after 4 px, a finger after a long press (a swipe before that stays a scroll) with a short buzz, and a finger that lets go without moving gets onTap (the callers open their menu there); during the drag nothing is selected and no ghost picture starts, Escape cancels, onMove runs once a frame and the click after a drop is swallowed once. The chip here follows the pointer inside its box.", typeof(RoundClose))]
+    private static IComponent DragHelperExample()
+    {
+        // show
+        return new DragDemo();
         // end
     }
 
@@ -419,6 +461,18 @@ internal static partial class CatalogueExamples
             MenuItem.Post("desk.pin", Here, Ic.Grid, false, ("kind", "pin"), ("value", "todo"), ("on", "1")));
         return new ContextMenu("app", menu, new AppTile(app)) { Class = "d-tile" };
         // end
+    }
+}
+
+/// <summary>Loads the demo script of the drag helper (the chip of the catalogue's example).</summary>
+internal sealed class DragDemo : IComponent
+{
+    public void Write(ref Html h)
+    {
+        h.Use("c/DragDemo.js");
+        h.Open(Tag.BDragDemo); h.Class("drag-box"u8);
+        h.Open(Tag.Span); h.Class("drag-chip"u8); h.Text("Drag me"); h.Close(Tag.Span);
+        h.Close(Tag.BDragDemo);
     }
 }
 

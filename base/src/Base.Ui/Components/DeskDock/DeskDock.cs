@@ -25,8 +25,11 @@ public sealed class DeskDock(IReadOnlyList<AppEntry> pinned, string action) : IC
         if (app.Frame && app.Dock) h.Flag(DataDock);        // the app says in its manifest that it sends sub-items to the dock (decision 475): its window may be heard, no other
     }
 
-    /// <summary>What stands at the right of the bar: the buttons of search, notifications, the clock and the person (written by <see cref="DeskFrame"/>).</summary>
+    /// <summary>What stands at the right of the bar: the overview, the status, the clock with the number of notices and the person (written by <see cref="DeskFrame"/>).</summary>
     public IComponent? Tray { get; init; }
+
+    /// <summary>What stands at the left, after the start button: the search (written by <see cref="DeskFrame"/>).</summary>
+    public IComponent? Lead { get; init; }
 
     public void Write(ref Html h)
     {
@@ -36,18 +39,12 @@ public sealed class DeskDock(IReadOnlyList<AppEntry> pinned, string action) : IC
         h.Open(Tag.Button); h.Class("d-dk"u8); h.Class("d-start-btn"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, DeskFrame.StartId); h.AttrT(Attr.AriaLabel, "desk.start");
         h.Open(Tag.Span); h.Class("ico"u8); h.Class("soft"u8); Icon.Write(ref h, Ic.Grid); h.Close(Tag.Span);
         h.Close(Tag.Button);
-        foreach (var app in apps)
-        {
-            var item = new Inline((ref Html i) =>
-            {
-                i.Open(Tag.A); i.Class("d-dk"u8); i.Set(Attr.Href, app.Href); if (!Base.Service.RequestChecks.IsLocalPath(app.Href)) i.NewTab(); i.Set(Attr.AriaLabel, app.Name); i.Set(Attr.Title, app.Name); MarkFrame(ref i, app, dock: true);
-                new AppIcon(app).Write(ref i);
-                i.Close(Tag.A);
-            });
-            new ContextMenu("dock", DeskMenus.DockItem(app, act), item) { Class = "d-item" }.Write(ref h);
-        }
+        Lead?.Write(ref h);
+        // the keys of the apps in the middle: the pinned ones, then (from script) the ones that are open without being pinned, local and remote alike (decision 817)
+        h.Open(Tag.Span); h.Class("d-keys"u8);
+        foreach (var app in apps) new ContextMenu("dock", DeskMenus.DockItem(app, act), new TaskKey(app) { Dock = true }) { Class = "d-item" }.Write(ref h);
         h.Open(Tag.Span); h.Class("d-open"u8); h.Set(DataOpen, ""); h.Close(Tag.Span);
-        h.Open(Tag.Span); h.Class("d-gap"u8); h.Close(Tag.Span);
+        h.Close(Tag.Span);
         Tray?.Write(ref h);
         h.Close(Tag.Nav);
     }

@@ -29,7 +29,7 @@ internal static class Catalogue
     internal sealed record Entry(string Group, string Id, string Title, string Note, Type[] Covers, Func<IComponent> Make, string Code, bool Wide = false);
 
     /// <summary>The groups, in the order the page shows them.</summary>
-    public static readonly string[] Groups = ["Frame", "Actions", "Forms", "Lists", "Messages", "Dialogs", "Icons and marks", "Parts with script", "Building blocks"];
+    public static readonly string[] Groups = ["Frame", "Actions", "Forms", "Lists", "Messages", "Dialogs", "Icons and marks", "Charts", "Parts with script", "Building blocks"];
 
     /// <summary>
     /// What needs an entry: every public type of Base.Ui that is a component (it implements <see cref="IComponent"/>), and the few public types that are not components but are part of what a page is
@@ -46,6 +46,11 @@ internal static class Catalogue
     // the part that is being written (the page is written in one go on one thread): its actions say "from=<part>" so the answer goes back to its anchor, not to the top of the long page (K03, decision 545)
     [ThreadStatic] private static string? _from;
     [ThreadStatic] private static bool _single;
+
+    // what the person chose under the charts of the page (?catalog-area-r=30d&catalog-area-s=10111): the query of the request, set while the page is written
+    [ThreadStatic] internal static Func<string, string?>? PickQuery;
+
+    internal static string? Pick(string key) => PickQuery?.Invoke(key);
 
     internal static void Writing(string? id, bool single) { _from = id; _single = single; }
 
@@ -133,21 +138,28 @@ internal static class CatalogueFiles
 }
 
 /// <summary>One example alone, for the bare answer: no code, no heading, nothing around it.</summary>
-internal sealed class ExampleAlone(Catalogue.Entry entry) : IComponent
+internal sealed class ExampleAlone(Catalogue.Entry entry, Func<string, string?>? query = null) : IComponent
 {
     public void Write(ref Html h)
     {
         h.Open(Tag.Div); h.Class("cat-bare"u8);
         Catalogue.Writing(entry.Id, true);
-        try { entry.Make().Write(ref h); } finally { Catalogue.Writing(null, false); }
+        Catalogue.PickQuery = query;
+        try { entry.Make().Write(ref h); } finally { Catalogue.Writing(null, false); Catalogue.PickQuery = null; }
         h.Close(Tag.Div);
     }
 }
 
 /// <summary>Writes the examples with their code, grouped; the page's one component.</summary>
-internal sealed class CatalogueView(string? only = null, string? group = null) : IComponent
+internal sealed class CatalogueView(string? only = null, string? group = null, Func<string, string?>? query = null) : IComponent
 {
     public void Write(ref Html h)
+    {
+        Catalogue.PickQuery = query;
+        try { WriteAll(ref h); } finally { Catalogue.PickQuery = null; }
+    }
+
+    private void WriteAll(ref Html h)
     {
         // ?only=<slug>: one example alone (to look at it, to picture it); a slug that is none shows the whole page
         if (only is not null && Catalogue.Entries.FirstOrDefault(e => e.Id == only) is { } single)
@@ -238,9 +250,11 @@ internal sealed class CataloguePage : Page
     private string? _scheme;
     private string? _group;
     private bool _bare;
+    private Func<string, string?>? _query;
 
     public override ValueTask Load(PageContext c)
     {
+        _query = k => c.Query(k);
         _only = c.Query("only");
         _group = c.Query("group");
         // ?bare=1 with an id that is an example: that example alone, for the frames of the single view; ?scheme= only light or dark, for that answer (anything else is dropped, nothing is echoed)
@@ -266,13 +280,13 @@ internal sealed class CataloguePage : Page
     {
         if (Catalogue.Entries.FirstOrDefault(e => e.Id == _only) is { } entry)
         {
-            if (_bare) { page.Title("catalog.title").Alone(_scheme).Add(new ExampleAlone(entry)); return; }
+            if (_bare) { page.Title("catalog.title").Alone(_scheme).Add(new ExampleAlone(entry, _query)); return; }
             page.FramesSelf();       // the single view frames its own bare answer, and only the single view (SEC-02)
         }
         Whole(page);
     }
 
-    private void Whole(PageBody page) => page.Title("catalog.title").Sub("catalog.sub").Badge("/", MenuBadge.Of(3)).Badge("/ask", MenuBadge.Dot).Add(new ActionBar(null, null, new LinkButton("/base/catalog", "catalog.btn.primary", ButtonKind.Primary) { IconName = Ic.Check }, new LinkButton("/base/catalog", "catalog.btn.quiet", ButtonKind.Quiet) { IconName = Ic.X })).Add(new CatalogueView(_only, _group));     // the live example of the top bar's actions (decision of 2026-12-14)
+    private void Whole(PageBody page) => page.Title("catalog.title").Sub("catalog.sub").Badge("/", MenuBadge.Of(3)).Badge("/ask", MenuBadge.Dot).Add(new ActionBar(null, null, new LinkButton("/base/catalog", "catalog.btn.primary", ButtonKind.Primary) { IconName = Ic.Check }, new LinkButton("/base/catalog", "catalog.btn.quiet", ButtonKind.Quiet) { IconName = Ic.X })).Add(new CatalogueView(_only, _group, _query));     // the live example of the top bar's actions (decision of 2026-12-14)
 }
 
 /// <summary>
@@ -281,14 +295,14 @@ internal sealed class CataloguePage : Page
 /// <c>ChangeDesk</c>. English only, like the catalogue.
 /// </summary>
 [Page("/base/catalog/desk", Permissions.Session, Workspace = Workspace.Desktop)]
-[Budget(Kb = 105)]   // the demo desk of an app that has a desk (search, saved layout) with the snap picker is a little over 100 kB (decision 737)
+[Budget(Kb = 120)]   // the demo desk of an app that has a desk (search, saved layout) with the snap picker (decision 737), the six layouts, the window list and the key menus (decision 823) is a little over 110 kB
 internal sealed class CatalogueDeskPage(BaseAppOptions options, Base.Web.Desk.ReadDesk? read = null) : Page
 {
     private const string Path = "/base/catalog/desk";
     private static readonly AppEntry[] Apps =
     [
-        new("todo", "Todo", "/icon.svg", Path, "tasks", Symbol: "check"), new("calendar", "Calendar", "/icon.svg", "https://calendar.example.com/", "dates", Symbol: "calendar"),
-        new("notes", "Notes", "/icon.svg", "https://notes.example.com/", "school", Symbol: "school"), new("files", "Files", "/icon.svg", "https://files.example.com/", Symbol: "folder"),
+        new("todo", "Todo", "/icon.svg", Path, "tasks", Symbol: "check", ImageHref: AppIcons.FamilyPath("to-do")), new("calendar", "Calendar", "/icon.svg", "https://calendar.example.com/", "dates", Symbol: "calendar", ImageHref: AppIcons.FamilyPath("calendar")),
+        new("notes", "Notes", "/icon.svg", "https://notes.example.com/", "school", Symbol: "school", ImageHref: AppIcons.FamilyPath("school")), new("files", "Files", "/icon.svg", "https://files.example.com/", Symbol: "folder", ImageHref: AppIcons.FamilyPath("files")),
         new("docker", "Docker", "/icon.svg", "https://docker.example.com/", Symbol: "cpu"), new("caddy", "Caddy", "/icon.svg", "https://caddy.example.com/", Symbol: "shield"), new("catalog", "Catalogue", "/icon.svg", "/base/catalog", Symbol: "folder"),
     ];
 
@@ -299,6 +313,7 @@ internal sealed class CatalogueDeskPage(BaseAppOptions options, Base.Web.Desk.Re
     private bool _live;
     private bool _widgets;
     private bool _empty;
+    private bool _many, _remote;
     private string? _open, _local;
     private bool _save;
     private IReadOnlyList<DeskIcon> _icons = [];
@@ -311,17 +326,26 @@ internal sealed class CatalogueDeskPage(BaseAppOptions options, Base.Web.Desk.Re
         Query(c);
     }
 
-    private void Query(PageContext c) { _q = c.Query("q"); _live = c.Query("live") == "1"; _widgets = c.Query("widgets") == "1"; _empty = c.Query("empty") == "1"; _open = c.Query("open"); _local = DeskFrames.Normalize(c.Query("frame")) is { } o && o.StartsWith("http://", StringComparison.Ordinal) ? o : null; }
+    private void Query(PageContext c) { _q = c.Query("q"); _live = c.Query("live") == "1"; _widgets = c.Query("widgets") == "1"; _empty = c.Query("empty") == "1"; _open = c.Query("open"); _many = c.Query("many") == "1"; _remote = c.Query("remote") == "1"; _local = DeskFrames.Normalize(c.Query("frame")) is { } o && o.StartsWith("http://", StringComparison.Ordinal) ? o : null; }
 
     public override ValueTask<PageResult> Post(PageContext c, FormData form) =>
         ValueTask.FromResult(PageResult.Redirect(Path));
+
+    /// <summary><c>?many=1</c>: three more windows of Todo (a desk with several windows of one app, for the strokes and the window list); <c>?remote=1</c>: a pretend remote session with windows (<c>DeskDemo.js</c>, only for a look).</summary>
+    private IEnumerable<DeskWin> ManyMore(DeskWindow first)
+    {
+        if (!_many) yield break;
+        string[] titles = ["Todo \u00b7 school", "Todo \u00b7 a list with a very long title that has to be cut somewhere", "Todo \u00b7 holidays"];
+        for (var i = 0; i < titles.Length; i++)
+            yield return new DeskWin(Apps[0], new DeskWindow("todo", Path + "?n=" + (i + 2), 0.28 + i * 0.03, 0.3 + i * 0.04, 0.5, 0.5, "normal"), new El(Tag.Div, new El(Tag.H2, new Text(titles[i])), new Text("A window of the same app.")).Class("d-demo")) { Title = titles[i] };
+    }
 
     public override void Define(PageBody page)
     {
         var state = DeskState.Empty with
         {
             Widgets = [new DeskWidget("todo", "open", "1x1"), new DeskWidget("calendar", "today", "2x1"), new DeskWidget("todo", "list", "2x2")], Pinned = ["todo", "calendar", "files"], Favourites = ["todo", "calendar", "notes", "files"], Folders = [new DeskFolder("System", ["docker", "caddy"])],
-            Windows = [new DeskWindow("calendar", "https://calendar.example.com/", 0.06, 0.06, 0.42, 0.5, "normal"), new DeskWindow("notes", "https://notes.example.com/", 0.12, 0.14, 0.42, 0.5, "normal"), new DeskWindow("todo", Path, 0.2, 0.22, 0.5, 0.58, "normal")],
+            Windows = [new DeskWindow("calendar", "https://calendar.example.com/", 0.06, 0.2, 0.42, 0.5, "normal"), new DeskWindow("notes", "https://notes.example.com/", 0.12, 0.26, 0.42, 0.5, "normal"), new DeskWindow("todo", Path, 0.2, 0.32, 0.5, 0.56, "normal")],
         };
         if (_empty) state = state with { Widgets = [], Pinned = [], Favourites = [], Folders = [] };
         if (_save) state = state with { Icons = _icons };         // ?empty=1: a desk nobody has set up yet (decision 467)
@@ -336,8 +360,12 @@ internal sealed class CatalogueDeskPage(BaseAppOptions options, Base.Web.Desk.Re
             Frames = _local is null ? Framed : [.. Framed, _local],       // ?frame=http://localhost:PORT: a program of this machine, for a look at windows of another origin (only this machine is taken)
             Places = new AppEntry("catalog", "Catalogue", "/icon.svg", "/base/catalog", Symbol: "folder"),       // decision 502: with DeskOptions.OwnPlaces its own pages open as windows
             Open = _open,
-            Windows = [new DeskWin(Apps[1], state.Windows[0], new El(Tag.Div, new El(Tag.H2, new Text("Next up")), dates).Class("d-demo")) { Live = _live }, new DeskWin(Apps[2], state.Windows[1], new El(Tag.Div, new El(Tag.H2, new Text("Notes")), new Text("A note about the week.")).Class("d-demo")) { Live = _live }, new DeskWin(Apps[0], state.Windows[2], new El(Tag.Div, new El(Tag.H2, new Text("Today")), tasks).Class("d-demo")) { Focus = true }],
+            Windows = [new DeskWin(Apps[1], state.Windows[0], new El(Tag.Div, new El(Tag.H2, new Text("Next up")), dates).Class("d-demo")) { Live = _live }, new DeskWin(Apps[2], state.Windows[1], new El(Tag.Div, new El(Tag.H2, new Text("Notes")), new Text("A note about the week.")).Class("d-demo")) { Live = _live }, new DeskWin(Apps[0], state.Windows[2], new El(Tag.Div, new El(Tag.H2, new Text("Today")), tasks).Class("d-demo")) { Focus = true, Title = _many ? "Todo \u00b7 shopping" : null }, .. ManyMore(state.Windows[2])],
             WidgetCatalog = _empty ? [] : WidgetsDemo.All, WidgetsOpen = _widgets,
+            Status = _remote ? new DeskDemoRemote() : null,
+            NoticeApps = [new TrayApp(Apps[1], 2), new TrayApp(Apps[2], 1)],       // the phone's status bar: one small icon per app with notices (decision 851)
+            Remote = _remote ? "Office PC" : null,
+            Quick = [new QuickTile("Dark", Ic.Moon, Path, "Off"), new QuickTile("Do not disturb", Ic.Bell, Path, "Off"), new QuickTile("AI", Ic.Spark, Path, "Ask a question")],
             Glance = new El(Tag.Div, new El(Tag.B, new Text("Mon, 7 Dec")), new El(Tag.Span, new Text("10:30 Dentist · 7 tasks open"))).Class("d-glance"),
         });
     }
@@ -359,4 +387,16 @@ internal static class WidgetsDemo
 
     private static IComponent Tasks() => new RowList(new ListRow(null, new Text("Call the dentist"), new Text("Today · 10:00")), new ListRow(null, new Text("Hand in the homework"), new Text("Today · 14:00")),
         new ListRow(null, new Text("Weekly shopping"), new Text("Today")), new ListRow(null, new Text("Check the electricity bill"), new Text("Yesterday")), new ListRow(null, new Text("Book the trip"), new Text("Friday"))) { Variant = ListVariant.Dense };
+}
+
+/// <summary>The pretend remote session of the demo desk (<c>?remote=1</c>): an element whose script tells the desk two sessions with windows and answers its own asks the way a remote host would. Only for a look at the taskbar with a remote app.</summary>
+internal sealed class DeskDemoRemote : IComponent
+{
+    public void Write(ref Html h)
+    {
+        h.Use("c/DeskDemo.js");
+        h.Open(Tag.BDeskDemo);
+        h.Set(Attr.Data("sessions"), "{\"office\":{\"name\":\"Office PC\",\"windows\":[{\"id\":\"1\",\"app\":\"mail\",\"title\":\"Inbox\"},{\"id\":\"2\",\"app\":\"mail\",\"title\":\"Draft: trip plan\"},{\"id\":\"3\",\"app\":\"files\",\"title\":\"Projects\"}]},\"laptop\":{\"name\":\"Laptop\",\"windows\":[{\"id\":\"1\",\"app\":\"mail\",\"title\":\"Inbox (laptop)\"}]}}");
+        h.Close(Tag.BDeskDemo);
+    }
 }

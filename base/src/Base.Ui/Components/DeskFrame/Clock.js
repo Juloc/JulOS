@@ -25,7 +25,9 @@ class BClock extends HTMLElement {
   #tick = () => {
     if (!this.#date) this.#formats();
     const now = new Date();
-    this.textContent = this.#date.format(now) + ' ' + this.#time.format(now);
+    const time = this.querySelector(':scope > b'), date = this.querySelector(':scope > span');
+    if (time && date) { time.textContent = this.#time.format(now); date.textContent = this.#date.format(now); }      // the time over the date (the tray)
+    else this.textContent = this.#date.format(now) + ' ' + this.#time.format(now);
     this.#timer = setTimeout(this.#tick, 60000 - (now.getSeconds() * 1000 + now.getMilliseconds()) + 50);
   };
 }

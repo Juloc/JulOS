@@ -11,12 +11,12 @@ public sealed record DeskWidget(string App, string Widget, string Size);
 
 /// <summary>
 /// A window of the desktop: the app, the address inside it (a path of this server or the address of a connected app), its place and size as fractions 0..1 of the work area, and its state
-/// (<see cref="States"/>: <c>normal</c>, <c>min</c>, <c>max</c>, the halves <c>left</c> and <c>right</c>, the quarters <c>tl</c>, <c>tr</c>, <c>bl</c>, <c>br</c> and the thirds <c>third1</c> to <c>third3</c>, like the snap layouts of Windows 11).
+/// (<see cref="States"/>: <c>normal</c>, <c>min</c>, <c>max</c>, the halves <c>left</c> and <c>right</c>, the quarters <c>tl</c>, <c>tr</c>, <c>bl</c>, <c>br</c>, the thirds <c>third1</c> to <c>third3</c> and the two thirds <c>l23</c> and <c>r23</c>, like the snap layouts of Windows 11 and the six of the old JulOS).
 /// </summary>
 public sealed record DeskWindow(string App, string Href, double X, double Y, double W, double H, string State)
 {
     /// <summary>The states a window may have; the stylesheet and the script know the same names. A state that is a place of the work area (not <c>normal</c> or <c>min</c>) is drawn by its class, the place of <c>X</c> to <c>H</c> is the one the window has when it is normal again.</summary>
-    public static readonly IReadOnlyList<string> States = ["normal", "min", "max", "left", "right", "tl", "tr", "bl", "br", "third1", "third2", "third3"];
+    public static readonly IReadOnlyList<string> States = ["normal", "min", "max", "left", "right", "tl", "tr", "bl", "br", "third1", "third2", "third3", "l23", "r23"];
 }
 
 /// <summary>

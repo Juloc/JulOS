@@ -44,12 +44,14 @@ public partial class GoogleEndTests
 
         public Task<Links.LinksHost.R> VisitAsync(string? session = null) => Base.Host.GetAsync(GoogleEndPage.Address, session ?? Base.Host.Owner);
 
-        public Task<Links.LinksHost.R> PressAsync(string page, params (string, string)[] more)
+        public Task<Links.LinksHost.R> PressAsync(string page, params (string, string)[] more) => PressAsAsync(Base.Host.Owner, null, page, more);
+
+        public Task<Links.LinksHost.R> PressAsAsync(string session, Guid? person, string page, params (string, string)[] more)
         {
             var form = EndForm().Match(page);
             Assert.True(form.Success, "no button that ends the access");
             var fields = Field().Matches(form.Value).Select(m => (WebUtility.HtmlDecode(m.Groups[1].Value), WebUtility.HtmlDecode(m.Groups[2].Value))).ToArray();
-            return Base.Host.PostAsync(GoogleEndPage.Address, Base.Host.Owner, null, [.. fields, .. more]);
+            return Base.Host.PostAsync(GoogleEndPage.Address, session, person, [.. fields, .. more]);
         }
 
         /// <summary>The row of an app in an answer of the page.</summary>
@@ -157,7 +159,8 @@ public partial class GoogleEndTests
     public async Task An_app_that_hangs_does_not_hold_up_the_others()
     {
         await using var w = await World.StartAsync();
-        w.Base.Host.Centre.Kit.App.Services.GetRequiredService<GoogleGrantCaller>().Timeout = TimeSpan.FromSeconds(2);
+        var caller = w.Base.Host.Centre.Kit.App.Services.GetRequiredService<GoogleGrantCaller>();
+        caller.Timeout = caller.RevokeTimeout = TimeSpan.FromSeconds(2);
         w.Apps.Hangs(GoogleWorld.Notes);          // first in the order of names
         var time = Stopwatch.StartNew();
         var page = await w.VisitAsync();
@@ -209,13 +212,41 @@ public partial class GoogleEndTests
     }
 
     [Fact]
+    public async Task Another_person_learns_the_name_of_an_app_only_when_it_holds_a_connection_for_them()
+    {
+        await using var w = await World.StartAsync();
+        w.Apps.Says(GoogleWorld.Notes, "{\"connected\":false}");
+        var member = await w.VisitAsync(w.Base.Host.Member);
+        Assert.Contains("Loses Google", World.Row(member.Html, "Todo"));
+        Assert.DoesNotContain(GoogleWorld.Notes, member.Html);          // no connection and no role there: not named
+        Assert.Contains(GoogleWorld.Notes, (await w.VisitAsync()).Html);          // the owner sees every app
+    }
+
+    [Fact]
+    public async Task One_person_has_ten_rounds_a_minute_and_takes_none_from_another()
+    {
+        await using var w = await World.StartAsync();
+        for (var i = 0; i < AskGoogleGrant.PerMinute; i++) Assert.Equal(HttpStatusCode.OK, (await w.VisitAsync(w.Base.Host.Member)).Status);
+        var asked = w.Apps.Calls.Count;
+        Assert.NotEqual(HttpStatusCode.OK, (await w.VisitAsync(w.Base.Host.Member)).Status);
+        Assert.Equal(asked, w.Apps.Calls.Count);          // refused before any app is asked
+        Assert.Equal(HttpStatusCode.OK, (await w.VisitAsync()).Status);
+    }
+
+    [Fact]
     public async Task It_is_only_ever_about_the_persons_own_grant()
     {
         await using var w = await World.StartAsync();
-        // a member has no way to the page, neither to see nor to end
-        Assert.Equal(HttpStatusCode.Forbidden, (await w.VisitAsync(w.Base.Host.Member)).Status);
-        Assert.Equal(HttpStatusCode.Forbidden, (await w.Base.Host.PostAsync(GoogleEndPage.Address, w.Base.Host.Member, OldInstall.MemberId, ("_confirms", EndGoogleGrant.Purpose))).Status);
+        // nobody without a session
+        await w.Base.Host.GetAsync(GoogleEndPage.Address, null);
         Assert.Empty(w.Apps.Calls);
+        // a member ends their own, and the order names them alone, whatever the form carries
+        var mine = await w.VisitAsync(w.Base.Host.Member);
+        Assert.Equal(HttpStatusCode.OK, mine.Status);
+        await w.PressAsAsync(w.Base.Host.Member, OldInstall.MemberId, mine.Html, ("sub", w.OwnerSub.ToString()), ("person", OldInstall.OwnerId.ToString()));
+        Assert.Contains(w.Apps.Calls, c => c.Action == "revoke");
+        Assert.All(w.Apps.Calls, c => Assert.Equal(w.MemberSub.ToString(), c.Jwt.Subject));
+        w.Apps.Calls.Clear();
         // the owner's visit and press name the owner alone, whatever the form carries
         var page = await w.VisitAsync();
         await w.PressAsync(page.Html, ("sub", w.MemberSub.ToString()), ("person", OldInstall.MemberId.ToString()));

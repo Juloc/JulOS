@@ -38,6 +38,16 @@ public sealed class GoogleGrant(NpgsqlDataSource db, GoogleGrantCaller caller, T
     }
 
     /// <summary>
+    /// The round as this person may see it: the owner of the centre sees every app; anybody else an app that holds a connection for them, or one they have a role in (their own rows). The order itself always goes to every app with the right.
+    /// </summary>
+    public async Task<GoogleRound> MineAsync(Guid userId, GoogleRound round, CancellationToken ct)
+    {
+        if (await db.ScalarAsync<bool>(JulOS.Store.StoreErrors.IsOwnerSql, ct, userId)) return round;
+        var mine = (await db.QueryAsync(GoogleStore.OriginsOfPerson, r => r.GetString(0), ct, userId)).ToHashSet(StringComparer.Ordinal);
+        return new GoogleRound([.. round.Apps.Where(a => a.Yes == true || mine.Contains(a.Origin))]);
+    }
+
+    /// <summary>
     /// A person is being deleted and still is there: <c>revoke</c> to every linked app with the right, all at once. An app that did not take it is queued (only the person's id at the apps and the link) for <see cref="GiveUp"/>. Gives the apps
     /// and their answers. An app without a sign-in client cannot hold a connection under this id and cannot be asked, so it is not queued.
     /// </summary>

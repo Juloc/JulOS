@@ -1,14 +1,13 @@
 using Base.Service;
 using Base.Ui;
-using JulOS.Hub;
 
 namespace JulOS.Google;
 
 /// <summary>
 /// "Google ganz trennen" (<c>/settings/google/disconnect</c>, decision 146): the visit first asks every linked app with the right google whether it holds a connection for the person and names each: it loses Google, it has none, or
-/// it was not reached. One button (the one confirmation) sends the order to all of them, and the answer to that press shows the result per app. It works without script.
+/// it was not reached. It is every signed-in person's own page (each connects their own Google account, and an app sends them here), in the personal part of the settings; it is only ever about the caller. One button (the one confirmation) sends the order to all of them, and the answer to that press shows the result per app. It works without script.
 /// </summary>
-[Page(GoogleEndPage.Address, HubPermissions.Centre, MaxBody = 4096)]
+[Page(GoogleEndPage.Address, Permissions.Session, MaxBody = 4096)]
 // the visit asks every linked app, side by side, each with 5 seconds: the service's own statements and calls are its cost, not a page that loops
 [Budget(Trips = 8, Ms = 6000)]
 public sealed class GoogleEndPage(AskGoogleGrant ask, EndGoogleGrant end) : Page
@@ -38,7 +37,7 @@ public sealed class GoogleEndPage(AskGoogleGrant ask, EndGoogleGrant end) : Page
 
     public override void Define(PageBody page)
     {
-        page.Title("google.end").Sub("google.end_text").Back(GooglePage.Address).Layout("narrow stack");
+        page.Title("google.end").Sub("google.end_text").Back("/settings").Layout("narrow stack");
         page.Add(new ProblemNotice(Form.Problem));
         if (_done is { } done)
         {

@@ -51,6 +51,12 @@ public static class GoogleStore
     public static GoogleTarget ReadTarget(Npgsql.NpgsqlDataReader r) =>
         new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3), r.IsDBNull(4) ? JulOS.Hub.IssuerTokens.Alg : r.GetString(4), !r.IsDBNull(5) && r.GetBoolean(5));
 
+    /// <summary>The origins of the linked apps the person <c>$1</c> has a role in.</summary>
+    public const string OriginsOfPerson = """
+        select c.origin from connected_apps c join app_links l on l.connected_app_id = c.id join oidc_roles r on r.app_id = l.oidc_app_id
+        where r.user_id = $1 and c.revoked_at is null
+        """;
+
     /// <summary>The id the apps know the person <c>$1</c> by (the person's own row, DATA-03), or none: a person who never had one signed in to no app.</summary>
     public const string SubOfPerson = "select sub from person_sub where user_id = $1";
 

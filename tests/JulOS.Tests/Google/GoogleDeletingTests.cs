@@ -73,7 +73,7 @@ public class GoogleDeletingTests
     public async Task An_app_that_hangs_does_not_stop_the_deletion_and_is_queued_with_only_the_sub_and_the_link()
     {
         await using var w = await World.StartAsync();
-        w.Base.Host.Centre.Kit.App.Services.GetRequiredService<GoogleGrantCaller>().Timeout = TimeSpan.FromSeconds(2);
+        w.Base.Host.Centre.Kit.App.Services.GetRequiredService<GoogleGrantCaller>().RevokeTimeout = TimeSpan.FromSeconds(2);
         w.Apps.Hangs(GoogleWorld.Notes);
         var time = Stopwatch.StartNew();
         await w.DeleteMemberAsync();

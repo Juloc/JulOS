@@ -11,8 +11,11 @@ namespace JulOS.Google;
 /// </summary>
 public sealed class GoogleGrantCaller(IssuerKeys keys, IssuerHttp http, TimeProvider clock, ILogger<GoogleGrantCaller> log)
 {
-    /// <summary>How long one app has to answer. Settable for tests only.</summary>
+    /// <summary>How long one app has to say whether it holds a connection. Settable for tests only.</summary>
     public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>How long one app has to end it: it may first ask JulOS for the metadata and the client, then Google. Too short a wait would say "not reached" of an app that did it. Settable for tests only.</summary>
+    public TimeSpan RevokeTimeout { get; set; } = TimeSpan.FromSeconds(15);
 
     public async Task<bool?> AskAsync(GoogleTarget app, string? issuer, Guid sub, string action, CancellationToken ct)
     {
@@ -24,7 +27,7 @@ public sealed class GoogleGrantCaller(IssuerKeys keys, IssuerHttp http, TimeProv
             var signing = await keys.ActiveAsync(app.Alg, ct);
             var token = IssuerTokens.CreateGoogleGrant(new GoogleGrantClaims(issuer, app.ClientId, sub.ToString(), clock.GetUtcNow(), IssuerRules.NewJti(), action), signing);
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            limit.CancelAfter(Timeout);
+            limit.CancelAfter(action == Revoke ? RevokeTimeout : Timeout);
             using var client = http.Create(IssuerNetPolicy.For(app.AllowPrivate, issuer));
             using var body = new FormUrlEncodedContent([new("token", token)]);
             using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = body };

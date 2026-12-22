@@ -92,6 +92,8 @@ public static class JulOSHost
             new(BackupPage.Address, "settings.backup", "shield", HubPermissions.Centre, Check: owner.IsOwner, SettingsGroup: "settings.group.system", SubKey: "settings.sub.backup"),
             // the one Google client the linked apps may fetch (decision 144): the owner of the centre alone
             new(JulOS.Google.GooglePage.Address, "settings.google", "key", HubPermissions.Centre, Check: owner.IsOwner, SettingsGroup: "settings.group.system", SubKey: "settings.sub.google"),
+            // a person ends their own Google access in every app at once (decision 146): everybody who is signed in, for themselves
+            new(JulOS.Google.GoogleEndPage.Address, "settings.google_end", "link", Permissions.Session, SettingsGroup: "settings.group.person", SubKey: "settings.sub.google_end"),
             // the diagnose page: the state of the whole install, for the owner of the centre alone
             new(JulOS.Diagnose.DiagnosePage.Address, "settings.diagnose", "activity", HubPermissions.Centre, Check: owner.IsOwner, SettingsGroup: "settings.group.system", SubKey: "settings.sub.diagnose"),
         ],
@@ -129,7 +131,6 @@ public static class JulOSHost
         AddBackup(builder.Services);
         builder.Services.AddSingleton<JulOS.Google.GoogleGrantCaller>();          // ending a person's Google access asks the linked apps (decision 146)
         builder.Services.AddSingleton<JulOS.Google.GoogleGrant>();
-        builder.Services.AddSingleton<Base.Accounts.IPersonDeleting, JulOS.Google.GooglePersonDeleting>();          // a deleted person's apps revoke first
         builder.Services.AddHostedService<JulOS.Google.GoogleRevokeWorker>();          // what an app did not take is tried again for a day
         builder.Services.AddSingleton<NotifyDedupe>();
         builder.Services.AddSingleton<NoticeDelivery>();
@@ -141,6 +142,8 @@ public static class JulOSHost
         builder.Services.AddSingleton<AboutClient>();
         builder.Services.AddHostedService<DeskMemoryWorker>();
         builder.Services.AddHostedService<AboutWorker>();
+        // a deleted person's apps end the Google access first. The LAST hook of all, on purpose: the hooks are asked in the order they are registered, and one that refused after this one would leave a person who lost Google for nothing
+        builder.Services.AddSingleton<Base.Accounts.IPersonDeleting, JulOS.Google.GooglePersonDeleting>();
         var app = builder.Build();
         links.Bind(app.Services);
         app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(30) });          // the agents' link (decision 47)

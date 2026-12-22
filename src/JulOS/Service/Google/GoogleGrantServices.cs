@@ -1,24 +1,27 @@
 using Base.Accounts;
 using Base.Core;
-using Base.Data;
 using Base.Service;
-using JulOS.Hub;
-using JulOS.Store;
-using Npgsql;
+using JulOS.Hosts;
 
 namespace JulOS.Google;
 
 /// <summary>
 /// Asks every linked app with the right google whether it holds a Google connection for the CALLER (decision 146). The person is the caller and nobody else: there is no input, so nobody can ask about another. It changes nothing
-/// (<c>status</c>). An Execute service: it calls other servers, side by side, each with its own limit, inside no transaction. The page it serves is the owner's (<c>/settings/google</c>), so only the owner of the centre runs it.
+/// (<c>status</c>). An Execute service: it calls other servers, side by side, each with its own limit, inside no transaction. Every signed-in person may run it for themselves; the answer names an app only when it holds a connection for
+/// them or they have a role in it (<see cref="GoogleGrant.MineAsync"/>), so nobody learns here which other apps the house has. One visit calls every app, so a person has <see cref="PerMinute"/> rounds a minute.
 /// </summary>
 [NoTool("about the Google access of a person: a person's own step on a page, never an AI's (TOOL-04)")]
-public sealed class AskGoogleGrant(NpgsqlDataSource db, GoogleGrant grant) : Service<None, GoogleRound>
+public sealed class AskGoogleGrant(GoogleGrant grant, Hits hits) : Service<None, GoogleRound>
 {
+    /// <summary>The rounds (visits and presses together) one person may start in a minute.</summary>
+    public const int PerMinute = 10;
+
+    internal static bool Allowed(Hits hits, Guid user) => hits.Allow("google-grant:" + user.ToString("N"), PerMinute, TimeSpan.FromMinutes(1));
+
     public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ReadsOnly = true };
 
     protected override async ValueTask<Result<GoogleRound>> Run(Call<None> c) =>
-        await db.ScalarAsync<bool>(StoreErrors.IsOwnerSql, c.Ct, c.UserId) ? await grant.RoundAsync(c.UserId, GoogleGrantCaller.Status, c.Ct) : CentreErrors.OwnerOnly;
+        Allowed(hits, c.UserId) ? await grant.MineAsync(c.UserId, await grant.RoundAsync(c.UserId, GoogleGrantCaller.Status, c.Ct), c.Ct) : HostErrors.TooManyCodes;
 }
 
 /// <summary>
@@ -26,7 +29,7 @@ public sealed class AskGoogleGrant(NpgsqlDataSource db, GoogleGrant grant) : Ser
 /// confirmation). One line of the history with each app's result and nothing else.
 /// </summary>
 [NoTool("ends a person's access at Google: a person's own press, never an AI's (TOOL-04); a step-up guards it.")]
-public sealed class EndGoogleGrant(NpgsqlDataSource db, GoogleGrant grant, AuditStore audit) : Service<None, GoogleRound>
+public sealed class EndGoogleGrant(GoogleGrant grant, AuditStore audit, Hits hits) : Service<None, GoogleRound>
 {
     public const string Purpose = "google.end", Event = "google.ended";
 
@@ -34,10 +37,10 @@ public sealed class EndGoogleGrant(NpgsqlDataSource db, GoogleGrant grant, Audit
 
     protected override async ValueTask<Result<GoogleRound>> Run(Call<None> c)
     {
-        if (!await db.ScalarAsync<bool>(StoreErrors.IsOwnerSql, c.Ct, c.UserId)) return CentreErrors.OwnerOnly;
+        if (!AskGoogleGrant.Allowed(hits, c.UserId)) return HostErrors.TooManyCodes;
         var round = await grant.RoundAsync(c.UserId, GoogleGrantCaller.Revoke, c.Ct);
         await audit.AddAsync(c.Caller.Name, Event, c.Client.Address, Said(round), CancellationToken.None);
-        return round;
+        return await grant.MineAsync(c.UserId, round, c.Ct);
     }
 
     /// <summary>The results as the history line says them: each app's address and what came of it, never anything about the person.</summary>

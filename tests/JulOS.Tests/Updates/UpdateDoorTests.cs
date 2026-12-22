@@ -345,6 +345,55 @@ public class UpdateDoorTests
     }
 
     [Fact]
+    public async Task A_behind_session_agent_that_is_offline_is_not_waited_for_the_update_is_done_when_the_ordered_one_returns()
+    {
+        await using var h = await UpdatesHost.StartAsync();
+        await h.Data.ExecAsync("insert into agents (host_id, user_id, token_hash, created_at, last_seen, version, platform, role) values ($1, $2, 'made-up-session-hash', now(), now(), '0.7.1', 'linux', 'desktop')", CancellationToken.None, h.MemberHost, OldInstall.MemberId);
+        await h.RefreshAsync();
+        var links = h.Services.GetRequiredService<AgentLinks>();
+        string job;
+        await using (await FakeAgent.ConnectAsync(links, h.MemberHost, OldInstall.MemberId, "host", "0.7.1", takesUpdates: true))
+        {
+            var started = await h.StartUpdateAsync(Member, $"agent:{h.MemberHost:D}");
+            Assert.Equal(HttpStatusCode.OK, started.Status);
+            job = started.Body.GetProperty("jobId").GetString()!;
+        }
+        await using var back = await FakeAgent.ConnectAsync(links, h.MemberHost, OldInstall.MemberId, "host", "0.9.0");
+        Assert.Equal(1, await h.Worker.FollowAsync(CancellationToken.None));
+        Assert.Equal("done", (await h.JobAsync(Member, job)).Body.GetProperty("outcome").GetString());
+    }
+
+    [Fact]
+    public async Task A_link_that_breaks_after_another_took_the_order_keeps_the_job()
+    {
+        await using var h = await UpdatesHost.StartAsync();
+        await h.RefreshAsync();
+        var links = h.Services.GetRequiredService<AgentLinks>();
+        await using var system = await FakeAgent.ConnectAsync(links, h.MemberHost, OldInstall.MemberId, "host", "0.7.1", takesUpdates: true);
+        await using var session = await FakeAgent.ConnectAsync(links, h.MemberHost, OldInstall.MemberId, "desktop", "0.7.1", breaks: true);
+        var started = await h.StartUpdateAsync(Member, $"agent:{h.MemberHost:D}");
+        Assert.Equal(HttpStatusCode.OK, started.Status);
+        Assert.Equal(["host"], (await h.Data.ScalarAsync<string[]>("select roles from update_jobs where id = $1", CancellationToken.None, started.Body.GetProperty("jobId").GetGuid()))!);
+    }
+
+    [Fact]
+    public async Task An_order_the_docker_app_did_not_answer_in_time_keeps_a_job_that_ends_lost()
+    {
+        await using var h = await UpdatesHost.StartAsync();
+        h.Install("todo", "1.0.0");
+        await h.RefreshAsync();
+        h.Docker.OnInstall = () => throw new TaskCanceledException("timed out");
+        var started = await h.StartUpdateAsync(Owner, "app:todo");
+        Assert.Equal(HttpStatusCode.OK, started.Status);
+        var job = started.Body.GetProperty("jobId").GetString()!;
+        Assert.Equal("running", (await h.StartUpdateAsync(Owner, "app:todo")).Code);          // the reinstall may be running: no second order
+        h.Clock.Advance(UpdateWorker.UnsentWait + TimeSpan.FromSeconds(1));
+        Assert.Equal(1, await h.Worker.FollowAsync(CancellationToken.None));
+        var end = (await h.JobAsync(Owner, job)).Body;
+        Assert.Equal(("failed", "lost"), (end.GetProperty("outcome").GetString(), end.GetProperty("code").GetString()));
+    }
+
+    [Fact]
     public async Task A_waiting_version_is_not_announced_again_after_a_month()
     {
         await using var h = await UpdatesHost.StartAsync();

@@ -9,6 +9,9 @@ namespace JulOS.Store;
 public sealed class DockerAppException(string code) : Exception(code)
 {
     public string Code { get; } = StoreRules.Code(code);
+
+    /// <summary>A <c>POST</c> that ran out of time: the docker app may have taken it, so whatever it started may be running.</summary>
+    public bool MaybeSent { get; init; }
 }
 
 /// <summary>The one HTTP client of the store for another server, with the seam a test replaces to reach a stand-in (like <see cref="IssuerHttp"/>, kept apart so a stand-in of the one never answers the other).</summary>
@@ -50,7 +53,7 @@ public sealed class DockerSession(AppConnection connection, StoreConfig config, 
         if (json is not null) request.Content = new StringContent(json, Encoding.UTF8, "application/json");
         HttpResponseMessage response;
         try { response = await client.SendAsync(request, HttpCompletionOption.ResponseContentRead, ct); }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { throw new DockerAppException("docker_unreachable"); }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { throw new DockerAppException("docker_unreachable") { MaybeSent = e is TaskCanceledException && method == HttpMethod.Post }; }
         using (response)
         {
             var status = (int)response.StatusCode;

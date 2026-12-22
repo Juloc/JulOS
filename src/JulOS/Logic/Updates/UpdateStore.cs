@@ -91,10 +91,6 @@ public static class UpdateStore
         await tx.ExecAsync("delete from update_jobs where id = $1", ct, id);
     }
 
-    /// <summary>The agents of one machine of one person: role and stored version.</summary>
-    public static async ValueTask<List<(string Role, string? Version)>> AgentRolesAsync(SqlTx tx, Guid host, Guid user, CancellationToken ct) =>
-        await tx.QueryAsync("select role, version from agents where host_id = $1 and user_id = $2 order by role desc", r => (r.GetString(0), r.TextOrNull(1)), ct, host, user);
-
     /// <summary>Keeps what a look at a running job found; when it ended, the job gets its state and time, and the item its state (a job that was left behind by a newer one does not touch the item).</summary>
     public static async ValueTask SaveJobAsync(SqlTx tx, Guid id, UpdateProgress progress, DateTimeOffset now, CancellationToken ct)
     {

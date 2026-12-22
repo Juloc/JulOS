@@ -231,8 +231,9 @@ public class AgentLinkTests
     }
 
     /// <summary>A WebSocket of an agent that sends its hello at once and then waits until the server closes it.</summary>
-    internal sealed class FakeSocket(string version = "0.9.0") : WebSocket
+    internal sealed class FakeSocket(string version = "0.9.0", bool takesUpdates = false, bool breaks = false) : WebSocket
     {
+        private readonly System.Threading.Channels.Channel<byte[]> _replies = System.Threading.Channels.Channel.CreateUnbounded<byte[]>();
         private readonly byte[] _hello = Encoding.UTF8.GetBytes("""{"t":"hello","agent":"0.9.0","platform":"linux","caps":["host"]}""".Replace("0.9.0", version));
         private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _received;
@@ -248,7 +249,14 @@ public class AgentLinkTests
         public override Task CloseAsync(WebSocketCloseStatus closeStatus, string? statusDescription, CancellationToken cancellationToken) { Abort(); return Task.CompletedTask; }
         public override Task CloseOutputAsync(WebSocketCloseStatus closeStatus, string? statusDescription, CancellationToken cancellationToken) => Task.CompletedTask;
         public override Task SendAsync(ArraySegment<byte> buffer, WebSocketMessageType messageType, bool endOfMessage, CancellationToken cancellationToken) => Task.CompletedTask;
-        public override ValueTask SendAsync(ReadOnlyMemory<byte> buffer, WebSocketMessageType messageType, bool endOfMessage, CancellationToken cancellationToken) => ValueTask.CompletedTask;
+        public override ValueTask SendAsync(ReadOnlyMemory<byte> buffer, WebSocketMessageType messageType, bool endOfMessage, CancellationToken cancellationToken)
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(buffer);
+            if (doc.RootElement.GetProperty("t").GetString() != "update") return ValueTask.CompletedTask;
+            if (breaks) throw new NotSupportedException("a link that breaks in an unforeseen way");
+            if (takesUpdates) _replies.Writer.TryWrite(Encoding.UTF8.GetBytes("{\"t\":\"res\",\"id\":" + doc.RootElement.GetProperty("id").GetInt32() + ",\"status\":200,\"body\":{}}"));
+            return ValueTask.CompletedTask;
+        }
 
         public override async Task<WebSocketReceiveResult> ReceiveAsync(ArraySegment<byte> buffer, CancellationToken cancellationToken)
         {
@@ -257,7 +265,13 @@ public class AgentLinkTests
                 Array.Copy(_hello, 0, buffer.Array!, buffer.Offset, _hello.Length);
                 return new WebSocketReceiveResult(_hello.Length, WebSocketMessageType.Text, true);
             }
-            await _closed.Task.WaitAsync(cancellationToken);
+            var reply = _replies.Reader.ReadAsync(cancellationToken).AsTask();
+            if (await Task.WhenAny(reply, _closed.Task) == reply)
+            {
+                var bytes = await reply;
+                Array.Copy(bytes, 0, buffer.Array!, buffer.Offset, bytes.Length);
+                return new WebSocketReceiveResult(bytes.Length, WebSocketMessageType.Text, true);
+            }
             return new WebSocketReceiveResult(0, WebSocketMessageType.Close, true);
         }
     }

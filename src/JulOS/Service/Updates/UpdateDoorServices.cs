@@ -57,13 +57,10 @@ public sealed class ReserveUpdateForApp(TimeProvider clock) : Service<UpdateAsk,
         var owner = await UpdateStore.IsOwnerAsync(c.Tx, person, c.Ct);
         if (c.In.Id is not { Length: > 0 } id || await UpdateStore.FindItemForUpdateAsync(c.Tx, id, c.Ct) is not { } item || !UpdateRules.CanSee(item, person, owner)) return DoorAnswer<UpdateReservation>.No(UpdateRefusals.NotFound);
         if (UpdateRules.StartRefusal(item) is { } why) return DoorAnswer<UpdateReservation>.No(why == "running" ? UpdateRefusals.Running : UpdateRefusals.NotYet);
-        List<string> behind = [];
-        if (item.Kind == UpdateRules.Agent && item.MachineId is { } host && item.UserId is { } user)
-            behind = [.. (await UpdateStore.AgentRolesAsync(c.Tx, host, user, c.Ct)).Where(a => UpdateRules.AgentBehind(a.Version, item.To)).Select(a => a.Role)];
         var now = clock.GetUtcNow();
         var job = new UpdateJob(Guid.CreateVersion7(), item.Id, item.Kind, null, item.MachineId, item.UserId, item.Name, item.To, item.From, person, UpdateRules.Running, UpdateSteps.Waiting(item.Kind), null, now, null, false, []);
         await UpdateStore.AddJobAsync(c.Tx, job, c.Ct);
-        return DoorAnswer<UpdateReservation>.Yes(new UpdateReservation(job, item, behind));
+        return DoorAnswer<UpdateReservation>.Yes(new UpdateReservation(job, item));
     }
 }
 

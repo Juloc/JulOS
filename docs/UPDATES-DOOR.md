@@ -62,7 +62,7 @@ The five steps are always there, in this order: `backup`, `download`, `install`,
 Where the source says less, the progress is partial or simulated, never a false end:
 
 - A store app: the docker app's reinstall job has the steps `catalog`, `stack`, `start`, `address`; they are `download`, `install`, `restart` and `check`. It has no backup step (the running version stays in its history before the new one is saved), so `backup` is simulated: it runs until the job shows a step and is done from then on. A step that runs shows its first line running. `check` never reads done before the outcome says the app runs (`ok`, `ok_no_address`, `ok_address_pending`); then every step is done. `rolled_back` is `put_back`; any other outcome is `failed`, with the step that ran (else the first not done) failed. A job the docker app lost (`lost`) or that never ended in three hours (`timeout`) fails where it stood.
-- An agent: the agent answers the order after it fetched, checked and replaced its file, so backup (nothing to back up), download and install read done at once and `restart` runs; it is done when EVERY agent role that took the order or was behind has a link with the new version (everything done, `ok`), and failed with `no_reconnect` when it does not within three minutes.
+- An agent: the agent answers the order after it fetched, checked and replaced its file, so backup (nothing to back up), download and install read done at once and `restart` runs; it is done when EVERY agent role that took the order has a link with the new version (everything done, `ok`; a behind agent that was not connected is not waited for, and the machine stays on the list for it), and failed with `no_reconnect` when it does not within three minutes.
 
 ## Refusals
 

@@ -42,7 +42,7 @@ public sealed class DeskMemory
         foreach (var place in DeskPlaces.All)
             if ((!place.OwnerOnly || owner) && (!place.NeedsRole || owner || mine is not null)) list.Add(new AppEntry(place.Id, place.Name.For(lang), DeskPlaces.IconHref, place.Href, place.Keywords, Symbol: place.Symbol, ImageHref: place.Picture is null ? null : Base.Web.FamilyIcons.Path(place.Picture)));   // the 3D picture of the owner's set where one exists (base decision 838)
         foreach (var app in snap.Apps)
-            if (owner || mine is not null && mine.Contains(app.Id)) list.Add(new AppEntry(app.Id.ToString("D"), app.Name, DeskPaths.Icon(app.Id.ToString("D")), app.Href));          // the app's real icon through the base's icon door (the base's decision 414)
+            if (owner || mine is not null && mine.Contains(app.Id)) list.Add(new AppEntry(app.Id.ToString("D"), app.Name, DeskPaths.Icon(app.Id.ToString("D")), app.Href, ImageHref: FamilyPictures.For(null, app.Href)));          // the app's real icon through the base's icon door (the base's decision 414)
         return list;
     }
 

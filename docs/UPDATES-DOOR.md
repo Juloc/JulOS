@@ -22,14 +22,14 @@ curl https://julos.example.com/api/updates/v1/jobs/$JOB -H "Authorization: Beare
 
 ```json
 {"items":[
-  {"id":"julos","kind":"julos","machine":"JulOS","app":"julos","name":"JulOS","from":"1.0.1-dev.28","to":"1.0.1-dev.29","security":false,"restart":true,"state":"ready"},
-  {"id":"app:todo","kind":"app","machine":"JulOS","app":"todo","name":"Todo","from":"1.3.0","to":"1.3.1","security":false,"restart":true,"state":"running","jobId":"00000000-0000-7000-8000-0000000000c1"},
-  {"id":"agent:00000000-0000-7000-8000-0000000000b1","kind":"agent","machineId":"00000000-0000-7000-8000-0000000000b1","machine":"Server","name":"JulOS agent","from":"0.7.1","to":"0.9.0","security":false,"restart":true,"size":48210,"state":"ready"}
+  {"id":"julos","kind":"julos","machine":"JulOS","app":"julos","name":"JulOS","from":"1.0.1-dev.28","to":"1.0.1-dev.29","security":false,"restart":true,"state":"ready","startable":false},
+  {"id":"app:todo","kind":"app","machine":"JulOS","app":"todo","name":"Todo","from":"1.3.0","to":"1.3.1","security":false,"restart":true,"state":"running","startable":true,"jobId":"00000000-0000-7000-8000-0000000000c1"},
+  {"id":"agent:00000000-0000-7000-8000-0000000000b1","kind":"agent","machineId":"00000000-0000-7000-8000-0000000000b1","machine":"Server","name":"JulOS agent","from":"0.7.1","to":"0.9.0","security":false,"restart":true,"size":48210,"state":"ready","startable":true}
  ],
  "checkedAt":"2026-12-22T10:00:00.0000000+00:00"}
 ```
 
-`kind` is `app` (a store app), `agent` (the agents of one machine: one item per machine, it updates every agent that is connected) or `julos`. The store apps and JulOS itself have no host row: their `machine` is `JulOS` and there is no `machineId`. `state` is `ready`, `running`, `done` (stays for an hour), `put_back` (rolled back) or `failed`; a put back or failed item stays until the version changes or it is started again. `jobId` is the last job. `size` is only known for an agent (the shipped file). `checkedAt` is when the worker last looked (null before the first look). The order: JulOS, the apps, the agents.
+`kind` is `app` (a store app), `agent` (the agents of one machine: one item per machine, it updates every agent that is connected) or `julos`. The store apps and JulOS itself have no host row: their `machine` is `JulOS` and there is no `machineId`. `state` is `ready`, `running`, `done` (stays for an hour), `put_back` (rolled back) or `failed`; a put back or failed item stays until the version changes or it is started again. `startable` is false for what has no button yet (JulOS itself and the system apps, whose start answers `not_yet`), so the app shows no button for it. `jobId` is the last job. `size` is only known for an agent (the shipped file). `checkedAt` is when the worker last looked (null before the first look). The order: JulOS, the apps, the agents.
 
 What waits: an installed, non-foreign store app whose catalog `version` is higher than its `runningVersion` (both must be readable versions; a tag such as `latest`, or a docker app that does not say what runs, makes no item); a machine with any agent (system service or session) that is behind the shipped agent file (`from` is the oldest of them) and old enough to take the order (0.4.0 and later). `restart` is true for every item (a stack is rolled out again, an agent restarts); `security` is false: no source says it yet, and an unknown flag is never guessed. The version order is semantic (`1.0.1-dev.9` below `1.0.1-dev.28` below `1.0.1`).
 

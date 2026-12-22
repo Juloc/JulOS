@@ -90,10 +90,10 @@ public class UpdateDoorTests
         Assert.Equal(["checkedAt", "items"], body.EnumerateObject().Select(p => p.Name).Order());
         Assert.Equal(JsonValueKind.String, body.GetProperty("checkedAt").ValueKind);
         var todo = body.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("id").GetString() == "app:todo");
-        Assert.Equal(["app", "from", "id", "kind", "machine", "name", "restart", "security", "state", "to"], todo.EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal(["app", "from", "id", "kind", "machine", "name", "restart", "security", "startable", "state", "to"], todo.EnumerateObject().Select(p => p.Name).Order());
         Assert.Equal(("app", "todo", "Todo", "1.0.0", "1.3.1", "ready", "JulOS"), (todo.GetProperty("kind").GetString(), todo.GetProperty("app").GetString(), todo.GetProperty("name").GetString(), todo.GetProperty("from").GetString(), todo.GetProperty("to").GetString(), todo.GetProperty("state").GetString(), todo.GetProperty("machine").GetString()));
         var agent = body.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("id").GetString() == $"agent:{h.MemberHost:D}");
-        Assert.Equal(["from", "id", "kind", "machine", "machineId", "name", "restart", "security", "size", "state", "to"], agent.EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal(["from", "id", "kind", "machine", "machineId", "name", "restart", "security", "size", "startable", "state", "to"], agent.EnumerateObject().Select(p => p.Name).Order());
         Assert.Equal(("agent", "Member Server", "0.7.1", "0.9.0", h.MemberHost), (agent.GetProperty("kind").GetString(), agent.GetProperty("machine").GetString(), agent.GetProperty("from").GetString(), agent.GetProperty("to").GetString(), agent.GetProperty("machineId").GetGuid()));
         Assert.True(agent.GetProperty("size").GetInt64() > 0);
     }
@@ -125,6 +125,7 @@ public class UpdateDoorTests
         h.Install("julos", "1.0.1");
         await h.RefreshAsync();
         Assert.Contains("julos", Ids((await h.ListAsync(Owner)).Body));
+        Assert.False((await h.ListAsync(Owner)).Body.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("id").GetString() == "julos").GetProperty("startable").GetBoolean());
         var yet = await h.StartUpdateAsync(Owner, "julos");
         Assert.Equal((HttpStatusCode.Conflict, "not_yet"), (yet.Status, yet.Code));
         Assert.DoesNotContain(h.Docker.Requests, r => r.Path.EndsWith("/installs"));

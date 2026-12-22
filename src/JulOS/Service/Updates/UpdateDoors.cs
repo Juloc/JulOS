@@ -116,6 +116,7 @@ internal static class UpdateDoors
         w.WriteBoolean("security", i.Security); w.WriteBoolean("restart", i.Restart);
         if (i.Size is { } size) w.WriteNumber("size", size);
         w.WriteString("state", i.State);
+        w.WriteBoolean("startable", UpdateRules.StartRefusal(i) != "not_yet");          // false: no button yet (JulOS itself, a system app); a running one stays true
         if (i.JobId is { } job) w.WriteString("jobId", job);
         w.WriteEndObject();
     }

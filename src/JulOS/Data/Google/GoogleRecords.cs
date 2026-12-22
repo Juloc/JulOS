@@ -23,3 +23,12 @@ public sealed record GoogleClientDone(string ClientId, string ClientSecret, int 
 {
     public override string ToString() => nameof(GoogleClientDone);
 }
+
+/// <summary>A start of a connect an app registers: the link whose key passed the check, and the two fields of the body (the origin as sent, the SHA-256 of the state).</summary>
+public sealed record GoogleStartAsk(Guid KeyId, string Origin, string StateHash)
+{
+    public override string ToString() => nameof(GoogleStartAsk);
+}
+
+/// <summary>The answer of a registration: the ONE address Google sends the browser to and how long the start is good, in seconds.</summary>
+public sealed record GoogleStartDone(string RedirectUri, int ExpiresIn);

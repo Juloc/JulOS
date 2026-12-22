@@ -63,6 +63,8 @@ public static class JulOSHost
             new ApiDoor(JulOS.Errors.ErrorPaths.Path, JulOS.Errors.ErrorDoors.Check, JulOS.Errors.ErrorPaths.BodyCap) { Refuse = JulOS.Errors.ErrorDoors.Refuse },
             // the one Google client of JulOS for the linked apps that hold the strong right google (decision 144): GET only, the key of a live link
             new ApiDoor(JulOS.Google.GooglePaths.Path, JulOS.Google.GoogleDoors.Check, JulOS.Google.GooglePaths.BodyCap) { Refuse = JulOS.Google.GoogleDoors.Refuse },
+            // the start of a connect with that client, registered so that JulOS passes Google's answer on to the app (decision 145): the same key and right
+            new ApiDoor(JulOS.Google.GooglePaths.ReturnPath, JulOS.Google.GoogleDoors.Check, JulOS.Google.GooglePaths.ReturnBodyCap) { Refuse = JulOS.Google.GoogleDoors.Refuse },
             // the AI app hands over its key for apps.manage (decision 113): the key of the app that holds aihost, at the address that is tools.ai_origin
             new ApiDoor(AiPaths.Prefix, AiDoors.Check, AiPaths.BodyCap) { Refuse = AiDoors.Refuse },
             // the docker app's MCP tools: an install code for an app and whether an origin is linked (decision 119): the key of the live link that holds install, at the address that is store.dockerapp_origin
@@ -146,7 +148,7 @@ public static class JulOSHost
         app.MapNotifyDoors();          // the messages of apps under /api/apps/notify (NotifyPaths.RawDoors)
         app.MapForeignNotifyDoors();   // the messages of a foreign app under /api/apps/notify/v1/foreign (NotifyPaths.RawDoors)
         app.MapErrorDoors();           // the error reports of apps under /api/apps/errors (ErrorPaths.RawDoors)
-        JulOS.Google.GoogleDoors.MapGoogleDoors(app);          // the Google client for linked apps under /api/apps/v1/google-client (GooglePaths.RawDoors)
+        JulOS.Google.GoogleDoors.MapGoogleDoors(app);          // the Google client for linked apps and the start of a connect, under /api/apps/v1 (GooglePaths)
         app.MapAiDoors();              // the AI app's handover of its key under /api/ai/v1 (AiPaths.RawDoors)
         app.MapStoreDoors();           // the docker app's door for install codes and link state under /api/store/v1 (StorePaths.RawDoors)
         app.MapLiveStream(JulOS.Store.InstallJob.Stream, JulOS.Hub.HubPermissions.Centre, _ => JulOS.Store.InstallJob.Topic);          // the progress of an install (the owner of the centre; the poll of the store tells it)

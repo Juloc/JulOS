@@ -100,6 +100,30 @@ public static class GoogleRules
         return problems.Count > 0 ? new GoogleRead("", null, [], problems) : new GoogleRead(id, secret.Length > 0 ? secret : null, uris!, null);
     }
 
+    /// <summary>The hash of a state as an app sends it (decision 145): SHA-256 as 64 lower-case hex characters.</summary>
+    public static bool StateHashOk(string? hash) => hash is { Length: 64 } && hash.All(c => char.IsAsciiHexDigitLower(c));
+
+    /// <summary>
+    /// The body of a registration (<c>POST /api/apps/v1/google-return</c>): a JSON object with EXACTLY the two text fields <c>origin</c> (1 to 300 characters, no space or control character) and <c>state</c> (<see cref="StateHashOk"/>),
+    /// each once; anything else (more, fewer, a doubled name, another kind of value, no JSON) is null.
+    /// </summary>
+    public static (string Origin, string StateHash)? StartBody(ReadOnlyMemory<byte> body)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(body, new JsonDocumentOptions { MaxDepth = 4, AllowTrailingCommas = false, CommentHandling = JsonCommentHandling.Disallow });
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return null;
+            var names = root.EnumerateObject().Select(p => p.Name).ToList();
+            if (names.Count != 2 || !names.Contains("origin") || !names.Contains("state")) return null;
+            var (origin, state) = (root.GetProperty("origin"), root.GetProperty("state"));
+            if (origin.ValueKind != JsonValueKind.String || state.ValueKind != JsonValueKind.String) return null;
+            if (origin.GetString() is not { } o || !Plain(o, MaxUri) || !StateHashOk(state.GetString())) return null;
+            return (o, state.GetString()!);
+        }
+        catch (JsonException) { return null; }
+    }
+
     /// <summary>Whether the stored client lists this return address (exact, as Google compares it).</summary>
     public static bool Listed(IEnumerable<string> redirectUris, string callback) => redirectUris.Contains(callback, StringComparer.Ordinal);
 }

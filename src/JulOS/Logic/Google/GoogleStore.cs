@@ -38,4 +38,19 @@ public static class GoogleStore
 
     /// <summary>The live links that hold the right <paramref name="scope"/>: the name and the origin of each, in a fixed order.</summary>
     public const string AppsWith = "select name, origin from connected_apps where key_hash is not null and revoked_at is null and $1 = any(scopes) order by lower(name), origin";
+
+    // ---- the registered starts of a connect (decision 145) ----
+
+    /// <summary>The registered origin of the live link that holds the right google, or null.</summary>
+    public static async ValueTask<string?> LinkOriginAsync(SqlTx tx, Guid connectedAppId, string right, CancellationToken ct) =>
+        (await tx.QueryAsync("select origin from connected_apps where id = $1 and key_hash is not null and revoked_at is null and $2 = any(scopes)", r => r.GetString(0), ct, connectedAppId, right)).FirstOrDefault();
+
+    public static async ValueTask<bool> IsSetAsync(SqlTx tx, CancellationToken ct) =>
+        (await tx.QueryAsync("select exists (select 1 from google_client)", r => r.GetBoolean(0), ct))[0];
+
+    public static ValueTask<int> SweepReturnsAsync(SqlTx tx, DateTimeOffset now, CancellationToken ct) => tx.ExecAsync("delete from google_returns where expires_at <= $1", ct, now);
+
+    /// <summary>Keeps a start; 0 rows when the hash is known already (old rows are swept before, so a used-up time never blocks one).</summary>
+    public static ValueTask<int> InsertReturnAsync(SqlTx tx, string stateHash, Guid connectedAppId, string origin, DateTimeOffset now, DateTimeOffset expires, CancellationToken ct) =>
+        tx.ExecAsync("insert into google_returns (state_hash, connected_app_id, origin, created_at, expires_at) values ($1, $2, $3, $4, $5) on conflict (state_hash) do nothing", ct, stateHash, connectedAppId, origin, now, expires);
 }

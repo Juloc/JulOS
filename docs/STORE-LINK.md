@@ -191,7 +191,7 @@ Migration `023_app_errors.sql`: `app_errors (app_id, fingerprint, kind, type, pa
 
 **Not checked:** against a real app of base 784 (its sender was not there when this was built); the consent page with `report` among the boxes was not looked at in a browser; the backup and restore of the new table is covered by the generic dump, not by a test of its own.
 
-## The right `google` and the one Google client (decision 144)
+## The right `google` and the one Google client (decisions 144 and 145)
 
 The owner sets up ONE Google OAuth client for the web in JulOS, once. Every linked app that holds the hub right `google` may fetch it from JulOS and use it when it has no client of its own. Every app stays usable alone: without the right, or without a client set, the door says so and the app uses its own.
 
@@ -212,6 +212,19 @@ Own door (SEC-07: no cookie, no Origin), `Data/Google/GooglePaths.cs`, `Service/
 | `200 {"clientId","clientSecret","version"}` | the client |
 
 Every answer has `Cache-Control: no-store`; errors have the form `{"error":{"code","message"}}`. **One line of the history per answered call** (200 and 404, not 401, 403, 429): event `google.client`, the app's name as the actor, detail `app=<origin> version=<n|none>`. The secret is never in a log, a history line, a text of an error or a model's `ToString`; it is written into the one response that holds it. The app should keep the client by `version` and ask again when its own use fails.
+
+### `POST /api/apps/v1/google-return`
+
+The start of a connect with JulOS's client (decision 145, base `CONTRACT.md`, "One return address for the hub's Google client"). Own door, checked exactly as the one above (`401`, `403`). Body of exactly two fields, `{"origin":"https://notes.example.com","state":"<64 lower-case hex: SHA-256 of the state>"}`; the answer is `200 {"redirectUri":"https://<julos>/outside/google/callback","expiresIn":600}` with `Cache-Control: no-store`.
+
+| Answer | When |
+|---|---|
+| `400 invalid` | the body is not those two fields in that shape |
+| `404 not_set` | JulOS has no Google client |
+| `503 unavailable` | JulOS has no public address (the setting of the centre's address); it is never taken from the request |
+| `409 origin` | `origin` is not the registered origin of THIS link (or that origin is plain http on another machine) |
+| `409 state` | the hash is registered already |
+| `429` | over 60 starts an hour for this link, with `Retry-After` |
 
 ### Where the client is stored
 

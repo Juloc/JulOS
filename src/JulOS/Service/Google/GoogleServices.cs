@@ -122,3 +122,30 @@ public sealed class ReadGoogleForApp(SecretBox box, AuditStore audit) : Service<
         return DoorAnswer<GoogleClientDone>.Yes(new GoogleClientDone(row.ClientId, secret, row.Version));
     }
 }
+
+/// <summary>
+/// A linked app registers the start of a connect with the hub's client (<c>POST /api/apps/v1/google-return</c>, decision 145): JulOS keeps the link, its registered origin, the hash of the state and the time for
+/// <see cref="GooglePaths.ReturnLife"/> and one use, and answers the ONE address Google must send the browser to. The check of the key is made again inside the transaction (<c>401</c>), then <c>404 not_set</c> (no Google client),
+/// <c>503 unavailable</c> (JulOS has no public address: it is never guessed, least of all from the Host header), <c>409 origin</c> (not the registered origin of THIS link, or one that is neither https nor this machine) and
+/// <c>409 state</c> (the hash is known already). Old rows are swept on the way. No history line and no log: neither would say more than that a connect began.
+/// </summary>
+[NoTool("a door for connected apps, never a tool (TOOL-04)")]
+public sealed class RegisterGoogleReturn(TimeProvider clock) : Service<GoogleStartAsk, DoorAnswer<GoogleStartDone>>
+{
+    public static readonly DoorRefusal Unauthorized = new(401, "unauthorized", "The key is not valid."), NotSet = new(404, "not_set", "No Google client is set in JulOS."),
+        NoAddress = new(503, "unavailable", "JulOS has no public address."), Origin = new(409, "origin", "The origin is not the registered origin of this link."), State = new(409, "state", "This state is registered already.");
+
+    public override ServiceInfo Info => ServiceInfo.Door(Op.Write);
+
+    protected override async ValueTask<Result<DoorAnswer<GoogleStartDone>>> Run(Call<GoogleStartAsk> c)
+    {
+        if (await GoogleStore.LinkOriginAsync(c.Tx, c.In.KeyId, LinkRules.Google, c.Ct) is not { } registered) return DoorAnswer<GoogleStartDone>.No(Unauthorized);
+        if (!await GoogleStore.IsSetAsync(c.Tx, c.Ct)) return DoorAnswer<GoogleStartDone>.No(NotSet);
+        if (await IssuerAddress.ReadAsync(c.Tx, c.Ct) is not { } hub) return DoorAnswer<GoogleStartDone>.No(NoAddress);
+        if (!string.Equals(c.In.Origin, registered, StringComparison.Ordinal) || ConnectRules.IssProblem(registered) is not null) return DoorAnswer<GoogleStartDone>.No(Origin);
+        var now = clock.GetUtcNow();
+        await GoogleStore.SweepReturnsAsync(c.Tx, now, c.Ct);
+        if (await GoogleStore.InsertReturnAsync(c.Tx, c.In.StateHash, c.In.KeyId, registered, now, now + GooglePaths.ReturnLife, c.Ct) == 0) return DoorAnswer<GoogleStartDone>.No(State);
+        return DoorAnswer<GoogleStartDone>.Yes(new GoogleStartDone(GooglePaths.Callback(hub), (int)GooglePaths.ReturnLife.TotalSeconds));
+    }
+}

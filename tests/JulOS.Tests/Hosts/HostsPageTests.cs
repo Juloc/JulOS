@@ -39,6 +39,19 @@ public class HostsPageTests
     }
 
     [Fact]
+    public async Task The_search_of_the_start_menu_finds_only_the_person_s_own_machines()
+    {
+        await using var h = await HostsHost.StartAsync();
+        var mine = await h.AddHostAsync(h.Alice.Id, "Alice Desktop");
+        var theirs = await h.AddHostAsync(h.Bob.Id, "Bob Desktop");
+        var found = (await h.GetAsync("/desk/search?q=desktop", h.Alice)).Html;
+        Assert.Contains("/hosts/" + mine.ToString("D"), found);
+        Assert.DoesNotContain(theirs.ToString("D"), found);
+        Assert.DoesNotContain("Bob Desktop", found);
+        Assert.DoesNotContain(mine.ToString("D"), (await h.GetAsync("/desk/search?q=printer", h.Alice)).Html);
+    }
+
+    [Fact]
     public async Task A_machine_is_added_renamed_and_deleted_and_a_wrong_name_is_named_in_its_field()
     {
         await using var h = await HostsHost.StartAsync();

@@ -186,6 +186,7 @@ public static class JulOSHost
     private static void AddHosts(IServiceCollection services)
     {
         services.AddSingleton<AgentLinks>();
+        services.AddSingleton<Base.Web.Desk.ISearchSource, HostSearch>();          // the person's machines in the search of the start menu
         services.AddSingleton<ForwardGates>();
         services.TryAddSingleton<AgentRelease>(_ => new AgentRelease());          // a test registers its own first, with a folder of made-up files
         services.AddSingleton<AgentUpdater>();

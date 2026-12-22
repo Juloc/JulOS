@@ -44,12 +44,12 @@ public partial class GoogleEndTests
 
         public Task<Links.LinksHost.R> VisitAsync(string? session = null) => Base.Host.GetAsync(GoogleEndPage.Address, session ?? Base.Host.Owner);
 
-        public Task<Links.LinksHost.R> PressAsync(string page)
+        public Task<Links.LinksHost.R> PressAsync(string page, params (string, string)[] more)
         {
             var form = EndForm().Match(page);
             Assert.True(form.Success, "no button that ends the access");
             var fields = Field().Matches(form.Value).Select(m => (WebUtility.HtmlDecode(m.Groups[1].Value), WebUtility.HtmlDecode(m.Groups[2].Value))).ToArray();
-            return Base.Host.PostAsync(GoogleEndPage.Address, Base.Host.Owner, null, fields);
+            return Base.Host.PostAsync(GoogleEndPage.Address, Base.Host.Owner, null, [.. fields, .. more]);
         }
 
         /// <summary>The row of an app in an answer of the page.</summary>
@@ -217,8 +217,8 @@ public partial class GoogleEndTests
         Assert.Equal(HttpStatusCode.Forbidden, (await w.Base.Host.PostAsync(GoogleEndPage.Address, w.Base.Host.Member, OldInstall.MemberId, ("_confirms", EndGoogleGrant.Purpose))).Status);
         Assert.Empty(w.Apps.Calls);
         // the owner's visit and press name the owner alone, whatever the form carries
-        await w.VisitAsync();
-        await w.Base.Host.PostAsync(GoogleEndPage.Address, w.Base.Host.Owner, null, ("_confirms", EndGoogleGrant.Purpose), ("sub", w.MemberSub.ToString()), ("person", OldInstall.MemberId.ToString()));
+        var page = await w.VisitAsync();
+        await w.PressAsync(page.Html, ("sub", w.MemberSub.ToString()), ("person", OldInstall.MemberId.ToString()));
         Assert.NotEmpty(w.Apps.Calls);
         Assert.All(w.Apps.Calls, c => Assert.Equal(w.OwnerSub.ToString(), c.Jwt.Subject));
         Assert.Contains(w.Apps.Calls, c => c.Action == "revoke");

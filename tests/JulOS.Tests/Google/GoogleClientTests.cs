@@ -283,7 +283,8 @@ public partial class GoogleClientTests
         Assert.Contains("Add it at Google", other);
         Assert.DoesNotContain("Listed at Google", other);
 
-        // with no public address JulOS says so and guesses none
+        // with no public address JulOS says so and guesses none (the client listed nothing, so no text of the form holds an address either)
+        await w.SaveAsync(("client_id", ClientId), ("client_secret", ""), ("redirect_uris", ""));
         await w.Host.Centre.Data.ExecAsync("delete from instance_settings where key = 'oidc.issuer'", CancellationToken.None);
         var none = (await w.Host.GetAsync(GooglePage.Address, w.Host.Owner)).Html;
         Assert.Contains("JulOS has no public address yet", none);

@@ -128,3 +128,8 @@ insert into app_errors (app_id, fingerprint, kind, type, path, status, source, f
   ('00000000-0000-7000-8000-0000000000c1', '0123456789abcdef', 'exception', 'System.TimeoutException: connecting took too long for a type name that wraps on a phone', '/events', null, 'EventsPage', array['Calendar.Events.Load:12', 'Calendar.Pages.EventsPage.Define:40'], '1.1.0', '2.0.1-dev.52', now() - interval '2 days', now() - interval '2 hours', 14),
   ('00000000-0000-7000-8000-0000000000c3', '1123456789abcdef', 'status', 'HttpStatus', '/accounts/refresh', 502, null, '{}', '1.4.2', '2.0.1-dev.52', now() - interval '1 day', now() - interval '20 hours', 3),
   ('00000000-0000-7000-8000-0000000000c3', '2123456789abcdef', 'exception', 'System.FormatException', '/budget', null, 'BudgetPage', array['Finance.Budget.Parse:88'], '1.4.1', '2.0.1-dev.50', now() - interval '8 days', now() - interval '6 days', 1);
+
+-- Google (decisions 145 and 146): two live links hold the right google, so the settings page lists them and "Google ganz trennen" asks them (their addresses answer nothing: not reached); the person has the id the apps know them by
+update connected_apps set scopes = array_append(scopes, 'google') where id in ('00000000-0000-7000-8000-0000000000c1', '00000000-0000-7000-8000-0000000000c3');
+insert into person_sub (user_id) select id from users order by created_at limit 1 on conflict do nothing;
+

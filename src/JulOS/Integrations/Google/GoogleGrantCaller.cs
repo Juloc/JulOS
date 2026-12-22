@@ -29,6 +29,8 @@ public sealed class GoogleGrantCaller(IssuerKeys keys, IssuerHttp http, TimeProv
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
             limit.CancelAfter(action == Revoke ? RevokeTimeout : Timeout);
             using var client = http.Create(IssuerNetPolicy.For(app.AllowPrivate, issuer));
+            // the client's own five seconds are the logout token's: here the limit above is the one that counts, else a slow revoke that worked would be "not reached"
+            client.Timeout = System.Threading.Timeout.InfiniteTimeSpan;
             using var body = new FormUrlEncodedContent([new("token", token)]);
             using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = body };
             // the wait holds whatever the transport does with the cancellation

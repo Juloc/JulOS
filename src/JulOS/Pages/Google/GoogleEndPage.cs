@@ -33,7 +33,8 @@ public sealed class GoogleEndPage(AskGoogleGrant ask, EndGoogleGrant end) : Page
     }
 
     private static RowList Rows(GoogleRound round, Func<bool?, Badge> say) =>
-        new(round.Apps.Select(a => (IComponent)new ListRow(new Lead(Ic.Grid), new Text(a.Name), new Muted(new Text(a.Origin)), say(a.Yes))));
+        new(round.Apps.Select(a => (IComponent)new ListRow(new Lead(Ic.Grid), new Text(a.Name), new Muted(new Text(a.Origin)), say(a.Yes)))
+            .Concat(round.Unnamed ? [new ListRow(new Lead(Ic.Grid), new T("google.unnamed"), new Muted("google.unnamed_text"), say(null))] : []));
 
     public override void Define(PageBody page)
     {
@@ -41,16 +42,16 @@ public sealed class GoogleEndPage(AskGoogleGrant ask, EndGoogleGrant end) : Page
         page.Add(new ProblemNotice(Form.Problem));
         if (_done is { } done)
         {
-            page.Add(new Card("google.result", GooglePage.Spaced(done.Apps.Count == 0 ? new Muted("google.end_no_apps") : Rows(done, yes => yes switch { true => Badge.Ok("google.revoked"), false => Badge.Neutral("google.revoke_nothing"), _ => Badge.Gone("google.unreached") }),
+            page.Add(new Card("google.result", GooglePage.Spaced(done.Apps.Count == 0 && !done.Unnamed ? new Muted("google.end_no_apps") : Rows(done, yes => yes switch { true => Badge.Ok("google.revoked"), false => Badge.Neutral("google.revoke_nothing"), _ => Badge.Gone("google.unreached") }),
                 new Muted("google.result_text"))));
             return;
         }
-        if (_apps.Apps.Count == 0)
+        if (_apps.Apps.Count == 0 && !_apps.Unnamed)
         {
             page.Add(new Card("google.check", GooglePage.Spaced(new Muted("google.end_no_apps"))));
             return;
         }
-        var something = _apps.Apps.Any(a => a.Yes != false);
+        var something = _apps.Unnamed || _apps.Apps.Any(a => a.Yes != false);
         page.Add(new Card("google.check", GooglePage.Spaced(Rows(_apps, yes => yes switch { true => Badge.Danger("google.loses"), false => Badge.Neutral("google.not_connected"), _ => Badge.Gone("google.unreached") }),
             new Muted(something ? "google.check_text" : "google.end_nothing"),
             something ? new El(Tag.Div, new PostButton(Address, "google.end_now") { Kind = ButtonKind.Primary, IconName = Ic.Trash, Confirms = EndGoogleGrant.Purpose }).Class("cluster") : new El(Tag.Div))));

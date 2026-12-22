@@ -236,6 +236,55 @@ public partial class GoogleEndTests
     }
 
     [Fact]
+    public async Task An_app_that_is_not_the_persons_and_was_not_reached_is_said_without_its_name_and_the_button_stays()
+    {
+        await using var w = await World.StartAsync();
+        w.Apps.Says(GoogleWorld.Todo, "{\"connected\":false}");
+        w.Apps.Fails(GoogleWorld.Notes);
+        var member = await w.VisitAsync(w.Base.Host.Member);
+        Assert.Contains("Not reached", World.Row(member.Html, "Another app"));
+        Assert.DoesNotContain(GoogleWorld.Notes, member.Html);
+        Assert.DoesNotContain(">Notes<", member.Html);
+        var done = await w.PressAsAsync(w.Base.Host.Member, OldInstall.MemberId, member.Html);
+        Assert.Contains("Not reached", World.Row(done.Html, "Another app"));
+        Assert.DoesNotContain(GoogleWorld.Notes, done.Html);
+        // the owner sees which one it is, and nothing is said twice
+        var owner = await w.VisitAsync();
+        Assert.Contains("Not reached", World.Row(owner.Html, "Notes"));
+        Assert.DoesNotContain("Another app", owner.Html);
+        // an app that answers, or that could never hold a connection, leaves no such line
+        w.Apps.Says(GoogleWorld.Notes, "{\"connected\":false}");
+        await w.Base.ConnectAsync("https://plain.example.com", ConnectRules.NewKey(), "Plain", "google");
+        Assert.DoesNotContain("Another app", (await w.VisitAsync(w.Base.Host.Member)).Html);
+    }
+
+    /// <summary>With the real client of the centre (not the stand-in): its own five seconds are the logout token's and must not cut a revoke that takes longer.</summary>
+    [Fact]
+    public async Task A_revoke_that_takes_longer_than_the_clients_own_five_seconds_still_counts_and_the_logout_token_keeps_them()
+    {
+        await using var w = await World.StartAsync();
+        var http = w.Base.Host.Centre.Kit.App.Services.GetRequiredService<IssuerHttp>();
+        http.Create = IssuerHttp.Guarded;
+        using var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var answers = Task.Run(async () =>
+        {
+            using var socket = await listener.AcceptTcpClientAsync();
+            var stream = socket.GetStream();
+            await stream.ReadAtLeastAsync(new byte[16384], 1);
+            await Task.Delay(TimeSpan.FromSeconds(6));
+            const string body = "{\"revoked\":true}";
+            await stream.WriteAsync(System.Text.Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}"));
+        });
+        var app = new GoogleTarget(Guid.NewGuid(), "Slow", $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}", "slow-client", "RS256", AllowPrivate: false);
+        var caller = w.Base.Host.Centre.Kit.App.Services.GetRequiredService<GoogleGrantCaller>();
+        Assert.True(await caller.AskAsync(app, "http://localhost:5000", Guid.NewGuid(), GoogleGrantCaller.Revoke, CancellationToken.None));
+        await answers;
+        using var logout = IssuerHttp.Guarded(IssuerNetPolicy.For(false, null));
+        Assert.Equal(TimeSpan.FromSeconds(5), logout.Timeout);
+    }
+
+    [Fact]
     public async Task One_person_has_ten_rounds_a_minute_and_takes_none_from_another()
     {
         await using var w = await World.StartAsync();

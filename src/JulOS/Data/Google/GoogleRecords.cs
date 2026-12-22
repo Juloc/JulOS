@@ -37,13 +37,13 @@ public sealed record GoogleStartAsk(Guid KeyId, string Origin, string StateHash)
 public sealed record GoogleTarget(Guid LinkId, string Name, string Origin, string? ClientId, string Alg, bool AllowPrivate);
 
 /// <summary>
-/// One linked app and its answer: <c>Yes</c> is the app's <c>connected</c> (status) or <c>revoked</c> (revoke); null means it was not reached, or could not be asked. <c>Asked</c> false: there was nothing to ask about (JulOS has
-/// no id for this person yet, so no app can hold a connection for them).
+/// One linked app and its answer: <c>Yes</c> is the app's <c>connected</c> (status) or <c>revoked</c> (revoke); null means it was not reached, or could not be asked. <c>Asked</c> false: the app has no
+/// sign-in client, so it cannot hold a connection under the person's id and was not asked.
 /// </summary>
-public sealed record GoogleReply(string Name, string Origin, bool? Yes);
+public sealed record GoogleReply(string Name, string Origin, bool? Yes, bool Asked = true);
 
-/// <summary>The apps with the right google and their answers, in the order of their names.</summary>
-public sealed record GoogleRound(IReadOnlyList<GoogleReply> Apps);
+/// <summary>The apps with the right google and their answers, in the order of their names. <c>Unnamed</c>: an app that was not reached is left out because the person has no role in it; that there is one is said, never which.</summary>
+public sealed record GoogleRound(IReadOnlyList<GoogleReply> Apps, bool Unnamed = false);
 
 /// <summary>The row the callback takes, by the hash of the state.</summary>
 public sealed record GoogleTakeAsk(string StateHash)

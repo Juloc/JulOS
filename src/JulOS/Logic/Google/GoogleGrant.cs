@@ -34,17 +34,19 @@ public sealed class GoogleGrant(NpgsqlDataSource db, GoogleGrantCaller caller, T
     {
         var apps = await TargetsAsync(ct);
         IReadOnlyList<bool?> answers = await SubAsync(userId, ct) is { } sub ? await SendAsync(apps, sub, action, ct) : [.. apps.Select(_ => (bool?)false)];
-        return new GoogleRound([.. apps.Select((a, i) => new GoogleReply(a.Name, a.Origin, answers[i]))]);
+        return new GoogleRound([.. apps.Select((a, i) => new GoogleReply(a.Name, a.Origin, answers[i], a.ClientId is not null))]);
     }
 
     /// <summary>
-    /// The round as this person may see it: the owner of the centre sees every app; anybody else an app that holds a connection for them, or one they have a role in (their own rows). The order itself always goes to every app with the right.
+    /// The round as this person may see it: the owner of the centre sees every app; anybody else an app that holds a connection for them, or one they have a role in (their own rows). An app that did not answer and
+    /// is not theirs may still hold their access, so it is said that there is one, without its name. The order itself always goes to every app with the right.
     /// </summary>
     public async Task<GoogleRound> MineAsync(Guid userId, GoogleRound round, CancellationToken ct)
     {
         if (await db.ScalarAsync<bool>(JulOS.Store.StoreErrors.IsOwnerSql, ct, userId)) return round;
         var mine = (await db.QueryAsync(GoogleStore.OriginsOfPerson, r => r.GetString(0), ct, userId)).ToHashSet(StringComparer.Ordinal);
-        return new GoogleRound([.. round.Apps.Where(a => a.Yes == true || mine.Contains(a.Origin))]);
+        bool Named(GoogleReply a) => a.Yes == true || mine.Contains(a.Origin);
+        return new GoogleRound([.. round.Apps.Where(Named)], Unnamed: round.Apps.Any(a => a.Yes is null && a.Asked && !Named(a)));
     }
 
     /// <summary>
@@ -59,7 +61,7 @@ public sealed class GoogleGrant(NpgsqlDataSource db, GoogleGrantCaller caller, T
         var now = clock.GetUtcNow();
         for (var i = 0; i < apps.Count; i++)
             if (answers[i] is null && apps[i].ClientId is not null) await db.ExecAsync(GoogleStore.QueueRevoke, ct, apps[i].LinkId, sub, now, now + FirstRetry);
-        return new GoogleRound([.. apps.Select((a, i) => new GoogleReply(a.Name, a.Origin, answers[i]))]);
+        return new GoogleRound([.. apps.Select((a, i) => new GoogleReply(a.Name, a.Origin, answers[i], a.ClientId is not null))]);
     }
 
     /// <summary>

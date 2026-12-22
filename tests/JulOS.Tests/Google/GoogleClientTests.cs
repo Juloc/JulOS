@@ -256,27 +256,39 @@ public partial class GoogleClientTests
     }
 
     [Fact]
-    public async Task The_list_shows_each_app_with_the_right_its_return_address_and_whether_the_client_lists_it()
+    public async Task The_page_shows_the_one_address_of_JulOS_to_copy_whether_the_client_lists_it_and_the_apps_that_use_it()
     {
         await using var w = await World.StartAsync();
+        var hub = OldInstall.IssuerAddress + "/outside/google/callback";
         var empty = (await w.Host.GetAsync(GooglePage.Address, w.Host.Owner)).Html;
-        Assert.Contains(Callback(Todo), empty);
-        Assert.Contains(Callback(Notes), empty);
+        Assert.Contains(hub, empty);
+        // no address per app any more, and no badge while no client is stored
+        Assert.DoesNotContain(Callback(Todo), empty);
+        Assert.DoesNotContain(Callback(Notes), empty);
+        Assert.DoesNotContain("Listed at Google", empty);
+        Assert.DoesNotContain("Add it at Google", empty);
+        Assert.Contains(Todo, empty);
+        Assert.Contains(Notes, empty);
         Assert.DoesNotContain("third.example.com", empty);          // no right
         Assert.DoesNotContain("fourth.example.com", empty);          // revoked
-        Assert.DoesNotContain("Listed at Google", empty);
 
-        await w.SaveFileAsync(File(uris: [Callback(Todo), "https://elsewhere.example.com/other"]));
-        var html = (await w.Host.GetAsync(GooglePage.Address, w.Host.Owner)).Html;
-        string Row(string address) => html.Split("<li>").Single(s => s.Contains(address) && s.Contains("class=\"row"));
-        Assert.Contains("Listed at Google", Row(Callback(Todo)));
-        Assert.DoesNotContain("Add it at Google", Row(Callback(Todo)));
-        Assert.Contains("Add it at Google", Row(Callback(Notes)));
-        Assert.DoesNotContain("Listed at Google", Row(Callback(Notes)));
-        // the exact address counts: a trailing slash or another case is not it
-        await w.SaveAsync(("client_id", ClientId), ("client_secret", ""), ("redirect_uris", Callback(Todo) + "/\n" + Callback(Todo).ToUpperInvariant().Replace("HTTPS", "https")));
-        html = (await w.Host.GetAsync(GooglePage.Address, w.Host.Owner)).Html;
-        Assert.Contains("Add it at Google", Row(Callback(Todo)));
+        await w.SaveFileAsync(File(uris: [hub, "https://elsewhere.example.com/other"]));
+        var listed = (await w.Host.GetAsync(GooglePage.Address, w.Host.Owner)).Html;
+        Assert.Contains("Listed at Google", listed);
+        Assert.DoesNotContain("Add it at Google", listed);
+
+        // the exact address counts: a trailing slash is not it
+        await w.SaveAsync(("client_id", ClientId), ("client_secret", ""), ("redirect_uris", hub + "/"));
+        var other = (await w.Host.GetAsync(GooglePage.Address, w.Host.Owner)).Html;
+        Assert.Contains("Add it at Google", other);
+        Assert.DoesNotContain("Listed at Google", other);
+
+        // with no public address JulOS says so and guesses none (the client listed nothing, so no text of the form holds an address either)
+        await w.SaveAsync(("client_id", ClientId), ("client_secret", ""), ("redirect_uris", ""));
+        await w.Host.Centre.Data.ExecAsync("delete from instance_settings where key = 'oidc.issuer'", CancellationToken.None);
+        var none = (await w.Host.GetAsync(GooglePage.Address, w.Host.Owner)).Html;
+        Assert.Contains("JulOS has no public address yet", none);
+        Assert.DoesNotContain("/outside/google/callback", none);
     }
 
     [Fact]

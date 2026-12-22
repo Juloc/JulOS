@@ -12,3 +12,14 @@ create table google_returns (
   expires_at        timestamptz not null
 );
 create index google_returns_expires on google_returns (expires_at);
+
+-- A person who was deleted (decision 146): the revoke that a linked app did not take is tried again for 24 hours, then dropped. It keeps only the id the apps knew the person by and the link; the two times and the count are the retry's own.
+-- The row goes with its link.
+create table google_revokes (
+  connected_app_id  uuid not null references connected_apps (id) on delete cascade,
+  sub               uuid not null,
+  created_at        timestamptz not null,
+  next_at           timestamptz not null,
+  attempts          integer not null default 0,
+  primary key (connected_app_id, sub)
+);

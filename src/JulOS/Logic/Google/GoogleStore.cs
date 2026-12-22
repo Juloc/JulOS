@@ -54,6 +54,27 @@ public static class GoogleStore
     /// <summary>The id the apps know the person <c>$1</c> by (the person's own row, DATA-03), or none: a person who never had one signed in to no app.</summary>
     public const string SubOfPerson = "select sub from person_sub where user_id = $1";
 
+    // ---- the revokes of a deleted person that an app did not take yet (decision 146) ----
+
+    public const string QueueRevoke = """
+        insert into google_revokes (connected_app_id, sub, created_at, next_at) values ($1, $2, $3, $4)
+        on conflict (connected_app_id, sub) do update set created_at = excluded.created_at, next_at = excluded.next_at, attempts = 0
+        """;
+
+    /// <summary>Claims the due rows (one call at a time sends each): the next try is 1, 2, 4 ... minutes later, at most an hour.</summary>
+    public const string ClaimRevokes = """
+        update google_revokes set attempts = attempts + 1, next_at = $1 + make_interval(mins => least(power(2, attempts), 60)::int)
+        where (connected_app_id, sub) in (select connected_app_id, sub from google_revokes where next_at <= $1 order by next_at limit 50 for update skip locked)
+        returning connected_app_id, sub
+        """;
+
+    public const string DropRevoke = "delete from google_revokes where connected_app_id = $1 and sub = $2";
+
+    /// <summary>Rows made at or before <c>$1</c> (24 hours ago) are given up.</summary>
+    public const string DropOldRevokes = "delete from google_revokes where created_at <= $1";
+
+    public const string SweepExpiredReturns = "delete from google_returns where expires_at <= $1";
+
     // ---- the registered starts of a connect (decision 145) ----
 
     /// <summary>The registered origin of the live link that holds the right google, or null.</summary>
@@ -63,7 +84,7 @@ public static class GoogleStore
     public static async ValueTask<bool> IsSetAsync(SqlTx tx, CancellationToken ct) =>
         (await tx.QueryAsync("select exists (select 1 from google_client)", r => r.GetBoolean(0), ct))[0];
 
-    public static ValueTask<int> SweepReturnsAsync(SqlTx tx, DateTimeOffset now, CancellationToken ct) => tx.ExecAsync("delete from google_returns where expires_at <= $1", ct, now);
+    public static ValueTask<int> SweepReturnsAsync(SqlTx tx, DateTimeOffset now, CancellationToken ct) => tx.ExecAsync(SweepExpiredReturns, ct, now);
 
     /// <summary>Keeps a start; 0 rows when the hash is known already (old rows are swept before, so a used-up time never blocks one).</summary>
     public static ValueTask<int> InsertReturnAsync(SqlTx tx, string stateHash, Guid connectedAppId, string origin, DateTimeOffset now, DateTimeOffset expires, CancellationToken ct) =>

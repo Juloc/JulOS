@@ -36,8 +36,24 @@ public sealed class EndGoogleGrant(NpgsqlDataSource db, GoogleGrant grant, Audit
     {
         if (!await db.ScalarAsync<bool>(StoreErrors.IsOwnerSql, c.Ct, c.UserId)) return CentreErrors.OwnerOnly;
         var round = await grant.RoundAsync(c.UserId, GoogleGrantCaller.Revoke, c.Ct);
-        var said = string.Join(", ", round.Apps.Select(a => a.Origin + "=" + (a.Yes switch { true => "revoked", false => "nothing or pending", _ => "not reached" })));
-        await audit.AddAsync(c.Caller.Name, Event, c.Client.Address, said.Length == 0 ? "no linked app" : said, CancellationToken.None);
+        await audit.AddAsync(c.Caller.Name, Event, c.Client.Address, Said(round), CancellationToken.None);
         return round;
+    }
+
+    /// <summary>The results as the history line says them: each app's address and what came of it, never anything about the person.</summary>
+    public static string Said(GoogleRound round) =>
+        round.Apps.Count == 0 ? "no linked app" : string.Join(", ", round.Apps.Select(a => a.Origin + "=" + (a.Yes switch { true => "revoked", false => "nothing or pending", _ => "not reached" })));
+}
+
+/// <summary>One round of the queue of revokes that did not arrive, and the sweep of old registered starts (decision 146): the worker's, run every minute. It calls other servers, inside no transaction.</summary>
+[NoTool("background work of JulOS, never a tool (TOOL-04)")]
+public sealed class RetryGoogleRevokes(GoogleGrant grant) : Service<None, None>
+{
+    public override ServiceInfo Info => ServiceInfo.System(Op.Execute);
+
+    protected override async ValueTask<Result<None>> Run(Call<None> c)
+    {
+        await grant.RetryAsync(c.Ct);
+        return new None();
     }
 }

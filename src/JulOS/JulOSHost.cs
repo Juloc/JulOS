@@ -129,6 +129,8 @@ public static class JulOSHost
         AddBackup(builder.Services);
         builder.Services.AddSingleton<JulOS.Google.GoogleGrantCaller>();          // ending a person's Google access asks the linked apps (decision 146)
         builder.Services.AddSingleton<JulOS.Google.GoogleGrant>();
+        builder.Services.AddSingleton<Base.Accounts.IPersonDeleting, JulOS.Google.GooglePersonDeleting>();          // a deleted person's apps revoke first
+        builder.Services.AddHostedService<JulOS.Google.GoogleRevokeWorker>();          // what an app did not take is tried again for a day
         builder.Services.AddSingleton<NotifyDedupe>();
         builder.Services.AddSingleton<NoticeDelivery>();
         builder.Services.AddSingleton<ForeignNotifyCheck>();          // the notify token of a foreign app (decision 129)

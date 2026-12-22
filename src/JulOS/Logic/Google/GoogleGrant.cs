@@ -9,8 +9,11 @@ namespace JulOS.Google;
 /// The end of the Google grant of ONE person (decision 146): JulOS holds no Google token, so it asks the linked apps with the right <c>google</c>, all side by side, each bounded by the caller. The statements are its own (the calls are
 /// to other servers and sit inside no transaction, SVC-01): the person's id at the apps (their own row), JulOS's address and the list of the apps.
 /// </summary>
-public sealed class GoogleGrant(NpgsqlDataSource db, GoogleGrantCaller caller)
+public sealed class GoogleGrant(NpgsqlDataSource db, GoogleGrantCaller caller, TimeProvider clock)
 {
+    /// <summary>How long a revoke of a deleted person is tried again before it is dropped, and when it is tried first.</summary>
+    public static readonly TimeSpan GiveUp = TimeSpan.FromHours(24), FirstRetry = TimeSpan.FromMinutes(1);
+
     /// <summary>The person's id at the apps, or null when they never had one.</summary>
     public async Task<Guid?> SubAsync(Guid userId, CancellationToken ct) => await db.ScalarAsync<Guid?>(GoogleStore.SubOfPerson, ct, userId);
 
@@ -32,5 +35,40 @@ public sealed class GoogleGrant(NpgsqlDataSource db, GoogleGrantCaller caller)
         var apps = await TargetsAsync(ct);
         IReadOnlyList<bool?> answers = await SubAsync(userId, ct) is { } sub ? await SendAsync(apps, sub, action, ct) : [.. apps.Select(_ => (bool?)false)];
         return new GoogleRound([.. apps.Select((a, i) => new GoogleReply(a.Name, a.Origin, answers[i]))]);
+    }
+
+    /// <summary>
+    /// A person is being deleted and still is there: <c>revoke</c> to every linked app with the right, all at once. An app that did not take it is queued (only the person's id at the apps and the link) for <see cref="GiveUp"/>. Gives the apps
+    /// and their answers. An app without a sign-in client cannot hold a connection under this id and cannot be asked, so it is not queued.
+    /// </summary>
+    public async Task<GoogleRound> RevokeForDeletionAsync(Guid userId, CancellationToken ct)
+    {
+        if (await SubAsync(userId, ct) is not { } sub) return new GoogleRound([]);
+        var apps = await TargetsAsync(ct);
+        var answers = await SendAsync(apps, sub, GoogleGrantCaller.Revoke, ct);
+        var now = clock.GetUtcNow();
+        for (var i = 0; i < apps.Count; i++)
+            if (answers[i] is null && apps[i].ClientId is not null) await db.ExecAsync(GoogleStore.QueueRevoke, ct, apps[i].LinkId, sub, now, now + FirstRetry);
+        return new GoogleRound([.. apps.Select((a, i) => new GoogleReply(a.Name, a.Origin, answers[i]))]);
+    }
+
+    /// <summary>
+    /// One round of the queue: rows older than <see cref="GiveUp"/> go, the due ones are sent again; an answer of any kind ends the row (the app took the order over), as does a link that is gone or has lost the right.
+    /// Old registered starts are swept in the same round.
+    /// </summary>
+    public async Task RetryAsync(CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        await db.ExecAsync(GoogleStore.SweepExpiredReturns, ct, now);
+        await db.ExecAsync(GoogleStore.DropOldRevokes, ct, now - GiveUp);
+        var due = await db.QueryAsync(GoogleStore.ClaimRevokes, r => (Link: r.GetGuid(0), Sub: r.GetGuid(1)), ct, now);
+        if (due.Count == 0) return;
+        var apps = (await TargetsAsync(ct)).ToDictionary(a => a.LinkId);
+        var issuer = await IssuerAsync(ct);
+        await Task.WhenAll(due.Select(async row =>
+        {
+            if (!apps.TryGetValue(row.Link, out var app) || await caller.AskAsync(app, issuer, row.Sub, GoogleGrantCaller.Revoke, ct) is not null)
+                await db.ExecAsync(GoogleStore.DropRevoke, ct, row.Link, row.Sub);
+        }));
     }
 }

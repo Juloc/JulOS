@@ -39,6 +39,21 @@ public static class GoogleStore
     /// <summary>The live links that hold the right <paramref name="scope"/>: the name and the origin of each, in a fixed order.</summary>
     public const string AppsWith = "select name, origin from connected_apps where key_hash is not null and revoked_at is null and $1 = any(scopes) order by lower(name), origin";
 
+    // ---- ending the Google grant (decision 146) ----
+
+    /// <summary>The live links with the right <c>$1</c>, each with the sign-in client the app checks the order against, in a fixed order. Names no person: the list is of apps.</summary>
+    public const string Targets = """
+        select c.id, c.name, c.origin, o.client_id, o.id_token_signed_response_alg, o.backchannel_private
+        from connected_apps c left join app_links l on l.connected_app_id = c.id left join oidc_apps o on o.id = l.oidc_app_id
+        where c.key_hash is not null and c.revoked_at is null and $1 = any(c.scopes) order by lower(c.name), c.origin
+        """;
+
+    public static GoogleTarget ReadTarget(Npgsql.NpgsqlDataReader r) =>
+        new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3), r.IsDBNull(4) ? JulOS.Hub.IssuerTokens.Alg : r.GetString(4), !r.IsDBNull(5) && r.GetBoolean(5));
+
+    /// <summary>The id the apps know the person <c>$1</c> by (the person's own row, DATA-03), or none: a person who never had one signed in to no app.</summary>
+    public const string SubOfPerson = "select sub from person_sub where user_id = $1";
+
     // ---- the registered starts of a connect (decision 145) ----
 
     /// <summary>The registered origin of the live link that holds the right google, or null.</summary>

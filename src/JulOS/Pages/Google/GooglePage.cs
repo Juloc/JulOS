@@ -71,6 +71,11 @@ public sealed class GooglePage(ReadGoogleClient read, SaveGoogleClient save, Rem
                 new FormControl(GoogleRules.Uris, "google.uris", Form, ControlKind.Multiline, 3000, string.Join('\n', v.RedirectUris)).Hint("google.uris_hint").Hints("off").Raw(),
                 new El(Tag.Div, new Button("common.save", ButtonKind.Primary) { FormId = id, IconName = Ic.Check }).Class("cluster")) { Id = id, Confirms = SaveGoogleClient.Purpose }));
 
+        // ending the whole access of the person (decision 146)
+        page.Add(new Card("google.end",
+            new Muted("google.end_text"),
+            new El(Tag.Div, new LinkButton(GoogleEndPage.Address, "google.end_check", ButtonKind.Outline)).Class("cluster")));
+
         // the apps that use it
         page.Add(new Card("google.apps",
             new Muted("google.apps_text"),

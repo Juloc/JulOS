@@ -33,6 +33,18 @@ public sealed record GoogleStartAsk(Guid KeyId, string Origin, string StateHash)
     public override string ToString() => nameof(GoogleStartAsk);
 }
 
+/// <summary>A linked app with the right google as the order about the grant needs it: the link, its name and registered origin, the client id of its sign-in client (null: it has none and cannot be asked), the algorithm and the tick "on the local network" of that client.</summary>
+public sealed record GoogleTarget(Guid LinkId, string Name, string Origin, string? ClientId, string Alg, bool AllowPrivate);
+
+/// <summary>
+/// One linked app and its answer: <c>Yes</c> is the app's <c>connected</c> (status) or <c>revoked</c> (revoke); null means it was not reached, or could not be asked. <c>Asked</c> false: there was nothing to ask about (JulOS has
+/// no id for this person yet, so no app can hold a connection for them).
+/// </summary>
+public sealed record GoogleReply(string Name, string Origin, bool? Yes);
+
+/// <summary>The apps with the right google and their answers, in the order of their names.</summary>
+public sealed record GoogleRound(IReadOnlyList<GoogleReply> Apps);
+
 /// <summary>The row the callback takes, by the hash of the state.</summary>
 public sealed record GoogleTakeAsk(string StateHash)
 {

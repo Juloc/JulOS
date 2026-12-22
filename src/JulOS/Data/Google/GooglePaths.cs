@@ -34,6 +34,12 @@ public static class GooglePaths
 
     public static readonly IReadOnlyList<RawDoor> ReturnDoors = [new("POST", ReturnPath, DoorProof.Bearer)];
 
+    /// <summary>The door of a linked app that JulOS sends the order about the Google grant to (decision 146): the path under the app's registered origin.</summary>
+    public const string AppGrantPath = "/api/auth/hub/google-grant";
+
+    /// <summary>The most of an app's answer that is read.</summary>
+    public const int GrantAnswerCap = 4096;
+
     /// <summary>
     /// Where Google sends the browser back to (decision 145): public, no session, no cookie. It lies outside <c>/api</c> and outside the page pipeline, so it is on the app's list of raw doors (<c>BaseAppOptions.RawDoors</c>); its proof is the one-time state.
     /// </summary>

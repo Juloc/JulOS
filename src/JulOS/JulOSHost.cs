@@ -127,6 +127,8 @@ public static class JulOSHost
         builder.Services.AddSingleton<JulOS.Setup.SetupTicker>();          // the live status of the domain asks for its own refresh (decision 135)
         AddHosts(builder.Services);
         AddBackup(builder.Services);
+        builder.Services.AddSingleton<JulOS.Google.GoogleGrantCaller>();          // ending a person's Google access asks the linked apps (decision 146)
+        builder.Services.AddSingleton<JulOS.Google.GoogleGrant>();
         builder.Services.AddSingleton<NotifyDedupe>();
         builder.Services.AddSingleton<NoticeDelivery>();
         builder.Services.AddSingleton<ForeignNotifyCheck>();          // the notify token of a foreign app (decision 129)

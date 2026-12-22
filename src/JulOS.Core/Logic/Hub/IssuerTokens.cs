@@ -24,6 +24,12 @@ public sealed record AccessTokenClaims(string Issuer, string ClientId, string Su
 public sealed record LogoutTokenClaims(string Issuer, string ClientId, string Subject, string Sid, DateTimeOffset IssuedAt, string Jti);
 
 /// <summary>
+/// The hub's order to one linked app about its Google grant (decision 146, base CONTRACT.md "One return address for the hub's Google client", point 6): the app (<see cref="ClientId"/>, its sign-in client), the person as the app knows them
+/// (<see cref="Subject"/>), when it was made, its one use and what is asked (<see cref="Action"/>: <c>status</c> or <c>revoke</c>).
+/// </summary>
+public sealed record GoogleGrantClaims(string Issuer, string ClientId, string Subject, DateTimeOffset IssuedAt, string Jti, string Action);
+
+/// <summary>
 /// What a statement of the hub for ONE tool call says (the old docs/TOOL-STATEMENTS.md): the person (<see cref="Subject"/>, the sub the apps know them by), the app the call is for (<see cref="Audience"/>, its stored origin, never normalised), the caller that is allowed to ask
 /// (<see cref="Azp"/>, the AI app's client id), the client it works for, the tool and the fingerprint of its arguments (<see cref="Args"/>, 43 characters), and how the call claims its right (<see cref="Mode"/>: <c>read</c>, <c>approved</c> or <c>freed</c>).
 /// </summary>
@@ -39,6 +45,12 @@ public static class IssuerTokens
     public const string RsAlg = SecurityAlgorithms.RsaSha256;
     public const string LogoutType = "logout+jwt";
     public const string AccessType = "at+jwt";
+
+    /// <summary>The type of the hub's order about its Google grant (header <c>typ</c>); the app checks exactly this value. Refused as an <c>id_token_hint</c>.</summary>
+    public const string GoogleGrantType = "google-grant+jwt";
+
+    /// <summary>So long the order about a Google grant holds (the app accepts at most two minutes between <c>iat</c> and <c>exp</c>).</summary>
+    public static readonly TimeSpan GoogleGrantLifetime = TimeSpan.FromMinutes(2);
 
     /// <summary>The algorithms of a client's tokens: ES256 (every existing app) or RS256.</summary>
     public static bool AlgOk(string? alg) => alg is Alg or RsAlg;
@@ -131,6 +143,24 @@ public static class IssuerTokens
     }
 
     /// <summary>
+    /// The order about a Google grant (header <c>typ</c> <c>google-grant+jwt</c>, the key and algorithm of the app's logout token): <c>iss</c>, <c>aud</c>, <c>sub</c>, <c>iat</c>, <c>exp</c> (two minutes), <c>jti</c> and <c>action</c>, and nothing else.
+    /// </summary>
+    public static string CreateGoogleGrant(GoogleGrantClaims c, SecurityKey signingKey)
+    {
+        var payload = Json(w =>
+        {
+            w.WriteString("iss", c.Issuer);
+            w.WriteString("aud", c.ClientId);
+            w.WriteString("sub", c.Subject);
+            w.WriteNumber("iat", c.IssuedAt.ToUnixTimeSeconds());
+            w.WriteNumber("exp", c.IssuedAt.ToUnixTimeSeconds() + (long)GoogleGrantLifetime.TotalSeconds);
+            w.WriteString("jti", c.Jti);
+            w.WriteString("action", c.Action);
+        });
+        return Handler.CreateToken(payload, new SigningCredentials(signingKey, AlgOf(signingKey)), new Dictionary<string, object> { ["typ"] = GoogleGrantType });
+    }
+
+    /// <summary>
     /// The statement of the hub for a tool call (header <c>typ</c> <c>tool+jwt</c>, ES256, the same key as the ID tokens): <c>iss</c>, <c>aud</c>, <c>sub</c>, <c>azp</c>, <c>cli</c> {id, name}, <c>tool</c>, <c>args</c>, <c>mode</c>, <c>jti</c>, <c>iat</c>, <c>exp</c> (30 seconds), and <c>via</c> <c>card</c> only for a yes from a suggestion card. No nonce, no sid, no events: it is neither an ID token nor a logout token, and <see cref="ReadHintAsync"/> refuses it.
     /// </summary>
     public static string CreateToolStatement(ToolStatementClaims c, SecurityKey signingKey)
@@ -173,7 +203,7 @@ public static class IssuerTokens
         // a logout token (signed by us, but sent to the app and kept in its logs) is neither an ID token nor a hint; neither is a statement for a tool call (tool+jwt, signed with the same key and sent to the app): otherwise
         // it could be used to start the sign-out of a person
         if (string.Equals(jwt.Typ, LogoutType, StringComparison.OrdinalIgnoreCase) || string.Equals(jwt.Typ, ToolType, StringComparison.OrdinalIgnoreCase) || string.Equals(jwt.Typ, AccessType, StringComparison.OrdinalIgnoreCase)
-            || jwt.TryGetPayloadValue<object>("events", out _) || jwt.TryGetPayloadValue<object>("cli", out _)) return null;
+            || string.Equals(jwt.Typ, GoogleGrantType, StringComparison.OrdinalIgnoreCase) || jwt.TryGetPayloadValue<object>("events", out _) || jwt.TryGetPayloadValue<object>("cli", out _)) return null;
         return jwt;
     }
 

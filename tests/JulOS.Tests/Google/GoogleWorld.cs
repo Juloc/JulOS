@@ -5,8 +5,10 @@ using System.Text.Json;
 using Base.Accounts;
 using Base.Data;
 using JulOS.Google;
+using JulOS.Hub;
 using JulOS.Tests.Import;
 using JulOS.Tests.Links;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace JulOS.Tests.Google;
 
@@ -42,6 +44,35 @@ internal sealed class GoogleWorld : IAsyncDisposable
         await Host.Centre.Data.ExecAsync("insert into connected_apps (id, origin, name, return_uri, scopes, key_hash, linked_at, client_id, base_url) values ($1, $2, $3, $4, $5, $6, now(), 'app', $7)",
             CancellationToken.None, id, origin, name, origin + "/connect/back", scopes.Split(','), ConnectRules.Hash(key), Hub);
         return id;
+    }
+
+    /// <summary>Gives a link its sign-in client (what the grant of <c>signin</c> makes): the client id the app checks a token against, and the tick "on the local network".</summary>
+    public async Task LinkSignInAsync(Guid link, string origin, string clientId, bool onLocalNetwork = false)
+    {
+        var app = Guid.NewGuid();
+        await Host.Centre.Data.ExecAsync("insert into oidc_apps (id, name, client_id, secret_hash, redirect_uris, roles, backchannel_private) values ($1, $2, $3, 'no-secret-matches', $4, $5, $6)",
+            CancellationToken.None, app, "Client " + clientId, clientId, new[] { origin + "/signin-callback" }, new[] { "admin", "member" }, onLocalNetwork);
+        await Host.Centre.Data.ExecAsync("insert into app_links (connected_app_id, oidc_app_id, origin, linked_at) values ($1, $2, $3, now())", CancellationToken.None, link, app, origin);
+    }
+
+    /// <summary>Gives a person the id the apps know them by.</summary>
+    public async Task<Guid> SubAsync(Guid person)
+    {
+        var sub = Guid.NewGuid();
+        await Host.Centre.Data.ExecAsync("insert into person_sub (user_id, sub) values ($1, $2) on conflict (user_id) do update set sub = excluded.sub", CancellationToken.None, person, sub);
+        return sub;
+    }
+
+    /// <summary>The linked apps as stand-ins in this process: every call of the centre to an app's address comes here, and nothing leaves it.</summary>
+    public FakeGrantApps Apps()
+    {
+        var apps = new FakeGrantApps();
+        Host.Centre.Kit.App.Services.GetRequiredService<IssuerHttp>().Create = policy =>
+        {
+            apps.Policies.Enqueue(policy);
+            return new HttpClient(apps, disposeHandler: false);
+        };
+        return apps;
     }
 
     /// <summary>The owner saves a made-up client through the page (the press of "Really?" included).</summary>

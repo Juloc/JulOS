@@ -28,6 +28,7 @@
 /settings/backup
 # the one Google client for the linked apps (decision 144): the owner of the centre; none is stored in the throwaway install
 /settings/google
+/settings/google/disconnect
 # connect, the asking half (CONTRACT-03): the start page with two connections, how a connect ended (the way back lands here), the question before unlinking and the one before forgetting on purpose
 /settings/connect
 /settings/connect?r=expired

@@ -42,7 +42,7 @@ if sys.version_info < MIN_PYTHON:
 import argparse, base64, hashlib, hmac, http.client, http.server, ipaddress, json, logging, logging.handlers, os, queue, random, re, shutil, signal, socket, socketserver, ssl, stat, struct, subprocess, tempfile, threading, time
 import urllib.error, urllib.parse, urllib.request
 
-AGENT_VERSION = "0.14.2"     # der Server lehnt aeltere ab (AgentLinks.MinAgentVersion); ab 0.4.0 aktualisiert er sich auf Anweisung selbst; ab 0.5.0 gibt es den Host-Modus; ab 0.6.0 Schreib-Aktionen; ab 0.7.0 beantwortet auch der Desktop-Agent die Host-Anfragen (hello: caps desktop/host); ab 0.8.0 Dateien als root (Wort files-root, /v1/host/files/*); ab 0.9.1 erkennt der Agent eine tote Verbindung in rund 10 s (Ping alle 5 s, Frist 10 s, hello: hb) und verbindet mit zufaellig gestreutem Abstand neu; ab 0.10.0 nennt /v1/apps je Programm die Fensterklasse (wmclass) fuer den Dock; ab 0.11.0 nennt sysinfo die Temperatur echter CPU- und Board-Sensoren (temps); ab 0.12.0 nennt /v1/windows den Arbeitsbereich ohne Panels (workarea), damit JulOS die Leiste aus dem Bild schneidet; ab 0.13.0 nennt /v1/apps je Programm die Kategorien der .desktop-Datei (categories) fuer das Startmenue; ab 0.14.0 gibt es --role desktop|host (zwei Agenten je Rechner: der Dienst mit Rolle host beantwortet /v1/host/*, der Sitzungs-Agent mit Rolle desktop nie und oeffnet den root-Helfer nie; hello: role); ohne --role verhaelt er sich wie 0.13; ab 0.14.1 weckt POST /v1/host/wol per Wake-on-LAN einen Rechner aus der Erlaubnisdatei (Wort wol); ab 0.14.2 kann eine App mit dem Hub-Recht agent die eigenen Wake-on-LAN-Ziele setzen (PUT/DELETE/GET /v1/host/wol/targets, Datei wol-targets.json im Statusordner; nur Ziele, nie ein Recht, nur private Broadcast-Adressen, hoechstens 4 Ziele)
+AGENT_VERSION = "0.14.3"     # der Server lehnt aeltere ab (AgentLinks.MinAgentVersion); ab 0.4.0 aktualisiert er sich auf Anweisung selbst; ab 0.5.0 gibt es den Host-Modus; ab 0.6.0 Schreib-Aktionen; ab 0.7.0 beantwortet auch der Desktop-Agent die Host-Anfragen (hello: caps desktop/host); ab 0.8.0 Dateien als root (Wort files-root, /v1/host/files/*); ab 0.9.1 erkennt der Agent eine tote Verbindung in rund 10 s (Ping alle 5 s, Frist 10 s, hello: hb) und verbindet mit zufaellig gestreutem Abstand neu; ab 0.10.0 nennt /v1/apps je Programm die Fensterklasse (wmclass) fuer den Dock; ab 0.11.0 nennt sysinfo die Temperatur echter CPU- und Board-Sensoren (temps); ab 0.12.0 nennt /v1/windows den Arbeitsbereich ohne Panels (workarea), damit JulOS die Leiste aus dem Bild schneidet; ab 0.13.0 nennt /v1/apps je Programm die Kategorien der .desktop-Datei (categories) fuer das Startmenue; ab 0.14.0 gibt es --role desktop|host (zwei Agenten je Rechner: der Dienst mit Rolle host beantwortet /v1/host/*, der Sitzungs-Agent mit Rolle desktop nie und oeffnet den root-Helfer nie; hello: role); ohne --role verhaelt er sich wie 0.13; ab 0.14.1 weckt POST /v1/host/wol per Wake-on-LAN einen Rechner aus der Erlaubnisdatei (Wort wol); ab 0.14.2 kann eine App mit dem Hub-Recht agent die eigenen Wake-on-LAN-Ziele setzen (PUT/DELETE/GET /v1/host/wol/targets, Datei wol-targets.json im Statusordner; nur Ziele, nie ein Recht, nur private Broadcast-Adressen, hoechstens 4 Ziele); ab 0.14.3 zeigt die Update-Liste halb eingerichtete Pakete auch, wenn `dpkg --audit` mit 1 endet, und sagt mit brokenKnown, ob sie es weiss
 API_VERSION = 1
 PLATFORM = "linux-x11"         # im Host-Modus "linux-host" (HOST_PLATFORM)
 HOST_PLATFORM = "linux-host"
@@ -1321,22 +1321,26 @@ def apt_lists_checked(lists="/var/lib/apt/lists", stamp="/var/lib/apt/periodic/u
 
 
 def broken_packages():
-    """Pakete, die halb eingerichtet sind (`dpkg --audit`, lesend, ohne Root): leere Liste, wenn alles in Ordnung ist oder dpkg nicht antwortet."""
+    """(Pakete, bekannt): die halb eingerichteten Pakete (`dpkg --audit`, lesend, ohne Root). dpkg endet mit 1, wenn es etwas findet; jeder andere Ausgang als 0 und 1, keine Antwort oder
+    eine Ausgabe ohne Paketnamen heisst "unbekannt" (bekannt = False), nie "nichts"."""
     r = run_cmd(["dpkg", "--audit"], 15)
-    if not r or r[0] != 0 or not r[1].strip():
-        return []
-    return summarize_apt(r[1].splitlines())["failedPackages"]
+    if not r or r[0] not in (0, 1):
+        return [], False
+    if not r[1].strip():
+        return [], r[0] == 0
+    names = summarize_apt(r[1].splitlines())["failedPackages"]
+    return names, bool(names)
 
 
 def collect_updates_apt():
     sim = run_cmd(["apt-get", "-s", "-q", "-o", "Debug::NoLocking=true", "dist-upgrade"], 60)
     if sim is None:
         return 500, {"error": "apt_failed", "detail": "apt-get startet nicht oder braucht zu lange"}
-    broken = broken_packages()
+    broken, audited = broken_packages()
     rc, out, err = sim
     if rc != 0:
         if broken:       # die Simulation scheitert oft gerade an halb eingerichteten Paketen: dann nicht "Fehler", sondern der Weg zur Reparatur (die Liste der Updates ist dann unbekannt)
-            return 200, finish_updates("apt", [], [], [], apt_lists_checked(), 0, proxmox=is_proxmox(), broken=broken, unreadable=True)
+            return 200, finish_updates("apt", [], [], [], apt_lists_checked(), 0, proxmox=is_proxmox(), broken=broken, broken_known=audited, unreadable=True)
         return 500, {"error": "apt_failed", "detail": clean(" ".join((err or out).split())[-200:], 200)}
     parsed = parse_apt_simulation(out)
     kept = list(parsed["keptBack"])
@@ -1347,7 +1351,7 @@ def collect_updates_apt():
             kept += [k for k in parse_apt_simulation(up[1])["keptBack"] if k not in kept]
     hold = run_cmd(["apt-mark", "showhold"], 10)
     held = [clean(x, 80) for x in hold[1].split()] if hold and hold[0] == 0 else []
-    return 200, finish_updates("apt", parsed["packages"], kept, held, apt_lists_checked(), parsed["removals"], proxmox=is_proxmox(), broken=broken)
+    return 200, finish_updates("apt", parsed["packages"], kept, held, apt_lists_checked(), parsed["removals"], proxmox=is_proxmox(), broken=broken, broken_known=audited)
 
 
 def parse_dnf_check_update(text):
@@ -1377,7 +1381,7 @@ def parse_checkupdates(text):
     return out
 
 
-def finish_updates(manager, packages, kept, held, lists_checked, removals=0, proxmox=False, broken=(), unreadable=False):
+def finish_updates(manager, packages, kept, held, lists_checked, removals=0, proxmox=False, broken=(), unreadable=False, broken_known=False):
     """Die Antwort des Agenten: Sicherheitsupdates zuerst, die Liste bei MAX_PACKAGES abgeschnitten. security ist null, wo der Paketmanager es nicht sagt."""
     now = int(time.time())
     known = manager == "apt"
@@ -1386,7 +1390,7 @@ def finish_updates(manager, packages, kept, held, lists_checked, removals=0, pro
     return {
         "manager": manager, "count": total, "security": sum(1 for p in packages if p["security"]) if known else None,
         "securityKnown": known, "truncated": total > MAX_PACKAGES, "packages": ordered[:MAX_PACKAGES],
-        "keptBack": kept[:MAX_ITEMS], "held": held[:MAX_ITEMS], "removals": removals, "proxmox": bool(proxmox), "broken": list(broken)[:MAX_ITEMS], "unreadable": bool(unreadable), "newPackages": sum(1 for p in packages if p.get("new")),
+        "keptBack": kept[:MAX_ITEMS], "held": held[:MAX_ITEMS], "removals": removals, "proxmox": bool(proxmox), "broken": list(broken)[:MAX_ITEMS], "brokenKnown": bool(broken_known), "unreadable": bool(unreadable), "newPackages": sum(1 for p in packages if p.get("new")),
         "listsCheckedAt": lists_checked, "listsAgeSeconds": max(0, now - lists_checked) if lists_checked else None, "checkedAt": now,
     }
 

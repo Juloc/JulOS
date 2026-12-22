@@ -23,6 +23,14 @@ public static class DeskPlaces
         new("julos.invite", new Localized("Invite a person", "Person einladen"), "/invite", "invite person link access", Symbol: "plus", NeedsRole: true, Picture: "invite"),
     ];
 
+    /// <summary>JulOS's own entry with the picture of the tile a window's path belongs to (the longest that fits), so a window that comes back with the page looks as it did when the tile opened it; no tile: the entry as it is.</summary>
+    public static AppEntry PictureOf(AppEntry julos, IReadOnlyList<AppEntry> apps, string href)
+    {
+        var path = href.Split('?', '#')[0];
+        var tile = apps.Where(a => a.Href.StartsWith('/') && a.Href.Length > 1 && (path == a.Href || path.StartsWith(a.Href.TrimEnd('/') + "/", StringComparison.Ordinal))).MaxBy(a => a.Href.Length);
+        return tile is null ? julos : julos with { ImageHref = tile.ImageHref, Symbol = tile.Symbol };
+    }
+
     /// <summary>Whether <paramref name="href"/> is a path of one of JulOS's own places the person has a tile for (<paramref name="tiles"/> is the list the page shows): the path of a tile or one below it on a path boundary ("/store" and "/store/settings", not "/storex"). A query or a fragment ends the path. Pure.</summary>
     public static bool IsOwnPlace(IEnumerable<AppEntry> tiles, string? href)
     {

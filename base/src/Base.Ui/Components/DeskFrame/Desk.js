@@ -45,6 +45,15 @@ const apart = (href) => {
 // a link's address as an absolute one (a relative address is one of this server)
 const absolute = (href) => { try { return new URL(href, location.href).href; } catch { return href; } };
 
+// the name of an app's link: its label, else the words beside its icon (an app without a picture has a letter in the icon, which is not part of the name)
+const nameOf = (link) => {
+  const label = link.getAttribute('aria-label');
+  if (label) return label;
+  const c = link.cloneNode(true);
+  for (const n of c.querySelectorAll('.ico, .d-strokes, [aria-hidden="true"]')) n.remove();
+  return c.textContent.trim().replace(/\s+/g, ' ');
+};
+
 // case and accents folded, as the server's app search does (AppSearch.Fold)
 const fold = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 
@@ -542,7 +551,7 @@ class BDesk extends HTMLElement {
     const a = holder.querySelector('a.d-dk');
     if (!a) return null;
     const remote = !!first.session;
-    const name = remote ? this.#appName(first.session, first.app) : (first.win?.getAttribute('aria-label') ?? (first.link?.getAttribute('aria-label') || first.link?.textContent.trim()) ?? '');
+    const name = remote ? this.#appName(first.session, first.app) : (first.win?.getAttribute('aria-label') ?? (first.link ? nameOf(first.link) : ''));
     a.href = remote ? '#' : (first.win?.dataset.href ?? first.link?.getAttribute('href') ?? '');
     if (!remote) { a.target = '_blank'; a.rel = 'noopener noreferrer'; } else { a.removeAttribute('target'); a.removeAttribute('rel'); }
     a.setAttribute('aria-label', name);
@@ -1325,7 +1334,7 @@ class BDesk extends HTMLElement {
       this.#arrive(win);
       return true;
     }
-    const name = link.getAttribute('aria-label') || link.textContent.trim();
+    const name = nameOf(link);
     return !!this.#make(id, name, href, link.querySelector('.ico'));
   }
 

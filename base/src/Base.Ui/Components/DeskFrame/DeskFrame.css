@@ -70,8 +70,8 @@ button.d-mb:hover, button.d-mb:focus-visible { background: color-mix(in oklab, v
 .d-cell > span { display: none; padding: 4px 10px; border-radius: var(--r-full); --own: var(--surface); background: var(--own); box-shadow: var(--plate); font: 600 var(--text-s)/1.2 var(--font); color: var(--text); }
 .d-cell.lbl > span { display: block; }
 .d-icons > * { pointer-events: auto; }
-.d-icons .tl .ico { --i: 56px; }
-.d-icons .tl { box-sizing: border-box; padding: var(--s1); gap: var(--s1); }
+.d-icons .tl .ico { --i: 52px; }
+.d-icons .tl { box-sizing: border-box; padding: 4px 0 0; gap: 4px; line-height: 1.2; }      /* a picture and up to two lines of name fit the cell */
 .d-icons .tl > span:last-child { max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: normal; color: var(--text); text-shadow: 0 0 2px var(--surface), 0 0 6px var(--surface), 0 1px 12px var(--surface); font-weight: 500; }     /* names on the wallpaper, readable in light and dark */
 .d-icons .tl:hover { background: color-mix(in oklab, var(--text) 8%, transparent); }
 .d-icons .tl:focus-visible, .d-icons .tl.sel { background: var(--g); box-shadow: var(--g-edge); }

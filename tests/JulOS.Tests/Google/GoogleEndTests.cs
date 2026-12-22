@@ -212,6 +212,18 @@ public partial class GoogleEndTests
     }
 
     [Fact]
+    public async Task The_first_order_ever_for_an_algorithm_makes_the_signing_key_and_the_page_shows()
+    {
+        await using var w = await World.StartAsync();
+        // an app that wants RS256, for which this centre never signed anything: the key is made while the page asks
+        await w.Base.Host.Centre.Data.ExecAsync("update oidc_apps set id_token_signed_response_alg = 'RS256' where client_id = 'todo-client'", CancellationToken.None);
+        await w.Base.Host.Centre.Data.ExecAsync("delete from oidc_keys where alg = 'RS256'", CancellationToken.None);
+        var page = await w.VisitAsync();
+        Assert.Equal(HttpStatusCode.OK, page.Status);
+        Assert.Contains("Loses Google", World.Row(page.Html, "Todo"));
+    }
+
+    [Fact]
     public async Task Another_person_learns_the_name_of_an_app_only_when_it_holds_a_connection_for_them()
     {
         await using var w = await World.StartAsync();

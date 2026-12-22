@@ -35,6 +35,9 @@ public sealed class GooglePage(ReadGoogleClient read, SaveGoogleClient save, Rem
         return saved.Ok ? PageResult.Redirect(Address, "google.saved") : PageResult.Again(saved.Error!);
     }
 
+    /// <summary>What stands in a card, with the usual space between its parts.</summary>
+    internal static El Spaced(params IComponent[] parts) => new El(Tag.Div, parts).Class("stack");
+
     public override void Define(PageBody page)
     {
         page.Title("google.title").Sub("google.intro").Back("/settings").Layout("narrow stack");
@@ -42,40 +45,36 @@ public sealed class GooglePage(ReadGoogleClient read, SaveGoogleClient save, Rem
         var v = _view;
 
         // the ONE address that goes into Google
-        page.Add(new Card("google.address",
-            new Muted("google.address_text"),
+        page.Add(new Card("google.address", Spaced(new Muted("google.address_text"),
             v.Address is null
                 ? new Notice("warn", new T("google.address_none"))
-                : new El(Tag.Div, v.SecretSet ? [new CopyText(v.Address), v.Listed ? Badge.Ok("google.listed") : Badge.Gone("google.not_listed")] : [new CopyText(v.Address)]).Class("cluster")));
+                : new El(Tag.Div, v.SecretSet ? [new CopyText(v.Address), v.Listed ? Badge.Ok("google.listed") : Badge.Gone("google.not_listed")] : [new CopyText(v.Address)]).Class("cluster"))));
 
         // what is stored
         if (v.SecretSet)
-            page.Add(new Card("google.stored",
-                new Facts(
+            page.Add(new Card("google.stored", Spaced(new Facts(
                     ("google.client_id", new Text(v.ClientId ?? "")),
                     ("google.secret", Badge.Ok("google.secret_kept")),
                     ("google.version", new Text(v.Version.ToString(CultureInfo.InvariantCulture))),
                     ("google.updated", v.UpdatedAt is { } at ? new SayAt("google.updated_at", "date", at) : new Text("-"))),
-                new El(Tag.Div, new PostButton(Address, "google.remove") { Kind = ButtonKind.Outline, IconName = Ic.Trash, Confirms = RemoveGoogleClient.Purpose, Fields = [("do", "remove")] }).Class("cluster")));
+                new El(Tag.Div, new PostButton(Address, "google.remove") { Kind = ButtonKind.Outline, IconName = Ic.Trash, Confirms = RemoveGoogleClient.Purpose, Fields = [("do", "remove")] }).Class("cluster"))));
         else
             page.Add(new Notice("info", new T("google.none")));
 
         // the form: the file, or the id and the secret
         const string id = "google-form";
-        page.Add(new Card("google.set",
-            new Muted("google.set_text"),
+        page.Add(new Card("google.set", Spaced(new Muted("google.set_text"),
             new Form(Address,
                 new FormControl(GoogleRules.Json, "google.json", Form, ControlKind.Multiline, GoogleRules.MaxJson).Hint("google.json_hint").Hints("off").Raw().NoEcho(),
                 new FormControl(GoogleRules.Id, "google.client_id", Form, maxLength: GoogleRules.MaxClientId, start: v.ClientId ?? "").Hints("off").Raw(),
                 new FormControl(GoogleRules.Secret, "google.secret", Form, ControlKind.Password, GoogleRules.MaxSecret).Hint(v.SecretSet ? "google.secret_keep_hint" : "google.secret_hint").Hints("off").NoEcho(),
                 new FormControl(GoogleRules.Uris, "google.uris", Form, ControlKind.Multiline, 3000, string.Join('\n', v.RedirectUris)).Hint("google.uris_hint").Hints("off").Raw(),
-                new El(Tag.Div, new Button("common.save", ButtonKind.Primary) { FormId = id, IconName = Ic.Check }).Class("cluster")) { Id = id, Confirms = SaveGoogleClient.Purpose }));
+                new El(Tag.Div, new Button("common.save", ButtonKind.Primary) { FormId = id, IconName = Ic.Check }).Class("cluster")) { Id = id, Confirms = SaveGoogleClient.Purpose })));
 
         // the apps that use it
-        page.Add(new Card("google.apps",
-            new Muted("google.apps_text"),
+        page.Add(new Card("google.apps", Spaced(new Muted("google.apps_text"),
             v.Apps.Count == 0
                 ? new Muted("google.apps_none")
-                : new RowList(v.Apps.Select(a => (IComponent)new ListRow(new Lead(Ic.Grid), new Text(a.Name), new Muted(new Text(a.Origin)))))));
+                : new RowList(v.Apps.Select(a => (IComponent)new ListRow(new Lead(Ic.Grid), new Text(a.Name), new Muted(new Text(a.Origin))))))));
     }
 }

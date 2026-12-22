@@ -18,7 +18,8 @@ public sealed class AskGoogleGrant(GoogleGrant grant, Hits hits) : Service<None,
 
     internal static bool Allowed(Hits hits, Guid user) => hits.Allow("google-grant:" + user.ToString("N"), PerMinute, TimeSpan.FromMinutes(1));
 
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ReadsOnly = true };
+    // not ReadsOnly: the first order ever for an algorithm makes the centre's signing key (IssuerKeys.ActiveAsync), a write; it changes nothing of the person
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
 
     protected override async ValueTask<Result<GoogleRound>> Run(Call<None> c) =>
         Allowed(hits, c.UserId) ? await grant.MineAsync(c.UserId, await grant.RoundAsync(c.UserId, GoogleGrantCaller.Status, c.Ct), c.Ct) : HostErrors.TooManyCodes;

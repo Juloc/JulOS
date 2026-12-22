@@ -29,6 +29,7 @@ lang.system = System
 toast.region = Messages
 bar.actions = Actions
 bar.more = More
+shell.settings_find = Search settings
 shell.settings_nav = Settings
 shell.admin_tab = Admin
 shell.admin = Administration

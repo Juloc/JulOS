@@ -29,6 +29,7 @@ lang.system = System
 toast.region = Meldungen
 bar.actions = Aktionen
 bar.more = Mehr
+shell.settings_find = Einstellung suchen
 shell.settings_nav = Einstellungen
 shell.admin_tab = Verwaltung
 shell.admin = Verwaltung

@@ -190,6 +190,9 @@ class BDesk extends HTMLElement {
   /** a link of a program the host lists: its window comes to the front or is made; false: nothing was done */
   openLink(link) { return this.#open(link); }
 
+  /** a link to a place of this server (its settings, its store): the place as a window; false: it is none, or the desk shows none as windows. The phone's shell opens it like a program, so its bars stay (Switch.js). */
+  openPlace(link) { return !!this.#openPlace(link.getAttribute('href') ?? '', nameOf(link), this.#symbolOf(link)); }
+
   /** an icon of the wall was dropped on the taskbar at <x> (px of the window): its app is pinned there, between the keys it was dropped between (the order is kept and the pins are saved in that order), its key made from the icon <link>; false when it is pinned already or there is no bar. */
   pinAt(app, x, link) {
     const bar = this.querySelector('.d-keys');
@@ -1142,14 +1145,9 @@ class BDesk extends HTMLElement {
     return shell;
   }
 
-  // ?open= of a deep link (decision 503): the desk of a phone shows no place as a window yet, so it sends the visit on to the page itself
+  // ?open= of a deep link (decision 503): the place opens as a window; on a phone it fills the screen between the shell's bars (the class sw-app is Switch.js's mode)
   #deepLink(open) {
-    if (matchMedia(PHONE).matches) {
-      const path = this.#placeAt(open);
-      if (path) location.replace(apart(path));      // nodesk=1 goes in the query, before a #hash (decision 509)
-      return;
-    }
-    this.#openPlace(open, '');
+    if (this.#openPlace(open, '') && matchMedia(PHONE).matches) this.classList.add('sw-app');
     history.replaceState(null, '', location.pathname);      // the address is the desk's again: a reload does not open the window a second time
   }
 

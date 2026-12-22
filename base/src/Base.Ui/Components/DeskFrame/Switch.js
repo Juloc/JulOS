@@ -393,9 +393,10 @@ class BSwitch extends HTMLElement {
       return;
     }
     if (e.target.closest('button[popovertarget="l-recents"]')) { e.preventDefault(); this.#enter('sw-cards'); return; }
-    const link = e.target.closest('.launcher a[data-frame]');
-    if (!link || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    if (this.#desk.openLink(link)) {
+    // a program, or a place of this server (the settings, the store): both open between the two bars, never as a page that loses them
+    const link = e.target.closest('.launcher a[href], .d-notices a[href], .d-spot a[href]');
+    if (!link || e.defaultPrevented || (link.target && link.target !== '_self' && !link.hasAttribute('data-frame')) || link.closest('.menu') || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (link.hasAttribute('data-frame') ? this.#desk.openLink(link) : !/^[?#]/.test(link.getAttribute('href')) && this.#desk.openPlace(link)) {
       e.preventDefault();
       this.#enter('sw-app');
     }

@@ -226,11 +226,11 @@ public static class BaseApp
         if (options.BaseApp.HasFlag(BasePageSet.Settings) && own.All(p => p.Path != ConnectAskPage.Address)) places.Add(new Place(ConnectAskPage.Address, "linkto.title", Ic.Key, BasePermissions.Settings, MenuOnly: true, SettingsGroup: System, SubKey: "settings.sub.linkto") { Parent = "/settings/connections" });
         if (options.BaseApp.HasFlag(BasePageSet.Settings) && options.Connect is { Enabled: true } && own.All(p => p.Path != "/settings/connected-apps")) places.Add(new Place("/settings/connected-apps", "connect.apps_title", Ic.Key, BasePermissions.Settings, MenuOnly: true, SettingsGroup: System, SubKey: "settings.sub.connected_apps") { Parent = "/settings/connections" });
         if (options.BaseApp.HasFlag(BasePageSet.Settings) && options.Outside is { Enabled: true } && own.All(p => p.Path != OutsideClientsPage.Address)) places.Add(new Place(OutsideClientsPage.Address, "outside.title", Ic.Key, BasePermissions.Settings, MenuOnly: true, SettingsGroup: System, SubKey: "settings.sub.outside") { Parent = "/settings/connections" });
-        // the areas stand by group, so a heading is written once: Personal first, then the app's own other groups, Administration last; inside a group the app's own areas come before the base's (the order they were added in)
+        // the areas stand by group, so a heading is written once: Personal first, then the app's own other groups, Administration last; inside a group the app's own areas come before the base's (the order they were added in), one marked AreaLast after them
         var slots = Enumerable.Range(0, places.Count).Where(i => places[i].IsArea).ToList();
         var groups = slots.Select(i => places[i].SettingsGroup).Distinct().ToList();
         int Rank(Place p) => p.SettingsGroup == Person ? -1 : p.SettingsGroup == System ? int.MaxValue : groups.IndexOf(p.SettingsGroup);
-        var ordered = slots.Select(i => places[i]).OrderBy(Rank).ToList();      // OrderBy is stable
+        var ordered = slots.Select(i => places[i]).OrderBy(Rank).ThenBy(p => p.AreaLast).ToList();      // the order is stable
         for (var k = 0; k < slots.Count; k++) places[slots[k]] = ordered[k];
         // decision 441: an app that marks its admin areas has the base's admin areas marked the same way
         if (options.TagAdminAreas)

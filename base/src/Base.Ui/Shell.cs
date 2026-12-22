@@ -28,6 +28,9 @@ public sealed record Place(string Path, string TextKey, string Icon, string Perm
     /// <summary>The key of the settings group that is the administration's (its title reads "Administration"): an area in it is an administration area without more.</summary>
     public const string AdminGroup = "settings.group.system";
 
+    /// <summary>The area stands last in its group, after the base's own: for one that is rarely needed (ending an access). False: the app's own areas come first, as always.</summary>
+    public bool AreaLast { get; init; }
+
     /// <summary>Marks an area as one of the administration (decision 859) when it stands in a group of the app's own: a person who may open none of them sees no "Administration" entry.</summary>
     public bool Admin { get; init; }
 

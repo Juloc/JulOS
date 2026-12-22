@@ -93,7 +93,7 @@ public static class JulOSHost
             // the one Google client the linked apps may fetch (decision 144): the owner of the centre alone
             new(JulOS.Google.GooglePage.Address, "settings.google", "key", HubPermissions.Centre, Check: owner.IsOwner, SettingsGroup: "settings.group.system", SubKey: "settings.sub.google"),
             // a person ends their own Google access in every app at once (decision 146): everybody who is signed in, for themselves
-            new(JulOS.Google.GoogleEndPage.Address, "settings.google_end", "link", Permissions.Session, SettingsGroup: "settings.group.person", SubKey: "settings.sub.google_end"),
+            new(JulOS.Google.GoogleEndPage.Address, "settings.google_end", "link", Permissions.Session, SettingsGroup: "settings.group.person", SubKey: "settings.sub.google_end") { AreaLast = true },
             // the diagnose page: the state of the whole install, for the owner of the centre alone
             new(JulOS.Diagnose.DiagnosePage.Address, "settings.diagnose", "activity", HubPermissions.Centre, Check: owner.IsOwner, SettingsGroup: "settings.group.system", SubKey: "settings.sub.diagnose"),
         ],

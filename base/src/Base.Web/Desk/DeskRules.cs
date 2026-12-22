@@ -224,7 +224,7 @@ public static partial class DeskRules
     private static int? Int(JsonElement e, string name, int fallback) => !e.TryGetProperty(name, out var p) ? fallback : p.ValueKind == JsonValueKind.Number && p.TryGetInt32(out var n) ? n : null;
 
     /// <summary>
-    /// Whether the items are a layout of the free grid (decision 870): at most <see cref="MaxFavourites"/>, each width 1 to <see cref="IconCols"/>, height 1 to <see cref="IconRows"/>, the page 0 to <see cref="MaxPages"/> - 1, the box inside the grid, a folder only as
+    /// Whether the items are a layout of the free grid (decision 900): at most <see cref="MaxFavourites"/>, each width 1 to <see cref="IconCols"/>, height 1 to <see cref="IconRows"/>, the page 0 to <see cref="MaxPages"/> - 1, the box inside the grid, a folder only as
     /// <c>folder-N</c> without a widget, no item twice and no two on the same cells of a page. The same rule the script of the grid (DeskGrid.js) keeps.
     /// </summary>
     internal static bool IconsFit(IReadOnlyList<DeskIcon>? list)

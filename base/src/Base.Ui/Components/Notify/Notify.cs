@@ -176,6 +176,7 @@ public static class DeskPanel
 {
     public static void Write(ref Html h, int unread)
     {
+        h.Use("c/DeskFrame.css");
         h.Open(Tag.Div); h.Class("notice-panel"u8); h.Set(Attr.UrlOf("data-src"), NotifyHost.PanelAt);
         // the sign while the list is fetched (K11): the script shows it when the panel opens and takes it away when the list is there
         h.Open(Tag.Div); h.Class("notice-loading"u8); h.Set(Attr.Role, "status"); h.Flag(Attr.Hidden);

@@ -183,7 +183,7 @@ internal static class DeskDemoWindows
     {
         public void Write(ref Html h)
         {
-            h.Use("c/DeskDemo.js");
+            h.Use("c/DeskDemo.css"); h.Use("c/DeskDemo.js");
             h.Open(Tag.BDeskUpdates); h.Class("up"u8); h.AttrT(Attr.Data("steps"), K("upd.steps"));
             foreach (var c in children) c.Write(ref h);
             h.Close(Tag.BDeskUpdates);

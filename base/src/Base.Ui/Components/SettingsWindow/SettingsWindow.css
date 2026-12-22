@@ -1,4 +1,4 @@
-/* the settings in a window of the desk (decision 904): a side list with a search and the open area beside it, from 640 px of the window on; a narrower window and a phone keep the list of areas, an area and the way back */
+/* the settings in a window of the desk (decision 928): a side list with a search and the open area beside it, from 640 px of the window on; a narrower window and a phone keep the list of areas, an area and the way back */
 .win-side { display: none; }
 @media (min-width: 640px) {
   .shell.in-desk:has(> .win-side) { flex-direction: row; }

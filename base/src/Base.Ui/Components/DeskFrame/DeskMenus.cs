@@ -64,6 +64,7 @@ internal static class DeskTiles
 {
     public static void Write(ref Html h, AppEntry app, DeskState state, string action, bool menus, bool arrange = false, IReadOnlyList<string>? home = null, DeskIcon? cell = null)
     {
+        h.Use("c/DeskFrame.css");
         var tile = new AppTile(app) { Arrange = arrange, Cell = cell };
         if (menus) new ContextMenu("app", home is null ? DeskMenus.App(app, state, action) : DeskMenus.Home(app, state, action, home), tile) { Class = "d-tile" }.Write(ref h);
         else tile.Write(ref h);

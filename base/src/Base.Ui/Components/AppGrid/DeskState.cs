@@ -4,7 +4,7 @@ namespace Base.Ui;
 public sealed record DeskFolder(string Name, IReadOnlyList<string> Apps);
 
 /// <summary>
-/// An item of the free grid (decision 870) in its cells, on the wall of a desktop and on the pages of a phone's home: column and row counted from 0 at the top left of its <paramref name="Page"/> (<c>DeskRules.IconCols</c> by <c>DeskRules.IconRows</c> cells at most, 96 px on the wall),
+/// An item of the free grid (decision 900) in its cells, on the wall of a desktop and on the pages of a phone's home: column and row counted from 0 at the top left of its <paramref name="Page"/> (<c>DeskRules.IconCols</c> by <c>DeskRules.IconRows</c> cells at most, 96 px on the wall),
 /// <paramref name="W"/> by <paramref name="H"/> cells big. An app is <paramref name="App"/>; a widget is its app and <paramref name="Widget"/>; a folder is <c>folder-</c> and its index (<see cref="Folder"/>).
 /// </summary>
 public sealed record DeskIcon(string App, int Col, int Row, string? Widget = null, int W = 1, int H = 1, int Page = 0)

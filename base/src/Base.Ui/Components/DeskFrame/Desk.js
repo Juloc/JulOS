@@ -334,10 +334,19 @@ class BDesk extends HTMLElement {
   /** the id of a window of this desk inside the taskbar's model (a counter; never shown) */
   #idOf(win) { return win.dataset.wid ?? (win.dataset.wid = 'w' + (++this.#wid)); }
 
+  // the app a window belongs to in the taskbar: a window of an own place (the settings, the store) belongs to the tile whose path it shows (the longest that fits), so each place has its own key and is pinned by its own id; no tile: the desk's app
+  #appOf(win) { return this.#placeTile(win)?.dataset.app ?? win.dataset.app ?? ''; }
+
+  #placeTile(win) {
+    if (!this.#places || win.dataset.app !== this.#places) return null;
+    const fits = [...document.querySelectorAll('.d-wall a.tl[data-app], .launcher a.tl[data-app], .d-start a.tl[data-app]')].filter((a) => !a.hasAttribute('data-frame') && this.#shows(a, win));
+    return fits.sort((a, b) => b.pathname.length - a.pathname.length)[0] ?? null;
+  }
+
   /** every window the taskbar knows: this desk's own, then those of the remote sessions the host told about */
   #entries() {
     const frontWin = this.#frontRemote ? null : this.#all.find((w) => w.classList.contains('focus') && this.#state(w) !== 'min');
-    const out = this.#all.map((win) => ({ session: '', id: this.#idOf(win), app: win.dataset.app ?? '', title: this.#titleOf(win), min: this.#state(win) === 'min', front: win === frontWin, win }));
+    const out = this.#all.map((win) => ({ session: '', id: this.#idOf(win), app: this.#appOf(win), title: this.#titleOf(win), min: this.#state(win) === 'min', front: win === frontWin, win }));
     for (const [session, s] of this.#remote) {
       for (const w of s.windows) out.push({ session, id: w.id, app: w.app, title: w.title || this.#appName(session, w.app), min: !!w.min, front: !!this.#frontRemote && this.#frontRemote.session === session && this.#frontRemote.id === w.id });
     }
@@ -414,7 +423,7 @@ class BDesk extends HTMLElement {
   // the windows of a taskbar entry: those of its app id, and those that show the entry's own address (a window of an own place has the id of the desk's app, not of the pinned entry; same origin, and for this server the same path or one under it)
   #windowsOf(id) {
     const item = [...this.querySelectorAll('.d-keys a.d-dk[data-app]')].find((a) => a.dataset.app === id && !a.hasAttribute('data-extra') && !a.dataset.session);
-    return this.#all.filter((w) => w.dataset.app === id || (item && this.#shows(item, w)));
+    return this.#all.filter((w) => this.#appOf(w) === id || (item && this.#shows(item, w)));
   }
 
   #shows(item, win) {
@@ -554,7 +563,8 @@ class BDesk extends HTMLElement {
     const a = holder.querySelector('a.d-dk');
     if (!a) return null;
     const remote = !!first.session;
-    const name = remote ? this.#appName(first.session, first.app) : (first.win?.getAttribute('aria-label') ?? (first.link ? nameOf(first.link) : ''));
+    const tile = first.win ? this.#placeTile(first.win) : null;
+    const name = remote ? this.#appName(first.session, first.app) : tile ? nameOf(tile) : (first.win?.getAttribute('aria-label') ?? (first.link ? nameOf(first.link) : ''));
     a.href = remote ? '#' : (first.win?.dataset.href ?? first.link?.getAttribute('href') ?? '');
     if (!remote) { a.target = '_blank'; a.rel = 'noopener noreferrer'; } else { a.removeAttribute('target'); a.removeAttribute('rel'); }
     a.setAttribute('aria-label', name);

@@ -454,6 +454,7 @@ internal sealed class DeskDemoRemote : IComponent
 {
     public void Write(ref Html h)
     {
+        h.Use("c/DeskDemo.css");
         h.Use("c/DeskDemo.js");
         h.Open(Tag.BDeskDemo);
         h.Set(Attr.Data("sessions"), "{\"office\":{\"name\":\"Office PC\",\"pins\":[\"files\",\"mail\"],\"programs\":[{\"app\":\"files\"},{\"app\":\"mail\"},{\"app\":\"calendar\"},{\"app\":\"todo\"},{\"app\":\"docker\"}],\"windows\":[{\"id\":\"1\",\"app\":\"mail\",\"title\":\"Inbox\"},{\"id\":\"2\",\"app\":\"mail\",\"title\":\"Draft: trip plan\"},{\"id\":\"3\",\"app\":\"files\",\"title\":\"Projects\"}]},\"laptop\":{\"name\":\"Laptop\",\"pins\":[\"mail\"],\"programs\":[{\"app\":\"files\"},{\"app\":\"mail\"},{\"app\":\"calendar\"}],\"windows\":[{\"id\":\"1\",\"app\":\"mail\",\"title\":\"Inbox (laptop)\"}]}}");

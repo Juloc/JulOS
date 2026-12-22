@@ -36,6 +36,7 @@ public sealed class DeskDock(IReadOnlyList<AppEntry> pinned, string action) : IC
 
     public void Write(ref Html h)
     {
+        h.Use("c/DeskFrame.css");
         var apps = pinned;
         var act = action;
         h.Open(Tag.Nav); h.Class(Inline ? "d-dock bottom inline" : "d-dock bottom"); h.AttrT(Attr.AriaLabel, "desk.dock");

@@ -11,6 +11,7 @@ internal static class DeskCalendar
 {
     public static void Write(ref Html h, TrayData? clock = null)
     {
+        h.Use("c/DeskFrame.css");
         var now = TimeZoneInfo.ConvertTime(h.Context.Now, h.Context.Zone);
         var today = DateOnly.FromDateTime(now.DateTime);
         var first = new DateOnly(today.Year, today.Month, 1);

@@ -68,3 +68,4 @@ b-dragdemo.drag-box { display: block; position: relative; height: 96px; border-r
 .d-ml-i { flex: none; display: grid; place-items: center; }
 .d-ml-i .icon { width: 17px; height: 17px; }
 .d-ml-i .ico { --i: 24px; }
+.d-wlist :is(.wrow-t, .wch, .d-ml) { font-weight: 560; }      /* in a list over a key every line has the weight of the list (ItemBar.css says 560 for its buttons; a part file wins over that text, so it is said again here) */

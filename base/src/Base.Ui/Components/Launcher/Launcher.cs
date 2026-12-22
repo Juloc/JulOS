@@ -37,7 +37,7 @@ public sealed class Launcher(DeskState state, IReadOnlyList<AppEntry> apps, stri
     {
         var byId = new Dictionary<string, AppEntry>(StringComparer.Ordinal);
         foreach (var app in apps) byId.TryAdd(app.Id, app);
-        h.Use("c/Home.js");
+        h.Use("c/DeskFrame.css"); h.Use("c/TaskParts.css"); h.Use("c/Home.js");
         h.Open(Tag.BHome); h.Class("launcher"u8); h.Class("ico-round"u8); if (Inline) h.Class("inline"u8);
         WriteScript(ref h);
 
@@ -51,7 +51,7 @@ public sealed class Launcher(DeskState state, IReadOnlyList<AppEntry> apps, stri
         // The pinned apps stand in the dock, else the first four. What is shown is what a first arrangement makes the favourites (HomeArrange).
         var (shown, made) = HomeSet(state, apps, byId, action);
         h.Open(Tag.Div); h.Class("tiles"u8); h.Class("l-fav"u8);
-        // ONE free grid of cells (decision 870): the widgets, the apps and the folders, each at the cells (and page) the person gave it; Home.js places what has none (widgets first, then the icons in reading order, page after page)
+        // ONE free grid of cells (decision 900): the widgets, the apps and the folders, each at the cells (and page) the person gave it; Home.js places what has none (widgets first, then the icons in reading order, page after page)
         if (WidgetTiles.Count > 0)
         {
             // the same element as the desk's widgets (Widgets.js): the editing of the home screen edits them too; its tiles are items of the grid (display: contents)

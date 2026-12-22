@@ -28,7 +28,8 @@ public sealed class StorePage(ReadStore read) : Page
     {
         public void Write(ref Html h)
         {
-            State(a).Write(ref h);
+            var plain = !a.Installed && !a.Linked && !a.System && !a.Leftover && a.Blocked is null && a.LastState != "running";
+            if (!(a.Foreign && plain)) State(a).Write(ref h);       // "Available" says nothing beside "Foreign app" and the Install button
             if (a.Foreign) Badge.Write(ref h, "store.state.foreign", "info");
         }
     }

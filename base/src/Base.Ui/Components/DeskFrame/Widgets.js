@@ -1,4 +1,4 @@
-// <b-widgets data-save="/api/desk" data-done="Done">: the widget tiles of the desk and of a phone's home (SHELL-04, decisions 402 and 870). The server writes every tile with its cells and its context menu (the sizes and remove: forms without
+// <b-widgets data-save="/api/desk" data-done="Done">: the widget tiles of the desk and of a phone's home (SHELL-04, decisions 402 and 900). The server writes every tile with its cells and its context menu (the sizes and remove: forms without
 // script), so nothing here is needed to use them. The tiles are items of the ONE free grid of the wall or the home pages (GridMove.js, DeskGrid.js: an app, a folder and a widget each lie in cells, anywhere). This adds the editing (the owner,
 // 22 Dec: move, size and remove a widget smoothly): the pencil on a tile or its menu (desktop), a finger held on a widget or the editing of the home screen (phone) starts it; every tile then gets a cover over its frame (the frame of another app
 // takes every press inside it), a round X that removes it and a corner that sizes it. A tile dragged by its cover follows the pointer, a white-glass box shows its cells and the icons, folders and widgets around it slide out of its way; the corner sizes
@@ -127,7 +127,7 @@ class BWidgets extends HTMLElement {
     this.#save(list);
   }
 
-  // the grid the tiles lie in (decision 870): the wall's (.d-icons) or the phone's home pages (b-home gives it); a page without one (the catalogue's showcase) does not move its tiles
+  // the grid the tiles lie in (decision 900): the wall's (.d-icons) or the phone's home pages (b-home gives it); a page without one (the catalogue's showcase) does not move its tiles
   #grid() {
     if (this.#home?.grid) return this.#home.grid();
     const box = this.closest('.d-icons');

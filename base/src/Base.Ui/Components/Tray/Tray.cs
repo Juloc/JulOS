@@ -82,6 +82,7 @@ public sealed class Tray(TrayData data, string? popover = null) : IComponent
 
     public void Write(ref Html h)
     {
+        h.Use("c/DeskFrame.css"); h.Use("c/Tray.css");
         h.Open(Tag.Span); h.Class(Compact ? "tray compact"u8 : "tray"u8);
         if (!Compact && data.Status is { } status) { h.Open(Tag.Span); h.Class("tray-status"u8); status.Write(ref h); h.Close(Tag.Span); }
         if (data.Remote is { Length: > 0 } remote) { h.Open(Tag.Span); h.Class("tray-remote"u8); Icon.Write(ref h, Ic.Monitor); h.Open(Tag.Span); h.Text(remote); h.Close(Tag.Span); h.Close(Tag.Span); }

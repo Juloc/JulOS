@@ -299,7 +299,7 @@ internal static class ShellFrame
             if (parent is null && !admin && p.SettingsGroup != group) { group = p.SettingsGroup; h.Open(Tag.Div); h.Class("nav-label"u8); h.T(group!); h.Close(Tag.Div); }
             AreaLine(ref h, p, here is not null && ReferenceEquals(p, here), !admin);
         }
-        // a narrow window of the desk and the phone's shell have no other way to the administration (decision 904): its areas stand under the person's own, as in the side list of a wide window
+        // a narrow window of the desk and the phone's shell have no other way to the administration (decision 928): its areas stand under the person's own, as in the side list of a wide window
         if (inDesk && parent is null && !admin && HasAdmin(info, scope))
         {
             h.Open(Tag.Div); h.Class("nav-label"u8); h.T("shell.admin"); h.Close(Tag.Div);
@@ -387,7 +387,7 @@ internal static class ShellFrame
     }
 
     /// <summary>
-    /// The settings in a window of the desk (decision 904): one settings app, a side list with a search on top, the person's areas and under them those of the administration (only what the person may open), the open area on the right. No "Back" and no
+    /// The settings in a window of the desk (decision 928): one settings app, a side list with a search on top, the person's areas and under them those of the administration (only what the person may open), the open area on the right. No "Back" and no
     /// foot: the window's own buttons and the start menu are the ways out. A narrow window and a phone keep the list, an area and the way back (<c>SettingsWindow.css</c> decides by the width of the window).
     /// </summary>
     private static void SettingsWindowNav(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string path, List<(string Path, MenuBadge Badge)>? badges)

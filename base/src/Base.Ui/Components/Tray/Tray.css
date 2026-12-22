@@ -36,7 +36,7 @@ button.tray-key:hover, button.tray-key:focus-visible { background: color-mix(in 
 .tray-net .icon { width: 16px; height: 16px; }
 .tray-net.off { color: var(--text-3); }
 .tray-net.off::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1.6px; border-radius: 1px; background: currentColor; rotate: -45deg; }
-.tray-batt i { display: block; box-sizing: border-box; width: 22px; height: 11px; padding: 2px; border-radius: 3px; box-shadow: inset 0 0 0 1.4px currentColor; }
+.tray-batt i { display: block; box-sizing: border-box; width: 22px; height: 11px; padding: 2px; border-radius: 3px; box-shadow: var(--ring-battery); }
 .tray-batt i::before { content: ""; display: block; height: 100%; width: var(--lvl, 100%); border-radius: 1px; background: currentColor; }
 .tray-batt::after { content: ""; width: 1.6px; height: 4px; border-radius: 0 1px 1px 0; background: currentColor; }
 .tray-batt.low { color: var(--danger); }

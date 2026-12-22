@@ -33,9 +33,10 @@ internal static class WidgetTiles
         foreach (var (entry, size) in tiles) Write(ref h, entry, size, origins, action, icons?.FirstOrDefault(i => i.Widget == entry.Id && i.App == entry.AppId));
     }
 
-    /// <summary>One tile. <paramref name="place"/> is the cells the person gave it in the free grid (decision 870): written as classes (<c>ic-c</c>, <c>ic-r</c>, <c>ic-w</c>, <c>ic-h</c>); without it the tile has the cells of its preset size and the script places it.</summary>
+    /// <summary>One tile. <paramref name="place"/> is the cells the person gave it in the free grid (decision 900): written as classes (<c>ic-c</c>, <c>ic-r</c>, <c>ic-w</c>, <c>ic-h</c>); without it the tile has the cells of its preset size and the script places it.</summary>
     internal static void Write(ref Html h, WidgetEntry entry, string size, IReadOnlyCollection<string> origins, string action, DeskIcon? place = null)
     {
+        h.Use("c/DeskFrame.css");
         var (w, hh) = place is null ? WidgetSize.Cells(size) : (place.W, place.H);
         var cells = w.ToString(System.Globalization.CultureInfo.InvariantCulture) + "x" + hh.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var host = new Inline((ref Html w) =>
@@ -87,6 +88,7 @@ internal static class WidgetTiles
     /// </summary>
     public static void WritePicker(ref Html h, DeskState state, IReadOnlyList<WidgetEntry> catalog, string action, bool open)
     {
+        h.Use("c/DeskFrame.css");
         DeskFrame.OpenPanel(ref h, PickerId, "d-wadd", "d-shown", open);
         if (open) new LinkButton(action, "common.close", ButtonKind.Quiet) { IconName = Ic.X, IconOnly = true }.Write(ref h);
         h.Open(Tag.H2); h.Class("grid-title"u8); h.T("desk.widgets"); h.Close(Tag.H2);

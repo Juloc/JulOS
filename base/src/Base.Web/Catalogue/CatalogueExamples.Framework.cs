@@ -452,7 +452,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Frame", "Widget tiles", "The presets of a widget tile on the desk and on a phone's home (SHELL-04, decisions 402 and 870): small is 2x2 cells, medium 4x2 and large 4x4 (a tile may have any W x H of the free grid, from 1x1 to the whole area), each a box of a fixed size, so a tile never changes its room (SHELL-02). WidgetFrame(entry, size, action) writes one: a skeleton of the exact box, the content, a grip that only the script shows (Widgets.js moves and sizes the tiles in the free grid) and the context menu (the sizes the widget has, remove; posts to the desktop page, kind widget). The content of an app's widget is its own Widget part (a Part that draws for ?size=), shown in a sandboxed frame of the tile's size, never as foreign markup in the desk; a host's own tile may pass its own content (WidgetEntry.Content) as here. The person chooses at /base/catalog/desk?widgets=1.", typeof(WidgetFrame), typeof(WidgetNumber), typeof(WidgetEntry), typeof(Widget), typeof(WidgetSize))]
+    [Example("Frame", "Widget tiles", "The presets of a widget tile on the desk and on a phone's home (SHELL-04, decisions 402 and 900): small is 2x2 cells, medium 4x2 and large 4x4 (a tile may have any W x H of the free grid, from 1x1 to the whole area), each a box of a fixed size, so a tile never changes its room (SHELL-02). WidgetFrame(entry, size, action) writes one: a skeleton of the exact box, the content, a grip that only the script shows (Widgets.js moves and sizes the tiles in the free grid) and the context menu (the sizes the widget has, remove; posts to the desktop page, kind widget). The content of an app's widget is its own Widget part (a Part that draws for ?size=), shown in a sandboxed frame of the tile's size, never as foreign markup in the desk; a host's own tile may pass its own content (WidgetEntry.Content) as here. The person chooses at /base/catalog/desk?widgets=1.", typeof(WidgetFrame), typeof(WidgetNumber), typeof(WidgetEntry), typeof(Widget), typeof(WidgetSize))]
     private static IComponent WidgetTilesExample()
     {
         // show
@@ -478,7 +478,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Actions", "Context menu", "The Menu of an app tile, a dock item, a window's title bar or the desktop, opened where the person points (decision 389 part 5): a right click, a long press on a touch screen (about half a second) or the Menu key / Shift+F10; Escape and a press outside close it. ContextMenu(kind, menu, host) writes the custom element b-context around the host and its existing Menu; kind is app, dock, window or desk. Without script the Menu's own \"⋯\" is there, so nothing needs the script (PAGE-01). The changes of the desk post to the page of the desktop, which hands the fields to ChangeDesk (DeskChange.FromForm).", typeof(ContextMenu))]
+    [Example("Actions", "Context menu", "The Menu of an app tile, a dock item, a window's title bar or the desktop, opened where the person points (decision 389 part 5): a right click, a long press on a touch screen (about half a second) or the Menu key / Shift+F10; Escape and a press outside close it. ContextMenu(kind, menu, host) writes the custom element b-context around the host and its existing Menu; kind is app, dock, window or desk. Without script the Menu's own \"⋯\" is there, so nothing needs the script (PAGE-01). The changes of the desk post to the page of the desktop, which hands the fields to ChangeDesk (DeskChange.FromForm).", typeof(ContextMenu), Files = ["c/DeskFrame.css"])]
     private static IComponent ContextMenuExample()
     {
         // show
@@ -497,6 +497,7 @@ internal sealed class DragDemo : IComponent
 {
     public void Write(ref Html h)
     {
+        h.Use("c/TaskParts.css");
         h.Use("c/DragDemo.js");
         h.Open(Tag.BDragDemo); h.Class("drag-box"u8);
         h.Open(Tag.Span); h.Class("drag-chip"u8); h.Text("Drag me"); h.Close(Tag.Span);

@@ -1,4 +1,4 @@
-// <b-setfind>: the search over the side list of the settings in a window of the desk (decision 904). Typing leaves the areas whose name or line holds every word, a group's title goes with its last area; Enter opens the first one, Escape empties the
+// <b-setfind>: the search over the side list of the settings in a window of the desk (decision 928). Typing leaves the areas whose name or line holds every word, a group's title goes with its last area; Enter opens the first one, Escape empties the
 // field. The areas are plain links the server wrote (PAGE-01); nothing is asked and no markup is made (SEC-05).
 const fold = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 

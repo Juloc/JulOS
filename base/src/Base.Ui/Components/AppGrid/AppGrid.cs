@@ -113,7 +113,7 @@ public sealed class AppFolder(string id, string name, IReadOnlyList<AppEntry> ap
 
     internal string Action { get; init; } = "";
 
-    /// <summary>The cells the person gave this folder in the free grid (decision 870); none: the script places it.</summary>
+    /// <summary>The cells the person gave this folder in the free grid (decision 900); none: the script places it.</summary>
     internal DeskIcon? Cell { get; init; }
 
     /// <summary>The id of the folder in the free grid (<c>folder-N</c>), told to the script as <c>data-key</c>.</summary>

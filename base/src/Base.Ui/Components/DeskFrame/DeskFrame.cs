@@ -53,6 +53,7 @@ public sealed class DeskWin(AppEntry app, DeskWindow place, IComponent body) : I
     /// <param name="framed">The host lists the origin of this window's address (SEC-02): the script shows the program in the window; else the window keeps what the page wrote.</param>
     internal void Write(ref Html h, bool framed)
     {
+        h.Use("c/DeskFrame.css");
         h.Open(Tag.Section); h.Class("d-win"u8);
         if (Focus) h.Class("focus"u8);
         if (place.State != "normal" && DeskWindow.States.Contains(place.State)) h.Class("st-" + place.State);
@@ -223,6 +224,7 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
     internal void Write(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string next)
     {
         h.UseWorkspace(Workspace.Desktop);
+        h.Use("c/DeskFrame.css"); h.Use("c/TaskParts.css");       // the desk's own look, first: a later part file refines it
         var origins = Origins;
         var listed = Symbols?.Fill(apps) ?? apps;
         foreach (var window in Windows) window.Symbols = Symbols;
@@ -291,7 +293,7 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         h.Open(Tag.Nav); h.Class("d-icons"u8); h.AttrT(Attr.AriaLabel, "grid.apps");
         h.Use("c/DeskIcons.js");
         var cells = (state.Icons ?? []).Where(i => i.Widget is null).GroupBy(i => i.App).ToDictionary(g => g.Key, g => g.First());
-        // ONE free grid of cells of 96 px (decision 870): icons, folders and widgets, each where the person put it; what has no cell yet is placed by the script (DeskGrid.js settle), without script the grid flows
+        // ONE free grid of cells of 96 px (decision 900): icons, folders and widgets, each where the person put it; what has no cell yet is placed by the script (DeskGrid.js settle), without script the grid flows
         foreach (var id in ids) DeskTiles.Write(ref h, byId[id], state, action, false, arrange: true, cell: cells.GetValueOrDefault(id));
         foreach (var folder in folders) folder.WriteButton(ref h);
         if (tiles.Count > 0)

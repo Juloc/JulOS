@@ -5,7 +5,7 @@
 //   - a mouse drags an icon after a few pixels, without a hold (and a hold of a mouse opens the menu, as before);
 //   - drop on a folder: it joins; on the dock: it is pinned (a full dock swaps with the icon under the finger); the "Remove" target at the top takes the
 //     icon from the home screen only (it is never uninstalled); an icon of the dock dragged up onto the home screen leaves the dock;
-//   - the home screen is ONE free grid (decision 870, the owner, 22 Dec): apps, folders and widgets each lie at cells of a page of 4 columns (as many rows as fit, at least four), anywhere; the pages scroll sideways with snap, dots under them.
+//   - the home screen is ONE free grid (decision 900, the owner, 22 Dec): apps, folders and widgets each lie at cells of a page of 4 columns (as many rows as fit, at least four), anywhere; the pages scroll sideways with snap, dots under them.
 //     An item is carried by GridMove.js (a white-glass box shows its cells, the others slide away live with the result of DeskGrid.js place(), the drop keeps every item's cells, kind "icons"); an item held for 450 ms against the left or right edge
 //     turns the page (at the last page a new empty one opens). A drop on a folder joins it, on the dock pins it, on the "Remove" target takes it off; an icon carried in from the drawer, the dock or a folder lands on the cell under the finger;
 //   - a swipe up on the home screen opens the drawer, a swipe down at the top of the drawer closes it (not from the strip at the bottom edge, which Switch.js uses for the open apps).
@@ -86,7 +86,7 @@ class BHome extends HTMLElement {
   }
 
 
-  // ---- the pages: ONE free grid (decision 870): every app, folder and widget has a page and cells; the pager scrolls sideways with snap and the dots show the page. The rules are DeskGrid.js, the moving GridMove.js ----
+  // ---- the pages: ONE free grid (decision 900): every app, folder and widget has a page and cells; the pager scrolls sideways with snap and the dots show the page. The rules are DeskGrid.js, the moving GridMove.js ----
 
   #resized = () => { if (!this.#drag && !this.editing) requestAnimationFrame(() => { this.#rows = 0; this.#layout(); }); };
 

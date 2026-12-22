@@ -11,6 +11,7 @@ public sealed class RoundClose : IComponent
 
     public void Write(ref Html h)
     {
+        h.Use("c/TaskParts.css");
         h.Open(Tag.Button); h.Class("rx"u8); h.Set(Attr.Type, "button"); h.Set(Attr.Data("act"), "close");
         if (Name is { Length: > 0 } name) h.AttrT(Attr.AriaLabel, "desk.close_named", ("name", name)); else h.AttrT(Attr.AriaLabel, "common.close");
         Icon.Write(ref h, Ic.X);
@@ -39,7 +40,7 @@ public sealed class AnchoredPopover(string id, IComponent body) : IComponent
 
     public void Write(ref Html h)
     {
-        h.Use("c/Anchored.js");
+        h.Use("c/TaskParts.css"); h.Use("c/Anchored.js");
         h.Open(Tag.Div); h.Class("anchored"u8); if (Class is not null) h.Class(Class);
         h.Set(Attr.Id, id); h.Flag(Attr.Popover);
         h.Set(Attr.Data("align"), Align == PopoverAlign.Start ? "start" : Align == PopoverAlign.Center ? "center" : "end");
@@ -66,6 +67,7 @@ public sealed class WindowRow(string title) : IComponent
 
     public void Write(ref Html h)
     {
+        h.Use("c/DeskFrame.css"); h.Use("c/TaskParts.css");
         h.Open(Tag.Div); h.Class("wrow"u8); if (Current) h.Class("cur"u8); if (Minimised) h.Class("min"u8); h.Set(Attr.Role, "none");
         h.Open(Tag.Button); h.Class("wrow-t"u8); h.Set(Attr.Type, "button"); h.Set(Attr.Role, "menuitem"); h.Set(Attr.Data("act"), "activate"); if (Current) h.Set(Attr.AriaCurrent, "true");
         h.Open(Tag.Span); h.Text(title); h.Close(Tag.Span);
@@ -100,6 +102,7 @@ public sealed class TaskKey(AppEntry app) : IComponent
 
     public void Write(ref Html h)
     {
+        h.Use("c/DeskFrame.css"); h.Use("c/TaskParts.css");
         h.Open(Tag.A); h.Class("d-dk"u8); h.Set(Attr.Href, app.Href); if (!Base.Service.RequestChecks.IsLocalPath(app.Href)) h.NewTab();
         h.Set(Attr.AriaLabel, app.Name); h.Set(Attr.Title, app.Name); DeskDock.MarkFrame(ref h, app, Dock);
         if (Strokes > 0) { h.Flag(Attr.Data("running")); h.Flag(Attr.Data("focused")); } else if (Background) h.Flag(Attr.Data("running"));
@@ -135,6 +138,7 @@ public sealed class WindowChoice : IComponent
 
     public void Write(ref Html h)
     {
+        h.Use("c/DeskFrame.css"); h.Use("c/TaskParts.css");
         h.Open(Tag.Button); h.Class("wch"u8); if (Current) h.Class("cur"u8); h.Set(Attr.Type, "button"); h.Set(Attr.Role, "menuitem"); h.Set(Attr.Data("act"), "activate");
         h.Open(Tag.Span); h.Class("wch-i"u8); h.Close(Tag.Span);
         h.Open(Tag.Span); h.Class("wch-t"u8); h.Open(Tag.B); if (Title is not null) h.Text(Title); h.Close(Tag.B); h.Open(Tag.Span); h.Class("wch-s"u8); if (State is not null) h.Text(State); h.Close(Tag.Span); h.Close(Tag.Span);
@@ -153,6 +157,7 @@ public sealed class TaskMenuLine : IComponent
 
     public void Write(ref Html h)
     {
+        h.Use("c/DeskFrame.css"); h.Use("c/TaskParts.css");
         h.Open(Tag.Button); h.Class("d-ml"u8); h.Set(Attr.Type, "button"); h.Set(Attr.Role, "menuitem");
         h.Open(Tag.Span); h.Class("d-ml-i"u8); if (Icon is not null) Base.Ui.Icon.Write(ref h, Icon); h.Close(Tag.Span);
         h.Open(Tag.Span); h.Class("d-ml-t"u8); if (Text is not null) h.Text(Text); h.Close(Tag.Span);

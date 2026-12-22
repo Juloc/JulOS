@@ -33,6 +33,7 @@ export function dragGesture(e, opts) {
   let started = false, done = false, timer = 0, frame = 0, waiting = touch && hold > 0;
   const point = (ev) => ({ x: ev.clientX, y: ev.clientY, dx: ev.clientX - from.x, dy: ev.clientY - from.y, ev, touch, fromX: from.x, fromY: from.y });
   const block = (ev) => ev.preventDefault();
+  const still = (ev) => { if (started && ev.cancelable) ev.preventDefault(); };
 
   const begin = () => {
     started = true;
@@ -60,13 +61,14 @@ export function dragGesture(e, opts) {
   const up = (ev) => { if (ev.pointerId === id) finish(ev, false); };
   const lost = (ev) => { if (ev.pointerId === id) finish(ev, true); };
   const esc = (ev) => { if (ev.key === 'Escape' && started) { ev.preventDefault(); ev.stopPropagation(); finish(null, true); } };
-  const menu = (ev) => { if (touch) ev.preventDefault(); };      // the long press of a finger is ours, not the browser's menu
+  const menu = (ev) => { if (touch) { ev.preventDefault(); ev.stopImmediatePropagation(); } };      // the long press of a finger is ours: neither the browser's menu nor a menu host's (ContextMenu.js) opens while it carries something
 
   function finish(ev, cancelled) {
     if (done) return;
     done = true;
     clearTimeout(timer);
     if (frame) cancelAnimationFrame(frame);
+    removeEventListener('touchmove', still, { capture: true });
     removeEventListener('pointermove', move, true);
     removeEventListener('pointerup', up, true);
     removeEventListener('pointercancel', lost, true);
@@ -83,6 +85,10 @@ export function dragGesture(e, opts) {
     } else opts.onAbort?.(last);
   }
 
+  // a menu host around the item has a long press of its own: it is told that this press is not its (a cancel with no pointer of ours), at once and after the other listeners of the press ran
+  if (touch) { const quiet = () => e.target?.dispatchEvent?.(new PointerEvent('pointercancel', { bubbles: true, pointerId: -1 })); quiet(); setTimeout(quiet, 0); }
+  // once the finger carries something its moves are ours: without this the browser takes the first move for a scroll and ends the gesture (pointercancel). Before the long press is over the page still scrolls.
+  if (touch) addEventListener('touchmove', still, { passive: false, capture: true });
   addEventListener('pointermove', move, true);
   addEventListener('pointerup', up, true);
   addEventListener('pointercancel', lost, true);

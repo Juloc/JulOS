@@ -924,6 +924,7 @@ aimenu.title = AI
 aimenu.tools = Tools
 aimenu.activity = Activity
 aimenu.tokens = Tokens
+aimenu.use = Use
 aiact.did_and_told = Done without asking
 aiact.undo = Undo
 aiact.undone = Undone
@@ -1437,20 +1438,6 @@ catalog.step.name = Example
 catalog.step.title = Your step
 catalog.step.line = What to do in this step, in one sentence.
 catalog.hf.title = Head
-<<<<<<< HEAD
-=======
-catalog.media.tabs = Lists
-catalog.media.tab.for_you = For you
-catalog.media.tab.trending = Trending
-catalog.media.tab.top = Top 100
-catalog.media.tab.new = New
-catalog.media.sort.rating = Rating
-catalog.media.sort.year = Year
-catalog.media.sort.title = Title
-catalog.media.play = Play
-catalog.media.details = Details
-catalog.media.preview = Open the preview
->>>>>>> origin/dev
 catalog.mf.label = Task
 catalog.mf.placeholder = Type a task
 catalog.chart.area = Visits by channel
@@ -1471,7 +1458,6 @@ catalog.filterbar.only_due = Only with a due date
 catalog.filterbar.created = Created
 catalog.filterbar.week = This week
 catalog.filterbar.older = Older
-<<<<<<< HEAD
 deskdemo.places = Places
 deskdemo.mine = My files
 deskdemo.recent = Recent
@@ -1519,13 +1505,10 @@ deskdemo.add = Add a task
 deskdemo.s1 = 156 KB
 deskdemo.s2 = 3.8 MB
 deskdemo.s3 = 2.4 MB
-=======
->>>>>>> origin/dev
 catalog.money.sub = 410,00 € interest, 230,00 € repayment
 catalog.range.year = Year
 catalog.range.rating = Rating
 catalog.range.hint = Both ends are included.
-<<<<<<< HEAD
 deskdemo.app.todo = Todo
 deskdemo.app.calendar = Calendar
 deskdemo.app.files = Files
@@ -1555,5 +1538,26 @@ deskdemo.storagename = Storage
 deskdemo.prevweek = Previous week
 deskdemo.nextweek = Next week
 deskdemo.app.finance = Finance
-=======
->>>>>>> origin/dev
+deskdemo.app.remote = Remote
+deskdemo.app.updates = Updates
+deskdemo.rm.windows = Windows
+deskdemo.rm.keys = Keys
+deskdemo.rm.view = View
+deskdemo.rm.clip = Clipboard
+deskdemo.rm.session = Switch session
+deskdemo.rm.screen = Remote screen
+deskdemo.rm.home = Personal
+deskdemo.rm.projects = Projects
+deskdemo.rm.notes = Notes
+deskdemo.rm.inbox = Inbox
+deskdemo.rm.draft = Draft: trip plan
+deskdemo.rm.l1 = Weekly plan
+deskdemo.rm.l2 = Friday · project meeting
+deskdemo.rm.f1 = Drafts
+deskdemo.rm.f2 = Handover
+deskdemo.rm.f3 = Archive
+deskdemo.upd.head = {n} updates available
+deskdemo.upd.go = Update
+deskdemo.upd.all = Update all
+deskdemo.upd.done = Up to date
+deskdemo.upd.steps = Back up|Download|Install|Restart|Check

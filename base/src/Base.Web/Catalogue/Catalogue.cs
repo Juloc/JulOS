@@ -16,8 +16,21 @@ internal sealed class ExampleAttribute(string group, string title, string note, 
     /// <summary>The demo gets the whole width and the code stands under it: a part that is laid out by the width of its own panel (a table) must show its wide layout (decision 432).</summary>
     public bool Wide { get; set; }
 
+    /// <summary>The files (<c>c/&lt;Name&gt;.css</c>) of a part the example writes as plain markup, so no component of its own names them: the page of the example links them.</summary>
+    public string[] Files { get; set; } = [];
+
     /// <summary>The id of the example, which never changes (it is in <c>catalogue-ids.txt</c>). Left out, it is the slug of the title; a title that changes then needs <c>Id = "&lt;old id&gt;"</c>.</summary>
     public string? Id { get; set; }
+}
+
+/// <summary>Names the files of a part (<c>c/&lt;Name&gt;.css</c>) around the markup of an example that no component of its own writes, so the page of the example links them like those of any part.</summary>
+internal sealed class WithFiles(IComponent inner, params string[] files) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        foreach (var file in files) h.Use(file);
+        inner.Write(ref h);
+    }
 }
 
 /// <summary>
@@ -29,7 +42,7 @@ internal static class Catalogue
     internal sealed record Entry(string Group, string Id, string Title, string Note, Type[] Covers, Func<IComponent> Make, string Code, bool Wide = false);
 
     /// <summary>The groups, in the order the page shows them.</summary>
-    public static readonly string[] Groups = ["Frame", "Actions", "Forms", "Lists", "Messages", "Dialogs", "Icons and marks", "Charts", "Parts with script", "Building blocks", "Media"];
+    public static readonly string[] Groups = ["Frame", "Actions", "Forms", "Lists", "Messages", "Dialogs", "Icons and marks", "Charts", "Parts with script", "Building blocks"];
 
     /// <summary>
     /// What needs an entry: every public type of Base.Ui that is a component (it implements <see cref="IComponent"/>), and the few public types that are not components but are part of what a page is
@@ -94,7 +107,7 @@ internal static class Catalogue
             .OrderBy(x => Array.IndexOf(Groups, x.Attr!.Group) is var g && g >= 0 ? g : throw new InvalidOperationException($"The group '{x.Attr.Group}' is not in the list of groups."))
             .ThenBy(x => x.Method.MetadataToken)
             .Select(x => new Entry(x.Attr!.Group, x.Attr.Id ?? Slug(x.Attr.Title), x.Attr.Title, x.Attr.Note, x.Attr.Covers,
-                () => (IComponent)x.Method.Invoke(null, null)!, CodeOf(source, x.Method.Name), x.Attr.Wide))
+                () => x.Attr.Files.Length == 0 ? (IComponent)x.Method.Invoke(null, null)! : new WithFiles((IComponent)x.Method.Invoke(null, null)!, x.Attr.Files), CodeOf(source, x.Method.Name), x.Attr.Wide))
             .ToArray();
         var twice = found.GroupBy(e => e.Id).FirstOrDefault(g => g.Count() > 1);
         return twice is null ? found : throw new InvalidOperationException($"Two examples have the title '{twice.First().Title}'.");
@@ -295,7 +308,7 @@ internal sealed class CataloguePage : Page
 /// <c>ChangeDesk</c>. English only, like the catalogue.
 /// </summary>
 [Page("/base/catalog/desk", Permissions.Session, Workspace = Workspace.Desktop)]
-[Budget(Kb = 175)]   // (175 kB since the look fixes of 21 Dec: the demo windows of Files and To-Do like the reference, the wall of eight apps; 160 kB since decisions 850 and 852: two more demo apps, the demo windows and the phone's glance cards, 151 kB) the demo desk of an app that has a desk (search, saved layout) with the snap picker (decision 737), the six layouts, the window list and the key menus (decision 823) is a little over 110 kB
+[Budget(Kb = 185)]   // (185 kB since the Remote and Updates mock apps of 21 Dec: two more apps on the wall and in the start menu, two own windows as templates; 175 kB since the look fixes of 21 Dec: the demo windows of Files and To-Do like the reference, the wall of eight apps; 160 kB since decisions 850 and 852: two more demo apps, the demo windows and the phone's glance cards, 151 kB) the demo desk of an app that has a desk (search, saved layout) with the snap picker (decision 737), the six layouts, the window list and the key menus (decision 823) is a little over 110 kB
 internal sealed class CatalogueDeskPage(BaseAppOptions options, TextCatalog texts, Base.Web.Desk.ReadDesk? read = null) : Page
 {
     private const string Path = "/base/catalog/desk";
@@ -310,6 +323,8 @@ internal sealed class CatalogueDeskPage(BaseAppOptions options, TextCatalog text
             new("photos", N("photos"), "/icon.svg", "https://photos.example.com/", Symbol: "image", ImageHref: AppIcons.FamilyPath("photos")), new("finance", N("finance"), "/icon.svg", "https://finance.example.com/", Symbol: "coin", ImageHref: AppIcons.FamilyPath("finance")),
             new("nas", "NAS", "/icon.svg", "https://nas.example.com/", Symbol: "disk", ImageHref: AppIcons.FamilyPath("nas")), new("docker", "Docker", "/icon.svg", "https://docker.example.com/", Symbol: "cpu", ImageHref: AppIcons.FamilyPath("docker")),
             new("catalog", N("catalog"), "/icon.svg", "/base/catalog", Symbol: "folder", ImageHref: AppIcons.FamilyPath("pages")),
+            new("remote", N("remote"), "/icon.svg", "https://remote.example.com/", "remote desktop session", Frame: true, Symbol: "monitor", ImageHref: AppIcons.FamilyPath("remote")),
+            new("updates", N("updates"), "/icon.svg", DeskDemoWindows.UpdatesOrigin, "update upgrade", Frame: true, Symbol: "refresh"),       // no picture of the family exists yet
         ];
     }
 
@@ -318,18 +333,18 @@ internal sealed class CatalogueDeskPage(BaseAppOptions options, TextCatalog text
     private AppEntry[] All => _apps ??= MakeApps(_set);
 
     /// <summary>The eight apps of the demo wall (the reference: Dateien, Mail, Kalender, To-Do, Fotos, Finanzen, NAS, Docker); the ninth, the Catalogue with the family picture "pages", is only the desk's own place.</summary>
-    private AppEntry[] Apps => All[..8];
+    private AppEntry[] Apps => [.. All[..8], All[9], All[10]];       // then the two mock apps, Remote and Updates (they open as windows from templates, OwnApps)
 
     private string Word(string key) => System.Text.Encoding.UTF8.GetString(_set.Get(key));
 
     /// <summary>What this host knows of the apps a window may show (a real desktop takes it from <c>DeskFrames</c>): four of the example apps; Caddy is not on it and opens in its own tab.</summary>
-    private static readonly string[] Framed = ["https://calendar.example.com", "https://notes.example.com", "https://files.example.com", "https://docker.example.com", "https://mail.example.com", "https://photos.example.com"];
+    private static readonly string[] Framed = ["https://calendar.example.com", "https://notes.example.com", "https://files.example.com", "https://docker.example.com", "https://mail.example.com", "https://photos.example.com", "https://remote.example.com", "https://updates.example.com"];
 
     private string? _q;
     private bool _live;
     private bool _widgets;
     private bool _empty;
-    private bool _many, _remote, _noNotices;
+    private bool _many, _noNotices;
     private string? _open, _local;
     private bool _save;
     private IReadOnlyList<DeskIcon> _icons = [];
@@ -344,12 +359,12 @@ internal sealed class CatalogueDeskPage(BaseAppOptions options, TextCatalog text
         Query(c);
     }
 
-    private void Query(PageContext c) { _q = c.Query("q"); _live = c.Query("live") == "1"; _widgets = c.Query("widgets") == "1"; _empty = c.Query("empty") == "1"; _open = c.Query("open"); _many = c.Query("many") == "1"; _remote = c.Query("remote") == "1"; _local = DeskFrames.Normalize(c.Query("frame")) is { } o && o.StartsWith("http://", StringComparison.Ordinal) ? o : null; }
+    private void Query(PageContext c) { _q = c.Query("q"); _live = c.Query("live") == "1"; _widgets = c.Query("widgets") == "1"; _empty = c.Query("empty") == "1"; _open = c.Query("open"); _many = c.Query("many") == "1"; _local = DeskFrames.Normalize(c.Query("frame")) is { } o && o.StartsWith("http://", StringComparison.Ordinal) ? o : null; }
 
     public override ValueTask<PageResult> Post(PageContext c, FormData form) =>
         ValueTask.FromResult(PageResult.Redirect(Path));
 
-    /// <summary><c>?many=1</c>: three more windows of Todo (a desk with several windows of one app, for the strokes and the window list); <c>?remote=1</c>: a pretend remote session with windows (<c>DeskDemo.js</c>, only for a look).</summary>
+    /// <summary><c>?many=1</c>: three more windows of Todo (a desk with several windows of one app, for the strokes and the window list)</summary>
     private IEnumerable<DeskWin> ManyMore(DeskWindow first)
     {
         if (!_many) yield break;
@@ -362,7 +377,7 @@ internal sealed class CatalogueDeskPage(BaseAppOptions options, TextCatalog text
     {
         var state = DeskState.Empty with
         {
-            Widgets = [new DeskWidget("todo", "today", "1x1"), new DeskWidget("calendar", "today", "1x1")], Pinned = ["files", "mail", "calendar", "todo", "finance", "photos", "docker"], Favourites = ["files", "mail", "calendar", "todo", "photos", "finance", "nas", "docker"],
+            Widgets = [new DeskWidget("todo", "today", "1x1"), new DeskWidget("calendar", "today", "1x1")], Pinned = ["files", "mail", "calendar", "todo", "finance", "photos", "docker"], Favourites = ["files", "mail", "calendar", "todo", "photos", "finance", "nas", "docker", "remote", "updates"],
             Windows = [new DeskWindow("files", "https://files.example.com/", 0.03, 0.17, 0.51, 0.8, "normal"), new DeskWindow("todo", Path, 0.56, 0.17, 0.41, 0.8, "normal")],
         };
         if (_empty) state = state with { Widgets = [], Pinned = [], Favourites = [], Folders = [] };
@@ -375,12 +390,15 @@ internal sealed class CatalogueDeskPage(BaseAppOptions options, TextCatalog text
             Frames = _local is null ? Framed : [.. Framed, _local],       // ?frame=http://localhost:PORT: a program of this machine, for a look at windows of another origin (only this machine is taken)
             Places = All[8],       // decision 502: with DeskOptions.OwnPlaces its own pages open as windows
             Open = _open,
+            OwnApps = [new DeskWin(Apps[8], new DeskWindow("remote", "https://remote.example.com/", 0.1, 0.1, 0.7, 0.75, "normal"), DeskDemoWindows.Remote()) { Own = true, Bar = DeskDemoWindows.RemoteBar() }, new DeskWin(Apps[9], new DeskWindow("updates", DeskDemoWindows.UpdatesOrigin, 0.2, 0.12, 0.45, 0.7, "normal"), DeskDemoWindows.Updates()) { Own = true }],
             Windows = [new DeskWin(Apps[2], state.Windows[0], DeskDemoWindows.Files()) { Live = _live, Own = !_live }, new DeskWin(Apps[0], state.Windows[1], DeskDemoWindows.Todo()) { Own = true, Focus = true, Title = _many ? "Todo \u00b7 shopping" : null }, .. ManyMore(state.Windows[1])],
             WidgetCatalog = _empty ? [] : WidgetsDemo.All, WidgetsOpen = _widgets,
-            Status = _remote ? new DeskDemoRemote() : new DeskDemoStatus(),       // a made-up battery value: a real host gives its own
+            Status = new DeskDemoRemote(),       // the pretend remote host (no made-up battery or load: a real host shows what it has)
+            Updates = new DeskUpdates("updates", DeskDemoWindows.UpdatesOrigin, 3) { Image = AppIcons.FamilyPath("julos") },
             StartImage = AppIcons.FamilyPath("julos"),       // the start button is the JulOS picture
-            RemoteImage = AppIcons.FamilyPath("remote"),       // the first key of the remote group
-            NoticeCount = _noNotices ? 3 : 0,       // the badge of the taskbar: the three made-up notices of the panel
+            RemoteImage = AppIcons.FamilyPath("remote"),
+            RemoteApp = "remote",       // the Remote window is the remote group's first key, no key of its own       // the first key of the remote group
+            NoticeCount = _noNotices ? 4 : 0,       // the badge of the taskbar: the four made-up notices of the panel
             NoticeApps = [new TrayApp(Apps[1], 2), new TrayApp(Apps[3], 1)],       // the phone's status bar: one small icon per app with notices (decision 851)
             Remote = Word("deskdemo.remote"),       // the chip of the status bar (decision 852); the demo's fixed values, a real host gives the open session and the device its own battery and connection
             Battery = 78, Online = true,
@@ -403,7 +421,6 @@ internal static class WidgetsDemo
         new("todo", "Todo", "list", "Task list", [WidgetSize.Large], "/base/catalog", Tasks()),
     ];
 
-<<<<<<< HEAD
     /// <summary>The demo's words follow the page's language (German or English).</summary>
     public static string Pick(string language, string en, string de) => language == "de" ? de : en;
 
@@ -418,13 +435,12 @@ internal static class WidgetsDemo
     /// <summary>Three made-up notices for the phone's panel: the remote session, a calendar reminder and a task that is due.</summary>
     public static List<NoticeEntry> Notices(string l, DateTimeOffset now)
     {
-        return [new(1, Pick(l, "Office PC", "B\u00fcro-PC"), Pick(l, "Office PC connected", "B\u00fcro-PC verbunden"), Pick(l, "Remote session running for 25 min", "Remote-Sitzung l\u00e4uft seit 25 Min"), null, "ok", now.AddMinutes(-1), false),
+        return [new(4, Pick(l, "Updates", "Updates"), Pick(l, "Update available \u00b7 JulOS 1.0.2", "Update verf\u00fcgbar \u00b7 JulOS 1.0.2"), Pick(l, "Back up, download, install", "Sichern, herunterladen, installieren"), null, "info", now.AddMinutes(-2), false),
+            new(1, Pick(l, "Office PC", "B\u00fcro-PC"), Pick(l, "Office PC connected", "B\u00fcro-PC verbunden"), Pick(l, "Remote session running for 25 min", "Remote-Sitzung l\u00e4uft seit 25 Min"), null, "ok", now.AddMinutes(-1), false),
             new(2, Pick(l, "Calendar", "Kalender"), Pick(l, "Doctor's appointment \u00b7 15:00", "Termin Hausarzt \u00b7 15:00"), Pick(l, "Park Clinic", "Praxis am Park"), null, "info", now.AddMinutes(-5), false),
             new(3, "To-Do", Pick(l, "Tidy up", "Bad putzen"), Pick(l, "Due today \u00b7 home", "Heute f\u00e4llig \u00b7 Wohnung"), null, "info", now.AddMinutes(-20), false)];
     }
 
-=======
->>>>>>> origin/dev
     public static IComponent Number(string value, string label) => new WidgetNumber(new Text(value), new Text(label));
 
     private static IComponent Dates() => new RowList(new ListRow(null, new Text("Dentist"), new Text("10:30")), new ListRow(null, new Text("Parents' evening"), new Text("14:00")), new ListRow(null, new Text("Training"), new Text("18:30"))) { Variant = ListVariant.Dense };
@@ -433,23 +449,14 @@ internal static class WidgetsDemo
         new ListRow(null, new Text("Weekly shopping"), new Text("Today")), new ListRow(null, new Text("Check the electricity bill"), new Text("Yesterday")), new ListRow(null, new Text("Book the trip"), new Text("Friday"))) { Variant = ListVariant.Dense };
 }
 
-/// <summary>The status of the demo desk's tray (decision 850): a made-up battery value, the way a host gives a real one.</summary>
-internal sealed class DeskDemoStatus : IComponent
-{
-    public void Write(ref Html h)
-    {
-        h.Open(Tag.Span); h.Class("tray-load"u8); Icon.Write(ref h, Ic.Sun); h.Open(Tag.Span); h.Text(TrayText.Percent(24)); h.Close(Tag.Span); h.Close(Tag.Span);
-    }
-}
-
-/// <summary>The pretend remote session of the demo desk (<c>?remote=1</c>): an element whose script tells the desk two sessions with windows and answers its own asks the way a remote host would. Only for a look at the taskbar with a remote app.</summary>
+/// <summary>The pretend remote session of the demo desk (Remote app): an element whose script tells the desk two sessions with windows and answers its own asks the way a remote host would. It tells the desk its sessions only while a Remote window is open. Only for a look at the taskbar with a remote app.</summary>
 internal sealed class DeskDemoRemote : IComponent
 {
     public void Write(ref Html h)
     {
         h.Use("c/DeskDemo.js");
         h.Open(Tag.BDeskDemo);
-        h.Set(Attr.Data("sessions"), "{\"office\":{\"name\":\"Office PC\",\"windows\":[{\"id\":\"1\",\"app\":\"mail\",\"title\":\"Inbox\"},{\"id\":\"2\",\"app\":\"mail\",\"title\":\"Draft: trip plan\"},{\"id\":\"3\",\"app\":\"files\",\"title\":\"Projects\"}]},\"laptop\":{\"name\":\"Laptop\",\"windows\":[{\"id\":\"1\",\"app\":\"mail\",\"title\":\"Inbox (laptop)\"}]}}");
+        h.Set(Attr.Data("sessions"), "{\"office\":{\"name\":\"Office PC\",\"pins\":[\"files\",\"mail\"],\"programs\":[{\"app\":\"files\"},{\"app\":\"mail\"},{\"app\":\"calendar\"},{\"app\":\"todo\"},{\"app\":\"docker\"}],\"windows\":[{\"id\":\"1\",\"app\":\"mail\",\"title\":\"Inbox\"},{\"id\":\"2\",\"app\":\"mail\",\"title\":\"Draft: trip plan\"},{\"id\":\"3\",\"app\":\"files\",\"title\":\"Projects\"}]},\"laptop\":{\"name\":\"Laptop\",\"pins\":[\"mail\"],\"programs\":[{\"app\":\"files\"},{\"app\":\"mail\"},{\"app\":\"calendar\"}],\"windows\":[{\"id\":\"1\",\"app\":\"mail\",\"title\":\"Inbox (laptop)\"}]}}");
         h.Close(Tag.BDeskDemo);
     }
 }

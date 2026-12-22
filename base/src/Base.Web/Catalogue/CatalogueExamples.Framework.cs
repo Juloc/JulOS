@@ -33,7 +33,7 @@ internal static partial class CatalogueExamples
                 Count = 2,
                 Actions = static (ref Html h) =>
                 {
-                    h.Open(Tag.A); h.Class("btn"u8); h.Class("sm"u8); h.Class("quiet"u8); h.Class("icon-only"u8); h.Set(Attr.Href, "/base/catalog"); h.AttrT(Attr.AriaLabel, "table.add"); h.AttrT(Attr.Title, "table.add");
+                    h.Open(Tag.A); h.Class("btn"u8); h.Class("tbl"u8); h.Class("quiet"u8); h.Class("icon-only"u8); h.Set(Attr.Href, "/base/catalog"); h.AttrT(Attr.AriaLabel, "table.add"); h.AttrT(Attr.Title, "table.add");
                     Icon.Write(ref h, Ic.Plus);
                     h.Close(Tag.A);
                 },
@@ -89,15 +89,15 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Lists", "Table with a line of its own on a phone", "On a phone a row is two lines: the title and the other columns side by side. A column with OwnLine stands on a line of its own under the title, so a cell that is a status with parts (a name, a state, a time) has a line each instead of one that runs on. PhoneOrder chooses its place there without moving it on a wide table: here the state is last on a phone though it stands before the target. Wide, it is a column like the others.", typeof(Table<>), typeof(Column<>))]
+    [Example("Lists", "Table with a line of its own on a phone", "On a phone a row is two lines: the title and the other columns side by side. A column with OwnLine stands on a line of its own under the title, so a cell that is a status with parts (a name, a state, a time) has a line each instead of one that runs on. Wide, it is a column like the others.", typeof(Table<>), typeof(Column<>))]
     private static IComponent TableOwnLineExample()
     {
         // show
         Column<Route>[] columns =
         [
             new("catalog.p7d.table.name", static (ref Html h, Route r) => h.Text(r.Name)),
-            new("catalog.p7d.table.state", static (ref Html h, Route r) => { h.Open(Tag.Span); h.Text(r.On ? "Online" : "Off"); h.Close(Tag.Span); h.Open(Tag.Span); h.Text("checked a minute ago"); h.Close(Tag.Span); }) { OwnLine = true, PhoneOrder = 9 },
             new("catalog.p7d.table.target", static (ref Html h, Route r) => h.Text(r.Target)),
+            new("catalog.p7d.table.state", static (ref Html h, Route r) => { h.Open(Tag.Span); h.Text(r.On ? "Online" : "Off"); h.Close(Tag.Span); h.Open(Tag.Span); h.Text("checked a minute ago"); h.Close(Tag.Span); }) { OwnLine = true },
         ];
         return new Table<Route>(Plain, columns, "catalog.empty.title") { LabelKey = "catalog.p7d.table.label" };
         // end
@@ -380,7 +380,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Frame", "Taskbar: windows of an app", "The list of an app's windows above its key in the taskbar and in its right-click menu (decisions 500 and 817; Desk.js): one WindowRow per window, its title (it activates the window) and the small round X (RoundClose, it closes only that window, without switching to it); the row of the active window is coloured; no tick, no app head, no \u22ee. The list shows when a key of an app with several windows is clicked. An app in a window asks the desk for another window of its own with baseDesk.open(url, title) and sets its title with baseDesk.title(text) (Kit/dock.js, decision 501; BaseAppOptions.Dock); the desk takes the message only from that window's own frame and exact origin, only for an address of that origin, and draws the title as text. A remote window is a row of the same shape: its X is bound to the session and the window id. The markup here is what the script makes, written with the same parts; with no script the key is the link of the app.", typeof(DeskDock), typeof(WindowRow))]
+    [Example("Frame", "Taskbar: windows of an app", "The list of an app's windows above its key in the taskbar and in its right-click menu (decisions 500 and 817; Desk.js): one WindowRow per window, its title (it activates the window) and the small round X (RoundClose, it closes only that window, without switching to it); the row of the active window is coloured; a tick for the active window (a minimised one says so), no app head, no \u22ee. The windows list on a click; the same rows with their X are in the right-click menu. An app in a window asks the desk for another window of its own with baseDesk.open(url, title) and sets its title with baseDesk.title(text) (Kit/dock.js, decision 501; BaseAppOptions.Dock); the desk takes the message only from that window's own frame and exact origin, only for an address of that origin, and draws the title as text. A remote window is a row of the same shape: its X is bound to the session and the window id. The markup here is what the script makes, written with the same parts; with no script the key is the link of the app.", typeof(DeskDock), typeof(WindowRow))]
     private static IComponent TaskbarWindowsExample()
     {
         // show
@@ -392,7 +392,21 @@ internal static partial class CatalogueExamples
         // end
     }
 
-<<<<<<< HEAD
+    [Example("Frame", "Taskbar: the list of a click and the lines of a menu", "What a click on a key of an app with several windows lists (WindowChoice: the app's icon, the window's title in bold, under it small Active, Open or Minimised, a tick for the active one; no X) and the lines of the right-click menu over a key (TaskMenuLine: an icon and a word, then the pin line). Desk.js copies both from templates and fills them with textContent; nothing opens by hovering.", typeof(WindowChoice), typeof(TaskMenuLine))]
+    private static IComponent TaskbarChoiceExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new El(Tag.Div,
+                new WindowChoice { Title = "Todo \u00b7 shopping", State = "Active", Current = true },
+                new WindowChoice { Title = "Todo", State = "Minimised" }).Class("d-wlist").Class("inline").Set(Attr.Role, "menu"),
+            new El(Tag.Div,
+                new TaskMenuLine { Icon = Ic.Minus, Text = "Minimise" },
+                new TaskMenuLine { Icon = Ic.X, Text = "Close window" },
+                new TaskMenuLine { Icon = Ic.Pin, Text = "Pin to taskbar" }).Class("d-wlist").Class("inline").Set(Attr.Role, "menu")).Class("stack");
+        // end
+    }
+
     [Example("Frame", "Round close button", "The small round X (RoundClose, decision 817): an icon only, a 28 px raised circle with a 44 px hit area and an accessible name (\"Close Session 2\" when it names the thing it closes). It carries no action itself; the part that owns the row listens for data-act=\"close\". Used in the window list of the taskbar and free for a tab, a chip or a file row.", typeof(RoundClose))]
     private static IComponent RoundCloseExample()
     {
@@ -411,7 +425,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Frame", "Taskbar key with strokes", "The key of an app in the taskbar (TaskKey, decision 817), the same for a local and a remote app: one accent stroke for each open window of the ACTIVE app (three to five too), a short grey stroke for an app that is open in the background, a number only for notices. The active app's key is filled with the accent tint. Desk.js writes the strokes from the windows; the parts here show the three states.", typeof(TaskKey))]
+    [Example("Frame", "Taskbar key with strokes", "The key of an app in the taskbar (TaskKey, decision 817), the same for a local and a remote app: one long accent stroke for the ACTIVE app, two short ones when it has several open windows, a short grey stroke for an app that is open in the background, a number only for notices. The active app's key is filled with the accent tint. Desk.js writes the strokes from the windows; the parts here show the three states.", typeof(TaskKey))]
     private static IComponent TaskKeyExample()
     {
         // show
@@ -438,9 +452,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-=======
->>>>>>> origin/dev
-    [Example("Frame", "Widget tiles", "The three sizes of a widget tile on the desk and on a phone's home (SHELL-04, decision 402): 1x1 (one cell), 2x1 (two cells side by side) and 2x2 (a block of four), each a box of a fixed height, so a tile never changes its room (SHELL-02). WidgetFrame(entry, size, action) writes one: a skeleton of the exact box, the content, a grip that only the script shows (Widgets.js orders the tiles by dragging) and the context menu (the sizes the widget has, earlier, later, remove; posts to the desktop page, kind widget and widget_move). The content of an app's widget is its own Widget part (a Part that draws for ?size=), shown in a sandboxed frame of the tile's size, never as foreign markup in the desk; a host's own tile may pass its own content (WidgetEntry.Content) as here. The person chooses at /base/catalog/desk?widgets=1.", typeof(WidgetFrame), typeof(WidgetNumber), typeof(WidgetEntry), typeof(Widget), typeof(WidgetSize))]
+    [Example("Frame", "Widget tiles", "The presets of a widget tile on the desk and on a phone's home (SHELL-04, decisions 402 and 870): small is 2x2 cells, medium 4x2 and large 4x4 (a tile may have any W x H of the free grid, from 1x1 to the whole area), each a box of a fixed size, so a tile never changes its room (SHELL-02). WidgetFrame(entry, size, action) writes one: a skeleton of the exact box, the content, a grip that only the script shows (Widgets.js moves and sizes the tiles in the free grid) and the context menu (the sizes the widget has, remove; posts to the desktop page, kind widget). The content of an app's widget is its own Widget part (a Part that draws for ?size=), shown in a sandboxed frame of the tile's size, never as foreign markup in the desk; a host's own tile may pass its own content (WidgetEntry.Content) as here. The person chooses at /base/catalog/desk?widgets=1.", typeof(WidgetFrame), typeof(WidgetNumber), typeof(WidgetEntry), typeof(Widget), typeof(WidgetSize))]
     private static IComponent WidgetTilesExample()
     {
         // show

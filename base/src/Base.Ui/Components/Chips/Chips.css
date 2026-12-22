@@ -21,4 +21,4 @@ a.chip.ok:hover { background: color-mix(in oklab, var(--ok-soft) 88%, var(--on-o
  * Like the side menu: no track, the others plain text, the chosen one a white raised pill (.nav-item[aria-current]). Only tokens and materials. */
 .chips.cl-1 > a.chip:not(.on, .add), .chips.cl-1 > a.chip:not(.on, .add):hover { background: none; box-shadow: none; color: var(--text-2); font-weight: 500; }
 .chips.cl-1 > a.chip:not(.on, .add):hover { color: var(--text); }
-.chips.cl-1 > a.chip.on, .chips.cl-1 > a.chip.on:hover { background: var(--key-fill); color: var(--accent-ink); font-weight: 600; box-shadow: var(--raised); }
+.chips.cl-1 > a.chip.on, .chips.cl-1 > a.chip.on:hover { --own: var(--key-fill); background: var(--own); color: var(--accent-ink); font-weight: 600; box-shadow: var(--raised); }

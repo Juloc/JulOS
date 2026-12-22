@@ -15,6 +15,7 @@ class BPhone extends HTMLElement {
   connectedCallback() {
     document.addEventListener('pointerdown', this.#down);
     document.addEventListener('click', this.#click, true);
+    document.addEventListener('pointerdown', this.#push);
     this.#marks();
   }
 
@@ -66,8 +67,21 @@ class BPhone extends HTMLElement {
     removeEventListener('offline', this.#show);
     document.removeEventListener('pointerdown', this.#down);
     document.removeEventListener('click', this.#click, true);
+    document.removeEventListener('pointerdown', this.#push);
     this.#stop();
   }
+
+  // the panel's head or its grip pushed up closes it (a tap on the grip does too, without this)
+  #push = (e) => {
+    const panel = e.target instanceof Element && matchMedia(PHONE).matches ? e.target.closest('.p-grip, .p-head')?.closest('.d-notices') : null;
+    if (!panel) return;
+    const y = e.clientY, id = e.pointerId;
+    const move = (m) => { if (m.pointerId === id && y - m.clientY > PULL) { stop(); panel.hidePopover?.(); } };
+    const stop = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', stop); removeEventListener('pointercancel', stop); };
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', stop);
+    addEventListener('pointercancel', stop);
+  };
 
   #down = (e) => {
     if (!matchMedia(PHONE).matches || this.#start || (e.pointerType === 'mouse' && e.button !== 0)) return;

@@ -47,20 +47,20 @@ public sealed class Launcher(DeskState state, IReadOnlyList<AppEntry> apps, stri
         h.Open(Tag.Div); h.Class("l-glance"u8); Glance?.Write(ref h); h.Close(Tag.Div);
         h.Close(Tag.Div);
 
-        if (WidgetTiles.Count > 0 || WidgetsAvailable)
-        {
-            h.Open(Tag.Div); h.Class("l-widgets"u8);
-            global::Base.Ui.WidgetTiles.WriteAll(ref h, WidgetTiles, Origins, action);
-            h.Close(Tag.Div);
-            if (WidgetsAvailable) { h.Open(Tag.Div); h.Class("l-wmore"u8); new LinkButton(action + "?widgets=1", "desk.widgets_add", ButtonKind.Quiet) { IconName = Ic.Plus }.Write(ref h); h.Close(Tag.Div); }
-        }
-
         // the home screen (decision 467, 469): the favourites that are in no folder, else every app that is in none, and the person's folders after them; a person who has chosen nothing yet does not find an empty screen.
         // The pinned apps stand in the dock, else the first four. What is shown is what a first arrangement makes the favourites (HomeArrange).
         var (shown, made) = HomeSet(state, apps, byId, action);
         h.Open(Tag.Div); h.Class("tiles"u8); h.Class("l-fav"u8);
-        if (Math.Min(5, (shown.Count + made.Count + 3) / 4) is var rows and > 0) h.Class("r" + rows.ToString(CultureInfo.InvariantCulture));       // the rows are held before the tiles are read (decision 721)
-        foreach (var id in shown) DeskTiles.Write(ref h, byId[id], state, action, true, true, shown);
+        // ONE free grid of cells (decision 870): the widgets, the apps and the folders, each at the cells (and page) the person gave it; Home.js places what has none (widgets first, then the icons in reading order, page after page)
+        if (WidgetTiles.Count > 0)
+        {
+            // the same element as the desk's widgets (Widgets.js): the editing of the home screen edits them too; its tiles are items of the grid (display: contents)
+            h.Open(Tag.BWidgets); h.Class("l-widgets"u8); h.Use("c/Widgets.js"); if (SaveTo is { } to) h.Set(Attr.Data("save"), to); h.AttrT(Attr.Data("done"), "desk.edit_done");
+            global::Base.Ui.WidgetTiles.WriteAll(ref h, WidgetTiles, Origins, action, state.Icons);
+            h.Close(Tag.BWidgets);
+        }
+        var cells = (state.Icons ?? []).Where(i => i.Widget is null).GroupBy(i => i.App).ToDictionary(g => g.Key, g => g.First());
+        foreach (var id in shown) DeskTiles.Write(ref h, byId[id], state, action, true, true, shown, cells.GetValueOrDefault(id));
         foreach (var folder in made) folder.WriteButton(ref h);
         h.Close(Tag.Div);
         h.Close(Tag.Div);
@@ -129,7 +129,7 @@ public sealed class Launcher(DeskState state, IReadOnlyList<AppEntry> apps, stri
             foreach (var a in apps) if (!seen.Contains(a.Id) && !inFolder.Contains(a.Id) && have.Add(a.Id)) favourites.Add(a.Id);
         }
         var shown = arranged ? favourites : [.. apps.Select(a => a.Id).Distinct(StringComparer.Ordinal).Where(id => !inFolder.Contains(id))];
-        var made = folders.Select(f => new AppFolder(prefix + f.N.ToString(CultureInfo.InvariantCulture), f.Name, f.Apps) { AllApps = apps, Action = action }).ToList();
+        var made = folders.Select(f => new AppFolder(prefix + f.N.ToString(CultureInfo.InvariantCulture), f.Name, f.Apps) { AllApps = apps, Action = action, Key = DeskIcon.Folder(f.N), Cell = state.Icons?.FirstOrDefault(i => i.Widget is null && i.App == DeskIcon.Folder(f.N)) }).ToList();
         return (shown, made);
     }
     private static readonly Attr DataSave = Attr.Data("save"), DataFolderName = Attr.Data("folder-name"), DataPicked = Attr.Data("picked"), DataMoved = Attr.Data("moved"), DataRemove = Attr.Data("remove");

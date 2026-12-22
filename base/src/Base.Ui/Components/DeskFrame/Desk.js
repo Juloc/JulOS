@@ -7,9 +7,11 @@
 // calls the few public methods below. An app in a window may ask for another window of its own origin or set its title (decision 501, D3) through ONE message listener that takes a message only from that window's own frame and exact origin
 // (DeskOpenFilter.js) and draws text only; a frame that moves in the document is loaded again, so no window is ever moved out of the work area.
 import { acceptOpen, placeAllowed } from './DeskOpenFilter.js';
+import { FrameSessions } from './FrameSessions.js';
 import { frameName } from './PhoneBack.js';
 import { dragGesture } from './Drag.js';
-import { frontOf, groupEntries, strokes, resolve, closeTarget, startPlace, sessionsOf, activeSession, groupKeys, sessionRows, sessionTarget } from './DeskModel.js';
+import { frontOf, groupEntries, strokes, resolve, closeTarget, startPlace, sessionsOf, activeSession, sessionRows, sessionTarget, keyState, keyMenu, remoteMenu, sessionKeys, mergeOrder, dropIndex } from './DeskModel.js';
+import { sortRow } from './DeskSort.js';
 import { ZONES, zoneAt, snapStep } from './DeskLayouts.js';
 import { resolveBindings, matchBinding, isTextTarget } from './DeskKeys.js';
 
@@ -25,6 +27,7 @@ const Z1 = 19;
 const SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals';
 const EDGES = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
 const STATES = ['min', 'max', ...ZONES];
+const ORDER = 'base.desk.taskbar';   // the order of the taskbar's keys, kept in this browser: { keys: [app ids and "remote"], remote: { session id: [app ids] } }
 const PICK_AFTER = 400;         // ms the pointer rests on the maximise button before the layouts show
 
 // an address a program is shown at: absolute, https or http (the policy of the page then decides which origins are framed)
@@ -48,6 +51,29 @@ const fold = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
 const pct = (v) => (Math.round(v * 1000) / 10) + '%';
 const round3 = (v) => Math.round(v * 1000) / 1000;
+const KEEP = 120;               // px of a window that stay on the screen when it is pushed past an edge (the owner, 21 Dec: a window may go partly out, like on Windows); the title bar never leaves the top
+const BAR = 44;
+
+// the apps this device opened last, newest first (the start menu's row "Recently used"), kept in this browser
+const RECENT = 'base.desk.recent', RECENT_MAX = 6;
+function recentApps() {
+  try { const v = JSON.parse(localStorage.getItem(RECENT) ?? '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, RECENT_MAX) : []; } catch { return []; }
+}
+function noteRecent(id) {
+  if (!id) return;
+  try { localStorage.setItem(RECENT, JSON.stringify([id, ...recentApps().filter((x) => x !== id)].slice(0, RECENT_MAX))); } catch { /* a browser that keeps nothing shows no row */ }
+}
+
+// the order the person gave the taskbar's keys (a list of names), and the order of the programs of each remote session
+function savedOrder() {
+  try {
+    const v = JSON.parse(localStorage.getItem(ORDER) ?? 'null');
+    const names = (a) => (Array.isArray(a) ? a.filter((x) => typeof x === 'string').slice(0, 60) : []);
+    const remote = {};
+    if (v?.remote && typeof v.remote === 'object') for (const [k, a] of Object.entries(v.remote).slice(0, 8)) remote[k.slice(0, 80)] = names(a);
+    return { keys: names(v?.keys), remote };
+  } catch { return { keys: [], remote: {} }; }
+}
 
 // the person's own keys, kept in this browser: { id: { code, mods } | null } (DeskKeys.js ignores any that belongs to the browser or the system)
 function ownKeys() {
@@ -68,15 +94,18 @@ class BDesk extends HTMLElement {
   #pickTimer = 0;
   #swallowUntil = 0;            // a click before this time is the release of a long press and is dropped
   #bindings = resolveBindings(ownKeys());      // the keys of the windows (DeskKeys.js): the defaults and the person's own
-  #list = null;                 // the list of the windows of one app above its key in the taskbar (.d-wlist)
-  #listItem = null;             // the key the list shows the windows of
+  #pop = null;                  // the list or menu over a key of the taskbar (.d-wlist)
+  #popFor = null;               // what it shows: { kind: list | plain | sessions | menu | rprog | rmenu | catalog, item: the key, session? }
+  #words = null;                // the taskbar's words and pictures (template#d-words, template#d-icons)
+  #order = savedOrder().keys;   // the order of the bar's keys this person gave (the remote group is "remote")
+  #rorder = new Map(Object.entries(savedOrder().remote));      // session id -> the order of its programs
   #wid = 0;                     // the counter of the ids of this desk's windows in the taskbar's model
   #remote = new Map();          // session id -> { name, windows } of the remote desks the host told about (setSession)
   #frontRemote = null;          // { session, id } of the remote window in front, or null when a window of this desk is
   #session = '';                // the remote session whose programs the remote group of the taskbar shows (the front one, else the last one; DeskModel.activeSession)
   #lastWin = new Map();         // session id -> the id of the window that was last in front there (a click on the session brings that one back)
-  #hover = 0;                   // timer of the hover that opens or closes the list
   #lastOpen = new WeakMap();    // window -> the time of its last request for a window (a flood of requests costs nothing more)
+  #frames = new FrameSessions();      // the sessions programs told from their frames (base.desk.session), each bound to its window: only that frame is asked about it
 
   get #all() { return [...this.querySelectorAll('.d-work > .d-win')]; }
 
@@ -88,6 +117,7 @@ class BDesk extends HTMLElement {
     this.addEventListener('pointerdown', this.#pointerdown, true);
     this.addEventListener('contextmenu', this.#ctx, true);
     this.addEventListener('keydown', this.#key);
+    this.addEventListener('keydown', this.#keyMenuKey, true);
     this.addEventListener('pointerover', this.#over);
     this.addEventListener('toggle', this.#toggled, true);
     this.addEventListener('input', this.#find);
@@ -104,6 +134,10 @@ class BDesk extends HTMLElement {
     this.#deskPath = this.dataset.deskPath ?? '';
     const front = this.#all.find((w) => w.classList.contains('focus')) ?? this.#all.filter((w) => this.#state(w) !== 'min').at(-1);
     if (front) this.#focus(front, false);
+    const bar = this.querySelector('.d-keys');
+    bar?.addEventListener('scroll', () => this.#mask(bar), { passive: true });
+    bar?.addEventListener('wheel', (e) => this.#wheel(e, bar), { passive: false });
+    addEventListener('resize', this.#resized);
     this.#dock();
     if (this.#places) {
       document.addEventListener('click', this.#placeClick);
@@ -118,6 +152,7 @@ class BDesk extends HTMLElement {
     this.removeEventListener('pointerdown', this.#pointerdown, true);
     this.removeEventListener('contextmenu', this.#ctx, true);
     this.removeEventListener('keydown', this.#key);
+    this.removeEventListener('keydown', this.#keyMenuKey, true);
     this.removeEventListener('pointerover', this.#over);
     this.removeEventListener('toggle', this.#toggled, true);
     this.removeEventListener('input', this.#find);
@@ -126,8 +161,8 @@ class BDesk extends HTMLElement {
     document.removeEventListener('fullscreenchange', this.#fullscreenChange);
     removeEventListener('pagehide', this.#leave);
     removeEventListener('message', this.#message);
+    removeEventListener('resize', this.#resized);
     clearTimeout(this.#timer);
-    clearTimeout(this.#hover);
     clearTimeout(this.#pickTimer);
     document.removeEventListener('click', this.#placeClick);
   }
@@ -145,6 +180,28 @@ class BDesk extends HTMLElement {
 
   /** a link of a program the host lists: its window comes to the front or is made; false: nothing was done */
   openLink(link) { return this.#open(link); }
+
+  /** an icon of the wall was dropped on the taskbar at <x> (px of the window): its app is pinned there, between the keys it was dropped between (the order is kept and the pins are saved in that order), its key made from the icon <link>; false when it is pinned already or there is no bar. */
+  pinAt(app, x, link) {
+    const bar = this.querySelector('.d-keys');
+    if (!bar || typeof app !== 'string' || !app || app.length > 64 || this.#pinnedApps().includes(app)) return false;
+    const items = [...bar.querySelectorAll(':scope > b-context.d-item:not([hidden]), :scope > .d-rgroup')];
+    const name = (n) => (n.matches('.d-rgroup') ? 'remote' : n.querySelector('a.d-dk')?.dataset.app ?? '');
+    const at = dropIndex(x, items.map((n) => n.getBoundingClientRect()));
+    const names = items.map(name);
+    const pins = this.#pinnedApps();
+    const slot = names.slice(0, at).filter((n) => pins.includes(n)).length;
+    names.splice(at, 0, app);
+    this.#order = names;
+    this.#saveOrder();
+    // the key: the one of an open, unpinned app stays and is pinned now, else a new one from the icon that was dropped; the page is not written again, so no window loses what it shows
+    let key = [...bar.querySelectorAll('.d-item > a.d-dk[data-app]')].find((a) => a.dataset.app === app && !a.dataset.session);
+    if (!key && link) { key = this.#extraKey({ app, session: '', link }); if (key) bar.prepend(key.closest('b-context.d-item') ?? key); }
+    key?.removeAttribute('data-extra');
+    this.#savePins([...pins.slice(0, slot), app, ...pins.slice(slot)]);
+    this.#dock();
+    return true;
+  }
 
   get #switching() { return SWITCHING.some((m) => this.classList.contains(m)); }
 
@@ -228,6 +285,7 @@ class BDesk extends HTMLElement {
     this.#frontRemote = null;
     if (this.#state(win) === 'min') this.#setState(win, 'normal');
     const others = this.#all.filter((w) => w !== win).sort((a, b) => (parseInt(a.style.zIndex, 10) || Z0) - (parseInt(b.style.zIndex, 10) || Z0));
+    for (const w of others) if (w.classList.contains('focus') && w.querySelector(':scope > .d-wbar > .d-wtools[data-program]')) this.#tell(w, { t: 'base.desk.blur' });      // its menus under the title bar close
     others.forEach((w, i) => { w.classList.remove('focus'); w.style.zIndex = String(Math.min(Z0 + i, Z1 - 1)); });
     win.classList.add('focus');
     win.style.zIndex = String(Math.min(Z0 + others.length, Z1));
@@ -253,11 +311,13 @@ class BDesk extends HTMLElement {
   // the title of a window: what the app set (decision 501), else the name of the app
   #titleOf(win) { return win.dataset.title || win.getAttribute('aria-label') || ''; }
 
-  // ---- the taskbar (decisions 500, 817, 819) ----
+  // ---- the taskbar (decisions 500, 817, 819; the owner's reference of 22 Dec) ----
   //
   // One key per app of one session, local or remote, the same key, strokes and list. What the keys show is computed by DeskModel.js from the entries of #entries(); this draws it. The windows of this desk are real elements;
   // the windows of a remote desk are told by the host (setSession) and every action on them goes out as an event (the host acts, never this script): a menu or list is bound to the session and the window id of its row
   // and looked up again when a row is used, so a session that changed in between never receives the action of an old row.
+  // A click on a key brings its window forward, minimises it when it is in front, or lists the windows when there are several (the windows only: the app's name, a row each, no X); a right click or a long press opens the menu over the key
+  // (the windows with their X, open or new window, pin or unpin). Nothing opens by hovering. The keys are sorted by dragging (DeskSort.js); the bar and the remote group scroll sideways when the keys do not fit.
 
   /** the id of a window of this desk inside the taskbar's model (a counter; never shown) */
   #idOf(win) { return win.dataset.wid ?? (win.dataset.wid = 'w' + (++this.#wid)); }
@@ -267,17 +327,27 @@ class BDesk extends HTMLElement {
     const frontWin = this.#frontRemote ? null : this.#all.find((w) => w.classList.contains('focus') && this.#state(w) !== 'min');
     const out = this.#all.map((win) => ({ session: '', id: this.#idOf(win), app: win.dataset.app ?? '', title: this.#titleOf(win), min: this.#state(win) === 'min', front: win === frontWin, win }));
     for (const [session, s] of this.#remote) {
-      for (const w of s.windows) out.push({ session, id: w.id, app: w.app, title: w.title || s.name || w.app, min: !!w.min, front: !!this.#frontRemote && this.#frontRemote.session === session && this.#frontRemote.id === w.id });
+      for (const w of s.windows) out.push({ session, id: w.id, app: w.app, title: w.title || this.#appName(session, w.app), min: !!w.min, front: !!this.#frontRemote && this.#frontRemote.session === session && this.#frontRemote.id === w.id });
     }
     return out;
   }
 
-  /** the remote desk's windows, told by the host (the Remote app): <list> = [{ id, app, title, min }] for the session <id> named <name>; an empty list or no list forgets the session. The front window is set by activateRemote. */
-  setSession(id, name, list) {
+  /**
+   * The remote desk's windows, told by the host (the Remote app): <list> = [{ id, app, title, min }] for the session <id> named <name>; an empty list or no list forgets the session. <info> is optional: { pins: [app id], programs: [{ app, name }] }
+   * (the programs the machine has pinned, in its order, and every program it can start); a session told again without <info> keeps what it had. The front window is set by activateRemote.
+   */
+  setSession(id, name, list, info) {
     if (typeof id !== 'string' || !id) return;
     const windows = Array.isArray(list) ? list.filter((w) => w && typeof w.id === 'string' && typeof w.app === 'string').map((w) => ({ id: w.id, app: w.app, title: typeof w.title === 'string' ? w.title.slice(0, 120) : '', min: !!w.min })) : [];
-    if (windows.length) this.#remote.set(id, { name: typeof name === 'string' ? name.slice(0, 80) : '', windows });
-    else this.#remote.delete(id);
+    if (windows.length) {
+      const before = this.#remote.get(id);
+      const s = { name: typeof name === 'string' ? name.slice(0, 80) : '', windows, pins: before?.pins ?? [], programs: before?.programs ?? [] };
+      if (info && typeof info === 'object') {
+        if (Array.isArray(info.pins)) s.pins = [...new Set(info.pins.filter((a) => typeof a === 'string' && a))].slice(0, 40);
+        if (Array.isArray(info.programs)) s.programs = info.programs.filter((p) => p && typeof p.app === 'string' && p.app).slice(0, 80).map((p) => ({ app: p.app, name: typeof p.name === 'string' ? p.name.slice(0, 60) : '' }));
+      }
+      this.#remote.set(id, s);
+    } else this.#remote.delete(id);
     if (this.#frontRemote && !this.#remote.get(this.#frontRemote.session)?.windows.some((w) => w.id === this.#frontRemote.id)) this.#frontRemote = null;      // a window that is gone is no longer in front
     this.#dock();
   }
@@ -291,9 +361,42 @@ class BDesk extends HTMLElement {
     this.#dock();
   }
 
-  // the host acts on a remote window: the desk only says what the person asked, with the session and the window id of the row it was asked at
-  #askRemote(action, ref) {
-    this.dispatchEvent(new CustomEvent('desk-remote', { bubbles: true, detail: { action, session: ref.session, id: ref.id } }));
+  // the host acts on a remote window or program: the desk only says what the person asked (action activate, minimise, close, launch with an app, pin with an app and on, order with the apps, end), with the session and the window id of the row it was asked at
+  #askRemote(action, ref, more = {}) {
+    // a session a program told from its frame: the ask goes to exactly that frame, with the id the program gave (never to the host, never to another frame); a window that is gone gets nothing
+    if (this.#frames.has(ref.session)) {
+      const told = this.#frames.route(ref.session, (w) => this.#all.includes(w));
+      if (!told) return;
+      if (action === 'end') { this.#close(told.win); return; }      // the session's window is the session: closing it ends it
+      if ((action === 'activate' || action === 'launch') && !(told.win.classList.contains('focus') && this.#state(told.win) !== 'min')) this.#focus(told.win);      // the program's window comes to the front of the desk, then the program brings its own window forward
+      this.#tell(told.win, { t: 'base.desk.remote', action, session: told.id, ...(typeof ref.id === 'string' && ref.id ? { id: ref.id } : {}), ...more });
+      return;
+    }
+    this.dispatchEvent(new CustomEvent('desk-remote', { bubbles: true, detail: { action, session: ref.session, id: ref.id ?? '', ...more } }));
+  }
+
+  // the name of a program of a remote session: what the host said, else the same app on this desk, else its id
+  #appName(session, app) {
+    const named = this.#remote.get(session)?.programs.find((p) => p.app === app)?.name;      // empty: the host named none
+    if (named) return named;
+    const own = [...this.querySelectorAll('.d-keys a.d-dk[data-app]')].find((a) => a.dataset.app === app && !a.dataset.session);
+    return own?.dataset.name || own?.getAttribute('aria-label') || app;
+  }
+
+  // the words and the small pictures the page wrote for the lists and menus (template#d-words, template#d-icons): the script makes none of its own
+  #word(key, vars = {}) {
+    if (!this.#words) {
+      this.#words = {};
+      for (const i of this.querySelector('template#d-words')?.content.querySelectorAll('[data-w]') ?? []) this.#words[i.dataset.w] = i.textContent;
+    }
+    let s = this.#words[key] ?? '';
+    for (const [k, v] of Object.entries(vars)) s = s.replaceAll('{' + k + '}', v);
+    return s;
+  }
+
+  #icon(name) {
+    const i = this.querySelector('template#d-icons')?.content.querySelector(`[data-i="${name}"] > *`);
+    return i ? i.cloneNode(true) : document.createComment('');
   }
 
   // the windows of a taskbar entry: those of its app id, and those that show the entry's own address (a window of an own place has the id of the desk's app, not of the pinned entry; same origin, and for this server the same path or one under it)
@@ -320,7 +423,7 @@ class BDesk extends HTMLElement {
     return entries.filter((e) => !e.session && wins.includes(e.win));
   }
 
-  // the strokes under a key: one accent stroke for each window of the active app, a short grey one for an app in the background; the count of notices is not here (a number on a key is for notices)
+  // the strokes under a key: one accent stroke for each window of the active app, a short grey one for an app in the background; the count of notices is not here (a number on a key is for notices). The key says what it stands for to a screen reader: name, windows, pinned.
   #mark(item, list, front) {
     const { accent, grey } = strokes(list, front);
     if (list.length) item.setAttribute('data-running', ''); else item.removeAttribute('data-running');
@@ -332,8 +435,14 @@ class BDesk extends HTMLElement {
       box.dataset.sig = sig;
       box.replaceChildren(...Array.from({ length: accent || (grey ? 1 : 0) }, () => { const i = document.createElement('i'); if (accent) i.className = 'on'; return i; }));
     }
-    const name = item.getAttribute('aria-label') ?? '';
-    item.title = list.length === 1 ? list[0].title || name : name;
+    item.dataset.name ??= item.getAttribute('aria-label') ?? '';
+    const name = item.dataset.name;
+    item.title = list.length === 1 && !item.dataset.session ? list[0].title || name : name;
+    const { state, count } = keyState(list, front);
+    item.dataset.state = state;
+    const status = count > 1 ? this.#word('many', { n: String(count) }) : state === 'idle' ? this.#word('start') : state === 'min' ? this.#word('min') : state === 'active' ? this.#word('active') : this.#word('open');
+    if (item.dataset.session || item.dataset.state) item.setAttribute('aria-label', [name, status, item.dataset.session && item.hasAttribute('data-pinned') ? this.#word('pinned') : ''].filter(Boolean).join(' · '));
+    item.setAttribute('aria-haspopup', 'menu');
   }
 
   #dock() {
@@ -341,37 +450,40 @@ class BDesk extends HTMLElement {
     const front = frontOf(entries);
     const room = this.querySelector('.d-keys .d-open');
     const active = this.#session = activeSession(entries, this.#session);      // the one session the remote group shows
+    // the window of the Remote app has no key of its own while a session is told: the remote group's first key stands for it (one remote icon)
+    const remoteApp = this.dataset.remoteApp ?? '';
+    const isRemoteWin = (e) => !!(remoteApp && active && e.win && e.app === remoteApp);
     const seen = new Set(), covered = new Set();
-    for (const item of this.querySelectorAll('.d-keys a.d-dk[data-app]')) {
+    for (const item of this.querySelectorAll('.d-keys > .d-item > a.d-dk[data-app], .d-keys > .d-open a.d-dk[data-app]')) {
       const extra = item.hasAttribute('data-extra');
-      const remote = !!item.dataset.session;
       let list = this.#entriesOf(item, entries);
-      if (extra && !remote) list = list.filter((e) => !covered.has(e.win));      // a window that a pinned entry shows gives no extra key
-      if (extra && (!list.length || (remote && item.dataset.session !== active))) { item.closest('b-context.d-item')?.remove(); continue; }      // a key of a session that is not the shown one is not in the group
+      if (extra) list = list.filter((e) => !covered.has(e.win) && !isRemoteWin(e));      // a window that a pinned entry shows gives no extra key
+      if (extra && !list.length) { item.closest('b-context.d-item')?.remove(); continue; }
+      item.setAttribute('draggable', 'false');
+      if (remoteApp && !extra && item.dataset.app === remoteApp) item.closest('b-context.d-item').hidden = !!active;      // the remote group's first key stands for the pinned Remote app
       this.#mark(item, list, front);
-      this.#fillMenu(item, list, front);
-      seen.add((item.dataset.session ?? '') + '|' + item.dataset.app);
-      if (!extra && !remote) for (const e of list) covered.add(e.win);
+      seen.add(item.dataset.app);
+      if (!extra) for (const e of list) covered.add(e.win);
     }
     if (room) {
-      for (const [key, list] of groupEntries(entries.filter((e) => !e.session && !(e.win && covered.has(e.win))))) {
-        if (seen.has(key)) continue;
-        seen.add(key);
-        const first = list[0];
-        const key_ = this.#extraKey(first, list);
+      for (const [key, list] of groupEntries(entries.filter((e) => !e.session && !(e.win && covered.has(e.win)) && !isRemoteWin(e)))) {
+        if (seen.has(list[0].app)) continue;
+        seen.add(list[0].app);
+        const key_ = this.#extraKey(list[0]);
         if (!key_) continue;
         room.append(key_.closest('b-context.d-item') ?? key_);
         this.#mark(key_, this.#entriesOf(key_, entries), front);
-        this.#fillMenu(key_, this.#entriesOf(key_, entries), front);
       }
     }
-    this.#remoteGroup(entries, front, active, seen);
-    this.#refreshList(entries, front);
+    this.#remoteGroup(entries, front, active);
+    this.#arrange();
+    this.#refreshPop();
+    this.#overflow();
   }
 
-  // The remote group (the owner's reference of 18 Dec): ONE pill at the end of the keys, the remote key first, then the programs of the active session only (no space kept for another session). A local app in front leaves the last
-  // session in the group, a little dimmed (away); no session with a window, no group. The programs' keys are the same keys as the local ones (#extraKey).
-  #remoteGroup(entries, front, active, seen) {
+  // The remote group (the owner's reference of 22 Dec): ONE pill in the bar, the remote key first, then the programs of the active session only (its pins and its open programs, no space kept for another session). A local app in front leaves the
+  // last session in the group, a little dimmed (away); no session with a window, no group. The programs' keys are the same keys as the local ones (#extraKey); the group is moved as one piece, its programs are sorted inside it.
+  #remoteGroup(entries, front, active) {
     const keys = this.querySelector('.d-keys');
     let group = keys?.querySelector(':scope > .d-rgroup') ?? null;
     if (!keys || !active) { group?.remove(); return; }
@@ -382,53 +494,70 @@ class BDesk extends HTMLElement {
       const key = document.createElement('button');
       key.type = 'button';
       key.className = 'd-dk d-rkey';
+      key.setAttribute('aria-haspopup', 'menu');
       key.append(this.#remoteIcon());
       const room = document.createElement('span');
       room.className = 'd-rkeys';
+      room.addEventListener('scroll', () => this.#mask(room), { passive: true });
+      room.addEventListener('wheel', (e) => this.#wheel(e, room), { passive: false });
       group.append(key, room);
       keys.append(group);
     }
-    const name = this.#remote.get(active)?.name ?? '';
+    const s = this.#remote.get(active);
+    const name = s?.name ?? '';
     const key = group.querySelector('.d-rkey');
-    group.classList.toggle('away', !(front && front.session === active));
-    group.setAttribute('aria-label', name);
-    key.setAttribute('aria-label', name);
+    group.classList.toggle('away', !(front && (front.session === active || (front.win && front.app === (this.dataset.remoteApp ?? '\u0000')))));
+    const label = this.#word('remote') + ' · ' + name;
+    group.setAttribute('aria-label', label);
+    key.dataset.name = label;
     this.#mark(key, entries.filter((e) => e.session === active), null);      // open, never active: a short grey stroke
-    key.title = name;
+    key.setAttribute('aria-label', label + (sessionsOf(entries).size > 1 ? ' · ' + this.#word('showSessions') : ''));
+    key.title = label;
     const room = group.querySelector('.d-rkeys');
-    for (const { app, list } of groupKeys(entries, active)) {
-      if (seen.has(active + '|' + app)) continue;
-      seen.add(active + '|' + app);
-      const a = this.#extraKey(list[0], list);
+    const want = sessionKeys(entries, active, s?.pins ?? [], this.#rorder.get(active) ?? []);
+    const have = new Map([...room.querySelectorAll('.d-item > a.d-dk[data-app]')].map((a) => [a.dataset.app + '|' + a.dataset.session, a]));
+    const nodes = [];
+    for (const { app, list, pinned } of want) {
+      const id = app + '|' + active;
+      let a = have.get(id);
+      have.delete(id);
+      if (!a) a = this.#extraKey({ session: active, app });
       if (!a) continue;
-      room.append(a.closest('b-context.d-item') ?? a);
-      this.#mark(a, this.#entriesOf(a, entries), front);
-      this.#fillMenu(a, this.#entriesOf(a, entries), front);
+      a.toggleAttribute('data-pinned', pinned);
+      a.dataset.name = this.#appName(active, app);
+      a.setAttribute('aria-label', a.dataset.name);
+      this.#mark(a, list, front);
+      nodes.push(a.closest('b-context.d-item') ?? a);
     }
+    for (const a of have.values()) a.closest('b-context.d-item')?.remove();      // a program of the session that is neither pinned nor open any more
+    nodes.forEach((n, i) => { if (room.children[i] !== n) room.insertBefore(n, room.children[i] ?? null); });
+    room.hidden = nodes.length === 0;
   }
 
-  // an app that is open and not pinned: its key stands at the end of the pinned ones while a window is open (the key is the server's own template, K01: an empty key is never made; remote sessions' keys the same)
-  #extraKey(first, list) {
+  // an app that is open and not pinned: its key stands at the end of the pinned ones while a window is open (the key is the server's own template, K01: an empty key is never made; remote sessions' keys the same). first = { session, app, win }
+  #extraKey(first) {
     const template = this.querySelector('template#d-keytpl');
     if (!template) return null;
     const holder = document.importNode(template.content.firstElementChild, true);
     const a = holder.querySelector('a.d-dk');
     if (!a) return null;
     const remote = !!first.session;
-    const name = remote ? (this.#remote.get(first.session)?.name || first.app) : (first.win?.getAttribute('aria-label') ?? '');
-    a.href = remote ? '#' : (first.win?.dataset.href ?? '');
+    const name = remote ? this.#appName(first.session, first.app) : (first.win?.getAttribute('aria-label') ?? (first.link?.getAttribute('aria-label') || first.link?.textContent.trim()) ?? '');
+    a.href = remote ? '#' : (first.win?.dataset.href ?? first.link?.getAttribute('href') ?? '');
     if (!remote) { a.target = '_blank'; a.rel = 'noopener noreferrer'; } else { a.removeAttribute('target'); a.removeAttribute('rel'); }
-    a.setAttribute('aria-label', remote ? `${name}` : name);
+    a.setAttribute('aria-label', name);
     a.title = name;
+    a.dataset.name = name;
     a.dataset.app = first.app;
+    a.setAttribute('draggable', 'false');
     if (remote) a.dataset.session = first.session;
-    a.setAttribute('data-frame', '');
+    if (!first.link || first.link.hasAttribute('data-frame')) a.setAttribute('data-frame', '');
     a.setAttribute('data-extra', '');
-    const icon = remote ? this.#appIcon(first.app) : first.win?.querySelector('.d-wbar .ico');
+    const icon = remote ? this.#appIcon(first.app) : (first.win?.querySelector('.d-wbar .ico') ?? first.link?.querySelector('.ico'));
     const own = a.querySelector('.ico');
     if (icon) (own ? own.replaceWith(icon.cloneNode(true)) : a.prepend(icon.cloneNode(true)));
     else if (own) own.remove();
-    // the menu lines that only a local, unpinned app has: open it, pin it (the id goes into the form); a remote key has the windows and their actions only
+    // the menu lines that only a local, unpinned app has: open it, pin it (the id goes into the form); a remote key has no server menu
     for (const part of holder.querySelectorAll('.menu > *')) {
       if (part.matches('form') && part.elements.kind?.value === 'pin') { if (remote) part.hidden = true; else part.elements.value.value = first.app; }
       else if (remote && part.matches('a[href="#open"], .menu-sep')) part.hidden = true;
@@ -450,7 +579,7 @@ class BDesk extends HTMLElement {
     const svg = this.querySelector('.d-sw-btn svg');
     if (svg) shell.append(svg.cloneNode(true));
     const src = this.dataset.remoteIcon ?? '';
-    if (/^\/(?!\/)[^\\]*$/.test(src) && !src.includes('..')) {
+    if (/^\/(?!\\)[^\\]*$/.test(src) && !src.includes('..')) {
       const img = document.createElement('img');
       img.className = 'ico-img';
       img.alt = '';
@@ -462,7 +591,53 @@ class BDesk extends HTMLElement {
     return shell;
   }
 
-  // ---- the window lines of a key's menu and the list above a key ----
+  // ---- the order of the keys, and the bar that scrolls ----
+
+  // the keys stand in the order the person gave (kept in this browser); a key that was never placed stays near where it came (DeskModel.mergeOrder). The remote group is one piece of this order, named "remote".
+  #arrange() {
+    const bar = this.querySelector('.d-keys');
+    if (!bar) return;
+    const nodes = [...bar.querySelectorAll(':scope > b-context.d-item, :scope > .d-open > b-context.d-item, :scope > .d-rgroup')];
+    const name = (n) => (n.matches('.d-rgroup') ? 'remote' : n.querySelector('a.d-dk')?.dataset.app ?? '');
+    const order = mergeOrder(nodes.map(name), this.#order);
+    const sorted = order.map((k) => nodes.find((n) => name(n) === k)).filter(Boolean);
+    const now = [...bar.children].filter((n) => nodes.includes(n));
+    if (sorted.length === now.length && sorted.every((n, i) => n === now[i]) && !nodes.some((n) => n.parentElement !== bar)) return;
+    for (const n of sorted) bar.append(n);
+  }
+
+  #saveOrder() {
+    try { localStorage.setItem(ORDER, JSON.stringify({ keys: this.#order, remote: Object.fromEntries(this.#rorder) })); } catch { /* a browser that keeps nothing forgets the order */ }
+  }
+
+  #resized = () => { this.#closePop(); this.#overflow(); };
+
+  // the bar scrolls sideways, the wheel turns it, a soft fade at an end says there is more; the active key is kept in view
+  #wheel(e, bar) {
+    if (bar.scrollWidth <= bar.clientWidth || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+    e.preventDefault();
+    bar.scrollBy({ left: e.deltaY, behavior: 'smooth' });
+  }
+
+  #mask(bar) {
+    const x = bar.scrollLeft, end = bar.scrollWidth - bar.clientWidth - x;
+    bar.style.maskImage = 'linear-gradient(to right,' + (x > 2 ? 'transparent,black 24px' : 'black,black 24px') + ',' + (end > 2 ? 'black calc(100% - 24px),transparent' : 'black calc(100% - 24px),black') + ')';
+  }
+
+  #overflow() {
+    for (const bar of this.querySelectorAll('.d-keys, .d-rkeys')) {
+      this.#mask(bar);
+      const group = bar.matches('.d-keys') ? bar.querySelector(':scope > .d-rgroup:not(.away)') : null;
+      const key = bar.querySelector(':scope > .d-item > a.d-dk[data-focused]') ?? (group?.querySelector('a.d-dk[data-focused]') ? group : null);
+      const sig = key ? (key.dataset?.app ?? 'remote') + '|' + (key.dataset?.session ?? '') : '';
+      if (!key || bar.dataset.seen === sig) { bar.dataset.seen = sig; continue; }
+      bar.dataset.seen = sig;
+      const b = bar.getBoundingClientRect(), k = key.getBoundingClientRect();
+      if (k.left < b.left || k.right > b.right) bar.scrollLeft += k.left - b.left - (b.width - k.width) / 2;
+    }
+  }
+
+  // ---- the list above a key (a click) and the menu over it (a right click, a long press) ----
 
   // one row of a window list or a menu: the server's own row (template#d-rowtpl) with the title as text and the id of its window and session on it
   #row(e, front) {
@@ -479,144 +654,330 @@ class BDesk extends HTMLElement {
     const t = row.querySelector('.wrow-t');
     if (current) t.setAttribute('aria-current', 'true'); else t.removeAttribute('aria-current');
     const x = row.querySelector('.rx');
-    if (x) x.setAttribute('aria-label', (x.getAttribute('aria-label') ?? '').replace('{name}', e.title));
+    if (x) x.setAttribute('aria-label', this.#word('closeNamed', { name: e.title }));
     return row;
   }
 
-  // the right-click menu of a key lists its windows first (one row each, the same row as the list), then the server's lines; kept current by every #dock
-  #fillMenu(item, list, front) {
-    const menu = item.closest('b-context')?.querySelector('.menu');
-    if (!menu) return;
-    let box = menu.querySelector(':scope > .d-wrows');
-    if (!list.length) { box?.remove(); }
-    else {
-      if (!box) { box = document.createElement('div'); box.className = 'd-wrows'; box.setAttribute('role', 'group'); menu.prepend(box); }
-      box.replaceChildren(...list.map((e) => this.#row(e, front)).filter(Boolean));
-    }
-    // the lines of a window (layouts, maximise, minimise, full screen) are only for an app that has a window of this desk
-    const local = list.some((e) => e.win);
-    for (const a of menu.querySelectorAll('a[href="#layouts"], a[href="#max"], a[href="#min"], a[href="#full"]')) a.hidden = !local;
+  // a row of the list a click opens: the picture (an app's icon, or, with the number of the session as `hue`, the small screen of a session; two looks alternate), the title, whether it is active, open or minimised, a tick for the active one
+  #choice(picture, title, state, ref, cur, hue = null) {
+    const template = this.querySelector('template#d-choicetpl');
+    const b = template ? document.importNode(template.content.firstElementChild, true) : null;
+    if (!b) return null;
+    b.dataset.sid = ref.session;
+    b.dataset.wid = ref.id;
+    b.classList.toggle('cur', cur);
+    const slot = b.querySelector('.wch-i');
+    if (hue !== null) { slot.classList.add('screen'); slot.classList.toggle('alt', hue % 2 === 1); }
+    slot.append(picture);
+    b.querySelector('.wch-t > b').textContent = title;
+    b.querySelector('.wch-s').textContent = state;
+    return b;
   }
 
-  #entriesOfKey(item) { return this.#entriesOf(item, this.#entries()); }
+  // a line of a menu: an icon (or a picture) and a word; what it does is its data-act
+  #line(act, icon, text, data = {}) {
+    const template = this.querySelector('template#d-linetpl');
+    const b = template ? document.importNode(template.content.firstElementChild, true) : null;
+    if (!b) return null;
+    b.dataset.act = act;
+    for (const [k, v] of Object.entries(data)) b.dataset[k] = v;
+    b.querySelector('.d-ml-i').append(typeof icon === 'string' ? this.#icon(icon) : icon);
+    b.querySelector('.d-ml-t').textContent = text;
+    return b;
+  }
 
-  // the remote key: one session brings its window back; several show the list of the sessions
-  #remoteKey(key) {
-    const entries = this.#entries();
-    if (sessionsOf(entries).size > 1) {
-      if (this.#listItem === key && this.#list && !this.#list.hidden) this.#closeList(); else this.#showList(key, true);
-      return;
+  #sep() { const s = document.createElement('hr'); s.className = 'd-pop-sep'; return s; }
+
+  #title(text) { const t = document.createElement('div'); t.className = 'd-pop-t'; t.textContent = text; return t; }
+
+  #head(picture, text) {
+    const h = document.createElement('div');
+    h.className = 'd-pop-h';
+    const b = document.createElement('b');
+    b.textContent = text;
+    h.append(picture, b);
+    return h;
+  }
+
+  #keyPicture(item) {
+    const own = item.querySelector('.ico');
+    return own ? own.cloneNode(true) : this.#remoteIcon();
+  }
+
+  #stateWord(e, front) { return e.min ? this.#word('min') : e === front ? this.#word('active') : this.#word('open'); }
+
+  // what the list or menu of `pf` shows now, from what exists now; null when there is nothing to show any more (the list is gone)
+  #popNodes(pf, entries, front) {
+    const item = pf.item;
+    const remote = !!item.dataset.session;
+    if (pf.kind === 'sessions') {
+      const rows = sessionRows(entries, this.#session, front);
+      if (rows.length < 2) return null;
+      const ids = [...sessionsOf(entries).keys()];
+      return [this.#title(this.#word('sessions')), ...rows.map((s) => {
+        const b = this.#choice(this.#icon('monitor'), this.#remote.get(s.session)?.name || s.session, s.min ? this.#word('min') : s.front ? this.#word('active') : this.#word('open'), { session: s.session, id: '' }, s.front, ids.indexOf(s.session));
+        if (b) b.dataset.act = 'session';
+        return b;
+      }).filter(Boolean)];
     }
+    if (pf.kind === 'catalog') {
+      const s = this.#remote.get(pf.session);
+      if (!s || !s.programs.length) return null;
+      return [this.#title(this.#word('programs', { name: s.name })), ...s.programs.map((p) => this.#line('launch', this.#appIcon(p.app), this.#appName(pf.session, p.app), { sid: pf.session, app: p.app }))];
+    }
+    if (pf.kind === 'rmenu') {
+      const rows = sessionRows(entries, this.#session, front);
+      if (!rows.length) return null;
+      const s = this.#remote.get(this.#session);
+      const out = [this.#head(this.#keyPicture(item), this.#word('remote'))];
+      for (const l of remoteMenu(rows, { pinned: this.#remotePinned(), programs: !!s?.programs.length })) {
+        if (l.type === 'session') {
+          const e = { session: l.session, id: '', title: this.#remote.get(l.session)?.name || l.session, min: false };
+          const row = this.#row(e, l.current ? e : null);
+          if (row) { row.dataset.pick = '1'; out.push(row); }
+        } else if (l.type === 'sep') out.push(this.#sep());
+        else if (l.type === 'programs') out.push(this.#line('programs', 'plus', this.#word('programs', { name: s.name })));
+        else if (l.type === 'pin') out.push(this.#line('pin', l.on ? 'pin' : 'pin-off', this.#word(l.on ? 'pin' : 'unpin')));
+      }
+      return out;
+    }
+    const list = this.#entriesOf(item, entries);
+    const name = item.dataset.name ?? '';
+    if (pf.kind === 'list') {
+      if (list.length < 2) return null;
+      return [this.#title(name), ...list.map((e) => this.#choice(this.#keyPicture(item), e.title, this.#stateWord(e, front), { session: e.session, id: e.id }, e === front)).filter(Boolean)];
+    }
+    if (pf.kind === 'plain') {
+      if (list.length < 2) return null;
+      return list.map((e) => { const row = this.#row(e, front); row?.querySelector('.rx')?.remove(); return row; }).filter(Boolean);
+    }
+    // the menu of a key (local, or a program of the remote group)
+    const plan = keyMenu(list, { name, pinned: remote ? item.hasAttribute('data-pinned') : !item.hasAttribute('data-extra'), remote, front });
+    const out = remote ? [] : [this.#head(this.#keyPicture(item), name)];
+    for (const l of plan) {
+      if (l.type === 'mode') out.push(this.#line(l.mode === 'min' ? 'min' : 'activate', l.mode === 'min' ? 'minus' : 'restore', this.#word(l.mode === 'min' ? 'minimise' : l.mode === 'restore' ? 'restore' : 'front'), { sid: l.ref.session, wid: l.ref.id }));
+      else if (l.type === 'close') out.push(this.#line('close', 'x', this.#word('closeWin'), { sid: l.ref.session, wid: l.ref.id }));
+      else if (l.type === 'row') { const e = resolve(entries, l.ref); const row = e && this.#row(e, front); if (row) out.push(row); }
+      else if (l.type === 'sep') out.push(this.#sep());
+      else if (l.type === 'open') out.push(this.#line('open', 'square', this.#word('openApp')));
+      else if (l.type === 'new') out.push(this.#line('new', 'plus', this.#word('newWin')));
+      else if (l.type === 'pin') out.push(this.#line('pin', l.on ? 'pin' : 'pin-off', this.#word(l.on ? 'pin' : 'unpin')));
+    }
+    return out;
+  }
+
+  #popToggle(kind, item, more = {}) {
+    if (this.#popFor?.item === item && this.#popFor.kind === kind && this.#pop && !this.#pop.hidden) { this.#closePop(); return; }
+    this.#openPop(kind, item, more);
+  }
+
+  #openPop(kind, item, more = {}) {
+    this.#closePicker();
+    this.#popFor = { kind, item, ...more };
+    this.#refreshPop(true);
+  }
+
+  // the list or menu follows what exists: a window came or went while it is open, the rows are drawn again; it is gone when nothing is left to show (a stale row is dropped with it)
+  #refreshPop(place = false) {
+    const pf = this.#popFor;
+    if (!pf || (!place && (!this.#pop || this.#pop.hidden))) return;
+    const entries = this.#entries();
+    const nodes = pf.item.isConnected ? this.#popNodes(pf, entries, frontOf(entries)) : null;
+    if (!nodes?.length) { this.#closePop(); return; }
+    if (!this.#pop) {
+      this.#pop = document.createElement('div');
+      this.#pop.className = 'd-wlist';
+      this.#pop.setAttribute('role', 'menu');
+      this.#pop.tabIndex = -1;
+      this.#pop.addEventListener('click', this.#popClick);
+      this.append(this.#pop);
+    }
+    const focused = this.#pop.contains(document.activeElement);
+    this.#pop.dataset.kind = pf.kind === 'list' || pf.kind === 'sessions' ? 'list' : 'menu';
+    this.#pop.setAttribute('aria-label', pf.item.dataset.name || this.#word('remote'));
+    this.#pop.hidden = false;
+    this.#pop.replaceChildren(...nodes);
+    if (place) {
+      const desk = this.getBoundingClientRect();
+      const at = pf.item.getBoundingClientRect();
+      const w = this.#pop.offsetWidth;
+      this.#pop.style.left = Math.round(clamp(at.left - desk.left + at.width / 2 - w / 2, 8, desk.width - w - 8)) + 'px';
+    }
+    if (focused || (place && pf.kbd)) this.#pop.querySelector('button')?.focus({ preventScroll: true });      // a person at the keyboard lands on the first row; a pointer leaves the focus where the key's menu can still be closed by Escape
+    else if (place) this.#pop.focus({ preventScroll: true });
+  }
+
+  #closePop() {
+    if (this.#pop) this.#pop.hidden = true;
+    this.#popFor = null;
+  }
+
+  // the remote app is pinned when its own key (the server's) is in the bar and not an extra, or the person pinned it from the remote key's menu this visit
+  #remotePinned() {
+    const app = this.dataset.remoteApp ?? '';
+    return !!app && !!this.querySelector(`.d-keys .d-item > a.d-dk[data-app="${CSS.escape(app)}"]:not([data-extra]):not([data-session])`);
+  }
+
+  // a key was pressed (a click, not a drag): a remote key lists its sessions or goes to the only one
+  #remoteKey(key, kbd = false) {
+    const entries = this.#entries();
+    if (sessionsOf(entries).size > 1) { this.#popToggle('sessions', key, { kbd }); return; }
     this.#pickSession(this.#session);
   }
 
   // a session's row (or the remote key of the only session) was used: the host brings the window that was last in front there, or the first one; a session that is gone does nothing
   #pickSession(session) {
-    this.#closeList();
+    this.#closePop();
     const t = sessionTarget(this.#entries(), session, this.#lastWin.get(session));
     if (t) this.#askRemote('activate', t);
     else this.#dock();
   }
 
-  // a click on the key of an app that has windows: one window comes to the front, or goes to the taskbar when it is in front already; several: their list. False: the app has no window, the link opens one.
-  #taskbar(item) {
+  // a click on the key of an app that has windows: one window comes to the front, or goes to the taskbar when it is in front already; several: their list. A remote program with no window is started by the host. False: a local app has no window, the link opens one.
+  #taskbar(item, kbd = false) {
     const entries = this.#entries();
     const list = this.#entriesOf(item, entries);
-    if (!list.length) return !!item.dataset.session;      // a remote key never follows its link
+    if (!list.length) {
+      if (!item.dataset.session) return false;
+      this.#launch(item.dataset.session, item.dataset.app);
+      return true;
+    }
     if (list.length === 1) {
       const e = list[0];
+      this.#closePop();
       if (e.session) this.#askRemote(e.front ? 'minimise' : 'activate', e);
       else if (e.front) { this.#setState(e.win, 'min'); e.win.classList.remove('focus'); this.#next(); } else this.#focus(e.win);
       return true;
     }
-    if (this.#listItem === item && this.#list && !this.#list.hidden) this.#closeList(); else this.#showList(item, true);
+    this.#popToggle(item.dataset.session ? 'plain' : 'list', item, { kbd });
     return true;
   }
 
-  // the rows of an app's windows above its key: titles as text only (SEC-05), each with its round X
-  #showList(item, focus) {
-    const entries = this.#entries();
-    const rows = this.#listRows(item, entries, frontOf(entries));
-    if (rows.length < 2) { this.#closeList(); return; }
-    if (!this.#list) {
-      this.#list = document.createElement('div');
-      this.#list.className = 'd-wlist';
-      this.#list.setAttribute('role', 'menu');
-      if (this.dataset.windowList) this.#list.setAttribute('aria-label', this.dataset.windowList);
-      this.#list.addEventListener('pointerleave', () => this.#later(() => this.#closeList()));
-      this.#list.addEventListener('pointerenter', () => clearTimeout(this.#hover));
-      this.append(this.#list);
-    }
-    this.#listItem = item;
-    this.#list.hidden = false;
-    this.#list.replaceChildren(...rows);
-    const desk = this.getBoundingClientRect();
-    const at = item.getBoundingClientRect();
-    const w = this.#list.offsetWidth;
-    this.#list.style.left = Math.round(clamp(at.left - desk.left + at.width / 2 - w / 2, 8, desk.width - w - 8)) + 'px';
-    if (focus) this.#list.querySelector('.wrow-t')?.focus();
+  // the host starts a program of a session (only while the session is there)
+  #launch(session, app) {
+    this.#closePop();
+    if (!this.#remote.has(session) || !app) return;
+    this.#askRemote('launch', { session, id: '' }, { app });
   }
 
-  // the rows a list shows: the windows of an app's key (one row each), or, for the remote key, the sessions (one row each, the active one marked; no X: a session is not closed here)
-  #listRows(item, entries, front) {
-    if (item.classList.contains('d-rkey')) return sessionRows(entries, this.#session).map((s) => this.#sessionRow(s)).filter(Boolean);
-    return this.#entriesOf(item, entries).map((e) => this.#row(e, front)).filter(Boolean);
+  // the menu of a key: a right click, a long press, the menu key
+  #keyMenu(key, kbd = false) {
+    this.#popToggle(key.classList.contains('d-rkey') ? 'rmenu' : key.dataset.session ? 'rprog' : 'menu', key, { kbd });
   }
 
-  #sessionRow(s) {
-    const e = { session: s.session, id: '', title: this.#remote.get(s.session)?.name || s.session, min: s.min };
-    const row = this.#row(e, s.current ? e : null);
-    if (!row) return null;
-    row.dataset.pick = '1';
-    row.querySelector('.rx')?.remove();
-    return row;
-  }
-
-  // a window came or went while the list is open: the rows follow; the list is gone when fewer than two windows are left (a stale row is dropped with it)
-  #refreshList(entries, front) {
-    if (!this.#list || this.#list.hidden || !this.#listItem) return;
-    const rows = this.#listItem.isConnected ? this.#listRows(this.#listItem, entries, front) : [];
-    if (rows.length < 2) { this.#closeList(); return; }
-    const focused = this.#list.contains(document.activeElement);
-    this.#list.replaceChildren(...rows);
-    if (focused) this.#list.querySelector('.wrow-t')?.focus();
-  }
-
-  #closeList() {
-    clearTimeout(this.#hover);
-    if (this.#list) this.#list.hidden = true;
-    this.#listItem = null;
-  }
-
-  #later(fn) { clearTimeout(this.#hover); this.#hover = setTimeout(fn, 280); }
-
-  // a row of the list or of a menu was used: the title activates its window, the X closes ONLY that window (not switching to it first); the row is looked up again here, so a row whose session or window is gone does nothing
-  #rowAct(act, row) {
-    if (row.dataset.pick) { this.#pickSession(row.dataset.sid ?? ''); return; }
-    const entries = this.#entries();
-    const ref = { session: row.dataset.sid ?? '', id: row.dataset.wid ?? '' };
-    const target = act === 'close' ? closeTarget(entries, ref) : resolve(entries, ref);
-    if (!target) { this.#dock(); return; }      // stale: the rows are drawn again from what exists now
-    const e = resolve(entries, ref);
-    if (act === 'close') {
-      if (e.session) this.#askRemote('close', e); else this.#close(e.win);
+  // pin or unpin the app of a key. A remote program: the host is asked (it keeps its pins per machine); a local key keeps its place and the server keeps the pins in the order of the bar
+  #pin(item, on) {
+    if (item.classList.contains('d-rkey')) { this.#pinLocal(this.dataset.remoteApp ?? '', on); return; }
+    const session = item.dataset.session;
+    if (session) {
+      const s = this.#remote.get(session);
+      if (!s) return;
+      const app = item.dataset.app;
+      s.pins = on ? [...s.pins.filter((p) => p !== app), app] : s.pins.filter((p) => p !== app);
+      this.#askRemote('pin', { session, id: '' }, { app, on });
+      this.#dock();
       return;
     }
-    this.#closeList();
-    row.closest('details')?.removeAttribute('open');
-    if (e.session) this.#askRemote('activate', e); else this.#focus(e.win);
+    const key = item.closest('b-context.d-item');
+    if (on) item.removeAttribute('data-extra');
+    else if (this.#entriesOf(item, this.#entries()).length) item.setAttribute('data-extra', '');
+    else key?.remove();
+    this.#savePins();
+    this.#dock();
   }
 
-  // hovering the key of an app with several windows shows the list, leaving it closes it a moment later
+  // the remote app pinned or unpinned from the remote key's menu: only the server's list changes (its own key shows when no session is told)
+  #pinLocal(app, on) {
+    if (!app) return;
+    const have = this.#pinnedApps();
+    this.#savePins(on ? [...have.filter((a) => a !== app), app] : have.filter((a) => a !== app));
+    const key = this.querySelector(`.d-keys .d-item > a.d-dk[data-app="${CSS.escape(app)}"]:not([data-session])`);
+    if (key && !on) { key.closest('b-context.d-item')?.remove(); }
+  }
+
+  // the apps the bar has pinned, in the order of the bar
+  #pinnedApps() {
+    return [...this.querySelectorAll('.d-keys > b-context.d-item > a.d-dk[data-app]:not([data-extra])')].map((a) => a.dataset.app);
+  }
+
+  #savePins(apps = this.#pinnedApps()) {
+    const url = this.dataset.save;
+    if (!url) return;
+    fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Base': '1' }, body: JSON.stringify({ kind: 'pins', apps }) }).catch(() => {});
+  }
+
+  // a row or line of the list or menu was used: the row is looked up again here, so one whose session or window is gone does nothing (the rows are then drawn again from what exists now); the X closes ONLY the window it names, not switching to it first
+  #popClick = (e) => {
+    const btn = e.target.closest?.('[data-act]');
+    if (!btn || !this.#pop?.contains(btn)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const holder = btn.closest('.wrow') ?? btn;
+    const act = btn.dataset.act;
+    const sid = holder.dataset.sid ?? '', wid = holder.dataset.wid ?? '';
+    const pf = this.#popFor;
+    if (!pf) return;
+    if (holder.dataset.pick) {      // a session's row in the remote key's menu
+      if (act === 'close') { if (this.#remote.has(sid)) this.#askRemote('end', { session: sid, id: '' }); this.#dock(); } else this.#pickSession(sid);
+      return;
+    }
+    if (act === 'session') { this.#pickSession(sid); return; }
+    if (act === 'launch') { this.#launch(btn.dataset.sid ?? '', btn.dataset.app ?? ''); return; }
+    if (act === 'programs') { const s = this.#session; this.#openPop('catalog', pf.item, { session: s }); return; }
+    if (act === 'new') { this.#launch(pf.item.dataset.session ?? '', pf.item.dataset.app ?? ''); return; }
+    if (act === 'pin') { const item = pf.item; const on = item.classList.contains('d-rkey') ? !this.#remotePinned() : item.dataset.session ? !item.hasAttribute('data-pinned') : item.hasAttribute('data-extra'); this.#closePop(); this.#pin(item, on); return; }
+    if (act === 'open') { const item = pf.item; this.#closePop(); if (item.dataset.session) this.#launch(item.dataset.session, item.dataset.app); else if (!this.#open(item)) window.open(item.href, '_blank', 'noopener'); return; }
+    const entries = this.#entries();
+    const ref = { session: sid, id: wid };
+    const target = act === 'close' ? closeTarget(entries, ref) : resolve(entries, ref);
+    if (!target) { this.#dock(); return; }      // stale: the rows are drawn again from what exists now
+    const w = resolve(entries, ref);
+    if (act === 'close') {
+      if (w.session) this.#askRemote('close', w); else this.#close(w.win);
+      return;
+    }
+    this.#closePop();
+    if (act === 'min') { if (w.session) this.#askRemote('minimise', w); else { this.#setState(w.win, 'min'); w.win.classList.remove('focus'); this.#next(); } return; }
+    if (w.session) this.#askRemote('activate', w); else this.#focus(w.win);
+  };
+
+  // a key of the taskbar was pressed: dragging it sorts the keys (a mouse after a few pixels, a finger after a long press); a finger that lets go after the long press without moving gets the menu
+  #keyDown(e, key) {
+    if (this.#switching) return;
+    if (e.pointerType !== 'mouse') e.stopPropagation();      // the long press is the sorting's, and its release the menu's (the menu host's own long press is not used here)
+    const rkey = key.classList.contains('d-rkey');
+    const inGroup = !rkey && !!key.closest('.d-rkeys');
+    const item = rkey ? key.closest('.d-rgroup') : key.closest('b-context.d-item');
+    const bar = inGroup ? key.closest('.d-rkeys') : this.querySelector('.d-keys');
+    if (!item || !bar) return;
+    const session = this.#session;
+    sortRow(e, {
+      item, bar, desk: this,
+      items: () => (inGroup ? [...bar.querySelectorAll(':scope > b-context.d-item')] : [...bar.querySelectorAll(':scope > b-context.d-item, :scope > .d-rgroup')].filter((n) => !n.hidden)),
+      name: (n) => (n.matches('.d-rgroup') ? 'remote' : n.querySelector('a.d-dk')?.dataset.app ?? ''),
+      onStart: () => this.#closePop(),
+      onTap: () => this.#keyMenu(key),
+      onDrop: (names) => {
+        if (inGroup) {
+          this.#rorder.set(session, names);
+          this.#saveOrder();
+          if (this.#remote.has(session)) this.#askRemote('order', { session, id: '' }, { apps: names });
+        } else {
+          this.#order = names;
+          this.#saveOrder();
+        }
+        this.#dock();
+        if (!inGroup) this.#savePins();
+      },
+    });
+  }
+
+  // hovering opens nothing on the taskbar (the owner, 22 Dec); only the layouts under the maximise button show while the pointer rests there
   #over = (e) => {
     if (e.pointerType === 'touch') return;
     const max = e.target.closest?.('.d-wc[data-act="max"]');
     if (max) { if (!this.#switching && this.#picker) this.#pickLater(max); return; }
-    if (e.target.closest?.('.d-snaps')) { clearTimeout(this.#pickTimer); return; }
-    const item = e.target.closest?.('.d-keys a.d-dk[data-app]');
-    if (!item || this.#switching) return;
-    if ((this.#listItem !== item || this.#list?.hidden) && this.#entriesOfKey(item).length > 1) this.#later(() => this.#showList(item, false));
-    else clearTimeout(this.#hover);
+    if (e.target.closest?.('.d-snaps')) clearTimeout(this.#pickTimer);
   };
 
   #out = (e) => {
@@ -624,9 +985,7 @@ class BDesk extends HTMLElement {
     if (e.target.closest?.('.d-wc[data-act="max"], .d-snaps')) {
       clearTimeout(this.#pickTimer);
       if (!e.relatedTarget?.closest?.('.d-wc[data-act="max"], .d-snaps')) this.#pickTimer = setTimeout(() => this.#closePicker(), 280);
-      return;
     }
-    if (e.target.closest?.('.d-keys a.d-dk[data-app]') && !e.relatedTarget?.closest?.('.d-wlist, .d-keys a.d-dk[data-app]')) this.#later(() => this.#closeList());
   };
 
   // ---- the start panel (K09) ----
@@ -635,11 +994,22 @@ class BDesk extends HTMLElement {
   #toggled = (e) => {
     const panel = e.target;
     if (!(panel instanceof HTMLElement) || panel.id !== 'd-start') return;
+    if (e.newState === 'open') this.#fillRecent(panel);
     const input = panel.querySelector('.grid-search input[name="q"]');
     if (!input) return;
     if (e.newState === 'open') input.focus();
     else if (input.value) { input.value = ''; this.#found(panel, ''); }
   };
+
+  // the row of the apps opened last: copies of the grid's own tiles (never markup from text, SEC-05); hidden while none is known
+  #fillRecent(panel) {
+    const box = panel.querySelector('.d-recent');
+    const row = box?.querySelector('.d-recent-tiles');
+    if (!box || !row) return;
+    const tiles = recentApps().map((id) => panel.querySelector(`.grid a.tl[data-app="${CSS.escape(id)}"]`)).filter(Boolean).map((a) => { const c = a.cloneNode(true); c.removeAttribute('id'); return c; });
+    row.replaceChildren(...tiles);
+    box.hidden = tiles.length === 0;
+  }
 
   // the apps filter while typing: the tiles that match, from every row and folder, stand in one row of their own; the form still searches on the server (Enter)
   #find = (e) => {
@@ -724,7 +1094,7 @@ class BDesk extends HTMLElement {
 
   // a press outside the taskbar and its list closes the list
   #outside = (e) => {
-    if (this.#list && !this.#list.hidden && !e.target.closest?.('.d-wlist, .d-keys a.d-dk[data-app], .d-rkey')) this.#closeList();
+    if (this.#pop && !this.#pop.hidden && !e.target.closest?.('.d-wlist, .d-keys a.d-dk[data-app], .d-rkey')) this.#closePop();
   };
 
   // ---- the places of the app itself as windows (decision 502, D2) ----
@@ -778,7 +1148,7 @@ class BDesk extends HTMLElement {
   #placeClick = (e) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || matchMedia(PHONE).matches || this.#switching) return;
     const a = e.target.closest?.('a[href]');
-    if (!a || a.hasAttribute('data-frame') || a.hasAttribute('download') || (a.target && a.target !== '_self') || !a.closest('b-desk, .d-spot, .d-notices, .menu.d-menu')) return;
+    if (!a || a.hasAttribute('data-frame') || a.hasAttribute('download') || (a.target && a.target !== '_self') || !a.closest('b-desk, .d-spot, .d-notices, .menu.d-menu, .d-start')) return;
     if (!this.#openPlace(a.getAttribute('href') ?? '', (a.getAttribute('aria-label') || a.textContent || '').trim().replace(/\s+/g, ' '), this.#symbolOf(a))) return;
     e.preventDefault();
     for (const p of document.querySelectorAll('[popover]:popover-open')) p.hidePopover?.();
@@ -799,12 +1169,100 @@ class BDesk extends HTMLElement {
     if (!win) return;
     const ask = acceptOpen(e, this.#frameOf(win).contentWindow, this.#originOf(win));
     if (!ask) return;
+    if (ask.kind !== 'open' && ask.kind !== 'title') { this.#fromProgram(win, ask); return; }      // a session, its front window, the bar: these come right after one another, no pause between them
     const now = Date.now();
     if (now - (this.#lastOpen.get(win) ?? 0) < 100) return;
     this.#lastOpen.set(win, now);
     if (ask.kind === 'title') this.#retitle(win, ask.title);
     else this.#openUrl(win, ask.url, ask.title);
   };
+
+  // ---- a program with sessions of other machines in its window (the Remote app; the owner's reference of 18 Dec) ----
+
+  // what the frame of <win> told: hello (a new page in the window: what the old one told is forgotten, and the desk says what it takes), a session with its windows (or its end), its front window, its bar
+  #fromProgram(win, ask) {
+    if (ask.kind === 'hello') { this.#forgetFrame(win); this.#tell(win, { t: 'base.desk.hello', can: ['session', 'bar', 'launch'] }); return; }
+    if (ask.kind === 'bar') { this.#programBar(win, ask.tools); return; }
+    if (ask.kind === 'front') {
+      // only the window in front may say which of its machine's windows is in front, and only of a session it told; a session in the background never takes the front
+      const key = this.#frames.key(win, ask.id);
+      if (!win.classList.contains('focus') || !this.#frames.owns(win, key)) return;
+      this.activateRemote(key, ask.win);
+      win.classList.add('focus');
+      return;
+    }
+    if (ask.end || !ask.windows.length) { this.setSession(this.#frames.end(win, ask.id), '', []); return; }
+    this.setSession(this.#frames.tell(win, ask.id), ask.name, ask.windows, ask.pins ? { pins: ask.pins.map((p) => p.app), programs: ask.pins.map((p) => ({ app: p.app, name: p.title })) } : undefined);
+  }
+
+  // the window closed or shows a new page: its sessions and its bar are forgotten (a stale row of its menu then acts on nothing)
+  #forgetFrame(win) {
+    for (const key of this.#frames.forget(win)) this.setSession(key, '', []);
+    this.#programBar(win, []);
+  }
+
+  // a message to the frame of <win>: to the origin of its address only (never '*'), so nobody else can read it
+  #tell(win, message) {
+    const frame = this.#frameOf(win), origin = this.#originOf(win);
+    if (!frame || !frame.contentWindow || !origin || origin === 'null') return;
+    try { frame.contentWindow.postMessage(message, origin); } catch { /* the frame went */ }
+  }
+
+  // the program's bar in the title bar of its window (one bar, decision 850): the title stays for the screen reader; no tools: the plain title again
+  #programBar(win, tools) {
+    const bar = win.querySelector(':scope > .d-wbar');
+    if (!bar) return;
+    const title = bar.querySelector(':scope > b'), grow = bar.querySelector(':scope > .d-grow');
+    let box = bar.querySelector(':scope > .d-wtools[data-program]');
+    if (!tools.length) { box?.remove(); title?.classList.remove('sr-only'); grow?.removeAttribute('hidden'); return; }
+    if (!box) {
+      box = document.createElement('span');
+      box.className = 'd-wtools';
+      box.dataset.program = '';
+      box.setAttribute('role', 'toolbar');
+      box.setAttribute('aria-label', title?.textContent ?? '');
+      (grow ?? bar.querySelector(':scope > .d-wctl'))?.before(box);
+      box.addEventListener('click', (e) => this.#toolPressed(win, e));
+    }
+    title?.classList.add('sr-only');
+    grow?.setAttribute('hidden', '');
+    const parts = tools.map((t) => this.#tool(t));
+    const pills = parts.filter((b) => b.classList.contains('d-wses'));
+    const space = document.createElement('span');
+    space.className = 'd-grow';
+    box.replaceChildren(...pills, space, ...parts.filter((b) => !b.classList.contains('d-wses')));
+  }
+
+  // one tool: text and numbers by property, icons only from the server's template (SEC-05)
+  #tool(t) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'd-wtool' + (t.pill ? ' d-wses' : t.text ? ' d-wtext' : '');      // names of the desk's own: a plain 'pill' is the floating pill of the actions (Dock.css) and brings its rules
+    b.dataset.tool = t.id;
+    b.setAttribute('aria-label', t.label);
+    b.title = t.label;
+    if (t.dot) { const d = document.createElement('span'); d.className = 'd-wdot d-wdot-' + t.dot; b.append(d); }
+    if (t.icon) b.append(this.#toolIcon(t.icon));
+    if (t.text) { const x = document.createElement(t.pill ? 'b' : 'span'); x.textContent = t.text; b.append(x); }
+    if (t.count !== undefined) { const c = document.createElement('b'); c.className = 'd-wcount'; c.textContent = String(t.count); b.append(c); }
+    if (t.chevron) b.append(this.#toolIcon('down'));
+    return b;
+  }
+
+  #toolIcon(name) {
+    const svg = document.getElementById('d-tooltpl')?.content.querySelector(`[data-ic="${name}"] svg`);
+    return svg ? svg.cloneNode(true) : document.createElement('span');
+  }
+
+  // a tool was pressed: the program opens its menu in its frame, under the tool (x and w from the frame's left edge)
+  #toolPressed(win, e) {
+    const b = e.target.closest('button.d-wtool');
+    const frame = this.#frameOf(win);
+    if (!b || !frame) return;
+    if (!win.classList.contains('focus')) this.#focus(win);
+    const fr = frame.getBoundingClientRect(), br = b.getBoundingClientRect();
+    this.#tell(win, { t: 'base.desk.tool', id: b.dataset.tool, x: Math.round(br.left - fr.left), w: Math.round(br.width) });
+  }
 
   // the title of a window: the bar and the taskbar's list show it; an empty one is the name of the app again
   #retitle(win, title) {
@@ -852,10 +1310,21 @@ class BDesk extends HTMLElement {
   #open(link) {
     const id = link.dataset.app;
     const href = absolute(link.getAttribute('href') ?? '');
+    noteRecent(id);
     const have = this.#windowsOf(id);
     if (have.length) { this.#focus(have.find((w) => absolute(w.dataset.href ?? '') === href) ?? have.at(-1)); return true; }
     const kept = this.#closedOwn.get(id);
     if (kept) { this.#closedOwn.delete(id); this.#work.append(kept); this.#focus(kept); return true; }      // an own program comes back with its content
+    const tpl = [...this.querySelectorAll('template.d-owntpl')].find((t) => t.dataset.app === id);      // a program the host draws itself, not open yet (DeskFrame.OwnApps)
+    if (tpl) {
+      const win = document.importNode(tpl.content.firstElementChild, true);
+      this.#place(win, startPlace(this.#all.length, this.#work.getBoundingClientRect().height));
+      this.#work.append(win);
+      this.#adopt(win);
+      this.#focus(win);
+      this.#arrive(win);
+      return true;
+    }
     const name = link.getAttribute('aria-label') || link.textContent.trim();
     return !!this.#make(id, name, href, link.querySelector('.ico'));
   }
@@ -892,6 +1361,7 @@ class BDesk extends HTMLElement {
     const wasFront = win.classList.contains('focus');
     const had = wasFront || win.contains(document.activeElement);
     if (win.hasAttribute('data-own') && win.dataset.app) { win.classList.remove('focus'); this.#closedOwn.set(win.dataset.app, win); }
+    this.#forgetFrame(win);
     win.remove();
     if (wasFront) this.#next(); else this.#sync(true);
     if (had) this.#enter(this.#all.find((w) => w.classList.contains('focus')));
@@ -912,20 +1382,10 @@ class BDesk extends HTMLElement {
     to.focus({ preventScroll: true });
   }
 
-  // a line of a key's menu: it acts on the window of the app the key stands for (the one in front, else the last)
+  // the "Open" line of the server's menu of a key (a page without script shows it; with script the key has no menu of the server's)
   #keyAct(what, item) {
-    if (!item) return;
-    if (what === '#open') { if (!this.#open(item)) window.open(item.href, '_blank', 'noopener'); return; }
-    const wins = this.#entriesOf(item, this.#entries()).filter((e) => e.win).map((e) => e.win);
-    const win = wins.find((w) => w.classList.contains('focus') && this.#state(w) !== 'min') ?? wins.at(-1);
-    if (!win) return;
-    if (what === '#max') { this.#toggleMax(win); return; }
-    if (what === '#min') { this.#setState(win, 'min'); win.classList.remove('focus'); this.#next(); return; }
-    if (what === '#full') { this.#fullscreen(win); return; }
-    if (what === '#layouts') {
-      if (this.#state(win) === 'min') this.#focus(win);
-      this.#openPicker(win, item.getBoundingClientRect(), 'above');
-    }
+    if (!item || what !== '#open') return;
+    if (!this.#open(item)) window.open(item.href, '_blank', 'noopener');
   }
 
   // true full screen (decision 819): the window covers the whole screen, taskbar and all, and the browser's own full screen is asked for; Escape or the browser's way out ends it. Never saved (a snapped or maximised window keeps its place).
@@ -938,6 +1398,21 @@ class BDesk extends HTMLElement {
   }
 
   #fullscreenChange = () => { if (!document.fullscreenElement) { for (const w of this.#all) w.classList.remove('fs'); this.classList.remove('has-fs'); } };
+
+  // "Show desktop" (the bar at the right end of the taskbar): every open window goes to the taskbar; the next press brings back those it took, in their order, when none was opened or brought back in between
+  #shown = [];
+  #showDesktop() {
+    const open = this.#all.filter((w) => this.#state(w) !== 'min');
+    if (open.length) {
+      this.#shown = open.sort((a, b) => (parseInt(a.style.zIndex, 10) || Z0) - (parseInt(b.style.zIndex, 10) || Z0));
+      for (const w of open) { this.#setState(w, 'min'); w.classList.remove('focus'); }
+      this.#sync(true);
+      return;
+    }
+    const back = this.#shown.filter((w) => w.isConnected);
+    this.#shown = [];
+    for (const w of back) this.#focus(w);
+  }
 
   #toggleMax(win) {
     this.#setState(win, this.#state(win) === 'max' ? 'normal' : 'max');
@@ -954,15 +1429,15 @@ class BDesk extends HTMLElement {
       e.stopPropagation();
       wline.closest('details')?.removeAttribute('open');
       const win = wline.closest('.d-work > .d-win');
-      if (win && wline.getAttribute('href') === '#layouts') this.#openPicker(win, win.querySelector('.d-wbar').getBoundingClientRect(), 'below');
-      else if (win && wline.getAttribute('href') === '#full') this.#fullscreen(win);
-      return;
-    }
-    const rowBtn = e.target.closest?.('.wrow [data-act]');
-    if (rowBtn) {
-      e.preventDefault();
-      e.stopPropagation();
-      this.#rowAct(rowBtn.dataset.act, rowBtn.closest('.wrow'));
+      const what = wline.getAttribute('href');
+      if (!win) return;
+      if (what === '#layouts') this.#openPicker(win, win.querySelector('.d-wbar').getBoundingClientRect(), 'below');
+      else if (what === '#full') this.#fullscreen(win);
+      else if (what === '#reload') this.#reload(win);
+      else if (what === '#move') this.#moveMode(win);
+      else if (what === '#min') { this.#setState(win, 'min'); win.classList.remove('focus'); this.#next(); }
+      else if (what === '#max') this.#toggleMax(win);
+      else if (what === '#close') this.#close(win);
       return;
     }
     const line = e.target.closest?.('b-context[data-context="dock"] .menu a[href^="#"]');
@@ -980,10 +1455,11 @@ class BDesk extends HTMLElement {
       if (win) this.#snapTo(win, zone.dataset.zone);
       return;
     }
+    if (e.target.closest?.('.tray-div[data-act="desktop"]')) { e.preventDefault(); this.#showDesktop(); return; }
     const rk = e.target.closest?.('.d-rkey');
-    if (rk && e.button === 0) { e.preventDefault(); this.#remoteKey(rk); return; }
+    if (rk && e.button === 0) { e.preventDefault(); this.#remoteKey(rk, e.detail === 0); return; }
     const tb = e.target.closest?.('.d-keys a.d-dk[data-app]');
-    if (tb && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && this.#taskbar(tb)) { e.preventDefault(); return; }
+    if (tb && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && this.#taskbar(tb, e.detail === 0)) { e.preventDefault(); return; }
     const act = e.target.closest('[data-act]');
     const win = e.target.closest('.d-work > .d-win');
     if (act && win) {
@@ -991,10 +1467,10 @@ class BDesk extends HTMLElement {
       if (act.dataset.act === 'close') this.#close(win);
       else if (act.dataset.act === 'min') { this.#setState(win, 'min'); win.classList.remove('focus'); this.#next(); }
       else if (act.dataset.act === 'max') { this.#closePicker(); this.#toggleMax(win); }
-      else if (act.dataset.act === 'split') { this.#pickFor = act; this.#openPicker(win, act.getBoundingClientRect(), 'below', e.detail === 0); }      // the layouts under the split button (decision 850)
+      else if (act.dataset.act === 'reload') this.#reload(win);
       return;
     }
-    // the icons on the wall (decision 506): one click selects, a double-click or Enter (a click without a count) opens; without this script an icon is a plain link
+    // the icons on the wall (decision 506): one click opens (the owner, 21 Dec: a drag is a press held, so a plain click can open); without this script an icon is a plain link
     const folder = e.target.closest('.d-icons button.tl.folder');
     if (folder && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
       // a folder: the same select and open as an app; its own click would toggle the panel, so the two clicks of a double-click would open and shut it
@@ -1002,7 +1478,7 @@ class BDesk extends HTMLElement {
       this.querySelector('.d-icons .sel')?.classList.remove('sel');
       folder.classList.add('sel');
       const panel = document.getElementById(folder.getAttribute('popovertarget') ?? '');
-      if (e.detail !== 1 && panel && !panel.matches(':popover-open')) panel.showPopover?.();
+      if (panel && !panel.matches(':popover-open')) panel.showPopover?.();
       return;
     }
     const icon = e.target.closest('.d-icons a.tl');
@@ -1010,7 +1486,6 @@ class BDesk extends HTMLElement {
     if (icon && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
       this.querySelector('.d-icons .sel')?.classList.remove('sel');
       icon.classList.add('sel');
-      if (e.detail === 1) { e.preventDefault(); return; }
     }
     const link = e.target.closest('a[data-frame]');
     if (!link || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -1028,6 +1503,9 @@ class BDesk extends HTMLElement {
 
   // a right click on the maximise button shows the layouts (the same picker as the hover, for a person with a mouse who does not wait)
   #ctx = (e) => {
+    const key = e.target.closest?.('.d-keys a.d-dk[data-app], .d-keys .d-rkey');
+    if (key && !this.#switching) { e.preventDefault(); e.stopPropagation(); this.#keyMenu(key); return; }      // the key's own menu, not the menu host's
+    if (this.#pop && !this.#pop.hidden && !e.target.closest?.('.d-wlist')) this.#closePop();
     const max = e.target.closest?.('.d-wc[data-act="max"]');
     if (!max || this.#switching) return;
     const win = max.closest('.d-work > .d-win');
@@ -1059,6 +1537,8 @@ class BDesk extends HTMLElement {
   #pointerdown = (e) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (this.#switching) return;      // a thumbnail or a card is chosen, not moved (Switch.js)
+    const key = e.target.closest?.('.d-keys a.d-dk[data-app], .d-keys .d-rkey');
+    if (key) { this.#keyDown(e, key); return; }
     const win = e.target.closest('.d-work > .d-win');
     if (!win) return;
     const maxButton = e.pointerType === 'touch' ? e.target.closest('.d-wc[data-act="max"]') : null;
@@ -1071,6 +1551,16 @@ class BDesk extends HTMLElement {
       if (e.pointerType === 'touch') e.stopPropagation(); else e.preventDefault();
       this.#start(e, win, 'move', '');
     }
+  };
+
+  // the Menu key or Shift+F10 on a key of the taskbar opens its menu (before the server's menu host sees it)
+  #keyMenuKey = (e) => {
+    if (!(e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) || this.#switching) return;
+    const key = e.target.closest?.('.d-keys a.d-dk[data-app], .d-keys .d-rkey');
+    if (!key) return;
+    e.preventDefault();
+    e.stopPropagation();
+    this.#keyMenu(key, true);
   };
 
   #key = (e) => {
@@ -1088,7 +1578,7 @@ class BDesk extends HTMLElement {
         }
       }
     }
-    if (e.key === 'Escape' && this.#list && !this.#list.hidden) { const back = this.#listItem; e.preventDefault(); this.#closeList(); back?.focus(); return; }
+    if (e.key === 'Escape' && this.#pop && !this.#pop.hidden) { const back = this.#popFor?.item; e.preventDefault(); this.#closePop(); back?.focus(); return; }
     if (e.key === 'Escape' && this.classList.contains('has-fs') && !document.fullscreenElement) { const fs = this.#all.find((w) => w.classList.contains('fs')); if (fs) { e.preventDefault(); this.#fullscreen(fs); return; } }
     const maxKey = e.target.closest?.('.d-wc[data-act="max"]');
     if (maxKey && (e.key === 'ArrowDown' || e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) {
@@ -1129,8 +1619,7 @@ class BDesk extends HTMLElement {
       g.w = clamp(g.w + dx, Math.min(320, rect.width * 0.9) / rect.width, 1 - g.x);
       g.h = clamp(g.h + dy, Math.min(200, rect.height * 0.9) / rect.height, 1 - g.y);
     } else {
-      g.x = clamp(g.x + dx, 0, 1 - g.w);
-      g.y = clamp(g.y + dy, 0, 1 - g.h);
+      Object.assign(g, this.#bounded({ ...g, x: g.x + dx, y: g.y + dy }, rect));
     }
     this.#place(win, g);
     this.#sync(true);
@@ -1184,7 +1673,7 @@ class BDesk extends HTMLElement {
         const dy = (p.y - origin.y) / rect.height;
         if (mode === 'move') {
           // move: the window is shifted by the compositor (translate), nothing is laid out again
-          const x = clamp(base.x + dx, 0, 1 - base.w), y = clamp(base.y + dy, 0, 1 - base.h);
+          const { x, y } = this.#bounded({ ...base, x: base.x + dx, y: base.y + dy }, rect);
           shift = { x: (x - base.x) * rect.width, y: (y - base.y) * rect.height };
           win.style.translate = `${shift.x}px ${shift.y}px`;
           snap = zoneAt(p.x - rect.left, p.y - rect.top, rect);
@@ -1206,14 +1695,15 @@ class BDesk extends HTMLElement {
         this.classList.remove('dragging');
         this.#show(null);
         this.#drag = null;
-        // written back: a cancelled move goes back to where it was; a snap is set one frame later, so it glides from where the window was dropped
+        // written back: a cancelled move goes back to where it was
         if (cancelled) { win.style.translate = ''; this.#setState(win, was); this.#place(win, start); win.classList.remove('moving'); }
         else if (mode === 'move') {
-          const g = { ...base, x: clamp(base.x + shift.x / rect.width, 0, 1 - base.w), y: clamp(base.y + shift.y / rect.height, 0, 1 - base.h) };
+          const g = this.#bounded({ ...base, x: base.x + shift.x / rect.width, y: base.y + shift.y / rect.height }, rect);
           win.style.translate = '';
           this.#place(win, g);
-          const to = snap;
-          requestAnimationFrame(() => { win.classList.remove('moving'); if (to) { this.#setState(win, to); this.#sync(true); } });
+          // a snap takes its place at once, without a glide (the owner, 21 Dec); the transitions come back two frames later
+          if (snap) this.#setState(win, snap);
+          requestAnimationFrame(() => requestAnimationFrame(() => win.classList.remove('moving')));
         } else { if (want) this.#place(win, want); win.classList.remove('moving'); }
         this.#sync(true);
       },
@@ -1222,6 +1712,56 @@ class BDesk extends HTMLElement {
   }
 
   #geomOf(g) { return { x: g.x, y: g.y, w: g.w, h: g.h }; }
+
+  // a place a window may have: partly past the left, right and bottom edge, KEEP px always on the screen, the title bar never above the top
+  #bounded(g, rect) {
+    const kx = Math.min(KEEP, rect.width * 0.2) / rect.width, ky = BAR / rect.height;
+    return { ...g, x: clamp(g.x, kx - g.w, 1 - kx), y: clamp(g.y, 0, 1 - ky) };
+  }
+
+  // the program in a window is loaded again (the reload button and the window menu); a frame of another origin is reloaded by setting its address again
+  #reload(win) {
+    const frame = this.#frameOf(win);
+    if (!frame) return;
+    try { frame.contentWindow?.location.reload(); } catch { frame.src = frame.src; }
+  }
+
+  // "Move" of the window menu (like Windows): the window follows the pointer until a click, the arrows move it too; Enter keeps the place, Escape puts it back
+  #moveMode(win) {
+    if (this.#state(win) !== 'normal') this.#setState(win, 'normal');
+    this.#focus(win);
+    const rect = this.#work.getBoundingClientRect();
+    const start = this.#geom(win);
+    let g = { ...start }, last = null;
+    win.classList.add('moving');
+    this.classList.add('dragging');
+    const move = (e) => {
+      if (last) { g = this.#bounded({ ...g, x: g.x + (e.clientX - last.x) / rect.width, y: g.y + (e.clientY - last.y) / rect.height }, rect); this.#place(win, g); }
+      last = { x: e.clientX, y: e.clientY };
+    };
+    const key = (e) => {
+      const dx = e.key === 'ArrowLeft' ? -STEP : e.key === 'ArrowRight' ? STEP : 0, dy = e.key === 'ArrowUp' ? -STEP : e.key === 'ArrowDown' ? STEP : 0;
+      if (dx || dy) { g = this.#bounded({ ...g, x: g.x + dx, y: g.y + dy }, rect); this.#place(win, g); }
+      else if (e.key === 'Enter') done(false);
+      else if (e.key === 'Escape') done(true);
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    const press = (e) => { e.preventDefault(); e.stopPropagation(); this.#swallowUntil = performance.now() + 600; done(false); };
+    const done = (cancel) => {
+      removeEventListener('pointermove', move, true);
+      removeEventListener('keydown', key, true);
+      removeEventListener('pointerdown', press, true);
+      if (cancel) this.#place(win, start);
+      win.classList.remove('moving');
+      this.classList.remove('dragging');
+      this.#sync(true);
+    };
+    addEventListener('pointermove', move, true);
+    addEventListener('keydown', key, true);
+    setTimeout(() => addEventListener('pointerdown', press, true), 0);
+  }
 }
 
 customElements.define('b-desk', BDesk);

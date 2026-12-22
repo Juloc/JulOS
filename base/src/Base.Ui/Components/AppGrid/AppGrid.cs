@@ -91,7 +91,7 @@ public sealed class AppTile(AppEntry app) : IComponent
     public void Write(ref Html h)
     {
         h.Open(Tag.A); h.Class("tl"u8);
-        if (Cell is { } cell) { h.Class("ic-c" + cell.Col.ToString(System.Globalization.CultureInfo.InvariantCulture)); h.Class("ic-r" + cell.Row.ToString(System.Globalization.CultureInfo.InvariantCulture)); }
+        Cell?.Write(ref h);
         h.Set(Attr.Href, app.Href);
         if (!Base.Service.RequestChecks.IsLocalPath(app.Href)) h.NewTab();
         if (Arrange) h.Set(DataApp, app.Id);
@@ -113,6 +113,12 @@ public sealed class AppFolder(string id, string name, IReadOnlyList<AppEntry> ap
 
     internal string Action { get; init; } = "";
 
+    /// <summary>The cells the person gave this folder in the free grid (decision 870); none: the script places it.</summary>
+    internal DeskIcon? Cell { get; init; }
+
+    /// <summary>The id of the folder in the free grid (<c>folder-N</c>), told to the script as <c>data-key</c>.</summary>
+    internal string? Key { get; init; }
+
     public void Write(ref Html h)
     {
         WriteButton(ref h);
@@ -125,7 +131,7 @@ public sealed class AppFolder(string id, string name, IReadOnlyList<AppEntry> ap
     internal void WriteButton(ref Html h)
     {
         var panel = Panel;
-        h.Open(Tag.Button); h.Class("tl"u8); h.Class("folder"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, panel);
+        h.Open(Tag.Button); h.Class("tl"u8); h.Class("folder"u8); Cell?.Write(ref h); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, panel); if (Key is not null) h.Set(Attr.Data("key"), Key);
         h.Open(Tag.Span); h.Class("ico"u8); h.Class("fold"u8);
         for (var i = 0; i < apps.Count && i < 4; i++) new AppIcon(apps[i]).Write(ref h);
         h.Close(Tag.Span);
@@ -214,6 +220,9 @@ public sealed class AppGrid(IReadOnlyList<AppEntry> apps, DeskState state, strin
     /// kind <c>folder</c>), with script (<c>b-grid</c>, <c>Grid.js</c>) by dragging a tile onto a tile (a new folder), onto a folder (it joins), out of an open folder (it leaves) and within a row (the order). A search shows no arrangement.
     /// </summary>
     public bool Manage { get; init; }
+
+    /// <summary>With <see cref="Manage"/>: the small form for a new folder under the grid. The start menu of the desk leaves it out (the owner, 21 Dec: a folder is made by dragging an icon onto another).</summary>
+    public bool NewFolder { get; init; } = true;
 
     /// <summary>
     /// The drawer of a phone (decision 469): the search, then every app by name in one flat grid, no favourites, no folders, no forms (the folders live on the home screen). The tiles name their apps, for the launcher's script
@@ -309,7 +318,7 @@ public sealed class AppGrid(IReadOnlyList<AppEntry> apps, DeskState state, strin
         foreach (var folder in made) folder.WritePanel(ref h);
         if (Manage)
         {
-            FolderForms.Write(ref h, action, null, apps, []);
+            if (NewFolder) FolderForms.Write(ref h, action, null, apps, []);
             // what the script copies for a folder it makes: the panel's form, empty
             h.Open(Tag.Template); h.Class("fo-tpl"u8); FolderForms.Write(ref h, action, "", apps, []); h.Close(Tag.Template);
         }

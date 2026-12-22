@@ -16,8 +16,15 @@ if (typeof document !== 'undefined') {
     const panel = e.target;
     if (e.newState !== 'open' || !(panel instanceof HTMLElement) || !panel.classList.contains('anchored')) return;
     if (matchMedia('(max-width: 599px)').matches) { panel.classList.remove('placed'); return; }       // a phone's panels have their places in the stylesheet (decision 851), whoever opened them
+    // the notices stand above the end of the taskbar: the cards' right edge on the bar's, a little above it (the owner, 21 Dec); the panel's padding is room for the shadows
+    const bar = panel.classList.contains('d-notices') ? document.querySelector('.d-dock')?.getBoundingClientRect() : null;
+    if (bar) {
+      panel.classList.add('placed');
+      Object.assign(panel.style, { left: 'auto', top: 'auto', right: Math.round(innerWidth - bar.right - 16) + 'px', bottom: Math.round(innerHeight - bar.top + 14 - 16) + 'px' });
+      return;
+    }
     const button = (e.source instanceof Element ? e.source : null) ?? document.querySelector(`[popovertarget="${CSS.escape(panel.id)}"]`);
-    if (!button || !button.closest('.d-dock, .anchor-here')) { panel.classList.remove('placed'); return; }
+    if (!button || !button.closest('.d-dock, .anchor-here, .d-start')) { panel.classList.remove('placed'); return; }
     const at = button.getBoundingClientRect();
     panel.classList.add('placed');
     // the size is not known before it is shown: place it once now (the old size is kept from the last time), and again when it is shown

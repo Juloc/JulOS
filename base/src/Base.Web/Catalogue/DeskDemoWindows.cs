@@ -18,10 +18,12 @@ internal static class DeskDemoWindows
         public string? Href { get; init; }
         public bool Current { get; init; }
         public bool Button { get; init; }
+        public string? Act { get; init; }      // data-rm: what a press of this button asks of the pretend remote window (min, close)
 
         public void Write(ref Html h)
         {
             h.Open(tag); h.Class(cls); h.AttrT(Attr.AriaLabel, labelKey);
+            if (Act is not null) h.Set(Attr.Data("rm"), Act);
             if (Button) h.Set(Attr.Type, "button");
             if (Href is not null) h.Set(Attr.Href, Href);
             if (Current) h.Set(Attr.AriaCurrent, "page");
@@ -138,4 +140,79 @@ internal static class DeskDemoWindows
         if (current) a.Set(Attr.AriaCurrent, "page");
         return a;
     }
+
+    // ---- the Remote and Updates mock apps (only for a look at the taskbar with a remote session and at updates; a real host draws its own) ----
+
+    private static El Tool(string icon, string key, bool chevron = false, bool count = false)
+    {
+        var t = new El(Tag.Span, new Icon(icon), new El(Tag.Span, W(key))).Class("rm-tool");
+        if (count) t.Add(new El(Tag.B, new Text("")).Class("rm-n"));
+        if (chevron) t.Add(new Icon(Ic.Down));
+        return t;
+    }
+
+    /// <summary>One small window of the pretend remote screen: its session and id match the host's list (<c>DeskDemoRemote</c>), its place is the stylesheet's.</summary>
+    private static El RemoteWin(string session, string rid, string icon, string titleKey, params IComponent[] body) =>
+        new El(Tag.Section,
+            new El(Tag.Div, new Icon(icon), new El(Tag.B, W(titleKey)), new El(Tag.Span).Class("d-grow"),
+                new Named(Tag.Button, "rm-ctl", "desk.minimize", new Icon(Ic.Minus)) { Button = true, Act = "min" },
+                new Named(Tag.Button, "rm-ctl", "common.close", new Icon(Ic.X)) { Button = true, Act = "close" }).Class("rm-bar2"),
+            new El(Tag.Div, body).Class("rm-body")).Class("rm-win").Set(Attr.Data("session"), session).Set(Attr.Data("rid"), rid);
+
+    private static El Folder(string key) => new El(Tag.Span, new Icon(Ic.Folder), new El(Tag.Span, W(key))).Class("rm-folder");
+
+    private static El Desk(string icon, string key) => new El(Tag.Span, new Icon(icon), new El(Tag.Span, W(key))).Class("rm-di");
+
+    /// <summary>The Remote window: the toolbar of a remote session (the pill with its green dot and name, the count of its windows, keys, view, clipboard, more) over its screen: a landscape, a column of desktop icons and the session's windows.</summary>
+    /// <summary>The session's bar in the title bar of the Remote window (<see cref="DeskWin.Bar"/>): the session pill, the windows, the keys, the view, the clipboard and more; one bar as in the owner's reference.</summary>
+    public static IComponent RemoteBar() => new El(Tag.Span,
+            new Named(Tag.Button, "rm-pill", K("rm.session"), new El(Tag.Span).Class("rm-dot"), new El(Tag.B, new Text("Office PC")).Class("rm-name"), new Icon(Ic.Down)) { Button = true },
+            new El(Tag.Span).Class("d-grow"), Tool(Ic.Grid, "rm.windows", count: true), Tool(Ic.Keyboard, "rm.keys"), Tool(Ic.Monitor, "rm.view", chevron: true),
+            new Named(Tag.Span, "rm-ic", K("rm.clip"), new Icon(Ic.Clipboard)), new Named(Tag.Span, "rm-ic", K("more"), new Icon(Ic.More))).Class("rm-bar");
+
+    public static IComponent Remote() => new El(Tag.Div,
+        new Named(Tag.Div, "rm-screen", K("rm.screen"),
+            new El(Tag.Div, Desk(Ic.User, "rm.home"), Desk(Ic.Folder, "rm.projects"), Desk(Ic.Draft, "rm.notes")).Class("rm-icons"),
+            RemoteWin("office", "1", Ic.Inbox, "rm.inbox", new El(Tag.Div, W("rm.l1")).Class("rm-h"), new El(Tag.Div, W("rm.l2")).Class("rm-sub")),
+            RemoteWin("office", "2", Ic.Draft, "rm.draft", new El(Tag.Div, W("rm.l1")).Class("rm-h"), new El(Tag.Div, W("rm.l2")).Class("rm-sub")),
+            RemoteWin("office", "3", Ic.Folder, "rm.projects", Folder("rm.f1"), Folder("rm.f2"), Folder("rm.f3")),
+            RemoteWin("laptop", "1", Ic.Inbox, "rm.inbox", new El(Tag.Div, W("rm.l2")).Class("rm-sub")))).Class("rm-app");
+
+    /// <summary>The root of the Updates window: the script (<c>DeskDemo.js</c>, <c>b-deskupdates</c>) with the words of its steps.</summary>
+    private sealed class UpdatesRoot(params IComponent[] children) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            h.Use("c/DeskDemo.js");
+            h.Open(Tag.BDeskUpdates); h.Class("up"u8); h.AttrT(Attr.Data("steps"), K("upd.steps"));
+            foreach (var c in children) c.Write(ref h);
+            h.Close(Tag.BDeskUpdates);
+        }
+    }
+
+    private static El Progress() => new El(Tag.Progress).Class("up-bar").Set(Attr.Max, "100").Set(Attr.Value, "0");
+
+    private static El UpdateRow(string id, AppEntry app) => new El(Tag.Div,
+        new AppIcon(app),
+        new El(Tag.Div, new El(Tag.B, new Text(app.Name)), new El(Tag.Span, new Text("1.0.1 \u2192 1.0.2")).Class("up-ver"),
+            new El(Tag.Div, Progress(), new El(Tag.Span).Class("up-step")).Class("up-prog").Flag(Attr.Hidden),
+            new El(Tag.Span, new Icon(Ic.Check), W("upd.done")).Class("up-ok").Flag(Attr.Hidden)).Class("up-info"),
+        new El(Tag.Button, W("upd.go")).Class("btn up-go").Set(Attr.Type, "button")).Class("up-row").Set(Attr.Data("id"), id);
+
+    /// <summary>
+    /// The Updates window: three rows (JulOS, Docker, Finance), one button each and one for all. A press runs a SIMULATED progress (back up, download, install, restart, check), then "Up to date". Updating JulOS itself covers the whole window with an overlay.
+    /// A real host gets the progress by polling its OWN server's status endpoint; the browser never talks to the update agent (the script of <c>DeskDemo.js</c> only plays the steps).
+    /// </summary>
+    public static IComponent Updates()
+    {
+        var julos = new AppEntry("julos", "JulOS", "/icon.svg", "/", ImageHref: AppIcons.FamilyPath("julos"));
+        var docker = new AppEntry("docker", "Docker", "/icon.svg", "/", Symbol: "cpu", ImageHref: AppIcons.FamilyPath("docker"));
+        var finance = new AppEntry("finance", "Finanzen", "/icon.svg", "/", Symbol: "coin", ImageHref: AppIcons.FamilyPath("finance"));
+        return new UpdatesRoot(
+            new El(Tag.Div, new El(Tag.H2, new Say(K("upd.head"), ("n", "3"))), new El(Tag.Button, W("upd.all")).Class("btn go up-all").Set(Attr.Type, "button")).Class("up-top"),
+            new El(Tag.Div, UpdateRow("julos", julos), UpdateRow("docker", docker), UpdateRow("finance", finance)).Class("up-list"));
+    }
+
+    /// <summary>The made-up address of the Updates app; its window is one of the desk's own programs, so nothing is asked there.</summary>
+    public const string UpdatesOrigin = "https://updates.example.com/";
 }

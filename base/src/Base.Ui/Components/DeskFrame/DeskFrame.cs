@@ -30,6 +30,12 @@ public sealed class DeskWin(AppEntry app, DeskWindow place, IComponent body) : I
     /// <summary>The window is made of <c>body</c> and stays so (the demo desk's Files and To-Do windows, decision 851): on a phone it counts as a program (a card in the open apps, an app that fills the screen) though the script never puts a frame in it.</summary>
     public bool Own { get; init; }
 
+    /// <summary>What a program puts into its title bar instead of the title (a remote session's bar: the session, its windows, the keys and the view, decision 850, the owner's reference): one bar, not a second one in the window. The title stays for the screen reader.</summary>
+    public IComponent? Bar { get; init; }
+
+    /// <summary>The id of the window's app.</summary>
+    public string AppId => app.Id;
+
     /// <summary>A fraction of the work area as the step of 5 % a stylesheet class names (0 to 100).</summary>
     private static string Step(string prefix, double fraction) => prefix + ((int)Math.Round(Math.Clamp(fraction, 0, 1) * 20, MidpointRounding.AwayFromZero) * 5).ToString(CultureInfo.InvariantCulture);
 
@@ -60,11 +66,12 @@ public sealed class DeskWin(AppEntry app, DeskWindow place, IComponent body) : I
         var title = new Inline((ref Html w) =>
         {
             new AppIcon(filled).Write(ref w);
-            w.Open(Tag.B); w.Text(Title is { Length: > 0 } ? Title : a.Name); w.Close(Tag.B);
-            w.Open(Tag.Span); w.Class("d-grow"u8); w.Close(Tag.Span);
+            w.Open(Tag.B); if (Bar is not null) w.Class("sr-only"u8); w.Text(Title is { Length: > 0 } ? Title : a.Name); w.Close(Tag.B);
+            if (Bar is { } bar) { w.Open(Tag.Span); w.Class("d-wtools"u8); bar.Write(ref w); w.Close(Tag.Span); }
+            else { w.Open(Tag.Span); w.Class("d-grow"u8); w.Close(Tag.Span); }
             // minimise, maximise and close: buttons that only the script of the desk shows (b-desk:defined), a window without script is where the desk left it
             w.Open(Tag.Span); w.Class("d-wctl"u8);
-            Control(ref w, "split", "desk.snap_layouts", Ic.Sidebar);
+            Control(ref w, "reload", "desk.reload", Ic.Refresh);      // reload the program in this window (the owner, 21 Dec: the layouts stay on the maximise button and in the menu)
             Control(ref w, "min", "desk.minimize", Ic.Minus);
             Control(ref w, "max", "desk.maximize", null);
             Control(ref w, "close", "common.close", Ic.X);
@@ -109,6 +116,12 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
 
     /// <summary>The windows the page writes, in the order they are drawn (the last is the highest).</summary>
     public IReadOnlyList<DeskWin> Windows { get; init; } = [];
+
+    /// <summary>
+    /// Windows of the host's own programs that are not open yet (<see cref="DeskWin.Own"/>, written from <c>body</c>): each stands in the page as a template the script copies when the app's link is used (its icon, its key, the start menu),
+    /// so a program the host draws itself opens like any other. Without script the link works as it is.
+    /// </summary>
+    public IReadOnlyList<DeskWin> OwnApps { get; init; } = [];
 
     /// <summary>
     /// The widgets the host knows (SHELL-04, decision 402): the person's choice (<see cref="DeskState.Widgets"/>) is drawn from them, on the wall and on the phone's home, and the picker lists them. A tile is a frame of its fixed size at the widget's address
@@ -172,11 +185,17 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
     /// <summary>A small status at the right of the taskbar, before the clock (decision 817): a connection, a battery, a session; none by default.</summary>
     public IComponent? Status { get; init; }
 
+    /// <summary>The updates (decision 903): the key left of the clock with the number of waiting ones, and the sheet over the screen while the desk's own server is updated; none: the host has none.</summary>
+    public DeskUpdates? Updates { get; init; }
+
     /// <summary>The 3D picture of the start button (a path of this server, e.g. the family's <c>julos</c> picture); none, or a picture that is not a path of this server: the kit's grid symbol (decision 850).</summary>
     public string? StartImage { get; init; }
 
     /// <summary>The 3D picture of the remote key, the first key of the remote group of the taskbar (a path of this server, e.g. the family's <c>remote</c> picture); none, or a path that is not one of this server: the kit's monitor symbol.</summary>
     public string? RemoteImage { get; init; }
+
+    /// <summary>The id of the app that shows the remote sessions (the Remote app): while a session is told (<c>setSession</c>), its window has no key of its own; the remote group's first key stands for it (the owner, 22 Dec: one remote icon).</summary>
+    public string? RemoteApp { get; init; }
 
 
     internal static bool Searching(string? query) => query is { } q && AppSearch.Fold(q).Length > 0;
@@ -224,6 +243,7 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         h.Open(Tag.BDesk); h.Class("d-desk"u8);
         if (SaveTo is { } save) h.Set(DataSave, save);
         if (Base.Service.RequestChecks.IsOwnImagePath(RemoteImage)) h.Set(Attr.Data("remote-icon"), RemoteImage!);
+        if (RemoteApp is { } ra && ra.Length > 0) h.Set(Attr.Data("remote-app"), ra);
         // the places of this app open as windows (decision 502): the script reads the id of the app and the path of this desk (it never opens that one); a deep link names the place to open
         var places = OwnPlaces && Places is not null;
         if (places) { h.Set(Attr.Data("places"), Places!.Id); h.Set(Attr.Data("places-name"), Places.Name); h.Set(Attr.Data("desk-path"), action); if (DeskPlaces.OpenPath(Open, action) is { } open) h.Set(Attr.Data("open"), open); }
@@ -237,18 +257,13 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         else { h.Open(Tag.Div); h.Class("d-wall"u8); h.Close(Tag.Div); }
         var tiles = WidgetTiles.Resolve(state, WidgetCatalog);
         h.Open(Tag.Main); h.Class("d-work"u8); h.Set(Attr.Id, "main"); h.Set(Attr.Tabindex, "-1");
-        if (tiles.Count > 0)
-        {
-            h.Open(Tag.BWidgets); h.Class("d-widgets"u8); h.Use("c/Widgets.js"); if (SaveTo is { } to) h.Set(DataSave, to);
-            WidgetTiles.WriteAll(ref h, tiles, origins, action);
-            h.Close(Tag.BWidgets);
-        }
-        WriteIcons(ref h, shown, byId);
+        WriteIcons(ref h, shown, byId, tiles, origins);
         foreach (var window in Windows) window.Write(ref h, DeskFrames.Framable(window.Href, origins) || (places && window.App.Id == Places!.Id && RequestChecks.IsLocalPath(window.Href)));
         h.Close(Tag.Main);
         new DeskDock(pinned, action) { StartImage = StartImage, Tray = new Inline((ref Html t) => WriteTray(ref t, caller, NoticeCount > 0 ? NoticeCount : caller.Unread)) }.Write(ref h);
-        WriteStart(ref h, shown, caller.Name);
+        WriteStart(ref h, shown, caller, ShellFrame.PersonHref(info, scope), ShellFrame.SettingsHref(info, scope));
         if (origins.Count > 0 || places) WriteTemplate(ref h);
+        foreach (var own in OwnApps) { h.Open(Tag.Template); h.Class("d-owntpl"u8); h.Set(Attr.Data("app"), own.AppId); own.Write(ref h, false); h.Close(Tag.Template); }
         if (places) WritePlacesIcon(ref h, Symbols?.Fill([Places!])[0] ?? Places!);
         h.Close(Tag.BDesk);
 
@@ -258,10 +273,10 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         // outside the desk element: the desk is not displayed on a phone, and the quick button of the notices panel opens this panel there
         if (SearchAt is { } searchAt) SearchPanel.Write(ref h, searchAt);
         // the centre of the notifications (SHELL-05): the popover of the taskbar's clock and of the phone's status bar, so also outside the desk element
-        WriteNotices(ref h, unread, caller);
+        WriteNotices(ref h, unread, caller, ShellFrame.SettingsHref(info, scope));
+        if (Updates is { } updates) new DeskUpdatesSheet(updates).Write(ref h);
         if (WidgetCatalog.Count > 0) WidgetTiles.WritePicker(ref h, state, WidgetCatalog, action, WidgetsOpen);
         NotifyHost.Write(ref h);
-        ShellFrame.PersonMenu(ref h, info, scope, caller, next, "d-menu");
         ZoneReporter.Write(ref h, caller);
     }
 
@@ -269,19 +284,23 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
     /// The icons on the wall (decision 506, pattern D1): the person's grid, the same tiles and folders as the phone's home screen, as a column from the top left that flows into the next one. They stand under the windows and beside the widgets (<c>.d-icons</c>);
     /// the work area ends above the taskbar. Plain links and popovers: without script a click opens (a folder opens its panel); the script adds select and double-click.
     /// </summary>
-    private void WriteIcons(ref Html h, List<AppEntry> shown, Dictionary<string, AppEntry> byId)
+    private void WriteIcons(ref Html h, List<AppEntry> shown, Dictionary<string, AppEntry> byId, List<(WidgetEntry Entry, string Size)> tiles, IReadOnlyCollection<string> origins)
     {
         var (ids, folders) = Launcher.HomeSet(state, shown, byId, action, "dw-");
-        if (ids.Count == 0 && folders.Count == 0) return;
+        if (ids.Count == 0 && folders.Count == 0 && tiles.Count == 0) return;
         h.Open(Tag.Nav); h.Class("d-icons"u8); h.AttrT(Attr.AriaLabel, "grid.apps");
         h.Use("c/DeskIcons.js");
-        var cells = (state.Icons ?? []).GroupBy(i => i.App).ToDictionary(g => g.Key, g => g.First());
-        // the cells the person gave stand in the grid; every other icon and the folders stand in the centred row along the top (decision 850)
-        foreach (var id in ids) if (cells.ContainsKey(id)) DeskTiles.Write(ref h, byId[id], state, action, false, arrange: true, cell: cells[id]);
-        h.Open(Tag.Div); h.Class("d-row"u8);
-        foreach (var id in ids) if (!cells.ContainsKey(id)) DeskTiles.Write(ref h, byId[id], state, action, false, arrange: true);
+        var cells = (state.Icons ?? []).Where(i => i.Widget is null).GroupBy(i => i.App).ToDictionary(g => g.Key, g => g.First());
+        // ONE free grid of cells of 96 px (decision 870): icons, folders and widgets, each where the person put it; what has no cell yet is placed by the script (DeskGrid.js settle), without script the grid flows
+        foreach (var id in ids) DeskTiles.Write(ref h, byId[id], state, action, false, arrange: true, cell: cells.GetValueOrDefault(id));
         foreach (var folder in folders) folder.WriteButton(ref h);
-        h.Close(Tag.Div);
+        if (tiles.Count > 0)
+        {
+            // the widgets are children of the one grid (display: contents); Widgets.js edits them, DeskIcons.js places them
+            h.Open(Tag.BWidgets); h.Class("d-widgets"u8); h.Use("c/Widgets.js"); if (SaveTo is { } to) h.Set(DataSave, to); h.AttrT(Attr.Data("done"), "desk.edit_done");
+            WidgetTiles.WriteAll(ref h, tiles, origins, action, state.Icons);
+            h.Close(Tag.BWidgets);
+        }
         h.Close(Tag.Nav);
         foreach (var folder in folders) folder.WritePanel(ref h);
         WriteIconMenu(ref h, ids, byId);
@@ -366,9 +385,16 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
     private void WriteTray(ref Html h, Caller caller, int unread)
     {
         h.Open(Tag.Span); h.Class("d-tray"u8);
+        // the overview of all windows (Alt+O), left of the clock (the owner, 21 Dec); only the script of the switcher shows it
+        h.Open(Tag.Button); h.Class("d-sw-btn"u8); h.Class("d-tray-btn"u8); h.Set(Attr.Type, "button"); h.Set(DataSwitch, "overview"); h.AttrT(Attr.AriaLabel, "desk.overview"); h.AttrT(Attr.Title, "desk.overview");
+        Icon.Write(ref h, Ic.Monitor);
+        h.Close(Tag.Button);
+        if (Updates is { } updates) new DeskUpdatesKey(updates).Write(ref h);
         new Tray(new TrayData { Notices = unread, Status = Status, Zone = caller.Zone, DeviceZone = caller.DeviceZone }, NoticesId).Write(ref h);
         h.Close(Tag.Span);
     }
+
+    private static readonly string[] ToolIcons = [Ic.Grid, Ic.Keyboard, Ic.Monitor, Ic.Clipboard, Ic.Volume, Ic.More, Ic.Down];
 
     /// <summary>The window the script copies for a program that opens in one: the same markup as a window of the page, empty (nothing of a program is written from text by the script, SEC-05).</summary>
     private void WriteTemplate(ref Html h)
@@ -380,8 +406,38 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         h.Open(Tag.Template); h.Set(Attr.Id, "d-rowtpl");
         new WindowRow("{name}").Write(ref h);
         h.Close(Tag.Template);
+        h.Open(Tag.Template); h.Set(Attr.Id, "d-choicetpl");
+        new WindowChoice().Write(ref h);
+        h.Close(Tag.Template);
+        h.Open(Tag.Template); h.Set(Attr.Id, "d-linetpl");
+        new TaskMenuLine().Write(ref h);
+        h.Close(Tag.Template);
+        WriteTaskWords(ref h);
+        // the icons a program's bar in its title bar may name (Desk.js #programBar, DeskOpenFilter.js TOOL_ICONS): the script copies them, it never makes one
+        h.Open(Tag.Template); h.Set(Attr.Id, "d-tooltpl");
+        foreach (var ic in ToolIcons) { h.Open(Tag.Span); h.Set(Attr.Data("ic"), ic); Icon.Write(ref h, ic); h.Close(Tag.Span); }
+        h.Close(Tag.Template);
         h.Open(Tag.Template); h.Set(Attr.Id, "d-keytpl");
         new ContextMenu("dock", DeskMenus.DockExtra(action), new TaskKey(new AppEntry("", "", "/icon.svg", "/")) { Dock = true }) { Class = "d-item" }.Write(ref h);
+        h.Close(Tag.Template);
+    }
+
+    /// <summary>
+    /// The words and the small pictures the taskbar's lists and menus say (the owner's reference of 22 Dec). The script makes no text and no picture of its own: it reads these once (<c>template#d-words</c>, the words with <c>{name}</c> and <c>{n}</c>
+    /// filled in by it; <c>template#d-icons</c>, the sprite's pictures by name) and puts them into the rows it draws.
+    /// </summary>
+    private static void WriteTaskWords(ref Html h)
+    {
+        h.Open(Tag.Template); h.Set(Attr.Id, "d-words");
+        foreach (var (word, key) in new[] { ("active", "desk.tb_active"), ("open", "desk.tb_open"), ("min", "desk.minimised"), ("sessions", "desk.tb_sessions"), ("remote", "desk.tb_remote"), ("minimise", "desk.minimize"), ("restore", "desk.tb_restore"),
+            ("front", "desk.tb_front"), ("closeWin", "desk.tb_close_window"), ("openApp", "desk.open"), ("newWin", "desk.tb_new"), ("pin", "desk.pin"), ("unpin", "desk.unpin"), ("start", "desk.tb_start"), ("pinned", "desk.tb_pinned"), ("showSessions", "desk.tb_sessions_show") })
+        { h.Open(Tag.I); h.Set(Attr.Data("w"), word); h.T(key); h.Close(Tag.I); }
+        foreach (var (word, key, arg) in new[] { ("programs", "desk.tb_programs", "name"), ("closeNamed", "desk.close_named", "name"), ("many", "desk.tb_many", "n") })
+        { h.Open(Tag.I); h.Set(Attr.Data("w"), word); h.T(key, arg, "{" + arg + "}"); h.Close(Tag.I); }
+        h.Close(Tag.Template);
+        h.Open(Tag.Template); h.Set(Attr.Id, "d-icons");
+        foreach (var name in new[] { Ic.Check, Ic.Minus, Ic.Plus, Ic.Monitor, Ic.Pin, Ic.PinOff, Ic.Restore, Ic.Square, Ic.X })
+        { h.Open(Tag.I); h.Set(Attr.Data("i"), name); Icon.Write(ref h, name); h.Close(Tag.I); }
         h.Close(Tag.Template);
     }
 
@@ -393,30 +449,45 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         h.Close(Tag.Template);
     }
 
-    private void WriteStart(ref Html h, IReadOnlyList<AppEntry> shown, string? personName)
+    private void WriteStart(ref Html h, IReadOnlyList<AppEntry> shown, Caller caller, string profile, string settings)
     {
+        var personName = caller.Name;
         var open = Searching(Query);
         OpenPanel(ref h, StartId, "d-start", "d-shown", open);
         if (open) new LinkButton(action, "common.close", ButtonKind.Quiet) { IconName = Ic.X, IconOnly = true }.Write(ref h);
-        new AppGrid(shown, state, Query, action) { IdPrefix = "s-", ContextMenus = true, Manage = true, SaveTo = SaveTo }.Write(ref h);
-        // the foot of the start menu (decision 850): the search of every source and the person menu live here, not in the bar
+        new AppGrid(shown, state, Query, action) { IdPrefix = "s-", ContextMenus = true, Manage = true, NewFolder = false, SaveTo = SaveTo }.Write(ref h);
+        // the apps this device opened last (the owner, 21 Dec): Desk.js keeps them in this browser and fills the row with copies of the grid's tiles; hidden until it has one
+        h.Open(Tag.Section); h.Class("d-recent"u8); h.Flag(Attr.Hidden);
+        h.Open(Tag.H2); h.Class("grid-title"u8); h.T("desk.recents"); h.Close(Tag.H2);
+        h.Open(Tag.Div); h.Class("tiles"u8); h.Class("d-recent-tiles"u8); h.Close(Tag.Div);
+        h.Close(Tag.Section);
+        // the foot of the start menu (the owner, 21 Dec): the person on the left opens the profile in the settings (no menu of its own); on the right the search, the settings and sign out. The overview of all windows is in the taskbar.
         h.Open(Tag.Div); h.Class("d-start-foot"u8);
-        if (SearchAt is not null)
-        {
-            h.Open(Tag.Button); h.Class("d-sf"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, SearchPanel.Id); h.AttrT(Attr.Title, "desk.search_key");
-            Icon.Write(ref h, Ic.Search); h.Open(Tag.Span); h.T("search.title"); h.Close(Tag.Span);
-            h.Close(Tag.Button);
-        }
-        // the overview of all windows (Alt+O): a line here, not a loose key in the tray (decision 850); only the script of the switcher shows it
-        h.Open(Tag.Button); h.Class("d-sf"u8); h.Class("d-sw-btn"u8); h.Set(Attr.Type, "button"); h.Set(DataSwitch, "overview"); h.AttrT(Attr.Title, "desk.overview");
-        Icon.Write(ref h, Ic.Monitor); h.Open(Tag.Span); h.T("desk.overview"); h.Close(Tag.Span);
-        h.Close(Tag.Button);
         if (personName is { Length: > 0 } person)
         {
-            h.Open(Tag.Button); h.Class("d-sf"u8); h.Class("d-sf-person"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, "person-menu"); h.Set(Attr.AriaHasPopup, "menu"); h.AttrT(Attr.AriaLabel, "shell.person_menu");
+            h.Open(Tag.A); h.Class("d-sf"u8); h.Class("d-sf-person"u8); h.Set(Attr.Href, profile); h.AttrT(Attr.Title, "shell.person_menu");
             Initial(ref h, person); h.Open(Tag.Span); h.Text(person); h.Close(Tag.Span);
+            h.Close(Tag.A);
+        }
+        h.Open(Tag.Span); h.Class("d-sf-end"u8);
+        if (SearchAt is not null)
+        {
+            h.Open(Tag.Button); h.Class("d-sf"u8); h.Class("d-sf-icon"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, SearchPanel.Id); h.AttrT(Attr.AriaLabel, "search.title"); h.AttrT(Attr.Title, "desk.search_key");
+            Icon.Write(ref h, Ic.Search);
             h.Close(Tag.Button);
         }
+        h.Open(Tag.A); h.Class("d-sf"u8); h.Class("d-sf-icon"u8); h.Set(Attr.Href, settings); h.AttrT(Attr.AriaLabel, "desk.settings"); h.AttrT(Attr.Title, "desk.settings");
+        Icon.Write(ref h, Ic.Sliders);
+        h.Close(Tag.A);
+        if (personName is { Length: > 0 })
+        {
+            Form.Begin(ref h, "/sign-out", "");
+            h.Open(Tag.Button); h.Class("d-sf"u8); h.Class("d-sf-icon"u8); h.Set(Attr.Type, "submit"); h.AttrT(Attr.AriaLabel, "shell.sign_out"); h.AttrT(Attr.Title, "shell.sign_out");
+            Icon.Write(ref h, Ic.Logout);
+            h.Close(Tag.Button);
+            h.Close(Tag.Form);
+        }
+        h.Close(Tag.Span);
         h.Close(Tag.Div);
         h.Close(Tag.Div);
     }
@@ -439,31 +510,28 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         h.Close(Tag.BPhone);
     }
 
-    private void WriteNotices(ref Html h, int unread, Caller caller)
+    private void WriteNotices(ref Html h, int unread, Caller caller, string settings)
     {
         // the single notices above a calendar, at the clock of the taskbar (decision 817); the phone's status bar opens the same panel from the top (decision 851): the clock and the person menu, the quick buttons, then the notices
         var panel = new AnchoredPopover(NoticesId, new Inline((ref Html p) =>
         {
-            WritePhoneHead(ref p, caller);
+            WritePhoneHead(ref p, caller, settings);
             p.Open(Tag.H2); p.Class("grid-title"u8); p.T("notif.title"); p.Close(Tag.H2);
             if (Notices is { } n) n.Write(ref p);
             else DeskPanel.Write(ref p, unread);
-            DeskCalendar.Write(ref p);
+            DeskCalendar.Write(ref p, new TrayData { Zone = caller.Zone, DeviceZone = caller.DeviceZone });
+            // a phone: the grip at the foot closes the panel by a tap, or pushed up (Phone.js); the approved mock-up of 20 Dec
+            p.Open(Tag.Button); p.Class("p-grip"u8); p.Set(Attr.Type, "button"); p.Set(Attr.PopoverTarget, NoticesId); p.Set(Attr.Of("popovertargetaction"), "hide"); p.AttrT(Attr.AriaLabel, "notif.close"); p.Close(Tag.Button);
         })) { Class = "d-notices", Align = PopoverAlign.End };
         panel.Write(ref h);
     }
 
-    /// <summary>The top of the phone's panel (hidden from 600 px): the time over the date, the person's initial that opens the person menu, and the quick buttons the host offers with the search.</summary>
-    private void WritePhoneHead(ref Html h, Caller caller)
+    /// <summary>The top of the phone's panel (hidden from 600 px): the time over the date, the way into the settings, and the quick buttons the host offers with the search.</summary>
+    private void WritePhoneHead(ref Html h, Caller caller, string settings)
     {
         h.Open(Tag.Div); h.Class("p-head"u8);
         Tray.WriteClock(ref h, new TrayData { Zone = caller.Zone, DeviceZone = caller.DeviceZone });
-        if (caller.Name is { Length: > 0 } name)
-        {
-            h.Open(Tag.Button); h.Class("d-mb"u8); h.Class("d-person"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, "person-menu"); h.Set(Attr.AriaHasPopup, "menu"); h.AttrT(Attr.AriaLabel, "shell.person_menu");
-            Initial(ref h, name);
-            h.Close(Tag.Button);
-        }
+        h.Open(Tag.A); h.Class("d-mb"u8); h.Class("p-gear"u8); h.Set(Attr.Href, settings); h.AttrT(Attr.AriaLabel, "desk.settings"); h.AttrT(Attr.Title, "desk.settings"); Icon.Write(ref h, Ic.Sliders); h.Close(Tag.A);
         h.Close(Tag.Div);
         var tiles = new List<QuickTile>(Quick);
         if (tiles.Count == 0 && SearchAt is null) return;

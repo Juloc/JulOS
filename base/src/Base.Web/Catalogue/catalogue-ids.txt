@@ -14,6 +14,7 @@ badge-with-a-text
 bar-chart--donut-and-line-chart
 bottom-sheet
 buttons
+buttons-in-every-place
 capsule-and-tabs
 card
 card-variants
@@ -41,7 +42,6 @@ colour-choice
 confirm
 confirm-dialog
 context-menu
-continue-reading
 copy-text
 country-list
 date--month-and-time-fields--and-a-choice-of-three
@@ -55,11 +55,10 @@ dialog-in-two-columns
 dialog-page
 dialog-with-a-notice
 difference-of-two-texts
+drag-helper
 dropdown-with-search
 el--text--t--say-and-sayat
 empty-state
-episode-card
-episode-grid
 error-card
 explorer-table
 explorer-table-that-keeps-its-title
@@ -69,7 +68,6 @@ file-drop
 file-rows-and-file-tiles
 filter-bar
 filter-chips-with-counts
-filter-dialog
 filter-sheet
 flag
 flash
@@ -78,10 +76,10 @@ foot-bar-of-a-step-flow
 form-dialog
 form-with-fields
 gallery
+glance-parts
 grouped-list
 head-field
 hero-card-with-a-number-trio
-hero-carousel
 hint
 hub-sign-in-in-a-frame-of-another-site
 hub-sign-in-in-its-own-window
@@ -107,17 +105,6 @@ main-and-side-column
 mark-choice
 mark-of-an-app
 marked-field
-<<<<<<< HEAD
-=======
-media-card
-media-card-with-availability
-media-hero
-media-item
-media-kind-bar
-media-list-bar
-media-preview
-media-row
->>>>>>> origin/dev
 menu
 menu-badge
 meter-with-a-threshold-mark
@@ -127,6 +114,7 @@ month-grid
 more-link
 notices-and-badges
 notifications
+notifications-tray
 number-boxes
 page-head
 page-head-with-two-actions
@@ -135,12 +123,13 @@ pager-that-loads-in-place
 part-that-arrives-later
 passkey-button
 period-stepper
-phone-top-bar-switch
 pill
+popover-anchored-to-a-button
 post-and-swap
 post-button
 problem-notice
 problem-of-a-form
+profile
 progress-and-numbers
 push-switch
 qr-code-and-steps
@@ -149,13 +138,14 @@ range-with-two-ends
 result-box
 result-card
 ring--meter-and-spark
+round-close-button
 rows-with-meters--links-and-tags
 search-results-and-sources
 secret-shown-once
 settings-group
 settings-group-in-error
 settings-groups-on-one-page
-settings-layout
+settings-menu-entry
 settings-under-one-form
 settings-with-a-placeholder
 short-date
@@ -188,7 +178,9 @@ table-with-groups
 table-with-row-keys
 table-with-tinted-rows
 task-row-with-a-tick-ring
+taskbar--the-list-of-a-click-and-the-lines-of-a-menu
 taskbar--windows-of-an-app
+taskbar-key-with-strokes
 terminal-and-remote-desktop-screens
 text-cut-after-some-lines
 text-steps-and-flow-steps
@@ -202,8 +194,7 @@ title--back-link-and-big-head
 toast-with-undo
 toggle-chip
 toolbar
-top-ten-list
-top-ten-row
+tray--the-status-area
 twelve-months
 two-fields--password-eye-and-a-wide-button
 two-forms-on-a-page
@@ -219,3 +210,4 @@ words-of-time
 workspace--first-state
 # removed: chart - now "Chart area stacked" in the group Charts
 # removed: chart-horizontal-bars - now "Chart bars horizontal" in the group Charts
+# removed: settings-layout - the second column is gone (decision 859)

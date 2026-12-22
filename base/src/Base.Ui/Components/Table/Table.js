@@ -14,7 +14,7 @@
 //     new state tag, into the cells of that row (data-id) and column (data-live), in the wide cell and in the phone row's second line. Nothing else changes: ticks, search, sort, open groups and the scroll stay.
 //     The event "rows" (the 16-hex mark of the whole list, decision 838) is compared with data-rows of the hidden notice .t-changed: another mark shows it, the same mark hides it. No id travels; rows are never added or removed here.
 // The words (the count, "Done", the labels) come from data- attributes written by the server.
-import { h, icon, word, fragment } from './dom.js';
+import { h, icon, word, fragment, styled } from './dom.js';
 import { openMenuAt } from './menu-at.js';
 import { subscribe } from './stream.js';
 
@@ -79,6 +79,7 @@ class BTable extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this.#room?.disconnect();
     this.removeEventListener('click', this.#onClick);
     this.removeEventListener('click', this.#range);
     this.removeEventListener('contextmenu', this.#contextmenu);
@@ -256,6 +257,7 @@ class BTable extends HTMLElement {
     try {
       const answer = await fetch(url, { credentials: 'same-origin', headers: { 'X-Base-Part': '1', Accept: 'text/html' }, signal: AbortSignal.any([control.signal, AbortSignal.timeout(15000)]) });
       if (!answer.ok) throw new Error('status ' + answer.status);
+      await styled(answer);
       const markup = await answer.text();
       if (this.#run !== control) return;
       this.#run = null;
@@ -374,15 +376,28 @@ class BTable extends HTMLElement {
     document.addEventListener('keydown', this.#onKey);
   }
 
+  #room = null;
+
   // ---- widths of the columns (explorer): a grip at the end of every header cell that has room to be widened; kept per table in this browser
   #startResizing() {
     const key = this.dataset.key ? 'b-table:' + this.dataset.key : null;
     const heads = [...this.querySelectorAll('thead th')];
     let saved = {};
     try { saved = key ? JSON.parse(localStorage.getItem(key) || '{}') : {}; } catch { saved = {}; }
+    // the kept widths, never wider than the room: a width chosen in a wide window would push the last columns out of a narrower one, so what is too much is taken from the widest kept column first
+    const fit = () => {
+      const kept = heads.filter((th, i) => { const w = saved[i] >= MIN_WIDTH; th.style.width = w ? saved[i] + 'px' : ''; return w; });
+      const table = this.querySelector('table'), over = () => Math.ceil(table.offsetWidth - table.parentElement.clientWidth);
+      kept.sort((a, b) => b.offsetWidth - a.offsetWidth);
+      for (const th of kept) { const o = over(); if (o <= 0) break; th.style.width = Math.max(MIN_WIDTH, th.offsetWidth - o) + 'px'; }
+    };
+    fit();
+    let room = this.clientWidth;
+    this.#room?.disconnect();
+    this.#room = new ResizeObserver(() => { if (this.clientWidth !== room && !this.querySelector('.t-grip.drag')) { room = this.clientWidth; fit(); } });
+    this.#room.observe(this);
     heads.forEach((th, i) => {
       if (th.classList.contains('c-sel') || th.classList.contains('c-act') || th.classList.contains('c-active')) return;
-      if (saved[i] >= MIN_WIDTH) th.style.width = saved[i] + 'px';
       const grip = h('span', { class: 't-grip', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': this.dataset.resize, title: this.dataset.resize, tabindex: '0' });
       grip.addEventListener('pointerdown', (e) => {
         e.preventDefault();
@@ -395,7 +410,8 @@ class BTable extends HTMLElement {
           grip.removeEventListener('pointermove', move);
           grip.removeEventListener('pointerup', end);
           grip.removeEventListener('pointercancel', end);
-          if (key) { saved[i] = Math.round(th.getBoundingClientRect().width); try { localStorage.setItem(key, JSON.stringify(saved)); } catch { /* a full or closed store: the widths are for this visit only */ } }
+          saved[i] = Math.round(th.getBoundingClientRect().width); fit();
+          if (key) { try { localStorage.setItem(key, JSON.stringify(saved)); } catch { /* a full or closed store: the widths are for this visit only */ } }
         };
         grip.addEventListener('pointermove', move);
         grip.addEventListener('pointerup', end);
@@ -406,8 +422,8 @@ class BTable extends HTMLElement {
         if (k.key !== 'ArrowLeft' && k.key !== 'ArrowRight') return;
         k.preventDefault();
         const next = Math.max(MIN_WIDTH, Math.round(th.getBoundingClientRect().width + (k.key === 'ArrowRight' ? 16 : -16)));
-        th.style.width = next + 'px';
-        if (key) { saved[i] = next; try { localStorage.setItem(key, JSON.stringify(saved)); } catch { /* as above */ } }
+        saved[i] = next; fit();
+        if (key) { try { localStorage.setItem(key, JSON.stringify(saved)); } catch { /* as above */ } }
       });
       th.append(grip);
     });

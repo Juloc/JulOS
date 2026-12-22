@@ -10,8 +10,8 @@ using JulOS.Tools;
 namespace JulOS.Google;
 
 /// <summary>
-/// The owner's page of the Google client: what is stored (the id and whether a secret is there, never the secret), the version, the return addresses the client lists, and the linked apps that hold the right <c>google</c>, each with the return address Google must list
-/// for it (its origin and <c>/outside/google/callback</c>) and whether the client lists it already. The owner of the centre alone (decision 18). ONE batch of the read connection.
+/// The owner's page of the Google client: what is stored (the id and whether a secret is there, never the secret), the version, the return addresses the client lists, the ONE return address to enter at Google (JulOS's public address and
+/// <c>/outside/google/callback</c>, decision 145) with whether the client lists it, and the linked apps that hold the right <c>google</c>. The owner of the centre alone (decision 18). ONE batch of the read connection.
 /// </summary>
 [NoTool("the Google client is the owner's setting and holds a secret, never a tool (TOOL-04)")]
 public sealed class ReadGoogleClient : Service<None, GoogleView>
@@ -24,12 +24,14 @@ public sealed class ReadGoogleClient : Service<None, GoogleView>
         var owner = batch.Add(StoreErrors.IsOwnerSql, r => r.GetBoolean(0), c.UserId);
         var row = batch.Add(GoogleStore.Select, GoogleStore.Read);
         var apps = batch.Add(GoogleStore.AppsWith, r => (Name: r.GetString(0), Origin: r.GetString(1)), LinkRules.Google);
+        var issuer = batch.Add("select value #>> '{}' from instance_settings where key = $1", r => r.TextOrNull(0), IssuerSettings.Key);
         await batch.RunAsync(c.Ct);
         if (!owner.Items.Single()) return CentreErrors.OwnerOnly;
         var stored = row.Items.FirstOrDefault();
         var listed = stored?.RedirectUris ?? [];
-        return new GoogleView(stored?.ClientId, stored is not null, stored?.Version ?? 0, stored?.UpdatedAt, listed,
-            [.. apps.Items.Select(a => new GoogleAppRow(a.Name, a.Origin, GooglePaths.Callback(a.Origin), GoogleRules.Listed(listed, GooglePaths.Callback(a.Origin))))]);
+        var address = IssuerRules.CheckIssuer(issuer.Items.FirstOrDefault()).Issuer is { } hub ? GooglePaths.Callback(hub) : null;
+        return new GoogleView(stored?.ClientId, stored is not null, stored?.Version ?? 0, stored?.UpdatedAt, listed, address, address is not null && GoogleRules.Listed(listed, address),
+            [.. apps.Items.Select(a => new GoogleAppRow(a.Name, a.Origin))]);
     }
 }
 
@@ -121,4 +123,44 @@ public sealed class ReadGoogleForApp(SecretBox box, AuditStore audit) : Service<
         await audit.AddAsync(c.Tx, who.Name, Event, c.Client.Address, $"app={who.Origin} version={row.Version}", c.Ct);
         return DoorAnswer<GoogleClientDone>.Yes(new GoogleClientDone(row.ClientId, secret, row.Version));
     }
+}
+
+/// <summary>
+/// A linked app registers the start of a connect with the hub's client (<c>POST /api/apps/v1/google-return</c>, decision 145): JulOS keeps the link, its registered origin, the hash of the state and the time for
+/// <see cref="GooglePaths.ReturnLife"/> and one use, and answers the ONE address Google must send the browser to. The check of the key is made again inside the transaction (<c>401</c>), then <c>404 not_set</c> (no Google client),
+/// <c>503 unavailable</c> (JulOS has no public address: it is never guessed, least of all from the Host header), <c>409 origin</c> (not the registered origin of THIS link, or one that is neither https nor this machine) and
+/// <c>409 state</c> (the hash is known already). Old rows are swept on the way. No history line and no log: neither would say more than that a connect began.
+/// </summary>
+[NoTool("a door for connected apps, never a tool (TOOL-04)")]
+public sealed class RegisterGoogleReturn(TimeProvider clock) : Service<GoogleStartAsk, DoorAnswer<GoogleStartDone>>
+{
+    public static readonly DoorRefusal Unauthorized = new(401, "unauthorized", "The key is not valid."), NotSet = new(404, "not_set", "No Google client is set in JulOS."),
+        NoAddress = new(503, "unavailable", "JulOS has no public address."), Origin = new(409, "origin", "The origin is not the registered origin of this link."), State = new(409, "state", "This state is registered already.");
+
+    public override ServiceInfo Info => ServiceInfo.Door(Op.Write);
+
+    protected override async ValueTask<Result<DoorAnswer<GoogleStartDone>>> Run(Call<GoogleStartAsk> c)
+    {
+        if (await GoogleStore.LinkOriginAsync(c.Tx, c.In.KeyId, LinkRules.Google, c.Ct) is not { } registered) return DoorAnswer<GoogleStartDone>.No(Unauthorized);
+        if (!await GoogleStore.IsSetAsync(c.Tx, c.Ct)) return DoorAnswer<GoogleStartDone>.No(NotSet);
+        if (await IssuerAddress.ReadAsync(c.Tx, c.Ct) is not { } hub) return DoorAnswer<GoogleStartDone>.No(NoAddress);
+        if (!string.Equals(c.In.Origin, registered, StringComparison.Ordinal) || ConnectRules.IssProblem(registered) is not null) return DoorAnswer<GoogleStartDone>.No(Origin);
+        var now = clock.GetUtcNow();
+        await GoogleStore.SweepReturnsAsync(c.Tx, now, c.Ct);
+        if (await GoogleStore.InsertReturnAsync(c.Tx, c.In.StateHash, c.In.KeyId, registered, now, now + GooglePaths.ReturnLife, c.Ct) == 0) return DoorAnswer<GoogleStartDone>.No(State);
+        return DoorAnswer<GoogleStartDone>.Yes(new GoogleStartDone(GooglePaths.Callback(hub), (int)GooglePaths.ReturnLife.TotalSeconds));
+    }
+}
+
+/// <summary>
+/// The callback of Google (decision 145): takes the registered start by the hash of the state, once, and says where the browser goes on to: the registered origin of the link, when that link is still alive, holds <c>google</c> and is at that
+/// address. Public: the caller is a browser Google sent, with no session; the one-time state is its proof. An unknown, old or used state and a dead link are the same answer (no origin), and the row is gone in every case that found it.
+/// </summary>
+[NoTool("the return from Google is a browser's, never a tool (TOOL-04)")]
+public sealed class TakeGoogleReturn(TimeProvider clock) : Service<GoogleTakeAsk, GoogleTaken>
+{
+    public override ServiceInfo Info => ServiceInfo.Public(Op.Write);
+
+    protected override async ValueTask<Result<GoogleTaken>> Run(Call<GoogleTakeAsk> c) =>
+        new GoogleTaken(await GoogleStore.TakeReturnAsync(c.Tx, c.In.StateHash, LinkRules.Google, clock.GetUtcNow(), c.Ct));
 }

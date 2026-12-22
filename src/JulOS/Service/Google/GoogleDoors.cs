@@ -9,7 +9,7 @@ using JulOS.Tools;
 namespace JulOS.Google;
 
 /// <summary>
-/// <c>GET /api/apps/v1/google-client</c> (decision 144): the door a linked app fetches the ONE Google client of JulOS from. An own door under <see cref="Base.Web.ApiDoor"/> (SEC-07, no cookie, no Origin): the bearer is the connect key of a LIVE link
+/// <c>GET /api/apps/v1/google-client</c> (decision 144): the door a linked app fetches the ONE Google client of JulOS from; <c>POST /api/apps/v1/google-return</c> (decision 145) is its sister, checked the same way. Each an own door under <see cref="Base.Web.ApiDoor"/> (SEC-07, no cookie, no Origin): the bearer is the connect key of a LIVE link
 /// that holds the STRONG right <see cref="LinkRules.Google"/> (<c>ConnectedApps.PassAsync</c>: the wrong keys are counted and limited by the base). No key, a wrong one or a revoked one is <c>401 unauthorized</c>; a live key without the right passes
 /// the guard and is answered <c>403 forbidden</c> here (the guard knows only "no", and its refusal is always a 401). The answer is <c>200 {"clientId","clientSecret","version"}</c> with <c>Cache-Control: no-store</c>, or <c>404 not_set</c>;
 /// one link may be answered <see cref="GooglePaths.CallsPerHour"/> times an hour (<c>429</c> with <c>Retry-After</c>, as the error door). The secret is written into the one answer that holds it: no log, no history line, no cache.
@@ -40,7 +40,11 @@ internal static class GoogleDoors
         var status => Fail(ctx, status, e.Code, e.Message),
     };
 
-    public static void MapGoogleDoors(this IEndpointRouteBuilder app) => app.MapGet(GooglePaths.Path, ctx => Handle(ctx)).ExcludeFromDescription();
+    public static void MapGoogleDoors(this IEndpointRouteBuilder app)
+    {
+        app.MapGet(GooglePaths.Path, ctx => Handle(ctx)).ExcludeFromDescription();
+        app.MapPost(GooglePaths.ReturnPath, ctx => Register(ctx)).ExcludeFromDescription();
+    }
 
     private static async Task Json(HttpContext ctx, int status, Action<Utf8JsonWriter> write, int? retryAfter = null)
     {
@@ -81,5 +85,28 @@ internal static class GoogleDoors
         if (result.Value.Refusal is { } no) { await Fail(ctx, no.Status, no.Code, no.Message, no.RetryAfter); return; }
         var done = result.Value.Value!;
         await Json(ctx, 200, w => { w.WriteString("clientId", done.ClientId); w.WriteString("clientSecret", done.ClientSecret); w.WriteNumber("version", done.Version); });
+    }
+
+    private static async Task Register(HttpContext ctx)
+    {
+        if (ctx.Items.ContainsKey(NoRight) || ConnectedApps.Current(ctx) is not { } app)
+        {
+            await Fail(ctx, 403, "forbidden", "This key does not hold the right google.");
+            return;
+        }
+        if (!ctx.RequestServices.GetRequiredService<Hits>().Allow("google-return:" + app.Id.ToString("N"), GooglePaths.StartsPerHour, GooglePaths.Hour, out var wait))
+        {
+            await Fail(ctx, 429, "rate_limited", $"More than {GooglePaths.StartsPerHour} starts an hour.", wait);
+            return;
+        }
+        using var body = new MemoryStream();
+        try { await ctx.Request.Body.CopyToAsync(body, ctx.RequestAborted); }
+        catch (BadHttpRequestException) { await Fail(ctx, 413, "request_too_large", "The request is too large."); return; }
+        if (GoogleRules.StartBody(body.ToArray()) is not { } start) { await Fail(ctx, 400, "invalid", "The body is a JSON object with the two texts origin and state."); return; }
+        var result = await Scope(ctx).Run(ctx.RequestServices.GetRequiredService<RegisterGoogleReturn>(), new GoogleStartAsk(app.Id, start.Origin, start.StateHash), ctx.RequestAborted);
+        if (!result.Ok) { await Fail(ctx, 500, "failed", "The request could not be handled."); return; }
+        if (result.Value.Refusal is { } no) { await Fail(ctx, no.Status, no.Code, no.Message, no.RetryAfter); return; }
+        var done = result.Value.Value!;
+        await Json(ctx, 200, w => { w.WriteString("redirectUri", done.RedirectUri); w.WriteNumber("expiresIn", done.ExpiresIn); });
     }
 }

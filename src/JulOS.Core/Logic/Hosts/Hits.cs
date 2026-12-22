@@ -7,14 +7,22 @@ public sealed class Hits(TimeProvider time)
 {
     private readonly ConcurrentDictionary<string, Queue<DateTimeOffset>> _hits = new();
 
-    public bool Allow(string key, int max, TimeSpan window)
+    public bool Allow(string key, int max, TimeSpan window) => Allow(key, max, window, out _);
+
+    /// <summary>The same, and on a refusal the seconds until the oldest call of the window leaves it (at least 1): what a <c>Retry-After</c> says.</summary>
+    public bool Allow(string key, int max, TimeSpan window, out int retryAfter)
     {
+        retryAfter = 0;
         var now = time.GetUtcNow();
         var q = _hits.GetOrAdd(key, _ => new Queue<DateTimeOffset>());
         lock (q)
         {
             while (q.Count > 0 && now - q.Peek() >= window) q.Dequeue();
-            if (q.Count >= max) return false;
+            if (q.Count >= max)
+            {
+                retryAfter = Math.Max(1, (int)Math.Ceiling((q.Peek() + window - now).TotalSeconds));
+                return false;
+            }
             q.Enqueue(now);
             return true;
         }

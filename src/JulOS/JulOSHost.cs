@@ -63,12 +63,14 @@ public static class JulOSHost
             new ApiDoor(JulOS.Errors.ErrorPaths.Path, JulOS.Errors.ErrorDoors.Check, JulOS.Errors.ErrorPaths.BodyCap) { Refuse = JulOS.Errors.ErrorDoors.Refuse },
             // the one Google client of JulOS for the linked apps that hold the strong right google (decision 144): GET only, the key of a live link
             new ApiDoor(JulOS.Google.GooglePaths.Path, JulOS.Google.GoogleDoors.Check, JulOS.Google.GooglePaths.BodyCap) { Refuse = JulOS.Google.GoogleDoors.Refuse },
+            // the start of a connect with that client, registered so that JulOS passes Google's answer on to the app (decision 145): the same key and right
+            new ApiDoor(JulOS.Google.GooglePaths.ReturnPath, JulOS.Google.GoogleDoors.Check, JulOS.Google.GooglePaths.ReturnBodyCap) { Refuse = JulOS.Google.GoogleDoors.Refuse },
             // the AI app hands over its key for apps.manage (decision 113): the key of the app that holds aihost, at the address that is tools.ai_origin
             new ApiDoor(AiPaths.Prefix, AiDoors.Check, AiPaths.BodyCap) { Refuse = AiDoors.Refuse },
             // the docker app's MCP tools: an install code for an app and whether an origin is linked (decision 119): the key of the live link that holds install, at the address that is store.dockerapp_origin
             new ApiDoor(JulOS.Store.StorePaths.Prefix, JulOS.Store.StoreDoors.Check, JulOS.Store.StorePaths.BodyCap) { Refuse = JulOS.Store.StoreDoors.Refuse }],
         // the sign-in centre's endpoints that are no pages, in the base's ONE list (SEC-03, decision 400 of the base): a test compares it with what the host maps. The tool doors lie under an own door (Doors above, SEC-07), which is its own declaration
-        RawDoors = [.. IssuerPaths.RawDoors, .. HostPaths.FileDoors],
+        RawDoors = [.. IssuerPaths.RawDoors, .. HostPaths.FileDoors, .. JulOS.Google.GooglePaths.CallbackDoors],
         // the window an app in a cross-site frame of the desk opens to sign in runs authorize, the sign-in page and the page that moves on: none of them may cut its opener (decision 759 of the base)
         OpenerPaths = [IssuerPaths.Authorize],
         // the person's own tab of the AI area (decision 111): the switch for suggestion cards
@@ -90,6 +92,8 @@ public static class JulOSHost
             new(BackupPage.Address, "settings.backup", "shield", HubPermissions.Centre, Check: owner.IsOwner, SettingsGroup: "settings.group.system", SubKey: "settings.sub.backup"),
             // the one Google client the linked apps may fetch (decision 144): the owner of the centre alone
             new(JulOS.Google.GooglePage.Address, "settings.google", "key", HubPermissions.Centre, Check: owner.IsOwner, SettingsGroup: "settings.group.system", SubKey: "settings.sub.google"),
+            // a person ends their own Google access in every app at once (decision 146): everybody who is signed in, for themselves
+            new(JulOS.Google.GoogleEndPage.Address, "settings.google_end", "link", Permissions.Session, SettingsGroup: "settings.group.person", SubKey: "settings.sub.google_end"),
             // the diagnose page: the state of the whole install, for the owner of the centre alone
             new(JulOS.Diagnose.DiagnosePage.Address, "settings.diagnose", "activity", HubPermissions.Centre, Check: owner.IsOwner, SettingsGroup: "settings.group.system", SubKey: "settings.sub.diagnose"),
         ],
@@ -125,6 +129,9 @@ public static class JulOSHost
         builder.Services.AddSingleton<JulOS.Setup.SetupTicker>();          // the live status of the domain asks for its own refresh (decision 135)
         AddHosts(builder.Services);
         AddBackup(builder.Services);
+        builder.Services.AddSingleton<JulOS.Google.GoogleGrantCaller>();          // ending a person's Google access asks the linked apps (decision 146)
+        builder.Services.AddSingleton<JulOS.Google.GoogleGrant>();
+        builder.Services.AddHostedService<JulOS.Google.GoogleRevokeWorker>();          // what an app did not take is tried again for a day
         builder.Services.AddSingleton<NotifyDedupe>();
         builder.Services.AddSingleton<NoticeDelivery>();
         builder.Services.AddSingleton<ForeignNotifyCheck>();          // the notify token of a foreign app (decision 129)
@@ -135,6 +142,8 @@ public static class JulOSHost
         builder.Services.AddSingleton<AboutClient>();
         builder.Services.AddHostedService<DeskMemoryWorker>();
         builder.Services.AddHostedService<AboutWorker>();
+        // a deleted person's apps end the Google access first. The LAST hook of all, on purpose: the hooks are asked in the order they are registered, and one that refused after this one would leave a person who lost Google for nothing
+        builder.Services.AddSingleton<Base.Accounts.IPersonDeleting, JulOS.Google.GooglePersonDeleting>();
         var app = builder.Build();
         links.Bind(app.Services);
         app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(30) });          // the agents' link (decision 47)
@@ -146,7 +155,8 @@ public static class JulOSHost
         app.MapNotifyDoors();          // the messages of apps under /api/apps/notify (NotifyPaths.RawDoors)
         app.MapForeignNotifyDoors();   // the messages of a foreign app under /api/apps/notify/v1/foreign (NotifyPaths.RawDoors)
         app.MapErrorDoors();           // the error reports of apps under /api/apps/errors (ErrorPaths.RawDoors)
-        JulOS.Google.GoogleDoors.MapGoogleDoors(app);          // the Google client for linked apps under /api/apps/v1/google-client (GooglePaths.RawDoors)
+        JulOS.Google.GoogleDoors.MapGoogleDoors(app);          // the Google client for linked apps and the start of a connect, under /api/apps/v1 (GooglePaths)
+        JulOS.Google.GoogleCallbackDoor.MapGoogleCallback(app);          // Google's one return address, passed on to the app that registered the start (GooglePaths.CallbackDoors)
         app.MapAiDoors();              // the AI app's handover of its key under /api/ai/v1 (AiPaths.RawDoors)
         app.MapStoreDoors();           // the docker app's door for install codes and link state under /api/store/v1 (StorePaths.RawDoors)
         app.MapLiveStream(JulOS.Store.InstallJob.Stream, JulOS.Hub.HubPermissions.Centre, _ => JulOS.Store.InstallJob.Topic);          // the progress of an install (the owner of the centre; the poll of the store tells it)

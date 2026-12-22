@@ -191,7 +191,7 @@ Migration `023_app_errors.sql`: `app_errors (app_id, fingerprint, kind, type, pa
 
 **Not checked:** against a real app of base 784 (its sender was not there when this was built); the consent page with `report` among the boxes was not looked at in a browser; the backup and restore of the new table is covered by the generic dump, not by a test of its own.
 
-## The right `google` and the one Google client (decision 144)
+## The right `google` and the one Google client (decisions 144 and 145)
 
 The owner sets up ONE Google OAuth client for the web in JulOS, once. Every linked app that holds the hub right `google` may fetch it from JulOS and use it when it has no client of its own. Every app stays usable alone: without the right, or without a client set, the door says so and the app uses its own.
 
@@ -213,6 +213,33 @@ Own door (SEC-07: no cookie, no Origin), `Data/Google/GooglePaths.cs`, `Service/
 
 Every answer has `Cache-Control: no-store`; errors have the form `{"error":{"code","message"}}`. **One line of the history per answered call** (200 and 404, not 401, 403, 429): event `google.client`, the app's name as the actor, detail `app=<origin> version=<n|none>`. The secret is never in a log, a history line, a text of an error or a model's `ToString`; it is written into the one response that holds it. The app should keep the client by `version` and ask again when its own use fails.
 
+### `POST /api/apps/v1/google-return`
+
+The start of a connect with JulOS's client (decision 145, base `CONTRACT.md`, "One return address for the hub's Google client"). Own door, checked exactly as the one above (`401`, `403`). Body of exactly two fields, `{"origin":"https://notes.example.com","state":"<64 lower-case hex: SHA-256 of the state>"}`; the answer is `200 {"redirectUri":"https://<julos>/outside/google/callback","expiresIn":600}` with `Cache-Control: no-store`.
+
+| Answer | When |
+|---|---|
+| `400 invalid` | the body is not those two fields in that shape |
+| `404 not_set` | JulOS has no Google client |
+| `503 unavailable` | JulOS has no public address (the setting of the centre's address); it is never taken from the request |
+| `409 origin` | `origin` is not the registered origin of THIS link (or that origin is plain http on another machine) |
+| `409 state` | the hash is registered already |
+| `429` | over 60 starts an hour for this link, with `Retry-After` |
+
+### `GET /outside/google/callback`
+
+The ONE return address entered at Google. Public, no session; it sets and reads no cookie (the request's cookies are dropped before anything looks at them). It reads exactly one `state` (43 characters base64url) and exactly one `code` (at most 2048 characters) or `error`; anything doubled, missing, both or of another shape is the plain error page (`400`). The row is taken by the SHA-256 of the state in the same statement that finds it (`delete … returning`, not expired); then the link must still be alive, hold `google` and be at the origin of the row. The answer is `303` to `<registered origin>/outside/google/callback` with only `state` and `code`, or `state` and `error=denied` (whatever Google said). The target comes from the row alone, never from the request (query, `Host`, `Referer`, forwarded headers). `https` only, `http` for this machine only. `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, at most 30 calls a minute per address (`429`). The app keeps the state, the PKCE verifier and the exchange; JulOS never exchanges and never keeps a code.
+
+**Logs:** JulOS writes no line with the query, the code or the state: the web server's request log is off (the base filters `Microsoft.AspNetCore` to warnings), the error boundary names the route alone, and nothing here writes a history line (a test captures every log line). A **reverse proxy** in front of JulOS that writes an access log does write the request line with its query, and its answer's `Location`; JulOS cannot stop that. A code seen there is worth nothing without the app's verifier, and the state is used up.
+
+### Ending the whole access: `/settings/google/disconnect` (decision 146)
+
+An entry in the personal part of the settings leads there ("Google trennen"), for every signed-in person and only about themselves. The visit sends `status` to every linked app with `google`, side by side, 5 s each (15 s for `revoke`), and names each: loses Google, not connected, not reached. One button (the one confirmation, `EndGoogleGrant`) sends `revoke` to all of them and shows each result: disconnected (`revoked: true`), nothing to disconnect or Google has not answered yet (`false`; the app keeps trying), not reached. One history line, `google.ended`.
+
+**The order:** `POST {origin of the link}/api/auth/hub/google-grant`, form field `token`, a JWT signed with the key and algorithm of the app's logout token, header `typ` = `google-grant+jwt`, claims `iss`, `aud` (the app's sign-in client id), `iat`, `exp` (two minutes after `iat`), `jti` (new for every call), `sub` (the person as the apps know them), `action` (`status` or `revoke`), and no other. It goes only to the registered origin, under the network policy of the logout token (a local network only with the app's tick "on the local network"), follows no redirect and reads at most 4 KB. Anything but `200` with the one boolean is "not reached". JulOS's own sign-out door refuses such a token as a hint.
+
+**A deleted person:** before the base removes them (`IPersonDeleting.VetoAsync`, which this hook never uses to refuse) JulOS sends the same `revoke` to every linked app with `google`. What an app does not take is queued with only the person's id at the apps and the link (`google_revokes`), tried again by `GoogleRevokeWorker` for 24 hours and then dropped; a link that ended or lost the right is dropped at once. The same worker sweeps old starts of `google_returns`.
+
 ### Where the client is stored
 
 Base 2.0.1-dev.66 (the copy here) has `outside_clients` (id and sealed secret) but no `redirect_uris` (base migration 034 came after, in an untagged dev) and JulOS names no outside provider, so base's settings page `/settings/outside` does not exist here. JulOS therefore has its own table, **migration `026_google_client.sql`**: `google_client (id, client_id, secret_sealed bytea, redirect_uris text[], version, updated_at)`, at most one row. The secret is sealed by the base's `SecretBox` bound to the row's id (`GoogleStore`; the place is in `SealedColumns`, so a restore opens it with the key that applies). **When JulOS takes a base with migration 034 and wants the one store**, `google_client` moves into `outside_clients` for the provider `google` in one migration; nothing else changes (the door and the page read through `GoogleStore`).
@@ -221,6 +248,6 @@ Base 2.0.1-dev.66 (the copy here) has `outside_clients` (id and sealed secret) b
 
 A settings area of the owner of the centre (the area "Google", group Administration; anybody else gets a 403). **Paste Google's client file** (the JSON with the part `web`; an `installed` file or any other is refused as a whole) **or type the client id and the secret**; the return addresses come with the file or are typed one per line. An empty secret keeps the stored one for the same client id; a first save and a new client id need one. The secret is write-only: the field is empty, the page says only "Stored, never shown again", and no field writes it back, not even after a wrong post. The **version** grows by one when the id or the secret changes (an address list alone does not change it). Saving and removing are dangerous steps (AUTH-15, `StepUp`): the press confirms. History: `google.saved` (the id, the version, the number of addresses) and `google.removed`.
 
-Under the form is the list of the **linked apps that hold the right**, each with its return address, **its origin and `/outside/google/callback`** (exact, no trailing slash; the base's `OutsidePaths.Callback("google")`), to copy, and a tick or a cross in words: "Listed at Google" when the stored client's `redirect_uris` has that address (exact comparison), "Add it at Google" when not. The owner copies the missing ones into the authorised redirect URIs of the client at Google. The list is read from the live links, so an app that is unlinked or loses the right leaves it.
+First on the page is the **ONE return address** to enter at Google (decision 145): JulOS's public address and `/outside/google/callback`, to copy, with "Listed at Google" when the stored client's `redirect_uris` has exactly that address and "Add it at Google" when not; with no public address JulOS says so and shows none. Last is the list of the **linked apps that hold the right** (name and origin), only as "these apps use it": no app needs an address of its own at Google. The list is read from the live links, so an app that is unlinked or loses the right leaves it.
 
 **Not checked:** against a real app that fetches the client; at Google itself (no real client was made); the page in a browser at 375 px and wide (the HTML and its parts were tested, not looked at).

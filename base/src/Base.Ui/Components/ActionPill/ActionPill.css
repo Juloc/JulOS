@@ -1,3 +1,17 @@
+/* Pill: the ONE definition of its look (layer parts.pill); outside this folder a rule may only place it (OnePartOneLookTests). Each block names the file it came from. */
+
+/* from Styles/legacy-late-3.css */
+/* a phone has no side menu: the settings are the list of areas (.area-list) and the page of an area with its way back in the head; the pill of places has no place there, only the actions of the page */
+@media (max-width: 899px) {
+
+.settings-mode .action-pill { bottom: calc(var(--s3) + env(safe-area-inset-bottom)); }
+}
+/* the action pill (ActionBar.Pill): a round soft box at the bottom centre of the content, every action in it; the folded pill of a wide screen stands there too */
+.action-pill { flex-wrap: wrap; justify-content: center; gap: var(--s1); padding: 6px; background: color-mix(in oklab, var(--surface) 97%, transparent); box-shadow: var(--shadow-float); }
+
+.action-pill.selecting > :not(.pill-sel) { display: none; }
+
+/* from ActionPill.css */
 /* ActionsDock (BaseAppOptions.ActionsDock): the page's actions in ONE floating bar at the bottom of a wide screen; the selection pill of the same ActionBar replaces them while rows are chosen
    (the script marks the bar .selecting, and .action-pill.selecting > :not(.pill-sel) hides the actions). Position is the action bar's own (legacy.css); the look is the phone pill's (owner, 20 Dec: a floating 3D pill): --plate-fill, --plate, 7 px padding, 50 x 46 keys, every key is its icon and its name (the main action the accent key "+ New"; names go when they do not fit: .short, ActionPill.js), the plate a white one in light (the bar's `--surface`) and `--plate-fill` in dark, the menu opens upward. A phone keeps the top bar: the dock is not drawn. */
 .actions-dock { display: none; }

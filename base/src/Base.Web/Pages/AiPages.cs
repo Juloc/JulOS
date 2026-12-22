@@ -33,11 +33,11 @@ public sealed class AiCard(FormState state, AiState ai, string next) : IComponen
         new Card(Titled ? "ai.title" : null,
             new Muted("ai.intro"),
             new Form(Action,
-                new HiddenField("next", RequestChecks.LocalOrNull(next) ?? Address),
+                [new HiddenField("next", RequestChecks.LocalOrNull(next) ?? Address),
                 new FormSwitch("ai_enabled", "ai.enable", state, ai.Enabled, "ai.enable_hint"),
                 new FormControl("ai_limit", "ai.limit", state, ControlKind.Number, start: ai.Limit.ToString(System.Globalization.CultureInfo.InvariantCulture)).Hint("ai.limit_hint").Range("1", "100").Hints(inputmode: "numeric"),
                 new Muted(new Say("ai.today", ("used", ai.UsedToday.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("limit", ai.Limit.ToString(System.Globalization.CultureInfo.InvariantCulture)))),
-                new El(Tag.Div, Button.Primary("common.save", Ic.Check)).Class("form-actions"))).Write(ref h);
+                .. Action == Address ? [] : new IComponent[] { new El(Tag.Div, Button.Primary("common.save", Ic.Check)).Class("form-actions") }]) { Autosave = Action == Address }).Write(ref h);       // saves at once (decision 877)
     }
 }
 

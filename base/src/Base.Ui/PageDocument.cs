@@ -13,7 +13,7 @@ internal static class PageDocument
         Font.Plex => "fonts/IBMPlexSansVariable.woff2",
         _ => "fonts/InterTightVariable.woff2",
     };
-    private static readonly string[] Always = ["tokens.css", "kit.css", "c/Button.css"];      // the button belongs to the core every page links (layer parts: it wins over the legacy text whatever the order)
+    private static readonly string[] Always = ["tokens.css", "kit.css", .. KitCss.CoreParts.Select(c => c.File)];      // the button and the other parts with a definition of their own belong to the core every page links (layer parts: they win over the legacy text whatever the order)
 
     /// <summary>
     /// The person's colour as the file name of a stylesheet: six hex digits in lower case, or null (no colour of their own, or a value that is none). Only these six characters ever reach the address.
@@ -41,6 +41,7 @@ internal static class PageDocument
         h.Set(Attr.DataRadius, Look.Word(steps.Radius)); h.Set(Attr.DataDensity, steps.DensityFor(caller?.Density));
         h.Set(Attr.DataElevation, Look.Word(steps.Elevation)); h.Set(Attr.DataFont, Look.Word(steps.Font));
         h.Set(Attr.DataCards, Look.Word(steps.Cards)); h.Set(Attr.DataLists, Look.Word(steps.Lists));     // the default variants of cards and lists (decision 387)
+        if (steps.Side == Side.Narrow) h.Set(Attr.DataSide, Look.Word(steps.Side));      // opt-in: written only for an app that names it
         h.Open(Tag.Head);
         h.Open(Tag.Meta); h.Set(Attr.Charset, "utf-8");
         h.Open(Tag.Meta); h.Set(Attr.NameOf, "viewport"); h.Set(Attr.Content, "width=device-width, initial-scale=1");
@@ -87,10 +88,12 @@ internal static class PageDocument
         }
         // the modules last: a module is deferred by the browser anyway, and a page that used no scripted part links none (CODE-06, PAGE-01)
         if (deskOrigin is not null && assets.Has("dock.js")) { h.Open(Tag.Script); h.Set(Attr.Type, "module"); h.Set(Attr.Src, assets.Url("dock.js")); h.Close(Tag.Script); }      // first, so the page's own modules find baseDock
-        foreach (var file in uses.Files)
+        // a live region keeps a copy of the markup the server wrote, so its module runs before any other changes it (module scripts run in the order they are linked)
+        foreach (var file in uses.Files.OrderByDescending(static f => f == "c/LiveRegion.js"))
             if (file.EndsWith(".js", StringComparison.Ordinal))
             {
-                h.Open(Tag.Script); h.Set(Attr.Type, "module"); h.Set(Attr.Src, assets.Url(file)); h.Close(Tag.Script);
+                // a "*.first.js" file is a classic script that the head waits for: it must have run before the first paint (SplitList: the list stands where it was); everything else is a module
+                h.Open(Tag.Script); if (!file.EndsWith(".first.js", StringComparison.Ordinal)) h.Set(Attr.Type, "module"); h.Set(Attr.Src, assets.Url(file)); h.Close(Tag.Script);
             }
         if (installable && caller is not null)
         {

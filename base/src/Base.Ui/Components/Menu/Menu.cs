@@ -5,7 +5,7 @@ public enum MenuKind { Link, Post, Separator, Heading }
 /// <summary>
 /// One line of a <see cref="Menu"/>: a link, a button that posts (a small form), a line between groups, or a heading. Make them with <see cref="Link"/>, <see cref="Post"/>, <see cref="Separator"/> and <see cref="Heading"/>.
 /// </summary>
-public readonly record struct MenuItem(MenuKind Kind, string? TextKey = null, string? Target = null, string? IconName = null, bool Danger = false, bool Current = false, string? Text = null, (string Name, string Value)[]? Fields = null, bool Dialog = false, bool Disabled = false)
+public readonly record struct MenuItem(MenuKind Kind, string? TextKey = null, string? Target = null, string? IconName = null, bool Danger = false, bool Current = false, string? Text = null, (string Name, string Value)[]? Fields = null, bool Dialog = false, bool Disabled = false, string? Needs = null)
 {
     /// <summary>A link. <paramref name="current"/> marks the choice the page is on (a check mark and <c>aria-current</c>); <paramref name="text"/> is words from data and is used when no key is given.</summary>
     public static MenuItem Link(string? textKey, string href, string? icon = null, bool danger = false, bool current = false, string? text = null, bool dialog = false) =>
@@ -67,12 +67,27 @@ public sealed class Menu(string labelKey, params MenuItem[] items) : IComponent
         h.Close(Tag.Div);
     }
 
+    /// <summary>
+    /// The empty group a page's script fills with its own lines of the head's "⋮" (<c>PageBody.HeadMenuSlot</c>, <c>HeadLines.js</c>): hidden until <c>window.baseHeadMenu.set</c> gives it lines. It carries the icon file, as a table does,
+    /// so the script draws icons the way the server does. Written only when the page asked; without script it stays hidden.
+    /// </summary>
+    internal static void ScriptGroup(ref Html h)
+    {
+        h.Use("c/HeadLines.js");
+        h.Open(Tag.BHeadLines); h.Class("menu-group"u8); h.Flag(DataScriptLines); h.Flag(Attr.Hidden);
+        h.Set(DataIcons, h.Icons.File); if (h.Icons.Filled) h.Set(DataPack, "filled");
+        h.Close(Tag.BHeadLines);
+    }
+
+    private static readonly Attr DataScriptLines = Attr.Data("script-lines"), DataIcons = Attr.Data("icons"), DataPack = Attr.Data("pack");
+
     /// <summary>The lines alone, with no panel round them (the bar's "⋮" has a panel of its own and starts with the page's lines).</summary>
     internal static void Lines(ref Html h, MenuItem[] items)
     {
         for (var i = 0; i < items.Length; i++)
         {
             ref readonly var it = ref items[i];
+            if (it.Needs is { } needs && !FilePick.Offers(ref h, needs)) continue;      // a line the app has no use for here (the save in Files without a connection) is not written
             switch (it.Kind)
             {
                 case MenuKind.Separator: h.Open(Tag.Div); h.Class("menu-sep"u8); h.Set(Attr.Role, "separator"); h.Close(Tag.Div); break;

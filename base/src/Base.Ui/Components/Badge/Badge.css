@@ -1,3 +1,20 @@
+/* Badge: the ONE definition of its look (layer parts.badge); outside this folder a rule may only place it (OnePartOneLookTests). Each block names the file it came from. */
+
+/* from Components/DayList/DayList.css */
+@media (min-width: 1100px) {
+
+.day-dense .day-col > .badge { display: block; min-width: 0; max-width: 100%; line-height: 24px; overflow: hidden; text-overflow: ellipsis; }
+}
+
+/* from Styles/legacy-late-2.css */
+/* the dark sheen of the badge: the one raw colour of it, so it stays here until the part file may hold a token for it (Components/Badge/Badge.css) */
+:root[data-scheme="dark"] .badge { background-image: linear-gradient(135deg, var(--badge-sheen), transparent 70%); filter: saturate(1.1) brightness(1.08); }
+@media (prefers-color-scheme: dark) { :root:not([data-scheme="light"]) .badge { background-image: linear-gradient(135deg, var(--badge-sheen), transparent 70%); filter: saturate(1.1) brightness(1.08); } }
+
+/* from Components/ItemBar/ItemBar.css */
+:is(.btn, .chip, .badge, .chip-x, .plus, .avatar, .ico, .top-search, .head-more):not(.nav-item) { align-items: center; }
+
+/* from Badge.css */
 /* Badge: every rule whose subject is the badge (.badge as the rightmost compound selector), in the order they had in legacy.css, with their at-rule contexts.
    Not in a @layer yet: a layered rule loses to every unlayered rule of legacy.css and the look would change; the layers come when legacy.css is empty (docs/PLAN-UI-LAYER.md, section 2).
    Stays in Styles/legacy.css on purpose:
@@ -49,3 +66,10 @@
 /* K21: small text in dark reaches 4.5:1: the danger badge and a countdown in danger read in the "on" colour of the soft danger tint (4.2 and 3.7 before) */
 .t-sub-m .badge.danger { background-color: transparent; }
 .badge.info { --tone: var(--info); }
+
+/* from Components/Badge/QuietMark.css: a guessed category badge is italic */
+.badge.guess { font-style: italic; }
+
+/* from Components/TickCell/TickCell.css and Styles/legacy.css: places that gave a span in them (the badge too) a look of its own; the badge keeps what they gave it, now in the layer of the part */
+.tick-sub > .badge { gap: 4px; }
+.trio .badge { color: var(--text-2); font-size: 12px; }

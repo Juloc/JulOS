@@ -57,8 +57,8 @@ class BNotify extends HTMLElement {
     this.#seen = Math.max(this.#seen, event.id);
   };
 
-  // the profile (the sign at the avatar, the line under the name, the count): the server writes it, so when the live channel says that what runs or the notifications changed the part is asked for it once (a burst of events is one ask)
-  // and the three places are swapped in place. A ring that stays a ring only moves its arc, so its turn is not restarted at every percent.
+  // the profile (the sign at the avatar, the line under the name, the number at the bell, what runs in the popover): the server writes it, so when the live channel says that what runs or the notifications changed the part is asked for it
+  // once (a burst of events is one ask) and the places are swapped in place. A ring that stays a ring only moves its arc, so its turn is not restarted at every percent.
   #changed = () => {
     if (!this.dataset.profile || !(document.querySelector('[data-profile]') || document.querySelector('[data-np]'))) return;
     clearTimeout(this.#timer);
@@ -90,7 +90,7 @@ class BNotify extends HTMLElement {
   async #tray(control) {
     const old = document.querySelector('[data-np="tray"]');
     if (!old || !this.dataset.tray) return;
-    const address = new URL(this.dataset.tray, location.href);
+    const address = new URL(old.dataset.src || this.dataset.tray, location.href);
     if (address.origin !== location.origin) return;
     const answer = await fetch(address, { credentials: 'same-origin', headers: { 'X-Base-Part': '1', Accept: 'text/html' }, signal: AbortSignal.any([control.signal, AbortSignal.timeout(LIMIT_MS)]) });
     if (!answer.ok) return;
@@ -115,8 +115,8 @@ class BNotify extends HTMLElement {
 
   #paint(root) {
     const part = (name) => root.querySelector(`[data-for="${name}"]`);
-    for (const host of document.querySelectorAll('.act-host[data-pc]')) {
-      const next = part(host.dataset.pc === '1' ? 'sign-pc' : 'sign-phone')?.firstElementChild ?? null;
+    for (const host of document.querySelectorAll('.act-host[data-sign-host]')) {
+      const next = part('sign')?.firstElementChild ?? null;
       const now = host.querySelector(':scope > .act-ring, :scope > .av-sign');
       if (now?.classList.contains('act-ring') && next?.classList.contains('act-ring') && now.getAttribute('class') === next.getAttribute('class')) {
         now.querySelector('.act-arc')?.setAttribute('stroke-dasharray', next.querySelector('.act-arc')?.getAttribute('stroke-dasharray') ?? '25 100');
@@ -128,21 +128,28 @@ class BNotify extends HTMLElement {
     }
     const line = part('line')?.firstElementChild;
     for (const old of document.querySelectorAll('[data-profile="row"] .pr-line')) if (line) old.replaceWith(line.cloneNode(true));
-    const bell = part('bell')?.firstElementChild;
-    for (const old of document.querySelectorAll('[data-profile="row"] .pr-bell')) if (bell) old.replaceWith(bell.cloneNode(true));
+    const bell = part('bell');
+    if (bell) {
+      this.#counts(Number.parseInt(bell.dataset.count, 10) + (bell.dataset.count.endsWith('+') ? 1 : 0));
+      for (const link of document.querySelectorAll('[data-profile="bell"]')) link.setAttribute('aria-label', bell.dataset.label);
+    }
+    // what runs, in the popover: swapped only when it changed, so an open popover does not flicker
+    const act = part('act')?.querySelector('[data-pop-act]');
+    const slot = document.querySelector('.prof-pop [data-pop-act]');
+    if (act && slot && !slot.isEqualNode(act)) slot.replaceWith(act.cloneNode(true));
     const label = part('label')?.dataset.label;
-    if (label) for (const link of document.querySelectorAll('[data-profile="avatar"]')) link.setAttribute('aria-label', label);
+    if (label) for (const key of document.querySelectorAll('[data-profile="avatar"], [data-profile="row"] > .pr-open')) key.setAttribute('aria-label', label);
   }
 
   // every bell of the page shows the same number: the badge that is there changes, one that is missing is made (inside the bell's own box), one at 0 goes
   #counts(unread) {
     const text = unread > 99 ? '99+' : String(unread);
-    for (const bell of document.querySelectorAll('a.bell, .d-rel')) {
+    for (const bell of document.querySelectorAll('a.bell, .d-rel, [data-profile="bell"]')) {
       let badge = bell.querySelector('[data-bell="count"]');
       if (unread <= 0) { badge?.remove(); continue; }
       if (!badge) {
         badge = document.createElement('span');
-        badge.className = bell.matches('.d-rel') ? 'd-cnt' : 'bell-count';
+        badge.className = bell.matches('.d-rel') ? 'd-cnt' : bell.matches('[data-profile="bell"]') ? 'nav-badge count bell-count' : 'bell-count';
         badge.dataset.bell = 'count';
         bell.append(badge);
       }

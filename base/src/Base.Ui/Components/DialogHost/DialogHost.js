@@ -4,7 +4,8 @@
 // shows there; a card that comes back (a mistake in a field, the next step) replaces the content of the dialog, and closing it after that loads the page again. Without this script the address is a page of the shell (PAGE-01). A card that is already a page (the address typed or reloaded)
 // posts the same way and replaces its history entry, so Back never returns to a form that was saved (A32). Focus goes into the dialog and back to what opened it.
 import { dialogUrl } from './DialogUrl.js';
-import { styled } from './dom.js';
+import { styled, onPage } from './dom.js';
+import './LeaveGuard.js';        // an edit in the dialog asks before it is closed unsaved
 
 const ASK = { 'X-Base': '1', 'X-Base-Dialog': '1' };
 let host = null;
@@ -170,4 +171,8 @@ document.addEventListener('submit', (e) => {
 });
 
 // a dialog that is the page itself: the same post, and the saved form is replaced in the history
-for (const page of document.querySelectorAll('dialog.sheet.as-page, dialog.sheet:has(form#really-form)')) page.addEventListener('submit', post);
+onPage(() => {
+  // a soft page change takes the dialog away with the old body, without a close: it is forgotten, so the next one is made new
+  if (host && !host.isConnected) { host = null; opener = null; posted = false; leaveTo = null; }
+  for (const page of document.querySelectorAll('dialog.sheet.as-page, dialog.sheet:has(form#really-form)')) page.addEventListener('submit', post);
+});

@@ -101,6 +101,7 @@
 .cat-demo .action-bar { position: static; inset: auto; margin: 0; width: auto; }
 @media (max-width: 599px) { .cat-demo .action-bar { flex-wrap: wrap; } .cat-demo .action-bar .action-bar-text { flex: 1 1 12rem; } }     /* in the small box of a phone the buttons go to a second row; the text keeps its line (it was squeezed to one letter per line) */
 .cat-demo .sheet.as-page .sheet-foot { position: static; }
+.cat-demo .embed-col { min-height: 14rem; }     /* in the catalogue the frame of an embedded page is a small box, not the whole screen */
 .cat-demo .sheet.as-page { min-height: 0; margin: 0 auto; border-radius: var(--r-xl); padding-bottom: 0; }
 .cat-demo .auth-card { margin: 0; width: 100%; }
 .cat-item { min-width: 0; }
@@ -118,12 +119,15 @@ body { overflow-x: clip; margin: 0; min-height: 100%; color: var(--text); font: 
 .icon { width: 20px; height: 20px; stroke-width: 2; }
 
 /* the profile in the catalogue: the row of a computer on a side-list ground, the phone's avatar on its plate, side by side */
-.catalog-profile { display: grid; grid-template-columns: minmax(0, 1fr) 288px 56px; align-items: center; gap: var(--s3); }
-@media (max-width: 599px) { .catalog-profile { grid-template-columns: minmax(0, 1fr) 56px; } .catalog-profile > .rm { grid-column: 1 / -1; } }     /* a phone: the state's name above, the row and the avatar side by side */
+.catalog-profile { display: grid; grid-template-columns: minmax(0, 1fr) 288px 104px; align-items: center; gap: var(--s3); }
+@media (max-width: 599px) { .catalog-profile { grid-template-columns: minmax(0, 1fr) 104px; } .catalog-profile > .rm { grid-column: 1 / -1; } }     /* a phone: the state's name above, the row and the avatar side by side */
 .catalog-profile-pc { padding: var(--s1); border-radius: var(--r-m); background: var(--side-fill); }
 .catalog-profile-pc > .person-row { width: 100%; }
-.catalog-profile-phone { display: grid; place-items: center; width: 56px; height: 56px; border-radius: var(--r-btn); background: var(--plate-fill); box-shadow: var(--plate); }
+.catalog-profile-phone { display: grid; grid-auto-flow: column; place-items: center; width: 104px; height: 56px; border-radius: var(--r-btn); background: var(--plate-fill); box-shadow: var(--plate); }
 /* Buttons in every place: the matrix of kinds and states, one row a kind */
 .bp-matrix { display: grid; gap: var(--s3); }
 .bp-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .bp-place { position: relative; }
+/* the example of a table with pinned columns: the least width of its list */
+.cat-pinned { --t-min: 1760px; }
+@media (min-width: 1280px) { .cat-demo .split-view.two { height: 480px; } }     /* a SplitView takes the window's height in a page; in the catalogue it gets a box of its own */

@@ -21,7 +21,6 @@
 :is(.btn, .chip, .badge, .nav-item, .menu-item, .capsule-item, .tabbar-item, .chip-x, .plus, .avatar, .ico, .tile-ico, .btile, .step > .btn, .toast, .top-search, .head-more) > :is(.icon, svg.ic) { display: block; flex: none; margin: 0; }
 /* the rule above is stronger than the eye's own (".pw-eye .pw-off"), so both eyes showed side by side; the hidden one of a password eye stays hidden */
 .btn.pw-eye:not([aria-pressed="true"]) > .icon.pw-off, .btn.pw-eye[aria-pressed="true"] > .icon.pw-on { display: none; }
-:is(.btn, .chip, .badge, .chip-x, .plus, .avatar, .ico, .top-search, .head-more):not(.nav-item) { align-items: center; }
 .chip > .icon { width: 16px; height: 16px; stroke-width: 2; }
 .chip-x { position: relative; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; display: inline-grid; place-items: center; }
 
@@ -31,10 +30,7 @@
 /* a state never changes a size: the same weight in every state (a bolder word is wider), a lift by shadow only (a transform sticks out of a clipped row) */
 .nav-item, .nav-item[aria-current="page"], .menu-item[aria-current], .menu-item[aria-checked="true"], .capsule-item[aria-current="page"], .tabbar-item[aria-current="page"], .tabbar-item[aria-selected="true"], .crumbs [aria-current="page"], .d-wlist button, .d-wlist button[aria-current] { font-weight: 560; }
 .menu-item { -webkit-user-select: none; user-select: none; cursor: pointer; margin-block: var(--hl-gap) 0; font-weight: 560; }
-.btn:hover, a.chip:hover, button.chip:hover, .chip.on:hover { transform: none; }
-
-/* an info mark (a badge or chip with .info): the clear blue of the state colours */
-.chip.info { background: var(--info-soft); color: var(--on-info-soft); }
+.btn:hover { transform: none; }
 
 /* the phone (below 900 px): at most ONE band between the top bar and the content (decision of 14 Dec).
  * The toolbar's filters are icons in the top bar and the lines of its "⋮" are in the top bar's "⋮" (the frame writes them, Shell.FilterLinks); the toolbar itself is drawn only while it has something to show

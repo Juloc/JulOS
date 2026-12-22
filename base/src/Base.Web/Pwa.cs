@@ -37,6 +37,8 @@ internal static class Pwa
             ["/apple-touch-icon.png"] = ("image/png", new(() => Raster.Png(180, glyph, bg, fg, Raster.Kind.Apple))),
             ["/sw.js"] = ("text/javascript; charset=utf-8", new(() => Encoding.UTF8.GetBytes(pages.Worker()))),
         };
+        foreach (var sample in Catalogue.CatalogueSamplePages.All)      // the made-up pages of the catalogue's document examples (nothing real, anonymous like the icons)
+            files[Catalogue.CatalogueSamplePages.Path(sample.Name)] = ("image/svg+xml", new(() => Catalogue.CatalogueSamplePages.Read(sample.Name)!));
         if (options.AppIcon is { } set)      // opt-in: the designed files replace the drawn ones and add the small favicons
             foreach (var (path, type) in AppIcons.Served) files[path] = (type, new(() => AppIcons.Read(set, path)));
         // an app always has its page without a network: the worker answers a page with it, never with a kept page
@@ -175,7 +177,7 @@ internal static class Pwa
     // ---------- the worker and the page without a network ----------
 
     /// <summary>The files the page without a network needs (each under the hash of its own bytes, so they are kept for good): the look of the base.</summary>
-    public static string[] PagesOfflineFiles(Base.Ui.Assets assets) => [assets.Url("tokens.css"), assets.Url("kit.css"), assets.Url("c/Button.css")];
+    public static string[] PagesOfflineFiles(Base.Ui.Assets assets) => [assets.Url("tokens.css"), assets.Url("kit.css"), .. Base.Ui.KitCss.CoreParts.Select(c => assets.Url(c.File))];
 
     /// <summary>
     /// The worker of an app of pages (SEC-08 in the words of 1.0): it keeps ONLY the files under the build id (they never change, so the copy is as good as the file and is answered without the network) and the page without a network,
@@ -259,6 +261,7 @@ internal static class Pwa
     public static string PagesOfflineHtml(BaseAppOptions o, Base.Ui.Assets assets, string glyph)
     {
         var name = System.Net.WebUtility.HtmlEncode(o.Name);
+        var core = string.Join("\n              ", Base.Ui.KitCss.CoreParts.Select(c => "<link rel=\"stylesheet\" href=\"" + assets.Url(c.File) + "\">"));
         return $$"""
             <!doctype html>
             <html lang="en" data-radius="{{Base.Ui.Look.Word(o.Look.Radius)}}" data-density="{{Base.Ui.Look.Word(o.Look.Density)}}" data-elevation="{{Base.Ui.Look.Word(o.Look.Elevation)}}" data-font="{{Base.Ui.Look.Word(o.Look.Font)}}">
@@ -269,7 +272,7 @@ internal static class Pwa
               <title>{{name}}</title>
               <link rel="stylesheet" href="{{assets.Url("tokens.css")}}">
               <link rel="stylesheet" href="{{assets.Url("kit.css")}}">
-              <link rel="stylesheet" href="{{assets.Url("c/Button.css")}}">
+              {{core}}
             </head>
             <body>
               <main class="auth">

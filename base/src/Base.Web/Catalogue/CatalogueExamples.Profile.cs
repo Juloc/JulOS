@@ -3,14 +3,14 @@ using Base.Ui;
 
 namespace Base.Web.Catalogue;
 
-/// <summary>The profile (decision 868): the row of a computer, the avatar of a phone and the page's tray, each in every state. Only the catalogue shows a state on demand: the real shell writes what the person's own jobs and notifications are.</summary>
+/// <summary>The profile (decisions 868 and 877): the row of a computer, the avatar of a phone and the page's tray, each in every state. Only the catalogue shows a state on demand: the real shell writes what the person's own jobs and notifications are.</summary>
 internal static partial class CatalogueExamples
 {
     private static readonly DateTimeOffset ProfileDay = new(2026, 12, 21, 12, 0, 0, TimeSpan.Zero);
 
     private static ActivityResult Ended(string label, bool failed) => new(1, label, failed, false, ProfileDay.AddMinutes(-3));
 
-    [Example("Frame", "Profile", "The profile is ONE link to the notifications page: on a computer a row at the foot of the side list (avatar, name, a line that is always there), on a phone the avatar in the top bar. At the avatar stands ONE sign: the ring while something runs (known = an arc, unknown = Material's turning arc), otherwise a small round mark (a tick, an exclamation mark or a bell). Every state, row on the left and avatar on the right.", typeof(ProfileView), typeof(ProfileSnapshot), Wide = true, Files = ["c/Profile.css", "c/ActivityRing.css"])]
+    [Example("Frame", "Profile", "The bell is its own key with the number of new notifications; the picture (a row at the foot of the side list on a computer, a key in the top bar on a phone) opens the profile popover with the running action, all actions, the account, light or dark and the sign-out. At the picture stands ONE sign: the ring while something runs (known = an arc, unknown = Material's turning arc), otherwise a small round mark (a tick or an exclamation mark). Every state, row on the left and keys on the right.", typeof(ShellProfile), typeof(ProfileSnapshot), Wide = true, Files = ["c/Profile.css", "c/ActivityRing.css"])]
     private static IComponent ProfileExample()
     {
         // show
@@ -31,8 +31,8 @@ internal static partial class CatalogueExamples
         foreach (var (key, run, ended, unread) in states)
             rows.Add(new El(Tag.Div,
                 new El(Tag.Div, new T(key)).Class("rm"),
-                new El(Tag.Nav, new ProfileView("Mara Beispiel", run, ended, unread)).Class("nav").Class("catalog-profile-pc"),
-                new El(Tag.Div, new ProfileView("Mara Beispiel", run, ended, unread) { Phone = true }).Class("catalog-profile-phone")).Class("catalog-profile"));
+                new El(Tag.Nav, new ShellProfile("Mara Beispiel", run, ended, unread)).Class("nav").Class("catalog-profile-pc"),
+                new El(Tag.Div, new ShellProfile("Mara Beispiel", run, ended, unread) { Phone = true }).Class("catalog-profile-phone")).Class("catalog-profile"));
         return new El(Tag.Div, [.. rows]).Class("stack");
         // end
     }

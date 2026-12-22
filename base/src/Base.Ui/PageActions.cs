@@ -1,8 +1,11 @@
+using System.Globalization;
+
 namespace Base.Ui;
 
 /// <summary>
 /// What the page's <see cref="ActionBar"/>s become in the frame (decision of 2026-12-14, "Ja, base für alle"): the top bar's actions, the same on every app and without a change in the app's code.
-/// The first primary action (a primary <see cref="LinkButton"/> or <see cref="Button"/>) is the ONE main action: an icon on a phone, a button with its text on a computer. Every other action stands behind
+/// The first primary action (a primary <see cref="LinkButton"/> or <see cref="Button"/>) is the ONE main action: an icon on a phone, a button with its text on a computer. A phone's top bar shows as many of the other actions as fit
+/// (decision 877: each with an icon, not destructive, not marked InMenu; the stylesheet chooses by the width, so nothing moves after load), the rest stands behind
 /// a "⋮" (a popover, so it opens without script, PAGE-01). The buttons of a bar that shows only on a change (<see cref="ActionBar.ShowOnChangeOf"/>, Save and Cancel) stand beside it as they are, hidden until the form
 /// changed. While rows are chosen (<see cref="ActionBar.SelectionForm"/>) the bar turns into the selection bar: clear, "n selected", the actions as icons, the rest behind "⋮".
 /// Nothing floats over the content on a phone. The frame writes this in the head (the page's own head on a computer in the menu frame, the top bar in the top bar frame).
@@ -15,6 +18,7 @@ internal sealed class PageActions
     private string? _watched;
     private string? _textKey;
     private ActionBar? _selection;
+    private readonly Dictionary<IComponent, string> _fit = new(ReferenceEqualityComparer.Instance);      // the actions that may leave the bar, with the class that says from which width on they stand in it
 
     private PageActions() { }
 
@@ -42,7 +46,41 @@ internal sealed class PageActions
     /// <summary>A button or link that is not destructive and not marked <c>InMenu</c> (a rare action): the dock shows it as a key of its own.</summary>
     private static bool IsInline(IComponent a) => a is LinkButton { InMenu: false, Kind: not (ButtonKind.Danger or ButtonKind.QuietDanger) } or Button { InMenu: false, Kind: not (ButtonKind.Danger or ButtonKind.QuietDanger) };
 
+    private static bool IsKey(IComponent a) => IsInline(a) && a is LinkButton { IconName: not null } or Button { IconName: not null };
+
+    /// <summary>The main action and the head's own key may leave the bar for the "⋮" (an icon is what a key is).</summary>
+    private bool MainMoves => _main is LinkButton { IconName: not null } or Button { IconName: not null };
+    private bool HeadMoves => _head is LinkButton { IconName: not null } or Button { IconName: not null };
+
+    /// <summary>The keys that may leave the bar, in the order they keep their place: the main action, the head's key, the page's filters (<paramref name="filters"/>), then the further actions.</summary>
+    public int Movable(int filters) => (MainMoves ? 1 : 0) + (HeadMoves ? 1 : 0) + filters + _rest.Count(IsKey);
+
+    /// <summary>What stands behind the "⋮" whatever the width.</summary>
+    public bool HasMenuOnly => _rest.Any(a => !IsKey(a));
+
+    /// <summary>Gives every movable action its class (<see cref="BarFit"/>), before the bar is written; the filters take the places between the head's key and the further actions.</summary>
+    public void Plan(BarFit fit, int filters)
+    {
+        var i = 0;
+        if (MainMoves) { _fit[_main!] = fit.Main(); i++; }
+        if (HeadMoves) _fit[_head!] = fit.Key(++i);
+        i += filters;
+        foreach (var a in _rest) if (IsKey(a)) _fit[a] = fit.Key(++i);
+    }
+
+    /// <summary>The main action and the head's key as lines of the "⋮", shown while their keys are not.</summary>
+    public void WriteMovedFirst(ref Html h)
+    {
+        var moved = new List<IComponent>();
+        if (MainMoves && _fit.ContainsKey(_main!)) moved.Add(_main!);
+        if (HeadMoves && _fit.ContainsKey(_head!)) moved.Add(_head!);
+        WriteMenu(ref h, moved, label: false);
+    }
+
     private static bool IsPrimary(IComponent a) => a is LinkButton { Kind: ButtonKind.Primary } or Button { Kind: ButtonKind.Primary };
+
+    /// <summary>The further actions that may stand in the bar as keys.</summary>
+    public int Extras => _rest.Count(IsKey);
 
     public bool Any => _main is not null || _head is not null || _change.Count > 0 || _rest.Count > 0 || _selection is not null;
     public bool HasRest => _rest.Count > 0;
@@ -72,7 +110,7 @@ internal sealed class PageActions
     }
 
     /// <summary>The main action (and the buttons of a change), then the "⋮" of the rest. <paramref name="menuId"/> is the id of that popover.</summary>
-    public void WriteButtons(ref Html h, string menuId, string cls, bool dock = false, bool round = false)
+    public void WriteButtons(ref Html h, string menuId, string cls, bool dock = false, bool round = false, BarFit? fit = null)
     {
         if (_main is null && _head is null && _change.Count == 0 && _rest.Count == 0) return;
         // the key's own classes: top-act (the size of a bar's key), dock-act in the dock, round where the head keeps the icon at every width
@@ -86,8 +124,11 @@ internal sealed class PageActions
             h.Open(Tag.BChanged); h.Set(Attr.DataSelectForm, _watched!); h.Close(Tag.BChanged);
             h.Close(Tag.Span);
         }
-        if (_main is not null) Slot(ref h, _main, act + " top-main");
-        if (_head is not null) { if (dock) Slot(ref h, _head, act); else IconOnly(ref h, _head, act); }       // a phone: an icon in the bar; a computer: a key in the dock
+        if (_main is not null) Slot(ref h, _main, _fit.TryGetValue(_main, out var mc) ? act + " top-main top-key " + mc : act + " top-main");
+        if (_head is not null) { if (dock) Slot(ref h, _head, act); else IconOnly(ref h, _head, _fit.TryGetValue(_head, out var hc) ? act + " top-key " + hc : act); }       // a phone: an icon in the bar; a computer: a key in the dock
+        if (fit is not null)
+            foreach (var a in _rest)
+                if (_fit.TryGetValue(a, out var kw)) IconOnly(ref h, a, "top-act round top-x top-key " + kw);
         // the dock (owner, 20 Dec: "Why is Import in the dots? There is room."): the other actions stand as keys beside the main one; only the destructive ones, the ones marked InMenu (and what is no button) stay behind the "⋮" from the start,
         // and ActionPill.js moves the last keys into it when the room is short. Without script every key stays (the bar may wrap).
         if (dock) foreach (var a in _rest) if (IsInline(a)) Slot(ref h, a, act);
@@ -124,19 +165,22 @@ internal sealed class PageActions
     /// <summary>The other actions, as the lines of a menu (the "⋮" of the phone's head holds them above the bell, the settings and the account).</summary>
     public void WriteRest(ref Html h) => WriteMenu(ref h, _rest);
 
-    private void WriteMenu(ref Html h, List<IComponent> items)
+    private void WriteMenu(ref Html h, List<IComponent> items, bool label = true)
     {
         if (items.Count == 0) return;
-        if (_textKey is not null) { h.Open(Tag.Div); h.Class("menu-label"u8); h.T(_textKey); h.Close(Tag.Div); }
+        if (label && _textKey is not null) { h.Open(Tag.Div); h.Class("menu-label"u8); h.T(_textKey); h.Close(Tag.Div); }
         // a button of the menu is a line of the menu (the existing menu item), not a button in a list
         foreach (var a in items)
+        {
+            var twin = _fit.TryGetValue(a, out var n) ? "fit-twin " + n : null;
             switch (a)
             {
-                case LinkButton l: l.WriteSlot(ref h, false, null, menu: true); break;
-                case Button b: b.WriteSlot(ref h, false, null, menu: true); break;
+                case LinkButton l: l.WriteSlot(ref h, false, twin, menu: true); break;
+                case Button b: b.WriteSlot(ref h, false, twin, menu: true); break;
                 case PostButton p: p.WriteAsMenuItem(ref h); break;
                 default: a.Write(ref h); break;
             }
+        }
     }
 
     /// <summary>The selection bar, written hidden: the script (<c>b-pillsel</c>) shows it while a check box of the form is ticked and the head hides what it holds. Up to three actions stand as icons, more: two and a "⋮".</summary>

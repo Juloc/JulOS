@@ -157,7 +157,7 @@ public static class Bell
 /// </summary>
 public static class NotifyHost
 {
-    public const string Stream = "/api/live/notifications", ToastAt = "/notifications/toast", PanelAt = "/notifications/panel", ProfileAt = "/notifications/profile", TrayAt = "/notifications/tray";
+    public const string Stream = "/api/live/notifications", ToastAt = "/notifications/toast", PanelAt = "/notifications/panel", ProfileAt = "/notifications/profile", TrayAt = "/notifications/tray", ActivitiesAt = "/activities/tray", ActivitiesPageAt = "/activities";
 
     public static void Write(ref Html h)
     {

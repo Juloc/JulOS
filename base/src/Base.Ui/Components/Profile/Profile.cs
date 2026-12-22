@@ -16,19 +16,21 @@ internal sealed record ProfileState(IReadOnlyList<ActivityView> Running, IReadOn
 
     private bool Failed => Unseen.Any(r => r.Failed);
 
-    /// <summary>The ONE sign at the avatar: a failure, else the ring of what runs, else a finished job, else (a phone only: the PC row has its line) unread notifications, else none.</summary>
-    public string Sign(bool phone) => Failed ? "err" : Running.Count > 0 ? "run" : Unseen.Count > 0 ? "done" : phone && Unread > 0 ? "new" : "";
+    /// <summary>The ONE sign at the avatar: a failure, else the ring of what runs, else a finished job, else none. The number of notifications is not a sign: it is on the bell (decision 877).</summary>
+    public string Sign => Failed ? "err" : Running.Count > 0 ? "run" : Unseen.Count > 0 ? "done" : "";
 }
 
 /// <summary>
-/// The profile (owner, 21 Dec): ONE link to the notifications page, never a menu, a popover or a bell button. On a computer it is the row at the foot of the side list (avatar, name, a small line that is always there: what runs, the result,
-/// or how many notifications are new); on a phone it is the avatar in the top bar. At the avatar stands ONE sign: the ring while something runs, otherwise a small round mark with an icon (check, "!", bell). The row never changes its height.
-/// <c>b-notify</c> asks <see cref="StateAt"/> when the live channel says something changed and swaps the sign, the line and the count in place; everything it shows is markup the server wrote.
+/// The profile (decision 877, replaces 868): the bell is its own key with the number of new notifications and opens their page; the picture (the row of a computer, the key in the phone's top bar) opens ONE popover, written once by
+/// the frame: who the person is, what runs, "All actions", the account, light or dark, and the sign-out. It opens by the <c>popover</c> attribute, so every entry is reachable without script (PAGE-01). The picture carries ONE sign: the ring
+/// while something runs, otherwise a small round mark (tick, "!"). <c>b-notify</c> asks <see cref="StateAt"/> when the live channel says something changed and swaps the sign, the line, the number and what runs in place.
 /// </summary>
 internal static class Profile
 {
-    /// <summary>The part that answers with the sign, the line and the count (fetched by Notify.js; <c>?open=1</c> when the person is on the notifications page, where a result is seen at once).</summary>
+    /// <summary>The part that answers with the sign, the line, the number and what runs (fetched by Notify.js; <c>?open=1</c> when the person is on a page that shows the results, where a result is seen at once).</summary>
     public const string StateAt = NotifyHost.ProfileAt;
+
+    public const string PopoverId = "prof-pop", ActivitiesAt = NotifyHost.ActivitiesPageAt, AccountAt = "/account";
 
     private static string Raw(ref Html h, string key, int? n = null) => WebUtility.HtmlDecode(Encoding.UTF8.GetString(n is { } c ? h.Texts.GetPlural(key, c) : h.Texts.Get(key)));
 
@@ -71,51 +73,73 @@ internal static class Profile
     }
 
     /// <summary>The sign inside the avatar: the ring, or the small round mark with its icon.</summary>
-    public static void Sign(ref Html h, ProfileState s, bool phone)
+    public static void Sign(ref Html h, ProfileState s)
     {
-        var kind = s.Sign(phone);
+        var kind = s.Sign;
         if (kind == "") return;
         if (kind == "run") { ActivityRing.Write(ref h, s.Running); return; }
         h.Use("c/ActivityRing.css");
-        h.Open(Tag.Span); h.Class("av-sign"u8); h.Class(kind); 
-        Icon.Write(ref h, kind == "err" ? Ic.Bang : kind == "done" ? Ic.Check : Ic.Bell, "sg", kind == "new");
+        h.Open(Tag.Span); h.Class("av-sign"u8); h.Class(kind);
+        Icon.Write(ref h, kind == "err" ? Ic.Bang : Ic.Check, "sg", false);
         h.Close(Tag.Span);
     }
 
-    private static void Avatar(ref Html h, string name, ProfileState s, bool phone)
+    /// <summary>The picture: the first letter of the name, with the sign when a state is given (the popover's picture has none).</summary>
+    private static void Avatar(ref Html h, string name, ProfileState? s)
     {
-        h.Open(Tag.Span); h.Class("avatar"u8); h.Class("act-host"u8); h.Set(Attr.Data("pc"), phone ? "0" : "1"); h.Set(Attr.AriaHidden, "true");
+        h.Open(Tag.Span); h.Class("avatar"u8); if (s is not null) { h.Class("act-host"u8); h.Set(Attr.Data("sign-host"), ""); } h.Set(Attr.AriaHidden, "true");
         h.Open(Tag.Span); h.Class("av-l"u8);
         var len = name.Length == 0 ? 0 : StringInfo.GetNextTextElementLength(name);
         h.Text(name.AsSpan(0, len));
         h.Close(Tag.Span);
-        Sign(ref h, s, phone);
+        if (s is not null) Sign(ref h, s);
         h.Close(Tag.Span);
     }
 
-    /// <summary>The row at the foot of the side list (a computer): the link to the notifications page, marked as the current page while it is open.</summary>
+    private static void Opens(ref Html h)
+    {
+        h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, PopoverId); h.Set(Attr.AriaHasPopup, "dialog");
+    }
+
+    /// <summary>The name of the bell: with the number of new notifications when there are some.</summary>
+    private static string BellName(ref Html h, int unread) => unread <= 0 ? Raw(ref h, "notif.bell") : Fill(Raw(ref h, "profile.bell_new", unread), ("n", Num(unread)));
+
+    /// <summary>The bell, its own key: an icon with the base's number badge, a link to the notifications page.</summary>
+    private static void BellKey(ref Html h, int unread, ReadOnlySpan<byte> cls, bool current)
+    {
+        h.Use("c/Profile.css");
+        h.Open(Tag.A); h.Class("btn"u8); h.Class("ghost"u8); h.Class("icon-only"u8); h.Class(cls); h.Set(Attr.Href, Bell.Address); h.Set(Attr.Data("profile"), "bell"); if (current) h.Set(Attr.AriaCurrent, "page");
+        h.Set(Attr.AriaLabel, BellName(ref h, unread)); h.AttrT(Attr.Title, "notif.bell");
+        Icon.Write(ref h, Ic.Bell);
+        if (unread > 0) { h.Open(Tag.Span); h.Class("nav-badge"u8); h.Class("count"u8); h.Class("bell-count"u8); h.Set(Attr.Data("bell"), "count"); if (unread > 99) h.Text("99+"); else h.Number(unread); h.Close(Tag.Span); }
+        h.Close(Tag.A);
+    }
+
+    /// <summary>The row at the foot of the side list (a computer): the key that opens the popover (picture, name, line) and the bell at its end. <paramref name="current"/>: the page of the notifications is open.</summary>
     public static void Row(ref Html h, string name, ProfileState s, bool current)
     {
         h.Use("c/Profile.css");
-        h.Open(Tag.A); h.Class("nav-item"u8); h.Class("person-row"u8); h.Set(Attr.Href, Bell.Address); h.Set(Attr.Data("profile"), "row"); if (current) h.Set(Attr.AriaCurrent, "page");
-        Avatar(ref h, name, s, phone: false);
+        h.Open(Tag.Div); h.Class("nav-item"u8); h.Class("person-row"u8); h.Set(Attr.Data("profile"), "row");
+        h.Open(Tag.Button); h.Class("pr-open"u8); Opens(ref h); h.Set(Attr.AriaLabel, Raw(ref h, "profile.open") + ": " + Line(ref h, s, out _));
+        Avatar(ref h, name, s);
         h.Open(Tag.Span); h.Class("pr-text"u8);
         h.Open(Tag.Span); h.Class("pr-name"u8); h.Text(name); h.Close(Tag.Span);
         WriteLine(ref h, s);
         h.Close(Tag.Span);
-        WriteBell(ref h, s);
-        h.Close(Tag.A);
+        h.Close(Tag.Button);
+        BellKey(ref h, s.Unread, "pr-bell-btn"u8, current);
+        h.Close(Tag.Div);
     }
 
-    /// <summary>The avatar in the top bar of a phone: the same link, a round key of its own.</summary>
-    public static void PhoneAvatar(ref Html h, string name, ProfileState s, bool current)
+    /// <summary>The phone's top bar: the bell, then the picture that opens the popover.</summary>
+    public static void PhoneKeys(ref Html h, string name, ProfileState s, bool current)
     {
         h.Use("c/Profile.css");
-        var line = Line(ref h, s, out _);
-        h.Open(Tag.A); h.Class("btn"u8); h.Class("icon-only"u8); h.Class("mb-av"u8); h.Set(Attr.Href, Bell.Address); h.Set(Attr.Data("profile"), "avatar"); if (current) h.Set(Attr.AriaCurrent, "page");
-        h.Set(Attr.AriaLabel, Raw(ref h, "profile.link") + ": " + line); h.Set(Attr.Title, Raw(ref h, "profile.link"));
-        Avatar(ref h, name, s, phone: true);
-        h.Close(Tag.A);
+        BellKey(ref h, s.Unread, "mb-bell"u8, current);
+        h.Open(Tag.Button); h.Class("btn"u8); h.Class("icon-only"u8); h.Class("mb-av"u8); Opens(ref h); h.Set(Attr.Data("profile"), "avatar");
+        h.Set(Attr.AriaLabel, Raw(ref h, "profile.open") + ": " + Line(ref h, s, out _)); h.AttrT(Attr.Title, "profile.open");
+        Avatar(ref h, name, s);
+        h.Close(Tag.Button);
     }
 
     private static void WriteLine(ref Html h, ProfileState s)
@@ -124,28 +148,100 @@ internal static class Profile
         h.Open(Tag.Span); h.Class("pr-line"u8); if (tone != "") h.Class(tone); h.Text(line); h.Close(Tag.Span);
     }
 
-    private static void WriteBell(ref Html h, ProfileState s)
+    private static void Entry(ref Html h, string href, string icon, string textKey, bool chev = false)
     {
-        h.Open(Tag.Span); h.Class("pr-bell"u8); if (s.Unread > 0) h.Class("has"u8); h.Set(Attr.AriaHidden, "true");
-        Icon.Write(ref h, Ic.Bell);
-        if (s.Unread > 0) { h.Open(Tag.Span); h.Class("bell-count"u8); if (s.Unread > 99) h.Text("99+"); else h.Number(s.Unread); h.Close(Tag.Span); }
-        h.Close(Tag.Span);
+        h.Open(Tag.A); h.Class("menu-item"u8); h.Set(Attr.Href, href);
+        Icon.Write(ref h, icon);
+        h.Open(Tag.Span); h.Class("grow"u8); h.T(textKey); h.Close(Tag.Span);
+        if (chev) Icon.Write(ref h, Ic.Right, "chev", false);
+        h.Close(Tag.A);
     }
 
-    /// <summary>The answer of <see cref="StateAt"/>: the sign for each kind of avatar, the line, the bell with its count and the name of the phone's link, each in an element of its own for the script to swap in.</summary>
+    /// <summary>What runs now, as a set-in field with the bar of a job (the one bar, Meter.css). Several jobs: how many and their mean. Nothing runs: an empty holder, so the live swap has its place.</summary>
+    private static void Running(ref Html h, ProfileState s)
+    {
+        h.Open(Tag.Div); h.Class("pop-act-slot"u8); h.Set(Attr.Data("pop-act"), "");
+        if (s.Running.Count > 0)
+        {
+            var one = s.Running.Count == 1 ? s.Running[0] : null;
+            var percent = one is not null ? one.Percent : ActivityList.Combined(s.Running) is { } f ? (int)Math.Round(f * 100, MidpointRounding.AwayFromZero) : null;
+            var label = one?.Label ?? Fill(Raw(ref h, "profile.run_many"), ("n", Num(s.Running.Count)));
+            h.Open(Tag.Section); h.Class("pop-act"u8); h.AttrT(Attr.AriaLabel, "profile.group_running");
+            h.Open(Tag.Div); h.Class("pa-head"u8);
+            h.Open(Tag.Span); h.Class("rn"u8); h.Text(label); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("rm"u8);
+            if (one is { Done: { } done, Total: { } total }) h.T("profile.of", ("done", Num(done)), ("total", Num(total)));
+            else if (percent is { } p) h.T("profile.pct", ("pct", Num(p)));
+            h.Close(Tag.Span);
+            h.Close(Tag.Div);
+            NoticeTray.Bar(ref h, percent, groove: true);
+            h.Close(Tag.Section);
+        }
+        h.Close(Tag.Div);
+    }
+
+    /// <summary>The popover of the profile, written once on every page of the shell. <paramref name="role"/> is the person's role in words (empty: none), <paramref name="next"/> the page light and dark come back to without script.</summary>
+    public static void Popover(ref Html h, string name, string role, string theme, ProfileState s, string next)
+    {
+        h.Use("c/Profile.css");
+        h.Open(Tag.Div); h.Class("menu"u8); h.Class("prof-pop"u8); h.Set(Attr.Id, PopoverId); h.Set(Attr.Popover, "auto"); h.Set(Attr.Role, "dialog"); h.AttrT(Attr.AriaLabel, "profile.dialog");
+        h.Open(Tag.A); h.Class("menu-item"u8); h.Class("pop-me"u8); h.Set(Attr.Href, AccountAt);
+        Avatar(ref h, name, null);
+        h.Open(Tag.Span); h.Class("pr-text"u8);
+        h.Open(Tag.Span); h.Class("pr-name"u8); h.Text(name); h.Close(Tag.Span);
+        if (role.Length > 0) { h.Open(Tag.Span); h.Class("pr-line"u8); h.Text(role); h.Close(Tag.Span); }
+        h.Close(Tag.Span);
+        Icon.Write(ref h, Ic.Right, "chev", false);
+        h.Close(Tag.A);
+        Running(ref h, s);
+        Entry(ref h, ActivitiesAt, Ic.Activity, "profile.all", chev: true);
+        h.Open(Tag.Div); h.Class("menu-sep"u8); h.Close(Tag.Div);
+        Entry(ref h, AccountAt, Ic.User, "profile.account");
+        Theme(ref h, theme, next);
+        h.Open(Tag.Div); h.Class("menu-sep"u8); h.Close(Tag.Div);
+        Form.Begin(ref h, "/sign-out", "");
+        h.Open(Tag.Button); h.Class("menu-item"u8); h.Class("danger"u8); h.Set(Attr.Type, "submit");
+        Icon.Write(ref h, Ic.Logout);
+        h.Open(Tag.Span); h.Class("grow"u8); h.T("shell.sign_out"); h.Close(Tag.Span);
+        h.Close(Tag.Button);
+        h.Close(Tag.Form);
+        h.Close(Tag.Div);
+    }
+
+    private static readonly (string Value, string TextKey, string Icon)[] Schemes = [("light", "settings.scheme_light", Ic.Sun), ("dark", "settings.scheme_dark", Ic.Moon), ("auto", "settings.scheme_auto", Ic.Monitor)];
+
+    /// <summary>Light or dark as one line with a small icon switch: a form of three radios that saves at each change (AutoSave.js); without script a small save key stands beside them.</summary>
+    private static void Theme(ref Html h, string theme, string next)
+    {
+        h.Open(Tag.Form); h.Class("pop-theme"u8); h.Set(Attr.Method, "post"); h.Set(Attr.Action, ShellFrame.PreferencesPath); AutoSave.Mark(ref h, "");
+        if (h.FormToken is { } token) { h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, RequestChecks.TokenField); h.Set(Attr.Value, token); }
+        h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, "next"); h.Set(Attr.Value, next);
+        Icon.Write(ref h, Ic.Moon);
+        h.Open(Tag.Span); h.Class("grow"u8); h.T("settings.appearance"); h.Close(Tag.Span);
+        h.Open(Tag.Div); h.Class("mini"u8); h.Class("sm"u8); h.Set(Attr.Role, "radiogroup"); h.AttrT(Attr.AriaLabel, "settings.appearance");
+        h.Open(Tag.Span); h.Class("thumb"u8); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Span);
+        var chosen = theme is "light" or "dark" ? theme : "auto";
+        foreach (var (value, textKey, icon) in Schemes)
+        {
+            h.Open(Tag.Label); h.AttrT(Attr.Title, textKey);
+            h.Open(Tag.Input); h.Set(Attr.Type, "radio"); h.Set(Attr.NameOf, "scheme"); h.Set(Attr.Value, value); h.AttrT(Attr.AriaLabel, textKey); if (value == chosen) h.Flag(Attr.Checked);
+            h.Open(Tag.Span); Icon.Write(ref h, icon); h.Close(Tag.Span);
+            h.Close(Tag.Label);
+        }
+        h.Close(Tag.Div);
+        AutoSave.Tail(ref h, small: true);
+        h.Close(Tag.Form);
+    }
+
+    /// <summary>The answer of <see cref="StateAt"/>: the sign, the line, the bell's name and number and what runs, each in an element of its own for the script to swap in.</summary>
     public static void State(ref Html h, ProfileState s)
     {
         h.Open(Tag.Div); h.Set(Attr.Data("profile-state"), "");
-        foreach (var (name, phone) in new[] { ("sign-pc", false), ("sign-phone", true) })
-        {
-            h.Open(Tag.Span); h.Set(Attr.Data("for"), name); h.Set(Attr.Data("sign"), s.Sign(phone));
-            Sign(ref h, s, phone);
-            h.Close(Tag.Span);
-        }
+        h.Open(Tag.Span); h.Set(Attr.Data("for"), "sign"); Sign(ref h, s); h.Close(Tag.Span);
         h.Open(Tag.Span); h.Set(Attr.Data("for"), "line"); WriteLine(ref h, s); h.Close(Tag.Span);
-        h.Open(Tag.Span); h.Set(Attr.Data("for"), "bell"); WriteBell(ref h, s); h.Close(Tag.Span);
-        var line = Line(ref h, s, out _);
-        h.Open(Tag.Span); h.Set(Attr.Data("for"), "label"); h.Set(Attr.Data("label"), Raw(ref h, "profile.link") + ": " + line); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Set(Attr.Data("for"), "bell"); h.Set(Attr.Data("label"), BellName(ref h, s.Unread)); h.Set(Attr.Data("count"), s.Unread > 99 ? "99+" : Num(s.Unread)); h.Close(Tag.Span);
+        h.Open(Tag.Div); h.Set(Attr.Data("for"), "act"); Running(ref h, s); h.Close(Tag.Div);
+        h.Open(Tag.Span); h.Set(Attr.Data("for"), "label"); h.Set(Attr.Data("label"), Raw(ref h, "profile.open") + ": " + Line(ref h, s, out _)); h.Close(Tag.Span);
         h.Close(Tag.Div);
     }
 }
@@ -157,12 +253,12 @@ public sealed class ProfileSnapshot(ShellInfo info, Caller caller, int unread) :
 }
 
 /// <summary>
-/// The profile as one of its two shapes from a given state, for the catalogue and for tests (the shell writes it from the caller and what the app runs): the row of a computer (<c>Phone</c> false) or the avatar of a phone's top bar.
+/// The shell's profile part as one of its two shapes from a given state, for the catalogue and for tests (the shell writes it from the caller and what the app runs): the row of a computer (<c>Phone</c> false) or the bell and the picture of a phone's top bar.
 /// <paramref name="running"/> are the jobs running now, <paramref name="unseen"/> the results not seen yet, <paramref name="unread"/> the new notifications.
 /// </summary>
-public sealed class ProfileView(string name, IReadOnlyList<ActivityView> running, IReadOnlyList<ActivityResult> unseen, int unread) : IComponent
+public sealed class ShellProfile(string name, IReadOnlyList<ActivityView> running, IReadOnlyList<ActivityResult> unseen, int unread) : IComponent
 {
-    /// <summary>The avatar of the phone's top bar instead of the row of a computer.</summary>
+    /// <summary>The keys of the phone's top bar instead of the row of a computer.</summary>
     public bool Phone { get; init; }
 
     /// <summary>The page of the notifications is open: the row is marked as the current page.</summary>
@@ -171,6 +267,6 @@ public sealed class ProfileView(string name, IReadOnlyList<ActivityView> running
     public void Write(ref Html h)
     {
         var state = new ProfileState(running, unseen, unread);
-        if (Phone) Profile.PhoneAvatar(ref h, name, state, Current); else Profile.Row(ref h, name, state, Current);
+        if (Phone) Profile.PhoneKeys(ref h, name, state, Current); else Profile.Row(ref h, name, state, Current);
     }
 }

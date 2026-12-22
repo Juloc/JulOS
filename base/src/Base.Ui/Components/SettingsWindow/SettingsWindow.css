@@ -13,5 +13,6 @@
   .win-side .nav-area-sub { overflow: hidden; color: var(--text-2); font: 400 var(--text-xs)/1.3 var(--font); white-space: nowrap; text-overflow: ellipsis; }
   .win-side .nav-area > .icon:last-child, .win-side [hidden] { display: none; }
   .shell.in-desk:has(> .win-side) > .shell-body { flex: 1 1 0; min-width: 0; }
+  .shell.in-desk:has(> .win-side) > .shell-body > .shell-head.has-back { padding-left: var(--s4); }      /* its way back is not drawn here, so the title keeps the bar's own edge */
   .shell.in-desk:has(> .win-side) .shell-head > .btn:first-child:not(.top-search), .shell.in-desk:has(> .win-side) .page-back.page-back-list { display: none; }      /* the list is beside the area */
 }

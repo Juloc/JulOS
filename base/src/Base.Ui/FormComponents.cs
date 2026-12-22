@@ -8,6 +8,8 @@ namespace Base.Ui;
 /// </summary>
 public sealed class Form(string action, params IComponent[] children) : IComponent
 {
+    private static readonly Attr EnctypeAttr = Attr.Of("enctype");
+
     /// <summary>The layout class of the form: <c>stack</c> (a column) by default; the door's forms use <c>auth-form</c>; empty for none (a small form of one button).</summary>
     public string Layout { get; init; } = "stack";
 
@@ -26,10 +28,22 @@ public sealed class Form(string action, params IComponent[] children) : ICompone
     /// <summary>The names of the parts of the page this form swaps in place after it posts in the background (decision 731, <see cref="Swap"/>). Null: a plain form. Not for a form that only asks (<see cref="Get"/>).</summary>
     public IReadOnlyList<string>? SwapParts { get; init; }
 
+    /// <summary>The form posts as <c>multipart/form-data</c> (<c>enctype</c>): needed for a form with a file input, a <see cref="FileDrop"/> field or a <see cref="FilePick"/> field, else the browser sends only the names of the files. The session's token still comes first.</summary>
+    public bool Multipart { get; init; }
+
+    /// <summary>A settings form that saves at once, without a save button (decision 877, <see cref="AutoSave"/>). Its page answers a post as ever (a redirect on success, the form again on a mistake).</summary>
+    public bool Autosave { get; init; }
+
+    /// <summary>With <see cref="Autosave"/>: the names of the fields (space separated) whose change needs the page written again, such as the language.</summary>
+    public string Reload { get; init; } = "";
+
+    /// <summary>A form for a larger edit (a dialog, a page of its own): leaving with unsaved changes asks first (decision 877, <c>LeaveGuard.js</c>).</summary>
+    public bool Guard { get; init; }
+
     public void Write(ref Html h)
     {
         var swap = !Get && Swap.Open(ref h, SwapParts);
-        Begin(ref h, action, Layout, Id, Get);
+        Begin(ref h, action, Layout, Id, Get, autosave: Autosave ? Reload : null, guard: Guard, multipart: Multipart);
         if (!Get && Confirms is { } purpose) WriteConfirms(ref h, purpose);
         // a form with an id says which form it is in its post, so a page of several forms knows which one was sent and the others keep their own values (FormState)
         if (!Get && Id is not null) { h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, FormState.FormField); h.Set(Attr.Value, Id); }
@@ -39,8 +53,33 @@ public sealed class Form(string action, params IComponent[] children) : ICompone
         h.FormId = Get ? null : Id;
         foreach (var child in children) child.Write(ref h);
         h.FormId = outer;
+        if (Autosave) AutoSave.Tail(ref h);
+        if (Guard) DiscardQuestion(ref h);
         h.Close(Tag.Form);
         if (swap) h.Close(Tag.BSwap);
+    }
+
+    /// <summary>The question "Discard changes?" in the base's own small dialog, which <c>LeaveGuard.js</c> copies out of the form when someone leaves it unsaved.</summary>
+    private static void DiscardQuestion(ref Html h)
+    {
+        h.Open(Tag.Template); h.Set(Attr.Data("discard"), "");
+        h.Open(Tag.Dialog); h.Class("sheet"u8); h.Class("size-s"u8); h.Class("blocking"u8); h.Set(Attr.AriaLabelledBy, "discard-title");
+        h.Open(Tag.Div); h.Class("sheet-head"u8); h.Open(Tag.H2); h.Class("sheet-title"u8); h.Set(Attr.Id, "discard-title"); h.T("discard.title"); h.Close(Tag.H2); h.Close(Tag.Div);
+        h.Open(Tag.Div); h.Class("sheet-body"u8); h.Open(Tag.P); h.T("discard.text"); h.Close(Tag.P); h.Close(Tag.Div);
+        h.Open(Tag.Div); h.Class("sheet-foot"u8); h.Open(Tag.Div); h.Class("sheet-foot-end"u8);
+        DiscardKey(ref h, ButtonKind.Neutral, "discard.keep", Ic.X, "keep");
+        DiscardKey(ref h, ButtonKind.Confirm, "discard.yes", Ic.Trash, "drop");
+        h.Close(Tag.Div); h.Close(Tag.Div);
+        h.Close(Tag.Dialog);
+        h.Close(Tag.Template);
+    }
+
+    private static void DiscardKey(ref Html h, ButtonKind kind, string textKey, string icon, string what)
+    {
+        h.Open(Tag.Button); ButtonLook.Classes(ref h, kind, false, false); h.Set(Attr.Type, "button"); h.Set(Attr.Data("discard-" + what), "");
+        ButtonLook.Content(ref h, textKey, icon, false);
+        ButtonLook.Inside(ref h, textKey, icon, false);
+        h.Close(Tag.Button);
     }
 
     /// <summary>The hidden field that names the purpose of the step the form posts to, so its button is the step's confirmation (decision 465). For a small form written straight into the writer (a row's button).</summary>
@@ -50,13 +89,17 @@ public sealed class Form(string action, params IComponent[] children) : ICompone
     }
 
     /// <summary>Opens a form and writes its hidden token. For a component that writes its own markup (a button of a row): it closes the form itself.</summary>
-    internal static void Begin(ref Html h, string action, string layout, string? id = null, bool get = false, bool dialog = false, bool newTab = false)
+    internal static void Begin(ref Html h, string action, string layout, string? id = null, bool get = false, bool dialog = false, bool newTab = false, bool multipart = false, string? autosave = null, bool guard = false)
     {
         h.Open(Tag.Form); if (layout.Length > 0) h.Class(layout);
         if (id is not null) h.Set(Attr.Id, id);
         h.Set(Attr.Method, get ? "get" : "post"); h.Set(Attr.Action, action);
+        if (multipart && !get) h.Set(EnctypeAttr, "multipart/form-data");
         if (dialog) { h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); }
         if (newTab) h.NewTab();
+        // the attributes of the form itself, before the first field is written
+        if (autosave is not null) AutoSave.Mark(ref h, autosave);
+        if (guard) { h.Use("c/LeaveGuard.js"); h.Set(Attr.Data("guard"), h.Posted is { Unsaved: true } ? "changed" : ""); }
         if (!get && h.FormToken is { } token) Token(ref h, token);
     }
 
@@ -380,6 +423,9 @@ public sealed class FormSelect(string name, string labelKey, FormState state, Ch
     /// <summary>The label stands inside the field ("State: All") instead of above it: with script the dropdown writes the label before its value and the label element is only for a screen reader; without script the label stays above.</summary>
     public bool LabelInside { get; init; }
 
+    /// <summary>A label that is plain text (a name the app gives or another app told, not a text of a catalogue): written escaped instead of looking up <c>labelKey</c>, like <see cref="FormCheck.PlainLabel"/>. Never markup (SEC-05).</summary>
+    public string? PlainLabel { get; init; }
+
     public void Write(ref Html h)
     {
         var id = Id ?? "f-" + name;
@@ -387,12 +433,12 @@ public sealed class FormSelect(string name, string labelKey, FormState state, Ch
         var chosen = state.ValueIn(h.FormId, name, start);
         var scripted = Dropdown || Search;
         FieldFrame.Begin(ref h, error);
-        h.Open(Tag.Label); if (LabelInside) h.Class("in-label"u8); h.Set(Attr.For, id); h.T(labelKey); h.Close(Tag.Label);
+        h.Open(Tag.Label); if (LabelInside) h.Class("in-label"u8); h.Set(Attr.For, id); if (PlainLabel is null) h.T(labelKey); else h.Text(PlainLabel); h.Close(Tag.Label);
         if (scripted)
         {
             h.Use("c/Dropdown.js");
             h.Open(Tag.BDropdown); h.Class("dd"u8); h.Set(DataIcons, h.Icons.File);
-            if (LabelInside) h.AttrT(DataPrefix, labelKey);
+            if (LabelInside) { if (PlainLabel is null) h.AttrT(DataPrefix, labelKey); else h.Set(DataPrefix, PlainLabel); }
             if (h.Icons.Filled) h.Set(DataPack, "filled");
             if (Search) h.Flag(DataSearch);
             h.AttrT(DataSearchLabel, "dropdown.search"); h.AttrT(DataNothing, "dropdown.nothing");
@@ -509,7 +555,7 @@ public sealed class FormSegmented(string name, string labelKey, FormState state,
             h.Open(Tag.Input); h.Set(Attr.Type, "radio"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, c.Value); if (c.Value == chosen) h.Flag(Attr.Checked); state.WhenAttr(ref h, name, c.Value);
             h.Open(Tag.Span);
             if (c.IconName is not null) Icon.Write(ref h, c.IconName);
-            h.T(c.TextKey);
+            if (c.Text is not null) h.Text(c.Text); else h.T(c.TextKey);      // words of the data (a name the app gives) or a text key
             h.Close(Tag.Span);
             h.Close(Tag.Label);
         }
@@ -642,7 +688,7 @@ public sealed class Button(string labelKey, ButtonKind kind) : IComponent
     internal void WriteSlot(ref Html h, bool iconOnly, string? extra, bool slot = false, bool menu = false, ButtonKind? as_ = null)
     {
         h.Open(Tag.Button);
-        if (menu) ButtonLook.MenuClasses(ref h, kind); else { ButtonLook.Classes(ref h, as_ ?? kind, iconOnly, Wide); if (!Wide) ButtonLook.SizeClass(ref h, Size); if (extra is not null) h.Class(extra); }
+        if (menu) { ButtonLook.MenuClasses(ref h, kind); if (extra is not null) h.Class(extra); } else { ButtonLook.Classes(ref h, as_ ?? kind, iconOnly, Wide); if (!Wide) ButtonLook.SizeClass(ref h, Size); if (extra is not null) h.Class(extra); }
         h.Set(Attr.Type, "submit");
         if (FormId is not null) h.Set(Attr.FormId, FormId);
         if (FormAction is not null)

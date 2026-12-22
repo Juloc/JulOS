@@ -215,6 +215,13 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     public bool ActionsDock { get; init; } = true;
 
     /// <summary>
+    /// The app's own bar at the bottom of the frame, made for each page: on a phone one plate with the places, on a wide screen a floating plate over the content. The frame writes it <c>hidden</c> inside
+    /// <c>&lt;div class="frame-bar" data-keep="frame"&gt;</c>; the app's script shows it (takes <c>hidden</c> away) and, while the bar must live on over a page change (sound), sets <c>data-keep-on</c> on that element:
+    /// then links, back and forward change the page softly (GUIDE "A bar that stays"). Null (default): nothing is written and no file is linked.
+    /// </summary>
+    public Func<Base.Ui.IComponent>? FrameBar { get; init; }
+
+    /// <summary>
     /// The app's own tab of the person's AI area (decision 439, from the To-Do app): it stands first in the tab bar over the base's AI pages, and the area's entry ("AI") leads to it, so the app's AI
     /// switches and the base's pages are ONE area. The app's page writes the same bar with <see cref="AiTabs.Bar"/> and is no place of its own. Null (default): the base's pages alone.
     /// </summary>
@@ -307,6 +314,12 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     public FilesOptions? Files { get; init; }
 
     /// <summary>
+    /// The one "choose a file" of the family (decision 886): the field <c>FilePick.Field</c>, its dialog page <c>/base/pick</c> and <see cref="PickedFiles"/> that reads what was chosen. Null (the default): the page and the doors are not there; <c>FilePick.Field</c> then
+    /// is a plain file input that still works (PAGE-01). The source Files is shown only when the app is connected to the Files app.
+    /// </summary>
+    public FilePickOptions? FilePick { get; init; }
+
+    /// <summary>
     /// What the app tells a hosting platform (decision 782, CONTRACT-05): its numbers (<see cref="PlatformOptions.State"/>), its buttons (<see cref="PlatformOptions.Actions"/>) and the settings the platform may change (<see cref="PlatformOptions.Configure"/>). Every app answers <c>GET /api</c> and, with the platform's key in
     /// <c>MAT_API_KEY</c>, <c>/api/state</c>, <c>/api/connections</c> and <c>/api/actions/{id}</c> from what it already declares; this adds the rest. Null (the default): empty lists. <c>/api/configure</c> is there only while <see cref="PlatformOptions.Configure"/> has entries.
     /// </summary>
@@ -318,6 +331,9 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// </summary>
     public IReadOnlyList<SetupStep>? Setup { get; init; }
 }
+
+/// <summary>What an app that uses the file pick says about it (<see cref="BaseAppOptions.FilePick"/>).</summary>
+public sealed record FilePickOptions;
 
 /// <summary>What an app that uses the file part says about it (<see cref="BaseAppOptions.Files"/>).</summary>
 /// <param name="Share">Whether a person may share a file by link (the public door <c>/f/&lt;token&gt;</c>). Default true; false leaves that door and its pages out, the app's files are only for signed-in owners.</param>

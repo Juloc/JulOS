@@ -37,16 +37,26 @@ public sealed class AppearanceCard(FormState state, string scheme, string langua
 
     private static readonly Choice[] Zone = [new(Zones.Device, "settings.zone_device"), .. Zones.Offered.Select(z => new Choice(z, "settings.zone", Text: z.Replace('_', ' ')))];
 
-    public void Write(ref Html h) =>
-        new Card(Titled ? "settings.appearance" : null,
-            new Form(Action,
+    private sealed class LanguageSelect(FormState state, string language) : IComponent
+    {
+        public void Write(ref Html h) => new FormSelect("lang", "settings.language", state, LanguageChoices(h.Texts.Offered), language) { Dropdown = true }.Write(ref h);
+    }
+
+    public void Write(ref Html h)
+    {
+        var saves = Action == Address;       // saves at once (decision 877); the catalogue's own address saves nothing and keeps the button
+        IComponent[] fields =
+        [
                 new HiddenField("next", RequestChecks.LocalOrNull(next) ?? Address),
                 new FormSegmented("scheme", "settings.scheme", state, Schemes, scheme),
                 new ColorChoice("settings.accent", "settings.accent_hint", state, accent),
                 new FormSegmented("density", "settings.density", state, Densities, density),
-                new FormSelect("lang", "settings.language", state, LanguageChoices(h.Texts.Offered), language) { Dropdown = true },
+                new LanguageSelect(state, language),
                 new FormSelect(Zones.Key, "settings.zone", state, Zone, zone).Hint("settings.zone_hint"),
-                new El(Tag.Div, Button.Primary("common.save", Ic.Check)).Class("form-actions"))).Write(ref h);
+                .. saves ? [] : new IComponent[] { new El(Tag.Div, Button.Primary("common.save", Ic.Check)).Class("form-actions") },
+        ];
+        new Card(Titled ? "settings.appearance" : null, new Form(Action, fields) { Autosave = saves, Reload = "density lang " + Zones.Key }).Write(ref h);
+    }
 }
 
 /// <summary>

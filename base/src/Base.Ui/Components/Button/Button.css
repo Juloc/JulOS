@@ -105,7 +105,7 @@
 }
 /* a button of the foot of a dialog at the start (Delete) is an icon on a phone; its words stay for a screen reader */
 @media (max-width: 599px) {
-  .btn.fold { padding: 0; gap: 0;}
+  .btn.fold { padding: 0; gap: 0; font-size: 0;}      /* the label is a bare text in the button, not a span: it is taken out of sight by its size, and stays for a screen reader */
   .btn.fold > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 /* in a narrow table the main action of a row is its icon (a text button took 90 px of the row, MOBILE-02), the "..." is a finger's size */

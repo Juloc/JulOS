@@ -29,6 +29,21 @@ public static class KitCss
         return sb.Append("}\n").ToString();
     }
 
+    /// <summary>
+    /// The shared parts that have their one definition in a file of their own, with the sublayer of <c>parts</c> each is served in. Every page links them (in this order, so the order of the sublayers is this one: the button is the base of the others),
+    /// so a part written in markup without a component has its look too. A rule outside the part's folder may only place it (OnePartOneLookTests).
+    /// </summary>
+    public static readonly (string File, string Layer)[] CoreParts =
+    [
+        ("c/Button.css", "parts.button"),
+        ("c/Switch.css", "parts.switch"),
+        ("c/Badge.css", "parts.badge"),
+        ("c/Field.css", "parts.field"),
+        ("c/Tabs.css", "parts.segmented"),
+        ("c/ActionPill.css", "parts.pill"),
+        ("c/Chips.css", "parts.chip"),
+    ];
+
     private const string Prefix = "kitsrc/";
 
     /// <summary>The embedded sources of the assemblies, by path relative to src/Base.Ui; empty when no assembly holds kit.parts.</summary>
@@ -60,7 +75,7 @@ public static class KitCss
                 var name = "c/" + path[(path.LastIndexOf('/') + 1)..];
                 // a part with a file of its own is the layer "parts": it wins over the legacy rules without a fight of specificity or order
                 // the button is the base of the others: its own sublayer, the lowest of the layer parts, so a part that sizes or places a key of its own (the person's link in the head, the top bar's search) wins over it as it won over the legacy text
-                var layer = name == "c/Button.css" ? "parts.button" : "parts";
+                var layer = CoreParts.FirstOrDefault(c => c.File == name).Layer ?? "parts";
                 var wrapped = Encoding.UTF8.GetBytes("@layer " + layer + " {\n" + Encoding.UTF8.GetString(bytes) + (bytes.Length > 0 && bytes[^1] == (byte)'\n' ? "" : "\n") + "}\n");
                 if (!result.TryAdd(name, wrapped)) throw new InvalidOperationException($"Two part files are named '{name}'; rename one.");
             }

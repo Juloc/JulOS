@@ -122,6 +122,38 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Parts with script", "Table with details under the row", "Opt-in in place of the side panel (TablePanel.Under = new TableUnder(page, details), decision 882): a click or Enter on a row, or on the chevron at its end, folds its details open directly under it, on a phone at full width; again closes it, another row closes the first; the speaker, links, buttons and forms do not. With script the panel's Part answers the details alone and the address gets ?panel=<id>; without it the chevron is a link to the same address and the server writes the details.", typeof(TableUnder<>), typeof(TablePanel<>), typeof(SpeakButton), Wide = true)]
+    private static IComponent TableUnderExample()
+    {
+        var open = Catalogue.Pick(TablePanel<Route>.Query);
+        // show
+        Column<Route>[] columns =
+        [
+            new("catalog.p7d.table.name", static (ref Html h, Route r) => h.Text(r.Name)),
+            // the next three fold away on a narrower table; opening a row moves none of the columns that stay
+            new("catalog.p7d.table.target", static (ref Html h, Route r) => h.Text(r.Target)) { From = ColumnFrom.M },
+            new("catalog.p7d.table.port", static (ref Html h, Route r) => h.Text(r.Target[(r.Target.LastIndexOf(':') + 1)..])) { From = ColumnFrom.L, PhoneHide = true },
+            new("catalog.p7d.table.state", static (ref Html h, Route r) => StateTag.Write(ref h, StateOf(r), r.On ? "catalog.p7d.table.online" : "catalog.p7d.table.off")) { State = true, Priority = ColumnPriority.Medium },
+            new("speak.label", static (ref Html h, Route r) => new SpeakButton(r.Name, "en").Write(ref h)) { End = true, PhoneHide = true },
+        ];
+        return new Table<Route>(Plain, columns, "catalog.empty.title")
+        {
+            LabelKey = "catalog.p7d.table.label",
+            Explorer = true,
+            // the Part at /base/catalog/under/{id} answers UnderDetails(route) alone; IsOpen reads ?panel= of the page
+            Panel = new TablePanel<Route>("/base/catalog/under/", "", static r => r.Id)
+            {
+                IsOpen = r => r.Id.ToString() == open,
+                Under = new TableUnder<Route>(Here, static (ref Html h, Route r) => UnderDetails(r).Write(ref h)),
+            },
+        };
+        // end
+    }
+
+    private static IComponent UnderDetails(Route r) => new Facts(("catalog.p7d.table.target", new Text(r.Target)), ("catalog.p7d.table.state", new T(r.On ? "catalog.p7d.table.online" : "catalog.p7d.table.off")));
+
+    internal static IComponent? UnderDetails(Guid? id) => Plain.FirstOrDefault(r => r.Id == id) is { } route ? UnderDetails(route) : null;
+
     [Example("Lists", "Table with card rows", "The rows of an explorer are small raised cards with an even gap, their check box and actions inside the card, also at 375 px. The header is a set-in strip with a raised key per label.", typeof(Table<>))]
     private static IComponent TableCardRowsExample()
     {
@@ -169,6 +201,45 @@ internal static partial class CatalogueExamples
         return new Table<Route>(Plain, columns, "catalog.empty.title") { LabelKey = "catalog.p7d.table.label", Explorer = true };
         // end
     }
+    [Example("Parts with script", "Table with pinned columns", "For a list with many columns that must all stay (decision 941): Pinned = true on an explorer. From 640 px of its own width the table scrolls sideways inside its card, the check box and the name stay at the left and the row actions at the right, with one quiet edge at each side while something is under it. The app gives the table its least width with the CSS property --t-min (here 1760px). Not for a table that fits; the head does not stick to the window here.", typeof(Table<>), Wide = true)]
+    private static IComponent TablePinnedExample()
+    {
+        // show
+        Column<Route>[] columns =
+        [
+            new("catalog.p7d.table.name", static (ref Html h, Route r) => h.Text(r.Name)) { Link = static (ref Html h, Route r) => h.SetUrl(Attr.Href, "/base/catalog#", r.Id) },
+            new("catalog.p7d.pin.image", static (ref Html h, Route r) => h.Text("example.com/web:1")),
+            new("catalog.p7d.table.state", static (ref Html h, Route r) => StateTag.Write(ref h, StateOf(r), r.On ? "catalog.p7d.table.online" : "catalog.p7d.table.off")) { State = true },
+            new("catalog.p7d.table.target", static (ref Html h, Route r) => h.Text(r.Target)) { PhoneHide = true },
+            new("catalog.p7d.pin.uptime", static (ref Html h, Route r) => h.Text("21 d")) { End = true, PhoneHide = true },
+            new("catalog.p7d.pin.restarts", static (ref Html h, Route r) => h.Text("0")) { End = true, PhoneHide = true },
+            new("catalog.p7d.pin.cpu", static (ref Html h, Route r) => h.Text("0.4 %")) { End = true, PhoneHide = true },
+            new("catalog.p7d.pin.memory", static (ref Html h, Route r) => h.Text("128 MB")) { End = true, PhoneHide = true },
+            new("catalog.p7d.pin.network", static (ref Html h, Route r) => h.Text("1.2 MB/s")) { End = true, PhoneHide = true },
+            new("catalog.p7d.pin.disk", static (ref Html h, Route r) => h.Text("3.4 GB")) { End = true, PhoneHide = true },
+            new("catalog.p7d.table.port", static (ref Html h, Route r) => h.Text(r.Target[(r.Target.LastIndexOf(':') + 1)..])) { End = true, PhoneHide = true },
+            new("catalog.p7d.pin.created", static (ref Html h, Route r) => h.Text("2026-12-01")) { PhoneHide = true },
+        ];
+        Route[] rows = [.. Enumerable.Range(0, 6).Select(static i => new Route(RouteId(20 + i), $"web-{i + 1}.example.com", $"192.0.2.{20 + i}:8080", i % 5 != 4))];
+        var table = new Table<Route>(rows, columns, "catalog.empty.title")
+        {
+            LabelKey = "catalog.p7d.table.label",
+            Explorer = true,
+            Pinned = true,
+            Key = "catalog-pinned",
+            Selection = new TableSelection<Route>(Here, "route", static (ref Html h, Route r) => h.SetValue(Attr.Value, r.Id), new BulkAction("common.delete", "delete", Ic.Trash, ButtonKind.QuietDanger)),
+            Actions = static (ref Html h, Route r) =>
+            {
+                RowAction.Link(ref h, "/base/catalog#", r.Id, "", "table.open", Ic.External, RowKind.Quiet, newTab: true);
+                RowAction.Link(ref h, "/base/catalog#", r.Id, "", "common.edit", Ic.Edit);
+                RowAction.Link(ref h, "/base/catalog#", r.Id, "", "table.add", Ic.Plus);
+            },
+        };
+        // the class of the example sets --t-min
+        return new El(Tag.Div, table).Class("cat-pinned");
+        // end
+    }
+
     [Example("Parts with script", "Live table: list changed", "A live table (Live) also says when its rows changed: the server sends the mark of the whole list (LiveHub.PublishRows, never an id; TableLive.AllIds names the list before paging); if it differs from the page's, a polite status line in the card shows \"The list has changed.\" and a \"Show\" link that reloads. Hidden without script. This example has no stream.", typeof(TableLive<>))]
     private static IComponent TableLiveExample()
     {
@@ -178,4 +249,22 @@ internal static partial class CatalogueExamples
         return new Table<Route>(Plain[..2], columns, "catalog.empty.title") { LabelKey = "catalog.p7d.table.label" };
         // end
     }
+}
+
+/// <summary>The details of one row of the catalogue's "details under the row" table: the content alone, as the script puts it under the row.</summary>
+[Part("/base/catalog/under/{id}", Base.Service.Permissions.Session)]
+internal sealed class CatalogueUnderPart : Part
+{
+    private IComponent? _details;
+
+    public override ValueTask Load(PageContext c)
+    {
+        _details = CatalogueExamples.UnderDetails(c.RouteGuid("id"));
+        if (_details is null) c.Fail(Base.Core.Error.NotFound());
+        return ValueTask.CompletedTask;
+    }
+
+    public override string? TitleKey => "catalog.title";
+
+    public override IComponent Define() => _details!;
 }

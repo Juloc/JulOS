@@ -132,6 +132,7 @@
   --cat-7: light-dark(oklch(0.84 0.19 128), oklch(0.89 0.18 128)); /* lime */
   --cat-8: light-dark(oklch(0.68 0.19 25), oklch(0.76 0.17 25)); /* coral */
   --cat-9: light-dark(oklch(0.70 0.11 62), oklch(0.78 0.10 65)); /* caramel */
+  --on-cat: oklch(0.22 0.03 260); /* the dark text on a plate in a category colour (time blocks, chips, agenda entries) */
   /* ---- chart colours: eight vivid series colours for charts (blue, violet, pink, red, orange, amber, green, teal), checked: every one has at least 3:1 against the card (light white, dark oklch 0.185) as a graphic needs (WCAG 1.4.11); neighbours differ in hue and in lightness ---- */
   --chart-0: light-dark(oklch(0.60 0.19 255), oklch(0.74 0.15 255));
   --chart-1: light-dark(oklch(0.62 0.20 300), oklch(0.76 0.15 300));
@@ -174,6 +175,8 @@
   --scrim: light-dark(oklch(0 0 0 / 0.12), oklch(0 0 0 / 0.3));     /* behind a sheet or a dialog: a slight dim and a blur of 2.5 px (--scrim-blur) */
   --scrim-blur: blur(2.5px);
   --scrim-block: light-dark(oklch(0 0 0 / 0.2), oklch(0 0 0 / 0.4));       /* behind a blocking dialog (0.5.1): the page is locked, so it is dimmed a little more */
+  --scrim-cover: oklch(0 0 0 / 0.6);        /* behind text that lies on a picture (the foot line of a media card): dark in light and dark, so --on-scrim reads on any poster */
+  --on-scrim: oklch(1 0 0);                  /* text and marks on --scrim-cover: white in both schemes */
   --page-bg: var(--bg);
 
   /* ---- type: Inter Tight, bundled (no other server); the sizes of the Material 3 scale ---- */
@@ -214,6 +217,7 @@
   --hl-gap: 4px;                 /* the room between two neighbouring highlights: they never touch */
 
   /* ---- sizes ---- */
+  --media-w: 8.5rem;             /* the width of one poster in a row of media cards (a small poster of a top ten is half of it) */
   --touch: 44px;                 /* the smallest target for a finger (MOBILE-01) */
   --control-h: var(--touch);     /* height of buttons and fields; smaller only with a mouse on a wide screen (below) */
   --side-w: 280px;
@@ -270,14 +274,18 @@
   --plate: inset 0 1.5px var(--m-edge) var(--m-plate-top), inset 0 -1.5px var(--m-edge) var(--m-plate-bot), 0 0 0 1px var(--m-plate-ring), 0 4px 0 var(--m-plate-step), 0 14px 30px -18px var(--m-plate-fall), 0 2px 6px -3px var(--m-plate-near);
   --plate-float: inset 0 1.5px var(--m-edge) var(--m-plate-top), inset 0 -1.5px var(--m-edge) var(--m-plate-bot), 0 0 0 1px var(--m-plate-ring), 0 4px 0 var(--m-plate-step), 0 24px 50px -18px var(--m-plate-fall);
   --set-in: inset 0 2px 3px var(--m-sink-dark), inset 0 -1.5px var(--m-edge) var(--m-sink-lip);
-  --set-in-fill: light-dark(oklch(from var(--accent-base) 0.972 min(c, 0.008) h), oklch(0 0 0 / 0.25));
-  --set-in-fill-deep: light-dark(oklch(from var(--accent-base) 0.955 min(c, 0.01) h), oklch(0 0 0 / 0.3));     /* the track of a switch, a segment, a check box */
-  --tray-fill: light-dark(oklch(from var(--accent-base) 0.925 min(c, 0.014) h), oklch(from var(--accent-base) 0.175 min(c, 0.014) h));     /* a TRAY: a set-in plate that holds raised rows (the explorer table); clearly darker than the white rows, opaque so a sticky header never shows rows through it */
+  --set-in-fill: var(--set-in-fill-deep);     /* one set-in ground (owner, 22 Dec): fields, trays, tracks and grooves all use --set-in-fill-deep; this name only points to it */
+  --set-in-fill-deep: light-dark(oklch(from var(--accent-base) 0.955 min(c, 0.01) h), oklch(0 0 0 / 0.3));     /* THE set-in ground: fields, trays, the track of a switch, a segment, a bar or a slider, a check box */
+  --tray-fill: var(--set-in-fill-deep);     /* a TRAY (a set-in plate that holds raised rows) is the same ground as every other set-in part */
   --key-fill: light-dark(var(--surface), oklch(0.36 0 0));                          /* a white key: the chosen part of a segment, the chosen item of the side list, the tab of the pill */
   --switch-off: light-dark(oklch(from var(--accent-base) 0.9 min(c, 0.02) h), oklch(0 0 0 / 0.4));     /* the track of a switch that is off: set in, clearly darker than the card */
   --switch-on: light-dark(color-mix(in oklab, var(--accent) 38%, oklch(from var(--accent-base) 0.93 min(c, 0.02) h)), color-mix(in oklab, var(--accent) 45%, oklch(0.16 0 0)));     /* on: the track takes the accent too (a deep tint), the knob is the full accent key */
   --knob: light-dark(oklch(1 0 0), oklch(0.62 0 0));                                 /* the knob of a switch: a raised key, white (a grey in dark); on, it takes the accent */
   --field-focus: var(--set-in), 0 0 0 1.5px var(--accent);                          /* a field in use: still set in, only a thin border in the accent */
+  /* the arrow of a select (Field.css): a picture is an address, and a part file holds no address, so the two pictures stand here */
+  --badge-sheen: rgba(255, 255, 255, 0.08);     /* the dark sheen of a badge (Badge.css) */
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23808590' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --select-arrow-dd: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a8f9c' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --field-error: var(--set-in), 0 0 0 1px oklch(from var(--danger) l c h / 0.6);    /* a field with a fault: the same border in the danger colour and a soft danger fill */
   --field-error-focus: var(--set-in), 0 0 0 1.5px var(--danger);
   --field-error-fill: light-dark(oklch(0.975 0.02 27), oklch(0.3 0.07 27 / 0.45));
@@ -366,6 +374,10 @@
   --ring-own: inset 0 0 0 1.5px var(--own);                                           /* a ring in the part's own colour */
   --cat-bar: inset 3px 0 0 var(--cat, var(--accent));                                 /* the bar in a category's colour at the start of a calendar block */
   --cat-bar-focus: var(--cat-bar), 0 0 0 3px var(--accent-soft);
+  --raised-ticked: var(--raised), 0 0 0 3px var(--accent);                             /* a ticked media card: an accent ring on the cover */
+  --raised-current: inset 0 0 0 2px var(--accent), var(--raised);                      /* the current episode tile */
+  --glass-line: inset 0 0 0 1px var(--glass-ring);                                     /* a pill of glass on a picture (the part sets --glass-ring and --glass-lift) */
+  --glass-key: var(--glass-line), var(--glass-lift);                                   /* a key of glass on a picture: the ring and the lift */
   --ring-pick: 0 0 0 calc(3px / var(--k)) var(--accent-ink), var(--lift-3);          /* the window chosen in the app switcher */
   --raised-tag: var(--ring-tone), var(--raised-small);                                /* a tag and a banner: the border in its tone and a small raised edge of its own tinted fill */
 }

@@ -12,13 +12,16 @@ public sealed class NoticeTray(IReadOnlyList<ActivityView> running, IReadOnlyLis
 {
     private static readonly string[] Width = PartWords.Steps("meter-w");
 
+    /// <summary>The part the live swap asks for instead of the notifications' tray (the page of all actions, which shows jobs only); null: the notifications page.</summary>
+    public string? Source { get; init; }
+
     public void Write(ref Html h)
     {
         h.Use("c/NoticeTray.css"); if (running.Count > 0) h.Use("c/ActivityRing.css");
-        h.Open(Tag.Div); h.Class("np-tray"u8); h.Set(Attr.Data("np"), "tray");
+        h.Open(Tag.Div); h.Class("np-tray"u8); h.Set(Attr.Data("np"), "tray"); if (Source is not null) h.Set(Attr.Data("src"), Source);
         if (running.Count == 0 && results.Count == 0 && entries.Count == 0)
         {
-            new EmptyState(Ic.Bell, "notif.none") { Compact = true }.Write(ref h);
+            new EmptyState(Source is null ? Ic.Bell : Ic.Activity, Source is null ? "notif.none" : "activities.none") { Compact = true }.Write(ref h);
             h.Close(Tag.Div);
             return;
         }
@@ -83,10 +86,10 @@ public sealed class NoticeTray(IReadOnlyList<ActivityView> running, IReadOnlyLis
     }
 
     /// <summary>The bar of a job is the Meter's bar (one definition, Meter.css): known = a fill of that percent (a width class, no style, SEC-02), unknown = the two moving segments (ActivityRing.css).</summary>
-    internal static void Bar(ref Html h, int? percent)
+    internal static void Bar(ref Html h, int? percent, bool groove = false)
     {
-        h.Use("c/Meter.css");
-        h.Open(Tag.Span); h.Class("meter"u8);
+        h.Use("c/Meter.css"); if (percent is null) h.Use("c/ActivityRing.css");
+        h.Open(Tag.Span); h.Class("meter"u8); if (groove) h.Class("groove"u8);
         if (percent is { } p)
         {
             h.Set(Attr.Role, "progressbar"); h.Set(PartWords.AriaValueMin, "0"); h.Set(PartWords.AriaValueMax, "100"); h.Set(PartWords.AriaValueNow, p.ToString(CultureInfo.InvariantCulture));

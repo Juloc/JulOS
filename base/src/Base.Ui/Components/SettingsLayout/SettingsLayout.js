@@ -9,10 +9,16 @@ export function settingsFirst(first, wide, here) {
   return path === here ? null : first;
 }
 
-if (typeof document !== 'undefined') {
+function goFirst() {
   const list = document.querySelector('.area-list[data-first]');
   if (list) {
     const to = settingsFirst(list.dataset.first, matchMedia(document.querySelector('.shell.in-desk > .win-side') ? '(min-width: 640px)' : '(min-width: 900px)').matches, location.pathname);
     if (to) location.replace(to);
   }
+}
+
+// node runs this module for the decision alone (no document, and no import of its own, so it can be run as one file)
+if (typeof document !== 'undefined') {
+  goFirst();
+  document.addEventListener('base:page', goFirst);
 }

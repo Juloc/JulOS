@@ -41,7 +41,7 @@ public sealed class GlanceCard(IReadOnlyList<AgendaEvent> events) : IComponent
 
     public void Write(ref Html h)
     {
-        h.Use("c/Glance.css");
+        h.Use("c/Launcher.css"); h.Use("c/Glance.css");
         h.Open(Tag.Div); h.Class("gl-glance"u8);
         Tray.WriteClock(ref h, new TrayData { Zone = Zone, DeviceZone = DeviceZone }, "gl-clock", longDate: true);
         if (GlanceText.Next(events, h.Context.Now) is { } next)

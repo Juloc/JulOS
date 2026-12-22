@@ -68,6 +68,14 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Frame", "Bar at the bottom of the frame", "BaseAppOptions.FrameBar: a bar of the app at the bottom of every page of its frame (a player). On a phone it is one plate with the places, on a wide screen a plate of its own over the content. The app's script shows it (takes hidden away) and, while it must live on, sets data-keep-on: links, back and forward then change the page softly and the bar keeps running. The demo at /base/catalog/bar has a number that goes on counting over a page change.", typeof(PageBody))]
+    private static IComponent FrameBarExample()
+    {
+        // show
+        return new LinkButton("/base/catalog/bar", "catalog.bardemo.open", ButtonKind.Quiet);
+        // end
+    }
+
     [Example("Frame", "Foot bar of a step flow", "The bar at the foot of a step flow (decision 768): the first action on the left (the way back), an optional text in the middle, the step's main action on the right. On a phone it is fixed above the tab pill, on a computer at the foot of the content, so the main button is never below long content; the frame leaves it where the page wrote it (it is no ActionBar, which the frame moves into the top bar), and a spacer lets the page's last line scroll clear of it. Here the bar is held in its box.", typeof(FootBar))]
     private static IComponent FootBarExample()
     {
@@ -83,7 +91,7 @@ internal static partial class CatalogueExamples
     {
         // show
         static IComponent Area(string icon, string title, string sub) =>
-            new El(Tag.A, new El(Tag.Span, new Icon(icon)).Class("area-mark"), new El(Tag.Span, new El(Tag.B, new T(title)), new El(Tag.Span, new T(sub))).Class("area-text"), new Icon(Ic.Right)).Class("area-item").Set(Attr.Href, "/base/catalog");
+            new El(Tag.A, new El(Tag.Span, new Icon(icon)).Class("dot"), new El(Tag.Span, new El(Tag.B, new T(title)), new El(Tag.Span, new T(sub))).Class("area-text"), new Icon(Ic.Right)).Class("area-item").Set(Attr.Href, "/base/catalog");
         return new El(Tag.Nav, Area(Ic.Eye, "settings.appearance", "settings.sub.appearance"), Area(Ic.Shield, "account.title", "settings.sub.account"), Area(Ic.Sliders, "install.title", "settings.sub.install")).Class("area-list");
         // end
     }
@@ -393,6 +401,17 @@ internal static partial class CatalogueExamples
         return new El(Tag.Div, tiles, new PanelRow(
             (2, new Card("catalog.nav.open", new El(Tag.P, new Text("Two parts of the width.")))),
             (1, new Card("catalog.nav.done", new El(Tag.P, new Text("One part.")))))).Class("stack");
+        // end
+    }
+
+    [Example("Building blocks", "Raised number tiles with icon, tag and graph", "The number tiles with three opt-in options: ShowIcon draws the icon as a small round tile at the start of the first row and puts the tag (Badge) at its end; Spark (with SparkLabel for a screen reader) adds a mini graph under the second line; NumberStrip.Raised makes each tile the white raised card material, at least 14 rem wide, one column on a phone. The chosen tile takes the look of the active tab key and, as a link, says aria-current.", typeof(NumberBox), typeof(NumberStrip))]
+    private static IComponent RaisedNumberTilesExample()
+    {
+        // show
+        return new NumberStrip("number.strip",
+            new NumberBox(Ic.Down, "3.4 MB/s", "catalog.nav.all", "/base/catalog") { ShowIcon = true, Selected = true, Sub = "1 active, 0 waiting", Badge = new StateTag("ok") { Text = "VPN, NL" } },
+            new NumberBox(Ic.Clock, "0 B/s", "catalog.nav.open") { ShowIcon = true, Sub = "0 active, 4 waiting", Badge = new StateTag("warn") { Text = "Paused" } },
+            new NumberBox(Ic.Activity, 128, "catalog.nav.done") { ShowIcon = true, Sub = "of the last hour", Spark = [3, 5, 4, 9, 7, 12, 10, 14], SparkLabel = "Requests of the last hour: 3 to 14" }) { Many = true, Raised = true };
         // end
     }
 

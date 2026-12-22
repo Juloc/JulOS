@@ -15,11 +15,13 @@ Components/DatePicker/DatePicker.css
 Components/Dropdown/Dropdown.css
 Components/FilterBar/FilterBar.css
 Components/FileDrop/FileDrop.css
+Components/FilePick/FilePick.css
 Components/FoldCard/FoldCard.css
 Components/LiveFeed/LiveFeed.css
 Components/LiveTerminal/LiveTerminal.css
 Components/LiveRegion/LiveRegion.css
 Components/Menu/Menu.css
+Components/Learn/Learn.css
 Components/PeriodStepper/PeriodStepper.css
 Components/Ring/Ring.css
 Components/SidePanel/SidePanel.css
@@ -33,6 +35,9 @@ Components/Catalogue/Catalogue.css
 Styles/legacy-late-2.css
 Styles/legacy-desk-shared.css
 Components/MonthGrid/MonthGrid.css
+Components/TimeGrid/TimeGrid.css
+Components/YearMonths/YearMonths.css
+Components/Agenda/Agenda.css
 Components/Files/Files.css
 Styles/legacy-late-3.css
 Components/MonthSquares/MonthSquares.css
@@ -43,13 +48,11 @@ Components/Chart/Chart-Look.css
 Styles/legacy-late-6.css
 Components/ItemBar/ItemBar.css
 Components/JobPanel/JobPanel.css
-Components/Chips/Chips.css
-Components/Badge/Badge.css
 Components/Badge/QuietMark.css
 Components/Money/Money.css
 Components/Money/DayEndAmount.css
-Components/Tabs/Tabs.css
 Components/Gallery/Gallery.css
+Components/DocView/DocView.css
 Components/KitParts/StateChip.css
 Components/KitParts/CheckChips.css
 Components/Notice/Notice.css
@@ -57,6 +60,7 @@ Components/Card/Card.css
 Styles/legacy-button.css
 Components/States/States.css
 Components/SettingsLayout/SettingsLayout.css
+Components/AutoSave/AutoSave.css
 Components/HeadField/HeadField.css
 Components/WidgetGrid/WidgetGrid.css
 Components/MoreLink/MoreLink.css
@@ -69,7 +73,6 @@ Components/MoreText/MoreText.css
 Components/SortableList/SortableList.css
 Components/FilterSheet/FilterSheet.css
 Components/Pager/Pager.css
-Components/ActionPill/ActionPill.css
 Components/NumberBox/NumberBox.css
 Components/MarkedField/MarkedField.css
 Components/TickCell/TickCell.css
@@ -77,3 +80,12 @@ Components/MainSide/MainSide.css
 Components/Flag/Flag.css
 Components/LanguageFlags/LanguageFlags.css
 Components/InlineChange/InlineChange.css
+Components/LockedFrame/LockedFrame.css
+Components/LineEditor/LineEditor.css
+Components/SuggestionCard/SuggestionCard.css
+Components/CheckList/CheckList.css
+Components/MediaPlayer/MediaPlayer.css
+Components/FileLines/FileLines.css
+Components/EmbeddedPage/EmbeddedPage.css
+Components/CalendarBar/CalendarBar.css
+Components/FloatWindow/FloatWindow.css

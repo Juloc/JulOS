@@ -165,3 +165,55 @@ internal sealed class NotificationsTrayPart(ReadNotifications read, BaseAppOptio
 
     public override IComponent Define() => new NoticeTray(_running, _ended, NoticeEntries.Of(_list.Items, options, app));
 }
+
+/// <summary>
+/// Every running and finished action of the person (decision 877), where "All actions" of the profile popover leads: what <see cref="ActivityList"/> holds now (in memory, nothing is stored; a restart starts empty). Only the caller's own and
+/// those for everyone: the list is asked for the caller, never for an id of the request. Opening it marks the ended ones seen, so the sign at the picture goes.
+/// </summary>
+[Page(NotifyHost.ActivitiesPageAt, Permissions.Session)]
+internal sealed class ActivitiesPage(ShellInfo info) : Page
+{
+    private IReadOnlyList<ActivityView> _running = [];
+    private IReadOnlyList<ActivityResult> _ended = [];
+
+    public override ValueTask Load(PageContext c)
+    {
+        if (c.Caller is { } who && info.Activity is { } activity)
+        {
+            _running = activity.For(who.UserId);
+            _ended = activity.ResultsFor(who.UserId);
+            activity.Opened(who.UserId);
+        }
+        return ValueTask.CompletedTask;
+    }
+
+    public override void Define(PageBody page)
+    {
+        page.Title("profile.all").Back("/");
+        page.Add(new NoticeTray(_running, _ended, []) { Source = NotifyHost.ActivitiesAt });
+    }
+}
+
+/// <summary>The tray of <see cref="ActivitiesPage"/> alone, which <c>b-notify</c> swaps in when the live channel says something changed. The caller's own only; asked from the open page, a result is seen at once.</summary>
+[Part(NotifyHost.ActivitiesAt, Permissions.Session)]
+internal sealed class ActivitiesTrayPart(ShellInfo info) : Part
+{
+    private IReadOnlyList<ActivityView> _running = [];
+    private IReadOnlyList<ActivityResult> _ended = [];
+
+    public override string? TitleKey => "profile.all";
+
+    public override ValueTask Load(PageContext c)
+    {
+        if (c.Caller is not { } who) { c.Fail(Base.Core.Error.NotFound()); return ValueTask.CompletedTask; }
+        if (info.Activity is { } activity)
+        {
+            activity.Opened(who.UserId, keepShown: true);
+            _running = activity.For(who.UserId);
+            _ended = activity.ResultsFor(who.UserId);
+        }
+        return ValueTask.CompletedTask;
+    }
+
+    public override IComponent Define() => new NoticeTray(_running, _ended, []) { Source = NotifyHost.ActivitiesAt };
+}

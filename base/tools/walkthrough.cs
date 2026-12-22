@@ -1,6 +1,6 @@
 #:project ../src/Base.Accounts
 #:property PublishAot=false
-// The fixed walkthrough of an app (TEST-04): opens the door and every place of the menu at 375, 820 and 1440 px (phone and wide also dark),
+// The fixed walkthrough of an app (TEST-04): opens the door and every place of the menu at 375, 820, 1440 and 2560 px (all but 2560 also dark),
 // saves a picture of each and reports what can be measured: a page wider than its window, a table that scrolls the page, layout that jumps
 // while loading, errors in the console, failed requests and the load time. Run by walkthrough.sh against a throwaway instance; never against
 // an installation with real data.
@@ -20,7 +20,7 @@
 // No package (CODE-02): the Chromium of the machine is driven over its DevTools protocol, a WebSocket of .NET. WALK_CHROME names the binary,
 // WALK_PAGES a file with more paths (one per line, "#/items/1"; "@start /path" names the page a signed-in person lands on when it is not "/", "@behaviours" asks for the behaviours of the start app's own pages), WALK_AFTER_SETUP a command that runs once the test account exists (seed data).
 // WALK_PICTURES (0.5.1, DOC-04) turns it into the maker of the README pictures: "name=path name=path" are the pages, each taken at 375 px
-// (sharp, twice the pixels) and 1440 px, light and dark, as the window shows it, in English, named <name>-<phone|wide>-<light|dark>.png;
+// (sharp, twice the pixels) and 1440 px, light and dark, and at 2560 px, light, as the window shows it, in English, named <name>-<phone|wide|big>-<light|dark>.png;
 // the door is not taken. WALK_FULLPAGE=1 makes each picture the whole page (up to 6000 px high, 8000 for pictures), not only the window. WALK_ACCENT=#rrggbb sets a person's colour on every picture. The checks still run and are reported.
 // WALK_STYLES=<folder> (walkthrough.sh --styles <folder>, tools/style-diff.sh) turns it into the maker of the style dump: after the account is made the normal walk is skipped and, for
 // every case at 375 and 1440 px, light and dark, with reduced motion, fonts loaded and the browser's clock fixed, it writes <folder>/<case>-<phone|wide>-<light|dark>.txt: one line per element
@@ -127,8 +127,8 @@ var styleDir = Environment.GetEnvironmentVariable("WALK_STYLES") is { Length: > 
 // WALK_WIDE=<px> (with WALK_PICTURES): the width of the wide pictures, 1440 by default
 var PicWide = int.TryParse(Environment.GetEnvironmentVariable("WALK_WIDE"), out var picWide) && picWide is >= 600 and <= 3000 ? picWide : 1440;
 var views = pictures.Count > 0
-    ? new (string Name, int Width, int Height, bool Dark, int Scale)[] { ("phone-light", 375, 812, false, 2), ("phone-dark", 375, 812, true, 2), ("wide-light", PicWide, 900, false, 1), ("wide-dark", PicWide, 900, true, 1) }
-    : [("phone", 375, 812, false, 1), ("phone-dark", 375, 812, true, 1), ("tablet", 820, 1180, false, 1), ("tablet-dark", 820, 1180, true, 1), ("wide", 1440, 900, false, 1), ("wide-dark", 1440, 900, true, 1)];
+    ? new (string Name, int Width, int Height, bool Dark, int Scale)[] { ("phone-light", 375, 812, false, 2), ("phone-dark", 375, 812, true, 2), ("wide-light", PicWide, 900, false, 1), ("wide-dark", PicWide, 900, true, 1), ("big-light", 2560, 1440, false, 1) }
+    : [("phone", 375, 812, false, 1), ("phone-dark", 375, 812, true, 1), ("tablet", 820, 1180, false, 1), ("tablet-dark", 820, 1180, true, 1), ("wide", 1440, 900, false, 1), ("wide-dark", 1440, 900, true, 1), ("big", 2560, 1440, false, 1)];     // big: the owner's screen (WQHD, 22 Dec 2026), where a page shows whether it uses the room
 var timings = new List<Timing>();
 var measuredParts = new HashSet<string>();
 var behaviours = new List<(string Name, string? Fault)>();
@@ -820,9 +820,9 @@ var skippedBehaviours = new List<string>();
         await Cases(cases);
 
         // part 3, signed out again: the sign-in and an address nobody answers
-        await SetView(375, 900, false);                              // the list of the settings' areas ends with the sign-out on a phone (the wide frame has the profile row instead)
+        await SetView(375, 900, false);                              // the sign-out stands in the profile popover (decision 877)
         await Open(address + "/settings");
-        await Navigate("document.querySelector('form[action=\"/sign-out\"] button').click()");
+        await Navigate("document.querySelector('#prof-pop form[action=\"/sign-out\"] button').click()");
         await Cases([("door-sign-in", Page("/sign-in")), ("door-unknown-address", Page("/this-address-is-not-a-page"))]);
         return null;
     }
@@ -893,10 +893,10 @@ var skippedBehaviours = new List<string>();
             recovery.AddRange(JsonNode.Parse(await Eval("JSON.stringify([...document.querySelectorAll('.codes span')].map((e) => e.textContent.trim()))"))!.AsArray().Select(n => (string)n!));
             if (!await AfterSetup()) return "The step after the setup failed (WALK_AFTER_SETUP).";
 
-            // the door with an account: sign out through the form that ends the settings menu (decision 423), walk it, and sign in again through its two forms (decision 417): name and password, then a recovery code (the second factor was set on the account page above)
+            // the door with an account: sign out through the form in the profile popover (decisions 423 and 877), walk it, and sign in again through its two forms (decision 417): name and password, then a recovery code (the second factor was set on the account page above)
             await SetView(375, 900, false);
             await Open(address + "/settings");
-            await Navigate("document.querySelector('form[action=\"/sign-out\"] button').click()");
+            await Navigate("document.querySelector('#prof-pop form[action=\"/sign-out\"] button').click()");
             if (pictures.Count == 0 && recovery.Count > 0) await WalkAsync("sign-in", "/sign-in");
             await Open(address + "/sign-in");
             await Behave("the sign-in, step 1: the password has an eye and there is no code input", expect => DoorFields(expect, "the sign-in", password: true, code: false, codes: false));
@@ -959,7 +959,7 @@ var skippedBehaviours = new List<string>();
         // an address nobody answers: the card of the 404, in the look of the others
         await WalkAsync("unknown-address", "/this-address-is-not-a-page", expect: 404, measure: false);
         walkedPages = pages.Where(p => p.StartsWith('/')).Distinct().ToList();
-        if (Environment.GetEnvironmentVariable("WALK_ONLY") is not { Length: > 0 } || Environment.GetEnvironmentVariable("WALK_BEHAVE") is { Length: > 0 }) { await BehaveAsync(); await BehaveDoorAsync(); }
+        if (Environment.GetEnvironmentVariable("WALK_ONLY") is not { Length: > 0 } || Environment.GetEnvironmentVariable("WALK_BEHAVE") is { Length: > 0 }) { await BehaveAsync(); await BehaveUnderAsync(); await BehaveDoorAsync(); }
         if (!pageList.OwnBehaviours) behaviourNote = "The behaviours of the start app's own pages (rows, the head over a long list, a deferred part) are not run: they belong to the base repository; an app that has such pages says so with @behaviours in scripts/walkthrough-pages.txt.";
         return null;
 
@@ -971,7 +971,7 @@ var skippedBehaviours = new List<string>();
             // without script only the light views: what is checked there (text, a title, a way to send each form, the width) is the same in dark,
             // and its pictures were light anyway (decision 536)
             foreach (var script in scripts)
-                foreach (var view in views.Where(v => script || !v.Dark)) await Visit(page, path, view, script, expect);
+                foreach (var view in views.Where(v => script || !v.Dark && v.Name != "big")) await Visit(page, path, view, script, expect);
             await cdp.Send("Emulation.setScriptExecutionDisabled", new JsonObject { ["value"] = false });
             scriptOn = true;
             if (measure)
@@ -1082,6 +1082,67 @@ var skippedBehaviours = new List<string>();
         expect((double)r["bottom"]! <= (double)r["vh"]! + 0.5, $"{where}: the foot reaches below the window");
     }
 
+    // details folded open under a row (TablePanel.Under, decision 882), on the catalogue's example: with the pointer and the keys, at phone and wide width, light and dark, with a picture of each state
+    async Task BehaveUnderAsync()
+    {
+        await BehaveOwn("a table row folds its details open under itself: a click and Enter open and close it, one at a time, the speaker does not, a reload keeps it", async expect =>
+        {
+            const string Rows = "[...document.querySelector('b-table.has-under').querySelectorAll('tbody tr.t-row')]";
+            const string State = "(() => { const t = document.querySelector('b-table.has-under'), o = t.querySelector('tr.t-under'), b = t.querySelectorAll('.t-under-btn'); return { n: t.querySelectorAll('tr.t-under').length, open: [...b].filter(x => x.getAttribute('aria-expanded') === 'true').length, controls: !!o && [...b].some(x => x.getAttribute('aria-controls') === o.id), url: new URL(location.href).searchParams.get('panel') || '', own: !!o && o.previousElementSibling.classList.contains('opened') && o.previousElementSibling.dataset.id === new URL(location.href).searchParams.get('panel'), wide: document.documentElement.scrollWidth - innerWidth, cols: [...t.querySelectorAll('thead th')].filter(x => { const c = getComputedStyle(x); return c.display !== 'none' && c.visibility !== 'hidden'; }).map(x => { const r = x.getBoundingClientRect(); return Math.round(r.left) + '+' + Math.round(r.width); }).join(' '), room: o ? Math.round(o.querySelector('.t-under-body').getBoundingClientRect().width / o.parentElement.getBoundingClientRect().width * 100) : 0 }; })()";
+            async Task Click(string what) { await Eval($"void {what}.click()"); await Task.Delay(500); }
+            foreach (var (width, height, dark) in new[] { (375, 812, false), (375, 812, true), (700, 900, false), (900, 900, false), (1100, 900, false), (1440, 900, false), (1440, 900, true) })
+            {
+                var at = width + (dark ? "-dark" : "");
+                await SetView(width, height, dark);
+                await Open(address + "/base/catalog?only=table-with-details-under-the-row");
+                await Eval("void document.querySelector('b-table.has-under').scrollIntoView()");
+                var closed = (await Q(State))!;
+                await Shot($"under-{at}-closed");
+                await Click(Rows + "[0].querySelector('.t-text')");
+                var one = (await Q(State))!;
+                await Shot($"under-{at}-open");
+                expect((int)one["n"]! == 1 && (int)one["open"]! == 1 && (bool)one["controls"]! && (bool)one["own"]!, $"{at}: a click on a row did not open its details right under it: {one.ToJsonString()}");
+                expect((int)one["wide"]! <= 0, $"{at}: the open row makes the page scroll sideways by {one["wide"]} px");
+                expect((string)one["cols"]! == (string)closed["cols"]!, $"{at}: opening moved the columns ({closed["cols"]} to {one["cols"]})");
+                expect((int)one["room"]! >= 90, $"{at}: the details take only {one["room"]} % of the table's width");
+                await Click(Rows + "[1].querySelector('.t-under-btn')");
+                var other = (await Q(State))!;
+                expect((int)other["n"]! == 1 && (int)other["open"]! == 1 && (bool)other["own"]! && (string)other["url"]! != (string)one["url"]!, $"{at}: opening another row did not close the first: {other.ToJsonString()}");
+                await Open(address + "/base/catalog?only=table-with-details-under-the-row&panel=" + (string)other["url"]!);
+                var again = (await Q(State))!;
+                expect((int)again["n"]! == 1 && (bool)again["controls"]! && (bool)again["own"]!, $"{at}: a reload did not keep the open row: {again.ToJsonString()}");
+                expect((string)again["cols"]! == (string)closed["cols"]!, $"{at}: a row written open by the server moved the columns ({closed["cols"]} to {again["cols"]})");
+                await Shot($"under-{at}-reload");
+                await Click(Rows + "[1].querySelector('.t-text')");
+                var shut = (await Q(State))!;
+                expect((int)shut["n"]! == 0 && (int)shut["open"]! == 0 && (string)shut["url"]! == "", $"{at}: a second click did not close the row: {shut.ToJsonString()}");
+                if (width != 375) { await Click(Rows + "[0].querySelector('b-speak button')"); expect((int)(await Q(State))!["n"]! == 0, $"{at}: the speaker opened the row"); }
+                await Eval("void document.querySelector('b-table.has-under .t-under-btn').focus()");
+                await cdp.Send("Input.dispatchKeyEvent", new JsonObject { ["type"] = "keyDown", ["key"] = "Enter", ["code"] = "Enter", ["windowsVirtualKeyCode"] = 13, ["text"] = "\r" });
+                await cdp.Send("Input.dispatchKeyEvent", new JsonObject { ["type"] = "keyUp", ["key"] = "Enter", ["code"] = "Enter", ["windowsVirtualKeyCode"] = 13 });
+                await Task.Delay(500);
+                expect((int)(await Q(State))!["n"]! == 1, $"{at}: Enter on the chevron did not open the row");
+            }
+            // columns fold away and come back under an open row: the width changes while it is open
+            foreach (var (from, to) in new[] { (1440, 900), (900, 1440), (1440, 1100), (1100, 1440) })
+            {
+                await SetView(to, 900);
+                await Open(address + "/base/catalog?only=table-with-details-under-the-row");
+                var closed = (await Q(State))!;
+                await SetView(from, 900);
+                await Open(address + "/base/catalog?only=table-with-details-under-the-row");
+                await Click(Rows + "[0].querySelector('.t-text')");
+                await SetView(to, 900);
+                await Task.Delay(300);
+                var resized = (await Q(State))!;
+                expect((string)resized["cols"]! == (string)closed["cols"]!, $"{from} to {to} with a row open: the columns moved ({closed["cols"]} to {resized["cols"]})");
+                expect((int)resized["room"]! >= 90, $"{from} to {to}: the details take only {resized["room"]} % of the table's width");
+                await Shot($"under-{from}-to-{to}");
+            }
+            await SetView(375, 812);
+        });
+    }
+
     // a behaviour of the start app's own pages (its list of rows): only where those pages are (the base repository, or an app that names them with @behaviours)
     async Task BehaveOwn(string name, Func<Action<bool, string>, Task> steps) { if (pageList.OwnBehaviours) await Behave(name, steps); }
 
@@ -1157,8 +1218,8 @@ var skippedBehaviours = new List<string>();
             await SetView(1100, 800);
             await Open(address + "/people");
             // the add button is not a dialog link in the base; marked as one here, as an app's would be
-            // (and the dialog script loaded, which a page loads only when it has a dialog link)
-            await Eval("window.__walkMark = 1; [...document.querySelectorAll('a[href=\"/people/new\"]')].forEach(a => a.setAttribute('data-dialog', '')); const u = [...document.scripts].map(x => x.src).find(x => /\\/a\\/[^/]+\\//.test(x)); import(u.replace(/(\\/a\\/[^/]+\\/).*/, '$1c/DialogHost.js')).then(() => window.__walkDialog = 1)");
+            // (and the dialog script loaded, which a page loads only when it has a dialog link; every file has an address of its own, decision 862, so it is read from the form's page)
+            await Eval("window.__walkMark = 1; [...document.querySelectorAll('a[href=\"/people/new\"]')].forEach(a => a.setAttribute('data-dialog', '')); fetch('/people/new').then(r => r.text()).then(t => import(t.match(/\\/a\\/[^\"]+\\/c\\/DialogHost\\.js/)[0])).then(() => window.__walkDialog = 1)");
             await Until("window.__walkDialog === 1", 3000);
             await Eval("[...document.querySelectorAll('a[href=\"/people/new\"]')].find(a => a.checkVisibility())?.click()");
             expect(await Until("document.querySelector('dialog.blocking[open] [name=name]') !== null", 4000), "done: the add dialog did not open over the people page: " + await Eval("location.pathname + ' ' + document.querySelectorAll('a[href=\"/people/new\"]').length + ' ' + [...document.querySelectorAll('dialog')].map(d => d.className).join(';')"));
@@ -1352,6 +1413,61 @@ var skippedBehaviours = new List<string>();
                     var differences = report.Skip(1).Where(l => l.Length > 0).ToList();
                     if (differences.Count > 0) expect(false, $"{differences.Count}+ differences, e.g. " + string.Join(" | ", differences.Take(3)));
                     Console.WriteLine($"one button, {name}: {report[0]}, {differences.Count} differences");
+                    foreach (var line in differences.Take(40)) Console.WriteLine("  " + line);
+                }
+            });
+        }
+        // ONE LOOK OF THE OTHER PARTS (the catalogue's "Parts in every place"): the switch, the badge, the field and the select, the segmented choice (capsule, tabs, the mini choice of a form), the chip and the pill look the same in every place,
+        // Two places choose on purpose and are left out or told apart: the second line of a narrow table row (.t-sub-m) writes a badge as plain text, and a search field is rounder than a field of a form (type=search).
+        // at rest and hovered, light and dark. The computed colour, background, shadow, border, radius and weight of each part are compared with the first one of its kind in the entry; a place may only place a part (OnePartOneLookTests).
+        {
+            const string Props = "['backgroundColor', 'boxShadow', 'borderTopColor', 'borderTopWidth', 'borderTopLeftRadius', 'color', 'fontWeight']";
+            // the part and its kind, read from its classes: the same words are the same look; a size that a place chooses on purpose (the table row, the narrow strip) is part of the key
+            var parts = "[['switch', '.switch'], ['badge', '.badge'], ['input', '.input'], ['select', '.select'], ['mini', '.mini'], ['capsule', '.seg'], ['tabbar', '.tabbar'], ['chip', '.chip'], ['pill', '.action-pill']]";
+            async Task<string> OtherPartsScenario(string name, int width, bool dark)
+            {
+                await SetView(width, 900, dark);
+                await Open(address + "/base/catalog?only=parts-in-every-place");
+                await Eval("(() => { const s = new CSSStyleSheet(); s.replaceSync('*, *::before, *::after { transition: none !important; animation: none !important; }'); document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]; })()");
+                await Task.Delay(400);
+                var list = await Q("(() => { const seen = new Set(), out = []; for (const [part, sel] of " + parts + ") document.querySelectorAll('[data-place] ' + sel).forEach((e) => { if (e.disabled || e.closest('template, [hidden], .t-sub-m')) return; const b = e.getBoundingClientRect(); if (b.width === 0 || b.height === 0) return; const kind = [...e.classList].filter((c) => !/^(ok|warn|danger)$/.test(c) || part === 'chip' || part === 'badge').sort().join('.') + (e.type === 'search' ? '.search' : ''), p = e.closest('[data-place]').dataset.place, id = p + '|' + part + '|' + kind; if (seen.has(id)) return; seen.add(id); e.dataset.onePart = out.length; out.push({ i: out.length, place: p, key: part + ' ' + kind }); }); return out; })()");
+                var items = list!.AsArray();
+                var faults = new List<string>();
+                var reference = new Dictionary<string, (string Place, JsonNode Style)>();
+                static string? Rounded(string? v) => v is null ? null : System.Text.RegularExpressions.Regex.Replace(v, @"-?\d+\.\d+", m => Math.Round(double.Parse(m.Value, System.Globalization.CultureInfo.InvariantCulture), 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
+                foreach (var state in new[] { "rest", "hover" })
+                    foreach (var it in items)
+                    {
+                        int i = (int)it!["i"]!; string place = (string)it["place"]!, key = (string)it["key"]!;
+                        if (state == "hover")
+                        {
+                            var (x, y) = await Center($"[data-one-part=\"{i}\"]");
+                            await Task.Delay(80);
+                            (x, y) = await Center($"[data-one-part=\"{i}\"]");
+                            await cdp.Send("Input.dispatchMouseEvent", new JsonObject { ["type"] = "mouseMoved", ["x"] = x, ["y"] = y, ["button"] = "none" });
+                            await Task.Delay(150);
+                        }
+                        var st = await Q("(() => { const e = document.querySelector('[data-one-part=\"" + i + "\"]'); const c = getComputedStyle(e); const o = {}; for (const p of " + Props + ") o[p] = c[p]; return o; })()");
+                        var id = state + "|" + key;
+                        if (!reference.TryGetValue(id, out var first)) { reference[id] = (place, st!); continue; }
+                        foreach (var prop in new[] { "backgroundColor", "boxShadow", "borderTopColor", "borderTopWidth", "borderTopLeftRadius", "color", "fontWeight" })
+                            if (Rounded((string?)st![prop]) != Rounded((string?)first.Style[prop])) faults.Add($"{name} {state}: {key}: {prop} in '{place}' is {(string?)st[prop]}, in '{first.Place}' it is {(string?)first.Style[prop]}");
+                    }
+                await cdp.Send("Input.dispatchMouseEvent", new JsonObject { ["type"] = "mouseMoved", ["x"] = 1, ["y"] = 1, ["button"] = "none" });
+                return $"{items.Count} parts\n" + string.Join("\n", faults);
+            }
+            var scenarios = new (string Name, int Width, bool Dark)[] { ("375 light", 375, false), ("375 dark", 375, true), ("1280 light", 1280, false), ("1280 dark", 1280, true) };
+            await Behave("one look of the other parts: a switch, badge, field, select, segmented choice, chip and pill look the same in every place of the catalogue entry, at rest and hovered, light and dark (background, shadow, border, radius, colour, weight)", async expect =>
+            {
+                foreach (var (name, width, dark) in scenarios)
+                {
+                    var report = (await OtherPartsScenario(name, width, dark)).Split('\n');
+                    var sheets = (await Q("[...document.styleSheets].map((s) => s.href || '')"))?.AsArray().Select(x => (string?)x ?? "").ToList() ?? [];
+                    foreach (var file in new[] { "c/Switch.css", "c/Badge.css", "c/Field.css", "c/Tabs.css", "c/ActionPill.css", "c/Chips.css" }) expect(sheets.Any(h => h.Contains("/" + file, StringComparison.Ordinal)), $"{name}: {file} is not linked on the entry");
+                    expect(!report[0].StartsWith("0 ", StringComparison.Ordinal), $"{name}: no part was found on the entry");
+                    var differences = report.Skip(1).Where(l => l.Length > 0).ToList();
+                    if (differences.Count > 0) expect(false, $"{differences.Count}+ differences, e.g. " + string.Join(" | ", differences.Take(3)));
+                    Console.WriteLine($"one look of the other parts, {name}: {report[0]}, {differences.Count} differences");
                     foreach (var line in differences.Take(40)) Console.WriteLine("  " + line);
                 }
             });
@@ -1558,8 +1674,8 @@ var skippedBehaviours = new List<string>();
 
         // the bell stands at the top right of the page on a wide screen; the guided-setup banner above the page head keeps room for it (fixed: the bell lay over the banner's right end)
         var noBanner = new List<int>();
-        // the bell is gone from the head of a wide screen (look 3D, no top bar there): the count of the notifications stands on the person's button (the row at the foot of the side list); that button is what is checked now
-        await Behave("the person's button with the notification count on a wide screen does not touch the setup banner or anything in it, nor the ⋮ of the page head (900 and 1440 px)", async expect =>
+        // the bell and the picture of a wide screen stand in the row at the foot of the side list (decision 877): that row is what is checked
+        await Behave("the profile row (picture and bell) on a wide screen does not touch the setup banner or anything in it, nor the ⋮ of the page head (900 and 1440 px)", async expect =>
         {
             foreach (var w in new[] { 900, 1440 })
             {
@@ -1567,7 +1683,7 @@ var skippedBehaviours = new List<string>();
                 await Open(address + startPath);
                 var r = await Q("""
                     (() => {
-                      const bell = [...document.querySelectorAll('.person-button, .shell-head .head-bell')].find(e => e.getBoundingClientRect().width > 0), banner = document.querySelector('.shell-main > .setup-banner');
+                      const bell = [...document.querySelectorAll('.side .person-row, .shell-head .mb-av')].find(e => e.getBoundingClientRect().width > 0), banner = document.querySelector('.shell-main > .setup-banner');
                       if (!bell) return { bell: false, banner: !!banner };
                       const box = e => { const b = e.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom }; };
                       const hit = (x, y) => x.l < y.r && y.l < x.r && x.t < y.b && y.t < x.b;
@@ -1576,16 +1692,16 @@ var skippedBehaviours = new List<string>();
                       return { bell: true, banner: !!banner, inside, more };
                     })()
                     """);
-                expect(r?["bell"]?.GetValue<bool>() == true, $"{w} px: the page has no person button or bell on show");
+                expect(r?["bell"]?.GetValue<bool>() == true, $"{w} px: the page has no profile row or picture on show");
                 // an app without guided steps shows no setup banner: then only the ⋮ of the page head is checked
                 if (r?["banner"]?.GetValue<bool>() != true) noBanner.Add(w);
                 if (r?["inside"] is not JsonArray inside) continue;
-                expect(inside.Count == 0, $"{w} px: the person's button (bell) lies over the setup banner ({string.Join(", ", inside.Select(x => x?.ToString()))})");
-                expect(r["more"]!.GetValue<int>() == 0, $"{w} px: the person's button (bell) lies over a button of the page head (the ⋮)");
+                expect(inside.Count == 0, $"{w} px: the profile row lies over the setup banner ({string.Join(", ", inside.Select(x => x?.ToString()))})");
+                expect(r["more"]!.GetValue<int>() == 0, $"{w} px: the profile row lies over a button of the page head (the ⋮)");
             }
             await SetView(1440, 900);
         });
-        if (noBanner.Count > 0) skippedBehaviours.Add($"Skipped in part: the person's button against the setup banner at {string.Join(" and ", noBanner)} px (the instance shows no setup banner); the ⋮ of the page head was checked.");
+        if (noBanner.Count > 0) skippedBehaviours.Add($"Skipped in part: the profile row against the setup banner at {string.Join(" and ", noBanner)} px (the instance shows no setup banner); the ⋮ of the page head was checked.");
 
         await BehaveOwn("a click anywhere on a row opens the entry's own page (wide)", async expect =>
         {
@@ -2124,7 +2240,8 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
             expect(await Eval(Accent()) == "#aa11bb" && await Eval("document.querySelectorAll('input[name=accent]:checked').length") == "0", "the free colour did not show at once or left a swatch chosen");
             await Click("input[name=accent][value='#1e6fd9']");
             expect(await Eval(Accent()) == "#1e6fd9" && await Eval("document.querySelector('input[name=accent_custom]').value") == await Eval("document.querySelector('input[name=accent_custom_was]').value"), "a swatch chosen after the free colour did not put the free colour back");
-            expect(await Eval("location.pathname") == appearance.Split('?')[0], "choosing a colour left the page (nothing is sent by script)");
+            expect(await Eval("location.pathname") == appearance.Split('?')[0], "choosing a colour left the page");
+            await Click("input[name=accent][value='']");        // the test account keeps the app's colour for the pictures that follow
         });
 
         // ---- step 7b: the chart, the day list, the category picker and the file drop of the catalogue (the live feed needs a stream of an app; its markup is tested, not walked) ----
@@ -2523,7 +2640,7 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
                 : 'button, a[href], summary, input[type=submit], input[type=button], input[type=reset], input[type=image], [role=button], [role=link], [role=menuitem], [role=tab]';
               D.querySelectorAll('[data-flow-target]').forEach((e) => e.removeAttribute('data-flow-target'));
               const seen = [...D.querySelectorAll(what)].filter((e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden' && !e.closest('[inert]'));
-              const wants = wanted.split(' | ').map((w) => norm(w).toLowerCase());     // "More | Menu": the name differs between a phone and a wide screen
+              const wants = wanted.split(' | ').map((w) => (/\S\*$/.test(w.trim()) ? norm(w) + '*' : norm(w)).toLowerCase());     // "More | Menu": the name differs between a phone and a wide screen
               // a "*" in a name stands for any text ("* Open": the count tile "12 Open", whose number changes)
               const same = (n, w) => w.includes('*') ? new RegExp('^' + w.split('*').map((x) => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$').test(n) : n === w;
               const hits = seen.filter((e) => wants.some((w) => same(nameOf(e).toLowerCase(), w)));

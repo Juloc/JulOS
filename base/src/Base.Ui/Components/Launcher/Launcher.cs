@@ -37,7 +37,7 @@ public sealed class Launcher(DeskState state, IReadOnlyList<AppEntry> apps, stri
     {
         var byId = new Dictionary<string, AppEntry>(StringComparer.Ordinal);
         foreach (var app in apps) byId.TryAdd(app.Id, app);
-        h.Use("c/DeskFrame.css"); h.Use("c/TaskParts.css"); h.Use("c/Home.js");
+        h.Use("c/DeskFrame.css"); h.Use("c/Launcher.css"); h.Use("c/TaskParts.css"); h.Use("c/Home.js");
         h.Open(Tag.BHome); h.Class("launcher"u8); h.Class("ico-round"u8); if (Inline) h.Class("inline"u8);
         WriteScript(ref h);
 

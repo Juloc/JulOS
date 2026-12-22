@@ -134,16 +134,19 @@ public class ForeignMediaTests
     // ---- the tile and the page ----
 
     [Fact]
-    public async Task The_tile_shows_the_icon_from_JulOS_s_route_and_never_the_foreign_address_and_an_app_without_one_keeps_its_letter()
+    public async Task The_tile_shows_the_icon_from_JulOS_s_route_and_never_the_foreign_address_and_a_family_app_its_3d_picture()
     {
         await using var h = await HostWithIconAsync();
-        h.Docker.Extras["notes"] = new() { ["iconUrl"] = "https://evil.example.com/x.png" };          // not the door's own address: no icon
+        h.Docker.Extras["notes"] = new() { ["iconUrl"] = "/api/install/v1/apps/notes/icon" };
         var html = (await h.GetAsync("/store")).Html;
-        Assert.Contains("src=\"/store/media/todo/icon\"", html);
+        Assert.Contains("src=\"/store/media/notes/icon\"", html);
+        Assert.Contains("/base/app-icons/to-do.svg", html);                                          // a family app: the base's picture, not the older icon of the app
+        Assert.DoesNotContain("src=\"/store/media/todo/icon\"", html);
+        Assert.DoesNotContain("/api/install/v1", html);
+        h.Docker.Extras["notes"] = new() { ["iconUrl"] = "https://evil.example.com/x.png" };          // not the door's own address: no icon, the letter
+        html = (await h.GetAsync("/store")).Html;
         Assert.DoesNotContain("src=\"/store/media/notes/icon\"", html);
         Assert.DoesNotContain("evil.example.com", html);
-        Assert.DoesNotContain("/api/install/v1", html);
-        Assert.Single(Regex.Matches(html, "<img\\b"));
     }
 
     [Fact]

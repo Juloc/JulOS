@@ -57,6 +57,8 @@ public static class JulOSHost
             // the agents (the same paths as before: installed agents have them built in, decision 47) and the machines for connected apps with the right hosts (decision 56)
             new ApiDoor(HostPaths.AgentPrefix, HostDoors.CheckAgent, 4096), new ApiDoor(HostPaths.AppPrefix, HostDoors.CheckApp, 4096),
             new ApiDoor(HostPaths.ForwardPrefix, HostDoors.CheckForward, AgentForwardRules.BodyCap),
+            // the waiting updates for connected apps with the right updates (docs/UPDATES-DOOR.md): the list, the start and the steps of a job
+            new ApiDoor(JulOS.Updates.UpdatePaths.Prefix, JulOS.Updates.UpdateDoors.Check, JulOS.Updates.UpdatePaths.BodyCap),
             // the messages of connected apps (CONTRACT-04, decision 65): the key of an app with the right notify
             new ApiDoor(NotifyPaths.Path, NotifyDoors.Check, NotifyPaths.BodyCap),
             // the error reports of connected apps (decision 133): the key of an app with the right report, at most 64 KB
@@ -124,6 +126,8 @@ public static class JulOSHost
         builder.Services.AddSingleton<JulOS.Setup.CaddySetup>();
         builder.Services.AddSingleton<JulOS.Setup.SetupTicker>();          // the live status of the domain asks for its own refresh (decision 135)
         AddHosts(builder.Services);
+        builder.Services.AddSingleton<JulOS.Updates.UpdateWorker>();          // a singleton of its own, so a test can run its rounds by hand
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<JulOS.Updates.UpdateWorker>());          // the list of waiting updates, their jobs and notices (docs/UPDATES-DOOR.md)
         AddBackup(builder.Services);
         builder.Services.AddSingleton<NotifyDedupe>();
         builder.Services.AddSingleton<NoticeDelivery>();
@@ -143,6 +147,7 @@ public static class JulOSHost
         app.MapIssuerDoors();          // the sign-in centre's doors outside /api (IssuerPaths.RawDoors)
         app.MapVaultDoors();           // the vault under /api/vault/v1 (VaultPaths.RawDoors)
         app.MapHostDoors();            // the agent's enrolment, link and files, and the machines for apps (HostPaths)
+        JulOS.Updates.UpdateDoors.MapUpdateDoors(app);          // the waiting updates under /api/updates/v1 (UpdatePaths.Doors)
         app.MapNotifyDoors();          // the messages of apps under /api/apps/notify (NotifyPaths.RawDoors)
         app.MapForeignNotifyDoors();   // the messages of a foreign app under /api/apps/notify/v1/foreign (NotifyPaths.RawDoors)
         app.MapErrorDoors();           // the error reports of apps under /api/apps/errors (ErrorPaths.RawDoors)

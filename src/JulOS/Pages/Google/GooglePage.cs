@@ -7,15 +7,15 @@ namespace JulOS.Google;
 
 /// <summary>
 /// The Google client of JulOS (area "Google" of the settings, decision 144; the owner of the centre alone, anybody else gets a 403): the ONE OAuth web client the owner sets up at Google once and every linked app with the hub right <c>google</c> may fetch. Paste Google's client file
-/// or type the id and the secret; the secret is write-only (the field is empty, the page says only that one is stored, and nothing writes it back, not even after a wrong post). Under it the linked apps that hold the right, each with the return address Google must list for it
-/// (its origin and <c>/outside/google/callback</c>, to copy) and a tick or a cross in words: whether the stored client lists it already. Saving and removing are dangerous steps (AUTH-15): the press confirms. It works without script.
+/// or type the id and the secret; the secret is write-only (the field is empty, the page says only that one is stored, and nothing writes it back, not even after a wrong post). First the ONE return address to enter at Google (JulOS's public address and
+/// <c>/outside/google/callback</c>, to copy) with whether the stored client lists it (decision 145); last the apps that use the client. Saving and removing are dangerous steps (AUTH-15): the press confirms. It works without script.
 /// </summary>
 [Page(GooglePage.Address, HubPermissions.Centre, MaxBody = 16384)]
 public sealed class GooglePage(ReadGoogleClient read, SaveGoogleClient save, RemoveGoogleClient remove) : Page
 {
     public const string Address = "/settings/google";
 
-    private GoogleView _view = new(null, false, 0, null, [], []);
+    private GoogleView _view = new(null, false, 0, null, [], null, false, []);
 
     public override async ValueTask Load(PageContext c)
     {
@@ -41,6 +41,13 @@ public sealed class GooglePage(ReadGoogleClient read, SaveGoogleClient save, Rem
         page.Add(new ProblemNotice(Form.Problem));
         var v = _view;
 
+        // the ONE address that goes into Google
+        page.Add(new Card("google.address",
+            new Muted("google.address_text"),
+            v.Address is null
+                ? new Notice("warn", new T("google.address_none"))
+                : new El(Tag.Div, v.SecretSet ? [new CopyText(v.Address), v.Listed ? Badge.Ok("google.listed") : Badge.Gone("google.not_listed")] : [new CopyText(v.Address)]).Class("cluster")));
+
         // what is stored
         if (v.SecretSet)
             page.Add(new Card("google.stored",
@@ -64,15 +71,11 @@ public sealed class GooglePage(ReadGoogleClient read, SaveGoogleClient save, Rem
                 new FormControl(GoogleRules.Uris, "google.uris", Form, ControlKind.Multiline, 3000, string.Join('\n', v.RedirectUris)).Hint("google.uris_hint").Hints("off").Raw(),
                 new El(Tag.Div, new Button("common.save", ButtonKind.Primary) { FormId = id, IconName = Ic.Check }).Class("cluster")) { Id = id, Confirms = SaveGoogleClient.Purpose }));
 
-        // the apps that hold the right, each with the address Google must list for it
+        // the apps that use it
         page.Add(new Card("google.apps",
             new Muted("google.apps_text"),
             v.Apps.Count == 0
                 ? new Muted("google.apps_none")
-                : new RowList(v.Apps.Select(a => (IComponent)new ListRow(
-                    new Lead(a.Listed ? Ic.Check : Ic.X, a.Listed ? "c" : "d"),
-                    new Text(a.Name),
-                    new CopyText(a.Callback),
-                    a.Listed ? Badge.Ok("google.listed") : Badge.Gone("google.not_listed"))))));
+                : new RowList(v.Apps.Select(a => (IComponent)new ListRow(new Lead(Ic.Grid), new Text(a.Name), new Muted(new Text(a.Origin)))))));
     }
 }

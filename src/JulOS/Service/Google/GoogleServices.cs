@@ -10,8 +10,8 @@ using JulOS.Tools;
 namespace JulOS.Google;
 
 /// <summary>
-/// The owner's page of the Google client: what is stored (the id and whether a secret is there, never the secret), the version, the return addresses the client lists, and the linked apps that hold the right <c>google</c>, each with the return address Google must list
-/// for it (its origin and <c>/outside/google/callback</c>) and whether the client lists it already. The owner of the centre alone (decision 18). ONE batch of the read connection.
+/// The owner's page of the Google client: what is stored (the id and whether a secret is there, never the secret), the version, the return addresses the client lists, the ONE return address to enter at Google (JulOS's public address and
+/// <c>/outside/google/callback</c>, decision 145) with whether the client lists it, and the linked apps that hold the right <c>google</c>. The owner of the centre alone (decision 18). ONE batch of the read connection.
 /// </summary>
 [NoTool("the Google client is the owner's setting and holds a secret, never a tool (TOOL-04)")]
 public sealed class ReadGoogleClient : Service<None, GoogleView>
@@ -24,12 +24,14 @@ public sealed class ReadGoogleClient : Service<None, GoogleView>
         var owner = batch.Add(StoreErrors.IsOwnerSql, r => r.GetBoolean(0), c.UserId);
         var row = batch.Add(GoogleStore.Select, GoogleStore.Read);
         var apps = batch.Add(GoogleStore.AppsWith, r => (Name: r.GetString(0), Origin: r.GetString(1)), LinkRules.Google);
+        var issuer = batch.Add("select value #>> '{}' from instance_settings where key = $1", r => r.TextOrNull(0), IssuerSettings.Key);
         await batch.RunAsync(c.Ct);
         if (!owner.Items.Single()) return CentreErrors.OwnerOnly;
         var stored = row.Items.FirstOrDefault();
         var listed = stored?.RedirectUris ?? [];
-        return new GoogleView(stored?.ClientId, stored is not null, stored?.Version ?? 0, stored?.UpdatedAt, listed,
-            [.. apps.Items.Select(a => new GoogleAppRow(a.Name, a.Origin, GooglePaths.Callback(a.Origin), GoogleRules.Listed(listed, GooglePaths.Callback(a.Origin))))]);
+        var address = IssuerRules.CheckIssuer(issuer.Items.FirstOrDefault()).Issuer is { } hub ? GooglePaths.Callback(hub) : null;
+        return new GoogleView(stored?.ClientId, stored is not null, stored?.Version ?? 0, stored?.UpdatedAt, listed, address, address is not null && GoogleRules.Listed(listed, address),
+            [.. apps.Items.Select(a => new GoogleAppRow(a.Name, a.Origin))]);
     }
 }
 

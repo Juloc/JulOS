@@ -9,11 +9,14 @@ public sealed record GoogleSaveInput(string ClientJson, string ClientId, string 
     public override string ToString() => nameof(GoogleSaveInput);
 }
 
-/// <summary>One linked app that holds the right <c>google</c>: its name, the origin of its link, the return address Google must list for it (<see cref="GooglePaths.Callback"/>) and whether the stored client already lists it.</summary>
-public sealed record GoogleAppRow(string Name, string Origin, string Callback, bool Listed);
+/// <summary>One linked app that holds the right <c>google</c>: its name and the origin of its link.</summary>
+public sealed record GoogleAppRow(string Name, string Origin);
 
-/// <summary>The client as the owner's page sees it: the id and whether a secret is stored (never the secret), the version, the addresses the client lists, and the apps with the right, each with its address and whether it is listed.</summary>
-public sealed record GoogleView(string? ClientId, bool SecretSet, int Version, DateTimeOffset? UpdatedAt, IReadOnlyList<string> RedirectUris, IReadOnlyList<GoogleAppRow> Apps);
+/// <summary>
+/// The client as the owner's page sees it: the id and whether a secret is stored (never the secret), the version, the addresses the client lists, the ONE return address to enter at Google (<see cref="Address"/>: JulOS's public address and the callback,
+/// null while JulOS has no public address) and whether the client lists it, and the apps that use the client.
+/// </summary>
+public sealed record GoogleView(string? ClientId, bool SecretSet, int Version, DateTimeOffset? UpdatedAt, IReadOnlyList<string> RedirectUris, string? Address, bool Listed, IReadOnlyList<GoogleAppRow> Apps);
 
 /// <summary>The door's question: the id of the link whose key passed the check.</summary>
 public sealed record GoogleAsk(Guid KeyId);

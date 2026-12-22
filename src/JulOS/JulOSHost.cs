@@ -126,6 +126,7 @@ public static class JulOSHost
         builder.Services.AddSingleton<JulOS.Setup.CaddySetup>();
         builder.Services.AddSingleton<JulOS.Setup.SetupTicker>();          // the live status of the domain asks for its own refresh (decision 135)
         AddHosts(builder.Services);
+        builder.Services.AddSingleton<JulOS.Updates.UpdateSender>();
         builder.Services.AddSingleton<JulOS.Updates.UpdateWorker>();          // a singleton of its own, so a test can run its rounds by hand
         builder.Services.AddHostedService(sp => sp.GetRequiredService<JulOS.Updates.UpdateWorker>());          // the list of waiting updates, their jobs and notices (docs/UPDATES-DOOR.md)
         AddBackup(builder.Services);

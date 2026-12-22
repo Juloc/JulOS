@@ -2,7 +2,7 @@
 --   update_items      the ONE list of waiting updates, written by the worker of the quarter hour (docker app for the store apps and JulOS itself, the agents' links for the agents); a request only reads it (decision 21.12).
 --                     id: 'app:<catalog id>', 'agent:<host id>' or 'julos'. kind app | agent | julos. host_id and user_id name the machine and its owner for an agent (the rows go with the machine); system: a system app, which the docker app
 --                     does not update by a button yet (the door answers not_yet). state ready | running | done | put_back | failed; job_id the last job.
---   update_jobs       one run: remote_id is the job at the docker app (null for an agent), steps the five fixed steps as JSON (key, state, lines, times), outcome the end (a fixed code), noticed whether the person was told of the end.
+--   update_jobs       one run: remote_id is the job at the docker app (null for an agent), roles the agent roles that must come back with the new version (the job is written before the order goes out, so an app job without remote_id and an agent job without roles are not sent yet), steps the five fixed steps as JSON (key, state, lines, times), outcome the end (a fixed code), noticed whether the person was told of the end.
 --   update_announced  the pairs item + version a person was told "available" for, so one version is announced once.
 create table update_items (
   id            text        primary key check (char_length(id) between 1 and 80),
@@ -37,6 +37,7 @@ create table update_jobs (
   started_by  uuid        not null,
   state       text        not null default 'running' check (state in ('running', 'done', 'put_back', 'failed')),
   steps       text        not null default '[]',
+  roles       text[]      not null default '{}',
   outcome     text,
   started_at  timestamptz not null,
   ended_at    timestamptz,

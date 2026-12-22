@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Base.Data;
+using JulOS.Hosts;
 using JulOS.Hub;
 using JulOS.Links;
 using JulOS.Store;
@@ -232,7 +233,7 @@ public class UpdateDoorTests
 
         // an agent job as the worker keeps it (the order was taken): its machine's owner sees it, the owner of the centre too, another person not
         var agentJob = Guid.NewGuid();
-        await h.Data.ExecAsync("insert into update_jobs (id, item_id, kind, host_id, user_id, name, to_version, from_version, started_by, steps, started_at) values ($1, $2, 'agent', $3, $4, 'JulOS agent', '0.9.0', '0.7.1', $4, $5, now())",
+        await h.Data.ExecAsync("insert into update_jobs (id, item_id, kind, host_id, user_id, name, to_version, from_version, started_by, steps, started_at, roles) values ($1, $2, 'agent', $3, $4, 'JulOS agent', '0.9.0', '0.7.1', $4, $5, now(), '{host}')",
             CancellationToken.None, agentJob, $"agent:{h.MemberHost:D}", h.MemberHost, OldInstall.MemberId, UpdateStore.StepsJson(UpdateSteps.FromAgent(UpdateSteps.AgentPhase.Ordered, null, DateTimeOffset.UtcNow).Steps));
         Assert.Equal(HttpStatusCode.OK, (await h.JobAsync(Member, agentJob.ToString())).Status);
         Assert.Equal(HttpStatusCode.OK, (await h.JobAsync(Owner, agentJob.ToString())).Status);
@@ -247,7 +248,7 @@ public class UpdateDoorTests
         await h.RefreshAsync();
         var job = Guid.NewGuid();
         var item = $"agent:{h.MemberHost:D}";
-        await h.Data.ExecAsync("insert into update_jobs (id, item_id, kind, host_id, user_id, name, to_version, from_version, started_by, steps, started_at) values ($1, $2, 'agent', $3, $4, 'JulOS agent', '0.9.0', '0.7.1', $4, $5, $6)",
+        await h.Data.ExecAsync("insert into update_jobs (id, item_id, kind, host_id, user_id, name, to_version, from_version, started_by, steps, started_at, roles) values ($1, $2, 'agent', $3, $4, 'JulOS agent', '0.9.0', '0.7.1', $4, $5, $6, '{host}')",
             CancellationToken.None, job, item, h.MemberHost, OldInstall.MemberId, UpdateStore.StepsJson(UpdateSteps.FromAgent(UpdateSteps.AgentPhase.Ordered, null, h.Clock.GetUtcNow()).Steps), h.Clock.GetUtcNow());
         await h.Data.ExecAsync("update update_items set state = 'running', job_id = $2 where id = $1", CancellationToken.None, item, job);
         Assert.Equal(0, await h.Worker.FollowAsync(CancellationToken.None));          // not back yet, not long enough: nothing is said
@@ -285,6 +286,105 @@ public class UpdateDoorTests
         var text = await h.Data.ScalarAsync<string>("select title || ' | ' || body from notifications where user_id = $1 and kind = 'update.available' order by id desc limit 1", CancellationToken.None, OldInstall.OwnerId);
         Assert.Contains("Todo", text);
         Assert.Contains("1.4.0", text);
+    }
+
+    [Fact]
+    public async Task The_order_goes_out_without_the_row_locked_and_keeps_its_job_when_the_caller_gives_up()
+    {
+        await using var h = await UpdatesHost.StartAsync();
+        h.Install("todo", "1.0.0");
+        await h.RefreshAsync();
+        using var caller = new CancellationTokenSource();
+        var free = false;
+        h.Docker.OnInstall = async () =>
+        {
+            await h.Data.ExecAsync("select 1 from update_items where id = 'app:todo' for update nowait", CancellationToken.None);          // not locked while the docker app is asked
+            free = true;
+            await caller.CancelAsync();
+            await Task.Delay(200);
+        };
+        using var request = new HttpRequestMessage(HttpMethod.Post, UpdatePaths.Start) { Content = new StringContent("{\"id\":\"app:todo\"}") };
+        request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + h.Key);
+        request.Headers.TryAddWithoutValidation(PersonSubs.Header, Owner);
+        try { await h.Client.SendAsync(request, caller.Token); } catch (OperationCanceledException) { }
+        var sent = 0L;
+        for (var i = 0; i < 50 && sent == 0; i++) { await Task.Delay(100); sent = await h.Data.ScalarAsync<long>("select count(*) from update_jobs where remote_id is not null and state = 'running'", CancellationToken.None); }
+        Assert.True(free);
+        Assert.Equal(1, sent);
+    }
+
+    [Fact]
+    public async Task A_job_whose_order_never_went_out_fails_after_a_while()
+    {
+        await using var h = await UpdatesHost.StartAsync();
+        await h.Data.ExecAsync("insert into update_jobs (id, item_id, kind, name, to_version, started_by, started_at) values ($1, 'app:todo', 'app', 'Todo', '1.3.1', $2, $3)", CancellationToken.None, Guid.NewGuid(), OldInstall.OwnerId, h.Clock.GetUtcNow());
+        Assert.Equal(0, await h.Worker.FollowAsync(CancellationToken.None));
+        h.Clock.Advance(UpdateWorker.UnsentWait + TimeSpan.FromSeconds(1));
+        Assert.Equal(1, await h.Worker.FollowAsync(CancellationToken.None));
+        Assert.Equal("lost", await h.Data.ScalarAsync<string>("select outcome from update_jobs", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task A_current_session_agent_says_nothing_about_the_system_agent_that_is_behind()
+    {
+        await using var h = await UpdatesHost.StartAsync();
+        await h.Data.ExecAsync("insert into agents (host_id, user_id, token_hash, created_at, last_seen, version, platform, role) values ($1, $2, 'made-up-session-hash', now(), now(), '0.9.0', 'linux', 'desktop')", CancellationToken.None, h.MemberHost, OldInstall.MemberId);
+        await h.RefreshAsync();
+        var item = (await h.ListAsync(Member)).Body.GetProperty("items")[0];
+        Assert.Equal("0.7.1", item.GetProperty("from").GetString());          // any agent behind lists the machine
+        var links = h.Services.GetRequiredService<AgentLinks>();
+        await using var session = await FakeAgent.ConnectAsync(links, h.MemberHost, OldInstall.MemberId, "desktop", "0.9.0");
+        var job = Guid.NewGuid();
+        await h.Data.ExecAsync("insert into update_jobs (id, item_id, kind, host_id, user_id, name, to_version, started_by, steps, started_at, roles) values ($1, $2, 'agent', $3, $4, 'JulOS agent', '0.9.0', $4, $5, $6, '{host}')",
+            CancellationToken.None, job, $"agent:{h.MemberHost:D}", h.MemberHost, OldInstall.MemberId, UpdateStore.StepsJson(UpdateSteps.FromAgent(UpdateSteps.AgentPhase.Ordered, null, h.Clock.GetUtcNow()).Steps), h.Clock.GetUtcNow());
+        Assert.Equal(0, await h.Worker.FollowAsync(CancellationToken.None));          // the session agent is current, the ordered system agent is not back: not done
+        Assert.Equal("running", await h.Data.ScalarAsync<string>("select state from update_jobs where id = $1", CancellationToken.None, job));
+        await using var system = await FakeAgent.ConnectAsync(links, h.MemberHost, OldInstall.MemberId, "host", "0.9.0");
+        Assert.Equal(1, await h.Worker.FollowAsync(CancellationToken.None));
+        Assert.Equal("done", await h.Data.ScalarAsync<string>("select state from update_jobs where id = $1", CancellationToken.None, job));
+    }
+
+    [Fact]
+    public async Task A_waiting_version_is_not_announced_again_after_a_month()
+    {
+        await using var h = await UpdatesHost.StartAsync();
+        await h.RefreshAsync();
+        await h.Worker.NoticesAsync(CancellationToken.None);
+        await h.Data.ExecAsync("update update_announced set announced = announced - interval '40 days'", CancellationToken.None);
+        await h.Data.ExecAsync("insert into update_announced (item_id, version, announced) values ('app:gone', '1.0.0', now() - interval '40 days')", CancellationToken.None);
+        await h.RefreshAsync();
+        await h.Worker.NoticesAsync(CancellationToken.None);
+        Assert.Equal(1, await h.CountNoticesAsync(OldInstall.MemberId, "update.available"));
+        Assert.Equal(0L, await h.Data.ScalarAsync<long>("select count(*) from update_announced where item_id = 'app:gone'", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task A_list_that_cannot_be_made_does_not_stop_the_jobs_and_a_long_label_is_cut()
+    {
+        await using var h = await UpdatesHost.StartAsync();
+        h.Docker.Catalog[0] = ("todo", new string('x', 500), "1.3.1", false, "home", 0, null);
+        h.Install("todo", "1.0.0");
+        await h.RefreshAsync();
+        Assert.Equal(200, await h.Data.ScalarAsync<int>("select char_length(name) from update_items where id = 'app:todo'", CancellationToken.None));
+        var job = (await h.StartUpdateAsync(Owner, "app:todo")).Body.GetProperty("jobId").GetString()!;
+        h.Docker.Jobs.Values.Single(j => j.Replace).Outcome = "ok";
+        await h.Data.ExecAsync("create function broken() returns trigger language plpgsql as 'begin raise exception ''on purpose''; end'", CancellationToken.None);
+        await h.Data.ExecAsync("create trigger broken before insert on update_items for each row execute function broken()", CancellationToken.None);
+        await Assert.ThrowsAnyAsync<Exception>(() => h.RefreshAsync());          // the list cannot be written
+        await h.Worker.RoundAsync(CancellationToken.None);
+        Assert.Equal("done", (await h.JobAsync(Owner, job)).Body.GetProperty("outcome").GetString());
+        Assert.Equal(1, await h.CountNoticesAsync(OldInstall.OwnerId, "update.done"));
+    }
+
+    [Theory]
+    [InlineData("{\"id\":\"\\ud800\"}")]
+    [InlineData("{\"id\":\"a\\u0000b\"}")]
+    [InlineData("{\"id\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}")]
+    public async Task A_start_with_an_id_that_is_no_id_is_a_bad_request(string body)
+    {
+        await using var h = await UpdatesHost.StartAsync();
+        var no = await h.SendAsync(HttpMethod.Post, UpdatePaths.Start, h.Key, Owner, body);
+        Assert.Equal((HttpStatusCode.BadRequest, "bad_request"), (no.Status, no.Code));
     }
 
     [Fact]

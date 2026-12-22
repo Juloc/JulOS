@@ -21,7 +21,11 @@ public sealed class UpdateWorker(IServiceScopeFactory scopes, DockerAppClient do
     /// <summary>An agent that does not come back with the new version within this time is a failed update (<c>no_reconnect</c>).</summary>
     public static readonly TimeSpan AgentWait = TimeSpan.FromMinutes(3);
 
+    /// <summary>A job that was written but whose order never was (the server stopped in between) fails after this time.</summary>
+    public static readonly TimeSpan UnsentWait = TimeSpan.FromMinutes(5);
+
     private DateTimeOffset _nextRefresh = DateTimeOffset.MinValue;
+    private TimeSpan _backoff = TimeSpan.Zero;
     private bool _noticesDue = true;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -39,11 +43,31 @@ public sealed class UpdateWorker(IServiceScopeFactory scopes, DockerAppClient do
         catch (OperationCanceledException) { }
     }
 
+    /// <summary>One round. The three parts stand alone: one that fails is logged and does not stop the others; a failed refresh waits longer each time (1 minute, doubling, at most <see cref="RefreshEvery"/>).</summary>
     public async Task RoundAsync(CancellationToken ct)
     {
-        if (clock.GetUtcNow() >= _nextRefresh) { await RefreshAsync(ct); _nextRefresh = clock.GetUtcNow() + RefreshEvery; _noticesDue = true; }
-        if (await FollowAsync(ct) > 0) { _nextRefresh = DateTimeOffset.MinValue; _noticesDue = true; }          // a job ended: the list is made again at once
-        if (_noticesDue) { await NoticesAsync(ct); _noticesDue = false; }
+        if (clock.GetUtcNow() >= _nextRefresh)
+        {
+            if (await TryAsync("list", () => RefreshAsync(ct))) { _backoff = TimeSpan.Zero; _nextRefresh = clock.GetUtcNow() + RefreshEvery; _noticesDue = true; }
+            else
+            {
+                _backoff = _backoff == TimeSpan.Zero ? TimeSpan.FromMinutes(1) : _backoff * 2 < RefreshEvery ? _backoff * 2 : RefreshEvery;
+                _nextRefresh = clock.GetUtcNow() + _backoff;
+            }
+        }
+        await TryAsync("jobs", async () => { if (await FollowAsync(ct) > 0) { if (_backoff == TimeSpan.Zero) _nextRefresh = DateTimeOffset.MinValue; _noticesDue = true; } });          // a job ended: the list is made again at once
+        if (_noticesDue) await TryAsync("notices", async () => { _noticesDue = false; await NoticesAsync(ct); });
+    }
+
+    private async Task<bool> TryAsync(string part, Func<Task> run)
+    {
+        try { await run(); return true; }
+        catch (Exception e) when (e is not OperationCanceledException and not OutOfMemoryException)
+        {
+            log.LogWarning("The updates could not be checked: {Part} ({Type})", part, e.GetType().Name);
+            if (part == "notices") _noticesDue = true;
+            return false;
+        }
     }
 
     private static T Value<T>(Result<T> r) => r.Ok ? r.Value : throw new InvalidOperationException(r.Error!.Code);
@@ -76,7 +100,8 @@ public sealed class UpdateWorker(IServiceScopeFactory scopes, DockerAppClient do
         foreach (var job in jobs)
         {
             var now = clock.GetUtcNow();
-            UpdateProgress? progress = job.Kind == UpdateRules.Agent ? LookAtAgent(job, now) : await LookAtDockerAsync(job, session, closed, now, ct);
+            UpdateProgress? progress = !job.Sent ? (now - job.StartedAt > UnsentWait ? UpdateSteps.Gave(job.Kind, job.Steps, "lost", now) : null)
+                : job.Kind == UpdateRules.Agent ? LookAtAgent(job, now) : await LookAtDockerAsync(job, session, closed, now, ct);
             if (progress is null || (progress.State == UpdateRules.Running && UpdateStore.StepsJson(progress.Steps) == UpdateStore.StepsJson(job.Steps))) continue;
             Value(await run.Run(save, new JobLook(job.Id, progress), ct));
             if (progress.State != UpdateRules.Running) ended++;
@@ -84,11 +109,11 @@ public sealed class UpdateWorker(IServiceScopeFactory scopes, DockerAppClient do
         return ended;
     }
 
-    /// <summary>The agent is back when its link says the new version; it is lost when it did not come back in <see cref="AgentWait"/>. Nothing else says anything.</summary>
+    /// <summary>The agents are back when EVERY role of the job has a link that says the new version (or higher); they are lost when that did not happen in <see cref="AgentWait"/>. A current agent of another role says nothing about the one that was ordered.</summary>
     private UpdateProgress? LookAtAgent(UpdateJob job, DateTimeOffset now)
     {
-        var seen = job.HostId is { } host ? AgentRoute.Roles.Select(r => links.Status(host, r)).Where(s => s is not null).Select(s => s!.Version).ToList() : [];
-        if (seen.Any(v => UpdateRules.Compare(v, job.To) is >= 0)) return UpdateSteps.FromAgent(UpdateSteps.AgentPhase.Reconnected, job.Steps, now);
+        var back = job.HostId is { } host && job.Roles!.All(role => UpdateRules.Compare(links.Status(host, role)?.Version, job.To) is >= 0);
+        if (back) return UpdateSteps.FromAgent(UpdateSteps.AgentPhase.Reconnected, job.Steps, now);
         return now - job.StartedAt > AgentWait ? UpdateSteps.FromAgent(UpdateSteps.AgentPhase.NoReconnect, job.Steps, now) : null;
     }
 

@@ -100,3 +100,21 @@ internal sealed class UpdatesHost : IAsyncDisposable
         try { Directory.Delete(_files, true); } catch (IOException) { }
     }
 }
+
+/// <summary>A connected agent of a role and version in the running app's <see cref="AgentLinks"/> (the fake socket of the agent link tests), until it is disposed.</summary>
+internal sealed class FakeAgent(JulOS.Tests.Hosts.AgentLinkTests.FakeSocket socket, Task run) : IAsyncDisposable
+{
+    public static async Task<FakeAgent> ConnectAsync(AgentLinks links, Guid host, Guid user, string role, string version)
+    {
+        var socket = new JulOS.Tests.Hosts.AgentLinkTests.FakeSocket(version);
+        var run = links.RunAsync(socket, host, user, role, false, "0.9.0", _ => Task.CompletedTask, CancellationToken.None);
+        for (var i = 0; i < 100 && links.Status(host, role) is null; i++) await Task.Delay(50);
+        return new FakeAgent(socket, run);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        socket.Abort();
+        await run;
+    }
+}

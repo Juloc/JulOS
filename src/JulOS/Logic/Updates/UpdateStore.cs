@@ -33,9 +33,9 @@ public static class UpdateStore
     public static async ValueTask<bool> IsOwnerAsync(ISqlRead sql, Guid person, CancellationToken ct) =>
         (await sql.QueryAsync($"select coalesce(({IssuerOwner.IdSql}) = $1, false)", r => r.GetBoolean(0), ct, person))[0];
 
-    /// <summary>The agent that answers on each machine of an active person: the host role first, else the only other one. Every person's machines (the worker's read, never a door's).</summary>
+    /// <summary>Every agent of every machine of an active person, the host role first: a machine waits when any of its agents is behind (the worker's read, never a door's).</summary>
     public static async ValueTask<List<AgentCandidate>> AgentsAsync(ISqlRead sql, CancellationToken ct) =>
-        await sql.QueryAsync("select distinct on (h.id) h.id, h.user_id, h.name, a.version from hosts h join agents a on a.host_id = h.id join users u on u.id = h.user_id and u.state = 'active' order by h.id, a.role desc",
+        await sql.QueryAsync("select h.id, h.user_id, h.name, a.version from hosts h join agents a on a.host_id = h.id join users u on u.id = h.user_id and u.state = 'active' order by h.id, a.role desc",
             r => new AgentCandidate(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.TextOrNull(3)), ct);
 
     /// <summary>
@@ -61,10 +61,10 @@ public static class UpdateStore
 
     // ---- jobs ----
 
-    public const string JobColumns = "id, item_id, kind, remote_id, host_id, user_id, name, to_version, from_version, started_by, state, steps, outcome, started_at, ended_at, noticed";
+    public const string JobColumns = "id, item_id, kind, remote_id, host_id, user_id, name, to_version, from_version, started_by, state, steps, outcome, started_at, ended_at, noticed, roles";
 
     private static UpdateJob ReadJob(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.TextOrNull(3), r.IsDBNull(4) ? null : r.GetGuid(4), r.IsDBNull(5) ? null : r.GetGuid(5), r.GetString(6), r.GetString(7), r.TextOrNull(8),
-        r.GetGuid(9), r.GetString(10), StepsOf(r.GetString(11)), r.TextOrNull(12), r.Time(13), r.IsDBNull(14) ? null : r.Time(14), r.GetBoolean(15));
+        r.GetGuid(9), r.GetString(10), StepsOf(r.GetString(11)), r.TextOrNull(12), r.Time(13), r.IsDBNull(14) ? null : r.Time(14), r.GetBoolean(15), r.GetFieldValue<string[]>(16));
 
     public static async ValueTask<UpdateJob?> FindJobAsync(ISqlRead sql, Guid id, CancellationToken ct) =>
         (await sql.QueryAsync($"select {JobColumns} from update_jobs where id = $1", ReadJob, ct, id)).FirstOrDefault();
@@ -75,10 +75,25 @@ public static class UpdateStore
     /// <summary>Starts a job and marks its item running (one statement each, in the caller's transaction).</summary>
     public static async ValueTask AddJobAsync(SqlTx tx, UpdateJob job, CancellationToken ct)
     {
-        await tx.ExecAsync($"insert into update_jobs ({JobColumns}) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)", ct,
-            job.Id, job.ItemId, job.Kind, job.Remote, job.HostId, job.UserId, job.Name, job.To, job.From, job.StartedBy, job.State, StepsJson(job.Steps), job.Outcome, job.StartedAt, job.EndedAt, job.Noticed);
+        await tx.ExecAsync($"insert into update_jobs ({JobColumns}) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)", ct,
+            job.Id, job.ItemId, job.Kind, job.Remote, job.HostId, job.UserId, job.Name, job.To, job.From, job.StartedBy, job.State, StepsJson(job.Steps), job.Outcome, job.StartedAt, job.EndedAt, job.Noticed, (job.Roles ?? []).ToArray());
         await tx.ExecAsync("update update_items set state = 'running', job_id = $2 where id = $1", ct, job.ItemId, job.Id);
     }
+
+    /// <summary>The order went out: the job keeps the docker app's job or the roles that must come back, and its first steps.</summary>
+    public static ValueTask<int> SentAsync(SqlTx tx, Guid id, string? remote, IReadOnlyList<string> roles, IReadOnlyList<UpdateStep> steps, CancellationToken ct) =>
+        tx.ExecAsync("update update_jobs set remote_id = $2, roles = $3, steps = $4 where id = $1 and state = 'running'", ct, id, remote, roles.ToArray(), StepsJson(steps));
+
+    /// <summary>The order was refused: the job is gone and the item is as it was.</summary>
+    public static async ValueTask UndoAsync(SqlTx tx, Guid id, UpdateItem before, CancellationToken ct)
+    {
+        await tx.ExecAsync("update update_items set state = $3, job_id = $4 where id = $1 and job_id = $2", ct, before.Id, id, before.State, before.JobId);
+        await tx.ExecAsync("delete from update_jobs where id = $1", ct, id);
+    }
+
+    /// <summary>The agents of one machine of one person: role and stored version.</summary>
+    public static async ValueTask<List<(string Role, string? Version)>> AgentRolesAsync(SqlTx tx, Guid host, Guid user, CancellationToken ct) =>
+        await tx.QueryAsync("select role, version from agents where host_id = $1 and user_id = $2 order by role desc", r => (r.GetString(0), r.TextOrNull(1)), ct, host, user);
 
     /// <summary>Keeps what a look at a running job found; when it ended, the job gets its state and time, and the item its state (a job that was left behind by a newer one does not touch the item).</summary>
     public static async ValueTask SaveJobAsync(SqlTx tx, Guid id, UpdateProgress progress, DateTimeOffset now, CancellationToken ct)
@@ -117,7 +132,7 @@ public static class UpdateStore
     {
         var old = now - TimeSpan.FromDays(30);
         await tx.ExecAsync("delete from update_jobs where state <> 'running' and ended_at < $1 and not exists (select 1 from update_items i where i.job_id = update_jobs.id)", ct, old);
-        await tx.ExecAsync("delete from update_announced where announced < $1", ct, old);
+        await tx.ExecAsync("delete from update_announced a where a.announced < $1 and not exists (select 1 from update_items i where i.id = a.item_id and i.to_version = a.version)", ct, old);          // a version that still waits is never announced again
     }
 
     // ---- the steps as JSON ----

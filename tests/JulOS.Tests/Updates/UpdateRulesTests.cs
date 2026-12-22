@@ -78,6 +78,7 @@ public class UpdateRulesTests
         var items = UpdateRules.WaitingAgents([new(host, Alice, "Test Server", "0.7.1"), new(Guid.NewGuid(), Alice, "Old", "0.3.2"), new(Guid.NewGuid(), Bob, "Current", "0.9.0"), new(Guid.NewGuid(), Bob, "Newer", "1.0.0"), new(Guid.NewGuid(), Bob, "Unsaid", null)], latest);
         var one = Assert.Single(items);
         Assert.Equal(("agent:" + host.ToString("D"), "agent", host, "Test Server", "0.7.1", "0.9.0", 4096L, Alice), (one.Id, one.Kind, one.MachineId, one.Machine, one.From, one.To, one.Size, one.UserId));
+        Assert.Equal("0.6.0", Assert.Single(UpdateRules.WaitingAgents([new(host, Alice, "x", "0.9.0"), new(host, Alice, "x", "0.7.1"), new(host, Alice, "x", "0.6.0")], latest)).From);          // any agent behind, the oldest named
         Assert.Empty(UpdateRules.WaitingAgents([new(host, Alice, "x", "0.7.1")], null));          // no file shipped: nothing to update to
     }
 

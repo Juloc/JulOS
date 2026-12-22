@@ -11,7 +11,7 @@ namespace JulOS.Updates;
 
 /// <summary>
 /// The door for apps with the right <c>updates</c> (docs/UPDATES-DOOR.md): <c>GET /api/updates/v1</c> the list, <c>POST /api/updates/v1/start</c> an update, <c>GET /api/updates/v1/jobs/{jobId}</c> its steps. The doors only read the request and write the answer; the rules are the services
-/// (<see cref="ReadUpdatesForApp"/>, <see cref="StartUpdateForApp"/>, <see cref="ReadUpdateJobForApp"/>). The key is not bound to a person: the app names one in <c>X-JulOS-Person</c> who holds a role in THAT app (decision 42), and what they see is decided by <see cref="UpdateRules"/>.
+/// (<see cref="ReadUpdatesForApp"/>, <see cref="ReserveUpdateForApp"/> and <see cref="SettleUpdateForApp"/> around <see cref="UpdateSender"/>, <see cref="ReadUpdateJobForApp"/>). The key is not bound to a person: the app names one in <c>X-JulOS-Person</c> who holds a role in THAT app (decision 42), and what they see is decided by <see cref="UpdateRules"/>.
 /// </summary>
 internal static class UpdateDoors
 {
@@ -69,8 +69,18 @@ internal static class UpdateDoors
             if (doc.RootElement.ValueKind != JsonValueKind.Object) { await Refusal(ctx, UpdateRefusals.BadRequest); return; }
             id = doc.RootElement.TryGetProperty("id", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
         }
-        catch (JsonException) { await Refusal(ctx, UpdateRefusals.BadRequest); return; }
-        await Answer(ctx, await Scope(ctx).Run(ctx.RequestServices.GetRequiredService<StartUpdateForApp>(), Ask(ctx, id), ctx.RequestAborted), s => JsonSerializer.Serialize(new Dictionary<string, string> { ["jobId"] = s.JobId.ToString("D") }));
+        catch (Exception e) when (e is JsonException or InvalidOperationException) { await Refusal(ctx, UpdateRefusals.BadRequest); return; }          // InvalidOperationException: a string that is no text (a lone surrogate)
+        if (id is { Length: > UpdateRules.MaxId } || id?.Contains('\0') == true) { await Refusal(ctx, UpdateRefusals.BadRequest); return; }
+        // from here nothing hangs on the request: an order that went out keeps its job, whether the caller still waits or not
+        var scope = Scope(ctx);
+        var reserved = await scope.Run(ctx.RequestServices.GetRequiredService<ReserveUpdateForApp>(), Ask(ctx, id), CancellationToken.None);
+        if (!reserved.Ok || reserved.Value.Refusal is not null) { await Answer(ctx, reserved, _ => ""); return; }
+        var reservation = reserved.Value.Value!;
+        var sent = await ctx.RequestServices.GetRequiredService<UpdateSender>().SendAsync(reservation);
+        var settled = await scope.Run(ctx.RequestServices.GetRequiredService<SettleUpdateForApp>(), new UpdateSettle(reservation, sent), CancellationToken.None);
+        if (!settled.Ok) { await Refusal(ctx, UpdateRefusals.Failed); return; }
+        if (sent.Refusal is { } no) { await Refusal(ctx, no); return; }
+        await Text(ctx, 200, JsonSerializer.Serialize(new Dictionary<string, string> { ["jobId"] = reservation.Job.Id.ToString("D") }));
     }
 
     private static async Task Job(HttpContext ctx) =>

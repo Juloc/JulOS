@@ -1,6 +1,5 @@
 using Base.Core;
 using Base.Service;
-using JulOS.Hosts;
 using JulOS.Hub;
 using JulOS.Store;
 using JulOS.Tools;
@@ -44,47 +43,42 @@ public sealed class ReadUpdatesForApp : Service<UpdateAsk, DoorAnswer<UpdateList
 }
 
 /// <summary>
-/// Starts the update of one item (<c>POST /api/updates/v1/start</c>, no step-up: the button is the yes). A store app is reinstalled at the docker app (<c>replace</c>); the agents of a machine are told to update by the <see cref="AgentUpdater"/>; JulOS itself and the system apps answer
-/// <c>not_yet</c> until the docker app has its door. One job per item at a time. The job is kept with its first steps; the worker follows it from there.
+/// The first part of a start (<c>POST /api/updates/v1/start</c>, no step-up: the button is the yes): the checks, then the job is written and the item marked running, in a SHORT transaction, so the row is not locked while the order goes out (<see cref="UpdateSender"/>) and a sent order
+/// always has its job. JulOS itself and the system apps answer <c>not_yet</c> until the docker app has its door. One job per item at a time.
 /// </summary>
 [NoTool("a door for connected apps, never a tool (TOOL-04)")]
-public sealed class StartUpdateForApp(DockerAppClient docker, AgentLinks links, AgentUpdater updater, TimeProvider clock) : Service<UpdateAsk, DoorAnswer<StartedUpdate>>
+public sealed class ReserveUpdateForApp(TimeProvider clock) : Service<UpdateAsk, DoorAnswer<UpdateReservation>>
 {
     public override ServiceInfo Info => ServiceInfo.Door(Op.Write);
 
-    protected override async ValueTask<Result<DoorAnswer<StartedUpdate>>> Run(Call<UpdateAsk> c)
+    protected override async ValueTask<Result<DoorAnswer<UpdateReservation>>> Run(Call<UpdateAsk> c)
     {
-        if (await PersonSubs.FindInAppAsync(c.Tx, c.In.Sub, c.In.AppId, c.Ct) is not { } person) return DoorAnswer<StartedUpdate>.No(UpdateRefusals.NoPerson);
+        if (await PersonSubs.FindInAppAsync(c.Tx, c.In.Sub, c.In.AppId, c.Ct) is not { } person) return DoorAnswer<UpdateReservation>.No(UpdateRefusals.NoPerson);
         var owner = await UpdateStore.IsOwnerAsync(c.Tx, person, c.Ct);
-        if (c.In.Id is not { Length: > 0 } id || await UpdateStore.FindItemForUpdateAsync(c.Tx, id, c.Ct) is not { } item || !UpdateRules.CanSee(item, person, owner)) return DoorAnswer<StartedUpdate>.No(UpdateRefusals.NotFound);
-        if (UpdateRules.StartRefusal(item) is { } why) return DoorAnswer<StartedUpdate>.No(why == "running" ? UpdateRefusals.Running : UpdateRefusals.NotYet);
+        if (c.In.Id is not { Length: > 0 } id || await UpdateStore.FindItemForUpdateAsync(c.Tx, id, c.Ct) is not { } item || !UpdateRules.CanSee(item, person, owner)) return DoorAnswer<UpdateReservation>.No(UpdateRefusals.NotFound);
+        if (UpdateRules.StartRefusal(item) is { } why) return DoorAnswer<UpdateReservation>.No(why == "running" ? UpdateRefusals.Running : UpdateRefusals.NotYet);
+        List<string> behind = [];
+        if (item.Kind == UpdateRules.Agent && item.MachineId is { } host && item.UserId is { } user)
+            behind = [.. (await UpdateStore.AgentRolesAsync(c.Tx, host, user, c.Ct)).Where(a => UpdateRules.AgentBehind(a.Version, item.To)).Select(a => a.Role)];
         var now = clock.GetUtcNow();
-        var job = new UpdateJob(Guid.CreateVersion7(), item.Id, item.Kind, null, item.MachineId, item.UserId, item.Name, item.To, item.From, person, UpdateRules.Running, [], null, now, null, false);
-        if (item.Kind == UpdateRules.Agent)
-        {
-            var link = item.MachineId is { } host && item.UserId is { } user ? links.Of(host, user) : [];
-            if (link.Count == 0) return DoorAnswer<StartedUpdate>.No(UpdateRefusals.Unreachable);
-            UpdateOutcome? first = null, taken = null;
-            foreach (var l in link)
-            {
-                var outcome = await updater.UpdateAsync(l, c.Ct);
-                first ??= outcome;
-                if (outcome.Ok) taken ??= outcome;
-            }
-            if (taken is null) return DoorAnswer<StartedUpdate>.No(UpdateRefusals.Agent(first?.Code));
-            job = job with { Steps = UpdateSteps.FromAgent(UpdateSteps.AgentPhase.Ordered, null, now).Steps };
-        }
-        else
-        {
-            try
-            {
-                var session = await docker.OpenAsync(StoreSettings.Parse(await c.Tx.QueryAsync(StoreSettings.ConfigSql, StoreSettings.ReadRow, c.Ct)), c.Ct);
-                job = job with { Remote = await session.StartAsync(new DockerStart(item.App!, null, null, null, null, Replace: true), c.Ct), Steps = UpdateSteps.Starting(UpdateRules.App, now) };
-            }
-            catch (DockerAppException e) { return DoorAnswer<StartedUpdate>.No(UpdateRefusals.Docker(e)); }
-        }
+        var job = new UpdateJob(Guid.CreateVersion7(), item.Id, item.Kind, null, item.MachineId, item.UserId, item.Name, item.To, item.From, person, UpdateRules.Running, UpdateSteps.Waiting(item.Kind), null, now, null, false, []);
         await UpdateStore.AddJobAsync(c.Tx, job, c.Ct);
-        return DoorAnswer<StartedUpdate>.Yes(new StartedUpdate(job.Id));
+        return DoorAnswer<UpdateReservation>.Yes(new UpdateReservation(job, item, behind));
+    }
+}
+
+/// <summary>The second write of a start: the order went out (the job keeps what to follow) or was refused (the job is gone, the item as it was).</summary>
+[NoTool("a door for connected apps, never a tool (TOOL-04)")]
+public sealed class SettleUpdateForApp : Service<UpdateSettle, None>
+{
+    public override ServiceInfo Info => ServiceInfo.Door(Op.Write);
+
+    protected override async ValueTask<Result<None>> Run(Call<UpdateSettle> c)
+    {
+        var (reservation, sent) = c.In;
+        if (sent.Refusal is null) await UpdateStore.SentAsync(c.Tx, reservation.Job.Id, sent.Remote, sent.Roles, sent.Steps, c.Ct);
+        else await UpdateStore.UndoAsync(c.Tx, reservation.Job.Id, reservation.Item, c.Ct);
+        return new None();
     }
 }
 

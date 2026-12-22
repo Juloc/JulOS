@@ -13,7 +13,11 @@ public sealed record UpdateLine(string Key, string Text, string State);
 public sealed record UpdateStep(string Key, string State, IReadOnlyList<UpdateLine> Lines, int? Done = null, int? Total = null, string? Unit = null, DateTimeOffset? StartedAt = null, DateTimeOffset? EndedAt = null);
 
 /// <summary>A run of an update. <see cref="Remote"/> is the job at the docker app (null for an agent). <see cref="State"/> is <c>running</c>, <c>done</c>, <c>put_back</c> or <c>failed</c>; <see cref="Outcome"/> the fixed code it ended with.</summary>
-public sealed record UpdateJob(Guid Id, string ItemId, string Kind, string? Remote, Guid? HostId, Guid? UserId, string Name, string To, string? From, Guid StartedBy, string State, IReadOnlyList<UpdateStep> Steps, string? Outcome, DateTimeOffset StartedAt, DateTimeOffset? EndedAt, bool Noticed);
+public sealed record UpdateJob(Guid Id, string ItemId, string Kind, string? Remote, Guid? HostId, Guid? UserId, string Name, string To, string? From, Guid StartedBy, string State, IReadOnlyList<UpdateStep> Steps, string? Outcome, DateTimeOffset StartedAt, DateTimeOffset? EndedAt, bool Noticed, IReadOnlyList<string>? Roles = null)
+{
+    /// <summary>Whether the order has gone out: the docker app named its job, or the agent roles that must come back are written. A job is kept BEFORE the order is sent.</summary>
+    public bool Sent => Kind == UpdateRules.Agent ? Roles is { Count: > 0 } : Remote is not null;
+}
 
 /// <summary>The list as the door gives it: the items the person may see and when the worker last checked.</summary>
 public sealed record UpdateList(IReadOnlyList<UpdateItem> Items, DateTimeOffset? CheckedAt);
@@ -34,5 +38,11 @@ public sealed record UpdateNotice(Guid Person, string? Lang, string Kind, string
 
 
 
-/// <summary>The answer to a start: the job to follow at <c>GET /api/updates/v1/jobs/{jobId}</c>.</summary>
-public sealed record StartedUpdate(Guid JobId);
+/// <summary>A start that is written but not sent: the job, the item as it was before (put back when the order is refused) and the agent roles of the machine that are behind the version.</summary>
+public sealed record UpdateReservation(UpdateJob Job, UpdateItem Item, IReadOnlyList<string> Behind);
+
+/// <summary>What the sending of an order came to. With a refusal nothing runs; else the docker app's job or the roles that must come back, and the first steps.</summary>
+public sealed record UpdateSent(JulOS.Tools.DoorRefusal? Refusal, string? Remote, IReadOnlyList<string> Roles, IReadOnlyList<UpdateStep> Steps);
+
+/// <summary>The reservation and what came of it, for the write that keeps or undoes it.</summary>
+public sealed record UpdateSettle(UpdateReservation Reservation, UpdateSent Sent);

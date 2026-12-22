@@ -16,6 +16,12 @@ public static partial class UpdateRules
     /// <summary>The name of the machine the store apps and JulOS itself run on, as the list names it (they have no host row of their own).</summary>
     public const string ServerMachine = "JulOS";
 
+    /// <summary>The longest name of an item (the column of <c>update_items</c>).</summary>
+    public const int MaxName = 200;
+
+    /// <summary>The longest id of an item (the column of <c>update_items</c>).</summary>
+    public const int MaxId = 80;
+
     public static string AppId(string app) => app == Julos ? Julos : "app:" + app;
     public static string AgentId(Guid host) => "agent:" + host.ToString("D");
 
@@ -67,12 +73,24 @@ public static partial class UpdateRules
     /// </summary>
     public static List<UpdateItem> WaitingApps(IEnumerable<DockerApp> apps) =>
         [.. apps.Where(a => a.Installed && !a.Foreign && !a.Leftover && IsNewer(a.Version, a.RunningVersion))
-            .Select(a => new UpdateItem(AppId(a.Id), a.Id == Julos ? Julos : App, null, ServerMachine, a.Id, a.Label, a.RunningVersion, a.Version!, Security: false, Restart: true, Size: null, System: StoreRules.IsSystem(a.Id, a.System), Ready, null, null))];
+            .Select(a => new UpdateItem(AppId(a.Id), a.Id == Julos ? Julos : App, null, ServerMachine, a.Id, Name(a.Label, a.Id), a.RunningVersion, a.Version!, Security: false, Restart: true, Size: null, System: StoreRules.IsSystem(a.Id, a.System), Ready, null, null))];
 
-    /// <summary>One item per machine whose agent is behind the shipped file and old enough to take the order (<see cref="AgentLinks.CanUpdate"/>).</summary>
+    /// <summary>Whether an agent of this version is behind the shipped file and old enough to take the order (<see cref="AgentLinks.CanUpdate"/>).</summary>
+    public static bool AgentBehind(string? version, string latest) => AgentLinks.CanUpdate(version) && AgentLinks.IsNewer(latest, version);
+
+    /// <summary>One item per machine with ANY agent behind the shipped file; <c>from</c> is the oldest version that is behind.</summary>
     public static List<UpdateItem> WaitingAgents(IEnumerable<AgentCandidate> agents, AgentFile? latest) =>
-        latest is null ? [] : [.. agents.Where(a => AgentLinks.CanUpdate(a.Version) && AgentLinks.IsNewer(latest.Version, a.Version))
+        latest is null ? [] : [.. agents.Where(a => AgentBehind(a.Version, latest.Version)).GroupBy(a => a.HostId)
+            .Select(g => g.OrderBy(a => AgentLinks.TryParseVersion(a.Version)).First())
             .Select(a => new UpdateItem(AgentId(a.HostId), Agent, a.HostId, a.Name, null, "JulOS agent", a.Version, latest.Version, Security: false, Restart: true, latest.Size, System: false, Ready, null, a.UserId))];
+
+    /// <summary>A name as the list's columns take it: no control characters, at most 200 characters (the docker app's labels may be longer).</summary>
+    public static string Name(string text, string fallback)
+    {
+        var clean = new string([.. text.Where(c => !char.IsControl(c))]);
+        if (clean.Length > MaxName) clean = clean[..(char.IsHighSurrogate(clean[MaxName - 1]) ? MaxName - 1 : MaxName)];
+        return clean.Length > 0 ? clean : fallback;
+    }
 
     /// <summary>The centre's owner sees every item; another person only the agents of their own machines.</summary>
     public static bool CanSee(UpdateItem item, Guid person, bool owner) => owner || (item.Kind == Agent && item.UserId == person);

@@ -231,9 +231,9 @@ public class AgentLinkTests
     }
 
     /// <summary>A WebSocket of an agent that sends its hello at once and then waits until the server closes it.</summary>
-    private sealed class FakeSocket : WebSocket
+    internal sealed class FakeSocket(string version = "0.9.0") : WebSocket
     {
-        private static readonly byte[] Hello = Encoding.UTF8.GetBytes("""{"t":"hello","agent":"0.9.0","platform":"linux","caps":["host"]}""");
+        private readonly byte[] _hello = Encoding.UTF8.GetBytes("""{"t":"hello","agent":"0.9.0","platform":"linux","caps":["host"]}""".Replace("0.9.0", version));
         private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _received;
         private WebSocketState _state = WebSocketState.Open;
@@ -254,8 +254,8 @@ public class AgentLinkTests
         {
             if (Interlocked.Increment(ref _received) == 1)
             {
-                Array.Copy(Hello, 0, buffer.Array!, buffer.Offset, Hello.Length);
-                return new WebSocketReceiveResult(Hello.Length, WebSocketMessageType.Text, true);
+                Array.Copy(_hello, 0, buffer.Array!, buffer.Offset, _hello.Length);
+                return new WebSocketReceiveResult(_hello.Length, WebSocketMessageType.Text, true);
             }
             await _closed.Task.WaitAsync(cancellationToken);
             return new WebSocketReceiveResult(0, WebSocketMessageType.Close, true);

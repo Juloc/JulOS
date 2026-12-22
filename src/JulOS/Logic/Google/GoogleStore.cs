@@ -53,4 +53,16 @@ public static class GoogleStore
     /// <summary>Keeps a start; 0 rows when the hash is known already (old rows are swept before, so a used-up time never blocks one).</summary>
     public static ValueTask<int> InsertReturnAsync(SqlTx tx, string stateHash, Guid connectedAppId, string origin, DateTimeOffset now, DateTimeOffset expires, CancellationToken ct) =>
         tx.ExecAsync("insert into google_returns (state_hash, connected_app_id, origin, created_at, expires_at) values ($1, $2, $3, $4, $5) on conflict (state_hash) do nothing", ct, stateHash, connectedAppId, origin, now, expires);
+
+    /// <summary>
+    /// Takes the start of a connect away, in the SAME statement that finds it (one use, also for two calls at once), when its time has not run out. Then the link is asked again: alive, holding the right and still at that origin.
+    /// Gives the registered origin, or null.
+    /// </summary>
+    public static async ValueTask<string?> TakeReturnAsync(SqlTx tx, string stateHash, string right, DateTimeOffset now, CancellationToken ct)
+    {
+        var taken = (await tx.QueryAsync("delete from google_returns where state_hash = $1 and expires_at > $2 returning connected_app_id, origin", r => (Link: r.GetGuid(0), Origin: r.GetString(1)), ct, stateHash, now))
+            .Cast<(Guid Link, string Origin)?>().FirstOrDefault();
+        if (taken is not { } row) return null;
+        return await LinkOriginAsync(tx, row.Link, right, ct) == row.Origin ? row.Origin : null;
+    }
 }

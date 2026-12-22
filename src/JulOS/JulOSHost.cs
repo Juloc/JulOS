@@ -70,7 +70,7 @@ public static class JulOSHost
             // the docker app's MCP tools: an install code for an app and whether an origin is linked (decision 119): the key of the live link that holds install, at the address that is store.dockerapp_origin
             new ApiDoor(JulOS.Store.StorePaths.Prefix, JulOS.Store.StoreDoors.Check, JulOS.Store.StorePaths.BodyCap) { Refuse = JulOS.Store.StoreDoors.Refuse }],
         // the sign-in centre's endpoints that are no pages, in the base's ONE list (SEC-03, decision 400 of the base): a test compares it with what the host maps. The tool doors lie under an own door (Doors above, SEC-07), which is its own declaration
-        RawDoors = [.. IssuerPaths.RawDoors, .. HostPaths.FileDoors],
+        RawDoors = [.. IssuerPaths.RawDoors, .. HostPaths.FileDoors, .. JulOS.Google.GooglePaths.CallbackDoors],
         // the window an app in a cross-site frame of the desk opens to sign in runs authorize, the sign-in page and the page that moves on: none of them may cut its opener (decision 759 of the base)
         OpenerPaths = [IssuerPaths.Authorize],
         // the person's own tab of the AI area (decision 111): the switch for suggestion cards
@@ -149,6 +149,7 @@ public static class JulOSHost
         app.MapForeignNotifyDoors();   // the messages of a foreign app under /api/apps/notify/v1/foreign (NotifyPaths.RawDoors)
         app.MapErrorDoors();           // the error reports of apps under /api/apps/errors (ErrorPaths.RawDoors)
         JulOS.Google.GoogleDoors.MapGoogleDoors(app);          // the Google client for linked apps and the start of a connect, under /api/apps/v1 (GooglePaths)
+        JulOS.Google.GoogleCallbackDoor.MapGoogleCallback(app);          // Google's one return address, passed on to the app that registered the start (GooglePaths.CallbackDoors)
         app.MapAiDoors();              // the AI app's handover of its key under /api/ai/v1 (AiPaths.RawDoors)
         app.MapStoreDoors();           // the docker app's door for install codes and link state under /api/store/v1 (StorePaths.RawDoors)
         app.MapLiveStream(JulOS.Store.InstallJob.Stream, JulOS.Hub.HubPermissions.Centre, _ => JulOS.Store.InstallJob.Topic);          // the progress of an install (the owner of the centre; the poll of the store tells it)

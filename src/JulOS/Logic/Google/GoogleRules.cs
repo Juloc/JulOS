@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Base.Accounts;
 
 namespace JulOS.Google;
 
@@ -99,6 +100,34 @@ public static class GoogleRules
         if (uris is null) problems[Uris] = "google.uri";
         return problems.Count > 0 ? new GoogleRead("", null, [], problems) : new GoogleRead(id, secret.Length > 0 ? secret : null, uris!, null);
     }
+
+    /// <summary>The longest code (and error) the callback passes on.</summary>
+    public const int MaxCode = 2048;
+
+    /// <summary>A state as an app of the base makes it: 43 characters base64url.</summary>
+    public static bool StateOk(string? state) => state is { Length: 43 } && state.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
+
+    /// <summary>A code of Google as it is passed on: 1 to <see cref="MaxCode"/> printable ASCII characters without a space. It is only ever encoded into the query of the app's address.</summary>
+    public static bool CodeOk(string? code) => code is { Length: >= 1 and <= MaxCode } && code.All(c => c is > ' ' and < '\u007f');
+
+    /// <summary>
+    /// What Google came back with, read from the three parameters that count: EXACTLY one state of the right shape and EXACTLY one of a code or an error; anything doubled, missing, both or of another shape is null. Other parameters
+    /// (<c>scope</c>, <c>authuser</c> and what else Google adds) are not read and not passed on. <c>Code</c> null means Google refused: whatever it said, only <c>denied</c> goes on.
+    /// </summary>
+    public static (string State, string? Code)? Answer(IReadOnlyList<string?> states, IReadOnlyList<string?> codes, IReadOnlyList<string?> errors)
+    {
+        if (states.Count != 1 || !StateOk(states[0]) || codes.Count + errors.Count != 1) return null;
+        if (codes.Count == 1) return CodeOk(codes[0]) ? (states[0]!, codes[0]) : null;
+        return errors[0] is { Length: >= 1 and <= MaxCode } ? (states[0]!, null) : null;
+    }
+
+    /// <summary>
+    /// The address the browser is sent to: the registered origin (https; http only for this machine, checked here again) and the callback path, with only <c>state</c> and <c>code</c>, or <c>state</c> and <c>error=denied</c>. Null when the origin
+    /// is none that may be gone to.
+    /// </summary>
+    public static string? Target(string origin, string state, string? code) =>
+        ConnectRules.IssProblem(origin) is not null ? null
+        : GooglePaths.Callback(origin) + "?state=" + Uri.EscapeDataString(state) + (code is null ? "&error=denied" : "&code=" + Uri.EscapeDataString(code));
 
     /// <summary>The hash of a state as an app sends it (decision 145): SHA-256 as 64 lower-case hex characters.</summary>
     public static bool StateHashOk(string? hash) => hash is { Length: 64 } && hash.All(c => char.IsAsciiHexDigitLower(c));

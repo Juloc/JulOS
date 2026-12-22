@@ -34,8 +34,18 @@ public static class GooglePaths
 
     public static readonly IReadOnlyList<RawDoor> ReturnDoors = [new("POST", ReturnPath, DoorProof.Bearer)];
 
+    /// <summary>
+    /// Where Google sends the browser back to (decision 145): public, no session, no cookie. It lies outside <c>/api</c> and outside the page pipeline, so it is on the app's list of raw doors (<c>BaseAppOptions.RawDoors</c>); its proof is the one-time state.
+    /// </summary>
+    public const string CallbackPath = "/outside/google/callback";
+
+    public static readonly IReadOnlyList<RawDoor> CallbackDoors = [new("GET", CallbackPath, DoorProof.None)];
+
+    /// <summary>How often one address may come to the callback in a minute.</summary>
+    public const int CallbacksPerMinute = 30;
+
     /// <summary>The ONE address of a return that is the provider's name in the base (<c>/outside/google/callback</c>): the return address of a linked app is its origin and this path.</summary>
-    public static string Callback(string origin) => origin.TrimEnd('/') + OutsidePaths.Callback(OutsideProviders.GoogleName);
+    public static string Callback(string origin) => origin.TrimEnd('/') + CallbackPath;
 
     public static readonly IReadOnlyList<RawDoor> RawDoors = [new("GET", Path, DoorProof.Bearer)];
 }

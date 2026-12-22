@@ -149,3 +149,16 @@ public sealed class RegisterGoogleReturn(TimeProvider clock) : Service<GoogleSta
         return DoorAnswer<GoogleStartDone>.Yes(new GoogleStartDone(GooglePaths.Callback(hub), (int)GooglePaths.ReturnLife.TotalSeconds));
     }
 }
+
+/// <summary>
+/// The callback of Google (decision 145): takes the registered start by the hash of the state, once, and says where the browser goes on to: the registered origin of the link, when that link is still alive, holds <c>google</c> and is at that
+/// address. Public: the caller is a browser Google sent, with no session; the one-time state is its proof. An unknown, old or used state and a dead link are the same answer (no origin), and the row is gone in every case that found it.
+/// </summary>
+[NoTool("the return from Google is a browser's, never a tool (TOOL-04)")]
+public sealed class TakeGoogleReturn(TimeProvider clock) : Service<GoogleTakeAsk, GoogleTaken>
+{
+    public override ServiceInfo Info => ServiceInfo.Public(Op.Write);
+
+    protected override async ValueTask<Result<GoogleTaken>> Run(Call<GoogleTakeAsk> c) =>
+        new GoogleTaken(await GoogleStore.TakeReturnAsync(c.Tx, c.In.StateHash, LinkRules.Google, clock.GetUtcNow(), c.Ct));
+}

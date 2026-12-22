@@ -30,5 +30,14 @@ public sealed record GoogleStartAsk(Guid KeyId, string Origin, string StateHash)
     public override string ToString() => nameof(GoogleStartAsk);
 }
 
+/// <summary>The row the callback takes, by the hash of the state.</summary>
+public sealed record GoogleTakeAsk(string StateHash)
+{
+    public override string ToString() => nameof(GoogleTakeAsk);
+}
+
+/// <summary>Where the browser goes on to (the registered origin of the app), or null: no row, or its link is gone or has lost the right.</summary>
+public sealed record GoogleTaken(string? Origin);
+
 /// <summary>The answer of a registration: the ONE address Google sends the browser to and how long the start is good, in seconds.</summary>
 public sealed record GoogleStartDone(string RedirectUri, int ExpiresIn);

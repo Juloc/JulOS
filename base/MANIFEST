@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 bbd3af354147134aedd5ec50e12d27e2019928152ce8f88b3441fed2384038a5  COMMIT
 3297c848fc1d9d7434e143357203f7f24806ef368132787cbc30f61e214479e8  GUIDE-CONTENTS.md
 31c1484b29cbe97bf99a26fb3fe6ab4e3eee6bdc23f6d31e49d3736de43d62d2  GUIDE.md
@@ -5,6 +6,15 @@ adc0089d9732e3646b6af5fbce51ec346868419c08b523c5258f40e28b426f55  LESSONS.md
 5c2fb2ac8219413d84b5ec8b1bd36bf4a31787756c48040f1cb35585be3a037f  README.md
 7e04426d755455afd829c9e37f55f3597a2d3978b6f6472e809f19b433cd6e57  RULES-INDEX.md
 47e7a5e5446877a48f4a9fbe7570e28154ae534d80cd8de1982bd96d6efcd34a  RULES.md
+=======
+216756b0b107eb815719106771da1957ecff1d785ce3fa00c7bcea648df69d79  COMMIT
+3297c848fc1d9d7434e143357203f7f24806ef368132787cbc30f61e214479e8  GUIDE-CONTENTS.md
+9d5e65f0af3fb9b0b477a538356c8688f98216a393526ee775dd9a86eb71141b  GUIDE.md
+adc0089d9732e3646b6af5fbce51ec346868419c08b523c5258f40e28b426f55  LESSONS.md
+5c2fb2ac8219413d84b5ec8b1bd36bf4a31787756c48040f1cb35585be3a037f  README.md
+f61aab964dfa98f2c4a8e4cfef6b1f048e20e066a664d991d4ac7d9372996644  RULES-INDEX.md
+e4da1e238460e5fcd4129e620fe3cbac029084aef15dc4d1a79165889fc0fab6  RULES.md
+>>>>>>> origin/dev
 d57ee2271b8be61958f9026ac65a3ea3ba51f658282b28e161d161812d039bc3  VERSION
 92653f4ec6fd1f4506125339b41907a3adee4ac3e319c3536d2c913631460721  build/App.props
 6503da387f626009b95b85f950a3498e3578a0b4549d2f8e6ed09f8e2e79856a  build/Packages.props
@@ -179,7 +189,11 @@ fc0e52838aa1b5a347c977e8d59c64bff0d810538cb31944e1ef62c1d5b15d95  src/Base.Servi
 3df7f36055269f79dabd673d2534c8bde08528d0caae85e2ac0b3f4b7800993c  src/Base.Service/Zones.cs
 2a8d5207ff4534c2f790e5e99568c8393596ea8ec8d42bb6f140bba1515968fb  src/Base.Ui/ActivityRing.cs
 62bb320af641aeced7bcc9682fe57a1bf816a0d93587b67460719b405a1dcf26  src/Base.Ui/Assets.cs
+<<<<<<< HEAD
 935ef921d8288a418ccd5ebb8dd57178e367ead9c06e9da0103921cb5c6904cc  src/Base.Ui/Attr.cs
+=======
+ed94c0bfacd838eebc82e711ad23e5c87d14e624595234040bfd5251b992bab4  src/Base.Ui/Attr.cs
+>>>>>>> origin/dev
 62ba3efb6dac069575076674424048095df934ff9ea94a4ebe1e4e794115e75a  src/Base.Ui/AuthCard.cs
 f9dafdcbd8a814170a219b6a69b1f7d36fec1c98443e5c86a974f2b3e2968ae3  src/Base.Ui/Base.Ui.csproj
 5a090c2c48bec4160f7cfaa076084415aacd6bf63e2917f5810754c24118fe39  src/Base.Ui/Components.cs
@@ -196,13 +210,21 @@ b877333130205c53a509a7cc7838b5367b3b01511f6d572c61c4bfc941641c86  src/Base.Ui/Co
 5c1b36c82d14b09aacb95aeea87288d71a019e9f725c187fc4fbe05f4fd59b86  src/Base.Ui/Components/Badge/Badge.css
 815ae231f18ab9a38ef3dae6f2b9b09672fdbb618ed6db407bc29b9455119e28  src/Base.Ui/Components/Badge/QuietMark.cs
 5317b8b3db99a76c227a10639165ff95d842aa9e5fa2419e159a7bf3aa822249  src/Base.Ui/Components/Badge/QuietMark.css
+<<<<<<< HEAD
 56fd3d79ce5150a5cd845d312f0e278eba9392e13f7bee00c019047abb64405e  src/Base.Ui/Components/BottomSheet/BottomSheet.cs
+=======
+5cec8d171d2fd78c19a03a6cd69ce13dc31598f3d55a4d92f75aae27a80048bc  src/Base.Ui/Components/BottomSheet/BottomSheet.cs
+>>>>>>> origin/dev
 c430978000b11a2e2c6c27d0016574f2f5c52c0961f10f01e808e8f793fca99e  src/Base.Ui/Components/BottomSheet/BottomSheet.js
-e5bc00369d37f9f7ab37aef3fa63742544a52b7ad60d8152939c1f98029903ba  src/Base.Ui/Components/Button/Button.css
+dfe081e087415eef2ad94fcc0ec3bb73fc96e93ce00a668a24d2bc6a0aafc0af  src/Base.Ui/Components/Button/Button.css
 422534c6c40863f2850c83209da4e86d5ac58bf876191192171ce950d9594bf2  src/Base.Ui/Components/Button/ButtonPages.css
 ae31475c693a4543e60443d93dba062e3defa8c3bdf780277cf0b7e60ee68a37  src/Base.Ui/Components/Card/Card.css
 f083424658393ac02d39dd34bb9e074bfa8a68596b17c4892c68af9de53b67d0  src/Base.Ui/Components/Card/CardTitle.css
+<<<<<<< HEAD
 a1bfe44328938f09e348b3729382cd054d1336ada6a8bcbb55ea02e15418b91d  src/Base.Ui/Components/Catalogue/Catalogue.css
+=======
+abf6740362f06a7da8384df8aa2c0ec7cb8717e49e95354a3a38e991f081ac43  src/Base.Ui/Components/Catalogue/Catalogue.css
+>>>>>>> origin/dev
 2a1434f2bef4a7dea42cb3beae561fae368248545919cfe9284b8212c29c6487  src/Base.Ui/Components/CategoryPicker/CategoryPicker.cs
 10acd0d8057249bdab70b4c503ea15f2869b38250d1f3c3321333419ecd9a2ef  src/Base.Ui/Components/CategoryPicker/CategoryPicker.css
 7d3793d4ebe4afec562e0ec2a6bd05744ea8af38be2df61a87c4256a2b810155  src/Base.Ui/Components/CategoryPicker/CategoryPicker.js
@@ -239,6 +261,7 @@ f5a4f1b5dfff67202f3732b08ca29997d2c0ee776c7547d3c667c5192b21e169  src/Base.Ui/Co
 37a4d6c10fda09316e4d428e6fbb14c1d9940e00d6d61cffadc98c067fff8a84  src/Base.Ui/Components/Deferred/Deferred.cs
 34afea510d05e6377e069eb8a0a6119174a66c46824fa0da16e927adb7995cf7  src/Base.Ui/Components/Deferred/Deferred.css
 cfb01a81226abb4c464d0d5ebd1c107826fdefde6ec5b6ba7ecaf718fe19fbd6  src/Base.Ui/Components/Deferred/Deferred.js
+<<<<<<< HEAD
 c65391a9930201a70b1f132daa1fc517861dee20798289bccbcd6f2c7a61905b  src/Base.Ui/Components/DeskDock/DeskDock.cs
 1e4a504555d4d4ac249e14ddce2851134ebf92f92cbd52cf199f0b013e62c4f1  src/Base.Ui/Components/DeskFrame/Anchored.js
 9244780a57ed17eece4b8ed38d14f39e45d20a94d66bd6c13fd2052eca5c8422  src/Base.Ui/Components/DeskFrame/Clock.js
@@ -247,6 +270,13 @@ cd9332145e0fedf6b9a88aee0e8c829e899485aa9a0763a9d67d8370e1a839be  src/Base.Ui/Co
 f0a119f212282cfe5591938f92846b7ab1332e90fc6acaf56dc5ac4ec6750544  src/Base.Ui/Components/DeskFrame/DeskDemo.js
 b7592d4f595d6a1fe4f1aaa5342bebfe5beb21836f72027244b5a96e2019f436  src/Base.Ui/Components/DeskFrame/DeskFrame.cs
 ce80d75ef82a3cd90311950688f4e01d898f9f791918a0ebd4490090a1dabc53  src/Base.Ui/Components/DeskFrame/DeskFrame.css
+=======
+84b3606694101daac8dc345346ff4cf6838a8bc50ffa1dcc1e08a367ac570181  src/Base.Ui/Components/DeskDock/DeskDock.cs
+e1b9030965b4eb87a3e62d2da45f725aac6924ce44434e8bb8bc76aab1630f47  src/Base.Ui/Components/DeskFrame/Clock.js
+68cac11e8e42f60d722f89d08693002cf74cfdf3caf7baf716a2c0eab29b8457  src/Base.Ui/Components/DeskFrame/Desk.js
+2e81c2cc31dcd7b34b7b6217aae422e49353e4be459063e5a99fe631d27797e8  src/Base.Ui/Components/DeskFrame/DeskFrame.cs
+cd469690e1cb34a43739244c4a55fae8aacf7c35b5f85afb2db09bdcce299090  src/Base.Ui/Components/DeskFrame/DeskFrame.css
+>>>>>>> origin/dev
 0f250cb249057234660dd7a2eeda198de89a687cd6dd632b2432526e94e5c1b7  src/Base.Ui/Components/DeskFrame/DeskFrames.cs
 9e58a82b1a220ef086288fd3bdae75f6356967b4d22f59eb649b711b70187269  src/Base.Ui/Components/DeskFrame/DeskIcons.js
 3398747ec0bf90497728c2fd076abbdd4fea308058f60097a535801b07052f0f  src/Base.Ui/Components/DeskFrame/DeskKeys.js
@@ -268,7 +298,11 @@ a8c7a91d4d13fdf03cf3a40db1a5dbaeb87b95330acf9af28fb1c9612703a38a  src/Base.Ui/Co
 602f81c2063c151ddb56682c01c73a6ceced754b664801405e11a37cef86a12c  src/Base.Ui/Components/DialogHost/DialogUrl.js
 7bb07a214b5a9dea120c73b1ca0a897b509b3dcd14a3c04bcda204937ad20d9a  src/Base.Ui/Components/DiffView/DiffView.cs
 d2b7dda58f80a47a34af256eabd97914ec9c644938924681a42a1ffe6be028f7  src/Base.Ui/Components/DiffView/TextDiff.cs
+<<<<<<< HEAD
 cbc3cfae00ca05ba2b28d36b835317572cfd08867a4f117b4ca3108d95d3345f  src/Base.Ui/Components/Dock/Dock.js
+=======
+b09d726498e1dd76a155b34cf786f111e2925f9f3a4c165b4bcc9e901b2d7a62  src/Base.Ui/Components/Dock/Dock.js
+>>>>>>> origin/dev
 55c5026674a2fda89ff386bca5d665f5051e30759e0c12b505bbb3a6d34b73c0  src/Base.Ui/Components/Dropdown/Dropdown.css
 a24824565072dec283e47c0c699f4068e12c3957dafaae4b310cf0e51cc9b557  src/Base.Ui/Components/Dropdown/Dropdown.js
 f6d0485acaf32aab91084a45dc2b8a7c7c8581cb579686fdadbf2a34c32512b4  src/Base.Ui/Components/FileDrop/FileDrop.cs
@@ -281,9 +315,15 @@ a6ce5ef55e9405504fde8c610c5b366bf89d1d662e3069d73dc1221e89a7ff4c  src/Base.Ui/Co
 56be27c6e12405972b7208dc9697d7f12b167a05ae800a35df95e85ec432ab7c  src/Base.Ui/Components/FilterBar/FilterBar.cs
 820b73d9191303ce9cae0f572ae07563553e73cf34c7e22cf03447157cbe0b69  src/Base.Ui/Components/FilterBar/FilterBar.css
 bca5ff8cc3507b3d34a4c6d29ef07489597bd6b3afa703ee0f5c11385453e96c  src/Base.Ui/Components/FilterBar/FilterBar.js
+<<<<<<< HEAD
 68d3f3ae62aaea96d12c29f8b75c6cb9deb0c68c1715e929f714c20ba8013c32  src/Base.Ui/Components/FilterSheet/FilterSheet.cs
 b65ceeea08c826b0b5246e171b010b1f24530700e0058f899116e75ed42acce3  src/Base.Ui/Components/FilterSheet/FilterSheet.css
 cf844f3ade28172d4ce5a7275176079cb37df22d54252c02e53e30e5bcd57317  src/Base.Ui/Components/FilterSheet/FilterSheet.js
+=======
+add19f99ada560dfcfc41e54559c86ee66576c26750ecef023cbbd0ea4391cd7  src/Base.Ui/Components/FilterSheet/FilterSheet.cs
+46f814f72b659ee83d0a4da8accdd3e44eb50f3413a665bad6d8efcdafab9abe  src/Base.Ui/Components/FilterSheet/FilterSheet.css
+081e436a3809b51f8c63509857e16115f148604ea363cd70caaf52eab9c646c3  src/Base.Ui/Components/FilterSheet/FilterSheet.js
+>>>>>>> origin/dev
 4d3bad978680305cbf36c04103c1ddf3bca3734ee0480f7710a012a49df4bb0b  src/Base.Ui/Components/Flag/Flag.cs
 4d4bdefb503a2c8a10d6f9a73772e721a248ee1462a747fa8500164b390f1761  src/Base.Ui/Components/Flag/Flag.css
 46ceee7a7cf4d0a7d4924288ec3710b011dee9d2aa24ebb1a7c29105085e8738  src/Base.Ui/Components/Flash/Flash.cs
@@ -302,8 +342,10 @@ b968abb40736b554932b20eaaf28500bd5e25d84430ba2a94cc851a7efee2248  src/Base.Ui/Co
 828dd37997488577f6937b8d812b61f51546659e181c76e71b18272138fabebf  src/Base.Ui/Components/HeadField/HeadField.css
 7c922f8044cb5f28dc60145c53f2bb1e0e9eab6b2138f57bc2a2a4c35843c588  src/Base.Ui/Components/HubWindow/HubWindow.cs
 b56f2996010e7b230a06c15e1d3ebf96ce597117bee1662272511342701f2570  src/Base.Ui/Components/HubWindow/HubWindow.js
+b4f01e5543967a9f2e9cc16ad87d7ed96aef5dd45efe05d3148999afc5e6f5cd  src/Base.Ui/Components/InlineChange/InlineChange.cs
+71e6e778958f156c68eac66f476245c515e9986ba4a70c26a0caa3ea49b6c266  src/Base.Ui/Components/InlineChange/InlineChange.css
 b07a2de15ae788816f80ec69ca449f01b74023a665c67f28c9973d319ea3f952  src/Base.Ui/Components/ItemBar/ItemBar.cs
-a4f15b8d1ef2365fc4976e00a69a4ce94d27ef8d71925753c890bb9dd84fc3c8  src/Base.Ui/Components/ItemBar/ItemBar.css
+358c670a2692d5578108e70643c1fecc9103ef4095c0a0712ae16b5cab7c0c77  src/Base.Ui/Components/ItemBar/ItemBar.css
 f7c1cbd03680883cbaa5ecf433b2ead158c9b9a6dd91885e771b600ae36c0d2a  src/Base.Ui/Components/ItemPage/ItemPage.cs
 a23409848729ad89a2a28616f5b4288b936c022b7d706212aeaaf0c59cca7dc6  src/Base.Ui/Components/ItemPage/ItemPage.css
 9225d1db3a03972d9887c6e03247693a7142619b5b042d9187c76ba5fa0d667f  src/Base.Ui/Components/JobPanel/JobPanel.cs
@@ -319,8 +361,15 @@ be506ef4d1776b9a9262713d3dd33097fd59cc0fa0b93876329ec5829c00dde0  src/Base.Ui/Co
 1d7a8aec1e948932a5cf7434237d6f336f9c55937378100fd9d2acfa85e2e0d0  src/Base.Ui/Components/KitParts2/Fields.cs
 c30f3d9cfc187978567a96f12f18b4549068fa4d53c3fe16c77d9db8a805988b  src/Base.Ui/Components/KitParts2/Files.cs
 f75568456079dc5191aabcf702fd5341a9c58a4bb0b8ec156a67f12fde171ac5  src/Base.Ui/Components/KitParts2/Time.cs
+<<<<<<< HEAD
 b676e5fe57a2db463e934508cb8da535200780cbd4c1f06887368b8d136e1a58  src/Base.Ui/Components/Launcher/Home.js
 1e544b9400cb5d5356db6cff2dd62475f55c1e6de69c1c9e6427a31f0aee9e00  src/Base.Ui/Components/Launcher/Launcher.cs
+=======
+90059efb131b6900c176865eb58a2093b5817c72bb572e086f42c58ec4bbe851  src/Base.Ui/Components/LanguageFlags/LanguageFlags.cs
+06f61ea61d7a55e9e15fb19cfb88afbe7fd7e75fb5debb0e3fc56426c2254046  src/Base.Ui/Components/LanguageFlags/LanguageFlags.css
+17487b6098c6c2ea09508ba1b057260de046a782b89da29813e5ed2329ce35f9  src/Base.Ui/Components/Launcher/Home.js
+0f8db681971d816304ab3e06553b0db3370c9f882d0bf86a509b2fdba9b2b5bd  src/Base.Ui/Components/Launcher/Launcher.cs
+>>>>>>> origin/dev
 deb4b78a4f70c57949d1f56778ada4f9976697bcde7cffd58828726b87735084  src/Base.Ui/Components/ListPage/ListPage.cs
 fcc2d3f3b518baf076de0b508ccf49bb50d31ecfc4e3aa9626d5dcd3ace3d863  src/Base.Ui/Components/LiveFeed/LiveFeed.cs
 52ab67a0fad0ab27cae6df16df1e8ad56ab9faa8e5cd09a08e7e3d4339ab80f5  src/Base.Ui/Components/LiveFeed/LiveFeed.css
@@ -341,6 +390,18 @@ cc1dd6e71dba7e5d1b0fc67462993cc5da5bcf40d5b86db42b055d22081c6841  src/Base.Ui/Co
 9f09b44ecbd28d4480e4e1128f448dcb034e57290e7041e5e829297f9ac98ec7  src/Base.Ui/Components/MarkedField/MarkedField.css
 dea1bf4f67d293a06ee2446b1062c8636a40302634f52e895dac593da1be5e44  src/Base.Ui/Components/MarkedField/MarkedField.js
 1f13a3acdcce4dae48a2d0439eaddb1a5cd3dfa23f8a126690990d729f96918b  src/Base.Ui/Components/Markup/Markup.cs
+5d1f68f2797a7a922d23a2af0e5b00f6ee2bf298354cb74bb5d5c51666a72957  src/Base.Ui/Components/Media/EpisodeCard.cs
+e573163ad1d4feeffbce676bcef0068cb3203d67fb31885e64187166234223c6  src/Base.Ui/Components/Media/HeroCarousel.cs
+3a44cf0f30d219ea6de9f7f50abca60de8ca3091b68ac12c64ca102b928e8126  src/Base.Ui/Components/Media/HeroCarousel.js
+4e15e8c5d455be24bdacd6ee3f8884e2ab2119e716a59f5a7a4d23a7579f7e43  src/Base.Ui/Components/Media/Media.css
+6f7041a9dba65528d520874b6ca68b415caf386f7f59a66d983b2c751a2c4ce4  src/Base.Ui/Components/Media/MediaBack.js
+3adeefff624f048afbe82a0eda15424f345e04712308ba08419fa34b4ce8b8e6  src/Base.Ui/Components/Media/MediaCard.cs
+8b0c90c4a002543de879191f072d3dab29cb0c97724738c50d4033845227430f  src/Base.Ui/Components/Media/MediaItem.cs
+4584c81da7cdc12600f3b4fb66416d6667f00c2df0256e0afefdc06c33c62592  src/Base.Ui/Components/Media/MediaListBar.cs
+2832bd33a3cd3bc33520b9d1a4829b0c5afa47768d2af94e8d888c783da8939b  src/Base.Ui/Components/Media/MediaParts.cs
+ecf87179a31b630b7dcc20bb3e3aae5fa65359f34f7de3182be7d3f402572f06  src/Base.Ui/Components/Media/MediaPreview.cs
+791339c328de1c9843aab9c7f846de631f2c3902ebd6dc26ce218f8c94fa7d39  src/Base.Ui/Components/Media/MediaRow.js
+6f1e6db09e0ab85a9102084c919df12d436c51da2c85523550d3451aff02a63f  src/Base.Ui/Components/Media/MediaView.js
 4b2fa14c8a6f7e667eb567a69cb1097fd4d1fd28cab9937f022e8ea9233d1581  src/Base.Ui/Components/Menu/Menu.cs
 94d53b966bb6ce308f0b59616968765e5abe78fd51410c5127d5a03564f3d284  src/Base.Ui/Components/Menu/Menu.css
 6c84b0d5ffd4fe8e4f92fe39f51ecedb4a503740275b10d8c0a7439a7cd2e4c0  src/Base.Ui/Components/Menu/Menu.js
@@ -408,7 +469,11 @@ bb31ad40192f06bbbc74aa14a64de22f323443e70437eefd34f39b15f6567a5e  src/Base.Ui/Co
 fda6d36fc3f5e2bafaa0d19ed1d52eb1f66f0093f9a0622aa9957d1e9f652e6f  src/Base.Ui/Components/Swap/Swap.cs
 1b8b9a81e6ffa6ed41ba70af64e568e9514b443f5482b36a92480a2ffca3b66c  src/Base.Ui/Components/Swap/Swap.js
 b4068a31fdb73bf48ced5e0cee61ba9306b53d25e117f5b9390da675084cdd47  src/Base.Ui/Components/Swap/SwapPlan.js
+<<<<<<< HEAD
 7c24f6211128825a944af95edf17ddb799d17d73677e54f7b0611e6d65dbe26b  src/Base.Ui/Components/Table/Table.cs
+=======
+20e428c216009c81035267736b31d2a8bab8606cd1242b20f8e59368534871ee  src/Base.Ui/Components/Table/Table.cs
+>>>>>>> origin/dev
 f8e8416dbea941d919c8b39db94b0bf6af5c782e359dc072e53698b7da60ed5f  src/Base.Ui/Components/Table/Table.css
 71c5dbb4456744140ac29a9c1b32fd94189a8a20b67bac7750c5a54faa93d6fe  src/Base.Ui/Components/Table/Table.js
 407086198a85d1743227f92dc7910a366962eb30bbfed0481a148a41de959931  src/Base.Ui/Components/Tabs/Tabs.css
@@ -421,9 +486,13 @@ e7bc801babef829700fff6e29f5fbb0e494289926d87aed42254fdfb163113fc  src/Base.Ui/Co
 134c8e2095a8f622ff900fb569347f7ba413ef85e84fb9067eaefcde09d1814b  src/Base.Ui/Components/Timeline/Timeline.css
 00b0722b354f0f7b1e8fa18f91b864bddb9228a69636bd8a788484e1f9fbe688  src/Base.Ui/Components/Toast/Toast.cs
 e88b0c7de97c9bb7797951a43d8554520455fcfc28e99f310229ef8e33710a87  src/Base.Ui/Components/Toolbar/Toolbar.cs
+<<<<<<< HEAD
 8ae761927320e1209a50da42a9fa67c112525c11603ba36d8944eba32409000f  src/Base.Ui/Components/TopBar/TopBar.css
 6ff17adf7caaf5a4a65af766070542ece6040ca0af3b7574595d3b6d5d3a5c50  src/Base.Ui/Components/Tray/Tray.cs
 2dca1af5abcd6e2139f75767ebe7561989ffed7d379c4a7588c4afe484c06d9e  src/Base.Ui/Components/Tray/Tray.css
+=======
+bf8d44713d7f9423443b77cd3a7528dfb4a6ebb1b819736c4821944c3b43ba68  src/Base.Ui/Components/TopBar/TopBar.css
+>>>>>>> origin/dev
 ff5ec806f2506edbb64ab423f7b2391eaa4451a98e387b12c1c28a3c5ce33cca  src/Base.Ui/Components/WakeAsk/WakeAsk.cs
 29c712a7dc5ecc93559c96138850a8ad376cdf1cc9b12217965332219f411664  src/Base.Ui/Components/WakeAsk/WakeAsk.js
 4c95e39b32a10ff7d32305209c6079a8118da43d24bb763be2ea253e4a9a6db0  src/Base.Ui/Components/Widget/Widget.cs
@@ -440,7 +509,11 @@ a759e477308027997e97e7eae12589b20354dca737319f5fae1c7398d1924ee8  src/Base.Ui/Co
 8b8a9badd08ad813f3a4fa666a8915faee2114df6b45d6f6ea490bfaaf81d2dd  src/Base.Ui/DialogParts.cs
 7b514588b878878f9f02faa2b9ff8ddedb3d78edf57945a8c68c77dd873126bf  src/Base.Ui/ErrorPages.cs
 2fbb39400288993905a030e3713fb40d3b0bfdce862d75c2431265ee1bf929e6  src/Base.Ui/Fmt.cs
+<<<<<<< HEAD
 92719716e7d65a5643aa77c0d7db7bcf4ec45fd1eb7024c9b4e06f0b6147ebc2  src/Base.Ui/FormComponents.cs
+=======
+e0c2bfae0621d8be060b39b40f89c775964c39dc28bfa209c7f55fde2a071f26  src/Base.Ui/FormComponents.cs
+>>>>>>> origin/dev
 f9005d1e6f4f7d2d92ce5a1333e4a11f0fc60c9ff872df9d8b67efc021a0da74  src/Base.Ui/Format.cs
 eb21d67b28013229181c32a216c85a724d820be136f6e6ff4e5e846c55c52d44  src/Base.Ui/FormatWriters.cs
 aec2f61790f9ae73e3bb5271e4375ffce45d80426055c01b0e1e64ff5802ad89  src/Base.Ui/Forms.cs
@@ -449,9 +522,15 @@ aec2f61790f9ae73e3bb5271e4375ffce45d80426055c01b0e1e64ff5802ad89  src/Base.Ui/Fo
 18cb9a69bd91eed1e85e73e9091b3d1e6efc0404862772467e87a90a26a3cf04  src/Base.Ui/HintCookie.cs
 6b727d26af2889e90f49f1095e2bae5a0cd3f8739297be6355b47b88931d28c9  src/Base.Ui/HintNames.cs
 eca4a984840af313dd4ecf7cf34d41dadd98b2bddce4bcf4fc73002540846e55  src/Base.Ui/Html.cs
+<<<<<<< HEAD
 8a781db66a19de1451eca5e5f2b524e50377265093e54f00865bae5fcd4065a0  src/Base.Ui/Icons.cs
 d57ee2271b8be61958f9026ac65a3ea3ba51f658282b28e161d161812d039bc3  src/Base.Ui/Kit/VERSION
 d0ebf010c558711f9b56769d10f93022732ef534149bb7488a58bdbd7e043cf7  src/Base.Ui/Kit/demo.html
+=======
+9c7ed9ca751671c1ea283dd7c5b03c372a08528b5759a96e2adeff047bdba7f3  src/Base.Ui/Icons.cs
+d57ee2271b8be61958f9026ac65a3ea3ba51f658282b28e161d161812d039bc3  src/Base.Ui/Kit/VERSION
+343e424255a26060cfbc5783e8c8f656e46197739553c9efc8eb802c4cdc6fcc  src/Base.Ui/Kit/demo.html
+>>>>>>> origin/dev
 c4fa34bdaae94fb32191fabc17ba0af0aa5e99c82167fcda4116256176f5725e  src/Base.Ui/Kit/dock.js
 8f1195d55a2fd315a07d812328470ca9ba2abb78c8d317ff19619d5125e00cea  src/Base.Ui/Kit/flags/LICENSE-flag-icons.txt
 1914f0d751b810056fdde2fa27d5c255082b4eeaa5942f8ac27e48dca3a377ed  src/Base.Ui/Kit/flags/ad.svg
@@ -716,6 +795,7 @@ e2291e842cf5af167122a22881a740c7f2dda7716f1e8cd76680264f4a859470  src/Base.Ui/Ki
 d73e2b4445fa11e5e79336748354f6b0832d15600c42b80893870803bf8c9e16  src/Base.Ui/Kit/fonts/InterTightVariable.woff2
 638bcd49dc65d44e9b7c427147ace7929dce7f1b51ea36c841c00c1fd500df21  src/Base.Ui/Kit/fonts/Manrope-OFL.txt
 8c2def024c1bf31aacf3624ae3c4d701269b4ec3dc765c04830839f0d36b2d9e  src/Base.Ui/Kit/fonts/ManropeVariable.woff2
+<<<<<<< HEAD
 0254e5784e85dea0895c78486c7df5969b3b8fab37896992f7714725bee0a2e3  src/Base.Ui/Kit/icons.svg
 37e2dba0cc158835cbb7c0959dffdcda645cff2129dbc707c0bb44a2da438e85  src/Base.Ui/Kit/kit.css
 1d03b2ee9309656e6f1bf38c059c901ecdd7fa4a967ddcbbcf44353d6d1731b6  src/Base.Ui/Kit/kit.js
@@ -726,27 +806,56 @@ e8538cb20f63e0b2d64f0e2553c354dd426aef64123244425215c85d247f0aa2  src/Base.Ui/Pa
 3821ad2349f2da45f5c9cd899ae06f38a8d63f1e609b2619b5eb100eefacddb0  src/Base.Ui/PageActions.cs
 e5d089e3ebd62cb2fc34298001b7ebf93c5289f2140c920e4a8687cdccc0f89f  src/Base.Ui/PageDocument.cs
 51edbb6fe8b28c18493efb873e8291559bfd912b9cd446d1828db94a64a551b6  src/Base.Ui/PageHost.cs
+=======
+ccb072a2001a2c0c6d49bc3b6b0dd217c1db05a111100faed514e0fbc8cd9e2b  src/Base.Ui/Kit/icons.svg
+66d43ac83bc84e7e7e39218d5de290aaf80ac63bf69f41980bf4244d81cbfcea  src/Base.Ui/Kit/kit.css
+334c89b8da7c7bb38e138efa64ab45db2793d1c3d831ad1af30167722c4c1158  src/Base.Ui/Kit/kit.js
+7a6f16e3d0727528c114364267cde827fe0bc219d6c346c8724e18dcd6a5acdb  src/Base.Ui/Kit/tokens.css
+0fec4c9c8e238bc205634fc3c801d69a275577cc225dc6664446af1493125a32  src/Base.Ui/Look.cs
+0a801b6ed7726c63b3d20144a7260491d5ec35008c371695707e886107705288  src/Base.Ui/OutRedirect.cs
+e8538cb20f63e0b2d64f0e2553c354dd426aef64123244425215c85d247f0aa2  src/Base.Ui/Page.cs
+3821ad2349f2da45f5c9cd899ae06f38a8d63f1e609b2619b5eb100eefacddb0  src/Base.Ui/PageActions.cs
+78e500dc8a48df889da63d4f0ed8854fac0b12bcac234d42fb63cf44ded8385d  src/Base.Ui/PageDocument.cs
+10fbd29cb796d015a86a920f0ab5544ee9699a94d7d8f34c943900481b7a8075  src/Base.Ui/PageHost.cs
+>>>>>>> origin/dev
 bf71c21daf49fa08110cc9f4f2464dd77633c319a1d6ccb93e32dfeddd2b9420  src/Base.Ui/Part.cs
 04c01e3afe7ec4106d48013c8072a9112a2046d707c1e828342477fda52e16fe  src/Base.Ui/Parts.cs
 42c629c2243ef3dc791b9e3af9444a6395399eac60d6095c92d96c6b17b17fe9  src/Base.Ui/PooledBuffer.cs
 6e620621d9d7b73be2ca4a4f7e35722eeb014510f129829348ec7ed8976ff799  src/Base.Ui/ProblemText.cs
 43c89a8b198601202fd41bbb1aa38b01df1bb230720ba803014a594f68466fc7  src/Base.Ui/Qr.cs
 667d0016950b9c1de0a22ca03750fde61e12ecddc1c9da565b81c31e6c672dc6  src/Base.Ui/ReallyStep.cs
+<<<<<<< HEAD
 02c0631fcd088ab0152dfaf59592f43aefa755c83f52428925b2cbb2e9ea94d6  src/Base.Ui/Shell.cs
 acc54eb099ca05d9e057623febcb2aeac9277cb9d9c9cc39a488e2a105d12858  src/Base.Ui/ShellSetup.cs
 35033cd805ad439dd864d539482d0c40601ebbe37d0e900883c522ba94dab54b  src/Base.Ui/Styles/elements.css
 6e4ff2170ff9c7eae3a053038295af28b4bb208da2e4d19c45f515a453e2b0e4  src/Base.Ui/Styles/kit.parts
 ddcbe806c16b356883b029768dc2be91433d8141a7cd0929907d9b9de9696d67  src/Base.Ui/Styles/legacy-late-2.css
 403e0e5e21902235d94b46f93f3d1a7068dfa3244826bc00505b5237a82c5dae  src/Base.Ui/Styles/legacy-late-3.css
+=======
+9f0c0a4d78c73e264e8e35ef5e6d0d0360e1ea7c1b2dc8e9506e744129c883ae  src/Base.Ui/Shell.cs
+acc54eb099ca05d9e057623febcb2aeac9277cb9d9c9cc39a488e2a105d12858  src/Base.Ui/ShellSetup.cs
+35033cd805ad439dd864d539482d0c40601ebbe37d0e900883c522ba94dab54b  src/Base.Ui/Styles/elements.css
+52feb4798f0ea301e9979b1c21024a3a79f0291182df7631f654d77767bdce07  src/Base.Ui/Styles/kit.parts
+199af6d1e040125bab903e50717cb8b9d298c088eb523d023315111821efb048  src/Base.Ui/Styles/legacy-late-2.css
+1420f356fad88ea9a5451b2b0cc6f8f7428994659f6e10b312412a51f4b62fdb  src/Base.Ui/Styles/legacy-late-3.css
+>>>>>>> origin/dev
 a17e0a5480930f500e6952e6d6cea5aa21a35cdca7d317194d349d384b171f0b  src/Base.Ui/Styles/legacy-late-4.css
 23ceddd79cd2a158f5ee9a89d3e29b761193c69a9896a36defbc57d3bf5b3017  src/Base.Ui/Styles/legacy-late-5.css
-62e4127607e7edeec596997c45c070ef66ff94682363621a0ce94cd0e455e061  src/Base.Ui/Styles/legacy-late-6.css
+0511c4575e3d33572c68f099db0f7faaa505c0da36e4c59c05843c3d802fd460  src/Base.Ui/Styles/legacy-late-6.css
 3eccd881a36f23cacb25d83ca279f5b43f2bcb10fcc084d2e51bb23359e7dcf5  src/Base.Ui/Styles/legacy-late.css
+<<<<<<< HEAD
 2f3c8c54ae1e428bb6f91d0bfd030a463bf51ae352dcf682af17a73a3166d7b4  src/Base.Ui/Styles/legacy.css
 6038ee1dbe9ebb7a0f2b5a8de0d7fcecc5bb10f3ed6cabd62e5e584c20e48b9a  src/Base.Ui/Tag.cs
 13bb611d3d52c2ddd1a2dda6a8d253d154efbc2789084e2f2f2f545e0c85a996  src/Base.Ui/Texts.cs
 d1d8649633a89924aeb93276d3c994f31e8a964d6bd7c2b581a16fce23aea682  src/Base.Ui/Texts/de.txt
 9913c8041c65e26f804e25ff0c0bff507cf3dc9f5eab32fb6a8b6fbeeccfde3f  src/Base.Ui/Texts/en.txt
+=======
+5affa867ecf87f25998175cebdb94b731129ba07a74b2af29711ff251bb17631  src/Base.Ui/Styles/legacy.css
+729ebbbcff13963d0726a71bb3fa3585d85bf367f8d6921d86823e5317a7f236  src/Base.Ui/Tag.cs
+13bb611d3d52c2ddd1a2dda6a8d253d154efbc2789084e2f2f2f545e0c85a996  src/Base.Ui/Texts.cs
+dbe62666e963034a42fa19e468268f33d6dae51f31ba3a319cd99a42790d84a4  src/Base.Ui/Texts/de.txt
+b4e85370386b253e3678508d71622aca9e58de3305063f22380cefb45d7ead6b  src/Base.Ui/Texts/en.txt
+>>>>>>> origin/dev
 e95564b6aea0a692d3d951f508baa66071d8c98cc66ed6ec38b013fa909666ff  src/Base.Ui/Texts/id.txt
 d529c9f73542c98729866fa39eeb5da6d86d7b602ef3a0d80f30aeb1b38ae319  src/Base.Ui/Theme/pwa.js
 97fcf0d4c9c5453e41f877ed737f72702a4e36b04831343d357be96ebd43432e  src/Base.Web/About.cs
@@ -796,6 +905,7 @@ f5615c16a7f94129d57df6c923508ddc8423ad038cc3639d47c36addc5acf242  src/Base.Web/B
 d45e33f6524bffa92a643aebac1150be4fcdb83d62f8023abad2532526b9c66c  src/Base.Web/Backup/BackupTarget.cs
 8c212481ba360fc47c762d55a656ee8a2ad5766987253b70f843c97b2a284b1b  src/Base.Web/Backup/EncryptedStream.cs
 600cac9e794d67259e7243236e24dff9fcee0f5e7486599a95471238d30804d6  src/Base.Web/Backup/RecoveryKey.cs
+<<<<<<< HEAD
 7081f0812c2700c311106cb3fbdbf8e74116d3de49f534456e9f3185ebb2399c  src/Base.Web/Base.Web.csproj
 1d3b58796024d8e9b1f8750209fd2e91706e1d4adcc99c4e73ac9894032e5455  src/Base.Web/BaseApp.cs
 b83c21690c2fd77c29f2cbb99832e077d720af1416de7a96f74af09d83bd7c1f  src/Base.Web/BinPurgeWorker.cs
@@ -808,14 +918,33 @@ c25035acfdcdc65fb426d1102e1b713c27797cabdd2e84e93c947211b61ec083  src/Base.Web/C
 b38025920f5c8569604fb4df17da3b28f8b57d354655020bc1d38fefc2a0528e  src/Base.Web/Catalogue/CatalogueExamples.KitParts2.cs
 22f79927c140fb09ec3694c8e58540d7e7630c10ef56ed1736524a8a29112084  src/Base.Web/Catalogue/CatalogueExamples.Live.cs
 ce78a10097efbfa527733f0d6feea81e47ee705a580db6e7a56acb9beb0e68a2  src/Base.Web/Catalogue/CatalogueExamples.Parts.cs
+=======
+3322aca4c4f55398abf4eb190c2a265d97c83050d9379351ce8dc6da03a7dd18  src/Base.Web/Base.Web.csproj
+e35283ee732005dcb39f919c68d8b943030b67170efe5c581fea26ffa8760b59  src/Base.Web/BaseApp.cs
+b83c21690c2fd77c29f2cbb99832e077d720af1416de7a96f74af09d83bd7c1f  src/Base.Web/BinPurgeWorker.cs
+51f02881223af1083f437e8e7cd90a2396cd6dad6674358441f8715568b162ad  src/Base.Web/Catalogue/Catalogue.cs
+5ba73ea557475b53e9da1ea6ebca72732bf7be7f59065fc0433a83598aa72047  src/Base.Web/Catalogue/CatalogueExamples.Charts.cs
+2e79c84b83b76bf67d4301f8e3fde57460338571079c1fe1d0ab3d1fdc190bbd  src/Base.Web/Catalogue/CatalogueExamples.FormPatterns.cs
+cf1cc538b45ea64e2cea0da9965a16236e2fcec48be33d6623fb9951c9146bcb  src/Base.Web/Catalogue/CatalogueExamples.Framework.cs
+47ee6fa701824c6aad2e7fcb6353c93acf1a9c589ea7b9871fa90b8b9bab29b6  src/Base.Web/Catalogue/CatalogueExamples.General.cs
+22ac8188ef15de09a70e269ad1f8f9a8072d07e44510e4d7738c09e229d44f2c  src/Base.Web/Catalogue/CatalogueExamples.KitParts.cs
+b38025920f5c8569604fb4df17da3b28f8b57d354655020bc1d38fefc2a0528e  src/Base.Web/Catalogue/CatalogueExamples.KitParts2.cs
+22f79927c140fb09ec3694c8e58540d7e7630c10ef56ed1736524a8a29112084  src/Base.Web/Catalogue/CatalogueExamples.Live.cs
+021e411d7d1ac1c3841ae84ed0b726f727fac81976c36bc38e3106259f4222b3  src/Base.Web/Catalogue/CatalogueExamples.Media.cs
+37edcbe8403538a625b8de21960a7498d0f8af957ab56f216613e095b21cad98  src/Base.Web/Catalogue/CatalogueExamples.Parts.cs
+>>>>>>> origin/dev
 6caaf3e68afde9c043b2a316e660ee6fac5b60cb79caa48caa761817c22cb83b  src/Base.Web/Catalogue/CatalogueExamples.Patterns.cs
 ad8235dc2b7ec20ab3d3a2806e803908e10c2344eb3f449ad21a158935583c47  src/Base.Web/Catalogue/CatalogueExamples.States.cs
 e3c6ea76cf7302551d0a6a78f921781a0bdd774b00aadd8a7cb07aa8b00869dc  src/Base.Web/Catalogue/CatalogueExamples.TickRows.cs
 32b5a9db95e96810107af7b66e15cfb2b2fb7237d8c392decf8a32485c82399d  src/Base.Web/Catalogue/CatalogueExamples.Variants.cs
 67fe2826de0f0f1f9db3873623067c7f767ddfc0861d38b0d2ab0b74d9d829a4  src/Base.Web/Catalogue/CatalogueExamples.cs
 bcadd65bd6aeb34a5597490404d76d7558ef8807d0a52e1284a482d81e78305f  src/Base.Web/Catalogue/ChartSample.cs
+<<<<<<< HEAD
 7836df098d72898692b9bae49ec9f88c0f6fe8e0eee9667db1062f9ce79f8390  src/Base.Web/Catalogue/DeskDemoWindows.cs
 c3a78701b5ab4c136c41295884853d2e1b9a313ac120c3d5b059117bceb4f48e  src/Base.Web/Catalogue/catalogue-ids.txt
+=======
+8caef35df4980cdf8ae16ace096d02e646e753ca39e0669c4858aba07e409d80  src/Base.Web/Catalogue/catalogue-ids.txt
+>>>>>>> origin/dev
 0363247d148b3e1143fc9a6342a82a3a66bd3e46aabdf52dd9a78e2e77a4f8fe  src/Base.Web/Connect/AskServices.cs
 d1362544b72c78428e2bf7e68d2575d64d60a8236f0d3a95273d886c98a0a72f  src/Base.Web/Connect/ConnectClient.cs
 f6b301978f7bb476c28130b31ba4c7aad780d0bcad1741eff500c02f034dc014  src/Base.Web/Connect/ConnectDoors.cs
@@ -996,8 +1125,13 @@ af64147bd1711de2ff1e2b361558bc64af68d7a9bd4cdf216f636410dd63848e  src/Base.Web/S
 45dbcb29ee6b2199110e5260230bd10f6537ee2677c7c0bc29074cf6fb84b039  src/Base.Web/Setup/SetupPlan.cs
 0e51840761c2e83e2afa70fc8c940346de22c36ea9bb1254f9981fedb825786c  src/Base.Web/Setup/SetupService.cs
 22688299b3162d38687c20dadbfa4a36f7aeb138103bba3e5e0527a26f5f125f  src/Base.Web/Setup/SetupStep.cs
+<<<<<<< HEAD
 852dbcbde924407eb346f18f8ca5b29c26f8bae6a0ecca6bd927874096806485  src/Base.Web/Texts/de.txt
 d2d9c8fd8507e5e94e862baf575e792c803538c8f949a369e510c335f9dd9f11  src/Base.Web/Texts/en.txt
+=======
+7c23598658ab64c08de4e800ad64df0e006a9face2190de2e71e0aeb566dd35e  src/Base.Web/Texts/de.txt
+0b8bd92309c61a3697c9dfd690849188e7f9c87532350713f28e908cf7e05b4c  src/Base.Web/Texts/en.txt
+>>>>>>> origin/dev
 3a52cc5340beec034084542e730679feb2107ade08a696eac26c2fc359f12d75  src/Base.Web/Texts/tools.en.txt
 32994420b1c79c53896eef6997b031d98545aee16c50bd1ceecbc13ab98eb3e6  src/Base.Web/Tools/AiChangeJob.cs
 7eeaf8703735e193cfa45a1e9942035f3506ef595d6df9f27806c861fbd17348  src/Base.Web/Tools/AiChangeWriter.cs
@@ -1042,11 +1176,15 @@ b14461e0cb1be3f77fcf9fe2fdd62889325ca92523d0f606980ed59eb5c4aa1c  tools/PartsMcp
 79c2fddbfb1ac06b491f9bc82ad71c0164a366871f7bdc8ecbd0216be4c1cf1b  tools/PartsMcp/obj/project.nuget.cache
 db989018987cf106f4eb11e9e2b7fd6d5681a373c58157a0ad28918153bf5c7b  tools/browser.sh
 24d8e2f125468ed1098dffa008b48fff9ceadea639b644684486e9fa6b708649  tools/check-gh.sh
-cf8811c66ddf27bdbd12322e72ecd0093c6467cb9ad96fa25aeb4e97781068ef  tools/check.sh
+eacc36fb8c4f18f7045996a35ea5ee0bdb357e9bcade14580da78a93a779c92e  tools/check.sh
 7bece6d2735ab69e818969daff529420f58636ac2c6d08088f89ac92b8b20887  tools/flows.sh
-aae3083b792bdc2791a81bf93a05a0f297989946a97bb4debda30cd33f2819f2  tools/probe-db.sh
+e2678961bed325f1654fde780e704ca9a4de8f693a70774a54912ea0a26f9f86  tools/probe-db.sh
 aecc6eeda640b1f858b9c70f2f64faa431148bd74d8e52ccaa834d9217339a3a  tools/style-diff.sh
 e63fa864a70100345291aa93d984b2699e90ff22e6c1b46c9be7ef65f022afff  tools/test-count.sh
 a75d967d12589672b88a994aaa841263d3a43174ad6b547aa5a7a7403e2f8124  tools/ui-guard.sh
 e248b426534e68d6ffa215cd5f29762b7d0980dceb8428a49d3ce5b09164814e  tools/walkthrough.cs
+<<<<<<< HEAD
 b2d3bc9c808180550a49e919f9f48e7e232c0721d0afb14ebdb557e08db224f5  tools/walkthrough.sh
+=======
+9b5b7924617ed23ca5f62fb699d3ccdeb2774189933a9b70ff8e9af73c84cd9b  tools/walkthrough.sh
+>>>>>>> origin/dev

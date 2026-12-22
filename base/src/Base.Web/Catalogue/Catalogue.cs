@@ -29,7 +29,7 @@ internal static class Catalogue
     internal sealed record Entry(string Group, string Id, string Title, string Note, Type[] Covers, Func<IComponent> Make, string Code, bool Wide = false);
 
     /// <summary>The groups, in the order the page shows them.</summary>
-    public static readonly string[] Groups = ["Frame", "Actions", "Forms", "Lists", "Messages", "Dialogs", "Icons and marks", "Charts", "Parts with script", "Building blocks"];
+    public static readonly string[] Groups = ["Frame", "Actions", "Forms", "Lists", "Messages", "Dialogs", "Icons and marks", "Charts", "Parts with script", "Building blocks", "Media"];
 
     /// <summary>
     /// What needs an entry: every public type of Base.Ui that is a component (it implements <see cref="IComponent"/>), and the few public types that are not components but are part of what a page is
@@ -403,6 +403,7 @@ internal static class WidgetsDemo
         new("todo", "Todo", "list", "Task list", [WidgetSize.Large], "/base/catalog", Tasks()),
     ];
 
+<<<<<<< HEAD
     /// <summary>The demo's words follow the page's language (German or English).</summary>
     public static string Pick(string language, string en, string de) => language == "de" ? de : en;
 
@@ -422,6 +423,8 @@ internal static class WidgetsDemo
             new(3, "To-Do", Pick(l, "Tidy up", "Bad putzen"), Pick(l, "Due today \u00b7 home", "Heute f\u00e4llig \u00b7 Wohnung"), null, "info", now.AddMinutes(-20), false)];
     }
 
+=======
+>>>>>>> origin/dev
     public static IComponent Number(string value, string label) => new WidgetNumber(new Text(value), new Text(label));
 
     private static IComponent Dates() => new RowList(new ListRow(null, new Text("Dentist"), new Text("10:30")), new ListRow(null, new Text("Parents' evening"), new Text("14:00")), new ListRow(null, new Text("Training"), new Text("18:30"))) { Variant = ListVariant.Dense };

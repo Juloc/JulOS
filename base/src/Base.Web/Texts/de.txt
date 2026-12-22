@@ -1437,6 +1437,20 @@ catalog.step.name = Beispiel
 catalog.step.title = Dein Schritt
 catalog.step.line = Was in diesem Schritt zu tun ist, in einem Satz.
 catalog.hf.title = Kopf
+<<<<<<< HEAD
+=======
+catalog.media.tabs = Listen
+catalog.media.tab.for_you = Für dich
+catalog.media.tab.trending = Im Trend
+catalog.media.tab.top = Top 100
+catalog.media.tab.new = Neu
+catalog.media.sort.rating = Bewertung
+catalog.media.sort.year = Jahr
+catalog.media.sort.title = Titel
+catalog.media.play = Abspielen
+catalog.media.details = Details
+catalog.media.preview = Vorschau öffnen
+>>>>>>> origin/dev
 catalog.mf.label = Aufgabe
 catalog.mf.placeholder = Aufgabe eintippen
 catalog.chart.area = Besuche je Kanal
@@ -1457,6 +1471,7 @@ catalog.filterbar.only_due = Nur mit Fälligkeit
 catalog.filterbar.created = Erstellt
 catalog.filterbar.week = Diese Woche
 catalog.filterbar.older = Älter
+<<<<<<< HEAD
 deskdemo.places = Orte
 deskdemo.mine = Meine Dateien
 deskdemo.recent = Zuletzt
@@ -1504,10 +1519,13 @@ deskdemo.add = Aufgabe hinzufügen
 deskdemo.s1 = 156 KB
 deskdemo.s2 = 3,8 MB
 deskdemo.s3 = 2,4 MB
+=======
+>>>>>>> origin/dev
 catalog.money.sub = 410,00 € Zinsen, 230,00 € Tilgung
 catalog.range.year = Jahr
 catalog.range.rating = Bewertung
 catalog.range.hint = Beide Enden zählen mit.
+<<<<<<< HEAD
 deskdemo.app.todo = To-Do
 deskdemo.app.calendar = Kalender
 deskdemo.app.files = Dateien
@@ -1537,3 +1555,5 @@ deskdemo.storagename = Speicher
 deskdemo.prevweek = Vorige Woche
 deskdemo.nextweek = Nächste Woche
 deskdemo.app.finance = Finanzen
+=======
+>>>>>>> origin/dev

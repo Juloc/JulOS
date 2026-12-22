@@ -1437,6 +1437,20 @@ catalog.step.name = Example
 catalog.step.title = Your step
 catalog.step.line = What to do in this step, in one sentence.
 catalog.hf.title = Head
+<<<<<<< HEAD
+=======
+catalog.media.tabs = Lists
+catalog.media.tab.for_you = For you
+catalog.media.tab.trending = Trending
+catalog.media.tab.top = Top 100
+catalog.media.tab.new = New
+catalog.media.sort.rating = Rating
+catalog.media.sort.year = Year
+catalog.media.sort.title = Title
+catalog.media.play = Play
+catalog.media.details = Details
+catalog.media.preview = Open the preview
+>>>>>>> origin/dev
 catalog.mf.label = Task
 catalog.mf.placeholder = Type a task
 catalog.chart.area = Visits by channel
@@ -1457,6 +1471,7 @@ catalog.filterbar.only_due = Only with a due date
 catalog.filterbar.created = Created
 catalog.filterbar.week = This week
 catalog.filterbar.older = Older
+<<<<<<< HEAD
 deskdemo.places = Places
 deskdemo.mine = My files
 deskdemo.recent = Recent
@@ -1504,10 +1519,13 @@ deskdemo.add = Add a task
 deskdemo.s1 = 156 KB
 deskdemo.s2 = 3.8 MB
 deskdemo.s3 = 2.4 MB
+=======
+>>>>>>> origin/dev
 catalog.money.sub = 410,00 € interest, 230,00 € repayment
 catalog.range.year = Year
 catalog.range.rating = Rating
 catalog.range.hint = Both ends are included.
+<<<<<<< HEAD
 deskdemo.app.todo = Todo
 deskdemo.app.calendar = Calendar
 deskdemo.app.files = Files
@@ -1537,3 +1555,5 @@ deskdemo.storagename = Storage
 deskdemo.prevweek = Previous week
 deskdemo.nextweek = Next week
 deskdemo.app.finance = Finance
+=======
+>>>>>>> origin/dev

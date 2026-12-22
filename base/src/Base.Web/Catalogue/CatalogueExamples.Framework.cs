@@ -89,15 +89,15 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Lists", "Table with a line of its own on a phone", "On a phone a row is two lines: the title and the other columns side by side. A column with OwnLine stands on a line of its own under the title, so a cell that is a status with parts (a name, a state, a time) has a line each instead of one that runs on. Wide, it is a column like the others.", typeof(Table<>), typeof(Column<>))]
+    [Example("Lists", "Table with a line of its own on a phone", "On a phone a row is two lines: the title and the other columns side by side. A column with OwnLine stands on a line of its own under the title, so a cell that is a status with parts (a name, a state, a time) has a line each instead of one that runs on. PhoneOrder chooses its place there without moving it on a wide table: here the state is last on a phone though it stands before the target. Wide, it is a column like the others.", typeof(Table<>), typeof(Column<>))]
     private static IComponent TableOwnLineExample()
     {
         // show
         Column<Route>[] columns =
         [
             new("catalog.p7d.table.name", static (ref Html h, Route r) => h.Text(r.Name)),
+            new("catalog.p7d.table.state", static (ref Html h, Route r) => { h.Open(Tag.Span); h.Text(r.On ? "Online" : "Off"); h.Close(Tag.Span); h.Open(Tag.Span); h.Text("checked a minute ago"); h.Close(Tag.Span); }) { OwnLine = true, PhoneOrder = 9 },
             new("catalog.p7d.table.target", static (ref Html h, Route r) => h.Text(r.Target)),
-            new("catalog.p7d.table.state", static (ref Html h, Route r) => { h.Open(Tag.Span); h.Text(r.On ? "Online" : "Off"); h.Close(Tag.Span); h.Open(Tag.Span); h.Text("checked a minute ago"); h.Close(Tag.Span); }) { OwnLine = true },
         ];
         return new Table<Route>(Plain, columns, "catalog.empty.title") { LabelKey = "catalog.p7d.table.label" };
         // end
@@ -392,6 +392,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
+<<<<<<< HEAD
     [Example("Frame", "Round close button", "The small round X (RoundClose, decision 817): an icon only, a 28 px raised circle with a 44 px hit area and an accessible name (\"Close Session 2\" when it names the thing it closes). It carries no action itself; the part that owns the row listens for data-act=\"close\". Used in the window list of the taskbar and free for a tab, a chip or a file row.", typeof(RoundClose))]
     private static IComponent RoundCloseExample()
     {
@@ -437,6 +438,8 @@ internal static partial class CatalogueExamples
         // end
     }
 
+=======
+>>>>>>> origin/dev
     [Example("Frame", "Widget tiles", "The three sizes of a widget tile on the desk and on a phone's home (SHELL-04, decision 402): 1x1 (one cell), 2x1 (two cells side by side) and 2x2 (a block of four), each a box of a fixed height, so a tile never changes its room (SHELL-02). WidgetFrame(entry, size, action) writes one: a skeleton of the exact box, the content, a grip that only the script shows (Widgets.js orders the tiles by dragging) and the context menu (the sizes the widget has, earlier, later, remove; posts to the desktop page, kind widget and widget_move). The content of an app's widget is its own Widget part (a Part that draws for ?size=), shown in a sandboxed frame of the tile's size, never as foreign markup in the desk; a host's own tile may pass its own content (WidgetEntry.Content) as here. The person chooses at /base/catalog/desk?widgets=1.", typeof(WidgetFrame), typeof(WidgetNumber), typeof(WidgetEntry), typeof(Widget), typeof(WidgetSize))]
     private static IComponent WidgetTilesExample()
     {

@@ -507,7 +507,7 @@ public sealed class FormSegmented(string name, string labelKey, FormState state,
             h.Open(Tag.Input); h.Set(Attr.Type, "radio"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, c.Value); if (c.Value == chosen) h.Flag(Attr.Checked); state.WhenAttr(ref h, name, c.Value);
             h.Open(Tag.Span);
             if (c.IconName is not null) Icon.Write(ref h, c.IconName);
-            h.T(c.TextKey);
+            if (c.Text is not null) h.Text(c.Text); else h.T(c.TextKey);      // words of the data (a name the app gives) or a text key
             h.Close(Tag.Span);
             h.Close(Tag.Label);
         }

@@ -21,6 +21,7 @@ Components/LiveTerminal/LiveTerminal.css
 Components/LiveRegion/LiveRegion.css
 Components/Menu/Menu.css
 Components/Meter/Meter.css
+Components/Media/Media.css
 Components/PeriodStepper/PeriodStepper.css
 Components/Ring/Ring.css
 Components/SidePanel/SidePanel.css
@@ -81,3 +82,8 @@ Components/MarkedField/MarkedField.css
 Components/TickCell/TickCell.css
 Components/MainSide/MainSide.css
 Components/Flag/Flag.css
+<<<<<<< HEAD
+=======
+Components/LanguageFlags/LanguageFlags.css
+Components/InlineChange/InlineChange.css
+>>>>>>> origin/dev

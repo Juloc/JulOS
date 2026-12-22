@@ -41,6 +41,7 @@ colour-choice
 confirm
 confirm-dialog
 context-menu
+continue-reading
 copy-text
 country-list
 date--month-and-time-fields--and-a-choice-of-three
@@ -57,6 +58,8 @@ difference-of-two-texts
 dropdown-with-search
 el--text--t--say-and-sayat
 empty-state
+episode-card
+episode-grid
 error-card
 explorer-table
 explorer-table-that-keeps-its-title
@@ -66,6 +69,7 @@ file-drop
 file-rows-and-file-tiles
 filter-bar
 filter-chips-with-counts
+filter-dialog
 filter-sheet
 flag
 flash
@@ -77,15 +81,18 @@ gallery
 grouped-list
 head-field
 hero-card-with-a-number-trio
+hero-carousel
 hint
 hub-sign-in-in-a-frame-of-another-site
 hub-sign-in-in-its-own-window
 icons
 icons-of-the-machine-and-the-day
+inline-change
 item-bar-over-the-pages-of-one-thing
 item-page
 job-panel
 job-with-steps
+language-flags
 list-as-tiles
 list-of-settings-areas
 list-page
@@ -100,6 +107,17 @@ main-and-side-column
 mark-choice
 mark-of-an-app
 marked-field
+<<<<<<< HEAD
+=======
+media-card
+media-card-with-availability
+media-hero
+media-item
+media-kind-bar
+media-list-bar
+media-preview
+media-row
+>>>>>>> origin/dev
 menu
 menu-badge
 meter-with-a-threshold-mark
@@ -117,6 +135,7 @@ pager-that-loads-in-place
 part-that-arrives-later
 passkey-button
 period-stepper
+phone-top-bar-switch
 pill
 post-and-swap
 post-button
@@ -183,6 +202,8 @@ title--back-link-and-big-head
 toast-with-undo
 toggle-chip
 toolbar
+top-ten-list
+top-ten-row
 twelve-months
 two-fields--password-eye-and-a-wide-button
 two-forms-on-a-page

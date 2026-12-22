@@ -18,7 +18,7 @@ public class DeskPlacesPictureTests
     [InlineData("/", null)]
     public void The_picture_is_the_one_of_the_tile(string path, string? picture)
     {
-        var entry = DeskPlaces.PictureOf(Own, Tiles, path);
+        var entry = JulOS.Desktop.DeskPlaces.PictureOf(Own, Tiles, path);
         Assert.Equal(picture, entry.ImageHref);
         Assert.Equal("julos", entry.Id);
     }

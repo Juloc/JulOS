@@ -2320,8 +2320,22 @@ ORDERING = threading.Event()         # a restart order is being carried out
 SELF_UPDATE = threading.Lock()       # the agent downloads or replaces its own file (kept until the new one runs)
 
 
+CONTAINER_CGROUP_RE = re.compile(r"/(?:docker[-/][0-9a-f]{12}|cri-containerd-|crio-|libpod-|lxc[./]|kubepods[./-])")
+
+
+def _in_container(proc, pid):
+    """A process of a container: it has a pid of its own in an inner pid namespace, or (container with the host's pids) its cgroup is a container's. Its apt is not this machine's."""
+    for line in read_text(os.path.join(proc, pid, "status"), 8192).splitlines():
+        if line.startswith("NSpid:"):
+            if len(line.split()) > 2:
+                return True
+            break
+    return any(CONTAINER_CGROUP_RE.search(l) for l in read_text(os.path.join(proc, pid, "cgroup"), 4096).splitlines())
+
+
 def package_running(proc=None):
-    """Does a package program work right now? Read from the process names in /proc (no root needed); a simulation does not count. False when /proc cannot be read."""
+    """Does a package program of this machine work right now? Read from the process names in /proc (no root needed); a simulation does not count, nor does one in a
+    container (it may wait for the very container the way back has to start). False when /proc cannot be read."""
     proc = proc or PROC_DIR
     try:
         pids = [n for n in os.listdir(proc) if n.isdigit()]
@@ -2331,6 +2345,8 @@ def package_running(proc=None):
         comm = read_text(os.path.join(proc, pid, "comm"), 64).strip()
         upgrader = comm.startswith("unattended-upgr")        # the kernel cuts the name at 15 characters
         if comm not in PACKAGE_PROGRAMS and not upgrader:
+            continue
+        if _in_container(proc, pid):
             continue
         args = read_text(os.path.join(proc, pid, "cmdline"), 4096).split("\0")
         if upgrader:          # unattended-upgrade-shutdown runs all the time on Debian and is not the upgrade
@@ -2460,6 +2476,7 @@ STOPS_AFTER = 10
 MAX_ATTEMPTS = 3                     # an interrupted way back is taken up again, at most this often in all
 MAX_PASSES = 3
 PACKAGE_WAIT = 3600                  # for a package program that still runs; then the way back goes on
+PACKAGE_WAIT_BOOT = 300              # after a restart of the machine: the upgrade ended with the old boot, what runs now is another one (unattended-upgrades)
 LOCK_KEPT = 300                      # a way back by itself that only waits longer than this lets other actions in
 JOB_WAIT = 300                       # inside a job (repair, after a failed upgrade) no wait is longer
 _BACKGROUND = threading.local()
@@ -2507,14 +2524,16 @@ def _docker_up(wait):
     return _wait_for(up, wait)
 
 
-def _packages_done():
-    """N2: waits for apt and dpkg to end (two quiet looks in a row), at most PACKAGE_WAIT. False only in a job that gave up after JOB_WAIT."""
+def _packages_done(note):
+    """N2: waits for apt and dpkg to end (two quiet looks in a row), at most PACKAGE_WAIT, on a new boot PACKAGE_WAIT_BOOT. False only in a job that gave up after JOB_WAIT."""
+    boot = boot_id()
+    limit = PACKAGE_WAIT_BOOT if boot and boot != note["bootId"] else PACKAGE_WAIT
     quiet = [0]
 
     def done():
         quiet[0] = 0 if package_running() else quiet[0] + 1
         return quiet[0] >= 2
-    return _wait_for(done, PACKAGE_WAIT) or getattr(_BACKGROUND, "on", False)
+    return _wait_for(done, limit) or getattr(_BACKGROUND, "on", False)
 
 
 def _settle(noted):
@@ -2712,16 +2731,16 @@ def _look(note, noted, restarts, again=False):
 
 
 def _bring_back(note):
-    may = "docker" in permissions()      # read now, not when the restart was ordered
     only = note["only"]                  # a repair names what it may touch
     noted = sorted((c for c in note["containers"] if only is None or c["id"] in only), key=lambda c: c["created"])      # oldest first
     if not noted and not note["held"]:
         note["missing"] = []
         return None
-    if not _packages_done():
+    if not _packages_done(note):
         return "docker_away"
     if not _docker_up(HELD_WAIT if note["held"] else 0 if only is not None else DOCKER_WAIT):
         return "docker_away"
+    may = "docker" in permissions()      # read after the waits, right before anything is started or stopped
     note["missing"] = []
     if may:
         _heal_held(note)
@@ -2799,7 +2818,7 @@ def way_back(note):
 
 def _give_up(note):
     """Interrupted too often: the holders are started, everything that does not run is reported."""
-    _packages_done()
+    _packages_done(note)
     _docker_up(HELD_WAIT if note["held"] else DOCKER_WAIT)
     if "docker" in permissions():
         _heal_held(note)
@@ -2841,7 +2860,7 @@ def restart_resume():
         _prune_held(note)
         def drop():
             if note["held"] and "docker" in permissions():
-                _packages_done()
+                _packages_done(note)
                 _docker_up(HELD_WAIT)
                 _heal_held(note)
             with RESTART_GUARD:
@@ -2874,7 +2893,7 @@ def restart_resume():
     elif note["held"] and RETURN_LOCK.acquire(blocking=False):
         def heal():
             if "docker" in permissions():
-                _packages_done()
+                _packages_done(note)
                 _docker_up(HELD_WAIT)
                 _heal_held(note)
         return _in_background(heal)

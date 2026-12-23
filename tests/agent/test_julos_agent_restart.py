@@ -791,6 +791,60 @@ class ThirdRound(SecondRound.__bases__[0]):
         self.assertTrue(self.agent.package_running())
         self.assertFalse(self.agent.package_running(os.path.join(self.tmp.name, "nothing")))
 
+    def reboot(self):
+        """Another boot id and a new agent process; the way back is not started yet."""
+        with open(os.path.join(self.tmp.name, "boot_id"), "w") as f:
+            f.write(BOOT_B)
+        self.fresh()
+
+    def inner(self, d, status="", cgroup=""):
+        for name, text in (("status", status), ("cgroup", cgroup)):
+            with open(os.path.join(d, name), "w") as f:
+                f.write(text)
+
+    def test_apt_in_a_container_does_not_count(self):
+        """A container that calls apt-get at its start and needs the proxy, which is still down: the way back must not wait for it."""
+        scope = "0::/system.slice/docker-%s.scope\n" % ("a" * 64)
+        self.inner(self.process(10, "apt-get", "apt-get", "update"), "Name:\tapt-get\nNSpid:\t10\t7\n", "0::/../x\n")
+        self.inner(self.process(11, "apt-get", "apt-get", "update"), "NSpid:\t11\n", scope)                      # started with the pids of the machine
+        self.inner(self.process(12, "dpkg", "dpkg", "-i", "x"), "NSpid:\t12\n", "4:memory:/docker/%s\n" % ("b" * 64))
+        self.assertFalse(self.agent.package_running())
+        own = self.process(13, "apt-get", "apt-get", "dist-upgrade")
+        self.inner(own, "NSpid:\t13\n", "0::/system.slice/julos-agent-helper@1.service\n")
+        self.assertTrue(self.agent.package_running())
+        self.inner(own, "NSpid:\t13\n", "0::/system.slice/docker.service\n")                                     # the program of docker itself is no container
+        self.assertTrue(self.agent.package_running())
+
+    def test_after_the_restart_apt_is_waited_for_five_minutes_at_most(self):
+        box = self.docker.add("a", "caddy")
+        self.post()
+        box.running = False
+        self.process(10, "unattended-upgr", "/usr/bin/python3", "/usr/bin/unattended-upgrade")
+        self.reboot()
+        start = self.clock[0]
+        self.agent.restart_resume().join(10)
+        self.assertTrue(box.running)
+        self.assertEqual("done", self.outcome()[0])
+        self.assertTrue(300 <= self.clock[0] - start <= 400, self.clock[0] - start)
+
+    def test_the_word_docker_is_read_after_the_wait(self):
+        box = self.docker.add("a", "caddy")
+        self.post()
+        box.running = False
+        apt = self.process(10, "dpkg", "dpkg", "--configure", "-a")
+        self.reboot()
+        gone = []
+
+        def hook(now):
+            if not gone:
+                gone.append(1)
+                self.rights = [r for r in self.rights if r != "docker"]
+                self.end_process(apt)
+        self.at(hook)
+        self.agent.restart_resume().join(10)
+        self.assertFalse(box.running)
+        self.assertEqual([{"name": "caddy", "code": "not_permitted"}], self.outcome()[2])
+
     def test_an_order_while_apt_runs_is_refused_and_nothing_noted(self):
         self.process(10, "dpkg", "dpkg", "--configure", "-a")
         status, res = self.kernel()
@@ -825,8 +879,8 @@ class ThirdRound(SecondRound.__bases__[0]):
         self.post()
         box.running = False
         apt = self.process(10, "apt-get", "apt-get", "upgrade")
+        self.edit_note(phase="installing")       # the agent died during the upgrade: the longest wait there is
         self.fresh()
-        self.set_boot(BOOT_B)
         held, real = {}, self.docker.call
 
         def hook(now):

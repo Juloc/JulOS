@@ -38,8 +38,8 @@ public class StoreActionsTests
 
     private static void HasThree(string html, string app, string openAt)
     {
-        Assert.Contains($"action=\"/store/{app}/reinstall\"", html);
-        Assert.Contains($"action=\"/store/{app}/uninstall\"", html);
+        Assert.Contains($"href=\"/store/{app}/reinstall\"", html);          // the "⋮" of the banner leads to the short question
+        Assert.Contains($"href=\"/store/{app}/uninstall\"", html);
         Assert.Contains("Repair", html);
         Assert.Contains("Uninstall", html);
         Assert.Contains($"href=\"{openAt}", html);
@@ -62,12 +62,11 @@ public class StoreActionsTests
     }
 
     [Fact]
-    public async Task The_buttons_are_one_tap_each_the_tap_is_the_confirmation_and_no_page_asks_first()
+    public async Task Repair_and_Uninstall_ask_their_short_question_whose_button_is_the_confirmation()
     {
         await using var h = await InstalledAsync(false);
-        var tile = (await h.GetAsync("/store/todo/install")).Html;
-        Assert.Matches(new Regex("action=\"/store/todo/reinstall\".{0,300}?_confirms[^>]*" + Regex.Escape(Reinstall.Purpose), RegexOptions.Singleline), tile);
-        Assert.Matches(new Regex("action=\"/store/todo/uninstall\".{0,300}?_confirms[^>]*" + Regex.Escape(UninstallApp.Purpose), RegexOptions.Singleline), tile);
+        foreach (var (path, purpose) in new[] { ("/store/todo/reinstall", Reinstall.Purpose), ("/store/todo/uninstall", UninstallApp.Purpose) })
+            Assert.Matches(new Regex("action=\"" + path + "\".{0,300}?_confirms[^>]*" + Regex.Escape(purpose), RegexOptions.Singleline), (await h.GetAsync(path)).Html);
     }
 
     [Fact]

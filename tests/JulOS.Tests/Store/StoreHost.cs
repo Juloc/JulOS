@@ -230,7 +230,12 @@ internal sealed class StoreHost : IAsyncDisposable
     public string Owner => Links.Owner;
     public string Member => Links.Member;
 
-    public Task<LinksHost.R> GetAsync(string path, string? session = null) => Links.GetAsync(path, session ?? Owner);
+    /// <summary>A GET as a browser makes it: the old progress page leads on to the app's page (decision 150) and is followed.</summary>
+    public async Task<LinksHost.R> GetAsync(string path, string? session = null)
+    {
+        var answer = await Links.GetAsync(path, session ?? Owner);
+        return answer.Status == HttpStatusCode.SeeOther && path.StartsWith("/store/installs/", StringComparison.Ordinal) ? await Links.GetAsync(answer.Location!, session ?? Owner) : answer;
+    }
 
     /// <summary>The owner's post of a page's form, with the press of "Really?" when the step asks it (decision 762).</summary>
     public Task<LinksHost.R> PostAsync(string path, params (string, string)[] fields) => Links.PostAsync(path, Owner, OldInstall.OwnerId, fields);
@@ -295,7 +300,7 @@ internal sealed class StoreHost : IAsyncDisposable
     public async Task<int> PollAsync()
     {
         var s = Links.Centre.Kit.App.Services;
-        return await InstallPoll.RunOnceAsync(s.GetRequiredService<NpgsqlDataSource>(), s.GetRequiredService<DockerAppClient>(), s.GetRequiredService<Base.Accounts.ConnectStore>(), s.GetRequiredService<StoreSettings>(), s.GetRequiredService<TimeProvider>(), CancellationToken.None);
+        return await InstallPoll.RunOnceAsync(s.GetRequiredService<NpgsqlDataSource>(), s.GetRequiredService<DockerAppClient>(), s.GetRequiredService<Base.Accounts.ConnectStore>(), s.GetRequiredService<StoreSettings>(), s.GetRequiredService<TimeProvider>(), CancellationToken.None, memory: s.GetRequiredService<StoreMemory>(), audit: s.GetRequiredService<Base.Accounts.AuditStore>());
     }
 
     /// <summary>The origins a window of the desktop may frame (<see cref="JulOS.Links.AppOrigins"/>, the list step 5 gives the desktop).</summary>

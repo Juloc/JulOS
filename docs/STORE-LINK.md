@@ -16,17 +16,19 @@ The tap posts no address. `StoreStarter` finds it: for an Install the proposal o
 
 Both services are two doors to one start (C-14): the same checks (the address is not JulOS's, the AI app's, the site's or the docker app's; no job of the app runs), the same replace rule for a live link at the address (a link the store made is replaced; any other only with the box ticked on the page of the app), the same code, the same row, the same history line (`store.install` or `store.connect`, with the rights, never the code).
 
-## The store's page and its one key (decision 149)
+## The store's places, pages and one key (decisions 149 and 150)
 
-`/store` shows, from top to bottom: the hero (only when the docker app says an app is new in the store or just updated, within 14 days, and no search or category is chosen), one line with search, categories (a multiple choice) and the view (large or small; all three are parts of the address, so they work together and without script), and the departments:
+The store has its own side list (in a window of the desk and on a wide page; the phone's "⋮"): **Store**, **Installed** (with the number of updates), **Administration**. All three are the owner's.
 
-- **JulOS apps**: every entry without `foreign`.
-- **{name} store**, one per source: the entries of a source whose `homepage` belongs to the same owner as the source's address (`sourceUrl`; the owner is the host, on a shared code host the account: `StoreShelves.OwnerOf`). The name is the source's name from the data.
-- **From all over the world**: every other entry of a source.
+**`/store`** starts with the banner (only when the docker app says an app is new or just updated, within 14 days, and no search or category is chosen), then the search and the view (large or small), the categories as chips (several can be on) and the departments, each title above its well: **JulOS apps** (every entry without `foreign`), **{name} store** (the entries of a source whose `homepage` belongs to the owner of the source's `sourceUrl`, `StoreShelves.OwnerOf`), **From all over the world** (all others). Search, categories and view are parts of the address and work without script.
 
-Each app has one key with an icon, in this order: a running job, **Progress**; not installed, **Install** (none when the docker app blocks it); installed and not linked, **Connect** (family apps only; never JulOS, the docker app and Caddy, `StoreRules.Connectable`); a higher version in the store than the one that runs, **Update** (`POST /store/<app>/reinstall`; never a system app); **Open** (when the address is known); else **Repair**. Install and Connect start at once from the list (decision 118); when the app gets a strong right or access to Docker the key leads to the app's page, where that is said before the button (decision 117). The plain rights every family app gets are named under the department's title.
+Each app has one key: a running job **Progress**; not installed **Install** (none when the docker app blocks it); installed and not linked **Connect** (family apps only, `StoreRules.Connectable`); a higher version in the store than runs **Update** (never a system app); **Open**; else **Repair**. Install and Connect start at once from the list; an app with a strong right or access to Docker leads to its page first.
 
-The page of one app has the banner (with the way back; on the first screenshot, else on the app's own picture; an app with neither gets a plain card and the way back in the page's head, because the base's banner has no coloured ground without a screenshot), the pictures, the description and features, "What's new", for an app that is not here the rights and the confirm form, and beside them "Good to know", Connect, Update, Grant, Repair, Uninstall, "Uninstall and delete data" and the history of that app. A running job shows its live progress on top.
+**`/store/installed`** lists every installed app, updates first: an update runs in its row with its steps, "Update all" rolls them out one after another (one confirmation; the waiting ones are kept in memory and a restart drops them), each row has Open and a "⋮" with Repair and Uninstall (not for a system app). The list follows the store's live channel.
+
+**The app's page** has the banner (the other actions in its "⋮": Repair, Uninstall, Uninstall and delete data, each with its short question), the pictures, the description as text, "What's new", "Good to know", the history, Grant when rights are missing, and for an app that is not here the rights and **one question**: everywhere only behind the JulOS sign-in (`reach: internet`, `protected: true`; chosen), at home only (`home`), open on the internet (`internet`, not protected). The server takes the chosen one, or the safe default when nothing is sent (the owner may set "at home" as the default, never "open"). A job of the app shows its steps here (`/store/installs/<id>/timeline` while it runs); `/store/installs/<id>` redirects here.
+
+**`/store/admin`** shows the sources the list names, the default above, the connection to the docker app and the history; `/store/settings` redirects here. Letting other people install is not part of this.
 
 ### What the store reads beyond the contract (all optional)
 
@@ -38,6 +40,7 @@ Each is read on its own, bounded and cleaned, shown as text, and left out when m
 | `category`, `homepage`, `screenshots`, `iconUrl` | as in the contract | filter, departments, pictures |
 | `source` | text, 40 | the department's name |
 | `sourceUrl` | https address | **not sent yet**: without it an app of a source is never in a source's own department |
+| `GET/POST/DELETE /sources` | (a door, not a field) | **not there**: the administration can only show the sources the list names; adding and removing needs it |
 | `description`, `releaseNotes` | text or `{"de","en"}`, 2000 | the page, "What's new" (one line per line) |
 | `features` | array of texts or `{"de","en"}`, 12 of 160 | the list with check marks |
 | `addedAt`, `updatedAt` | `2026-12-31` or ISO 8601 | hero, "New" mark |

@@ -195,4 +195,111 @@ public class StoreShelvesTests
             Assert.NotEqual(HttpStatusCode.OK, (await h.Links.GetAsync(path, null)).Status);
         }
     }
+
+    // ---- who reaches a new app (decision 150) ----
+
+    private static (string Reach, bool Protected) Sent(StoreHost h)
+    {
+        var body = h.Docker.Requests.Last(r => r.Method == HttpMethod.Post && r.Path.EndsWith("/installs", StringComparison.Ordinal)).Body;
+        return (body.GetProperty("reach").GetString()!, body.GetProperty("protected").GetBoolean());
+    }
+
+    [Theory]
+    [InlineData(null, "internet", true)]
+    [InlineData("protected", "internet", true)]
+    [InlineData("home", "home", false)]
+    [InlineData("open", "internet", false)]
+    public async Task An_install_reaches_as_answered_and_with_no_answer_everywhere_only_behind_the_sign_in(string? access, string reach, bool isProtected)
+    {
+        await using var h = await StoreHost.StartAsync();
+        (string, string)[] fields = access is null ? [("quick", "1")] : [("quick", "1"), ("access", access)];
+        StoreHost.JobIdOf(await h.PostAsync("/store/todo/install", fields));
+        Assert.Equal((reach, isProtected), Sent(h));
+    }
+
+    [Fact]
+    public async Task The_owner_s_default_of_at_home_is_taken_and_a_default_of_open_is_refused()
+    {
+        await using var h = await StoreHost.StartAsync();
+        var refused = await h.PostAsync("/store/admin", ("docker_origin", StoreHost.DockerOrigin), ("hub_inner", ""), ("default_access", "open"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.Status);
+        Assert.Equal(HttpStatusCode.SeeOther, (await h.PostAsync("/store/admin", ("docker_origin", StoreHost.DockerOrigin), ("hub_inner", ""), ("default_access", "home"))).Status);
+        StoreHost.JobIdOf(await h.PostAsync("/store/todo/install", ("quick", "1")));
+        Assert.Equal(("home", false), Sent(h));
+    }
+
+    [Fact]
+    public async Task The_install_asks_one_question_with_the_safe_answer_chosen()
+    {
+        await using var h = await StoreHost.StartAsync();
+        var page = (await h.GetAsync("/store/todo/install")).Html;
+        Assert.Matches(new Regex("name=\"access\" value=\"protected\" checked"), page);
+        Assert.Contains("Open on the internet", page);
+        Assert.DoesNotContain("name=\"reach\"", page);
+        Assert.DoesNotContain("name=\"protected\"", page);
+    }
+
+    [Fact]
+    public async Task An_open_install_and_every_other_is_refused_for_anyone_but_the_owner()
+    {
+        await using var h = await StoreHost.StartAsync();
+        var member = await h.Links.PostAsync("/store/todo/install", h.Member, JulOS.Tests.Import.OldInstall.MemberId, ("quick", "1"), ("access", "open"));
+        Assert.Equal(HttpStatusCode.Forbidden, member.Status);
+        Assert.DoesNotContain(h.Docker.Requests, r => r.Method == HttpMethod.Post);
+    }
+
+    [Fact]
+    public async Task A_member_gets_nothing_of_installed_and_of_the_administration()
+    {
+        await using var h = await HostAsync();
+        foreach (var path in new[] { "/store/installed", "/store/installed/part", "/store/admin", "/store/settings", "/store/installs/" + Guid.NewGuid() + "/timeline" })
+            Assert.Equal(HttpStatusCode.Forbidden, (await h.GetAsync(path, h.Member)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await h.Links.PostAsync("/store/installed", h.Member, JulOS.Tests.Import.OldInstall.MemberId)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await h.Links.PostAsync("/store/admin", h.Member, JulOS.Tests.Import.OldInstall.MemberId, ("docker_origin", "https://evil.example.com"))).Status);
+        Assert.DoesNotContain(h.Docker.Requests, r => r.Method == HttpMethod.Post);
+    }
+
+    [Fact]
+    public async Task The_old_addresses_lead_to_the_new_places()
+    {
+        await using var h = await StoreHost.StartAsync();
+        var settings = await h.Links.GetAsync("/store/settings", h.Owner);
+        Assert.Equal((HttpStatusCode.SeeOther, "/store/admin"), (settings.Status, settings.Location));
+        var id = StoreHost.JobIdOf(await h.PostAsync("/store/todo/install", ("quick", "1")));
+        var progress = await h.Links.GetAsync("/store/installs/" + id, h.Owner);
+        Assert.Equal((HttpStatusCode.SeeOther, "/store/todo/install?job=" + id.ToString("D")), (progress.Status, progress.Location));
+    }
+
+    // ---- the installed apps (decision 150) ----
+
+    [Fact]
+    public async Task The_installed_apps_stand_in_one_list_updates_first_and_update_all_rolls_them_out_one_after_another()
+    {
+        await using var h = await HostAsync();
+        h.Docker.Installed.UnionWith(["todo", "painter", "notes"]);
+        h.Docker.Extras["todo"]["runningVersion"] = "1.0.0";
+        h.Docker.Extras["notes"] = new() { ["runningVersion"] = "0.1.0" };
+        var list = (await h.GetAsync("/store/installed")).Html;
+        Assert.DoesNotContain("data-id=\"wiki\"", list);          // not installed
+        Assert.True(At(list, "data-id=\"painter\"") > At(list, "data-id=\"todo\""), "an app with an update stands before one without");
+        Assert.Contains("Update all", list);
+        Assert.Contains("/store/todo/uninstall", list);
+
+        var (answer, purpose) = await h.PressAsync("/store/installed");
+        Assert.Equal(UpdateAll.Purpose, purpose);
+        Assert.Equal(HttpStatusCode.SeeOther, answer.Status);
+        int Starts() => h.Docker.Requests.Count(r => r.Method == HttpMethod.Post && r.Path.EndsWith("/installs", StringComparison.Ordinal));
+        Assert.Equal(1, Starts());          // one job at a time
+        Assert.Contains("Waiting for its turn", (await h.GetAsync("/store/installed")).Html);
+        await h.PollAsync();
+        Assert.Equal(1, Starts());
+        h.Docker.Jobs.Values.Single().Outcome = "ok";
+        await h.PollAsync();
+        Assert.Equal(2, Starts());
+        h.Docker.Jobs.Values.Last().Outcome = "ok";
+        await h.PollAsync();
+        await h.PollAsync();
+        Assert.Equal(2, Starts());
+        Assert.Equal(2, await h.Links.CountAsync("select count(*) from store_installs where kind = 'reinstall' and state = 'done'"));
+    }
 }

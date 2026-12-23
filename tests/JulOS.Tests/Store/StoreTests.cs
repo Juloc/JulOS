@@ -21,7 +21,7 @@ public class StoreTests
         var page = await h.GetAsync(Todo);
         Assert.Equal(HttpStatusCode.OK, page.Status);
         Assert.Contains("todo.example.com", page.Html);          // Caddy's proposal is in the field
-        Assert.Contains("Home network", page.Html);
+        Assert.Contains("At home only", page.Html);
 
         var answer = await h.PostAsync(Todo, ("host", "My-Todo.Example.com"), ("reach", "home"));
         var job = StoreHost.JobIdOf(answer);
@@ -406,7 +406,7 @@ public class StoreTests
         Assert.Contains("Tasks at a glance", html);
         Assert.Contains("href=\"https://todo.example.com\"", html);          // Open: the origin of the install
         Assert.Contains("noopener", html);
-        Assert.Contains("History", html);
+        Assert.Contains("History", (await h.GetAsync("/store/admin")).Html);          // the history stands on the administration
         // the name leads to the app's page, the button of an app that is not installed goes there too (a system app as well, decision 117); a blocked one and an installed one have only the name
         static int Links(string page, string app) => System.Text.RegularExpressions.Regex.Matches(page, "href=\"/store/" + app + "/install\"").Count;
         Assert.Equal(1, Links(html, "notes"));          // a system app that is not installed: the name, and its Install is a form (a tap)
@@ -498,20 +498,22 @@ public class StoreTests
     }
 
     [Fact]
-    public async Task The_progress_panel_part_says_the_step_and_n_of_m_while_it_runs_data_job_done_when_it_ended_and_is_the_owners_alone()
+    public async Task The_timeline_of_a_job_says_its_steps_while_it_runs_and_its_end_and_is_the_owners_alone()
     {
         await using var h = await StoreHost.StartAsync();
         var id = StoreHost.JobIdOf(await h.PostAsync(Todo, ("host", "todo.example.com"), ("reach", "home")));
         await h.PollAsync();
-        var running = await h.GetAsync("/store/installs/panel?id=" + id);
+        var running = await h.GetAsync("/store/installs/" + id + "/timeline");
         Assert.Equal(HttpStatusCode.OK, running.Status);
-        Assert.Contains("data-job=\"running\"", running.Html);
-        Assert.Contains("Stack: step 1 of 3", running.Html);
-        Assert.Contains("data-job=\"running\"", (await h.GetAsync("/store/installs/" + id)).Html);          // the page carries the same panel
+        Assert.Contains("\"state\":\"running\"", running.Html);
+        Assert.Contains("\"key\":\"stack\"", running.Html);
+        var page = (await h.GetAsync("/store/installs/" + id)).Html;          // the app's page carries the same steps
+        Assert.Contains("b-steptimeline", page);
+        Assert.Contains("data-poll=\"/store/installs/" + id, page);
         h.Docker.Jobs.Values.Single().Outcome = "ok";
         await h.PollAsync();
-        Assert.Contains("data-job=\"done\"", (await h.GetAsync("/store/installs/panel?id=" + id)).Html);
-        Assert.Equal(HttpStatusCode.Forbidden, (await h.GetAsync("/store/installs/panel?id=" + id, h.Member)).Status);
+        Assert.Contains("\"state\":\"done\"", (await h.GetAsync("/store/installs/" + id + "/timeline")).Html);
+        Assert.Equal(HttpStatusCode.Forbidden, (await h.GetAsync("/store/installs/" + id + "/timeline", h.Member)).Status);
     }
 
     [Fact]
@@ -558,10 +560,10 @@ public class StoreTests
         Assert.Contains("no docker app yet", page.Html);
         Assert.DoesNotContain(h.Docker.Requests, _ => true);
 
-        var bad = await h.PostAsync("/store/settings", ("docker_origin", "docker.example.com/path"), ("hub_inner", ""));
+        var bad = await h.PostAsync("/store/admin", ("docker_origin", "docker.example.com/path"), ("hub_inner", ""));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, bad.Status);
         Assert.Contains("is not an address", bad.Html);
-        Assert.Equal(HttpStatusCode.SeeOther, (await h.PostAsync("/store/settings", ("docker_origin", StoreHost.DockerOrigin), ("hub_inner", "http://julos:8080"))).Status);
+        Assert.Equal(HttpStatusCode.SeeOther, (await h.PostAsync("/store/admin", ("docker_origin", StoreHost.DockerOrigin), ("hub_inner", "http://julos:8080"))).Status);
         // set, but JulOS holds no key for the docker app yet
         Assert.Contains("not connected to the docker app", (await h.GetAsync("/store")).Html);
 
@@ -665,7 +667,7 @@ public class StoreTests
     public async Task One_press_of_Save_saves_the_store_settings_without_a_confirm_page()
     {
         await using var h = await StoreHost.StartAsync(connected: false);
-        var (answer, purpose) = await h.PressAsync("/store/settings", ("docker_origin", StoreHost.DockerOrigin), ("hub_inner", "http://julos:8080"));
+        var (answer, purpose) = await h.PressAsync("/store/admin", ("docker_origin", StoreHost.DockerOrigin), ("hub_inner", "http://julos:8080"));
         Assert.Equal(SetStoreSettings.Purpose, purpose);
         Assert.Equal(HttpStatusCode.SeeOther, answer.Status);
         Assert.Equal("/store", answer.Location);

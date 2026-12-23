@@ -54,6 +54,8 @@ public sealed class RequestToolStatement(ToolSigner signer, TimeProvider clock) 
         var level = client.LevelIn(target.AppId);
         if (level == ClientLevel.None) return await Refuse("not_permitted", new(403, "not_permitted", "This client may not use this app."));
 
+        // a tool that gives something to the outside (decision 147, the app's _meta.outside, told by the AI app) looks at NO grant and at no card's yes: only a sheet's approval of exactly these values runs it. An AI app that does not say it is taken as "no" (docs/TOOL-STATEMENTS.md)
+        var goesOut = ask.GoesOut == true;
         var now = clock.GetUtcNow();
         var isMethod = ToolModeRules.IsMethod(tool);
         ProposalRow? taken = null;
@@ -61,13 +63,11 @@ public sealed class RequestToolStatement(ToolSigner signer, TimeProvider clock) 
         {
             // a given approval is never quietly replaced by a lower mode: it is taken for exactly this call, or the call is refused
             if (isMethod) return No(new DoorRefusal(400, "bad_request", "A method has no approval."));
-            if (level == ClientLevel.Propose) taken = await ToolProposals.TakeApprovedAsync(c.Tx, proposalId, target.UserId, client.Id, target.AppId, tool, fingerprint!, now, ct);
+            if (level == ClientLevel.Propose) taken = await ToolProposals.TakeApprovedAsync(c.Tx, proposalId, target.UserId, client.Id, target.AppId, tool, fingerprint!, goesOut, now, ct);
             if (taken is null) return await Refuse("approval_not_usable", new(409, "approval_not_usable", "The approval cannot be used for this call."));
         }
         // the person's "yes for this chat": only for a call of a tool at level propose, without an approval of its own, and only while it lasts. The two kinds never stand for each other (decision 121): a tool the list names as session-grantable
         // looks ONLY at a grant of exactly that tool and never at the normal grant; every other tool looks only at the normal one. A tool grant makes the statement an Approved one for exactly these arguments (the fingerprint below), a normal one the mode chat.
-        // a tool that gives something to the outside (decision 147, the app's _meta.outside, told by the AI app) looks at NO grant: only an approval of exactly these values runs it
-        var goesOut = ask.GoesOut == true;
         var canAsk = ask.Chat is not null && !isMethod && !goesOut && taken is null && level == ClientLevel.Propose;
         // the lookup and the use are ONE statement (ChatGrants.TakeAsync): a grant that ends in the same moment is used before its end or not at all
         var session = canAsk && await ToolStore.SessionGrantableAsync(c.Tx, target.AppId, tool, ct);

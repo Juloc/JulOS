@@ -154,6 +154,7 @@ approvals.values = Die Werte
 approvals.show_all = Alles zeigen
 approvals.result = Ergebniscode
 approvals.outside_note = Dieser Agent hat vielleicht Text von außen gelesen, etwa eine Webseite oder eine Mail. Sieh genau hin, worum er bittet.
+approvals.reason_from = Die KI-App sagt:
 approvals.gone_note = Der Agent wartet nicht mehr. Erlaubst du es, läuft die Anfrage trotzdem.
 approvals.approved_text = Du hast diese Anfrage erlaubt. Sie läuft nur, wenn die KI sie rechtzeitig nutzt. Bis dahin kannst du sie noch ablehnen.
 approvals.values_text = Genau diese Werte werden gesendet. Ändern sie sich, wirst du noch einmal gefragt.

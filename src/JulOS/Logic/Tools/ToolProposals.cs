@@ -8,7 +8,7 @@ namespace JulOS.Tools;
 
 /// <summary>A request in the database, with everything the door and the person's pages need but the values (they are sealed in the row and only <see cref="ToolProposals.ValuesAsync"/> opens them).</summary>
 public sealed record ProposalRow(Guid Id, Guid UserId, Guid? ClientId, string ClientName, Guid AppId, string AppName, string Tool, string? Title, string Danger, string Fingerprint, string? Preview, string? Reason, string? Chat,
-    string State, bool Gone, bool ValuesTaken, string? ResultCode, DateTimeOffset CreatedAt, DateTimeOffset? DecidedAt, DateTimeOffset? UsableUntil, DateTimeOffset? UsedAt, bool Card = false)
+    string State, bool Gone, bool ValuesTaken, string? ResultCode, DateTimeOffset CreatedAt, DateTimeOffset? DecidedAt, DateTimeOffset? UsableUntil, DateTimeOffset? UsedAt, bool Card = false, bool GoesOut = false)
 {
     public Approval ToApproval() => new(Id, ClientName, AppName, Tool, Title, Danger, State, Gone, Chat is not null, ResultCode, CreatedAt, DecidedAt, UsableUntil);
 }
@@ -30,11 +30,11 @@ public sealed class ToolProposals(SecretBox box)
     public static readonly TimeSpan UsableFor = TimeSpan.FromMinutes(5), NoEndAfter = TimeSpan.FromMinutes(15);
     public const int MaxArgumentsBytes = 64 * 1024, MaxPreview = 4096, MaxReason = 200, MaxTitle = 80;
 
-    public const string Columns = "id, user_id, client_id, client_name, app_id, app_name, tool, title, danger, fingerprint, preview, reason, chat, state, gone, values_taken, result_code, created_at, decided_at, usable_until, used_at, card";
+    public const string Columns = "id, user_id, client_id, client_name, app_id, app_name, tool, title, danger, fingerprint, preview, reason, chat, state, gone, values_taken, result_code, created_at, decided_at, usable_until, used_at, card, goes_out";
 
     public static ProposalRow Read(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetGuid(1), r.IsDBNull(2) ? null : r.GetGuid(2), r.GetString(3), r.GetGuid(4), r.GetString(5), r.GetString(6), r.TextOrNull(7), r.GetString(8), r.GetString(9),
         r.TextOrNull(10), r.TextOrNull(11), r.TextOrNull(12), r.GetString(13), r.GetBoolean(14), r.GetBoolean(15), r.TextOrNull(16), r.Time(17),
-        r.IsDBNull(18) ? null : r.Time(18), r.IsDBNull(19) ? null : r.Time(19), r.IsDBNull(20) ? null : r.Time(20), r.GetBoolean(21));
+        r.IsDBNull(18) ? null : r.Time(18), r.IsDBNull(19) ? null : r.Time(19), r.IsDBNull(20) ? null : r.Time(20), r.GetBoolean(21), r.GetBoolean(22));
 
     private static string? Cut(string? s, int max) => s is null ? null : s.Length <= max ? s : s[..max];
 
@@ -45,28 +45,32 @@ public sealed class ToolProposals(SecretBox box)
     /// row inserted under a lock of the person (<c>pg_advisory_xact_lock</c>), so two calls at once cannot both pass: under READ COMMITTED a count and an insert alone would let parallel calls each see room.
     /// </summary>
     public async ValueTask<(ProposalAdd Result, ProposalRow? Row)> AddAsync(SqlTx tx, Guid userId, Guid clientId, string clientName, Guid appId, string appName, string tool, string? title, string danger, string fingerprint,
-        string argumentsJson, string? preview, string? reason, string? chat, DateTimeOffset now, CancellationToken ct)
+        string argumentsJson, string? preview, string? reason, string? chat, bool goesOut, DateTimeOffset now, CancellationToken ct)
     {
         var id = Guid.NewGuid();
         await tx.ExecAsync("select pg_advisory_xact_lock(hashtextextended($1::text, 0))", ct, userId);
         // the same values asked again as DANGEROUS while a routine yes already stands: that yes was given for a mark that is gone, so it ends and the person is asked again (a new request, a new notice)
         if (danger == "dangerous")
             await tx.ExecAsync("update tool_proposals set state = 'cancelled', result_code = 'danger_changed', args_sealed = null, decided_at = $5 where client_id = $1 and app_id = $2 and tool = $3 and fingerprint = $4 and state = 'approved' and danger <> 'dangerous'", ct, clientId, appId, tool, fingerprint, now);
+        // the same values asked again as going to the outside while a card's yes stands: a card is no yes for such a call (decision 147), so it ends and the person is asked with the sheet
+        if (goesOut)
+            await tx.ExecAsync("update tool_proposals set state = 'cancelled', result_code = 'goes_out', args_sealed = null, decided_at = $5 where client_id = $1 and app_id = $2 and tool = $3 and fingerprint = $4 and state = 'approved' and card", ct, clientId, appId, tool, fingerprint, now);
         // a request that waits is the same request asked again: it is waiting again ("gone" is cleared), and it takes the STRICTER mark (never a quiet downgrade from dangerous) and the chat of the latest call, because that is the chat that waits now
         var have = await tx.QueryAsync($"""
-            update tool_proposals set gone = false, danger = case when $5 = 'dangerous' then 'dangerous' else danger end, chat = case when state = 'waiting' then $6 else chat end
+            update tool_proposals set gone = false, danger = case when $5 = 'dangerous' then 'dangerous' else danger end, chat = case when state = 'waiting' then $6 else chat end,
+                goes_out = goes_out or $7, reason = case when state = 'waiting' then coalesce($8, reason) else reason end
             where client_id = $1 and app_id = $2 and tool = $3 and fingerprint = $4 and state in ('waiting', 'approved') returning {Columns}
-            """, Read, ct, clientId, appId, tool, fingerprint, danger, chat);
+            """, Read, ct, clientId, appId, tool, fingerprint, danger, chat, goesOut, Cut(reason, MaxReason));
         if (have.Count == 1) return (ProposalAdd.Existing, have[0]);
         var made = await tx.QueryAsync($"""
-            insert into tool_proposals (id, user_id, client_id, client_name, app_id, app_name, tool, title, danger, fingerprint, args_sealed, preview, reason, chat, state, created_at)
-            select $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'waiting', $15
+            insert into tool_proposals (id, user_id, client_id, client_name, app_id, app_name, tool, title, danger, fingerprint, args_sealed, preview, reason, chat, state, created_at, goes_out)
+            select $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'waiting', $15, $20
             where (select count(*) from tool_proposals where client_id = $3 and state = 'waiting') < $16
               and (select count(*) from tool_proposals where user_id = $2 and state = 'waiting') < $17
               and (select count(*) from tool_proposals where client_id = $3 and created_at > $18 and not card) < $19
             returning {Columns}
             """, Read, ct, id, userId, clientId, Cut(clientName, 60)!, appId, Cut(appName, 80)!, tool, Cut(title, MaxTitle), danger, fingerprint, box.Encrypt(argumentsJson, id), Cut(preview, MaxPreview), Cut(reason, MaxReason), chat, now,
-            MaxWaitingPerClient, MaxWaitingPerPerson, now - TimeSpan.FromHours(1), MaxNewPerClientPerHour);
+            MaxWaitingPerClient, MaxWaitingPerPerson, now - TimeSpan.FromHours(1), MaxNewPerClientPerHour, goesOut);
         if (made.Count == 0) return (ProposalAdd.Limit, null);
         await tx.ExecAsync("""
             delete from tool_proposals where user_id = $1 and state not in ('waiting', 'approved', 'used')
@@ -78,7 +82,7 @@ public sealed class ToolProposals(SecretBox box)
     // ---- read ----
 
     /// <summary>The statements of the person's lists, for a batch: open = waiting, approved and used ones; else the finished ones.</summary>
-    public static string ListSql(bool open) => $"select {Columns} from tool_proposals where user_id = $1 and (state in ('waiting', 'approved', 'used')) = {(open ? "true" : "false")} order by created_at desc limit $2";
+    public static string ListSql(bool open) => $"select {Columns} from tool_proposals where user_id = $1 and (state in ('waiting', 'approved', 'used')) = {(open ? "true" : "false")} order by (state = 'waiting') desc, created_at desc limit $2";
 
     public static async ValueTask<ProposalRow?> GetAsync(SqlTx tx, Guid userId, Guid id, CancellationToken ct) =>
         (await tx.QueryAsync($"select {Columns} from tool_proposals where id = $1 and user_id = $2", Read, ct, id, userId)).FirstOrDefault();
@@ -129,9 +133,9 @@ public sealed class ToolProposals(SecretBox box)
     /// Takes the approval for exactly this call, once: one conditional update from approved to used, for the same person, client, app, tool and fingerprint, inside its 5 minutes. The values are wiped. Null: nothing to take (never approved, another call, used
     /// before, expired): the statement is then refused with a 409, never quietly given at a lower mode.
     /// </summary>
-    public static async ValueTask<ProposalRow?> TakeApprovedAsync(SqlTx tx, Guid id, Guid userId, Guid clientId, Guid appId, string tool, string fingerprint, DateTimeOffset now, CancellationToken ct) =>
-        (await tx.QueryAsync($"update tool_proposals set state = 'used', used_at = $2, args_sealed = null where id = $1 and state = 'approved' and usable_until > $2 and user_id = $3 and client_id = $4 and app_id = $5 and tool = $6 and fingerprint = $7 returning {Columns}",
-            Read, ct, id, now, userId, clientId, appId, tool, fingerprint)).FirstOrDefault();
+    public static async ValueTask<ProposalRow?> TakeApprovedAsync(SqlTx tx, Guid id, Guid userId, Guid clientId, Guid appId, string tool, string fingerprint, bool sheetOnly, DateTimeOffset now, CancellationToken ct) =>
+        (await tx.QueryAsync($"update tool_proposals set state = 'used', used_at = $2, args_sealed = null where id = $1 and state = 'approved' and usable_until > $2 and user_id = $3 and client_id = $4 and app_id = $5 and tool = $6 and fingerprint = $7 and not ($8 and card) returning {Columns}",
+            Read, ct, id, now, userId, clientId, appId, tool, fingerprint, sheetOnly)).FirstOrDefault();
 
     /// <summary>The agent stopped waiting: marks an open request "gone" (an Allow still runs it). The request when it is this client's, else null.</summary>
     public static async ValueTask<ProposalRow?> MarkGoneAsync(SqlTx tx, Guid clientId, Guid id, CancellationToken ct)

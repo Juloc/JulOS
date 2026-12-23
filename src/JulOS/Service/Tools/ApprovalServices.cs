@@ -18,7 +18,7 @@ public sealed class ReadApprovals(TimeProvider clock) : Service<None, ApprovalLi
     protected override async ValueTask<Result<ApprovalList>> Run(Call<None> c)
     {
         var batch = c.Sql.Batch();
-        var open = batch.Add(ToolProposals.ListSql(true), ToolProposals.Read, c.UserId, 50);
+        var open = batch.Add(ToolProposals.ListSql(true), ToolProposals.Read, c.UserId, ToolProposals.MaxWaitingPerPerson + 40);          // every waiting one is in it (they come first), and the ones on their way
         var recent = batch.Add(ToolProposals.ListSql(false), ToolProposals.Read, c.UserId, 30);
         var grants = batch.Add(ChatGrants.CountSql, r => r.GetInt32(0), c.UserId, clock.GetUtcNow());
         await batch.RunAsync(c.Ct);
@@ -46,8 +46,8 @@ public sealed class ReadApprovalSheet(ToolProposals proposals) : Service<Guid, A
         if (row.Items.Count == 0) return ToolErrors.ApprovalMissing;
         var p = row.Items[0];
         var (kind, active, level) = client.Items.Count == 1 ? client.Items[0] : (ClientKind.Agent, false, ClientLevel.None);
-        var canChat = p.State == "waiting" && active && ToolRules.CanChat(p.Danger, p.Chat, level == ClientLevel.Propose);
-        var canSession = p.State == "waiting" && active && level == ClientLevel.Propose && Allowing.CanSession(p.Danger, p.Chat, origins.Items.Count == 1 && ToolRules.SessionGrantable(origins.Items[0].Origin, origins.Items[0].Docker, p.Tool));
+        var canChat = p.State == "waiting" && !p.GoesOut && active && ToolRules.CanChat(p.Danger, p.Chat, level == ClientLevel.Propose);
+        var canSession = p.State == "waiting" && !p.GoesOut && active && level == ClientLevel.Propose && Allowing.CanSession(p.Danger, p.Chat, origins.Items.Count == 1 && ToolRules.SessionGrantable(origins.Items[0].Origin, origins.Items[0].Docker, p.Tool));
         return new ApprovalSheet(p.ToApproval(), p.Fingerprint, sealedValues.Items.Count == 1 ? proposals.Open(sealedValues.Items[0], p.Id) : null, p.Preview, p.Reason, kind, canChat, canSession);
     }
 }
@@ -69,8 +69,8 @@ internal static class Allowing
         if (p.ClientId is not { } clientId || await ToolStore.ClientOfAsync(tx, c.UserId, clientId, ct) is not { Active: true } client) return ToolErrors.ClientInactive;
         if (client.LevelIn(p.AppId) != ClientLevel.Propose) return ToolErrors.LevelChanged;
         // the button is the confirmation, for a dangerous request too (decision 575 of the base): no second factor. A dangerous request is still never allowed for a chat (the next check)
-        if (forChat && !ToolRules.CanChat(p.Danger, p.Chat, true)) return ToolErrors.NoChat;
-        if (forSession && !CanSession(p.Danger, p.Chat, await ToolStore.SessionGrantableAsync(tx, p.AppId, p.Tool, ct))) return ToolErrors.NoSession;
+        if (forChat && (p.GoesOut || !ToolRules.CanChat(p.Danger, p.Chat, true))) return ToolErrors.NoChat;
+        if (forSession && (p.GoesOut || !CanSession(p.Danger, p.Chat, await ToolStore.SessionGrantableAsync(tx, p.AppId, p.Tool, ct)))) return ToolErrors.NoSession;
         if (await ToolProposals.ApproveAsync(tx, c.UserId, c.In.Id, c.In.Fingerprint, now, ct) is not { } approved) return ToolErrors.NotWaiting;
         await audit.AddAsync(tx, c.Caller.Name, "tool.approve", c.Client.Address, $"{approved.Id}, {approved.AppName}, {approved.Tool}{(approved.Danger == "dangerous" ? ", dangerous" : "")}{(forChat ? ", chat" : "")}{(forSession ? ", session" : "")}", ct);
         return approved;

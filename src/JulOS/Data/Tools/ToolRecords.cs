@@ -15,7 +15,7 @@ public sealed record StatementAsk(ToolCaller Caller, Guid? Sub, string? App, str
 /// <summary>
 /// What the AI app says in the body of <c>POST /api/tools/v1/proposals</c>. <c>kind</c> is the kind of the client (agent or assistant) or <c>card</c>: the press of a suggestion card (decision 110), which comes with <see cref="Card"/>.
 /// </summary>
-public sealed record ProposeAsk(ToolCaller Caller, Guid? Sub, string? App, string? Kind, string? Tool, string? Title, string? Danger, JsonElement? Arguments, string? Preview, string? Reason, string? Chat, CardAsk? Card = null);
+public sealed record ProposeAsk(ToolCaller Caller, Guid? Sub, string? App, string? Kind, string? Tool, string? Title, string? Danger, JsonElement? Arguments, string? Preview, string? Reason, string? Chat, CardAsk? Card = null, bool GoesOut = false);
 
 /// <summary>The press of a suggestion card: its id (used once per client) and when the person pressed it, as the AI app says. Missing or unreadable fields are null; the service checks them.</summary>
 public sealed record CardAsk(string? Id, DateTimeOffset? ConfirmedAt);

@@ -82,7 +82,7 @@ public sealed class ProposeToolCall(ToolProposals proposals, AuditStore audit, T
                 return No(new DoorRefusal(409, "card_used", "This card was used before."));
             }
         }
-        var (result, row) = await proposals.AddAsync(c.Tx, target.UserId, client.Id, client.Name, target.AppId, target.AppName, tool, ask.Title, ask.Danger!, fingerprint!, json!, ask.Preview, ask.Reason, ask.Chat, now, ct);
+        var (result, row) = await proposals.AddAsync(c.Tx, target.UserId, client.Id, client.Name, target.AppId, target.AppName, tool, ask.Title, ask.Danger!, fingerprint!, json!, ask.Preview, ask.Reason, ask.Chat, ask.GoesOut, now, ct);
         if (result == ProposalAdd.Limit)
         {
             if (isCard) await ToolCards.ForgetAsync(c.Tx, client.Id, ask.Card!.Id!, ct);          // no request was made: the same card may be tried again
@@ -91,7 +91,7 @@ public sealed class ProposeToolCall(ToolProposals proposals, AuditStore audit, T
         }
         // the press is the person's yes: a NEW request of a routine tool, inside the person's 30 an hour, is approved at once; anything else waits as a normal request (the base refuses via card for a dangerous tool anyway)
         // decision 111: a person who switched cards off (Settings, AI) gives no yes by a press: their card waits like any request (the id is spent, the statement has no via)
-        if (isCard && result == ProposalAdd.Created && ask.Danger != "dangerous" && await ToolCards.EnabledForAsync(c.Tx, target.UserId, ct) && await ToolCards.ApprovedLastHourAsync(c.Tx, target.UserId, now, ct) < ToolCards.MaxPerHour
+        if (isCard && result == ProposalAdd.Created && ask.Danger != "dangerous" && !ask.GoesOut && await ToolCards.EnabledForAsync(c.Tx, target.UserId, ct) && await ToolCards.ApprovedLastHourAsync(c.Tx, target.UserId, now, ct) < ToolCards.MaxPerHour
             && await ToolProposals.ApproveByCardAsync(c.Tx, target.UserId, row!.Id, now, ct) is { } approved)
         {
             await ToolCards.MarkImmediateAsync(c.Tx, client.Id, ask.Card!.Id!, ct);

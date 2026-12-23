@@ -114,6 +114,8 @@ internal static class ToolDoors
     private static string? Text(JsonElement? body, string name) => body is { ValueKind: JsonValueKind.Object } b && b.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
     private static Guid? GuidOf(JsonElement? body, string name) => Guid.TryParse(Text(body, name), out var g) ? g : null;
     private static bool? Bool(JsonElement? body, string name) => body is { ValueKind: JsonValueKind.Object } b && b.TryGetProperty(name, out var v) && v.ValueKind is JsonValueKind.True or JsonValueKind.False ? v.GetBoolean() : null;
+    /// <summary>A mark that is there but no true or false: refused, never quietly read as "stays inside" (decision 147).</summary>
+    private static bool BadGoesOut(JsonElement? body) => Raw(body, "goesOut") is { ValueKind: not (JsonValueKind.True or JsonValueKind.False or JsonValueKind.Null) };
     private static JsonElement? Raw(JsonElement? body, string name) => body is { ValueKind: JsonValueKind.Object } b && b.TryGetProperty(name, out var v) ? v : null;
 
     // ---- POST statement ----
@@ -124,6 +126,7 @@ internal static class ToolDoors
         if (refused is not null) { await Fail(ctx, refused); return; }
         var (body, bad) = await ReadBodyAsync(ctx, ToolRules.BodyCap, true);
         if (bad is not null) { await Fail(ctx, bad); return; }
+        if (BadGoesOut(body)) { await Fail(ctx, new(400, "bad_request", "goesOut must be true or false.")); return; }
         var ask = new StatementAsk(caller!, GuidOf(body, "sub"), Text(body, "app"), Text(body, "kind"), Text(body, "tool"), Raw(body, "arguments"), Bool(body, "outside"), GuidOf(body, "proposal"), Text(body, "chat"), Bool(body, "goesOut"));
         var result = await Scope(ctx).Run(ctx.RequestServices.GetRequiredService<RequestToolStatement>(), ask, ctx.RequestAborted);
         if (!result.Ok) { await Fail(ctx, result.Error!); return; }
@@ -149,7 +152,8 @@ internal static class ToolDoors
         if (refused is not null) { await Fail(ctx, refused); return; }
         var (body, bad) = await ReadBodyAsync(ctx, ToolRules.BodyCap, true);
         if (bad is not null) { await Fail(ctx, bad); return; }
-        var ask = new ProposeAsk(caller!, GuidOf(body, "sub"), Text(body, "app"), Text(body, "kind"), Text(body, "tool"), Text(body, "title"), Text(body, "danger"), Raw(body, "arguments"), Text(body, "preview"), Text(body, "reason"), Text(body, "chat"), CardOf(body));
+        if (BadGoesOut(body)) { await Fail(ctx, new(400, "bad_request", "goesOut must be true or false.")); return; }
+        var ask = new ProposeAsk(caller!, GuidOf(body, "sub"), Text(body, "app"), Text(body, "kind"), Text(body, "tool"), Text(body, "title"), Text(body, "danger"), Raw(body, "arguments"), Text(body, "preview"), Text(body, "reason"), Text(body, "chat"), CardOf(body), Bool(body, "goesOut") == true);
         var result = await Scope(ctx).Run(ctx.RequestServices.GetRequiredService<ProposeToolCall>(), ask, ctx.RequestAborted);
         if (!result.Ok) { await Fail(ctx, result.Error!); return; }
         if (result.Value.Refusal is { } no) { await Fail(ctx, no); return; }

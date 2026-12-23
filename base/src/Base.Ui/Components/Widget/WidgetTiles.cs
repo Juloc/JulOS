@@ -39,6 +39,7 @@ internal static class WidgetTiles
         h.Use("c/DeskFrame.css");
         var (w, hh) = place is null ? WidgetSize.Cells(size) : (place.W, place.H);
         var asks = WidgetSize.Query(w, hh);
+        var cells = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{w}x{hh}");
         var host = new Inline((ref Html w) =>
         {
             w.Open(Tag.Div); w.Class("wg-skel"u8); w.Close(Tag.Div);

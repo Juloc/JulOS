@@ -517,3 +517,8 @@ a.media-tag:hover { background: color-mix(in oklab, var(--on-scrim) 22%, transpa
   .media-item-prog .meter-row { flex-basis: 35%; }     /* a short bar, so "S1 · F1 · noch 11 Min." fits beside it */
   .media-item-acts { flex-direction: column; gap: var(--s1); }
 }
+/* the banner's "⋮" (decision 956): a glass key at the top right, its menu over the banner's edge */
+.media-hero-more { position: absolute; z-index: 3; top: var(--s2); inset-inline-end: var(--s2); }
+.card.media-hero.has-menu { overflow: visible; }
+.card.media-hero.has-menu > .media-bg { overflow: hidden; border-radius: inherit; }
+.card.media-hero.has-menu::before { border-radius: inherit; }

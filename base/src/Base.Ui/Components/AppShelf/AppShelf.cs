@@ -54,7 +54,7 @@ public sealed class ShelfApp(string name, string href)
 }
 
 /// <summary>
-/// A shelf of a store (decision 942): a set-in well with a title and its apps as raised plates, the material of the update list. Small (the default): rows, as many columns as fit. <see cref="Large"/>: cards with a preview picture. On a phone
+/// A shelf of a store (decision 942): a title and, under it, a set-in well with its apps as raised plates (the title stands above the well, decision 956), the material of the update list. Small (the default): rows, as many columns as fit. <see cref="Large"/>: cards with a preview picture. On a phone
 /// the well is not drawn, only the plates are raised.
 /// </summary>
 /// <param name="title">The title, the page's words.</param>
@@ -72,7 +72,7 @@ public sealed class AppShelf(string title, IReadOnlyList<ShelfApp> apps) : IComp
     public void Write(ref Html h)
     {
         h.Use("c/AppShelf.css"); h.Use("c/ShelfBadge.css");
-        h.Open(Tag.Section); h.Class("card"u8); h.Class("as-well"u8); if (Large) h.Class("large"u8);
+        h.Open(Tag.Section); h.Class("as-shelf"u8);
         h.Open(Tag.Div); h.Class("as-head"u8);
         h.Open(Tag.Div);
         h.Open(Tag.H2); h.Class("ct"u8); h.Text(title); h.Close(Tag.H2);
@@ -80,6 +80,7 @@ public sealed class AppShelf(string title, IReadOnlyList<ShelfApp> apps) : IComp
         h.Close(Tag.Div);
         h.Open(Tag.Span); h.Class("as-count"u8); h.Number(apps.Count); h.Close(Tag.Span);
         h.Close(Tag.Div);
+        h.Open(Tag.Div); h.Class("card"u8); h.Class("as-well"u8); if (Large) h.Class("large"u8);
         h.Open(Tag.Ul); h.Class("as-list"u8);
         foreach (var app in apps)
         {
@@ -106,6 +107,7 @@ public sealed class AppShelf(string title, IReadOnlyList<ShelfApp> apps) : IComp
             h.Close(Tag.Li);
         }
         h.Close(Tag.Ul);
+        h.Close(Tag.Div);
         h.Close(Tag.Section);
     }
 }

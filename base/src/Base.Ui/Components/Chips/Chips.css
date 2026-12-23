@@ -135,3 +135,9 @@ a.chip.ok:hover { background: color-mix(in oklab, var(--ok-soft) 88%, var(--on-o
 
 /* ---- the pair of the filter dialog (FilterSheet.Sections): with, without, off; "without" is red ---- */
 .chip-pair:has(.chip-not input:checked) > .chip:first-child { background: var(--danger-soft); color: var(--on-danger-soft); }
+
+/* ---- Chip.Cat: a category colour (decision 956): the icon wears it, the chosen chip is tinted with it and ringed; the words and the ring say it too ---- */
+.chip.hue > .icon { color: var(--cat); }
+a.chip.hue.on, a.chip.hue.on:hover { background: color-mix(in oklab, var(--cat) 16%, var(--surface)); color: color-mix(in oklab, var(--cat) 40%, var(--text)); box-shadow: none; outline: 2px solid var(--cat); outline-offset: -2px; }
+a.chip.hue.on:focus-visible { outline-color: var(--accent-ink); }
+@media (forced-colors: active) { .chip.hue.on { outline: 2px solid Highlight; } }

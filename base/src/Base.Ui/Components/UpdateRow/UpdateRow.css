@@ -101,3 +101,8 @@
 .ur-sp-80 { --sp: 80%; }
 .ur-sp-90 { --sp: 90%; }
 .ur-sp-100 { --sp: 100%; }
+/* a row with a "⋮" (decision 956): its open menu lies over the next rows; a running row keeps the room */
+.ur-more { display: inline-flex; }
+.ur-row.is-run .ur-more { visibility: hidden; }
+.ur-list > li > .row:has(.ur-more) { overflow: visible; }
+.ur-row:has(details[open]) { z-index: 5; }

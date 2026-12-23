@@ -65,7 +65,8 @@ public sealed record StoreApp(string Id, string Label, string? Version, bool Ins
     IReadOnlyList<AppShot>? Shots = null, string? Category = null, string? Homepage = null, bool DockerAccess = false, AppAbout? About = null);
 
 /// <summary>The store's page: what is set, whether the docker app answers, its catalog and the installs of the last days. <see cref="Problem"/> is a code of the connection (<c>docker_off</c>, <c>docker_not_connected</c>, <c>docker_unreachable</c>, ...).</summary>
-public sealed record StoreView(string? DockerOrigin, string? HubInner, string? Problem, string? State, bool CaddyConnected, bool DatabaseConfigured, IReadOnlyList<StoreApp> Apps, IReadOnlyList<InstallRow> Recent);
+public sealed record StoreView(string? DockerOrigin, string? HubInner, string? Problem, string? State, bool CaddyConnected, bool DatabaseConfigured, IReadOnlyList<StoreApp> Apps, IReadOnlyList<InstallRow> Recent,
+    IReadOnlyList<InstallRow>? Running = null, IReadOnlyList<string>? Waiting = null, string DefaultAccess = StoreAccess.Protected);
 
 /// <summary><see cref="Connect"/>: the page of Connect asks, so the address proposed is the one the app has already.</summary>
 public sealed record ProposeInput(string App, bool Connect = false);
@@ -74,16 +75,16 @@ public sealed record ProposeInput(string App, bool Connect = false);
 public sealed record ProposalView(string App, string Label, string Host, string Domain, string Reach, bool Protected, string? Problem, bool Installed, string? Blocked, int ExceptionCount, bool Database, bool DatabaseConfigured, bool AiOn, bool Open = true, bool System = false,
     IReadOnlyList<string>? Rights = null, bool Linked = false, bool Leftover = false, bool Foreign = false, bool NoPage = false, string? OpenAt = null,
     bool HasIcon = false, IReadOnlyList<AppShot>? Shots = null, string? Category = null, string? Homepage = null, bool DockerAccess = false,
-    string? Version = null, AppSummary? Summary = null, AppAbout? About = null, IReadOnlyList<string>? Grant = null, IReadOnlyList<InstallRow>? History = null);
+    string? Version = null, AppSummary? Summary = null, AppAbout? About = null, IReadOnlyList<string>? Grant = null, IReadOnlyList<InstallRow>? History = null, string? DockerOrigin = null, string DefaultAccess = StoreAccess.Protected);
 
 /// <summary>The owner's confirmation of one install: the app, the address (edited or not) and how it is reached. <see cref="NoPage"/>: the page said the foreign app has no web page (decision 141): it is started with no address and no proposal is asked.</summary>
 /// <summary><see cref="Host"/> null: the tile's one tap, the address and the reach are the proposal (the app's own address for a connect); a typed host (also an empty one) is checked as it stands.</summary>
-public sealed record InstallInput(string App, string? Host, string? Reach, bool Protected, bool ReplaceLink = false, bool NoPage = false);
+public sealed record InstallInput(string App, string? Host, string? Reach, bool Protected, bool ReplaceLink = false, bool NoPage = false, string? Access = null);
 
 public sealed record AppInput(string App);
 
 /// <summary>What the settings page of the store sends: the address of the docker app and, when apps reach JulOS under another address from inside their network, that one.</summary>
-public sealed record StoreSettingsInput(string? DockerOrigin, string? HubInner);
+public sealed record StoreSettingsInput(string? DockerOrigin, string? HubInner, string? DefaultAccess = null);
 
 /// <summary>The docker app asks for an install code (<c>POST /api/store/v1/link-code</c>): the connected app that passed the check of the door and what the body said (null for a missing or wrong field; the service checks them).</summary>
 public sealed record DoorCodeAsk(Guid KeyId, string? App, string? Origin, string? Label);

@@ -28,20 +28,35 @@ internal static class StoreConfirm
             new El(Tag.Div, new Button("store.install") { FormId = id, IconName = Ic.Plus }, new LinkButton("/store", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }).Class("cluster")) { Id = "install" };
     }
 
-    /// <summary>The form and its button. <paramref name="moveLink"/>: the app is linked already; the address starts empty and another one moves the link there. <paramref name="connect"/>: the post goes to <c>/store/&lt;app&gt;/connect</c> and the button says Connect.</summary>
+    /// <summary>
+    /// The form and its button. An install asks ONE thing, in words: who reaches the app (decision 150), with the safe answer chosen; the address the docker app proposes stands folded away to change. <paramref name="connect"/>: the post goes to <c>/store/&lt;app&gt;/connect</c>,
+    /// the page shows the address, reach and protection as before and the button says Connect; <paramref name="moveLink"/>: the app is linked already, the address starts empty and another one moves the link there.
+    /// </summary>
     public static Card Card(ProposalView v, FormState form, string? linked, bool connect, bool moveLink = false, string? anchor = null)
     {
         const string id = "install-form";
         var path = $"/store/{v.App}/{(connect ? "connect" : "install")}";
+        var host = new FormControl("host", "store.host", form, maxLength: 253, start: moveLink ? "" : v.Host).Hint(moveLink ? "store.host_hint_move" : connect ? "store.host_hint_connect" : v.Problem is null ? "store.host_hint" : "store.host_hint_own").Hints("off").Raw().Required();
+        List<IComponent> fields = [];
+        if (!connect)
+        {
+            fields.Add(new ChoiceTiles("access", "store.access", form,
+                [new Tile(StoreAccess.Protected, "store.access.protected", "store.access.protected_line"), new Tile(StoreAccess.Home, "store.access.home", "store.access.home_line"), new Tile(StoreAccess.Open, "store.access.open", "store.access.open_line")], v.DefaultAccess));
+            // without a proposal the address has to be typed: it stands open then
+            fields.Add(v.Host.Length == 0 || form.Problem is not null ? host : new El(Tag.Details, new El(Tag.Summary, new Say("store.address_is", ("host", v.Host))), host));
+        }
+        else
+        {
+            fields.Add(host);
+            fields.Add(new FormSegmented("reach", "store.reach", form, [new Choice(StoreRules.Home, "store.reach.home"), new Choice(StoreRules.Internet, "store.reach.internet")], v.Reach));
+            fields.Add(new FormCheck("protected", "store.protected", form, start: v.Protected));
+            fields.Add(new Muted(new T("store.protected_hint")));
+        }
+        if (linked is not null) fields.Add(new FormCheck("replace_link", "store.replace_link", form));
         return new Card("store.confirm",
             new ProblemNotice(form.Problem),
             linked is null ? new Text("") : new Notice("warn", new Say("store.link_exists", ("name", linked))),
-            new Form(path,
-                new FormControl("host", "store.host", form, maxLength: 253, start: moveLink ? "" : v.Host).Hint(moveLink ? "store.host_hint_move" : connect ? "store.host_hint_connect" : v.Problem is null ? "store.host_hint" : "store.host_hint_own").Hints("off").Raw().Required(),
-                new FormSegmented("reach", "store.reach", form, [new Choice(StoreRules.Home, "store.reach.home"), new Choice(StoreRules.Internet, "store.reach.internet")], v.Reach),
-                new FormCheck("protected", "store.protected", form, start: v.Protected),
-                new Muted(new T("store.protected_hint")),
-                linked is null ? new Text("") : new FormCheck("replace_link", "store.replace_link", form)) { Id = id },
+            new Form(path, [.. fields]) { Id = id },
             new El(Tag.Div, new Button(connect ? "store.connect_app" : "store.install") { FormId = id, IconName = connect ? Ic.Link : Ic.Plus }, new LinkButton("/store", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }).Class("cluster")) { Id = anchor };
     }
 }

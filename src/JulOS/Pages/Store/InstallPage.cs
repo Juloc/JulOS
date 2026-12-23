@@ -16,23 +16,31 @@ namespace JulOS.Store;
 public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Page
 {
     private ProposalView _view = null!;
-    private string? _linked;          // the app that is linked at the address (the refusal of the post: the page is shown again by this same object)
+    private Guid? _job;
+        private string? _linked;          // the app that is linked at the address (the refusal of the post: the page is shown again by this same object)
 
     private static string AppOf(PageContext c) => c.Route("app") ?? "";
 
     /// <summary>The address the owner typed; null for the tile's tap (it posts <c>quick=1</c> and no address: <see cref="StoreStarter"/> finds it).</summary>
-    internal static string? HostOf(FormData form) => form.Get("quick") == "1" || form.Get("nopage") == "1" ? null : form.Get("host").Trim().ToLowerInvariant();
+    internal static string? HostOf(FormData form)
+    {
+        if (form.Get("quick") == "1" || form.Get("nopage") == "1") return null;
+        var host = form.Get("host").Trim().ToLowerInvariant();
+        return host.Length == 0 && form.Get("access").Length > 0 ? null : host;
+    }
 
     public override async ValueTask Load(PageContext c)
     {
         var result = await c.Run(propose, new ProposeInput(AppOf(c)));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = result.Value;
+        _job = c.QueryGuid("job");
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        var result = await c.Run(install, new InstallInput(AppOf(c), HostOf(form), form.Get("reach"), form.Get("protected") == "1", form.Get("replace_link") == "1", form.Get("nopage") == "1"));
+        var result = await c.Run(install, new InstallInput(AppOf(c), HostOf(form), form.Get("reach") is { Length: > 0 } reach ? reach : null, form.Get("protected") == "1", form.Get("replace_link") == "1", form.Get("nopage") == "1",
+            form.Get("access") is { Length: > 0 } access ? access : null));
         if (!result.Ok && result.Error!.Fields?.ContainsKey("replace_link") == true) _linked = result.Error.Message;
         return result.Ok ? PageResult.Redirect("/store/installs/" + result.Value.ToString("D")) : PageResult.Again(result.Error!);
     }
@@ -46,6 +54,7 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
             page.Title("store.install_title").Action(new LinkButton("/store", "approvals.back", ButtonKind.Outline) { IconName = Ic.Left });
             page.Add(new Card(null, new BlockTitle(new Text(v.Label)), new Muted(new Text(v.App))));
             page.Add(new Notice("warn", new T(StoreRules.ProblemKey(v.Problem!))));
+            if (Job(v) is { } open) page.Add(new JobCard(v, open));
             if (History(v) is { } past) page.Add(past);
             return;
         }
@@ -54,13 +63,12 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
         else page.TitleOf(v.Label).Action(new LinkButton("/store", "approvals.back", ButtonKind.Outline) { IconName = Ic.Left });          // a banner without a picture has no way back of its own
         page.Add(new Banner(v));
         if (Form.Problem is not null) page.Add(new ProblemNotice(Form.Problem));          // a start that was refused: said under the banner, where the press was, not only at the form further down
-        if (v.History is [{ State: "running" } running, ..])
-        {
-            page.Add(InstallJob.Region(running));
-            page.Add(new El(Tag.Div, new LinkButton("/store/installs/" + running.Id.ToString("D"), "store.progress", ButtonKind.Outline) { IconName = Ic.Clock }).Class("cluster"));
-        }
+        var job = Job(v);
+        if (job is not null) page.Add(new JobCard(v, job));
         if (v.Foreign && !v.Installed) page.Add(new Notice("info", new T("store.foreign_text")));          // an app of another platform: said before anything else the page offers (decision 129)
         if (v.DockerAccess) page.Add(new Notice("warn", new T("store.docker_access_text")));          // only when the docker app says the app mounts the Docker socket
+        if (v.Installed && v.System) page.Add(new Notice("info", new T("store.installed_system_text")));
+        else if (v.Installed && !v.Linked && !v.Foreign && StoreRules.Connectable(v.App)) page.Add(new Notice("info", new T("store.installed_unlinked_text")));
 
         List<IComponent> main = [], side = [];
         if (v.Shots is { Count: > 0 }) main.Add(new Pictures(v));
@@ -68,13 +76,17 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
         if (v.About?.Notes is { } notes) main.Add(new WhatsNew(v, notes));
         if (!v.Installed) Start(v, main);
         if (GoodToKnow(v) is { } facts) side.Add(facts);
-        if (v.Installed) Manage(v, side);
+        if (v.Installed && v.Grant is { Count: > 0 } grant)
+            side.Add(new Card("store.grant_title", new GrantLine(grant), new El(Tag.Div, new PostButton("/store/" + v.App + "/grant", "store.grant") { Kind = ButtonKind.Outline, IconName = Ic.Key }).Class("cluster")));
         if (History(v) is { } history) side.Add(history);
         if (main.Count == 0) { foreach (var part in side) page.Add(part); return; }
         page.Add(new MainSide([.. main], [.. side]));
     }
 
-    /// <summary>The install of an app that is not here: what stands in the way, the rights it will get and the confirm card. The rights first, then the form: what the app gets is read before the button is pressed (decision 117).</summary>
+    /// <summary>The job this page shows: the one the address names, when it is one of this app, else the one that runs now.</summary>
+    private InstallRow? Job(ProposalView v) => v.History?.FirstOrDefault(r => r.Id == _job) ?? v.History?.FirstOrDefault(r => r.State == "running");
+
+    /// <summary>The install of an app that is not here: what stands in the way, the rights it will get and the one question. The rights first, then the form: what the app gets is read before the button is pressed (decision 117).</summary>
     private void Start(ProposalView v, List<IComponent> main)
     {
         if (v.Blocked is not null) { main.Add(new Notice("danger", new T("store.blocked_text"))); return; }
@@ -82,30 +94,10 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
         if (v.Problem is { } problem) main.Add(new Notice("warn", new T(StoreRules.ProblemKey(problem))));
         if (v.Database && !v.DatabaseConfigured) main.Add(new Notice("warn", new T("store.database_off")));
         if (v.ExceptionCount > 0) main.Add(new Notice("info", new Say("store.exceptions", ("count", v.ExceptionCount.ToString(System.Globalization.CultureInfo.InvariantCulture)))));
-        // no web page: no address, reach or protection, one button (decision 141)
+        // no web page: no address and no question of who reaches it, one button (decision 141)
         if (v.NoPage) { main.Add(new Notice("info", new T("store.no_page_text"))); main.Add(StoreConfirm.NoPageCard(v, Form)); return; }
         if (!v.Foreign) main.Add(StoreConfirm.Rights(v.Rights ?? [], id: "install"));          // a foreign app gets no right of the family: the docker app registers its sign-in client itself (decision 129)
         main.Add(StoreConfirm.Card(v, Form, _linked, connect: false, anchor: v.Foreign ? "install" : null));          // "install" is where the banner's Install leads
-    }
-
-    /// <summary>What can be done with an app that is here: Connect while no link names a family app, Update when the store has a newer version, Grant, Repair and Uninstall (one tap each, not for a system app), and apart from them "Uninstall and delete data" (decision 142).</summary>
-    private static void Manage(ProposalView v, List<IComponent> side)
-    {
-        var connectable = !v.Linked && !v.Foreign && StoreRules.Connectable(v.App);          // a foreign app has no family link to make (decision 142)
-        List<IComponent> buttons = [];
-        if (connectable) buttons.Add(new LinkButton($"/store/{v.App}/connect", "store.connect_app", ButtonKind.Primary) { IconName = Ic.Link });
-        if (StoreShelves.UpdateReady(v.Installed, v.System, v.Blocked, v.About?.RunningVersion, v.Version)) buttons.Add(new PostButton($"/store/{v.App}/reinstall", "store.update") { Kind = ButtonKind.Primary, IconName = "upload", Mini = false, Confirms = Reinstall.Purpose });
-        buttons.AddRange(StorePage.Care(v.App, v.System, mini: false));
-        List<IComponent> card = [new Muted(new T(v.System ? "store.installed_system_text" : connectable ? "store.installed_unlinked_text" : "store.installed_text"))];
-        if (buttons.Count > 0) card.Add(new El(Tag.Div, [.. buttons]).Class("cluster"));
-        if (v.Grant is { Count: > 0 } grant)
-        {
-            card.Add(new GrantLine(grant));
-            card.Add(new El(Tag.Div, new PostButton("/store/" + v.App + "/grant", "store.grant") { Kind = ButtonKind.Outline, IconName = Ic.Key }).Class("cluster"));
-        }
-        side.Add(new Card("store.manage", [.. card]) { Id = "manage" });
-        // "Uninstall and delete data": a different choice, a card of its own with its own question (not for a system app, never in the list)
-        if (!v.System) side.Add(new Card("store.delete_data", new Muted(new T("store.delete_data_hint")), new El(Tag.Div, new LinkButton($"/store/{v.App}/uninstall-data", "store.uninstall_data", ButtonKind.Outline) { IconName = Ic.Trash, Dialog = true }).Class("cluster")));
     }
 
     /// <summary>The strong rights the link does not hold yet, as warn badges ("Not given yet: Vault, Agents"): the words of the tap beside it.</summary>
@@ -127,7 +119,7 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
         var about = v.About;
         var last = v.History?.FirstOrDefault(r => r.State == "done" && r.Kind is "install" or "connect");
         if (v.Installed && v.OpenAt is { } at) facts.Add(("store.host", new Text(at)));
-        if (v.Installed && last?.Reach is { } reach) facts.Add(("store.reach", new T(reach == StoreRules.Internet ? "store.reach.internet" : "store.reach.home")));
+        if (v.Installed && last?.Reach is { } reach) facts.Add(("store.reach", new T(reach != StoreRules.Internet ? "store.access.home" : last.Protected ? "store.access.protected" : "store.access.open")));
         if (v.Installed && about?.RunningVersion is { } running) facts.Add(("store.fact.running", new Text(running)));
         if (v.Version is { } version) facts.Add(("store.fact.version", new Text(version)));
         if (about?.UpdatedAt is { } updated) facts.Add(("store.fact.updated", Day(updated)));
@@ -145,7 +137,40 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
     private static Card? History(ProposalView v) => v.History is { Count: > 0 } rows
         ? new Card("store.history", new Table<InstallRow>(rows, StorePage.Recent, "store.recent_empty") { LabelKey = "store.recent" }) : null;
 
-    /// <summary>The banner: the app, its state and the one way on (Open, Install, Connect), "What is new" when there are notes, and the way back.</summary>
+    /// <summary>
+    /// The job on the app's own page (decision 150): while it runs its steps (the base's timeline, which asks for them every two seconds; without script the page reloads), the way to a question of the docker app, and at its end how it ended with what it left: the address,
+    /// the link, the rights given and the warnings.
+    /// </summary>
+    private sealed class JobCard(ProposalView v, InstallRow row) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            var (key, values) = StoreTimeline.Outcome(row);
+            var line = values.Aggregate(h.Plain(key), (text, x) => text.Replace("{" + x.Item1 + "}", x.Item2, StringComparison.Ordinal));
+            var words = h.Texts;
+            string Word(string k) => System.Net.WebUtility.HtmlDecode(System.Text.Encoding.UTF8.GetString(words.Get(k)));
+            var title = h.Plain("store.job_sub." + row.Kind).Replace("{app}", row.Label, StringComparison.Ordinal);
+            List<IComponent> parts = [];
+            var answer = row is { State: "running", AnswerHref: { } href } && href.StartsWith('/') && !href.StartsWith("//") && v.DockerOrigin is { } origin ? origin + href : null;
+            if (answer is not null) parts.Add(new Notice("warn", new T("store.asks." + (row.Question == "address" ? "address" : "exceptions")), new Text(" "), new LinkButton(answer, "store.answer", ButtonKind.Primary) { IconName = Ic.External, NewTab = true }));
+            if (row.State != "running") parts.Add(new Notice(row.State == "failed" ? "danger" : row.Outcome == "data_left" ? "warn" : "ok", new Text(line)));
+            parts.Add(new StepTimeline(StoreTimeline.View(row, Word, line), "/store/installs/" + row.Id.ToString("D") + "/timeline"));
+            List<(string, IComponent)> facts = [];
+            if (row.Host is { } host) facts.Add(("store.host", new Text(host)));
+            if (row.Address is { } address)
+            {
+                facts.Add(("store.address", new Text(address)));
+                if (StoreRules.AddressWord(row.AddressState) is { } state) facts.Add(("store.address_state", new T("store.addrstate." + state)));          // a known state in our words, any other left out
+            }
+            if (row.Kind is "install" or "connect" && row.State == "done") facts.Add(("store.link", new T(v.Linked ? "store.link.live" : "store.link.waiting")));
+            if (facts.Count > 0) parts.Add(new Facts([.. facts]));
+            if (row.Warnings.Count > 0) parts.Add(new El(Tag.P, new Say("store.warnings_count", ("count", row.Warnings.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)))));          // the words are the docker app's own: read there (I18N-01)
+            new Card(null, [new BlockTitle(new Text(title)), .. parts]) { Id = "job" }.Write(ref h);
+            if (row.Rights is { Count: > 0 } rights) StoreConfirm.Rights(rights, "store.rights_given", "store.rights_given_hint").Write(ref h);
+        }
+    }
+
+    /// <summary>The banner: the app, its state, the one way on (Update, Open, Install, Connect), "What is new" when there are notes, the way back and the "⋮" with what else can be done (repair, uninstall, delete the data).</summary>
     private sealed class Banner(ProposalView v) : IComponent
     {
         public void Write(ref Html h)
@@ -154,18 +179,25 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
             List<MediaTag> tags = [];
             if (v.Category is { } category) tags.Add(new MediaTag(category));
             if ((v.Installed ? v.About?.RunningVersion ?? v.Version : v.Version) is { } version) tags.Add(new MediaTag("Version " + version));
-            tags.Add(!v.Installed ? new MediaTag(h.Plain("store.state.not_installed"), Dot: MediaDot.Quiet)
-                : StoreShelves.UpdateReady(v.Installed, v.System, v.Blocked, v.About?.RunningVersion, v.Version) ? new MediaTag(h.Plain("store.state.update"), IconName: "upload")
-                : new MediaTag(h.Plain("store.state.installed"), Dot: MediaDot.Ok));
             var update = StoreShelves.UpdateReady(v.Installed, v.System, v.Blocked, v.About?.RunningVersion, v.Version);
-            var open = v.OpenAt is { } there ? new LinkButton(there, "store.open", ButtonKind.Neutral) { IconName = Ic.External, NewTab = true } : null;
-            var primary = update ? new LinkButton("#manage", "store.update", ButtonKind.Primary) { IconName = "upload" }          // the card below holds the key that starts it
-                : v.Installed
-                ? v.OpenAt is { } at ? new LinkButton(at, "store.open", ButtonKind.Primary) { IconName = Ic.External, NewTab = true }
-                    : !v.Linked && !v.Foreign && StoreRules.Connectable(v.App) ? new LinkButton($"/store/{v.App}/connect", "store.connect_app", ButtonKind.Primary) { IconName = Ic.Link } : null
+            if (update) tags.Add(new MediaTag(h.Plain("store.state.update"), IconName: "upload"));
+            else if (v.Installed) tags.Add(new MediaTag(h.Plain("store.state.installed"), IconName: Ic.Check));
+            var connectable = v.Installed && !v.Linked && !v.Foreign && StoreRules.Connectable(v.App);          // a foreign app has no family link to make (decision 142)
+            var open = v.Installed && v.OpenAt is { } there ? new LinkButton(there, "store.open", ButtonKind.Neutral) { IconName = Ic.External, NewTab = true } : null;
+            var primary = update ? new LinkButton($"/store/{v.App}/reinstall?as=update", "store.update", ButtonKind.Primary) { IconName = "upload", Dialog = true }
+                : v.Installed ? (v.OpenAt is { } at ? new LinkButton(at, "store.open", ButtonKind.Primary) { IconName = Ic.External, NewTab = true }
+                    : connectable ? new LinkButton($"/store/{v.App}/connect", "store.connect_app", ButtonKind.Primary) { IconName = Ic.Link } : null)
                 : v.Blocked is null ? new LinkButton("#install", "store.install", ButtonKind.Primary) { IconName = "download" } : null;
             var secondary = update && open is not null ? open : v.About?.Notes is null ? null : new LinkButton("#notes", "store.whats_new", ButtonKind.Neutral) { IconName = Ic.Info };
-            StoreLook.Hero(v.App, v.Label, v.Summary?.For(language) ?? "", v.Shots, v.Category, v.HasIcon, primary, secondary, [.. tags], back: "/store").Write(ref h);
+            List<MenuItem> menu = [];
+            if (connectable) menu.Add(MenuItem.Link("store.connect_app", $"/store/{v.App}/connect", Ic.Link));
+            if (v.Installed && !v.System)
+            {
+                menu.Add(MenuItem.Link("store.repair", $"/store/{v.App}/reinstall", Ic.Refresh, dialog: true));
+                menu.Add(MenuItem.Link("store.uninstall", $"/store/{v.App}/uninstall", Ic.Trash, dialog: true));
+                menu.Add(MenuItem.Link("store.uninstall_data", $"/store/{v.App}/uninstall-data", Ic.Trash, danger: true, dialog: true));
+            }
+            StoreLook.Hero(v.App, v.Label, v.Summary?.For(language) ?? "", v.Shots, v.Category, v.HasIcon, primary, secondary, [.. tags], back: "/store", menu: [.. menu]).Write(ref h);
         }
     }
 
@@ -179,16 +211,16 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
         }
     }
 
-    /// <summary>The description and what the app can, in the language of the page; words of the data, written as text.</summary>
+    /// <summary>The description as text, in the language of the page; what the app can, when the docker app names it, follows as a sentence of its own. Words of the data, written as text.</summary>
     private sealed class AboutCard(AppAbout about) : IComponent
     {
         public void Write(ref Html h)
         {
             var language = h.Texts.Language;
-            List<IComponent> parts = [];
-            if (about.Description?.For(language) is { } description) parts.AddRange(description.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(x => (IComponent)new El(Tag.P, new Text(x))));
-            if (about.Features is { } features) parts.Add(new RowList(features.Select(f => (IComponent)new ListRow(new Lead(Ic.Check), new Text(f.For(language) ?? ""), null))));
-            new Card("store.about", [.. parts]).Write(ref h);
+            List<string> paragraphs = [.. about.Description?.For(language)?.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? []];
+            if (about.Features is { } features)
+                paragraphs.Add(string.Join(' ', features.Select(f => f.For(language)).OfType<string>().Select(x => x.TrimEnd('.', ' ') + ".")));
+            new Card("store.about", [.. paragraphs.Select(x => (IComponent)new El(Tag.P, new Text(x)))]).Write(ref h);
         }
     }
 
@@ -198,8 +230,7 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
         public void Write(ref Html h)
         {
             var title = v.Version is { } version ? h.Plain("store.whats_new_in").Replace("{version}", version, StringComparison.Ordinal) : h.Plain("store.whats_new");
-            UpdateNoteLine[] lines = [.. (notes.For(h.Texts.Language) ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim().TrimStart('-', '*', '\u2022').Trim()).Where(x => x.Length > 0).Select(x => new UpdateNoteLine(UpdateNoteKind.Plain, x, null))];
-            new UpdateNotes(title, lines).Write(ref h);
+            new UpdateNotes(title, StoreLook.Notes(notes.For(h.Texts.Language) ?? "")).Write(ref h);
         }
     }
 }
@@ -283,11 +314,13 @@ public sealed class GrantPage(GrantRights grant) : Page
 public sealed class ReinstallPage(ReadStoreApp read, Reinstall reinstall) : Page
 {
     private DockerApp _view = null!;
+    private bool _update;
 
     private static string AppOf(PageContext c) => c.Route("app") ?? "";
 
     public override async ValueTask Load(PageContext c)
     {
+        _update = c.Query("as") == "update";
         var result = await c.Run(read, new ProposeInput(AppOf(c)));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = result.Value;
@@ -296,13 +329,17 @@ public sealed class ReinstallPage(ReadStoreApp read, Reinstall reinstall) : Page
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var result = await c.Run(reinstall, new AppInput(AppOf(c)));
-        return result.Ok ? PageResult.Redirect("/store/installs/" + result.Value.ToString("D")) : PageResult.Again(result.Error!);
+        if (!result.Ok) return PageResult.Again(result.Error!);
+        return PageResult.Redirect(form.Get("back") == "installed" ? "/store/installed" : "/store/installs/" + result.Value.ToString("D"));
     }
 
-    public override void Define(PageBody page) =>
-        page.Title("store.reinstall_title").AddDialog(new ConfirmDialog("store.reinstall_title",
-            [new Muted(new El(Tag.Strong, new Text(_view.Label))), new Muted("store.reinstall_text")],
-            "store.reinstall", $"/store/{_view.Id}/reinstall", "/store", danger: false, icon: Ic.Refresh, problem: Form.Problem) { Confirms = Reinstall.Purpose });
+    public override void Define(PageBody page)
+    {
+        var title = _update ? "store.update_title" : "store.reinstall_title";
+        page.Title(title).AddDialog(new ConfirmDialog(title,
+            [new Muted(new El(Tag.Strong, new Text(_view.Label))), new Muted(_update ? "store.update_text" : "store.reinstall_text")],
+            _update ? "store.update" : "store.repair", $"/store/{_view.Id}/reinstall", $"/store/{_view.Id}/install", danger: false, icon: _update ? "upload" : Ic.Refresh, problem: Form.Problem) { Confirms = Reinstall.Purpose });
+    }
 }
 
 /// <summary>The question before an app is taken away (DIALOG-01, decision 39): its link is taken back and the docker app uninstalls it. A dangerous step (AUTH-15). The owner alone.</summary>

@@ -14,7 +14,7 @@ internal static class StoreLook
     /// <summary>
     /// A banner for an app: its first screenshot as a window on the category's colour, else its own picture as the darkened ground (the tags and the way back are glass: they need a picture behind them). With neither the plain card, the tags as a line of words and no way back inside (the page's head has it).
     /// </summary>
-    public static MediaHero Hero(string app, string title, string text, IReadOnlyList<AppShot>? shots, string? category, bool hasIcon, LinkButton? primary, LinkButton? secondary, MediaTag[] tags, string? back = null)
+    public static MediaHero Hero(string app, string title, string text, IReadOnlyList<AppShot>? shots, string? category, bool hasIcon, LinkButton? primary, LinkButton? secondary, MediaTag[] tags, string? back = null, MenuItem[]? menu = null)
     {
         var shot = shots is { Count: > 0 } ? StoreRules.MediaPath(app, shots[0].N) : null;
         var cover = shot is null ? Picture(app, hasIcon) : null;
@@ -22,9 +22,13 @@ internal static class StoreLook
         return new MediaHero(title, text)
         {
             Shot = shot, Tone = shot is null ? null : StoreShelves.Tone(category, app), Image = cover, Primary = primary, Secondary = secondary,
-            Tags = bare ? [] : tags, Facts = bare ? [.. tags.Select(t => t.Text)] : [], Back = bare ? null : back, BackWideOnly = true,
+            Tags = bare ? [] : tags, Facts = bare ? [.. tags.Select(t => t.Text)] : [], Back = bare ? null : back, BackWideOnly = true, Menu = menu ?? [],
         };
     }
+
+    /// <summary>Release notes as the lines the base's update parts show: one per line of the text, the list marks taken off.</summary>
+    public static UpdateNoteLine[] Notes(string text) =>
+        [.. text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim().TrimStart('-', '*', '\u2022').Trim()).Where(x => x.Length > 0).Select(x => new UpdateNoteLine(UpdateNoteKind.Plain, x, null))];
 
     /// <summary>
     /// The one key of an app in the list. Install and Connect are small forms that start the job at once with the proposed address (decision 118); for an app that gets a strong right or access to Docker the key leads to its page instead, where that is said first (decision 117). Update and Repair roll out

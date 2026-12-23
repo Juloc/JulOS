@@ -22,9 +22,10 @@ public sealed class StoreStarter(AuditStore audit, TimeProvider clock, ConnectSt
     {
         var v = new Validator();
         if (!StoreRules.AppOk(input.App)) v.Fail("app", "store.app");
-        if (input.Host is not null)
+        if (input.Access is not null && !StoreAccess.Ok(input.Access)) v.Fail("access", "store.access");
+        if (input.Host is not null && !StoreRules.HostOk(input.Host)) v.Fail("host", "store.host");
+        if (input.Reach is not null)
         {
-            if (!StoreRules.HostOk(input.Host)) v.Fail("host", "store.host");
             if (!StoreRules.ReachOk(input.Reach)) v.Fail("reach", "store.reach");
             if (input.Protected && input.Reach != StoreRules.Internet) v.Fail("protected", "store.protected");
         }
@@ -73,6 +74,9 @@ public sealed class StoreStarter(AuditStore audit, TimeProvider clock, ConnectSt
                 }
                 if (isProtected && reach != StoreRules.Internet) isProtected = false;
             }
+            // who reaches a new app (decision 150): the person's answer; else what was sent the old way (a reach); else the safe default, never the catalog's "open". A connect keeps what the app has
+            if (!connectMode && (c.In.Access is not null || c.In.Reach is null)) (reach, isProtected) = StoreAccess.Of(c.In.Access ?? config.DefaultAccess);
+            else if (!connectMode) (reach, isProtected) = (c.In.Reach, c.In.Protected);
             if (noAddress) (host, reach, isProtected) = (null, null, false);
             var origin = host is null ? null : StoreRules.OriginOf(host);
             // a running app that is too old is refused before any code is made: it could not take the link by install.json. An about that cannot be read does not block (decision 125)

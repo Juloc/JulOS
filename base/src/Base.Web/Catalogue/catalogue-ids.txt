@@ -68,6 +68,8 @@ dialog-page
 dialog-with-a-notice
 difference-of-two-texts
 document-beside-its-facts
+document-beside-its-facts--with-the-waiting-list
+document-cards
 document-folders
 document-tiles
 document-view-full

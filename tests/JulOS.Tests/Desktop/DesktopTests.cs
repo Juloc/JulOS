@@ -43,6 +43,40 @@ public class DesktopTests
     }
 
     [Fact]
+    public async Task Only_the_linked_Remote_app_may_use_the_microphone_in_its_window_and_only_for_a_person_who_has_it()
+    {
+        await using var a = await StartAsync();
+        async Task<(string Policy, string Html)> DeskAsync(string session)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/");
+            request.Headers.Add("Cookie", Base.Service.Cookies.SessionName(new Base.Service.AppId(JulOSHost.AppIdValue), https: false) + "=" + session);
+            using var response = await a.Host.Client.SendAsync(request);
+            return (string.Join(" ", response.Headers.GetValues("Permissions-Policy")), await response.Content.ReadAsStringAsync());
+        }
+        var before = await DeskAsync(a.Owner);
+        Assert.Contains("microphone=()", before.Policy);
+        Assert.DoesNotContain("data-asks", before.Html);
+
+        await a.Host.Data.ExecAsync("""
+            with c as (insert into connected_apps (id, origin, name, return_uri, scopes, key_hash, linked_at) values (gen_random_uuid(), 'https://second.example.com', 'Remote', 'https://second.example.com/back', array['signin'], 'x', now()) returning id)
+            insert into app_links (connected_app_id, oidc_app_id, app_id, origin) select c.id, o.id, 'remote', 'https://second.example.com' from c, oidc_apps o where o.redirect_uris[1] like 'https://second.example.com%'
+            """, CancellationToken.None);
+        await a.Host.Kit.App.Services.GetRequiredService<DeskMemory>().LoadAsync(a.Host.Data, CancellationToken.None);
+        var owner = await DeskAsync(a.Owner);
+        Assert.Contains("microphone=(\"https://second.example.com\")", owner.Policy);
+        Assert.Contains("camera=()", owner.Policy);
+        Assert.Contains("data-asks", owner.Html);
+        Assert.Contains("data-remote-app", owner.Html);
+        var member = await DeskAsync(a.Member);          // has no role in it: no tile, no window, no word about it
+        Assert.Contains("microphone=()", member.Policy);
+        Assert.DoesNotContain("data-asks", member.Html);
+
+        await a.Host.Data.ExecAsync("update connected_apps set revoked_at = now() where origin = 'https://second.example.com'", CancellationToken.None);
+        await a.Host.Kit.App.Services.GetRequiredService<DeskMemory>().LoadAsync(a.Host.Data, CancellationToken.None);
+        Assert.Contains("microphone=()", (await DeskAsync(a.Owner)).Policy);
+    }
+
+    [Fact]
     public async Task A_window_may_frame_the_origins_JulOS_holds_and_no_others()
     {
         await using var a = await StartAsync();

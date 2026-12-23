@@ -46,7 +46,7 @@ public sealed class DeskWin(AppEntry app, DeskWindow place, IComponent body) : I
     private static void Control(ref Html h, string act, string labelKey, string? icon)
     {
         h.Open(Tag.Button); h.Class("d-wc"u8); if (icon is null) h.Class("max"u8); h.Set(Attr.Type, "button"); h.Set(DataAct, act); h.AttrT(Attr.AriaLabel, labelKey); h.AttrT(Attr.Title, labelKey);
-        if (icon is null) { h.Open(Tag.I); h.Close(Tag.I); } else Icon.Write(ref h, icon);
+        if (icon is null) { h.Open(Tag.I); h.Close(Tag.I); } else Icon.WriteSmall(ref h, icon);
         h.Close(Tag.Button);
     }
 
@@ -195,6 +195,16 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
     /// <summary>The 3D picture of the remote key, the first key of the remote group of the taskbar (a path of this server, e.g. the family's <c>remote</c> picture); none, or a path that is not one of this server: the kit's monitor symbol.</summary>
     public string? RemoteImage { get; init; }
 
+    /// <summary>
+    /// What the program of an app may ask the browser for in its window, beside its own full screen and writing the clipboard (decision 966): by the app's id, words of <see cref="DeskAsks"/>. Written by the host from what the owner connected,
+    /// never from a request. The browser still asks the person before the microphone. Every other window gets nothing of it.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> Asks { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>The origins whose window names the microphone: the page's <c>Permissions-Policy</c> has to name them too, or the browser refuses it silently.</summary>
+    internal IReadOnlyList<string> MicrophoneOrigins => [.. apps.Where(a => Asks.TryGetValue(a.Id, out var words) && DeskAsks.Clean(words).Contains(DeskAsks.Microphone))
+        .Select(a => DeskFrames.OriginOf(a.Href)).OfType<string>().Where(Origins.Contains).Distinct(StringComparer.Ordinal)];
+
     /// <summary>The id of the app that shows the remote sessions (the Remote app): while a session is told (<c>setSession</c>), its window has no key of its own; the remote group's first key stands for it (the owner, 22 Dec: one remote icon).</summary>
     public string? RemoteApp { get; init; }
 
@@ -224,7 +234,7 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
     internal void Write(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string next)
     {
         h.UseWorkspace(Workspace.Desktop);
-        h.Use("c/DeskFrame.css"); h.Use("c/TaskParts.css");       // the desk's own look, first: a later part file refines it
+        h.Use("c/DeskFrame.css"); h.Use("c/DeskFlush.css"); h.Use("c/TaskParts.css");       // the desk's own look, first: a later part file refines it
         var origins = Origins;
         var listed = Symbols?.Fill(apps) ?? apps;
         foreach (var window in Windows) window.Symbols = Symbols;
@@ -246,6 +256,7 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         if (SaveTo is { } save) h.Set(DataSave, save);
         if (Base.Service.RequestChecks.IsOwnImagePath(RemoteImage)) h.Set(Attr.Data("remote-icon"), RemoteImage!);
         if (RemoteApp is { } ra && ra.Length > 0) h.Set(Attr.Data("remote-app"), ra);
+        if (Asks.Count > 0) h.Set(Attr.Data("asks"), System.Text.Json.JsonSerializer.Serialize(Asks.ToDictionary(x => x.Key, x => string.Join(' ', DeskAsks.Clean(x.Value)))));
         // the places of this app open as windows (decision 502): the script reads the id of the app and the path of this desk (it never opens that one); a deep link names the place to open
         var places = OwnPlaces && Places is not null;
         if (places) { h.Set(Attr.Data("places"), Places!.Id); h.Set(Attr.Data("places-name"), Places.Name); h.Set(Attr.Data("desk-path"), action); if (DeskPlaces.OpenPath(Open, action) is { } open) h.Set(Attr.Data("open"), open); }
@@ -376,7 +387,7 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         h.Open(Tag.Div); h.Class("d-over-empty"u8); h.Open(Tag.Span); h.T("desk.overview_empty"); h.Close(Tag.Span); h.Close(Tag.Div);
         h.Open(Tag.Button); ButtonLook.Classes(ref h, ButtonKind.Tonal, false, false); h.Class("d-clear"u8); h.Set(Attr.Type, "button"); h.Set(DataSwitch, "clear"); h.T("desk.recents_clear"); h.Close(Tag.Button);
         // the round close of the card in the middle (the mock-up of decision 851; a swipe up closes it as well); shown on a phone's cards only
-        h.Open(Tag.Button); h.Class("d-card-x"u8); h.Set(Attr.Type, "button"); h.Set(DataSwitch, "close"); h.AttrT(Attr.AriaLabel, "common.close"); h.AttrT(Attr.Title, "common.close"); Icon.Write(ref h, Ic.X); h.Close(Tag.Button);
+        h.Open(Tag.Button); h.Class("d-card-x"u8); h.Set(Attr.Type, "button"); h.Set(DataSwitch, "close"); h.AttrT(Attr.AriaLabel, "common.close"); h.AttrT(Attr.Title, "common.close"); Icon.WriteSmall(ref h, Ic.X); h.Close(Tag.Button);
         h.Close(Tag.BSwitch);
     }
 
@@ -389,7 +400,7 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         h.Open(Tag.Span); h.Class("d-tray"u8);
         // the overview of all windows (Alt+O), left of the clock (the owner, 21 Dec); only the script of the switcher shows it
         h.Open(Tag.Button); h.Class("d-sw-btn"u8); h.Class("d-tray-btn"u8); h.Set(Attr.Type, "button"); h.Set(DataSwitch, "overview"); h.AttrT(Attr.AriaLabel, "desk.overview"); h.AttrT(Attr.Title, "desk.overview");
-        Icon.Write(ref h, Ic.Monitor);
+        Icon.WriteSmall(ref h, Ic.Monitor);
         h.Close(Tag.Button);
         if (Updates is { } updates) new DeskUpdatesKey(updates).Write(ref h);
         new Tray(new TrayData { Notices = unread, Status = Status, Zone = caller.Zone, DeviceZone = caller.DeviceZone }, NoticesId).Write(ref h);
@@ -417,7 +428,7 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         WriteTaskWords(ref h);
         // the icons a program's bar in its title bar may name (Desk.js #programBar, DeskOpenFilter.js TOOL_ICONS): the script copies them, it never makes one
         h.Open(Tag.Template); h.Set(Attr.Id, "d-tooltpl");
-        foreach (var ic in ToolIcons) { h.Open(Tag.Span); h.Set(Attr.Data("ic"), ic); Icon.Write(ref h, ic); h.Close(Tag.Span); }
+        foreach (var ic in ToolIcons) { h.Open(Tag.Span); h.Set(Attr.Data("ic"), ic); Icon.WriteSmall(ref h, ic); h.Close(Tag.Span); }
         h.Close(Tag.Template);
         h.Open(Tag.Template); h.Set(Attr.Id, "d-keytpl");
         new ContextMenu("dock", DeskMenus.DockExtra(action), new TaskKey(new AppEntry("", "", "/icon.svg", "/")) { Dock = true }) { Class = "d-item" }.Write(ref h);
@@ -439,7 +450,7 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         h.Close(Tag.Template);
         h.Open(Tag.Template); h.Set(Attr.Id, "d-icons");
         foreach (var name in new[] { Ic.Check, Ic.Minus, Ic.Plus, Ic.Monitor, Ic.Pin, Ic.PinOff, Ic.Restore, Ic.Square, Ic.X })
-        { h.Open(Tag.I); h.Set(Attr.Data("i"), name); Icon.Write(ref h, name); h.Close(Tag.I); }
+        { h.Open(Tag.I); h.Set(Attr.Data("i"), name); Icon.WriteSmall(ref h, name); h.Close(Tag.I); }
         h.Close(Tag.Template);
     }
 
@@ -475,17 +486,17 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         if (SearchAt is not null)
         {
             h.Open(Tag.Button); h.Class("d-sf"u8); h.Class("d-sf-icon"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, SearchPanel.Id); h.AttrT(Attr.AriaLabel, "search.title"); h.AttrT(Attr.Title, "desk.search_key");
-            Icon.Write(ref h, Ic.Search);
+            Icon.WriteSmall(ref h, Ic.Search);
             h.Close(Tag.Button);
         }
         h.Open(Tag.A); h.Class("d-sf"u8); h.Class("d-sf-icon"u8); h.Set(Attr.Href, settings); h.AttrT(Attr.AriaLabel, "desk.settings"); h.AttrT(Attr.Title, "desk.settings");
-        Icon.Write(ref h, Ic.Sliders);
+        Icon.WriteSmall(ref h, Ic.Sliders);
         h.Close(Tag.A);
         if (personName is { Length: > 0 })
         {
             Form.Begin(ref h, "/sign-out", "");
             h.Open(Tag.Button); h.Class("d-sf"u8); h.Class("d-sf-icon"u8); h.Set(Attr.Type, "submit"); h.AttrT(Attr.AriaLabel, "shell.sign_out"); h.AttrT(Attr.Title, "shell.sign_out");
-            Icon.Write(ref h, Ic.Logout);
+            Icon.WriteSmall(ref h, Ic.Logout);
             h.Close(Tag.Button);
             h.Close(Tag.Form);
         }
@@ -533,7 +544,7 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
     {
         h.Open(Tag.Div); h.Class("p-head"u8);
         Tray.WriteClock(ref h, new TrayData { Zone = caller.Zone, DeviceZone = caller.DeviceZone });
-        h.Open(Tag.A); h.Class("d-mb"u8); h.Class("p-gear"u8); h.Set(Attr.Href, settings); h.AttrT(Attr.AriaLabel, "desk.settings"); h.AttrT(Attr.Title, "desk.settings"); Icon.Write(ref h, Ic.Sliders); h.Close(Tag.A);
+        h.Open(Tag.A); h.Class("d-mb"u8); h.Class("p-gear"u8); h.Set(Attr.Href, settings); h.AttrT(Attr.AriaLabel, "desk.settings"); h.AttrT(Attr.Title, "desk.settings"); Icon.WriteSmall(ref h, Ic.Sliders); h.Close(Tag.A);
         h.Close(Tag.Div);
         var tiles = new List<QuickTile>(Quick);
         if (tiles.Count == 0 && SearchAt is null) return;

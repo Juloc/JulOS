@@ -26,6 +26,9 @@ public sealed class DeskMemory
     /// <summary>The origins a window may show: the list <c>DeskOptions.AppOrigins</c> hands to the base (it checks each again).</summary>
     public IReadOnlyList<string> Origins() => _snapshot.Origins;
 
+    /// <summary>The desk's id of the linked Remote app, null when none is linked.</summary>
+    public string? RemoteApp => _snapshot.Remote?.ToString("D");
+
     /// <summary>Something changed that the desk shows: the worker loads again soon.</summary>
     public void Poke() => _wake.Release();
 
@@ -58,8 +61,11 @@ public sealed class DeskMemory
     {
         var origins = await AppOrigins.ReadAsync(db, ct);
         // an app opens at the address of its link, else at the origin of its first return address; an app with neither has no tile
-        var rows = await db.QueryAsync("select a.id, a.name, l.origin, a.redirect_uris[1] from oidc_apps a left join app_links l on l.oidc_app_id = a.id where a.enabled order by lower(a.name), a.id",
-            r => (Id: r.GetGuid(0), Name: r.GetString(1), Origin: r.IsDBNull(2) ? null : r.GetString(2), Redirect: r.IsDBNull(3) ? null : r.GetString(3)), ct);
+        var rows = await db.QueryAsync("""
+            select a.id, a.name, l.origin, a.redirect_uris[1], coalesce(l.app_id = 'remote' and c.revoked_at is null, false)
+            from oidc_apps a left join app_links l on l.oidc_app_id = a.id left join connected_apps c on c.id = l.connected_app_id where a.enabled order by lower(a.name), a.id
+            """,
+            r => (Id: r.GetGuid(0), Name: r.GetString(1), Origin: r.IsDBNull(2) ? null : r.GetString(2), Redirect: r.IsDBNull(3) ? null : r.GetString(3), Remote: r.GetBoolean(4)), ct);
         var apps = new List<DeskApp>();
         foreach (var row in rows)
         {
@@ -69,6 +75,8 @@ public sealed class DeskMemory
         var roles = await db.QueryAsync("select r.user_id, r.app_id from oidc_roles r join oidc_apps a on a.id = r.app_id where r.role = any(a.roles)", r => (User: r.GetGuid(0), App: r.GetGuid(1)), ct);
         var members = roles.GroupBy(x => x.User).ToDictionary(g => g.Key, g => (IReadOnlySet<Guid>)g.Select(x => x.App).ToHashSet());
         var owner = await db.ScalarAsync<Guid?>($"select ({IssuerOwner.IdSql})", ct);
-        _snapshot = new DeskSnapshot(origins, apps, members, owner);
+        // the live link that names the family's Remote app: its sessions are the remote group of the taskbar, and its window may use the microphone and sound (base decision 966)
+        var remote = rows.Where(r => r.Remote && apps.Any(a => a.Id == r.Id)).Select(r => (Guid?)r.Id).FirstOrDefault();
+        _snapshot = new DeskSnapshot(origins, apps, members, owner, remote);
     }
 }

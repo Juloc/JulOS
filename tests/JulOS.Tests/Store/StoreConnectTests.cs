@@ -402,7 +402,8 @@ public class StoreConnectTests
         h.Docker.Addresses["todo"] = "https://todo.example.com";
         h.Docker.Extras["todo"] = new() { ["hubScopes"] = new[] { "vault" } };          // the tile shows "vault"
         h.Apps.Abouts["todo.example.com"] = (HttpStatusCode.OK, TodoAbout.Replace(",\"bogus words\"", ""));
-        StoreHost.JobIdOf((await h.TapAsync(TodoConnect)).Answer);
+        Assert.Contains("Store data encrypted in JulOS", (await h.GetAsync(TodoConnect)).Html);
+        StoreHost.JobIdOf(await h.PostAsync(TodoConnect, ("quick", "1")));
         Assert.Contains("https://todo.example.com/api/about", h.Apps.Asked);          // the read is at the origin the connect will use
         var (roles, redirect, scopes) = await CodeOfAsync(h);
         Assert.Equal("admin,member,viewer", roles);
@@ -496,11 +497,11 @@ public class StoreConnectTests
         h.Docker.Jobs.Values.Last().Outcome = "ok";
         await h.PollAsync();
         Assert.Equal(Old, await h.Links.ScalarAsync<string>("select value #>> '{}' from instance_settings where key = 'tools.ai_origin'"));
-        Assert.Equal(0, FormCount((await h.GetAsync("/store")).Html, "/store/ai/connect"));          // stack unknown: linked is linked
+        Assert.Equal(0, HrefCount((await h.GetAsync("/store")).Html, "/store/ai/connect"));          // stack unknown: linked is linked
 
         h.Docker.Addresses["ai"] = New;          // the docker app moved the route: its address is ai now
-        Assert.Equal(1, FormCount((await h.GetAsync("/store")).Html, "/store/ai/connect"));          // the link at ai-2 does not count any more
-        StoreHost.JobIdOf((await h.TapAsync("/store/ai/connect")).Answer);
+        Assert.Equal(1, HrefCount((await h.GetAsync("/store")).Html, "/store/ai/connect"));          // the link at ai-2 does not count any more
+        StoreHost.JobIdOf(await h.PostAsync("/store/ai/connect", ("quick", "1")));          // the tap on the page, where the strong right is said
         Assert.Equal("ai.example.com", h.Docker.Requests.Last(r => r.Method == HttpMethod.Post).Body.GetProperty("host").GetString());
         Assert.Equal(HttpStatusCode.OK, (await h.Links.InstallAsync(h.SentCode(), New)).Status);
 
@@ -511,7 +512,7 @@ public class StoreConnectTests
         // the old origin's sign-in client is blocked
         Assert.Equal(0, await h.Links.CountAsync("select count(*) from oidc_apps o join app_links l on l.oidc_app_id = o.id where l.origin = $1 and o.enabled", Old));
         Assert.Equal(1, await h.Links.CountAsync("select count(*) from account_audit where event = 'connect.revoke' and detail like '%replaced by the store%' and detail not like '%jos_inst_%'"));
-        Assert.Equal(0, FormCount((await h.GetAsync("/store")).Html, "/store/ai/connect"));          // linked at the place it runs: no Connect
+        Assert.Equal(0, HrefCount((await h.GetAsync("/store")).Html, "/store/ai/connect"));          // linked at the place it runs: no Connect
     }
 
     [Fact]
@@ -549,14 +550,17 @@ public class StoreConnectTests
     }
 
     [Fact]
-    public async Task The_tile_says_what_the_app_gets_strong_rights_marked_and_the_job_page_says_what_its_code_gave()
+    public async Task An_app_with_strong_rights_is_installed_from_its_page_that_says_them_and_the_job_page_says_what_its_code_gave()
     {
         await using var h = await StoreHost.StartAsync();
         h.Docker.Extras["todo"] = new() { ["hubScopes"] = new[] { "agent", "vault" } };
         var tiles = (await h.GetAsync("/store")).Html;
-        Assert.Contains("Gets:", tiles);
-        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(tiles, ">\\s*(Agents|Vault)\\s*<").Count);          // the strong ones are badges
-        var job = StoreHost.JobIdOf((await h.TapAsync(Todo)).Answer);
+        Assert.Equal(0, FormCount(tiles, "/store/todo/install"));          // strong rights: no tap from the list, the key leads to the page that says them
+        Assert.Equal(2, HrefCount(tiles, Todo));          // the name and the key
+        var app = (await h.GetAsync(Todo)).Html;
+        Assert.Contains("Send requests to the agents", app);
+        Assert.Contains("Store data encrypted in JulOS", app);
+        var job = StoreHost.JobIdOf(await h.PostAsync(Todo, ("quick", "1")));
         var page = (await h.GetAsync("/store/installs/" + job)).Html;
         Assert.Contains("Rights given", page);
         Assert.Contains("Store data encrypted in JulOS", page);
@@ -596,9 +600,9 @@ public class StoreConnectTests
         h.Docker.SystemApps.UnionWith(["caddy", "docker-app", "ai"]);
         var html = (await h.GetAsync("/store")).Html;
         Assert.Equal(1, FormCount(html, "/store/todo/connect"));
-        Assert.Equal(1, FormCount(html, "/store/ai/connect"));          // a system app that runs and has no link: Connect too
-        Assert.Equal(0, FormCount(html, "/store/caddy/connect"));
-        Assert.Equal(0, FormCount(html, "/store/docker-app/connect"));
+        Assert.Equal(1, HrefCount(html, "/store/ai/connect"));          // a system app that runs and has no link: Connect too (a strong right: by way of its page)
+        Assert.Equal(0, FormCount(html, "/store/caddy/connect") + HrefCount(html, "/store/caddy/connect"));
+        Assert.Equal(0, FormCount(html, "/store/docker-app/connect") + HrefCount(html, "/store/docker-app/connect"));
         Assert.Equal(1, HrefCount(html, "/store/todo/install"));          // the name only: no Install for an app that runs
         Assert.Equal(0, FormCount(html, "/store/todo/install"));
 

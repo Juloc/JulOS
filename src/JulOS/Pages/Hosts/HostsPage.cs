@@ -37,10 +37,12 @@ public sealed class HostsPage(ReadHosts read) : Page
     // state and version in one cell (user test 2026-12-12, #8: the table scrolled sideways at 1440 px); the version and the "behind" mark only when an agent is paired
     private static void AgentCell(ref Html h, HostView x)
     {
+        if (x.Agent is not { } a) { State(ref h, x); return; }
+        h.Open(Tag.Span); h.Class("cluster"u8);
         State(ref h, x);
-        if (x.Agent is not { } a) return;
-        h.Text(" "); h.Text(a.Version ?? "?");
-        if (a.Outdated) { h.Text(" "); Badge.Write(ref h, "host.outdated", "wait"); }
+        h.Open(Tag.Span); h.Text(a.Version ?? "?"); h.Close(Tag.Span);
+        if (a.Outdated) Badge.Write(ref h, "host.outdated", "wait");
+        h.Close(Tag.Span);
     }
 
     public override async ValueTask Load(PageContext c)

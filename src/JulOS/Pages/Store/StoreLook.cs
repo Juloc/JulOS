@@ -22,7 +22,7 @@ internal static class StoreLook
         return new MediaHero(title, text)
         {
             Shot = shot, Tone = shot is null ? null : StoreShelves.Tone(category, app), Image = cover, Primary = primary, Secondary = secondary,
-            Tags = bare ? [] : tags, Facts = bare ? [.. tags.Select(t => t.Text)] : [], Back = bare ? null : back,
+            Tags = bare ? [] : tags, Facts = bare ? [.. tags.Select(t => t.Text)] : [], Back = bare ? null : back, BackWideOnly = true,
         };
     }
 

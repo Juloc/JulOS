@@ -50,15 +50,16 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
             return;
         }
         // the title is the app's name, never its id (decision 142); the banner carries the way back (decision 149)
-        if (StoreLook.Pictured(v.App, v.Shots, v.HasIcon)) page.TitleOf(v.Label).HeadInBar();
+        if (StoreLook.Pictured(v.App, v.Shots, v.HasIcon)) page.TitleOf(v.Label).Back("/store").HeadInBar();
         else page.TitleOf(v.Label).Action(new LinkButton("/store", "approvals.back", ButtonKind.Outline) { IconName = Ic.Left });          // a banner without a picture has no way back of its own
         page.Add(new Banner(v));
+        if (Form.Problem is not null) page.Add(new ProblemNotice(Form.Problem));          // a start that was refused: said under the banner, where the press was, not only at the form further down
         if (v.History is [{ State: "running" } running, ..])
         {
             page.Add(InstallJob.Region(running));
             page.Add(new El(Tag.Div, new LinkButton("/store/installs/" + running.Id.ToString("D"), "store.progress", ButtonKind.Outline) { IconName = Ic.Clock }).Class("cluster"));
         }
-        if (v.Foreign) page.Add(new Notice("warn", new T("store.foreign_text")));          // an app of another platform: said before anything else the page offers (decision 129)
+        if (v.Foreign && !v.Installed) page.Add(new Notice("info", new T("store.foreign_text")));          // an app of another platform: said before anything else the page offers (decision 129)
         if (v.DockerAccess) page.Add(new Notice("warn", new T("store.docker_access_text")));          // only when the docker app says the app mounts the Docker socket
 
         List<IComponent> main = [], side = [];
@@ -102,7 +103,7 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
             card.Add(new GrantLine(grant));
             card.Add(new El(Tag.Div, new PostButton("/store/" + v.App + "/grant", "store.grant") { Kind = ButtonKind.Outline, IconName = Ic.Key }).Class("cluster"));
         }
-        side.Add(new Card("store.manage", [.. card]));
+        side.Add(new Card("store.manage", [.. card]) { Id = "manage" });
         // "Uninstall and delete data": a different choice, a card of its own with its own question (not for a system app, never in the list)
         if (!v.System) side.Add(new Card("store.delete_data", new Muted(new T("store.delete_data_hint")), new El(Tag.Div, new LinkButton($"/store/{v.App}/uninstall-data", "store.uninstall_data", ButtonKind.Outline) { IconName = Ic.Trash, Dialog = true }).Class("cluster")));
     }
@@ -139,7 +140,7 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
         return facts.Count == 0 ? null : new Card("store.facts", new Facts([.. facts]));
     }
 
-    private static IComponent Day(DateTimeOffset day) => new Text(day.UtcDateTime.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+    private static IComponent Day(DateTimeOffset day) => new Markup((ref Html h) => h.ShortDate(DateOnly.FromDateTime(day.UtcDateTime)));
 
     private static Card? History(ProposalView v) => v.History is { Count: > 0 } rows
         ? new Card("store.history", new Table<InstallRow>(rows, StorePage.Recent, "store.recent_empty") { LabelKey = "store.recent" }) : null;
@@ -154,13 +155,16 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
             if (v.Category is { } category) tags.Add(new MediaTag(category));
             if ((v.Installed ? v.About?.RunningVersion ?? v.Version : v.Version) is { } version) tags.Add(new MediaTag("Version " + version));
             tags.Add(!v.Installed ? new MediaTag(h.Plain("store.state.not_installed"), Dot: MediaDot.Quiet)
-                : StoreShelves.UpdateReady(v.Installed, v.System, v.Blocked, v.About?.RunningVersion, v.Version) ? new MediaTag(h.Plain("store.state.update"), IconName: "upload", Dot: MediaDot.Info)
+                : StoreShelves.UpdateReady(v.Installed, v.System, v.Blocked, v.About?.RunningVersion, v.Version) ? new MediaTag(h.Plain("store.state.update"), IconName: "upload")
                 : new MediaTag(h.Plain("store.state.installed"), Dot: MediaDot.Ok));
-            var primary = v.Installed
+            var update = StoreShelves.UpdateReady(v.Installed, v.System, v.Blocked, v.About?.RunningVersion, v.Version);
+            var open = v.OpenAt is { } there ? new LinkButton(there, "store.open", ButtonKind.Neutral) { IconName = Ic.External, NewTab = true } : null;
+            var primary = update ? new LinkButton("#manage", "store.update", ButtonKind.Primary) { IconName = "upload" }          // the card below holds the key that starts it
+                : v.Installed
                 ? v.OpenAt is { } at ? new LinkButton(at, "store.open", ButtonKind.Primary) { IconName = Ic.External, NewTab = true }
                     : !v.Linked && !v.Foreign && StoreRules.Connectable(v.App) ? new LinkButton($"/store/{v.App}/connect", "store.connect_app", ButtonKind.Primary) { IconName = Ic.Link } : null
                 : v.Blocked is null ? new LinkButton("#install", "store.install", ButtonKind.Primary) { IconName = "download" } : null;
-            var secondary = v.About?.Notes is null ? null : new LinkButton("#notes", "store.whats_new", ButtonKind.Neutral) { IconName = Ic.Info };
+            var secondary = update && open is not null ? open : v.About?.Notes is null ? null : new LinkButton("#notes", "store.whats_new", ButtonKind.Neutral) { IconName = Ic.Info };
             StoreLook.Hero(v.App, v.Label, v.Summary?.For(language) ?? "", v.Shots, v.Category, v.HasIcon, primary, secondary, [.. tags], back: "/store").Write(ref h);
         }
     }

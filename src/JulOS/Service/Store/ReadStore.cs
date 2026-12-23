@@ -17,14 +17,15 @@ public sealed class ReadStore(DockerAppClient docker, JulOS.Desktop.DeskMemory d
 
     /// <summary>
     /// The address an installed app is opened at (step 5, decision 117): the origin of its live link (the id the app gave when it linked), else the one the owner confirmed at the last install, connect or reinstall of the store when nothing took the app away after, else, for the docker app, the
-    /// address in the settings, else the one origin of the desk (<see cref="JulOS.Links.AppOrigins"/>) that fits the app's id. All of them rows or settings the owner or an install made, never a request; each is read as an origin, http or https only (<see cref="ToolRules.OriginOf"/>).
+    /// address in the settings, else the one origin of the desk (<see cref="JulOS.Links.AppOrigins"/>) that fits the app's id, else, for a foreign app alone, the stack's address as the docker app says it. All of them rows or settings the owner or an install made, never a request; each is read as an origin, http or https only (<see cref="ToolRules.OriginOf"/>).
     /// </summary>
     internal static string? OpenAt(DockerApp a, Latest? last, string? linkOrigin, string? storeOrigin, string? dockerOrigin, IEnumerable<string> deskOrigins)
     {
         if (!a.Installed) return null;
         var fromStore = last is not null && last.Kind != "uninstall" ? storeOrigin : null;
         // the start path the entry names (a clean path, else none) is added to the address; the origin comes from the owner's rows as before
-        return StoreRules.WithPath(ToolRules.OriginOf(linkOrigin) ?? ToolRules.OriginOf(fromStore) ?? (a.Id == "docker-app" ? ToolRules.OriginOf(dockerOrigin) : null) ?? StoreRules.OriginFor(a.Id, deskOrigins), a.Path);
+        return StoreRules.WithPath(ToolRules.OriginOf(linkOrigin) ?? ToolRules.OriginOf(fromStore) ?? (a.Id == "docker-app" ? ToolRules.OriginOf(dockerOrigin) : null) ?? StoreRules.OriginFor(a.Id, deskOrigins)
+            ?? (a.Foreign && a.Address is { } stack ? StoreRules.OriginOf(stack) : null), a.Path);          // a foreign app the store did not install: where the docker app says its stack answers (https only)
     }
 
     /// <summary>The origin of the live link that names the app at its stack address (the one the app page and the tile open at, shared so both agree): when the docker app says where the stack runs only a link AT that address counts.</summary>

@@ -67,7 +67,7 @@ public sealed class StorePage(ReadStore read, TimeProvider clock) : Page
             if (news.Count > 0) page.Add(new Markup((ref Html h) =>
             {
                 var (language, isNew, updated) = (h.Texts.Language, h.Plain("store.hero.new"), h.Plain("store.hero.updated"));
-                new HeroCarousel("store-hero", [.. news.Select(x => Slide(x.App, x.News == AppNews.New ? new MediaTag(isNew, IconName: "spark", Dot: MediaDot.Ok) : new MediaTag(updated, IconName: "upload", Dot: MediaDot.Info), language))]) { Seconds = 8 }.Write(ref h);
+                new HeroCarousel("store-hero", [.. news.Select(x => Slide(x.App, x.News == AppNews.New ? new MediaTag(isNew, IconName: "spark") : new MediaTag(updated, IconName: "upload"), language))]) { Seconds = 8 }.Write(ref h);
             }));
         }
         var categories = apps.Select(a => a.Category).OfType<string>().Concat(asked.Categories).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)

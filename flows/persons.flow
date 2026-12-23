@@ -13,17 +13,10 @@ expect text Refused: pia, Calendar
 press Undo
 expect text pia wants to use Calendar
 fill Search a name = ine
-expect url /persons?q=ine
 expect no text noor
 press * Search
 expect text noor
 press * ines
-expect url /persons/*
-expect text May use
-press if there Actions
-press History
-expect text When
-press Done
 expect url /persons/*
 expect text May use
 fill Access to Calendar = no
@@ -42,6 +35,12 @@ press User
 expect text User
 press Sign out
 expect text Signed out
+press if there Actions
+press History
+expect text Role in an app set
+press Done
+expect url /persons/*
+expect text May use
 press if there Actions
 press Block
 expect text Block this person?

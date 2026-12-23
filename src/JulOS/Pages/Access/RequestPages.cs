@@ -1,12 +1,14 @@
 using Base.Service;
 using Base.Ui;
+using Base.Web.Notifications;
 using JulOS.Hub;
 
 namespace JulOS.Access;
 
 /// <summary>The question about one request for access (decision 28): the role the person gets (the form suggests the default role of the app) and a way to turn the request away. The owner alone; a request that was answered meanwhile is a 404.</summary>
+[Budget(Calls = 3, Trips = 12)]
 [Page("/centre/apps/{id:guid}/requests/{userId:guid}", HubPermissions.Centre, MaxBody = 4096)]
-public sealed class RequestApprovePage(ReadApp read, ApproveAppRequest approve) : Page
+public sealed class RequestApprovePage(ReadApp read, ApproveAppRequest approve, Notifier notifier) : Page
 {
     private AppView _app = default!;
     private AppRequest _request = default!;
@@ -28,7 +30,11 @@ public sealed class RequestApprovePage(ReadApp read, ApproveAppRequest approve) 
     {
         var id = IdOf(c);
         var result = await c.Run(approve, new RequestDecision(id, UserOf(c), form.Get("role")));
-        if (result.Ok) return PageResult.Redirect($"/centre/apps/{id}", "access.approved");
+        if (result.Ok)
+        {
+            await RequestNoticeWorker.ResolveAsync(notifier, c.Caller!.UserId, id, UserOf(c), c.Ct);
+            return PageResult.Redirect($"/centre/apps/{id}", "access.approved");
+        }
         return result.Error!.Code == AccessErrors.RequestMissing.Code ? PageResult.Redirect($"/centre/apps/{id}") : PageResult.Again(result.Error);
     }
 
@@ -49,8 +55,9 @@ public sealed class RequestApprovePage(ReadApp read, ApproveAppRequest approve) 
 }
 
 /// <summary>The question before a request is turned away (DIALOG-01). The person keeps their account and may ask again.</summary>
+[Budget(Calls = 3, Trips = 12)]
 [Page("/centre/apps/{id:guid}/requests/{userId:guid}/refuse", HubPermissions.Centre, MaxBody = 4096)]
-public sealed class RequestRefusePage(ReadApp read, RefuseAppRequest refuse) : Page
+public sealed class RequestRefusePage(ReadApp read, RefuseAppRequest refuse, Notifier notifier) : Page
 {
     private AppView _app = default!;
     private AppRequest _request = default!;
@@ -72,7 +79,11 @@ public sealed class RequestRefusePage(ReadApp read, RefuseAppRequest refuse) : P
     {
         var id = IdOf(c);
         var result = await c.Run(refuse, new RequestDecision(id, UserOf(c), null));
-        if (result.Ok) return PageResult.Redirect($"/centre/apps/{id}", "access.refused");
+        if (result.Ok)
+        {
+            await RequestNoticeWorker.ResolveAsync(notifier, c.Caller!.UserId, id, UserOf(c), c.Ct);
+            return PageResult.Redirect($"/centre/apps/{id}", "access.refused");
+        }
         return result.Error!.Code == AccessErrors.RequestMissing.Code ? PageResult.Redirect($"/centre/apps/{id}") : PageResult.Again(result.Error);
     }
 

@@ -2,6 +2,8 @@ using Base.Accounts;
 using Base.Core;
 using Base.Service;
 using Base.Ui;
+using Base.Web.Notifications;
+using JulOS.Access;
 using JulOS.Desktop;
 using JulOS.Hub;
 
@@ -12,9 +14,9 @@ namespace JulOS.People;
 /// Block, unblock, delete, history, the role in JulOS and a new invitation link are the base's own dialogs and pages; they come back here.
 /// </summary>
 // Budget: a visit is three reads (the list beside it, the person, what JulOS knows). A post is one write (the role: with the history line and the queued logouts, or the devices) and, when it fails, the visit again.
-[Budget(Calls = 3, Trips = 14)]
+[Budget(Calls = 3, Trips = 18)]
 [Page("/persons/{id:guid}", HubPermissions.Centre, MaxBody = 4096)]
-public sealed class PersonDetailPage(ReadPersonAccess access, ListPeople list, ReadPerson read, SetAppRole setRole, EndPersonDevices endDevices, TextCatalog texts) : Page
+public sealed class PersonDetailPage(ReadPersonAccess access, ListPeople list, ReadPerson read, SetAppRole setRole, EndPersonDevices endDevices, TextCatalog texts, Notifier notifier) : Page
 {
     private PersonAccess _access = default!;
     private PersonListed _person = default!;
@@ -63,6 +65,7 @@ public sealed class PersonDetailPage(ReadPersonAccess access, ListPeople list, R
                 // the switch is the whole answer: off takes the role away; on gives the chosen role, else the app's default
                 var role = form.Get("on") == "1" ? form.Get("role") is { Length: > 0 } chosen ? chosen : form.Get("default") : null;
                 var set = await c.Run(setRole, new AppRoleInput(app, id, role));
+                if (set.Ok && role is not null) await RequestNoticeWorker.ResolveAsync(notifier, c.Caller.UserId, app, id, c.Ct);          // a role given answers a waiting request
                 return Done(set.Error, "persons.saved");
             case "end":
                 if (!Guid.TryParse(form.Get("session"), out var session)) return PageResult.Fail(Error.NotFound());
@@ -112,7 +115,7 @@ public sealed class PersonDetailPage(ReadPersonAccess access, ListPeople list, R
     {
         var parts = new List<IComponent> { new HiddenField("do", "app"), new HiddenField("app", app.Id.ToString("D")), new HiddenField("default", app.DefaultRole) };
         if (role is not null && app.Roles.Count > 1)
-            parts.Add(new FormSelect("role", "persons.role_in", Form, [.. app.Roles.Select(r => new Choice(r, "", Text: PersonParts.RoleWords(texts, _lang, app.Roles, r)))], role) { Id = "role-" + app.Id.ToString("N"), Dropdown = true, LabelInside = true });
+            parts.Add(new FormSelect("role", "persons.role_in", Form, [.. app.Roles.Select(r => new Choice(r, "", Text: PersonParts.RoleWords(texts, _lang, app.Roles, r)))], role) { Id = "role-" + app.Id.ToString("N"), Dropdown = true, HideLabel = true });
         parts.Add(new FormSwitch("on", "persons.switch", Form, start: role is not null) { Words = [("app", app.Name)], HideLabel = true });
         return new Form($"/persons/{_person.Person.Id:D}", [.. parts]) { Id = "app-" + app.Id.ToString("N"), Autosave = true, SwapParts = [Part], Confirms = SetAppRole.Purpose, Layout = "cluster end" };
     }

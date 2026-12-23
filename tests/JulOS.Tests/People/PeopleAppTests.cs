@@ -1,5 +1,11 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using Base.Data;
+using Base.Ui;
+using Base.Web.Notifications;
+using JulOS.Access;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using JulOS.People;
 using JulOS.Tests.Access;
 using JulOS.Tests.Import;
@@ -37,6 +43,8 @@ public class PeopleAppTests
             (Person(guest), [("do", "end"), ("session", Guid.NewGuid().ToString())]),
             (Person(guest), [("do", "endall")]),
             ($"/persons/undo/{AccessHost.SecondId}/{guest}/allow", []),
+            ($"/persons/answer/{AccessHost.SecondId}/{guest}/allow", []),
+            ($"/persons/answer/{AccessHost.SecondId}/{guest}/refuse", []),
         };
         foreach (var (token, id) in new[] { (a.Member, OldInstall.MemberId), (admin.Token, admin.Id) })
         {
@@ -127,6 +135,58 @@ public class PeopleAppTests
         a.Host.Clock.Advance(TimeSpan.FromHours(25));
         await AskAsync(a, await a.Host.SessionOfAsync(OldInstall.GuestId));
         Assert.Equal(1, await a.Host.CountAsync("select count(*) from app_requests"));
+    }
+
+    private static async Task AnnounceAsync(AccessHost a)
+    {
+        var sp = a.Host.Kit.App.Services;
+        await new RequestNoticeWorker(sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<ReadRequestNotices>(), sp.GetRequiredService<MarkRequestAnnounced>(), sp.GetRequiredService<Notifier>(), sp.GetRequiredService<TextCatalog>(),
+            NullLogger<RequestNoticeWorker>.Instance).RoundAsync(CancellationToken.None);
+    }
+
+    private static Task<long> ButtonsAsync(AccessHost a) => a.Host.CountAsync($"select count(*) from notifications where user_id = '{OldInstall.OwnerId}' and kind = 'access' and actions is not null");
+
+    [Theory]
+    [InlineData("allow", true)]
+    [InlineData("refuse", false)]
+    public async Task The_buttons_of_the_notification_answer_the_request_and_go(string what, bool allowed)
+    {
+        await using var a = await AccessHost.StartAsync();
+        await AskAsync(a, await a.Host.SessionOfAsync(OldInstall.GuestId));
+        await AnnounceAsync(a);
+        Assert.Equal(1, await ButtonsAsync(a));
+        var path = $"/persons/answer/{AccessHost.SecondId}/{OldInstall.GuestId}/{what}";
+
+        // one press, with the very fields the button in the bell's list sends: it is the confirmation of the step, so nothing asks "Really?"
+        var fields = Fields((await a.GetAsync("/notifications", a.Owner)).Html, path);
+        var done = await a.PostAsync(path, a.Owner, null, fields);
+        Assert.Equal(HttpStatusCode.SeeOther, done.Status);
+        Assert.Equal("/notifications", done.Location);
+        Assert.Equal(allowed, (await a.RolesOfAsync("test-guest")).Contains("Second App=viewer"));
+        Assert.Equal(0, await a.Host.CountAsync("select count(*) from app_requests"));
+        Assert.Equal(0, await ButtonsAsync(a));
+
+        // pressed again (another tab, a toast that is still there): no error page
+        Assert.Equal(HttpStatusCode.SeeOther, (await a.PostAsync(path, a.Owner, null, fields)).Status);
+    }
+
+    /// <summary>The hidden fields of the form on a page that posts to <paramref name="action"/>.</summary>
+    private static (string, string)[] Fields(string html, string action)
+    {
+        var form = Regex.Match(html, "<form[^>]*action=\"" + Regex.Escape(action) + "\"[^>]*>(.*?)</form>", RegexOptions.Singleline);
+        Assert.True(form.Success, "no button to " + action);
+        return [.. Regex.Matches(form.Groups[1].Value, "<input type=\"hidden\" name=\"([^\"]+)\" value=\"([^\"]*)\"").Select(m => (m.Groups[1].Value, WebUtility.HtmlDecode(m.Groups[2].Value)))];
+    }
+
+    [Fact]
+    public async Task An_answer_given_elsewhere_takes_the_buttons_of_the_notification()
+    {
+        await using var a = await AccessHost.StartAsync();
+        await AskAsync(a, await a.Host.SessionOfAsync(OldInstall.GuestId));
+        await AnnounceAsync(a);
+        Assert.Equal(1, await ButtonsAsync(a));
+        Assert.Equal(HttpStatusCode.SeeOther, (await a.OwnerPostAsync($"/centre/apps/{AccessHost.SecondId}/requests/{OldInstall.GuestId}/refuse")).Status);
+        Assert.Equal(0, await ButtonsAsync(a));
     }
 
     [Fact]

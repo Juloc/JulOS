@@ -120,6 +120,8 @@ public static class JulOSHost
         builder.AddBase(options is null ? OptionsFor(owner, links, desk) : options(OptionsFor(owner, links, desk)));
         AddTools(builder.Services);
         builder.Services.AddSingleton<IAiAzp, ToolAiAzp>();          // the one answer of JulOS to the sign-in code's seam (the discovery names the AI app's azp)
+        builder.Services.AddScoped<JulOS.People.RequestAnswering>();
+        builder.Services.AddScoped<Base.Ui.IHintNames, JulOS.People.AnswerNames>();          // the names in the hint after an answer to a request
         builder.Services.AddSignIn();          // the sign-in code of JulOS.Core: its services, stores, hook and logout delivery (docs/SIGNIN-SERVICE.md)
         AddAccess(builder.Services);
         AddLinks(builder.Services);

@@ -15,7 +15,7 @@ namespace JulOS.People;
 // Budget: a visit is two reads. A post is a read (the person's name and language for the notice) and the answer, which runs on its own transaction with the history line and the queued logouts, and the notice to the person.
 [Budget(Calls = 3, Trips = 16)]
 [Page("/persons", HubPermissions.Centre, MaxBody = 4096)]
-public sealed class PersonsPage(ReadPeopleAccess access, ListPeople list, ApproveAppRequest approve, RefuseAppRequest refuse, Notifier notifier, TextCatalog texts) : Page
+public sealed class PersonsPage(ReadPeopleAccess access, ListPeople list, RequestAnswering answering, TextCatalog texts) : Page
 {
     private PeopleAccess _access = default!;
     private IReadOnlyList<PersonListed> _people = [];
@@ -78,20 +78,8 @@ public sealed class PersonsPage(ReadPeopleAccess access, ListPeople list, Approv
         var role = a.Value.Apps.FirstOrDefault(x => x.Id == appId)?.DefaultRole;
         // a person who had a role in the app already loses it by an Undo, so none is offered then
         var had = a.Value.Roles.Any(r => r.AppId == appId && r.UserId == userId);
-        var done = allow ? await c.Run(approve, new RequestDecision(appId, userId, role)) : await c.Run(refuse, new RequestDecision(appId, userId, null));
-        if (!done.Ok) return done.Error!.Code == "access.request_missing" ? PageResult.Redirect("/persons", "persons.request_gone") : PageResult.Fail(done.Error);
-        if (allow) await TellAsync(request, c.Ct);
+        if (await answering.AnswerAsync(c, request, role, allow) is { } error) return error.Code == "access.request_missing" ? PageResult.Redirect("/persons", "persons.request_gone") : PageResult.Fail(error);
         return PageResult.Redirect($"/persons?did={(allow ? Allow : Refuse)}&app={appId:D}&user={userId:D}{(had ? "&undo=0" : "")}");
-    }
-
-    /// <summary>The person hears of the yes in their own language ("you get told" on the page of a refused sign-in).</summary>
-    private Task TellAsync(WaitingRequest r, CancellationToken ct)
-    {
-        var set = texts.For(r.Lang);
-        static string Plain(TextSet set, string key) => System.Net.WebUtility.HtmlDecode(System.Text.Encoding.UTF8.GetString(set.Get(key)));
-        var body = Plain(set, "persons.notice_body").Replace("{app}", new string([.. r.AppName.Where(x => !char.IsControl(x))]));
-        return notifier.SendAsync(r.UserId, new NotificationDraft("access", Plain(set, "persons.notice_title"),
-            body.Length > NotificationRules.MaxBody ? body[..NotificationRules.MaxBody] : body, "/", "info", "allowed" + r.AppId.ToString("N")), ct);
     }
 
     private Column<PersonListed>[] Columns =>
@@ -168,7 +156,7 @@ public sealed class PersonsPage(ReadPeopleAccess access, ListPeople list, Approv
 /// <summary>The "Undo" of an answer to a request: the press of the toast posts here. The owner alone.</summary>
 [Budget(Calls = 3, Trips = 10)]
 [Page("/persons/undo/{app:guid}/{user:guid}/{what}", HubPermissions.Centre, PostOnly = true, MaxBody = 4096)]
-public sealed class PersonsUndoPage(ReopenAppRequest reopen) : Page
+public sealed class PersonsUndoPage(ReopenAppRequest reopen, Notifier notifier) : Page
 {
     public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
 
@@ -177,7 +165,10 @@ public sealed class PersonsUndoPage(ReopenAppRequest reopen) : Page
         var what = c.Route("what");
         if (what is not ("allow" or "refuse")) return PageResult.Fail(Error.NotFound());
         var done = await c.Run(reopen, new ReopenRequest(c.RouteGuid("app") ?? Guid.Empty, c.RouteGuid("user") ?? Guid.Empty, what == "allow"));
-        return done.Ok ? PageResult.Redirect("/persons", "persons.undone") : PageResult.Fail(done.Error!);
+        if (!done.Ok) return PageResult.Fail(done.Error!);
+        // the question was answered once: the owner's notification keeps no button (the request waits on /persons)
+        await RequestNoticeWorker.ResolveAsync(notifier, c.Caller!.UserId, c.RouteGuid("app") ?? Guid.Empty, c.RouteGuid("user") ?? Guid.Empty, c.Ct);
+        return PageResult.Redirect("/persons", "persons.undone");
     }
 
     public override void Define(PageBody page) => page.Title("persons.title");

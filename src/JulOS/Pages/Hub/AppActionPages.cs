@@ -108,8 +108,9 @@ public sealed class AppDeletePage(ReadApp read, DeleteApp delete) : Page
 /// The role of one person in one app: gives, changes or takes away (no access). The choice is the roles the app offers and "no access". The owner is given nothing (they are admin in every app) and does not get this page; a person who is not active is a 404.
 /// The change applies with the next sign-in of the person in the app, whose sessions in it end at once (the logout tokens). A dangerous step (AUTH-15).
 /// </summary>
+[Budget(Calls = 3, Trips = 12)]
 [Page("/centre/apps/{id:guid}/roles/{userId:guid}", HubPermissions.Centre, MaxBody = 4096)]
-public sealed class AppRolePage(ReadApp read, SetAppRole set) : Page
+public sealed class AppRolePage(ReadApp read, SetAppRole set, Base.Web.Notifications.Notifier notifier) : Page
 {
     private AppView _app = default!;
     private AppPerson _person = default!;
@@ -135,6 +136,7 @@ public sealed class AppRolePage(ReadApp read, SetAppRole set) : Page
         var id = IdOf(c);
         var role = form.Get("role");
         var result = await c.Run(set, new AppRoleInput(id, UserOf(c), string.IsNullOrEmpty(role) ? null : role));
+        if (result.Ok && !string.IsNullOrEmpty(role)) await JulOS.Access.RequestNoticeWorker.ResolveAsync(notifier, c.Caller!.UserId, id, UserOf(c), c.Ct);          // a role given answers a waiting request
         return result.Ok ? PageResult.Redirect($"/centre/apps/{id}", "centre.role_saved") : PageResult.Again(result.Error!);
     }
 

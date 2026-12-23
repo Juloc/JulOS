@@ -120,6 +120,8 @@ public static class JulOSHost
         builder.AddBase(options is null ? OptionsFor(owner, links, desk) : options(OptionsFor(owner, links, desk)));
         AddTools(builder.Services);
         builder.Services.AddSingleton<IAiAzp, ToolAiAzp>();          // the one answer of JulOS to the sign-in code's seam (the discovery names the AI app's azp)
+        builder.Services.AddScoped<JulOS.People.RequestAnswering>();
+        builder.Services.AddScoped<Base.Ui.IHintNames, JulOS.People.AnswerNames>();          // the names in the hint after an answer to a request
         builder.Services.AddSignIn();          // the sign-in code of JulOS.Core: its services, stores, hook and logout delivery (docs/SIGNIN-SERVICE.md)
         AddAccess(builder.Services);
         AddLinks(builder.Services);
@@ -148,6 +150,7 @@ public static class JulOSHost
         links.Bind(app.Services);
         app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(30) });          // the agents' link (decision 47)
         app.UseBase();
+        app.Use(JulOS.People.PeopleRedirects.Run);          // the old addresses of the people lead to /persons
         app.MapBase();
         app.MapIssuerDoors();          // the sign-in centre's doors outside /api (IssuerPaths.RawDoors)
         app.MapVaultDoors();           // the vault under /api/vault/v1 (VaultPaths.RawDoors)

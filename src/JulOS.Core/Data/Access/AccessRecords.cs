@@ -14,7 +14,14 @@ public sealed record AppRequest(Guid AppId, Guid UserId, string Name, DateTimeOf
 public sealed record RequestDecision(Guid AppId, Guid UserId, string? Role);
 
 /// <summary>An app a person may invite to, with the roles they may give in it: the owner every role the app offers, anybody else only the default role (and only in an app whose mode lets members invite and where they have a role themselves).</summary>
-public sealed record InviteChoice(Guid AppId, string Name, IReadOnlyList<string> Roles);
+public sealed record InviteChoice(Guid AppId, string Name, IReadOnlyList<string> Roles)
+{
+    /// <summary>The role a tick in the invitation gives: the app's default role, else its lowest one.</summary>
+    public string Default { get; init; } = "";
+
+    /// <summary>The address the app opens at (its link or first return address), for its picture; null: none known.</summary>
+    public string? Address { get; init; }
+}
 
 /// <summary>What the invitation page asks of the services first: the apps and roles the caller may give, and whether the caller is the owner (the owner's invitation is a step that asks "Really?", AUTH-15).</summary>
 public sealed record InviteChoices(bool Owner, IReadOnlyList<InviteChoice> Apps);
@@ -23,7 +30,11 @@ public sealed record InviteChoices(bool Owner, IReadOnlyList<InviteChoice> Apps)
 public sealed record InviteInput(string? Name, IReadOnlyList<(Guid AppId, string Role)> Roles);
 
 /// <summary>An invitation was made: the link's token (shown once by the page), the name and when it ends.</summary>
-public sealed record InviteMade(string Name, string Token, DateTimeOffset ExpiresAt);
+public sealed record InviteMade(string Name, string Token, DateTimeOffset ExpiresAt)
+{
+    /// <summary>The person who was made, so the page can lead to them.</summary>
+    public Guid PersonId { get; init; }
+}
 
 /// <summary>An app as the rules of access read it: its roles, whether it is on, its mode and the default role the owner chose (null: none chosen).</summary>
 public sealed record AppAccess(Guid Id, string Name, string ClientId, string[] Roles, bool Enabled, string Registration, string? DefaultRole);

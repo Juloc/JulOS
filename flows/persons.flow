@@ -1,0 +1,73 @@
+# The people app: the list, a request allowed and taken back, search while typing, a person (history and back, a switch off and on, the role, a device signed out, block and unblock),
+# an invitation (first without a name), its link copied, and the invited person deleted again.
+# The rows come from scripts/walkthrough-seed.sql: ines uses Calendar, pia asks for Calendar and has two devices.
+open /persons
+expect text pia wants to use Calendar
+press Allow
+expect text pia may now use Calendar
+press Undo
+expect text Taken back
+expect text pia wants to use Calendar
+press Refuse
+expect text Refused: pia, Calendar
+press Undo
+expect text pia wants to use Calendar
+fill Search a name = ine
+expect no text noor
+press * Search
+expect text noor
+press * ines
+expect url /persons/*
+expect text May use
+fill Access to Calendar = no
+expect text no access
+open /persons/00000000-0000-7000-8000-0000000000a1
+expect text no access
+fill Access to Calendar = yes
+expect no text no access
+fill Role = Administrator
+expect text Saved
+open /persons/00000000-0000-7000-8000-0000000000a1
+expect text Administrator
+fill Role = User
+expect text Saved
+# the devices of pia (a block ends them, and both widths run on the same rows, so not ines): the first width signs one out, the second the other
+open /persons/00000000-0000-7000-8000-0000000000a4
+press Sign out
+expect text Signed out
+press if there Actions
+press History
+expect text Device signed out
+press Done
+expect url /persons/*
+open /persons/00000000-0000-7000-8000-0000000000a1
+press if there Actions
+press Block
+expect text Block this person?
+press Block
+expect text Blocked
+press if there Actions
+press Unblock
+expect text Unblock this person?
+press Unblock
+expect text Active
+open /persons
+press Invite a person
+expect text Which apps?
+press Make the link
+expect text Which apps?
+expect url /persons
+fill Name = f-${run}
+fill Calendar = yes
+press Make the link
+expect text The invitation is ready
+press Copy*
+press Done
+expect url /persons/*
+expect text f-${run}
+press if there Actions
+press Delete
+expect text Delete
+press Delete
+expect url /persons
+expect no text f-${run}

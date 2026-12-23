@@ -39,3 +39,8 @@
   .card.as-well { padding: 0; background: none; box-shadow: none; }
   .as-head { padding-inline: 8px; }
 }
+/* a key that is more than one (a choice beside a switch) takes a line of its own on a phone, so the name keeps its room */
+@media (max-width: 559px) {
+  .as-foot:has(> .as-do select) { flex-wrap: wrap; }
+  .as-foot:has(> .as-do select) > .as-do { flex: 1 0 100%; display: flex; justify-content: flex-end; }
+}

@@ -4,6 +4,7 @@ using Base.Ui;
 using Base.Web;
 using Base.Web.Door;
 using JulOS.Access;
+using JulOS.Desktop;
 
 namespace JulOS.Hub;
 
@@ -39,7 +40,7 @@ public sealed class IssuerProblemPage(BaseAppOptions options) : Page
 [Page(IssuerPaths.NoAccess, Permissions.Session, MaxBody = 4096)]
 public sealed class IssuerNoAccessPage(ReadAppName readName, ReadAskState readAsk, RequestAppAccess ask, BaseAppOptions options) : Page
 {
-    private string? _app;
+    private AppLook? _app;
     private AskState _state = AskState.Closed;
     private AskResult? _sent;
     private Error? _problem;
@@ -75,7 +76,11 @@ public sealed class IssuerNoAccessPage(ReadAppName readName, ReadAskState readAs
     public override void Define(PageBody page)
     {
         page.Door().Title("oidc.noaccess.title");
-        var body = new List<IComponent> { new Notice("warn", _app is null ? new T("oidc.noaccess.text_unknown") : new Say("oidc.noaccess.text", ("app", _app))) };
+        var body = new List<IComponent>();
+        // the app's picture and name, when it is one (nothing for an unknown client id)
+        if (_app is not null)
+            body.Add(new RowList(new ListRow(new Avatar(_app.Name) { Image = FamilyPictures.For(null, _app.Address), Square = true, Size = AvatarSize.Head }, new Text(_app.Name), null)));
+        body.Add(new Notice("warn", _app is null ? new T("oidc.noaccess.text_unknown") : new Say("oidc.noaccess.text", ("app", _app.Name))));
         if (_sent == AskResult.Waiting) body.Add(new Notice("info", new T("access.ask_sent")));
         else if (_sent == AskResult.Joined) body.Add(new Notice("info", new T("access.ask_joined")));
         else if (_state == AskState.Waiting) body.Add(new Notice("info", new T("access.ask_waiting")));

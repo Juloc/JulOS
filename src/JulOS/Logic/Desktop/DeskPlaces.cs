@@ -18,9 +18,8 @@ public static class DeskPlaces
         new("julos.hosts", new Localized("Machines", "Rechner"), "/hosts", "computers agent remote pair", Symbol: "monitor", Picture: "hosts"),
         new("julos.store", new Localized("Store", "Store"), "/store", "install apps", OwnerOnly: true, Symbol: "bag", Picture: "store"),
         new("julos.centre", new Localized("Sign-in centre", "Anmelde-Zentrale"), "/centre", "sign in people roles", OwnerOnly: true, Symbol: "shield", Picture: "centre"),
-        new("julos.people", new Localized("People", "Personen"), "/people", "people accounts invite roles", OwnerOnly: true, Symbol: "user", Picture: "people"),
+        new("julos.people", new Localized("People", "Personen"), "/persons", "people accounts invite roles", OwnerOnly: true, Symbol: "user", Picture: "people"),
         new("julos.settings", new Localized("Settings", "Einstellungen"), "/settings", "appearance language colour", Symbol: "sliders", Picture: "settings"),
-        new("julos.invite", new Localized("Invite a person", "Person einladen"), "/invite", "invite person link access", Symbol: "plus", NeedsRole: true, Picture: "invite"),
     ];
 
     /// <summary>JulOS's own entry with the picture of the tile a window's path belongs to (the longest that fits), so a window that comes back with the page looks as it did when the tile opened it; no tile: the entry as it is.</summary>

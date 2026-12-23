@@ -72,15 +72,15 @@ public class ToolProposalDoorTests
     {
         await using var h = await ToolsHost.StartAsync();
         await h.ClientAsync("propose");
-        for (var i = 0; i < 5; i++) Assert.Equal(HttpStatusCode.Created, (await h.ProposeAsync("save_item", "{\"n\":" + i + "}")).Status);
+        for (var i = 0; i < ToolProposals.MaxWaitingPerClient; i++) Assert.Equal(HttpStatusCode.Created, (await h.ProposeAsync("save_item", "{\"n\":" + i + "}")).Status);
         var sixth = await h.ProposeAsync("save_item", "{\"n\":99}");
         Assert.Equal(HttpStatusCode.TooManyRequests, sixth.Status);
         Assert.Equal("too_many_waiting", sixth.Code);
         Assert.NotNull(sixth.RetryAfter);
         // the same request again is not a new one and is still answered
         Assert.Equal(HttpStatusCode.OK, (await h.ProposeAsync("save_item", "{\"n\":0}")).Status);
-        // arguments of more than 8 KB
-        var big = await h.ProposeAsync("other_tool", "{\"text\":\"" + new string('x', 9000) + "\"}");
+        // arguments of more than 64 KB
+        var big = await h.ProposeAsync("other_tool", "{\"text\":\"" + new string('x', 66_000) + "\"}");
         Assert.Equal("bad_args", big.Code);
         // a critical tool never runs on an approval, and a method is no tool to ask about
         Assert.Equal("critical_refused", (await h.ProposeAsync("tool_c", "{}", "critical")).Code);

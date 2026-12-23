@@ -443,6 +443,16 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         }
         if (pc.Error is { } failed) { if (result.Answer is { } lostToFailure) await lostToFailure.DisposeAsync(); await Plain(ctx, failed, caller); return; }
 
+        // a button of a notification (decision 949): the page took the post, so the person goes back to where they pressed it, with the page's notice; a failed one (the form shown again, a refusal) changes nothing
+        string? back = null;
+        if (form.Get(NoticeButtons.IdField) is { Length: > 0 } pressedNotice && caller is not null && result is { SessionToken: null, StepToken: null, EndSession: false }
+            && (result.Which == PageResult.Kind.Redirect || result.Which == PageResult.Kind.Show && result.ShowStatus == StatusCodes.Status200OK))
+        {
+            if (long.TryParse(pressedNotice, NumberStyles.None, CultureInfo.InvariantCulture, out var notice) && ctx.RequestServices.GetService<INoticeAnswers>() is { } answers)
+                await answers.AnsweredAsync(scope, caller, notice, request.PathBase.Value + request.Path.Value, ct);
+            back = RequestChecks.LocalOrNull(form.Get(NoticeButtons.BackField)) ?? Bell.Address;
+        }
+
         switch (result.Which)
         {
             case PageResult.Kind.RedirectOut:
@@ -497,7 +507,8 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
                 }
                 if (result.Hint is { } key && SetFor(ctx, caller).Has(key))
                     ctx.Response.Cookies.Append(Cookies.HintName(app, request.IsHttps), HintCookie.Encode(key, result.HintValues, result.HintAction, result.HintItem), Cookies.Options(request, HintAge));
-                if (RequestChecks.IsLocalPath(result.To!)) SeeOther(ctx, scope, result.To!, t0, t1);
+                if (back is not null) SeeOther(ctx, scope, back, t0, t1);
+                else if (RequestChecks.IsLocalPath(result.To!)) SeeOther(ctx, scope, result.To!, t0, t1);
                 else { SetCounts(ctx, scope, 0, t0, t1); await GoOn.WriteAsync(ctx, SetFor(ctx, caller), result.To!); }       // another server: a page that moves on, not a redirect a form-action would refuse
                 return;
 
@@ -611,6 +622,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
                 b.Open(Tag.H1); b.Class("sr-only"u8); if (body.TitleKey is not null) b.T(body.TitleKey); else b.Text(body.TitleText!); b.Close(Tag.H1);
             }
             desk.Write(ref b, shell, scope, caller, here);
+            Hint.Of(hint).Write(ref b);      // the notice of the post that led here, also on the desk (decision 949: the answer to a notification's button)
         }
         else if (caller is not null && shell is not null)
         {
@@ -630,7 +642,8 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
             ctx.Request.Cookies.TryGetValue(fromName, out var fromCookie);
             if (!inDesk && ShellFrame.PlaceToRemember(shell, scope, path, body.NamedPlace) is { } remember && remember != fromCookie && ctx.Request.Method == "GET")
                 ctx.Response.Cookies.Append(fromName, remember, Cookies.FromOptions(ctx.Request));
-            ShellFrame.Begin(ref b, shell, scope, caller, path, body.BackHref, body.NoBarTitle ? null : body.TitleKey, body.NoBarTitle ? null : body.TitleText, body.Badges, body.TopSlot, headItems, inDesk: inDesk, place: body.NamedPlace, bars: bars, toolbar: toolbar, hubFramed: !inDesk && HubFramed(ctx), from: fromCookie, headSlot: body.HeadSlotWanted, titleOnPhoneOnly: body.BarTitleOnPhoneOnly);
+            ShellFrame.Begin(ref b, shell, scope, caller, path, body.BackHref, body.NoBarTitle ? null : body.TitleKey, body.NoBarTitle ? null : body.TitleText, body.Badges, body.TopSlot, headItems, inDesk: inDesk, place: body.NamedPlace, bars: bars, toolbar: toolbar, from: fromCookie, headSlot: body.HeadSlotWanted, hubFramed: !inDesk && HubFramed(ctx), titleOnPhoneOnly: body.BarTitleOnPhoneOnly, searchInPage: body.SearchStays, fitTitle: body.FitTitle);
+            if (body.Large || body.SearchStays || body.FitTitle) b.Use("c/PageOptions.css");
             if (ctx.Request.Query.ContainsKey(DeskPlaces.NoDesk)) b.Use("kit.js");     // kit.js takes ?nodesk=1 out of the address (decision 509); a plain page loads it only then (JulOS)
             Hint.Of(hint).Write(ref b);
             banner?.Write(ref b);      // "N of M done" for an administrator (decision 792)
@@ -640,7 +653,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
             var backIsList = listBack is not null && (body.BackHref is null || ShellFrame.WithoutFragment(body.BackHref) == listBack);
             if (!body.NoHead) new PageHead(body.TitleKey, body.TitleText, body.SubKey, body.SubText, body.BackHref ?? listBack, body.ActionList, null, body.KeepsTitle) { Acts = acts, BackIsList = backIsList }.Write(ref b);
             else if (acts is not null) { b.Open(Tag.Div); b.Class("page-head"u8); b.Class("acts-only"u8); acts.WriteButtons(ref b, ShellFrame.PageMorePage, "page-acts"); b.Close(Tag.Div); }
-            b.Open(Tag.Div); b.Class("page"u8); b.Class(body.LayoutClasses); if (ShellFrame.InSettings(shell, path)) b.Class("settings-page"u8);      // under the settings and the administration the content uses the width beside the side menu (decision 859)
+            b.Open(Tag.Div); b.Class("page"u8); b.Class(body.LayoutClasses); if (body.Large) b.Class("large-heads"u8); if (body.SearchStays) b.Class("search-stays"u8); if (ShellFrame.InSettings(shell, path)) b.Class("settings-page"u8);      // under the settings and the administration the content uses the width beside the side menu (decision 859)
             foreach (var c in body.Children)
             {
                 if (c is ActionBar) continue;

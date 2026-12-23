@@ -24,7 +24,7 @@ public class AccessTests
         // a third app the person is not invited to
         await a.Host.Data.ExecAsync("insert into oidc_apps (name, client_id, secret_hash, redirect_uris, roles) values ('Third App', 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', 'seed-filler-hash', array['https://third.example.com/cb'], array['member'])", CancellationToken.None);
 
-        var made = await a.OwnerPostAsync("/invite", ("name", "newbie"), (AccessHost.Field(OldInstall.AppId), "editor"), (AccessHost.Field(AccessHost.SecondId), "viewer"));
+        var made = await a.OwnerPostAsync("/persons/invite", ("name", "newbie"), (AccessHost.Field(OldInstall.AppId), "editor"), (AccessHost.Field(AccessHost.SecondId), "viewer"));
         var token = AccessHost.TokenOf(made);
         Assert.Contains("no-store", made.Cache);                                      // the link is shown once and no cache keeps it
         Assert.Equal("invited", await a.StateOfAsync("newbie"));
@@ -47,7 +47,7 @@ public class AccessTests
     public async Task An_invitation_whose_role_the_app_dropped_meanwhile_is_refused_and_makes_nobody_and_a_half_gone_one_gives_the_rest()
     {
         await using var a = await AccessHost.StartAsync();
-        var made = await a.OwnerPostAsync("/invite", ("name", "late"), (AccessHost.Field(AccessHost.SecondId), "viewer"));
+        var made = await a.OwnerPostAsync("/persons/invite", ("name", "late"), (AccessHost.Field(AccessHost.SecondId), "viewer"));
         var token = AccessHost.TokenOf(made);
         await a.Host.Data.ExecAsync("update oidc_apps set roles = array['admin', 'member'] where id = $1", CancellationToken.None, AccessHost.SecondId);          // the owner dropped 'viewer'
 
@@ -62,7 +62,7 @@ public class AccessTests
         Assert.Equal(1, await a.Host.CountAsync("select count(*) from app_invites"));
 
         // two apps, one role gone: the other is given and the history keeps a line for the gone one
-        var both = AccessHost.TokenOf(await a.OwnerPostAsync("/invite", ("name", "half"), (AccessHost.Field(OldInstall.AppId), "editor"), (AccessHost.Field(AccessHost.SecondId), "member")));
+        var both = AccessHost.TokenOf(await a.OwnerPostAsync("/persons/invite", ("name", "half"), (AccessHost.Field(OldInstall.AppId), "editor"), (AccessHost.Field(AccessHost.SecondId), "member")));
         await a.Host.Data.ExecAsync("update oidc_apps set roles = array['admin'] where id = $1", CancellationToken.None, AccessHost.SecondId);
         await a.FinishInviteAsync(both);
         Assert.Equal(["Test App=editor"], await a.RolesOfAsync("half"));
@@ -73,18 +73,18 @@ public class AccessTests
     public async Task The_invitation_of_the_owner_asks_Really_names_every_wrong_field_and_makes_nobody_without_the_press()
     {
         await using var a = await AccessHost.StartAsync();
-        var noPress = await a.PostAsync("/invite", a.Owner, null, ("name", "nobody"), (AccessHost.Field(OldInstall.AppId), "editor"));
+        var noPress = await a.PostAsync("/persons/invite", a.Owner, null, ("name", "nobody"), (AccessHost.Field(OldInstall.AppId), "editor"));
         Assert.True(ReallyKit.IsReally(noPress.Status, noPress.Html));
         Assert.Null(await a.StateOfAsync("nobody"));
 
         // no app chosen, a role the app does not offer, the admin of another, a name that is no name: each stands at once and nothing is written
-        var none = await a.OwnerPostAsync("/invite", ("name", "nobody"));
+        var none = await a.OwnerPostAsync("/persons/invite", ("name", "nobody"));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, none.Status);
-        Assert.Contains("Choose a role in at least one app.", none.Html);
-        var wrong = await a.OwnerPostAsync("/invite", ("name", "nobody"), (AccessHost.Field(OldInstall.AppId), "emperor"));
+        Assert.Contains("Switch on at least one app.", none.Html);
+        var wrong = await a.OwnerPostAsync("/persons/invite", ("name", "nobody"), (AccessHost.Field(OldInstall.AppId), "emperor"));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, wrong.Status);
         Assert.Contains("is not yours to give", wrong.Html);
-        var bad = await a.OwnerPostAsync("/invite", ("name", "NO NAME!"), (AccessHost.Field(OldInstall.AppId), "editor"));
+        var bad = await a.OwnerPostAsync("/persons/invite", ("name", "NO NAME!"), (AccessHost.Field(OldInstall.AppId), "editor"));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, bad.Status);
         Assert.Null(await a.StateOfAsync("nobody"));
         Assert.Equal(0, await a.Host.CountAsync("select count(*) from app_invites"));
@@ -95,7 +95,7 @@ public class AccessTests
     {
         await using var a = await AccessHost.StartAsync();
         await a.Host.Data.ExecAsync("drop table app_invites", CancellationToken.None);
-        var made = await a.OwnerPostAsync("/invite", ("name", "ghost"), (AccessHost.Field(OldInstall.AppId), "editor"));
+        var made = await a.OwnerPostAsync("/persons/invite", ("name", "ghost"), (AccessHost.Field(OldInstall.AppId), "editor"));
         Assert.Equal(HttpStatusCode.InternalServerError, made.Status);
         Assert.Null(await a.StateOfAsync("ghost"));
         Assert.Equal(0, await a.Host.CountAsync("select count(*) from invites"));
@@ -105,12 +105,12 @@ public class AccessTests
     public async Task A_person_who_may_invite_nobody_finds_no_page_and_a_post_makes_nobody()
     {
         await using var a = await AccessHost.StartAsync();
-        var member = await a.GetAsync("/invite", a.Member);                       // mode 1 everywhere: only the owner invites
+        var member = await a.GetAsync("/persons/invite", a.Member);                       // mode 1 everywhere: only the owner invites
         Assert.Equal(HttpStatusCode.NotFound, member.Status);
-        var post = await a.PostAsync("/invite", a.Member, null, ("name", "sneaky"), (AccessHost.Field(OldInstall.AppId), "editor"));
+        var post = await a.PostAsync("/persons/invite", a.Member, null, ("name", "sneaky"), (AccessHost.Field(OldInstall.AppId), "editor"));
         Assert.Equal(HttpStatusCode.NotFound, post.Status);
         Assert.Null(await a.StateOfAsync("sneaky"));
-        Assert.Equal(HttpStatusCode.OK, (await a.GetAsync("/invite", a.Owner)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await a.GetAsync("/persons/invite", a.Owner)).Status);
     }
 
     // ---- mode 1 and the leak between apps ----
@@ -147,7 +147,7 @@ public class AccessTests
         var policy = a.Host.Kit.App.Services.GetRequiredService<RegistrationPolicy>();
         Assert.Equal(RegistrationMode.Members, policy.Mode);
 
-        var page = await a.GetAsync("/invite", a.Member);
+        var page = await a.GetAsync("/persons/invite", a.Member);
         Assert.Equal(HttpStatusCode.OK, page.Status);
         Assert.Contains("Test App", page.Html);
         Assert.DoesNotContain("Second App", page.Html);                          // an app the member has no role in is not offered
@@ -160,12 +160,12 @@ public class AccessTests
             new[] { (AccessHost.Field(OldInstall.AppId), "user") },
         })
         {
-            var refused = await a.PostAsync("/invite", a.Member, null, [("name", "guestof"), .. fields]);
+            var refused = await a.PostAsync("/persons/invite", a.Member, null, [("name", "guestof"), .. fields]);
             Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.Status);
             Assert.Null(await a.StateOfAsync("guestof"));
         }
 
-        var made = await a.PostAsync("/invite", a.Member, null, ("name", "guestof"), (AccessHost.Field(OldInstall.AppId), "editor"));
+        var made = await a.PostAsync("/persons/invite", a.Member, null, ("name", "guestof"), (AccessHost.Field(OldInstall.AppId), "editor"));
         var session = await a.FinishInviteAsync(AccessHost.TokenOf(made));
         Assert.Equal(["Test App=editor"], await a.RolesOfAsync("guestof"));
         Assert.StartsWith(OldInstall.AppReturn + "?code=", await a.ToFirstAppAsync(session));
@@ -173,11 +173,11 @@ public class AccessTests
         Assert.Equal("test-member", await a.Host.Data.ScalarAsync<string>("select created_by from invites i join users u on u.id = i.user_id where u.name = 'guestof'", CancellationToken.None));
 
         // five open invitations at a time (the one made first is finished), as in the base
-        for (var i = 0; i < 5; i++) AccessHost.TokenOf(await a.PostAsync("/invite", a.Member, null, ("name", "more" + i), (AccessHost.Field(OldInstall.AppId), "editor")));
-        Assert.Equal(HttpStatusCode.TooManyRequests, (await a.PostAsync("/invite", a.Member, null, ("name", "toomany"), (AccessHost.Field(OldInstall.AppId), "editor"))).Status);
+        for (var i = 0; i < 5; i++) AccessHost.TokenOf(await a.PostAsync("/persons/invite", a.Member, null, ("name", "more" + i), (AccessHost.Field(OldInstall.AppId), "editor")));
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await a.PostAsync("/persons/invite", a.Member, null, ("name", "toomany"), (AccessHost.Field(OldInstall.AppId), "editor"))).Status);
 
         // the person who has no role in an app of mode two or more may invite nobody
-        Assert.Equal(HttpStatusCode.NotFound, (await a.GetAsync("/invite", await a.Host.SessionOfAsync(OldInstall.GuestId))).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await a.GetAsync("/persons/invite", await a.Host.SessionOfAsync(OldInstall.GuestId))).Status);
     }
 
     [Fact]
@@ -219,7 +219,7 @@ public class AccessTests
         var worker = new RequestNoticeWorker(sp.GetRequiredService<Microsoft.Extensions.DependencyInjection.IServiceScopeFactory>(), sp.GetRequiredService<ReadRequestNotices>(), sp.GetRequiredService<MarkRequestAnnounced>(), sp.GetRequiredService<Base.Web.Notifications.Notifier>(), sp.GetRequiredService<Base.Ui.TextCatalog>(), Microsoft.Extensions.Logging.Abstractions.NullLogger<RequestNoticeWorker>.Instance);
         await worker.RoundAsync(CancellationToken.None);
         await worker.RoundAsync(CancellationToken.None);
-        Assert.Equal(1, await a.Host.CountAsync($"select count(*) from notifications where kind = 'access' and user_id = '{OldInstall.OwnerId}' and link like '/centre/apps/{AccessHost.SecondId}/requests/%' and body like '%hopeful%'"));
+        Assert.Equal(1, await a.Host.CountAsync($"select count(*) from notifications where kind = 'access' and user_id = '{OldInstall.OwnerId}' and link = '/persons' and body like '%hopeful%'"));
 
         // the owner sees the request on the page of the app and answers it
         var id = await a.Host.Data.ScalarAsync<Guid>("select id from users where name = 'hopeful'", CancellationToken.None);
@@ -353,14 +353,14 @@ public class AccessTests
 
         var asked = await a.PostAsync(NoAccess(AccessHost.SecondClient), guest, null);
         Assert.Equal(HttpStatusCode.OK, asked.Status);
-        Assert.Contains("Request sent, the owner decides.", asked.Html);
+        Assert.Contains("Request sent, you will be told.", asked.Html);
         Assert.DoesNotContain("Ask for access", asked.Html);
         Assert.Equal(1, await a.Host.CountAsync($"select count(*) from app_requests where user_id = '{OldInstall.GuestId}' and app_id = '{AccessHost.SecondId}' and not notified"));
         Assert.Equal(1, await a.Host.CountAsync("select count(*) from account_audit where event = 'access.requested' and user_name = 'test-guest'"));
         Assert.DoesNotContain(await a.RolesOfAsync("test-guest"), r => r.StartsWith("Second App", StringComparison.Ordinal));
 
         var after = await a.GetAsync(NoAccess(AccessHost.SecondClient), guest);
-        Assert.Contains("Request waiting", after.Html);
+        Assert.Contains("Request sent, you will be told.", after.Html);
         Assert.DoesNotContain("Ask for access", after.Html);
 
         // a second ask makes no second request; the owner sees the one on the page of the app
@@ -428,12 +428,16 @@ public class AccessTests
         await using var a = await AccessHost.StartAsync();
         var guest = await a.Host.SessionOfAsync(OldInstall.GuestId);
 
-        // mode one and two take nobody who asks: no button, and a post (made by hand) does nothing
+        // in modes one and two a signed-in person may ask too (the people app, 23 Dec): a request that waits, never a role
         foreach (var mode in new[] { "invite", "members" })
         {
             await a.SetModeAsync(AccessHost.SecondId, mode);
-            Assert.DoesNotContain("Ask for access", (await a.GetAsync(NoAccess(AccessHost.SecondClient), guest)).Html);
-            Assert.Equal(HttpStatusCode.NotFound, (await a.PostAsync(NoAccess(AccessHost.SecondClient), guest, null)).Status);
+            Assert.Contains("Ask for access", (await a.GetAsync(NoAccess(AccessHost.SecondClient), guest)).Html);
+            Assert.Equal(HttpStatusCode.OK, (await a.PostAsync(NoAccess(AccessHost.SecondClient), guest, null)).Status);
+            Assert.Equal(1, await a.Host.CountAsync("select count(*) from app_requests"));
+            Assert.DoesNotContain(await a.RolesOfAsync("test-guest"), r => r.StartsWith("Second App", StringComparison.Ordinal));
+            await a.Host.Data.ExecAsync("delete from app_requests", CancellationToken.None);
+            await a.Host.Data.ExecAsync("delete from account_audit where event = 'access.requested'", CancellationToken.None);
         }
         // a blocked app, an unknown one and a text that is no client id
         await a.SetModeAsync(AccessHost.SecondId, "open");

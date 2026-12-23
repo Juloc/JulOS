@@ -93,7 +93,7 @@ public sealed class AppPage(ReadApp read) : Page
                 ("access.link", RegistrationModes.Strangers(a.Registration) ? new CopyText(_origin + "/register?for=" + a.ClientId) : new Muted(new T("access.link_none")))),
             new El(Tag.Div,
                 new LinkButton($"/centre/apps/{id}/registration", "access.change", ButtonKind.Outline) { IconName = Ic.Edit, Dialog = true },
-                new LinkButton("/invite", "access.invite_link", ButtonKind.Outline) { IconName = Ic.Plus }).Class("cluster")));
+                new LinkButton("/persons/invite", "access.invite_link", ButtonKind.Outline) { IconName = Ic.Plus }).Class("cluster")));
         if (_detail.Requests.Count > 0) page.Add(new Card("access.requests", new Table<AppRequest>(_detail.Requests, RequestColumns, "access.requests") { LabelKey = "access.requests" }) { Flush = true });
         page.Add(new Card("centre.people", new Table<PersonRole>(_people, PersonColumns, "centre.people_empty") { LabelKey = "centre.people" }) { Flush = true });
     }

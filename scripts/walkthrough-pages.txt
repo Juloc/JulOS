@@ -12,9 +12,14 @@
 /account/password
 /account/authenticator
 /account/devices/end-others
-/people
-/people/new
-/people/00000000-0000-7000-8000-0000000000a1
+# the people app: the list with a request on top, a search, the owner-visible person pages (active with apps and a device, waiting, blocked, invited) and the invitation
+/persons
+/persons?q=in
+/persons/00000000-0000-7000-8000-0000000000a1
+/persons/00000000-0000-7000-8000-0000000000a4
+/persons/00000000-0000-7000-8000-0000000000a2
+/persons/00000000-0000-7000-8000-0000000000a3
+/persons/invite
 /people/00000000-0000-7000-8000-0000000000a3/invite
 /people/00000000-0000-7000-8000-0000000000a1/role
 /people/00000000-0000-7000-8000-0000000000a1/block
@@ -76,7 +81,6 @@
 /centre/apps/00000000-0000-7000-8000-0000000000f1/registration
 /centre/apps/00000000-0000-7000-8000-0000000000f1/requests/00000000-0000-7000-8000-0000000000a4
 /centre/apps/00000000-0000-7000-8000-0000000000f1/requests/00000000-0000-7000-8000-0000000000a4/refuse
-/invite
 # the store (step 4, S4): the owner's list (docker-app is not connected here: the way to connect it), its settings, an install that waits on a question and a finished one
 /store
 /store/settings

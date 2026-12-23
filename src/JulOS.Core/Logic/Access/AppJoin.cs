@@ -18,9 +18,15 @@ public static class AskRules
     /// </summary>
     public static bool Open(AppAccess app) => app.Enabled && RegistrationModes.Strangers(app.Registration) && RegistrationModes.DefaultRole(app.Roles, app.DefaultRole) is not null;
 
+    /// <summary>
+    /// A person who is signed in and has no role may ask for one in ANY app that is on and has a role to give that is not admin (the people app, owner's wish of 23 December 2026): asking gives nothing, the owner answers. Only in mode open does it give the role at once, as before.
+    /// Strangers are not touched by this: registration takes them only where <see cref="Open"/> says.
+    /// </summary>
+    public static bool Askable(AppAccess app) => app.Enabled && RegistrationModes.DefaultRole(app.Roles, app.DefaultRole) is not null;
+
     public static AskState State(AskFacts f, DateTimeOffset now)
     {
-        if (f.HasRole || !Open(f.App)) return AskState.Closed;
+        if (f.HasRole || !Askable(f.App)) return AskState.Closed;
         if (f.Waiting) return AskState.Waiting;
         return f.RefusedAt is { } at && now - at < AskAgainAfter ? AskState.Refused : AskState.CanAsk;
     }

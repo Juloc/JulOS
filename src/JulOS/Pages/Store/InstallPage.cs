@@ -71,7 +71,7 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
         else if (v.Installed && !v.Linked && !v.Foreign && StoreRules.Connectable(v.App)) page.Add(new Notice("info", new T("store.installed_unlinked_text")));
 
         List<IComponent> main = [], side = [];
-        if (v.Shots is { Count: > 0 }) main.Add(new Pictures(v));
+        if (v.Shots is { Count: > 1 }) main.Add(new Pictures(v));          // one picture is in the banner already: no half-empty well
         if (v.About is { Description: not null } or { Features: not null }) main.Add(new AboutCard(v.About));
         if (v.About?.Notes is { } notes) main.Add(new WhatsNew(v, notes));
         if (!v.Installed) Start(v, main);
@@ -258,7 +258,7 @@ public sealed class ConnectPage(ProposeInstall propose, ConnectApp connect) : Pa
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        var result = await c.Run(connect, new InstallInput(AppOf(c), InstallPage.HostOf(form), form.Get("reach"), form.Get("protected") == "1", form.Get("replace_link") == "1"));
+        var result = await c.Run(connect, new InstallInput(AppOf(c), InstallPage.HostOf(form), form.Get("quick") == "1" ? null : form.Get("reach"), form.Get("protected") == "1", form.Get("replace_link") == "1"));
         if (!result.Ok && result.Error!.Fields?.ContainsKey("replace_link") == true) _linked = result.Error.Message;
         return result.Ok ? PageResult.Redirect("/store/installs/" + result.Value.ToString("D")) : PageResult.Again(result.Error!);
     }

@@ -85,18 +85,29 @@ public sealed class StorePage(ReadStore read, TimeProvider clock) : Page
         return new Chips("store.category", [.. all.Select(x => new Chip(Chips.Toggle(path, "cat", asked.Categories, x), null, asked.Categories.Contains(x, StringComparer.OrdinalIgnoreCase), x, Symbol(x), Cat: StoreShelves.Tone(x, "")))]);
     }
 
-    /// <summary>The symbol of a category by the common words for one; any other has the plain one.</summary>
-    private static string Symbol(string category) => category.ToLowerInvariant() switch
+    /// <summary>The symbol of a category by the common words for one, each its own; an unknown one has the neutral tag.</summary>
+    internal static string Symbol(string category) => category.ToLowerInvariant() switch
     {
         "productivity" or "produktivität" => "check-circle",
         "files" or "dateien" => "folder",
-        "media" or "medien" or "fun" => "image",
+        "media" or "medien" => "image",
         "communication" or "kommunikation" => "mail",
-        "developer" or "entwicklung" => "bot",
-        "monitoring" => "activity",
-        "tools" or "werkzeuge" or "system" => "sliders",
+        "business" or "geschäft" => "briefcase",
+        "finance" or "finanzen" => "wallet",
+        "developer" or "development" or "entwicklung" => "terminal",
+        "fun" or "games" or "spiele" or "unterhaltung" => "gamepad",
+        "health" or "gesundheit" => "heart",
+        "home" or "household" or "haus" or "zuhause" or "haushalt" => "home",
+        "monitoring" or "überwachung" => "activity",
+        "tools" or "werkzeuge" => "scissors",
+        "system" => "cpu",
         "websites" or "webseiten" => "globe",
-        _ => "grid",
+        "security" or "sicherheit" => "shield",
+        "network" or "netzwerk" => "wifi",
+        "ai" or "ki" => "bot",
+        "education" or "bildung" or "school" or "schule" => "school",
+        "music" or "musik" => "music",
+        _ => "tag",
     };
 
     private static MediaHero Slide(StoreApp a, MediaTag mark, string language)

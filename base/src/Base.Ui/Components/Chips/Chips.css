@@ -141,3 +141,5 @@ a.chip.ok:hover { background: color-mix(in oklab, var(--ok-soft) 88%, var(--on-o
 a.chip.hue.on, a.chip.hue.on:hover { background: color-mix(in oklab, var(--cat) 16%, var(--surface)); color: color-mix(in oklab, var(--cat) 40%, var(--text)); box-shadow: none; outline: 2px solid var(--cat); outline-offset: -2px; }
 a.chip.hue.on:focus-visible { outline-color: var(--accent-ink); }
 @media (forced-colors: active) { .chip.hue.on { outline: 2px solid Highlight; } }
+/* a row of category chips stays ONE line that swipes in a window of the desk as on a phone (decision 956); in a wide tab it wraps */
+.shell.in-desk .chips.swipe:has(> .chip.hue) { flex-wrap: nowrap; overflow-x: auto; }

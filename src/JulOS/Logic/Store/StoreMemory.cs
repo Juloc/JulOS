@@ -32,5 +32,5 @@ public sealed class StoreMemory : IMenuBadges
             if (_queue.Count > 0 && _queue.Peek().App == app) _queue.Dequeue();
     }
 
-    public MenuBadge For(Place place, Caller caller) => place.Path is "/store/installed" or "/store" && place.Under is not null ? MenuBadge.Of(_updates, MenuBadgeTone.Accent) : MenuBadge.None;
+    public MenuBadge For(Place place, Caller caller) => place.Path == "/store/installed" ? MenuBadge.Of(_updates, MenuBadgeTone.Accent) : MenuBadge.None;          // only at "Installed", never at "Store" too
 }

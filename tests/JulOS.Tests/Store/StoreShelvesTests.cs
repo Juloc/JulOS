@@ -221,9 +221,10 @@ public class StoreShelvesTests
     public async Task The_owner_s_default_of_at_home_is_taken_and_a_default_of_open_is_refused()
     {
         await using var h = await StoreHost.StartAsync();
-        var refused = await h.PostAsync("/store/admin", ("docker_origin", StoreHost.DockerOrigin), ("hub_inner", ""), ("default_access", "open"));
+        var refused = await h.PostAsync("/store/admin", ("part", "access"), ("default_access", "open"));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.Status);
-        Assert.Equal(HttpStatusCode.SeeOther, (await h.PostAsync("/store/admin", ("docker_origin", StoreHost.DockerOrigin), ("hub_inner", ""), ("default_access", "home"))).Status);
+        Assert.Equal(HttpStatusCode.SeeOther, (await h.PostAsync("/store/admin", ("part", "access"), ("default_access", "home"))).Status);
+        Assert.Contains("docker.example.com", (await h.GetAsync("/store/admin")).Html);          // the connection stays as it was
         StoreHost.JobIdOf(await h.PostAsync("/store/todo/install", ("quick", "1")));
         Assert.Equal(("home", false), Sent(h));
     }

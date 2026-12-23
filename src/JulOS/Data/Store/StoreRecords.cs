@@ -84,7 +84,10 @@ public sealed record InstallInput(string App, string? Host, string? Reach, bool 
 public sealed record AppInput(string App);
 
 /// <summary>What the settings page of the store sends: the address of the docker app and, when apps reach JulOS under another address from inside their network, that one.</summary>
-public sealed record StoreSettingsInput(string? DockerOrigin, string? HubInner, string? DefaultAccess = null);
+public sealed record StoreSettingsInput(string? DockerOrigin, string? HubInner);
+
+/// <summary>Who a new app reaches when nobody answers (decision 150).</summary>
+public sealed record DefaultAccessInput(string Access);
 
 /// <summary>The docker app asks for an install code (<c>POST /api/store/v1/link-code</c>): the connected app that passed the check of the door and what the body said (null for a missing or wrong field; the service checks them).</summary>
 public sealed record DoorCodeAsk(Guid KeyId, string? App, string? Origin, string? Label);

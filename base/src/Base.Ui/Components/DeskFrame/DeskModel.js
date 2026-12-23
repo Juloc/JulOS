@@ -228,3 +228,14 @@ export function dropIndex(x, boxes, omit = -1) {
   boxes.forEach((b, n) => { if (n !== omit && x >= b.left + b.width / 2) i++; });
   return i;
 }
+
+// which of <places> (paths of this server, with or without query) holds <path>: the longest one that is the path or a folder of it; "/" holds nothing. -1: none
+export function longestPlace(path, places) {
+  const at = String(path).split(/[?#]/)[0];
+  let best = -1, length = 1;
+  places.forEach((place, i) => {
+    const name = String(place ?? '').split(/[?#]/)[0].replace(/\/$/, '');
+    if (name.length > length && (at === name || at.startsWith(name + '/'))) { best = i; length = name.length; }
+  });
+  return best;
+}

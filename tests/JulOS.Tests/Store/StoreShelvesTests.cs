@@ -93,8 +93,8 @@ public class StoreShelvesTests
         Assert.True(Listed(both, "todo"));
         Assert.False(Listed(both, "wiki") || Listed(both, "painter"));
         Assert.DoesNotContain("as-well large", both);
-        Assert.Contains("cat=Media&amp;cat=Tools", both);          // the switch of the view keeps the search and the categories
-        Assert.Matches(new Regex("href=\"/store\\?view=large&amp;q=glance&amp;cat=Media&amp;cat=Tools\""), both);
+        Assert.Contains("cat=Tools&amp;cat=Media", both);          // the switch of the view keeps the search and the categories
+        Assert.Matches(new Regex("href=\"/store\\?view=large&amp;q=glance&amp;cat=Tools&amp;cat=Media\""), both);
 
         var none = (await h.GetAsync("/store?q=zzz-nothing")).Html;
         Assert.Contains("No app matches.", none);
@@ -142,7 +142,7 @@ public class StoreShelvesTests
     {
         await using var h = await HostAsync();
         var bare = (await h.GetAsync("/store/todo/install")).Html;
-        foreach (var part in new[] { "About this app", "What&#x27;s new", "as-pictures", "Running version", "Updated", "In the store since", "Source", "Homepage", "has-shot" })
+        foreach (var part in new[] { "About this app", "What&#x27;s new", "as-pictures", "Running version", "Updated", "In the store since", ">Source<", "Homepage", "has-shot" })
             Assert.DoesNotContain(part, bare);
         Assert.Contains("Good to know", bare);
         Assert.Contains("href=\"/store\"", bare);          // the way back

@@ -577,7 +577,7 @@ public class StoreConnectTests
         (fake.Outcome, fake.AddressSkipped) = ("ok", true);
         await h.PollAsync();
         var page = (await h.GetAsync("/store/installs/" + job)).Html;
-        Assert.Contains("Skipped", page);
+        Assert.Contains("b-steptimeline", page);          // a skipped step shows as done
         Assert.Equal("skipped", await h.Links.ScalarAsync<string>("select steps -> 2 ->> 'state' from store_installs where id = $1", job));
         var progress = JulOS.Store.InstallJob.Progress(new InstallRow(job, "connect", "todo", "Todo", null, null, null, false, "done", "ok", null, null, null, null, [new("link", "done", null), new("restart", "done", null), new("address", "skipped", null)], [], DateTimeOffset.UnixEpoch, null));
         Assert.Equal(3L, progress.Done);

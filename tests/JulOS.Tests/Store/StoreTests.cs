@@ -161,7 +161,8 @@ public class StoreTests
         Assert.Contains("This address belongs to JulOS", (await h.PostAsync(Todo, ("host", "docker.example.com"), ("reach", "home"))).Html);
         Assert.Equal(0, await h.Links.CountAsync("select count(*) from app_install_codes"));
         // protection is for the internet only
-        Assert.Contains("Only an app on the internet", (await h.PostAsync(Todo, ("host", "todo.example.com"), ("reach", "home"), ("protected", "1"))).Html);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await h.PostAsync(Todo, ("host", "todo.example.com"), ("reach", "home"), ("protected", "1"))).Status);
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from app_install_codes"));
     }
 
     [Fact]
@@ -627,7 +628,8 @@ public class StoreTests
         Assert.DoesNotContain("_confirms", page.Substring(page.IndexOf("action=\"" + Todo + "\"", StringComparison.Ordinal), 400));
         var start = h.Docker.Requests.Last(r => r.Method == HttpMethod.Post && r.Path.EndsWith("/installs", StringComparison.Ordinal));
         Assert.Equal("todo.example.com", start.Body.GetProperty("host").GetString());          // Caddy's proposal
-        Assert.Equal("home", start.Body.GetProperty("reach").GetString());
+        Assert.Equal("internet", start.Body.GetProperty("reach").GetString());          // the safe default (decision 150): everywhere, behind the sign-in
+        Assert.True(start.Body.GetProperty("protected").GetBoolean());
         Assert.Equal(0, await h.Links.CountAsync("select count(*) from account_audit where event = 'stepup.confirmed'"));
         Assert.Equal(1, await h.Links.CountAsync("select count(*) from store_installs where id = $1 and kind = 'install' and 'signin' = any(rights)", job));
     }
@@ -670,7 +672,7 @@ public class StoreTests
         var (answer, purpose) = await h.PressAsync("/store/admin", ("docker_origin", StoreHost.DockerOrigin), ("hub_inner", "http://julos:8080"));
         Assert.Equal(SetStoreSettings.Purpose, purpose);
         Assert.Equal(HttpStatusCode.SeeOther, answer.Status);
-        Assert.Equal("/store", answer.Location);
+        Assert.Equal("/store/admin", answer.Location);
         Assert.Equal(1, await PressesAsync(h, SetStoreSettings.Purpose));
     }
 

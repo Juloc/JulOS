@@ -35,7 +35,7 @@ export function cleanUrl(url, appOrigin) {
 // Every id is plain text of a fixed shape; titles and names go through cleanTitle; lists have a cap; a list with one entry of the wrong shape drops the whole message (no half-read list).
 export const MAX_ID = 64, MAX_WINDOWS = 64, MAX_PINS = 32, MAX_TOOLS = 12, MAX_NAME = 80;
 /** the icons a bar tool may name: names of the kit's sprite, nothing else */
-export const TOOL_ICONS = ['grid', 'keyboard', 'monitor', 'clipboard', 'volume', 'more'];
+export const TOOL_ICONS = ['grid', 'keyboard', 'monitor', 'clipboard', 'folder', 'key', 'volume', 'more'];
 export const DOTS = ['ok', 'warn', 'off'];
 const ID = /^[A-Za-z0-9._:-]{1,64}$/;
 const TOOL_ID = /^[a-z0-9-]{1,32}$/;

@@ -94,7 +94,7 @@ public class StoreShelvesTests
         Assert.False(Listed(both, "wiki") || Listed(both, "painter"));
         Assert.DoesNotContain("as-well large", both);
         Assert.Contains("cat=Tools&amp;cat=Media", both);          // the switch of the view keeps the search and the categories
-        Assert.Matches(new Regex("href=\"/store\\?view=large&amp;q=glance&amp;cat=Tools&amp;cat=Media\""), both);
+        Assert.Matches(new Regex("href=\"/store\\?cat=Tools&amp;cat=Media&amp;view=large&amp;q=glance\""), both);
 
         var none = (await h.GetAsync("/store?q=zzz-nothing")).Html;
         Assert.Contains("No app matches.", none);
@@ -153,7 +153,7 @@ public class StoreShelvesTests
             ["features"] = new object[] { "Due dates", new { en = "Repeats", de = "Wiederholt" }, 5, "" },
             ["releaseNotes"] = "- Faster search\n- A new list view",
             ["addedAt"] = "2026-01-05", ["updatedAt"] = "not a day",
-            ["screenshots"] = new object[] { new Dictionary<string, object?> { ["url"] = "/api/install/v1/apps/todo/screenshots/0" } },
+            ["screenshots"] = new object[] { new Dictionary<string, object?> { ["url"] = "/api/install/v1/apps/todo/screenshots/0" }, new Dictionary<string, object?> { ["url"] = "/api/install/v1/apps/todo/screenshots/1" } },          // one picture alone stands in the banner only
         };
         var full = (await h.GetAsync("/store/todo/install")).Html;
         foreach (var part in new[] { "About this app", "Keeps lists.", "Shares them.", "Due dates", "Repeats", "Faster search", "A new list view", "id=\"notes\"", "href=\"#notes\"", "has-shot", "as-pictures", "Todo, picture 1", "In the store since", "2026-01-05" })

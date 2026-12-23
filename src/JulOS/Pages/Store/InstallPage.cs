@@ -184,7 +184,8 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
             else if (v.Installed) tags.Add(new MediaTag(h.Plain("store.state.installed"), IconName: Ic.Check));
             var connectable = v.Installed && !v.Linked && !v.Foreign && StoreRules.Connectable(v.App);          // a foreign app has no family link to make (decision 142)
             var open = v.Installed && v.OpenAt is { } there ? new LinkButton(there, "store.open", ButtonKind.Neutral) { IconName = Ic.External, NewTab = true } : null;
-            var primary = update ? new LinkButton($"/store/{v.App}/reinstall?as=update", "store.update", ButtonKind.Primary) { IconName = "upload", Dialog = true }
+            var busy = v.History is [{ State: "running" }, ..];          // while a job runs the banner offers no way to start another one
+            var primary = busy ? null : update ? new LinkButton($"/store/{v.App}/reinstall?as=update", "store.update", ButtonKind.Primary) { IconName = "upload", Dialog = true }
                 : v.Installed ? (v.OpenAt is { } at ? new LinkButton(at, "store.open", ButtonKind.Primary) { IconName = Ic.External, NewTab = true }
                     : connectable ? new LinkButton($"/store/{v.App}/connect", "store.connect_app", ButtonKind.Primary) { IconName = Ic.Link } : null)
                 : v.Blocked is null ? new LinkButton("#install", "store.install", ButtonKind.Primary) { IconName = "download" } : null;

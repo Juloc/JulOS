@@ -71,7 +71,7 @@ internal sealed class InstalledList(StoreView view) : IComponent
         var updates = installed.Count(StoreShelves.UpdateReady);
         var running = installed.Count(Runs);
         var state = running > 0 ? UpdateHeroState.Running : updates > 0 ? UpdateHeroState.Ready : UpdateHeroState.Done;
-        var now = view.Running?.FirstOrDefault();
+        var now = view.Running?.FirstOrDefault(r => installed.Any(a => a.Id == r.App));          // an install of an app that is not here yet is no update
         new UpdateHero(state, running > 0 ? running : updates)
         {
             Why = h.Plain("store.installed_why").Replace("{n}", installed.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal),

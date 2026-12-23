@@ -51,6 +51,8 @@ public sealed class ReadUpdatesForApp : Service<UpdateAsk, DoorAnswer<UpdateList
         if (await PersonSubs.FindInAppAsync(c.Sql, c.In.Sub, c.In.AppId, c.Ct) is not { } person) return DoorAnswer<UpdateList>.No(UpdateRefusals.NoPerson);
         var owner = await UpdateStore.IsOwnerAsync(c.Sql, person, c.Ct);
         var items = UpdateRules.Visible(await UpdateStore.ListAsync(c.Sql, c.Ct), person, owner);
+        var asking = await UpdateStore.AskingAsync(c.Sql, c.Ct);
+        items = [.. items.Select(i => i.State == UpdateRules.Running && asking.FirstOrDefault(a => a.Item == i.Id) is { Item: not null } a ? i with { State = UpdateRules.Asks, AnswerUrl = a.Url } : i)];
         return DoorAnswer<UpdateList>.Yes(new UpdateList(items, await UpdateStore.CheckedAtAsync(c.Sql, c.Ct)));
     }
 }
@@ -92,7 +94,7 @@ public sealed class ReserveUpdateForApp(AuditStore audit, Hits hits, TimeProvide
 
 /// <summary>The second write of a start: the order went out (the job keeps what to follow) or was refused (the job is gone, the item as it was).</summary>
 [NoTool("a door for connected apps, never a tool (TOOL-04)")]
-public sealed class SettleUpdateForApp(AuditStore audit) : Service<UpdateSettle, None>
+public sealed class SettleUpdateForApp(AuditStore audit, TimeProvider clock) : Service<UpdateSettle, None>
 {
     public override ServiceInfo Info => ServiceInfo.Door(Op.Write);
 
@@ -101,12 +103,25 @@ public sealed class SettleUpdateForApp(AuditStore audit) : Service<UpdateSettle,
         var (reservation, sent) = c.In;
         if (sent.Refusal is null)
         {
-            await UpdateStore.SentAsync(c.Tx, reservation.Job.Id, sent.Remote, sent.Roles, sent.Steps, c.Ct);
             var job = reservation.Job;
+            var page = sent.Remote is { } remote && job.Kind == UpdateRules.App ? await AddPageAsync(c, reservation, remote) : null;
+            await UpdateStore.SentAsync(c.Tx, job.Id, sent.Remote, sent.Roles, sent.Steps, page, c.Ct);
             await audit.AddAsync(c.Tx, reservation.Who, UpdateHistory.Start, c.Client.Address, $"{job.Name} ({job.ItemId}) from {job.From ?? "?"} to {job.To}, app={reservation.AppOrigin}", c.Ct);
         }
         else await UpdateStore.UndoAsync(c.Tx, reservation.Job.Id, reservation.Item, c.Ct);
         return new None();
+    }
+
+    /// <summary>The job of the docker app is kept as a reinstall of the store too: its page shows it and leads to the docker app's question (<c>/store/installs/{id}</c>, the owner of the centre). Gives the address of that page, null when the centre has no address.</summary>
+    private async ValueTask<string?> AddPageAsync(Call<UpdateSettle> c, UpdateReservation r, string remote)
+    {
+        var app = r.Item.App!;
+        var last = (await c.Tx.QueryAsync("select label, host, origin, reach, protected from store_installs where app = $1 and kind in ('install', 'connect') order by started_at desc limit 1",
+            x => (Label: x.GetString(0), Host: x.TextOrNull(1), Origin: x.TextOrNull(2), Reach: x.TextOrNull(3), Protected: x.GetBoolean(4)), c.Ct, app)).Cast<(string Label, string? Host, string? Origin, string? Reach, bool Protected)?>().FirstOrDefault();
+        var id = Ids.New();
+        await StoreStore.AddAsync(c.Tx, id, "reinstall", app, last?.Label ?? r.Item.Name, last?.Host, last?.Origin, last?.Reach, last?.Protected ?? false, remote, r.Job.StartedBy, clock.GetUtcNow(), c.Ct);
+        var centre = StoreSettings.Parse(await c.Tx.QueryAsync(StoreSettings.ConfigSql, StoreSettings.ReadRow, c.Ct)).Issuer;
+        return centre is not null && ConnectRules.OriginOf(centre) is { } origin ? origin + "/store/installs/" + id.ToString("D") : null;
     }
 }
 

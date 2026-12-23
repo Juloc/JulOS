@@ -4,7 +4,7 @@ namespace JulOS.Updates;
 /// One waiting update as the list keeps it (table <c>update_items</c>, docs/UPDATES-DOOR.md). <see cref="Kind"/> is <c>app</c> (a store app), <c>agent</c> (the agents of one machine) or <c>julos</c>; <see cref="State"/> is <c>ready</c>, <c>running</c>, <c>done</c>, <c>put_back</c> or <c>failed</c>.
 /// <see cref="UserId"/> is the owner of the machine of an agent (null for the others); <see cref="System"/> a system app, which the docker app does not update by a button (the start answers <c>not_yet</c>).
 /// </summary>
-public sealed record UpdateItem(string Id, string Kind, Guid? MachineId, string Machine, string? App, string Name, string? From, string To, bool Security, bool Restart, long? Size, bool System, string State, Guid? JobId, Guid? UserId);
+public sealed record UpdateItem(string Id, string Kind, Guid? MachineId, string Machine, string? App, string Name, string? From, string To, bool Security, bool Restart, long? Size, bool System, string State, Guid? JobId, Guid? UserId, string? AnswerUrl = null);
 
 /// <summary>A line of a step: a stable key, the English text and its state (<c>wait</c>, <c>running</c>, <c>done</c>, <c>failed</c>).</summary>
 public sealed record UpdateLine(string Key, string Text, string State);
@@ -13,7 +13,7 @@ public sealed record UpdateLine(string Key, string Text, string State);
 public sealed record UpdateStep(string Key, string State, IReadOnlyList<UpdateLine> Lines, int? Done = null, int? Total = null, string? Unit = null, DateTimeOffset? StartedAt = null, DateTimeOffset? EndedAt = null);
 
 /// <summary>A run of an update. <see cref="Remote"/> is the job at the docker app (null for an agent). <see cref="State"/> is <c>running</c>, <c>done</c>, <c>put_back</c> or <c>failed</c>; <see cref="Outcome"/> the fixed code it ended with.</summary>
-public sealed record UpdateJob(Guid Id, string ItemId, string Kind, string? Remote, Guid? HostId, Guid? UserId, string Name, string To, string? From, Guid StartedBy, string State, IReadOnlyList<UpdateStep> Steps, string? Outcome, DateTimeOffset StartedAt, DateTimeOffset? EndedAt, bool Noticed, IReadOnlyList<string>? Roles = null)
+public sealed record UpdateJob(Guid Id, string ItemId, string Kind, string? Remote, Guid? HostId, Guid? UserId, string Name, string To, string? From, Guid StartedBy, string State, IReadOnlyList<UpdateStep> Steps, string? Outcome, DateTimeOffset StartedAt, DateTimeOffset? EndedAt, bool Noticed, IReadOnlyList<string>? Roles = null, string? PageUrl = null, bool Asks = false)
 {
     /// <summary>Whether the order has gone out: the docker app named its job, or the agent roles that must come back are written. A job is kept BEFORE the order is sent.</summary>
     public bool Sent => Kind == UpdateRules.Agent ? Roles is { Count: > 0 } : Remote is not null;

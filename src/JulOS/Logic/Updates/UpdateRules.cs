@@ -13,6 +13,9 @@ public static partial class UpdateRules
     public const string App = "app", Agent = "agent", Julos = "julos";
     public const string Ready = "ready", Running = "running", Done = "done", PutBack = "put_back", Failed = "failed";
 
+    /// <summary>What the door calls a running one whose docker job waits for a person's answer (not kept as a state of the rows: <c>update_jobs.asks</c>).</summary>
+    public const string Asks = "asks";
+
     /// <summary>The name of the machine the store apps and JulOS itself run on, as the list names it (they have no host row of their own).</summary>
     public const string ServerMachine = "JulOS";
 

@@ -102,7 +102,7 @@ public sealed class UpdateWorker(IServiceScopeFactory scopes, DockerAppClient do
             var now = clock.GetUtcNow();
             UpdateProgress? progress = !job.Sent ? (now - job.StartedAt > UnsentWait ? UpdateSteps.Gave(job.Kind, job.Steps, "lost", now) : null)
                 : job.Kind == UpdateRules.Agent ? LookAtAgent(job, now) : await LookAtDockerAsync(job, session, closed, now, ct);
-            if (progress is null || (progress.State == UpdateRules.Running && UpdateStore.StepsJson(progress.Steps) == UpdateStore.StepsJson(job.Steps))) continue;
+            if (progress is null || (progress.State == UpdateRules.Running && progress.Asks == job.Asks && UpdateStore.StepsJson(progress.Steps) == UpdateStore.StepsJson(job.Steps))) continue;
             Value(await run.Run(save, new JobLook(job.Id, progress), ct));
             if (progress.State != UpdateRules.Running) ended++;
         }

@@ -74,10 +74,10 @@ public static class UpdateStore
 
     // ---- jobs ----
 
-    public const string JobColumns = "id, item_id, kind, remote_id, host_id, user_id, name, to_version, from_version, started_by, state, steps, outcome, started_at, ended_at, noticed, roles";
+    public const string JobColumns = "id, item_id, kind, remote_id, host_id, user_id, name, to_version, from_version, started_by, state, steps, outcome, started_at, ended_at, noticed, roles, page_url, asks";
 
     private static UpdateJob ReadJob(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.TextOrNull(3), r.IsDBNull(4) ? null : r.GetGuid(4), r.IsDBNull(5) ? null : r.GetGuid(5), r.GetString(6), r.GetString(7), r.TextOrNull(8),
-        r.GetGuid(9), r.GetString(10), StepsOf(r.GetString(11)), r.TextOrNull(12), r.Time(13), r.IsDBNull(14) ? null : r.Time(14), r.GetBoolean(15), r.GetFieldValue<string[]>(16));
+        r.GetGuid(9), r.GetString(10), StepsOf(r.GetString(11)), r.TextOrNull(12), r.Time(13), r.IsDBNull(14) ? null : r.Time(14), r.GetBoolean(15), r.GetFieldValue<string[]>(16), r.TextOrNull(17), r.GetBoolean(18));
 
     public static async ValueTask<UpdateJob?> FindJobAsync(ISqlRead sql, Guid id, CancellationToken ct) =>
         (await sql.QueryAsync($"select {JobColumns} from update_jobs where id = $1", ReadJob, ct, id)).FirstOrDefault();
@@ -91,14 +91,18 @@ public static class UpdateStore
     /// <summary>Starts a job and marks its item running (one statement each, in the caller's transaction).</summary>
     public static async ValueTask AddJobAsync(SqlTx tx, UpdateJob job, CancellationToken ct)
     {
-        await tx.ExecAsync($"insert into update_jobs ({JobColumns}) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)", ct,
-            job.Id, job.ItemId, job.Kind, job.Remote, job.HostId, job.UserId, job.Name, job.To, job.From, job.StartedBy, job.State, StepsJson(job.Steps), job.Outcome, job.StartedAt, job.EndedAt, job.Noticed, (job.Roles ?? []).ToArray());
+        await tx.ExecAsync($"insert into update_jobs ({JobColumns}) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)", ct,
+            job.Id, job.ItemId, job.Kind, job.Remote, job.HostId, job.UserId, job.Name, job.To, job.From, job.StartedBy, job.State, StepsJson(job.Steps), job.Outcome, job.StartedAt, job.EndedAt, job.Noticed, (job.Roles ?? []).ToArray(), job.PageUrl, job.Asks);
         await tx.ExecAsync("update update_items set state = 'running', job_id = $2 where id = $1", ct, job.ItemId, job.Id);
     }
 
     /// <summary>The order went out: the job keeps the docker app's job or the roles that must come back, and its first steps.</summary>
-    public static ValueTask<int> SentAsync(SqlTx tx, Guid id, string? remote, IReadOnlyList<string> roles, IReadOnlyList<UpdateStep> steps, CancellationToken ct) =>
-        tx.ExecAsync("update update_jobs set remote_id = $2, roles = $3, steps = $4 where id = $1 and state = 'running'", ct, id, remote, roles.ToArray(), StepsJson(steps));
+    public static ValueTask<int> SentAsync(SqlTx tx, Guid id, string? remote, IReadOnlyList<string> roles, IReadOnlyList<UpdateStep> steps, string? pageUrl, CancellationToken ct) =>
+        tx.ExecAsync("update update_jobs set remote_id = $2, roles = $3, steps = $4, page_url = $5 where id = $1 and state = 'running'", ct, id, remote, roles.ToArray(), StepsJson(steps), pageUrl);
+
+    /// <summary>The items whose job waits for a person's answer at the docker app, with the page that leads there.</summary>
+    public static async ValueTask<List<(string Item, string? Url)>> AskingAsync(ISqlRead sql, CancellationToken ct) =>
+        await sql.QueryAsync("select item_id, page_url from update_jobs where state = 'running' and asks", r => (r.GetString(0), r.TextOrNull(1)), ct);
 
     /// <summary>The order was refused: the job is gone and the item is as it was.</summary>
     public static async ValueTask UndoAsync(SqlTx tx, Guid id, UpdateItem before, CancellationToken ct)
@@ -111,7 +115,7 @@ public static class UpdateStore
     public static async ValueTask SaveJobAsync(SqlTx tx, Guid id, UpdateProgress progress, DateTimeOffset now, CancellationToken ct)
     {
         var ended = progress.State != UpdateRules.Running;
-        await tx.ExecAsync("update update_jobs set steps = $2, state = $3, outcome = $4, ended_at = case when $5 then $6 else ended_at end where id = $1 and state = 'running'", ct, id, StepsJson(progress.Steps), progress.State, progress.Outcome, ended, now);
+        await tx.ExecAsync("update update_jobs set steps = $2, state = $3, outcome = $4, ended_at = case when $5 then $6 else ended_at end, asks = $7 where id = $1 and state = 'running'", ct, id, StepsJson(progress.Steps), progress.State, progress.Outcome, ended, now, progress.Asks);
         if (ended) await tx.ExecAsync("update update_items set state = $2 where job_id = $1 and state = 'running'", ct, id, progress.State);
     }
 

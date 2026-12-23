@@ -3,7 +3,7 @@ using JulOS.Store;
 namespace JulOS.Updates;
 
 /// <summary>What a job of the docker app says, in the words of the door: the five steps, the state of the whole job (<c>running</c>, <c>done</c>, <c>put_back</c>, <c>failed</c>) and the fixed outcome code once it ended.</summary>
-public sealed record UpdateProgress(IReadOnlyList<UpdateStep> Steps, string State, string? Outcome);
+public sealed record UpdateProgress(IReadOnlyList<UpdateStep> Steps, string State, string? Outcome, bool Asks = false);
 
 /// <summary>
 /// The five fixed steps of every update (<c>backup</c>, <c>download</c>, <c>install</c>, <c>restart</c>, <c>check</c>) with the lines known in advance, and how what a source says becomes them (pure, docs/UPDATES-DOOR.md).
@@ -84,7 +84,7 @@ public static class UpdateSteps
             if (!mapped.Contains(Failed) && Array.FindIndex(mapped, m => m != Done) is var at and >= 0) mapped[at] = Failed;
         }
         var steps = Keys.Select((k, i) => Make(UpdateRules.App, k, mapped[i], before?.FirstOrDefault(b => b.Key == k), now)).ToList();
-        return new UpdateProgress(steps, state, ended ? (ok ? "ok" : OutcomeCode(job.Outcome)) : null);
+        return new UpdateProgress(steps, state, ended ? (ok ? "ok" : OutcomeCode(job.Outcome)) : null, Asks: !ended && job.Question is not null);
     }
 
     /// <summary>A job that ended without a word of its source (the docker app lost it, or it never ended): what was done stays done, the step that ran (else the first not done) failed, the outcome is the code given (<c>lost</c>, <c>timeout</c>).</summary>

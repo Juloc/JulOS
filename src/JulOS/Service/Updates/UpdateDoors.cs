@@ -143,6 +143,7 @@ internal static class UpdateDoors
         w.WriteBoolean("security", i.Security); w.WriteBoolean("restart", i.Restart);
         if (i.Size is { } size) w.WriteNumber("size", size);
         w.WriteString("state", i.State);
+        if (i.State == UpdateRules.Asks && i.AnswerUrl is { } url) w.WriteString("answerUrl", url);
         w.WriteBoolean("startable", UpdateRules.StartRefusal(i) is not ("not_yet" or "done"));          // false: no button (JulOS itself, a system app) or finished; a running one stays true
         if (i.JobId is { } job) w.WriteString("jobId", job);
         w.WriteEndObject();
@@ -174,6 +175,11 @@ internal static class UpdateDoors
             if (job.State == UpdateRules.Running) w.WriteNull("outcome"); else w.WriteString("outcome", job.State);          // done, put_back or failed
             if (job.State != UpdateRules.Running && job.Outcome is { } code) w.WriteString("code", code);          // the fixed reason: ok, rolled_back, no_reconnect, lost, ...
             w.WriteNumber("fraction", UpdateSteps.Fraction(job.Steps));
+            if (job.State == UpdateRules.Running && job.Asks)          // the docker app waits for the owner: not "running" on its own, and where to answer
+            {
+                w.WriteString("state", UpdateRules.Asks);
+                if (job.PageUrl is { } page) w.WriteString("answerUrl", page);
+            }
             w.WriteEndObject();
         }
         return Encoding.UTF8.GetString(ms.ToArray());

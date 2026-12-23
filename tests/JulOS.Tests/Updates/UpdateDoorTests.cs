@@ -261,6 +261,31 @@ public class UpdateDoorTests
     }
 
     [Fact]
+    public async Task A_docker_job_that_asks_says_so_with_the_page_of_JulOS_where_the_owner_answers()
+    {
+        await using var h = await UpdatesHost.StartAsync();
+        h.Install("todo", "1.0.0");
+        await h.RefreshAsync();
+        var job = (await h.StartUpdateAsync(Owner, "app:todo")).Body.GetProperty("jobId").GetString()!;
+        var remote = h.Docker.Jobs.Values.Single(j => j.Replace);
+        remote.Question = "exceptions";
+        await h.Worker.FollowAsync(CancellationToken.None);
+        var body = (await h.JobAsync(Owner, job)).Body;
+        Assert.Equal("asks", body.GetProperty("state").GetString());
+        var url = new Uri(body.GetProperty("answerUrl").GetString()!);
+        var item = (await h.ListAsync(Owner)).Body.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("id").GetString() == "app:todo");
+        Assert.Equal(("asks", url.ToString()), (item.GetProperty("state").GetString(), item.GetProperty("answerUrl").GetString()));
+        // the page exists, the worker of the store has the job, and it shows the question's way to the docker app
+        await h.Store.PollAsync();
+        var page = await h.Store.GetAsync(url.AbsolutePath);
+        Assert.Equal(HttpStatusCode.OK, page.Status);
+        Assert.Contains(StoreHost.DockerOrigin + "/installs/" + remote.Id + "/answer", page.Html);
+        remote.Question = null;
+        await h.Worker.FollowAsync(CancellationToken.None);
+        Assert.False((await h.JobAsync(Owner, job)).Body.TryGetProperty("state", out _));
+    }
+
+    [Fact]
     public async Task A_rolled_back_update_is_put_back_with_its_notice_and_a_refusal_of_the_docker_app_starts_nothing()
     {
         await using var h = await UpdatesHost.StartAsync();

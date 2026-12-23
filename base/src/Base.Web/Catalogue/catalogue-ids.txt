@@ -104,6 +104,7 @@ floating-window
 folding-card
 foot-bar-of-a-step-flow
 form-dialog
+form-keys
 form-with-fields
 gallery
 glance-parts
@@ -204,6 +205,10 @@ save-in-files-dialog
 search-results-and-sources
 secret-shown-once
 server-marks
+session-bar
+session-clipboard
+session-files
+session-on-a-phone
 settings-group
 settings-group-in-error
 settings-groups-on-one-page
@@ -225,6 +230,7 @@ spark-and-meter
 speak-button
 split-button
 start-by-script
+start-tiles
 state-chip--countdown--late-text-and-tint-dot
 state-disabled
 state-empty

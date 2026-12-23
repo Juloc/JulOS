@@ -53,9 +53,9 @@ public sealed class DesktopPage(ReadDesk readDesk, ChangeDesk changeDesk, DeskMe
                 if (DeskPlaces.IsOwnPlace(_apps, w.Href)) windows.Add(new DeskWin(DeskPlaces.PictureOf(places, _apps, w.Href), w, new El(Tag.Div, new LinkButton(w.Href, "desktop.open_app", ButtonKind.Outline) { IconName = Ic.External })) { Live = true });
                 continue;
             }
-            // the app comes from the person's own tiles and the address from JulOS: a layout that names another address shows nothing
+            // the app comes from the person's own tiles and its origin from JulOS: a layout that names an address elsewhere gets the app's own start (SEC-02)
             if (_apps.FirstOrDefault(a => a.Id == w.App) is not { } app || !app.Href.StartsWith("https://", StringComparison.Ordinal) && !app.Href.StartsWith("http://", StringComparison.Ordinal)) continue;
-            var placed = w with { Href = app.Href };
+            var placed = w with { Href = DeskPlaces.Back(app.Href, w.Href) };
             windows.Add(new DeskWin(app, placed, new El(Tag.Div, new LinkButton(app.Href, "desktop.open_app", ButtonKind.Outline) { IconName = Ic.External })) { Live = true });
         }
         var remote = memory.RemoteApp is { } id && _apps.Any(a => a.Id == id) ? id : null;          // only for a person who has the app
@@ -64,6 +64,7 @@ public sealed class DesktopPage(ReadDesk readDesk, ChangeDesk changeDesk, DeskMe
             Query = _query,
             SearchAt = "/desk/search",          // the base's search page of every source (decision 398)
             Frames = origins,
+            AskInstall = "JulOS",          // once, when the browser offers it: the installed window leaves Ctrl+W and Ctrl+T to a remote computer (base decision 970)
             SaveTo = "/api/desk",
             Windows = windows,
             WidgetCatalog = _widgets,

@@ -208,6 +208,9 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
     /// <summary>The id of the app that shows the remote sessions (the Remote app): while a session is told (<c>setSession</c>), its window has no key of its own; the remote group's first key stands for it (the owner, 22 Dec: one remote icon).</summary>
     public string? RemoteApp { get; init; }
 
+    /// <summary>The name of the desk when it may ask once to be installed as an app (<see cref="InstallAsk"/>, decision 970); null: it never asks.</summary>
+    public string? AskInstall { get; init; }
+
 
     internal static bool Searching(string? query) => query is { } q && AppSearch.Fold(q).Length > 0;
 
@@ -279,6 +282,7 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         foreach (var own in OwnApps) { h.Open(Tag.Template); h.Class("d-owntpl"u8); h.Set(Attr.Data("app"), own.AppId); own.Write(ref h, false); h.Close(Tag.Template); }
         if (places) WritePlacesIcon(ref h, Symbols?.Fill([Places!])[0] ?? Places!);
         h.Close(Tag.BDesk);
+        if (AskInstall is { Length: > 0 } own_) new InstallAsk(own_).Write(ref h);
 
         var unread = NoticeCount > 0 ? NoticeCount : caller.Unread;
         new Launcher(state, shown, action) { SaveTo = SaveTo, Query = Query, Glance = Glance, WidgetTiles = tiles, Origins = origins, WidgetsAvailable = WidgetCatalog.Count > 0 }.Write(ref h);

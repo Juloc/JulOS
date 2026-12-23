@@ -63,7 +63,7 @@ public class DesktopTests
             """, CancellationToken.None);
         await a.Host.Kit.App.Services.GetRequiredService<DeskMemory>().LoadAsync(a.Host.Data, CancellationToken.None);
         var owner = await DeskAsync(a.Owner);
-        Assert.Contains("microphone=(\"https://second.example.com\")", owner.Policy);
+        Assert.Contains("microphone=(self \"https://second.example.com\")", owner.Policy);
         Assert.Contains("camera=()", owner.Policy);
         Assert.Contains("data-asks", owner.Html);
         Assert.Contains("data-remote-app", owner.Html);
@@ -145,6 +145,19 @@ public class DesktopTests
         await using var a = await StartAsync();
         Assert.Equal(1, Windows(await DeskWithAsync(a, OldInstall.MemberId, a.Member, href)));
     }
+
+    [Theory]
+    [InlineData("https://remote.example.com/session/5", "https://remote.example.com/session/5")]
+    [InlineData("https://remote.example.com:8443/session/5", "https://remote.example.com/")]
+    [InlineData("http://remote.example.com/session/5", "https://remote.example.com/")]
+    [InlineData("https://remote.example.com.evil.example/session/5", "https://remote.example.com/")]
+    [InlineData("https://remote.example.com@evil.example/", "https://remote.example.com/")]
+    [InlineData("https://a@remote.example.com/", "https://remote.example.com/")]
+    [InlineData("//remote.example.com/session/5", "https://remote.example.com/")]
+    [InlineData("javascript:alert(1)", "https://remote.example.com/")]
+    [InlineData("", "https://remote.example.com/")]
+    public void A_window_of_a_connected_app_comes_back_where_it_was_left_but_only_at_the_origin_JulOS_holds(string left, string shown) =>
+        Assert.Equal(shown, JulOS.Desktop.DeskPlaces.Back("https://remote.example.com/", left));
 
     [Fact]
     public async Task The_owner_gets_the_window_of_the_store_back()

@@ -80,6 +80,8 @@ public sealed class ReserveUpdateForApp(AuditStore audit, Hits hits, TimeProvide
             if (UpdateHistory.FirstThisHour(hits, c.In.AppId, "not_allowed")) await audit.AddAsync(c.Tx, who, UpdateHistory.Refused, c.Client.Address, $"no right to start {item.Name} ({item.Id}), app={appOrigin}", c.Ct);
             return DoorAnswer<UpdateReservation>.No(UpdateRefusals.NotFound);
         }
+        if (item.State == UpdateRules.Done && item.JobId is { } last && await UpdateStore.FindJobAsync(c.Tx, last, c.Ct) is { } finished)
+            return DoorAnswer<UpdateReservation>.Yes(new UpdateReservation(finished, item, who, appOrigin, Finished: true));
         if (UpdateRules.StartRefusal(item) is { } why) return DoorAnswer<UpdateReservation>.No(why == "running" ? UpdateRefusals.Running : UpdateRefusals.NotYet);
         var now = clock.GetUtcNow();
         var job = new UpdateJob(Guid.CreateVersion7(), item.Id, item.Kind, null, item.MachineId, item.UserId, item.Name, item.To, item.From, person, UpdateRules.Running, UpdateSteps.Waiting(item.Kind), null, now, null, false, []);

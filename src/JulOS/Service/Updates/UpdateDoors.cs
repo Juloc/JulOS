@@ -100,12 +100,15 @@ internal static class UpdateDoors
         var reserved = await scope.Run(ctx.RequestServices.GetRequiredService<ReserveUpdateForApp>(), Ask(ctx, id), CancellationToken.None);
         if (!reserved.Ok || reserved.Value.Refusal is not null) { await Answer(ctx, reserved, _ => ""); return; }
         var reservation = reserved.Value.Value!;
+        if (reservation.Finished) { await JobId(ctx, reservation.Job.Id); return; }          // a second start of a finished one: its job, nothing is sent
         var sent = await ctx.RequestServices.GetRequiredService<UpdateSender>().SendAsync(reservation);
         var settled = await scope.Run(ctx.RequestServices.GetRequiredService<SettleUpdateForApp>(), new UpdateSettle(reservation, sent), CancellationToken.None);
         if (!settled.Ok) { await Refusal(ctx, UpdateRefusals.Failed); return; }
         if (sent.Refusal is { } no) { await Refusal(ctx, no); return; }
-        await Text(ctx, 200, JsonSerializer.Serialize(new Dictionary<string, string> { ["jobId"] = reservation.Job.Id.ToString("D") }));
+        await JobId(ctx, reservation.Job.Id);
     }
+
+    private static Task JobId(HttpContext ctx, Guid id) => Text(ctx, 200, JsonSerializer.Serialize(new Dictionary<string, string> { ["jobId"] = id.ToString("D") }));
 
     private static async Task Job(HttpContext ctx) =>
         await Answer(ctx, await Scope(ctx).Run(ctx.RequestServices.GetRequiredService<ReadUpdateJobForApp>(), Ask(ctx, (string?)ctx.Request.RouteValues["jobId"]), ctx.RequestAborted), JobJson);
@@ -140,7 +143,7 @@ internal static class UpdateDoors
         w.WriteBoolean("security", i.Security); w.WriteBoolean("restart", i.Restart);
         if (i.Size is { } size) w.WriteNumber("size", size);
         w.WriteString("state", i.State);
-        w.WriteBoolean("startable", UpdateRules.StartRefusal(i) != "not_yet");          // false: no button yet (JulOS itself, a system app); a running one stays true
+        w.WriteBoolean("startable", UpdateRules.StartRefusal(i) is not ("not_yet" or "done"));          // false: no button (JulOS itself, a system app) or finished; a running one stays true
         if (i.JobId is { } job) w.WriteString("jobId", job);
         w.WriteEndObject();
     }

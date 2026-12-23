@@ -233,6 +233,34 @@ public class UpdateDoorTests
     }
 
     [Fact]
+    public async Task A_finished_item_is_not_started_again_until_a_newer_version_waits()
+    {
+        await using var h = await UpdatesHost.StartAsync();
+        h.Install("todo", "1.0.0");
+        await h.RefreshAsync();
+        var job = (await h.StartUpdateAsync(Owner, "app:todo")).Body.GetProperty("jobId").GetString()!;
+        h.Docker.Jobs.Values.Single(j => j.Replace).Outcome = "ok";
+        await h.Worker.FollowAsync(CancellationToken.None);
+        int Orders() => h.Docker.Requests.Count(r => r.Path.EndsWith("/installs"));
+        async Task<JsonElement> Item() => (await h.ListAsync(Owner)).Body.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("id").GetString() == "app:todo");
+        // the list is read anew and the docker app still says the old version runs: still finished, the same job, no second order
+        for (var i = 0; i < 2; i++)
+        {
+            var again = await h.StartUpdateAsync(Owner, "app:todo");
+            Assert.Equal((HttpStatusCode.OK, job), (again.Status, again.Body.GetProperty("jobId").GetString()));
+            await h.RefreshAsync();
+            var item = await Item();
+            Assert.Equal(("done", false), (item.GetProperty("state").GetString(), item.GetProperty("startable").GetBoolean()));
+        }
+        Assert.Equal(1, Orders());
+        h.Docker.Catalog[0] = ("todo", "Todo", "1.4.0", false, "home", 0, null);
+        await h.RefreshAsync();
+        Assert.Equal("ready", (await Item()).GetProperty("state").GetString());
+        Assert.NotEqual(job, (await h.StartUpdateAsync(Owner, "app:todo")).Body.GetProperty("jobId").GetString());
+        Assert.Equal(2, Orders());
+    }
+
+    [Fact]
     public async Task A_rolled_back_update_is_put_back_with_its_notice_and_a_refusal_of_the_docker_app_starts_nothing()
     {
         await using var h = await UpdatesHost.StartAsync();

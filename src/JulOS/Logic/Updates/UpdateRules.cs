@@ -100,9 +100,9 @@ public static partial class UpdateRules
     /// <summary>The count a tray key shows: the items of the list that wait to be started.</summary>
     public static int Count(IEnumerable<UpdateItem> items) => items.Count(i => i.State == Ready);
 
-    /// <summary>Why an item cannot be started now (a fixed code), or null. JulOS itself and the system apps have no button until the docker app has its door (<c>not_yet</c>); a running one is <c>running</c>.</summary>
+    /// <summary>Why an item cannot be started now (a fixed code), or null. JulOS itself and the system apps have no button until the docker app has its door (<c>not_yet</c>); a running one is <c>running</c>, a finished one <c>done</c> (a second start answers its job).</summary>
     public static string? StartRefusal(UpdateItem item) =>
-        item.Kind == Julos || (item.Kind == App && item.System) ? "not_yet" : item.State == Running ? "running" : null;
+        item.Kind == Julos || (item.Kind == App && item.System) ? "not_yet" : item.State == Running ? "running" : item.State == Done ? "done" : null;
 
     /// <summary>The kind of notice an end of a job gives: <c>done</c>, <c>put_back</c>, or none (a failure is on the list, nobody is pushed).</summary>
     public static string? EndNotice(string jobState) => jobState switch { Done => "done", PutBack => "put_back", _ => null };

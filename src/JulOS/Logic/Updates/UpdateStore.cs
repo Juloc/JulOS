@@ -39,7 +39,7 @@ public static class UpdateStore
             r => new AgentCandidate(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.TextOrNull(3)), ct);
 
     /// <summary>
-    /// Makes the stored list what the worker found: the items that wait are written (a running one keeps running; a finished one comes back as <c>ready</c> when a newer version waits; a put back or failed one stays so until the version changes); an item of a read kind that waits no more is
+    /// Makes the stored list what the worker found: the items that wait are written (a running one keeps running; a finished one stays <c>done</c> until a NEWER version than the finished one waits; a put back or failed one stays so until the version changes); an item of a read kind that waits no more is
     /// removed unless it runs or ended well in the last hour (its job stays on the list a while). A kind that was not read (<paramref name="appsRead"/> false: the docker app did not answer) keeps its rows as they were.
     /// </summary>
     public static async ValueTask ReplaceAsync(SqlTx tx, IReadOnlyList<UpdateItem> wanted, bool appsRead, DateTimeOffset now, CancellationToken ct)
@@ -53,6 +53,12 @@ public static class UpdateStore
                 "job_id = case when update_items.state = 'running' then update_items.job_id when update_items.state = 'done' or update_items.to_version <> excluded.to_version then null else update_items.job_id end, " +
                 "to_version = case when update_items.state = 'running' then update_items.to_version else excluded.to_version end",
                 ct, i.Id, i.Kind, i.MachineId, i.UserId, i.Machine, i.App, i.Name, i.From, i.To, i.Security, i.Restart, i.Size, i.System, now);
+        // a finished one stays finished until the list shows a NEWER version than the one the last run installed (a docker app or an agent that still says the old one would else offer it again)
+        var finished = await tx.QueryAsync("select distinct on (item_id) item_id, id, to_version from update_jobs where state = 'done' and item_id = any($1) order by item_id, ended_at desc", r => (Item: r.GetString(0), Job: r.GetGuid(1), To: r.GetString(2)), ct,
+            (object)wanted.Select(i => i.Id).ToArray());
+        foreach (var f in finished)
+            if (!UpdateRules.IsNewer(wanted.First(w => w.Id == f.Item).To, f.To))
+                await tx.ExecAsync("update update_items set state = 'done', job_id = $2, to_version = $3 where id = $1 and state = 'ready'", ct, f.Item, f.Job, f.To);
         var keep = wanted.Select(i => i.Id).ToArray();
         await tx.ExecAsync(
             "delete from update_items i where not (i.id = any($1)) and (i.kind = 'agent' or $2) and i.state <> 'running' " +
@@ -75,6 +81,9 @@ public static class UpdateStore
 
     public static async ValueTask<UpdateJob?> FindJobAsync(ISqlRead sql, Guid id, CancellationToken ct) =>
         (await sql.QueryAsync($"select {JobColumns} from update_jobs where id = $1", ReadJob, ct, id)).FirstOrDefault();
+
+    public static async ValueTask<UpdateJob?> FindJobAsync(SqlTx tx, Guid id, CancellationToken ct) =>
+        (await tx.QueryAsync($"select {JobColumns} from update_jobs where id = $1", ReadJob, ct, id)).FirstOrDefault();
 
     public static async ValueTask<List<UpdateJob>> RunningJobsAsync(ISqlRead sql, CancellationToken ct) =>
         await sql.QueryAsync($"select {JobColumns} from update_jobs where state = 'running' order by started_at", ReadJob, ct);

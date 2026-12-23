@@ -10,5 +10,8 @@ public static class UpdatePaths
     /// <summary>The body of a start is one small object.</summary>
     public const int BodyCap = 1024;
 
+    /// <summary>The most starts one key may ask in an hour (<c>429</c> after that, counted for every call that passed the key).</summary>
+    public const int StartsPerHour = 30;
+
     public static readonly IReadOnlyList<RawDoor> Doors = [new("GET", Prefix, DoorProof.Bearer), new("POST", Start, DoorProof.Bearer), new("GET", JobPattern, DoorProof.Bearer)];
 }

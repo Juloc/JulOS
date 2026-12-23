@@ -106,6 +106,22 @@ public class UpdateDoorTests
     }
 
     [Fact]
+    public async Task A_key_may_ask_thirty_starts_an_hour_and_is_then_told_to_wait()
+    {
+        await using var h = await UpdatesHost.StartAsync();
+        for (var i = 0; i < UpdatePaths.StartsPerHour; i++) Assert.Equal(HttpStatusCode.NotFound, (await h.StartUpdateAsync(Owner, "app:nothing")).Status);
+        using var request = new HttpRequestMessage(HttpMethod.Post, UpdatePaths.Start) { Content = new StringContent("{\"id\":\"app:nothing\"}") };
+        request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + h.Key);
+        request.Headers.TryAddWithoutValidation(PersonSubs.Header, Owner);
+        using var no = await h.Client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.TooManyRequests, no.StatusCode);
+        Assert.InRange(no.Headers.RetryAfter!.Delta!.Value.TotalSeconds, 1, 3600);
+        Assert.Equal(HttpStatusCode.OK, (await h.ListAsync(Owner)).Status);          // only the starts are counted
+        h.Clock.Advance(TimeSpan.FromHours(1) + TimeSpan.FromSeconds(1));
+        Assert.Equal(HttpStatusCode.NotFound, (await h.StartUpdateAsync(Owner, "app:nothing")).Status);
+    }
+
+    [Fact]
     public async Task The_list_has_the_shape_of_the_docs()
     {
         await using var h = await UpdatesHost.StartAsync();

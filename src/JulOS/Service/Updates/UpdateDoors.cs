@@ -55,8 +55,11 @@ internal static class UpdateDoors
         await ctx.Response.Body.WriteAsync(Encoding.UTF8.GetBytes(json), ctx.RequestAborted);
     }
 
-    private static Task Refusal(HttpContext ctx, DoorRefusal f) =>
-        Text(ctx, f.Status, JsonSerializer.Serialize(new Dictionary<string, object> { ["error"] = new Dictionary<string, string> { ["code"] = f.Code, ["message"] = f.Message } }));
+    private static Task Refusal(HttpContext ctx, DoorRefusal f)
+    {
+        if (f.RetryAfter is { } wait) ctx.Response.Headers.RetryAfter = wait.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return Text(ctx, f.Status, JsonSerializer.Serialize(new Dictionary<string, object> { ["error"] = new Dictionary<string, string> { ["code"] = f.Code, ["message"] = f.Message } }));
+    }
 
     private static UpdateAsk Ask(HttpContext ctx, string? id)
     {
@@ -76,6 +79,12 @@ internal static class UpdateDoors
 
     private static async Task Start(HttpContext ctx)
     {
+        var appKey = ConnectedApps.Current(ctx)!.Id;
+        if (!ctx.RequestServices.GetRequiredService<Hits>().Allow("updates-start:" + appKey.ToString("N"), UpdatePaths.StartsPerHour, TimeSpan.FromHours(1), out var seconds))
+        {
+            await Refusal(ctx, new DoorRefusal(429, "rate_limited", $"More than {UpdatePaths.StartsPerHour} starts an hour.", seconds));
+            return;
+        }
         string? id;
         if (ctx.Request.ContentLength is null or > UpdatePaths.BodyCap) { await Refusal(ctx, UpdateRefusals.BadRequest); return; }
         try

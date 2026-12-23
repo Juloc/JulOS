@@ -11,7 +11,7 @@ namespace JulOS.Store;
 /// answer the page says why with a code and still shows the installs. The owner of the centre alone, a step like every page of the administration (decision 18).
 /// </summary>
 [NoTool("the store is the administration of the owner, not a tool (TOOL-04)")]
-public sealed class ReadStore(DockerAppClient docker, JulOS.Desktop.DeskMemory desk) : Service<None, StoreView>
+public sealed class ReadStore(DockerAppClient docker, JulOS.Desktop.DeskMemory desk, StoreMemory memory) : Service<None, StoreView>
 {
     public override ServiceInfo Info => new(Op.Read, HubPermissions.Centre, Area.Admin);
 
@@ -44,6 +44,7 @@ public sealed class ReadStore(DockerAppClient docker, JulOS.Desktop.DeskMemory d
         var opens = batch.Add(StoreStore.OpenSql, r => (App: r.GetString(0), Origin: r.GetString(1)));
         var recent = batch.Add(StoreStore.RecentSql, StoreStore.Read);
         var config = batch.Add(StoreSettings.ConfigSql, StoreSettings.ReadRow);
+        var running = batch.Add($"select {StoreStore.Columns} from store_installs where state = 'running' order by started_at limit 20", StoreStore.Read);
         await batch.RunAsync(c.Ct);
         if (!owner.Items.Single()) return CentreErrors.OwnerOnly;
 
@@ -73,7 +74,8 @@ public sealed class ReadStore(DockerAppClient docker, JulOS.Desktop.DeskMemory d
             })];
         }
         catch (DockerAppException e) { problem = e.Code; }
-        return new StoreView(settings.DockerOrigin, settings.HubInner, problem, state, caddy, database, apps, recent.Items);
+        if (problem is null) memory.Updates = apps.Count(StoreShelves.UpdateReady);
+        return new StoreView(settings.DockerOrigin, settings.HubInner, problem, state, caddy, database, apps, recent.Items, running.Items, memory.Waiting, settings.DefaultAccess);
     }
 }
 

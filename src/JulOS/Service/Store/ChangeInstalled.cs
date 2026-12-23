@@ -72,22 +72,59 @@ public sealed class Reinstall(AuditStore audit, TimeProvider clock, DockerAppCli
 
     protected override Error? Validate(AppInput input) => StoreRules.AppOk(input.App) ? null : StoreErrors.NotThere;
 
-    protected override async ValueTask<Result<Guid>> Run(Call<AppInput> c)
+    protected override ValueTask<Result<Guid>> Run(Call<AppInput> c) => StartAsync(c.Tx, docker, audit, clock, c.In.App, c.UserId, c.Caller.Name, c.Client.Address, c.Ct);
+
+    /// <summary>The one start of a reinstall, also of the next app of "Update all" (the worker of the store): the owner is checked again, the row and the history line are written in the given transaction.</summary>
+    internal static async ValueTask<Result<Guid>> StartAsync(SqlTx tx, DockerAppClient docker, AuditStore audit, TimeProvider clock, string app, Guid user, string name, string? address, CancellationToken ct)
+    {
+        if (!await AppRegistry.IsOwnerAsync(tx, user, ct)) return CentreErrors.OwnerOnly;
+        if (StoreRules.IsSystem(app, null)) return StoreErrors.SystemApp;
+        if (await StoreStore.RunningAsync(tx, app, ct)) return StoreErrors.Busy;
+        var last = (await tx.QueryAsync("select label, host, origin, reach, protected from store_installs where app = $1 and kind in ('install', 'connect') order by started_at desc limit 1",
+            r => (Label: r.GetString(0), Host: r.TextOrNull(1), Origin: r.TextOrNull(2), Reach: r.TextOrNull(3), Protected: r.GetBoolean(4)), ct, app)).Cast<(string Label, string? Host, string? Origin, string? Reach, bool Protected)?>().FirstOrDefault();
+        try
+        {
+            var config = StoreSettings.Parse(await tx.QueryAsync(StoreSettings.ConfigSql, StoreSettings.ReadRow, ct));
+            var job = await (await docker.OpenAsync(config, ct)).StartAsync(new DockerStart(app, null, null, null, null, true), ct);
+            var id = Ids.New();
+            var label = last?.Label ?? app;
+            await StoreStore.AddAsync(tx, id, "reinstall", app, label, last?.Host, last?.Origin, last?.Reach, last?.Protected ?? false, job, user, clock.GetUtcNow(), ct);
+            await audit.AddAsync(tx, name, "store.reinstall", address, label, ct);
+            return id;
+        }
+        catch (DockerAppException e) { return StoreErrors.From(e); }
+    }
+}
+
+/// <summary>
+/// "Update all" (decision 150): the apps the docker app has a newer version of are rolled out one after another (the docker app runs one job at a time). The first starts now, the others wait in memory (<see cref="StoreMemory"/>) and the worker of the store
+/// starts each when the one before has ended, as the same person. A dangerous step (AUTH-15), the owner alone; the press confirms the whole list. Gives how many will run.
+/// </summary>
+[NoTool("the store is the administration of the owner, not a tool (TOOL-04)")]
+public sealed class UpdateAll(AuditStore audit, TimeProvider clock, DockerAppClient docker, StoreMemory memory) : Service<None, int>
+{
+    public const string Purpose = "store.update_all";
+
+    public override ServiceInfo Info => new(Op.Write, HubPermissions.Centre, Area.Admin) { StepUp = Purpose };
+
+    protected override async ValueTask<Result<int>> Run(Call<None> c)
     {
         if (!await AppRegistry.IsOwnerAsync(c.Tx, c.UserId, c.Ct)) return CentreErrors.OwnerOnly;
-        if (StoreRules.IsSystem(c.In.App, null)) return StoreErrors.SystemApp;
-        if (await StoreStore.RunningAsync(c.Tx, c.In.App, c.Ct)) return StoreErrors.Busy;
-        var last = (await c.Tx.QueryAsync("select label, host, origin, reach, protected from store_installs where app = $1 and kind in ('install', 'connect') order by started_at desc limit 1",
-            r => (Label: r.GetString(0), Host: r.TextOrNull(1), Origin: r.TextOrNull(2), Reach: r.TextOrNull(3), Protected: r.GetBoolean(4)), c.Ct, c.In.App)).Cast<(string Label, string? Host, string? Origin, string? Reach, bool Protected)?>().FirstOrDefault();
         try
         {
             var config = StoreSettings.Parse(await c.Tx.QueryAsync(StoreSettings.ConfigSql, StoreSettings.ReadRow, c.Ct));
-            var job = await (await docker.OpenAsync(config, c.Ct)).StartAsync(new DockerStart(c.In.App, null, null, null, null, true), c.Ct);
-            var id = Ids.New();
-            var label = last?.Label ?? c.In.App;
-            await StoreStore.AddAsync(c.Tx, id, "reinstall", c.In.App, label, last?.Host, last?.Origin, last?.Reach, last?.Protected ?? false, job, c.UserId, clock.GetUtcNow(), c.Ct);
-            await audit.AddAsync(c.Tx, c.Caller.Name, "store.reinstall", c.Client.Address, label, c.Ct);
-            return id;
+            var catalog = await (await docker.OpenAsync(config, c.Ct)).AppsAsync(c.Ct);
+            var busy = (await c.Tx.QueryAsync("select app from store_installs where state = 'running'", r => r.GetString(0), c.Ct)).ToHashSet();
+            var waiting = catalog.Apps.Where(a => StoreShelves.UpdateReady(a.Installed, StoreRules.IsSystem(a.Id, a.System), a.Blocked, a.About?.RunningVersion, a.Version) && !busy.Contains(a.Id)).Select(a => a.Id).ToList();
+            if (waiting.Count == 0) return 0;
+            if (busy.Count == 0)
+            {
+                var first = await Reinstall.StartAsync(c.Tx, docker, audit, clock, waiting[0], c.UserId, c.Caller.Name, c.Client.Address, c.Ct);
+                if (!first.Ok) return first.Error!;
+                memory.Enqueue(c.UserId, c.Caller.Name, c.Client.Address, waiting.Skip(1));
+            }
+            else memory.Enqueue(c.UserId, c.Caller.Name, c.Client.Address, waiting);
+            return waiting.Count;
         }
         catch (DockerAppException e) { return StoreErrors.From(e); }
     }

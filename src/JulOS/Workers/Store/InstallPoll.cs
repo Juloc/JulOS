@@ -11,7 +11,7 @@ namespace JulOS.Store;
 /// </summary>
 public static class InstallPoll
 {
-    public static async Task<int> RunOnceAsync(NpgsqlDataSource db, DockerAppClient client, ConnectStore connect, StoreSettings settings, TimeProvider clock, CancellationToken ct, Base.Web.LiveHub? hub = null)
+    public static async Task<int> RunOnceAsync(NpgsqlDataSource db, DockerAppClient client, ConnectStore connect, StoreSettings settings, TimeProvider clock, CancellationToken ct, Base.Web.LiveHub? hub = null, StoreMemory? memory = null, AuditStore? audit = null)
     {
         List<RunningInstall> running;
         await using (var read = await SqlTx.BeginAsync(db, ct)) running = await StoreStore.RunningAsync(read, ct);
@@ -45,6 +45,17 @@ public static class InstallPoll
             await tx.CommitAsync(ct);
             hub?.PublishRegion(InstallJob.Topic, InstallJob.RegionName);          // the progress panel asks its part again (a round that changed nothing costs the panel one equal answer)
             touched++;
+        }
+        // "Update all" (decision 150): the next waiting app starts when no job runs any more
+        if (memory is not null && audit is not null && memory.Next() is { } next)
+        {
+            await using var tx = await SqlTx.BeginAsync(db, ct);
+            if ((await StoreStore.RunningAsync(tx, ct)).Count == 0)
+            {
+                var started = await Reinstall.StartAsync(tx, client, audit, clock, next.App, next.User, next.Name, next.Address, ct);
+                if (started.Ok) { await tx.CommitAsync(ct); memory.Done(next.App); hub?.PublishRegion(InstallJob.Topic, InstallJob.RegionName); }
+                else if (started.Error!.Code is not ("store.install_busy" or "store.busy" or "store.docker_unreachable")) memory.Done(next.App);          // one that can never start is left out; a busy or absent docker app is asked again
+            }
         }
         await using (var purge = await SqlTx.BeginAsync(db, ct))
         {

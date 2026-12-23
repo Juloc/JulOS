@@ -10,7 +10,7 @@ What you get per host, at a glance (host card on the desktop and on the phone, p
 | Area | Shown |
 | --- | --- |
 | Load | CPU load (1, 5, 15 minutes), memory, swap, disks with fill level, uptime, network counters and rate, "reboot required" (the flag file of apt **or a newer installed kernel than the running one**, also on Proxmox) |
-| Updates | number of available updates, how many are security updates, kept-back and held packages (what `apt-get upgrade` would hold back, for example a new kernel), half configured packages (`dpkg --audit`), Proxmox detected, age of the package lists |
+| Updates | number of available updates, how many are security updates, kept-back and held packages (what `apt-get upgrade` would hold back, for example a new kernel), half configured packages (from agent 0.14.3 read with `dpkg-query -W`, which needs no root and includes the journal of an interrupted run; `dpkg --audit` wants the lock file and fails for the agent; `brokenKnown` says whether the answer is a real one), Proxmox detected, age of the package lists |
 | Disk health | SMART short status with temperature (needs the word `disks`, see below, or a service that may read the disks), software RAID from `/proc/mdstat`, ZFS from `zpool status -x` (a pool with a problem by name, state, scan and errors; **"not readable: reason" or no pools is never a problem and never a pool called `?`**), full disks |
 | Services and containers | failed systemd units, Docker containers (running, total, restarting) |
 | Identity | host name, operating system, kernel, addresses, virtualised or not, Proxmox host detected |

@@ -36,12 +36,17 @@ class Box:
         self.name, self.running, self.nets, self.auto_remove = name, running, nets or {}, auto_remove
         self.paused = self.restarting = self.fails = self.loops = self.dies = False
         self.count = 0
+        self.created = 0
+        self.mode = None            # "container:<id or name>"
+        self.needs = None           # starts only while the box of this name runs
+        self.stop_timeout = None
 
 
 class FakeDocker:
     def __init__(self):
         self.boxes, self.calls, self.away = {}, [], False
-        self.no_start_after_stop = 0
+        self.denied = self.list_fails = False
+        self.stops, self.clock, self.away_until, self.away_on_stop = [], [0.0], 0.0, 0.0
 
     def add(self, letter, name, **kw):
         self.boxes[cid(letter)] = Box(name, **kw)
@@ -52,33 +57,49 @@ class FakeDocker:
         return any(fixed and any(o.nets.get(n, (None, None))[1] == fixed or o.nets.get(n, (None, None))[0] == fixed for o in others) for n, (fixed, _) in box.nets.items())
 
     def inspect(self, box):
-        return {"Name": "/" + box.name, "RestartCount": box.count, "HostConfig": {"AutoRemove": box.auto_remove},
+        return {"Name": "/" + box.name, "RestartCount": box.count, "HostConfig": {"AutoRemove": box.auto_remove, "NetworkMode": box.mode or "bridge"},
+                "Config": {"StopTimeout": box.stop_timeout},
                 "State": {"Running": box.running, "Paused": box.paused, "Restarting": box.restarting},
                 "NetworkSettings": {"Networks": {n: {"NetworkID": n, "IPAMConfig": {"IPv4Address": f} if f else None} for n, (f, _) in box.nets.items()}}}
+
+    def find(self, ref):
+        return self.boxes.get(ref) or next((b for b in self.boxes.values() if b.name == ref), None)
 
     def call(self, method, path, timeout=30, limit=0, socket_path=None):
         if self.away:
             return None
+        if self.denied:
+            return "denied", b""
+        if self.clock[0] < self.away_until:
+            return "error", b""
         reply = lambda status, data=None: (status, json.dumps(data).encode() if data is not None else b"")
         path, _, query = path.partition("?")
         parts = path.strip("/").split("/")
         if path == "/containers/json":
-            return reply(200, [{"Id": i, "Names": ["/" + b.name], "State": "paused" if b.paused else "running" if b.running else "exited"}
+            if self.list_fails:
+                return reply(500, {"message": "busy"})
+            return reply(200, [{"Id": i, "Names": ["/" + b.name], "Created": b.created, "HostConfig": {"NetworkMode": b.mode or "bridge"},
+                                "State": "paused" if b.paused else "running" if b.running else "exited"}
                                for i, b in self.boxes.items() if b.running or query == "all=1"])
         if parts[0] == "networks":
             return reply(200, {"Containers": {i: {"IPv4Address": (b.nets[parts[1]][0] or b.nets[parts[1]][1]) + "/24"} for i, b in self.boxes.items() if b.running and parts[1] in b.nets}})
-        box = self.boxes.get(parts[1])
+        box = self.find(parts[1])
         if box is None:
             return reply(404, {"message": "no such container"})
         if parts[2] == "json":
             return reply(200, self.inspect(box))
         self.calls.append((parts[2], box.name))
         if parts[2] == "stop":
+            self.stops.append((box.name, query, timeout))
             box.running = False
+            if self.away_on_stop:
+                self.away_until, self.away_on_stop = self.clock[0] + self.away_on_stop, 0.0
             return reply(204)
         if box.running:
             return reply(304)
-        if box.fails or self.taken(box):
+        sharer = self.find(box.mode.split(":", 1)[1]) if box.mode else None
+        needed = self.find(box.needs) if box.needs else None
+        if box.fails or self.taken(box) or (sharer and not sharer.running) or (needed and not needed.running):
             return reply(500, {"message": "secret docker text: address already in use"})
         box.running, box.count = True, 0
         if box.loops:
@@ -93,6 +114,8 @@ class Base(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.docker, self.helper, self.clock = FakeDocker(), [], [0.0]
+        self.docker.clock = self.clock
+        self.during_upgrade = None
         self.rights = {"reboot", "updates", "docker"}
         self.updates = {"count": 2, "removals": 0, "broken": [], "proxmox": False, "packages": [{"name": "linux-image-amd64"}, {"name": "bash"}]}
         self.replies = {}
@@ -106,6 +129,7 @@ class Base(unittest.TestCase):
         a.RESTART_FILE, a.BOOT_ID_FILE = os.path.join(d, "restart.json"), os.path.join(d, "boot_id")
         a._JOBS = a.JobStore(os.path.join(d, "jobs.json"))
         a.RUN_MODE = "host"
+        a.KEEP_BUSY_AFTER = set()
         a.permissions = lambda args=None: set(self.rights)
         a.docker_call = self.docker.call
         a.helper_call = self.fake_helper
@@ -119,6 +143,8 @@ class Base(unittest.TestCase):
 
     def fake_helper(self, request, on_line=None, timeout=3600, path=None):
         self.helper.append(request)
+        if request["verb"] == "apt.upgrade" and self.during_upgrade:
+            self.during_upgrade()
         return self.replies.get(request["verb"], {"ok": True, "accepted": True} if request["verb"] == "power" else {"ok": True})
 
     def set_boot(self, value):
@@ -180,7 +206,6 @@ class Refusals(Base):
     def test_busy_while_a_restart_runs(self):
         self.assertEqual(200, self.post()[0])
         self.helper.clear()
-        self.agent.WRITE_LOCK = self.agent.threading.Lock()         # past the two minutes after the order
         self.refused(409, "busy", n=2)
 
     def test_bad_bodies(self):
@@ -209,7 +234,7 @@ class Order(Base):
         self.assertEqual(["apt.upgrade", "power"], self.verbs())
         self.assertIs(True, self.helper[0]["full"])
         note = self.note()
-        self.assertEqual(("restarting", BOOT_A, [{"id": cid("a"), "name": "caddy"}]), (note["phase"], note["bootId"], note["containers"]))
+        self.assertEqual(("restarting", BOOT_A, [{"id": cid("a"), "name": "caddy"}]), (note["phase"], note["bootId"], [{"id": c["id"], "name": c["name"]} for c in note["containers"]]))
         self.assertEqual(0o600, os.stat(self.agent.RESTART_FILE).st_mode & 0o777)
 
     def test_without_docker_the_restart_still_goes(self):
@@ -342,7 +367,7 @@ class WayBack(Base):
         self.docker.add("a", "caddy", running=False)
         self.post()
         note = self.note()
-        note.update(phase="returning", held=[{"id": cid("b"), "name": "other"}], containers=[{"id": cid("a"), "name": "caddy"}])
+        note.update(phase="returning", attempts=3, held=[{"id": cid("b"), "name": "other", "at": int(time.time())}], containers=[{"id": cid("a"), "name": "caddy"}])
         with open(self.agent.RESTART_FILE, "w") as f:
             json.dump(note, f)
         self.fresh()
@@ -417,6 +442,223 @@ class WayBack(Base):
         status, res = self.post(body={"job": job(10)}, path="/v1/host/restart/repair")
         self.assertEqual((200, job(10), "done", []), (status, res["job"], res["phase"], res["missing"]))
         self.assertTrue(box.running)
+
+
+class SecondRound(Base):
+    """One test per fault of the security read (audit 13, findings 1 to 7)."""
+
+    def kernel(self, n=1):
+        return self.post(n=n, body={"job": job(n), "kernel": True})
+
+    def edit_note(self, **change):
+        note = self.note()
+        note.update(change)
+        with open(self.agent.RESTART_FILE, "w") as f:
+            json.dump(note, f)
+
+    def outcome(self):
+        got = self.status()
+        return got["phase"], got["code"], got["missing"]
+
+    def test_a_container_the_upgrade_knocked_over_is_noted_and_comes_back(self):
+        box = self.docker.add("a", "caddy")
+        self.during_upgrade = lambda: setattr(box, "running", False)
+        self.assertEqual(200, self.kernel()[0])
+        self.boot()
+        self.assertTrue(box.running)
+        self.assertEqual(("done", None, []), self.outcome())
+
+    def test_what_the_upgrade_started_is_added(self):
+        self.docker.add("a", "caddy")
+        new = self.docker.add("b", "new", running=False)
+        self.during_upgrade = lambda: setattr(new, "running", True)
+        self.kernel()
+        self.assertEqual(["caddy", "new"], [c["name"] for c in self.note()["containers"]])
+
+    def test_a_failed_upgrade_is_healed_without_a_restart(self):
+        box = self.docker.add("a", "caddy")
+        self.during_upgrade = lambda: setattr(box, "running", False)
+        self.replies["apt.upgrade"] = {"ok": False, "code": "apt_failed"}
+        status, res = self.kernel()
+        self.assertEqual((500, "apt_failed"), (status, res["error"]))
+        self.assertEqual(["apt.upgrade"], self.verbs())
+        self.assertTrue(box.running)
+        self.assertEqual(("failed", "apt_failed", []), self.outcome())
+        self.assertEqual([{"name": "caddy", "code": "started"}], self.status()["fixed"])
+
+    def test_an_unreadable_list_refuses_before_the_upgrade(self):
+        self.docker.add("a", "caddy")
+        self.docker.list_fails = True
+        status, res = self.kernel()
+        self.assertEqual((409, "docker_unavailable"), (status, res["error"]))
+        self.assertEqual([], self.verbs())
+        self.assertGreaterEqual(self.clock[0], 60)
+
+    def test_an_unreadable_list_after_the_upgrade_never_restarts(self):
+        self.docker.add("a", "caddy")
+        self.during_upgrade = lambda: setattr(self.docker, "list_fails", True)
+        status, res = self.kernel()
+        self.assertEqual((500, "docker_unavailable"), (status, res["error"]))
+        self.assertEqual(["apt.upgrade"], self.verbs())
+        self.assertGreaterEqual(self.clock[0], 180)
+        self.assertEqual(("failed", "docker_unavailable"), self.outcome()[:2])
+
+    def test_a_denied_socket_ends_done_not_checked(self):
+        self.docker.denied = True
+        self.order_and_boot(stop=False)
+        self.assertEqual(("done", "not_checked", []), self.outcome())
+
+    def test_too_many_containers(self):
+        self.docker.add("a", "one")
+        self.docker.add("b", "two")
+        self.agent.RESTART_MAX_CONTAINERS = 1
+        status, res = self.kernel()
+        self.assertEqual((409, "too_many"), (status, res["error"]))
+        self.assertEqual([], self.verbs())
+
+    def interrupted(self, attempts):
+        box = self.docker.add("a", "caddy")
+        self.post()
+        box.running = False
+        self.edit_note(phase="returning", attempts=attempts)
+        self.fresh()                  # same boot: the agent alone ended in the middle
+        self.agent.restart_resume().join(10)
+        return box
+
+    def test_an_interrupted_way_back_is_taken_up_again(self):
+        self.assertTrue(self.interrupted(2).running)
+        self.assertEqual(("done", None, []), self.outcome())
+        self.assertEqual(3, self.note()["attempts"])
+
+    def test_at_most_three_attempts(self):
+        self.assertFalse(self.interrupted(3).running)
+        self.assertEqual(("partial", "interrupted", [{"name": "caddy", "code": "start_failed"}]), self.outcome())
+
+    def test_self_update_is_refused_while_a_restart_runs(self):
+        link = self.agent.Link({"server": "https://example.com", "token": "t"}, handler=self.agent.host_api, transfers=False)
+        replies = []
+        link.reply = lambda id, status, body: replies.append((status, body))
+        self.post()
+        with mock.patch.object(self.agent, "apply_update") as update:
+            link.do_update(1, {})
+        update.assert_not_called()
+        self.assertEqual([(409, {"error": "busy"})], replies)
+
+    def shares_network(self, sharer_first):
+        x = self.docker.add("a", "vpn")
+        y = self.docker.add("b", "app")
+        x.created, y.created = (2, 1) if sharer_first else (1, 2)
+        y.mode = "container:" + cid("a")
+        self.post()
+        x.running = y.running = False
+        self.boot()
+        self.assertEqual(("done", None, []), self.outcome())
+        self.assertEqual([("start", "vpn"), ("start", "app")], self.docker.calls)
+
+    def test_a_container_in_anothers_network_waits_when_it_is_older(self):
+        self.shares_network(True)
+
+    def test_a_container_in_anothers_network_when_it_is_newer(self):
+        self.shares_network(False)
+
+    def test_a_second_pass_starts_what_needed_another(self):
+        app = self.docker.add("a", "app")
+        db = self.docker.add("b", "db")
+        app.created, db.created, app.needs = 1, 2, "db"
+        self.post()
+        app.running = db.running = False
+        self.boot()
+        self.assertEqual(("done", None, []), self.outcome())
+        self.assertEqual([("start", "app"), ("start", "db"), ("start", "app")], self.docker.calls)
+
+    def clash(self, prepare=lambda holder: None, n=1):
+        caddy = self.docker.add("a", "caddy", nets={"web": ("192.0.2.10", None)})
+        holder = self.docker.add("b", "other", running=False, nets={"web": (None, "192.0.2.10")})
+        prepare(holder)
+        self.assertEqual(200, self.post(n=n)[0])
+        caddy.running, holder.running = False, True
+        return caddy, holder
+
+    def test_the_holder_gets_its_own_stop_time_or_a_minute(self):
+        for n, (own, t) in enumerate(((None, 60), (10, 60), (240, 240))):
+            self.docker.boxes, self.docker.stops = {}, []
+            self.set_boot(BOOT_A)
+            self.clash(lambda h: setattr(h, "stop_timeout", own), n=n + 1)
+            self.boot()
+            self.assertEqual([("other", "t=%d" % t, t + 30)], self.docker.stops)
+            os.remove(self.agent.RESTART_FILE)
+            self.fresh()
+
+    def test_a_holder_others_live_in_is_not_moved(self):
+        for n, ref in enumerate((cid("b"), "other")):
+            self.docker.boxes, self.docker.calls = {}, []
+            self.set_boot(BOOT_A)
+            caddy, holder = self.clash(n=n + 1)
+            inside = self.docker.add("c", "inside")
+            inside.mode = "container:" + ref
+            self.boot()
+            self.assertNotIn(("stop", "other"), self.docker.calls)
+            self.assertEqual([{"name": "caddy", "code": "address_shared"}], self.status()["missing"])
+            os.remove(self.agent.RESTART_FILE)
+            self.fresh()
+
+    def test_docker_away_while_a_holder_is_stopped_is_waited_for(self):
+        caddy, holder = self.clash()
+        self.docker.away_on_stop = 500.0
+        self.boot()
+        self.assertTrue(holder.running)
+        self.assertEqual([], self.note()["held"])
+        self.assertGreaterEqual(self.clock[0], 500)
+
+    def test_without_the_word_docker_nothing_is_started(self):
+        self.docker.add("a", "caddy")
+        self.docker.add("b", "up")
+        self.post()
+        self.docker.boxes[cid("a")].running = False
+        self.rights = {"reboot"}
+        self.boot()
+        self.assertEqual([], self.docker.calls)
+        self.assertEqual(("partial", None, [{"name": "caddy", "code": "not_permitted"}]), self.outcome())
+
+    def test_without_the_word_docker_all_running_is_done(self):
+        self.docker.add("a", "caddy")
+        self.rights = {"reboot"}
+        self.order_and_boot(stop=False)
+        self.assertEqual(("done", None, []), self.outcome())
+
+    def test_docker_stop_during_the_way_back_is_busy(self):
+        box = self.docker.add("a", "caddy")
+        self.post()
+        box.running = False
+        seen = []
+        real = self.docker.call
+
+        def during(method, path, *a, **k):
+            if method == "POST" and path.endswith("/start"):
+                seen.append(self.agent.host_api("POST", "/v1/host/docker/stop", {"job": job(30), "id": cid("a")[:12]})[1]["error"])
+            return real(method, path, *a, **k)
+        self.docker.call = during
+        self.boot()
+        self.assertEqual(["busy"], seen)
+
+    def test_repair_leaves_alone_what_a_person_stopped_later(self):
+        a, b = self.docker.add("a", "caddy"), self.docker.add("b", "stopped-later")
+        self.post()
+        a.running, a.fails = False, True
+        self.boot()
+        a.fails, b.running = False, False
+        status, res = self.post(n=10, body={"job": job(10)}, path="/v1/host/restart/repair")
+        self.assertEqual((200, "done"), (status, res["phase"]))
+        self.assertTrue(a.running)
+        self.assertFalse(b.running)
+
+    def test_an_old_held_holder_is_dropped(self):
+        holder = self.docker.add("b", "other", running=False)
+        self.post()
+        self.edit_note(phase="partial", held=[{"id": cid("b"), "name": "other", "at": int(time.time()) - 25 * 3600}])
+        self.boot()
+        self.assertFalse(holder.running)
+        self.assertEqual([], self.docker.calls)
 
 
 if __name__ == "__main__":

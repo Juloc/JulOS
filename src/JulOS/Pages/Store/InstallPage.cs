@@ -39,53 +39,163 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
 
     public override void Define(PageBody page)
     {
-        Body(page);
-        if (_view.Open && StoreFacts.Gallery(_view) is { } gallery) page.Add(gallery);          // the screenshots last: they never push the buttons down
-    }
-
-    /// <summary>The first card: icon (when there is one), name and id, category and the homepage as an external link.</summary>
-    private static IComponent Head(ProposalView v)
-    {
-        var text = new List<IComponent> { new BlockTitle(new Text(v.Label)), new Muted(new Text(v.App)) };
-        if (v.Category is { } category) text.Add(new Muted(new Say("store.category_line", ("category", category))));
-        if (v.Homepage is { } homepage) text.Add(new El(Tag.Div, new LinkButton(homepage, "store.homepage", ButtonKind.Outline) { IconName = Ic.External, NewTab = true, Mini = true }).Class("cluster"));
-        if (!v.HasIcon) return new Card(null, [.. text]);
-        return new Card(null, new El(Tag.Div, new Avatar(v.Label) { Image = StoreRules.MediaPath(v.App), Square = true, Size = AvatarSize.Head }, new El(Tag.Div, [.. text])).Class("cluster"));
-    }
-
-    private void Body(PageBody page)
-    {
         var v = _view;
-        // the title is the app's name, never its id (decision 142); when the docker app cannot be asked the name is the id, and the page says why
-        (v.Open ? page.TitleOf(v.Label) : page.Title("store.install_title")).Action(new LinkButton("/store", "approvals.back", ButtonKind.Outline) { IconName = Ic.Left });
-        page.Add(Head(v));
-        if (v.Open && !v.Installed) page.Sub("store.install_sub");
-        if (!v.Open) { page.Add(new Notice("warn", new T(StoreRules.ProblemKey(v.Problem!)))); return; }
-        if (v.Foreign) page.Add(new Notice("warn", new T("store.foreign_text")));
-        if (v.DockerAccess) page.Add(new Notice("warn", new T("store.docker_access_text")));          // only when the docker app says the app mounts the Docker socket          // an app of another platform: said before anything else the page offers (decision 129)
-        if (v.Installed)
+        if (!v.Open)
         {
-            var connectable = !v.Linked && !v.Foreign && StoreRules.Connectable(v.App);          // a foreign app has no family link to make (decision 142)
-            page.Add(new Notice("info", new T(v.System ? "store.installed_system_text" : connectable ? "store.installed_unlinked_text" : "store.installed_text")));
-            var buttons = new List<IComponent>();
-            if (connectable) buttons.Add(new LinkButton($"/store/{v.App}/connect", "store.connect_app", ButtonKind.Primary) { IconName = Ic.Link });
-            if (v.OpenAt is { } at) buttons.Add(new LinkButton(at, "store.open", ButtonKind.Primary) { IconName = Ic.External, NewTab = true });
-            // Repair and Uninstall: one tap each, as on the tile; "Uninstall and delete data" is a different choice and stands apart below (decision 142)
-            buttons.AddRange(StorePage.Care(v.App, v.System, mini: false));
-            if (buttons.Count > 0) page.Add(new El(Tag.Div, [.. buttons]).Class("cluster"));
-            // "Uninstall and delete data": a different choice, a card of its own with its own question (not for a system app, never on a tile)
-            if (!v.System) page.Add(new Card("store.delete_data", new Muted(new T("store.delete_data_hint")), new El(Tag.Div, new LinkButton($"/store/{v.App}/uninstall-data", "store.uninstall_data", ButtonKind.Outline) { IconName = Ic.Trash, Dialog = true }).Class("cluster")));
+            // the docker app cannot be asked: the name is the id, the page says why and still shows what was done here
+            page.Title("store.install_title").Action(new LinkButton("/store", "approvals.back", ButtonKind.Outline) { IconName = Ic.Left });
+            page.Add(new Card(null, new BlockTitle(new Text(v.Label)), new Muted(new Text(v.App))));
+            page.Add(new Notice("warn", new T(StoreRules.ProblemKey(v.Problem!))));
+            if (History(v) is { } past) page.Add(past);
             return;
         }
-        if (v.Blocked is not null) { page.Add(new Notice("danger", new T("store.blocked_text"))); return; }
-        if (v.Leftover) page.Add(new Notice("info", new T("store.leftover_text")));
-        if (v.Problem is { } problem) page.Add(new Notice("warn", new T(StoreRules.ProblemKey(problem))));
-        if (v.Database && !v.DatabaseConfigured) page.Add(new Notice("warn", new T("store.database_off")));
-        if (v.ExceptionCount > 0) page.Add(new Notice("info", new Say("store.exceptions", ("count", v.ExceptionCount.ToString(System.Globalization.CultureInfo.InvariantCulture)))));
-        // the rights first, then the form: what the app gets is read before the button is pressed (decision 117); an address that is linked to an app of another way (the answer of a refused post) shows the box that allows the store to take that link back
-        if (v.NoPage) { page.Add(new Notice("info", new T("store.no_page_text"))); page.Add(StoreConfirm.NoPageCard(v, Form)); return; }          // no web page: no address, reach or protection, one button (decision 141)
-        if (!v.Foreign) page.Add(StoreConfirm.Rights(v.Rights ?? []));          // a foreign app gets no right of the family: the docker app registers its sign-in client itself (decision 129)
-        page.Add(StoreConfirm.Card(v, Form, _linked, connect: false));
+        // the title is the app's name, never its id (decision 142); the banner carries the way back (decision 149)
+        page.TitleOf(v.Label).HeadInBar();
+        page.Add(new Banner(v));
+        if (v.History is [{ State: "running" } running, ..])
+        {
+            page.Add(InstallJob.Region(running));
+            page.Add(new El(Tag.Div, new LinkButton("/store/installs/" + running.Id.ToString("D"), "store.progress", ButtonKind.Outline) { IconName = Ic.Clock }).Class("cluster"));
+        }
+        if (v.Foreign) page.Add(new Notice("warn", new T("store.foreign_text")));          // an app of another platform: said before anything else the page offers (decision 129)
+        if (v.DockerAccess) page.Add(new Notice("warn", new T("store.docker_access_text")));          // only when the docker app says the app mounts the Docker socket
+
+        List<IComponent> main = [], side = [];
+        if (v.Shots is { Count: > 0 }) main.Add(new Pictures(v));
+        if (v.About is { Description: not null } or { Features: not null }) main.Add(new AboutCard(v.About));
+        if (v.About?.Notes is { } notes) main.Add(new WhatsNew(v, notes));
+        if (!v.Installed) Start(v, main);
+        if (GoodToKnow(v) is { } facts) side.Add(facts);
+        if (v.Installed) Manage(v, side);
+        if (History(v) is { } history) side.Add(history);
+        if (main.Count == 0) { foreach (var part in side) page.Add(part); return; }
+        page.Add(new MainSide([.. main], [.. side]));
+    }
+
+    /// <summary>The install of an app that is not here: what stands in the way, the rights it will get and the confirm card. The rights first, then the form: what the app gets is read before the button is pressed (decision 117).</summary>
+    private void Start(ProposalView v, List<IComponent> main)
+    {
+        if (v.Blocked is not null) { main.Add(new Notice("danger", new T("store.blocked_text"))); return; }
+        if (v.Leftover) main.Add(new Notice("info", new T("store.leftover_text")));
+        if (v.Problem is { } problem) main.Add(new Notice("warn", new T(StoreRules.ProblemKey(problem))));
+        if (v.Database && !v.DatabaseConfigured) main.Add(new Notice("warn", new T("store.database_off")));
+        if (v.ExceptionCount > 0) main.Add(new Notice("info", new Say("store.exceptions", ("count", v.ExceptionCount.ToString(System.Globalization.CultureInfo.InvariantCulture)))));
+        // no web page: no address, reach or protection, one button (decision 141)
+        if (v.NoPage) { main.Add(new Notice("info", new T("store.no_page_text"))); main.Add(StoreConfirm.NoPageCard(v, Form)); return; }
+        if (!v.Foreign) main.Add(StoreConfirm.Rights(v.Rights ?? [], id: "install"));          // a foreign app gets no right of the family: the docker app registers its sign-in client itself (decision 129)
+        main.Add(StoreConfirm.Card(v, Form, _linked, connect: false, anchor: v.Foreign ? "install" : null));          // "install" is where the banner's Install leads
+    }
+
+    /// <summary>What can be done with an app that is here: Connect while no link names a family app, Update when the store has a newer version, Grant, Repair and Uninstall (one tap each, not for a system app), and apart from them "Uninstall and delete data" (decision 142).</summary>
+    private static void Manage(ProposalView v, List<IComponent> side)
+    {
+        var connectable = !v.Linked && !v.Foreign && StoreRules.Connectable(v.App);          // a foreign app has no family link to make (decision 142)
+        List<IComponent> buttons = [];
+        if (connectable) buttons.Add(new LinkButton($"/store/{v.App}/connect", "store.connect_app", ButtonKind.Primary) { IconName = Ic.Link });
+        if (StoreShelves.UpdateReady(v.Installed, v.System, v.Blocked, v.About?.RunningVersion, v.Version)) buttons.Add(new PostButton($"/store/{v.App}/reinstall", "store.update") { Kind = ButtonKind.Primary, IconName = "upload", Mini = false, Confirms = Reinstall.Purpose });
+        buttons.AddRange(StorePage.Care(v.App, v.System, mini: false));
+        List<IComponent> card = [new Muted(new T(v.System ? "store.installed_system_text" : connectable ? "store.installed_unlinked_text" : "store.installed_text"))];
+        if (buttons.Count > 0) card.Add(new El(Tag.Div, [.. buttons]).Class("cluster"));
+        if (v.Grant is { Count: > 0 } grant)
+        {
+            card.Add(new GrantLine(grant));
+            card.Add(new El(Tag.Div, new PostButton("/store/" + v.App + "/grant", "store.grant") { Kind = ButtonKind.Outline, IconName = Ic.Key }).Class("cluster"));
+        }
+        side.Add(new Card("store.manage", [.. card]));
+        // "Uninstall and delete data": a different choice, a card of its own with its own question (not for a system app, never in the list)
+        if (!v.System) side.Add(new Card("store.delete_data", new Muted(new T("store.delete_data_hint")), new El(Tag.Div, new LinkButton($"/store/{v.App}/uninstall-data", "store.uninstall_data", ButtonKind.Outline) { IconName = Ic.Trash, Dialog = true }).Class("cluster")));
+    }
+
+    /// <summary>The strong rights the link does not hold yet, as warn badges ("Not given yet: Vault, Agents"): the words of the tap beside it.</summary>
+    private sealed class GrantLine(IReadOnlyList<string> rights) : IComponent
+    {
+        public void Write(ref Html h) => new Muted(new Markup(Line)).Write(ref h);
+
+        private void Line(ref Html h)
+        {
+            h.T("store.grant_line"); h.Text(" ");
+            foreach (var r in rights) Badge.Write(ref h, "store.right." + r, "warn");
+        }
+    }
+
+    /// <summary>The facts that are known, each left out when it is not; null when there is none.</summary>
+    private static Card? GoodToKnow(ProposalView v)
+    {
+        List<(string, IComponent)> facts = [];
+        var about = v.About;
+        var last = v.History?.FirstOrDefault(r => r.State == "done" && r.Kind is "install" or "connect");
+        if (v.Installed && v.OpenAt is { } at) facts.Add(("store.host", new Text(at)));
+        if (v.Installed && last?.Reach is { } reach) facts.Add(("store.reach", new T(reach == StoreRules.Internet ? "store.reach.internet" : "store.reach.home")));
+        if (v.Installed && about?.RunningVersion is { } running) facts.Add(("store.fact.running", new Text(running)));
+        if (v.Version is { } version) facts.Add(("store.fact.version", new Text(version)));
+        if (about?.UpdatedAt is { } updated) facts.Add(("store.fact.updated", Day(updated)));
+        if (about?.AddedAt is { } added) facts.Add(("store.fact.added", Day(added)));
+        if (v.Category is { } category) facts.Add(("store.category", new Text(category)));
+        if (about?.Source is { } source) facts.Add(("store.fact.source", new Text(source)));
+        if (v.Homepage is { } homepage) facts.Add(("store.homepage", new LinkButton(homepage, "store.homepage_open", ButtonKind.Outline) { IconName = Ic.External, NewTab = true, Mini = true }));
+        if (!v.Foreign) facts.Add(("store.fact.signin", new T("store.fact.signin_own")));
+        if (v.Database) facts.Add(("store.fact.database", new T("store.fact.database_yes")));
+        return facts.Count == 0 ? null : new Card("store.facts", new Facts([.. facts]));
+    }
+
+    private static IComponent Day(DateTimeOffset day) => new Text(day.UtcDateTime.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+
+    private static Card? History(ProposalView v) => v.History is { Count: > 0 } rows
+        ? new Card("store.history", new Table<InstallRow>(rows, StorePage.Recent, "store.recent_empty") { LabelKey = "store.recent" }) : null;
+
+    /// <summary>The banner: the app, its state and the one way on (Open, Install, Connect), "What is new" when there are notes, and the way back.</summary>
+    private sealed class Banner(ProposalView v) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            var language = h.Texts.Language;
+            List<MediaTag> tags = [];
+            if (v.Category is { } category) tags.Add(new MediaTag(category));
+            if ((v.Installed ? v.About?.RunningVersion ?? v.Version : v.Version) is { } version) tags.Add(new MediaTag("Version " + version));
+            tags.Add(!v.Installed ? new MediaTag(h.Plain("store.state.not_installed"), Dot: MediaDot.Quiet)
+                : StoreShelves.UpdateReady(v.Installed, v.System, v.Blocked, v.About?.RunningVersion, v.Version) ? new MediaTag(h.Plain("store.state.update"), IconName: "upload", Dot: MediaDot.Info)
+                : new MediaTag(h.Plain("store.state.installed"), Dot: MediaDot.Ok));
+            var primary = v.Installed
+                ? v.OpenAt is { } at ? new LinkButton(at, "store.open", ButtonKind.Primary) { IconName = Ic.External, NewTab = true }
+                    : !v.Linked && !v.Foreign && StoreRules.Connectable(v.App) ? new LinkButton($"/store/{v.App}/connect", "store.connect_app", ButtonKind.Primary) { IconName = Ic.Link } : null
+                : v.Blocked is null ? new LinkButton("#install", "store.install", ButtonKind.Primary) { IconName = "download" } : null;
+            var secondary = v.About?.Notes is null ? null : new LinkButton("#notes", "store.whats_new", ButtonKind.Neutral) { IconName = Ic.Info };
+            StoreLook.Hero(v.App, v.Label, v.Summary?.For(language) ?? "", v.Shots, v.Category, v.HasIcon, primary, secondary, [.. tags], back: "/store").Write(ref h);
+        }
+    }
+
+    /// <summary>The pictures, large and side by side; a caption is the picture's name, written as text.</summary>
+    private sealed class Pictures(ProposalView v) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            var nameless = h.Plain("store.picture");
+            new AppGallery([.. v.Shots!.Select((s, i) => (StoreRules.MediaPath(v.App, s.N), s.Caption ?? nameless.Replace("{name}", v.Label, StringComparison.Ordinal).Replace("{n}", (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)))]).Write(ref h);
+        }
+    }
+
+    /// <summary>The description and what the app can, in the language of the page; words of the data, written as text.</summary>
+    private sealed class AboutCard(AppAbout about) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            var language = h.Texts.Language;
+            List<IComponent> parts = [];
+            if (about.Description?.For(language) is { } description) parts.AddRange(description.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(x => (IComponent)new El(Tag.P, new Text(x))));
+            if (about.Features is { } features) parts.Add(new RowList(features.Select(f => (IComponent)new ListRow(new Lead(Ic.Check), new Text(f.For(language) ?? ""), null))));
+            new Card("store.about", [.. parts]).Write(ref h);
+        }
+    }
+
+    /// <summary>The release notes of the version the store has, one line each.</summary>
+    private sealed class WhatsNew(ProposalView v, AppSummary notes) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            var title = v.Version is { } version ? h.Plain("store.whats_new_in").Replace("{version}", version, StringComparison.Ordinal) : h.Plain("store.whats_new");
+            UpdateNoteLine[] lines = [.. (notes.For(h.Texts.Language) ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim().TrimStart('-', '*', '\u2022').Trim()).Where(x => x.Length > 0).Select(x => new UpdateNoteLine(UpdateNoteKind.Plain, x, null))];
+            new UpdateNotes(title, lines).Write(ref h);
+        }
     }
 }
 

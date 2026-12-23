@@ -71,7 +71,7 @@ public static partial class StoreRules
     }
 
     /// <summary>A right that gives an app much: the owner sees it marked on the page that asks him (the machines, the agents, the vault, the Google client, the AI app's own right).</summary>
-    public static bool IsStrong(string scope) => scope is LinkRules.Agent or LinkRules.Hosts or LinkRules.Vault or LinkRules.AiHost or LinkRules.Google;
+    public static bool IsStrong(string scope) => scope is LinkRules.Agent or LinkRules.Hosts or LinkRules.Vault or LinkRules.AiHost or LinkRules.Google or LinkRules.Updates;
 
     /// <summary>
     /// The rights the docker app's door (decision 119) puts in a code and the ones it leaves to the owner's tap: <see cref="RightsFor"/> split at <see cref="IsStrong"/>. The code carries the plain rights (sign-in, tools, notices, the AI's entry); a strong one the app declares (agents, machines,

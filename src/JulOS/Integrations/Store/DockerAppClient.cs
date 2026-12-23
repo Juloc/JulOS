@@ -9,6 +9,9 @@ namespace JulOS.Store;
 public sealed class DockerAppException(string code) : Exception(code)
 {
     public string Code { get; } = StoreRules.Code(code);
+
+    /// <summary>A <c>POST</c> that ran out of time: the docker app may have taken it, so whatever it started may be running.</summary>
+    public bool MaybeSent { get; init; }
 }
 
 /// <summary>The one HTTP client of the store for another server, with the seam a test replaces to reach a stand-in (like <see cref="IssuerHttp"/>, kept apart so a stand-in of the one never answers the other).</summary>
@@ -50,7 +53,7 @@ public sealed class DockerSession(AppConnection connection, StoreConfig config, 
         if (json is not null) request.Content = new StringContent(json, Encoding.UTF8, "application/json");
         HttpResponseMessage response;
         try { response = await client.SendAsync(request, HttpCompletionOption.ResponseContentRead, ct); }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { throw new DockerAppException("docker_unreachable"); }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { throw new DockerAppException("docker_unreachable") { MaybeSent = e is TaskCanceledException && method == HttpMethod.Post }; }
         using (response)
         {
             var status = (int)response.StatusCode;
@@ -80,7 +83,7 @@ public sealed class DockerSession(AppConnection connection, StoreConfig config, 
     {
         var id = Text(a, "id")!;
         return new DockerApp(id, Text(a, "label") is { Length: > 0 } label ? label : id, Text(a, "version"), Bool(a, "installed"), Bool(a, "database"), Text(a, "reach") is StoreRules.Internet ? StoreRules.Internet : StoreRules.Home, Bool(a, "protected"), Int(a, "exceptionCount"), Text(a, "blocked"), OptBool(a, "system"), Summary(a), Symbol(a), Bool(a, "leftover"), HubScopes(a), StoreRules.AddressHost(Text(a, "address")), Bool(a, "foreign"),
-            StoreRules.IconOk(id, Text(a, "iconUrl")), Shots(id, a), StoreRules.CategoryOf(Text(a, "category")), StoreRules.HomepageOf(Text(a, "homepage")), StoreRules.PathOf(Text(a, "path")), Bool(a, "dockerAccess"));
+            StoreRules.IconOk(id, Text(a, "iconUrl")), Shots(id, a), StoreRules.CategoryOf(Text(a, "category")), StoreRules.HomepageOf(Text(a, "homepage")), StoreRules.PathOf(Text(a, "path")), Bool(a, "dockerAccess"), RunningOf(a));
     }
 
     /// <summary>The optional <c>screenshots</c>: at most <see cref="StoreRules.MaxShots"/> items, each an object whose <c>url</c> is the door's own address of this app's screenshot (<see cref="StoreRules.ShotIndex"/>); the caption is text of 1 to 200 characters or none. An item that does not pass is left out, once each number. Never a failure.</summary>
@@ -90,6 +93,9 @@ public sealed class DockerSession(AppConnection connection, StoreConfig config, 
         return [.. list.EnumerateArray().Take(StoreRules.MaxShots).Where(x => x.ValueKind == JsonValueKind.Object).Select(x => (N: StoreRules.ShotIndex(app, Text(x, "url")), Caption: StoreRules.CaptionOf(Text(x, "caption"))))
             .Where(x => x.N is not null).GroupBy(x => x.N).Select(g => new AppShot(g.Key!.Value, g.First().Caption))];
     }
+
+    /// <summary>The optional <c>runningVersion</c> of an installed app (the tag that runs, docker app decision 189): text of 1 to 64 characters of the form a version tag has, else null. It says what runs; the list of updates compares it with <c>version</c> and never guesses when it is missing.</summary>
+    internal static string? RunningOf(JsonElement a) => Text(a, "runningVersion") is { Length: >= 1 and <= 64 } v && v.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '.' or '-' or '_' or '+') ? v : null;
 
     /// <summary>The optional <c>summary</c> <c>{"de","en"}</c>: a language that is not a string of 1 to 120 characters counts as missing; none left gives null (never a failure).</summary>
     internal static AppSummary? Summary(JsonElement a)

@@ -8,12 +8,12 @@ using JulOS.Tests.Import;
 namespace JulOS.Tests.Links;
 
 /// <summary>
-/// Who gives an app which right on the consent page (decision 123): only the owner of the centre gives the strong rights (<c>agent</c>, <c>hosts</c>, <c>vault</c>, <c>aihost</c>, <c>google</c>) and <c>ai</c>; another administrator connects an app and gives it
+/// Who gives an app which right on the consent page (decision 123): only the owner of the centre gives the strong rights (<c>agent</c>, <c>hosts</c>, <c>vault</c>, <c>aihost</c>, <c>google</c>, <c>updates</c>) and <c>ai</c>; another administrator connects an app and gives it
 /// every other right. The refusal is the one of the owner-only <c>signin</c> rule: the exchange ends with no key and no link. Every person and app here is made up (SEC-06).
 /// </summary>
 public class OwnerRightsTests
 {
-    private static readonly string[] OwnerOnly = ["agent", "hosts", "vault", "aihost", "google", "ai"];
+    private static readonly string[] OwnerOnly = ["agent", "hosts", "vault", "aihost", "google", "updates", "ai"];
 
     private static string Str(JsonElement e, params string[] path) { foreach (var p in path) e = e.GetProperty(p); return e.GetString()!; }
 

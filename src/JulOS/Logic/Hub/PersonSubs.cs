@@ -20,7 +20,7 @@ public static class PersonSubs
         + " and (p.user_id = (" + IssuerOwner.IdSql + ") or exists (select 1 from oidc_roles r where r.app_id = a.id and r.user_id = p.user_id and r.role = any(a.roles))))";
 
     /// <summary>The id of the active person a sub names, who holds a role in the connected app <paramref name="connectedAppId"/>; null for an unknown, malformed, blocked or role-less one.</summary>
-    public static async ValueTask<Guid?> FindInAppAsync(SqlScope sql, string? sub, Guid connectedAppId, CancellationToken ct) =>
+    public static async ValueTask<Guid?> FindInAppAsync(ISqlRead sql, string? sub, Guid connectedAppId, CancellationToken ct) =>
         Guid.TryParse(sub, out var s) ? (await sql.QueryAsync(InAppSql, r => r.GetGuid(0), ct, s, connectedAppId)).Select(g => (Guid?)g).FirstOrDefault() : null;
 
     /// <summary>The id of the active person a sub names; null for an unknown, malformed or blocked one.</summary>

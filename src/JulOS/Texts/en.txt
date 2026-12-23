@@ -1244,3 +1244,13 @@ persons.answered_allow = {name}
 persons.answered_allow.plain = Allowed
 persons.answered_refuse = {name}
 persons.answered_refuse.plain = Refused
+
+# The updates door
+connect.scope.updates = See the waiting updates (apps, agents, JulOS itself) and start them; a person sees only the agents of their own machines
+link.scope.updates = The waiting updates (see and start)
+notice.update.available.title = An update is waiting
+notice.update.available.body = {name} {from} can be updated to {to}.
+notice.update.done.title = Update done
+notice.update.done.body = {name} now runs {to}.
+notice.update.put_back.title = Update put back
+notice.update.put_back.body = The update of {name} to {to} was not good and was put back. {name} runs the old version again.

@@ -15,7 +15,7 @@ public static class LinkRules
 
     // Google: the right "this app may fetch the ONE Google client of JulOS" (decision 144), a STRONG right (StoreRules.IsStrong: it hands out a secret): a code of the store never carries it, the owner gives it with the tap Grant; owner-only at the consent (OwnerOnly).
     // The door is GET /api/apps/v1/google-client (GooglePaths); the client itself is the owner's, entered once at /settings/google.
-    public const string Ai = "ai", SignIn = "signin", Tools = "tools", Notify = "notify", Vault = "vault", Hosts = "hosts", Agent = "agent", AiHost = "aihost", Install = "install", Report = "report", Google = "google";
+    public const string Ai = "ai", SignIn = "signin", Tools = "tools", Notify = "notify", Vault = "vault", Hosts = "hosts", Agent = "agent", AiHost = "aihost", Install = "install", Report = "report", Google = "google", Updates = "updates";
 
     /// <summary>The rights JulOS grants to a connected app, each with the text of the consent page (the texts of JulOS: <c>connect.scope.signin</c> and <c>connect.scope.ai</c>; the other two are the base's).</summary>
     public static IReadOnlyList<ConnectScope> Scopes { get; } =
@@ -31,13 +31,14 @@ public static class LinkRules
         new(Install, "connect.scope.install"),
         new(Report, "connect.scope.report"),
         new(Google, "connect.scope.google"),
+        new(Updates, "connect.scope.updates"),
     ];
 
     /// <summary>
     /// The rights an install code can ask for, in a fixed order. <see cref="Report"/> is a PLAIN right (decision 133): an app may send JulOS its own error reports (<c>POST /api/apps/errors</c>, <c>ErrorPaths</c>), nothing more. It is given at the consent and in every install code
     /// without a tick of its own (the owner's code page and the store's rights add it, <see cref="WithReport"/>), is never owner-only (<see cref="OwnerOnly"/>) and a link without it stays valid: its door answers 401.
     /// </summary>
-    public static readonly string[] Offered = [Ai, SignIn, Tools, Notify, Report, Vault, Hosts, Agent, Google];
+    public static readonly string[] Offered = [Ai, SignIn, Tools, Notify, Report, Vault, Hosts, Agent, Google, Updates];
 
     /// <summary>The rights with <see cref="Report"/> added when it is missing (the plain right every code carries, in the place of <see cref="Offered"/>).</summary>
     public static string[] WithReport(IEnumerable<string> rights) => [.. rights.Contains(Report) ? rights : rights.Append(Report)];
@@ -56,10 +57,10 @@ public static class LinkRules
         origin is not null && dockerOrigin is not null && ConnectRules.OriginOf(origin) is { } o && ConnectRules.OriginOf(dockerOrigin) is { } d && string.Equals(o, d, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// The rights only the owner of the centre gives on the consent page (decision 123): the strong ones (<c>agent</c>, <c>hosts</c>, <c>vault</c>, <c>aihost</c>, <c>google</c>; <see cref="JulOS.Store.StoreRules.IsStrong"/>) reach a person's machines and secrets, and <c>ai</c> makes an entry at the AI app. Another
+    /// The rights only the owner of the centre gives on the consent page (decision 123): the strong ones (<c>agent</c>, <c>hosts</c>, <c>vault</c>, <c>aihost</c>, <c>google</c>, <c>updates</c>; <see cref="JulOS.Store.StoreRules.IsStrong"/>) reach a person's machines and secrets, and <c>ai</c> makes an entry at the AI app. Another
     /// administrator may connect an app and give it every other right. An install code the owner made and the owner's tap in the store carry these rights as before; they are not a consent.
     /// </summary>
-    public static readonly string[] OwnerOnly = [Agent, Hosts, Vault, AiHost, Google, Ai];
+    public static readonly string[] OwnerOnly = [Agent, Hosts, Vault, AiHost, Google, Updates, Ai];
 
     public static bool IsOwnerOnly(string scope) => OwnerOnly.Contains(scope);
 

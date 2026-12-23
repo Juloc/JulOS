@@ -35,7 +35,8 @@ public sealed class PersonInvitePage(ReadInviteChoices read, InviteByOwner byOwn
         if (!choices.Ok) return PageResult.Fail(choices.Error!);
         if (choices.Value.Apps.Count == 0) return PageResult.Fail(Error.NotFound());
         _choices = choices.Value;
-        var roles = _choices.Apps.Where(a => form.Get(AppField + a.AppId.ToString("N")) == "1").Select(a => (a.AppId, a.Default)).ToList();
+        // a switch says "1" (the app's default role); a post that names a role says that one, and the service decides whether the caller may give it
+        var roles = _choices.Apps.Select(a => (a.AppId, Value: form.Get(AppField + a.AppId.ToString("N")), a.Default)).Where(x => x.Value is { Length: > 0 }).Select(x => (x.AppId, x.Value == "1" ? x.Default : x.Value!)).ToList();
         var input = new InviteInput(form.Get("name"), roles);
         var made = _choices.Owner ? await c.Run(byOwner, input) : await c.Run(byMember, input);
         if (!made.Ok) return PageResult.Again(made.Error!);

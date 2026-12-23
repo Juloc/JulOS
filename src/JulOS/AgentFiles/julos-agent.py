@@ -42,7 +42,7 @@ if sys.version_info < MIN_PYTHON:
 import argparse, base64, hashlib, hmac, http.client, http.server, ipaddress, json, logging, logging.handlers, os, queue, random, re, shutil, signal, socket, socketserver, ssl, stat, struct, subprocess, tempfile, threading, time
 import urllib.error, urllib.parse, urllib.request
 
-AGENT_VERSION = "0.14.3"     # der Server lehnt aeltere ab (AgentLinks.MinAgentVersion); ab 0.4.0 aktualisiert er sich auf Anweisung selbst; ab 0.5.0 gibt es den Host-Modus; ab 0.6.0 Schreib-Aktionen; ab 0.7.0 beantwortet auch der Desktop-Agent die Host-Anfragen (hello: caps desktop/host); ab 0.8.0 Dateien als root (Wort files-root, /v1/host/files/*); ab 0.9.1 erkennt der Agent eine tote Verbindung in rund 10 s (Ping alle 5 s, Frist 10 s, hello: hb) und verbindet mit zufaellig gestreutem Abstand neu; ab 0.10.0 nennt /v1/apps je Programm die Fensterklasse (wmclass) fuer den Dock; ab 0.11.0 nennt sysinfo die Temperatur echter CPU- und Board-Sensoren (temps); ab 0.12.0 nennt /v1/windows den Arbeitsbereich ohne Panels (workarea), damit JulOS die Leiste aus dem Bild schneidet; ab 0.13.0 nennt /v1/apps je Programm die Kategorien der .desktop-Datei (categories) fuer das Startmenue; ab 0.14.0 gibt es --role desktop|host (zwei Agenten je Rechner: der Dienst mit Rolle host beantwortet /v1/host/*, der Sitzungs-Agent mit Rolle desktop nie und oeffnet den root-Helfer nie; hello: role); ohne --role verhaelt er sich wie 0.13; ab 0.14.1 weckt POST /v1/host/wol per Wake-on-LAN einen Rechner aus der Erlaubnisdatei (Wort wol); ab 0.14.2 kann eine App mit dem Hub-Recht agent die eigenen Wake-on-LAN-Ziele setzen (PUT/DELETE/GET /v1/host/wol/targets, Datei wol-targets.json im Statusordner; nur Ziele, nie ein Recht, nur private Broadcast-Adressen, hoechstens 4 Ziele); ab 0.14.3 zeigt die Update-Liste halb eingerichtete Pakete (gelesen mit dpkg-query statt `dpkg --audit`, das ohne Root nicht laeuft) und sagt mit brokenKnown, ob sie es weiss
+AGENT_VERSION = "0.15.0"     # der Server lehnt aeltere ab (AgentLinks.MinAgentVersion); ab 0.4.0 aktualisiert er sich auf Anweisung selbst; ab 0.5.0 gibt es den Host-Modus; ab 0.6.0 Schreib-Aktionen; ab 0.7.0 beantwortet auch der Desktop-Agent die Host-Anfragen (hello: caps desktop/host); ab 0.8.0 Dateien als root (Wort files-root, /v1/host/files/*); ab 0.9.1 erkennt der Agent eine tote Verbindung in rund 10 s (Ping alle 5 s, Frist 10 s, hello: hb) und verbindet mit zufaellig gestreutem Abstand neu; ab 0.10.0 nennt /v1/apps je Programm die Fensterklasse (wmclass) fuer den Dock; ab 0.11.0 nennt sysinfo die Temperatur echter CPU- und Board-Sensoren (temps); ab 0.12.0 nennt /v1/windows den Arbeitsbereich ohne Panels (workarea), damit JulOS die Leiste aus dem Bild schneidet; ab 0.13.0 nennt /v1/apps je Programm die Kategorien der .desktop-Datei (categories) fuer das Startmenue; ab 0.14.0 gibt es --role desktop|host (zwei Agenten je Rechner: der Dienst mit Rolle host beantwortet /v1/host/*, der Sitzungs-Agent mit Rolle desktop nie und oeffnet den root-Helfer nie; hello: role); ohne --role verhaelt er sich wie 0.13; ab 0.14.1 weckt POST /v1/host/wol per Wake-on-LAN einen Rechner aus der Erlaubnisdatei (Wort wol); ab 0.14.2 kann eine App mit dem Hub-Recht agent die eigenen Wake-on-LAN-Ziele setzen (PUT/DELETE/GET /v1/host/wol/targets, Datei wol-targets.json im Statusordner; nur Ziele, nie ein Recht, nur private Broadcast-Adressen, hoechstens 4 Ziele); ab 0.14.3 zeigt die Update-Liste halb eingerichtete Pakete (gelesen mit dpkg-query statt `dpkg --audit`, das ohne Root nicht laeuft) und sagt mit brokenKnown, ob sie es weiss; from 0.15.0 the host role restarts the machine with a waiting kernel and brings back the containers that ran before (GET/POST /v1/host/restart, .../restart/repair, note restart.json)
 API_VERSION = 1
 PLATFORM = "linux-x11"         # im Host-Modus "linux-host" (HOST_PLATFORM)
 HOST_PLATFORM = "linux-host"
@@ -567,7 +567,7 @@ def fetch_verified(url, sha256, dest_dir, opener=None):
         raise
 
 
-def apply_update(server, message, script=None, allow_http=False, opener=None, current=None):
+def apply_update(server, message, script=None, allow_http=False, opener=None, current=None, ready=None):
     """
     Aktualisiert die Agent-Datei: laden, Pruefsumme und Inhalt pruefen, dann atomar ersetzen (os.replace). Gibt (Version, ersetzt) zurueck;
     ersetzt ist False, wenn schon diese oder eine neuere Version laeuft. Wirft UpdateError und laesst die alte Datei unberuehrt.
@@ -597,6 +597,8 @@ def apply_update(server, message, script=None, allow_http=False, opener=None, cu
             os.chmod(tmp, stat.S_IMODE(os.stat(script).st_mode))
         except OSError:
             os.chmod(tmp, 0o755)
+        if ready and not ready():                             # looked at again right before the file is replaced
+            raise UpdateError(409, "busy")
         os.replace(tmp, script)                               # atomar: der Agent ist nie halb ersetzt
     except BaseException:
         _remove(tmp)
@@ -1534,6 +1536,7 @@ HOST_READS = {          # Pfad -> (Faehigkeit, Funktion); die Funktionen werden 
     "/v1/host/updates": ("updates", lambda: collect_updates()),
     "/v1/host/services": ("services", lambda: collect_services()),
     "/v1/host/docker": ("docker", lambda: collect_docker()),
+    "/v1/host/restart": ("sysinfo", lambda: (200, restart_status())),
 }
 
 
@@ -1565,6 +1568,8 @@ WRITE_ROUTES = {
     "/v1/host/updates/repair": ("updates", "updates.repair"),
     "/v1/host/reboot": ("reboot", "power.reboot"),
     "/v1/host/poweroff": ("reboot", "power.poweroff"),
+    "/v1/host/restart": ("reboot", "power.restart"),
+    "/v1/host/restart/repair": ("docker", "power.repair"),
     "/v1/host/service/start": ("services", "service.start"),
     "/v1/host/service/stop": ("services", "service.stop"),
     "/v1/host/service/restart": ("services", "service.restart"),
@@ -2107,12 +2112,855 @@ def act_docker_pull(body, ctx):
     return 200, {"ok": True, "container": c["name"], "image": full, "updated": bool(after and after != before)}
 
 
+# ---------------------------------------------------------------- Restart with a way back (0.15.0, role host only; docs/HOST-AGENT.md "Restart with a way back")
+# The note restart.json keeps what ran before the restart. The agent brings those containers back ALONE after the boot: when the proxy hangs, nobody reaches the server.
+RESTART_FILE = os.path.join(STATE_DIR, "restart.json")
+BOOT_ID_FILE = "/proc/sys/kernel/random/boot_id"
+RESTART_MAX_CONTAINERS = 1000      # more running containers: no restart (409 too_many)
+RESTART_LIST_LIMIT = 16 * 1024 * 1024
+LIST_WAIT_BEFORE, LIST_WAIT_AFTER = 60, 180      # seconds to get a readable container list, before and after the upgrade
+RESTART_NOTE_MAX_AGE = 24 * 3600     # an older note is dropped
+RESTART_WAIT_BOOT = 600              # same boot id this long after the order: the machine did not restart
+RESTART_CHECK_TTL = 60               # the app asks every few seconds; apt is not simulated that often
+RESTART_ACTIVE = ("installing", "restarting", "returning")
+RESTART_PHASES = RESTART_ACTIVE + ("done", "partial", "failed")
+FULL_ID_RE = re.compile(r"^[0-9a-f]{12,64}\Z")
+CODE_RE = re.compile(r"^[a-z_]{1,32}\Z")
+KERNEL_PREFIXES = ("linux-image-", "linux-headers-", "proxmox-kernel-")     # linux-libc-dev is not a kernel
+RESTART_GUARD = threading.RLock()
+_RESTART = {"loaded": False, "note": None}
+_RESTART_CHECK = {"at": None, "data": None}
+
+
+def boot_id():
+    return clean(read_text(BOOT_ID_FILE, 64).strip(), 64)
+
+
+def _entries(value, keys):
+    """A list of the note, read one by one: wrong entries are dropped, texts cleaned."""
+    out = []
+    for e in value if isinstance(value, list) else []:
+        if isinstance(e, dict) and all(isinstance(e.get(k), str) for k in keys):
+            if "id" in keys and not FULL_ID_RE.match(e["id"]):
+                continue
+            out.append({k: (e[k] if k == "id" else clean(e[k], 64)) for k in keys})
+    return out[:RESTART_MAX_CONTAINERS]
+
+
+def _number(value, default=None):
+    return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else default
+
+
+def _timed(value, key):
+    """Entries with id and name plus one number (created of a noted container, at of a holder)."""
+    raw = {e.get("id"): e for e in value if isinstance(e, dict) and isinstance(e.get("id"), str)} if isinstance(value, list) else {}
+    return [dict(e, **{key: _number(raw[e["id"]].get(key), 0)}) for e in _entries(value, ("id", "name"))]
+
+
+def parse_restart_note(text):
+    """The note as a dict, or None for a broken or foreign file."""
+    try:
+        d = json.loads(text)
+        if not isinstance(d, dict) or d.get("v") != 1 or d.get("phase") not in RESTART_PHASES or not JOB_RE.match(d["job"]) or not isinstance(d["bootId"], str):
+            return None
+        num = lambda k: _number(d.get(k))
+        if num("startedAt") is None or num("time") is None:
+            return None
+        code = lambda k: d[k] if isinstance(d.get(k), str) and CODE_RE.match(d[k]) else None
+        only = d.get("only")
+        return {"v": 1, "phase": d["phase"], "job": d["job"], "bootId": clean(d["bootId"], 64), "kernel": d.get("kernel") is True,
+                "startedAt": num("startedAt"), "time": num("time"), "backAt": num("backAt"), "endedAt": num("endedAt"), "code": code("code"),
+                "failed": code("failed"), "unchecked": d.get("unchecked") is True, "attempts": num("attempts") or 0,
+                "only": [i for i in only if isinstance(i, str) and FULL_ID_RE.match(i)] if isinstance(only, list) else None,
+                "containers": _timed(d.get("containers"), "created"), "held": _timed(d.get("held"), "at"),
+                "fixed": _entries(d.get("fixed"), ("name", "code")), "missing": _entries(d.get("missing"), ("name", "code"))}
+    except (ValueError, TypeError, KeyError, OverflowError, RecursionError):
+        return None
+
+
+def save_restart_note(note):
+    """Keeps the note in memory and writes it (0600, temporary file and rename, synced: the machine restarts right after). False when it could not be written."""
+    with RESTART_GUARD:
+        _RESTART.update(loaded=True, note=note)
+        tmp = RESTART_FILE + ".tmp"
+        try:
+            os.makedirs(os.path.dirname(RESTART_FILE), exist_ok=True)
+            with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+                os.fchmod(f.fileno(), 0o600)
+                json.dump(note, f)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, RESTART_FILE)
+            d = os.open(os.path.dirname(RESTART_FILE), os.O_RDONLY)
+            try:
+                os.fsync(d)
+            finally:
+                os.close(d)
+            return True
+        except OSError as e:
+            log.warning("restart note not written: %s", clean(e, 200))
+            return False
+
+
+def _prune_held(note):
+    """A holder that could not be started for a day is forgotten: a person may have stopped it on purpose since."""
+    note["held"] = [h for h in note["held"] if time.time() - h["at"] <= RESTART_NOTE_MAX_AGE]
+
+
+def restart_note():
+    """The current note or None. A note older than a day is dropped (unless a way back is running on it)."""
+    with RESTART_GUARD:
+        if not _RESTART["loaded"]:
+            text = read_text(RESTART_FILE)
+            note = parse_restart_note(text) if text else None
+            if text and note is None:
+                log.warning("restart note %s is broken or foreign and ignored", RESTART_FILE)
+            _RESTART.update(loaded=True, note=note)
+        note = _RESTART["note"]
+        if note and note["phase"] not in RESTART_ACTIVE and not RETURN_LOCK.locked():
+            _prune_held(note)
+        if note and note["phase"] not in RESTART_ACTIVE and not note["held"] and time.time() - note["time"] > RESTART_NOTE_MAX_AGE:
+            _RESTART["note"] = note = None
+            _remove(RESTART_FILE)
+        return note
+
+
+def restart_check(fresh=False):
+    """What the update simulation says about a restart: {status, packages (count), kernelWaits, blocked}."""
+    now = time.monotonic()
+    if not fresh and _RESTART_CHECK["data"] is not None and now - _RESTART_CHECK["at"] < RESTART_CHECK_TTL:
+        return _RESTART_CHECK["data"]
+    status, upd, apt = 200, {}, update_manager() == "apt"
+    if apt:
+        status, upd = collect_updates()
+        upd = upd if status == 200 else {}
+    packages = upd.get("packages", [])
+    proxmox = bool(upd.get("proxmox")) if upd else is_proxmox()
+    blocked = "proxmox" if proxmox else "broken" if upd.get("broken") else "would_remove" if upd.get("removals") else None
+    data = {"status": status, "apt": apt, "packages": int(upd.get("count") or 0), "blocked": blocked,
+            "kernelWaits": any(p["name"].startswith(KERNEL_PREFIXES) for p in packages)}
+    _RESTART_CHECK.update(at=now, data=data)
+    return data
+
+
+def restart_status():
+    """GET /v1/host/restart. While a restart runs the simulation is not started again (apt may be working)."""
+    note = restart_note()
+    if note and note["phase"] in RESTART_ACTIVE:
+        check = _RESTART_CHECK["data"] or {"kernelWaits": False, "blocked": None}
+    else:
+        check = restart_check()
+    n = note or {}
+    return {"needed": reboot_needed(), "newKernel": kernel_pending(os.uname().release, read_installed_kernels()), "kernelWaits": check["kernelWaits"], "blocked": check["blocked"],
+            "bootId": boot_id(), "phase": n.get("phase", "idle"), "job": n.get("job"), "startedAt": n.get("startedAt"), "backAt": n.get("backAt"), "endedAt": n.get("endedAt"),
+            "code": n.get("code"), "fixed": list(n.get("fixed", [])), "missing": list(n.get("missing", []))}
+
+
+def _docker(method, path, timeout=30, limit=4 * 1024 * 1024):
+    """(status, parsed JSON or None); status as docker_call, None without a socket. Docker's error text is only logged."""
+    r = docker_call(method, path, timeout, limit)
+    if r is None:
+        return None, None
+    data = None
+    try:
+        data = json.loads(r[1].decode("utf-8", "replace")) if r[1] else None
+    except (ValueError, RecursionError):
+        pass
+    if isinstance(r[0], int) and r[0] >= 400 and r[0] != 404:
+        log.warning("docker %s %s: %s %s", method, path, r[0], clean(r[1].decode("utf-8", "replace"), 200))
+    return r[0], data
+
+
+def docker_inspect(cid):
+    """("ok", info), ("gone", None) or ("error", None)."""
+    status, info = _docker("GET", "/containers/%s/json" % cid)
+    if status == 200 and isinstance(info, dict) and isinstance(info.get("State"), dict):
+        return "ok", info
+    return ("gone" if status == 404 else "error"), None
+
+
+def _read_running():
+    """(state, containers): "ok", "none" (no docker on this machine), "denied", "too_many" or "unavailable" (could not be read or parsed)."""
+    status, items = _docker("GET", "/containers/json", 30, RESTART_LIST_LIMIT)
+    if status is None:       # a socket that was named and is not there is a failure, not "no docker on this machine"
+        named = getattr(ARGS, "docker_socket", None) or os.environ.get("JULOS_AGENT_DOCKER_SOCKET")
+        return ("unavailable" if named else "none"), []
+    if status in ("denied", 403):
+        return "denied", []
+    if status != 200 or not isinstance(items, list):
+        return "unavailable", []
+    running = [c for c in items if isinstance(c, dict) and c.get("State") == "running" and isinstance(c.get("Id"), str) and FULL_ID_RE.match(c["Id"])]
+    if len(running) > RESTART_MAX_CONTAINERS:
+        return "too_many", []
+    out = []
+    for c in running:
+        kind, info = docker_inspect(c["Id"])
+        if kind == "gone" or (info and (info.get("HostConfig") or {}).get("AutoRemove")):
+            continue
+        names = c.get("Names") if isinstance(c.get("Names"), list) and c["Names"] else [c["Id"][:12]]
+        out.append({"id": c["Id"], "name": clean(str(names[0]).lstrip("/"), 64), "created": _number(c.get("Created"), 0)})
+    return "ok", out
+
+
+def read_running(wait, had_docker=False):
+    """The running containers, to be brought back after the restart; tries for `wait` seconds. A socket that vanished (had_docker) is a failure too."""
+    end = RESTART_CLOCK() + wait
+    while True:
+        state, out = _read_running()
+        if state == "none" and had_docker:
+            state = "unavailable"
+        if state != "unavailable" or RESTART_CLOCK() >= end:
+            return state, out
+        RESTART_SLEEP(5)
+
+
+PACKAGE_PROGRAMS = ("apt", "apt-get", "dpkg", "aptitude")
+UPGRADERS = ("unattended-upgrade", "unattended-upgrades")
+ORDERING = threading.Event()         # a restart order is being carried out
+SELF_UPDATE = threading.Lock()       # the agent downloads or replaces its own file (kept until the new one runs)
+
+
+CONTAINER_CGROUP_RE = re.compile(r"/(?:docker[-/][0-9a-f]{12}|cri-containerd-|crio-|libpod-|lxc[./]|kubepods[./-])")
+
+
+def _in_container(proc, pid):
+    """A process of a container: it has a pid of its own in an inner pid namespace, or (container with the host's pids) its cgroup is a container's. Its apt is not this machine's."""
+    for line in read_text(os.path.join(proc, pid, "status"), 8192).splitlines():
+        if line.startswith("NSpid:"):
+            if len(line.split()) > 2:
+                return True
+            break
+    return any(CONTAINER_CGROUP_RE.search(l) for l in read_text(os.path.join(proc, pid, "cgroup"), 4096).splitlines())
+
+
+def package_running(proc=None):
+    """Does a package program of this machine work right now? Read from the process names in /proc (no root needed); a simulation does not count, nor does one in a
+    container (it may wait for the very container the way back has to start). False when /proc cannot be read."""
+    proc = proc or PROC_DIR
+    try:
+        pids = [n for n in os.listdir(proc) if n.isdigit()]
+    except OSError:
+        return False
+    for pid in pids:
+        comm = read_text(os.path.join(proc, pid, "comm"), 64).strip()
+        upgrader = comm.startswith("unattended-upgr")        # the kernel cuts the name at 15 characters
+        if comm not in PACKAGE_PROGRAMS and not upgrader:
+            continue
+        if _in_container(proc, pid):
+            continue
+        args = read_text(os.path.join(proc, pid, "cmdline"), 4096).split("\0")
+        if upgrader:          # unattended-upgrade-shutdown runs all the time on Debian and is not the upgrade
+            if any(os.path.basename(a) in UPGRADERS for a in args[:3]):
+                return True
+        elif not {"-s", "--simulate", "--just-print", "--dry-run", "--no-act"} & set(args):
+            return True
+    return False
+
+
+def restart_busy():
+    """A restart is under way: no other restart, and the agent does not replace itself."""
+    note = restart_note()
+    return ORDERING.is_set() or RETURN_LOCK.locked() or bool(note and note["phase"] in RESTART_ACTIVE)
+
+
+def _carried(note, containers):
+    """N1: what the last restart (younger than a day) left missing and does not run now is noted again, so that "done" is never said while it is down."""
+    if not note or time.time() - note["time"] > RESTART_NOTE_MAX_AGE:
+        return []
+    names = {m["name"] for m in note["missing"] if m["code"] != "gone"}
+    unseen = not note["missing"] and note["phase"] in ("partial", "failed") and note["code"] in ("docker_away", "internal")      # nothing was looked at
+    running = {c["id"] for c in containers}
+    return [c for c in note["containers"] if (unseen or c["name"] in names) and c["id"] not in running]
+
+
+def act_power_restart(body, ctx):
+    """Refuses, or carries the order out; meanwhile the agent does not replace itself."""
+    if restart_busy():
+        return err(409, "busy")
+    ORDERING.set()
+    try:
+        if SELF_UPDATE.locked():
+            return err(409, "busy")
+        return _order_restart(body, ctx)
+    finally:
+        ORDERING.clear()
+
+
+def _order_restart(body, ctx):
+    """Notes what runs, puts the waiting updates in (kernel: true), restarts. A failure after the upgrade began brings the noted containers back at once."""
+    if set(body) != {"job", "kernel"}:
+        return err(400, "invalid_request")
+    kernel = body["kernel"]
+    if not isinstance(kernel, bool):
+        return err(400, "invalid_request", field="kernel")
+    if kernel and "updates" not in permissions():
+        return err(403, "not_permitted", need="updates")
+    if package_running():
+        return err(409, "apt_locked")
+    note = restart_note()
+    held = list(note["held"]) if note else []          # a holder that could not be started yet is not forgotten
+    boot = boot_id()
+    if not boot:
+        return err(500, "no_boot_id")
+    docker, containers = read_running(LIST_WAIT_BEFORE)
+    if docker == "unavailable":
+        return err(409, "docker_unavailable")
+    if docker == "too_many":
+        return err(409, "too_many")
+    carried = _carried(note, containers)
+    containers = (containers + carried)[:RESTART_MAX_CONTAINERS]
+    if package_running():
+        return err(409, "apt_locked")
+    check = restart_check(fresh=True)                  # the last step before the helper: "removals 0" is as fresh as it can be
+    if check["blocked"]:
+        return err(409, "dpkg_broken" if check["blocked"] == "broken" else check["blocked"])
+    if kernel and not check["apt"]:
+        return err(501, "not_implemented", detail="nur apt")
+    if kernel and check["status"] != 200:
+        return err(500, "update_check_failed")
+    now = int(time.time())
+    note = {"v": 1, "phase": "installing", "job": ctx.job, "bootId": boot, "kernel": kernel, "startedAt": now, "time": now, "backAt": None, "endedAt": None,
+            "code": None, "failed": None, "unchecked": docker == "denied", "attempts": 0, "only": None, "containers": containers, "held": held, "fixed": [], "missing": []}
+
+    def fail(status, res, code):
+        lost = [{"name": c["name"], "code": "start_failed"} for c in carried]        # what was missing before stays on record
+        save_restart_note(dict(note, phase="failed", code=code, endedAt=int(time.time()), containers=carried, missing=lost))
+        return status, res
+
+    def undo(status, res, code):
+        """The upgrade may have knocked containers over: the way back at once, without a restart. This job holds WRITE_LOCK."""
+        note.update(phase="returning", failed=code, attempts=1)
+        save_restart_note(note)
+        with RETURN_LOCK:
+            way_back(note)
+        return status, res
+
+    if not save_restart_note(note):
+        return fail(*err(500, "note_failed"), "note_failed")
+    upgraded = False
+    try:
+        if kernel and check["packages"]:
+            ctx.line("apt-get dist-upgrade", 0, check["packages"])
+            upgraded = True
+            status, res = from_helper(helper_call({"verb": "apt.upgrade", "full": True}, apt_progress(ctx, check["packages"]), 3600))
+            if status != 200:
+                return undo(status, res, res["error"])
+            after, more = read_running(LIST_WAIT_AFTER, docker != "none")
+            if after == "unavailable":
+                return undo(*err(500, "docker_unavailable"), "docker_unavailable")
+            if after == "too_many":
+                return undo(*err(409, "too_many"), "too_many")
+            known = {c["id"] for c in containers}
+            note.update(unchecked=note["unchecked"] or after == "denied", containers=(containers + [c for c in more if c["id"] not in known])[:RESTART_MAX_CONTAINERS])
+        ctx.line("reboot")
+        note.update(phase="restarting", time=int(time.time()))
+        if not save_restart_note(note):
+            return (undo if upgraded else fail)(*err(500, "note_failed"), "note_failed")
+        status, res = from_helper(helper_call({"verb": "power", "op": "reboot", "delay": POWER_DELAY}, None, 30), delay=POWER_DELAY)
+        if status != 200:
+            return (undo if upgraded else fail)(status, res, res["error"])
+    except Exception:
+        (undo if upgraded else fail)(500, None, "internal")
+        raise
+    restart_watch()
+    return status, res
+
+
+# ---- The way back
+RETURN_LOCK = threading.Lock()       # two ways back never run at once; the way back also holds WRITE_LOCK the whole time
+RETURN_POLL = 3
+DOCKER_WAIT = 300
+HELD_WAIT = 3600                     # while a holder is stopped, docker is waited for this long
+SETTLE_STILL, SETTLE_MAX = 30, 180   # the restart policies get this long
+STOPS_AFTER = 10
+MAX_ATTEMPTS = 3                     # an interrupted way back is taken up again, at most this often in all
+MAX_PASSES = 3
+PACKAGE_WAIT = 3600                  # for a package program that still runs; then the way back goes on
+PACKAGE_WAIT_BOOT = 300              # after a restart of the machine: the upgrade ended with the old boot, what runs now is another one (unattended-upgrades)
+LOCK_KEPT = 300                      # a way back by itself that only waits longer than this lets other actions in
+JOB_WAIT = 300                       # inside a job (repair, after a failed upgrade) no wait is longer
+_BACKGROUND = threading.local()
+PROC_DIR = "/proc"
+STOP_MIN, STOP_MAX = 60, 3600        # the stop time of a holder
+
+
+def _add(entries, name, code):
+    entries[:] = [e for e in entries if e["name"] != name]
+    entries.append({"name": name, "code": code})
+
+
+def _wait_for(done, limit):
+    """Waits until done() (a look that changes nothing), at most `limit` seconds. The way back that runs by itself gives WRITE_LOCK free while it only waits longer
+    than LOCK_KEPT and has it again when this returns, before anything is started or stopped. In a job the wait is at most JOB_WAIT."""
+    background = getattr(_BACKGROUND, "on", False)
+    if not background:
+        limit = min(limit, JOB_WAIT)
+    start = RESTART_CLOCK()
+    released = False
+    try:
+        while True:
+            if done():
+                if not released:
+                    return True
+                WRITE_LOCK.acquire()
+                released = False
+                continue              # look again: a job may have changed things meanwhile
+            now = RESTART_CLOCK()
+            if now - start >= limit:
+                return False
+            if background and not released and now - start >= LOCK_KEPT:
+                WRITE_LOCK.release()
+                released = True
+            RESTART_SLEEP(5)
+    finally:
+        if released:
+            WRITE_LOCK.acquire()
+
+
+def _docker_up(wait):
+    def up():
+        status, items = _docker("GET", "/containers/json?all=1", 10, RESTART_LIST_LIMIT)
+        return status == 200 and isinstance(items, list)
+    return _wait_for(up, wait)
+
+
+def _packages_done(note):
+    """N2: waits for apt and dpkg to end (two quiet looks in a row), at most PACKAGE_WAIT, on a new boot PACKAGE_WAIT_BOOT. False only in a job that gave up after JOB_WAIT."""
+    boot = boot_id()
+    limit = PACKAGE_WAIT_BOOT if boot and boot != note["bootId"] else PACKAGE_WAIT
+    quiet = [0]
+
+    def done():
+        quiet[0] = 0 if package_running() else quiet[0] + 1
+        return quiet[0] >= 2
+    return _wait_for(done, limit) or getattr(_BACKGROUND, "on", False)
+
+
+def _settle(noted):
+    """Waits until all noted run, or nothing changed for SETTLE_STILL seconds (at most SETTLE_MAX)."""
+    wanted = {c["id"] for c in noted}
+    start = changed = RESTART_CLOCK()
+    last = None
+    while True:
+        status, items = _docker("GET", "/containers/json?all=1", 10, RESTART_LIST_LIMIT)
+        up = {c.get("Id") for c in items if isinstance(c, dict) and c.get("State") == "running"} & wanted if status == 200 and isinstance(items, list) else set()
+        now = RESTART_CLOCK()
+        if up != last:
+            last, changed = up, now
+        if up == wanted or now - changed >= SETTLE_STILL or now - start >= SETTLE_MAX:
+            return
+        RESTART_SLEEP(RETURN_POLL)
+
+
+def _runs(info):
+    state = info["State"]
+    return bool(state.get("Running")) and not state.get("Restarting")
+
+
+def _up_or_paused(info):
+    return bool(info["State"].get("Running") or info["State"].get("Paused"))
+
+
+def _start(cid):
+    status, _ = _docker("POST", "/containers/%s/start" % cid, 90)
+    return status in (204, 304)
+
+
+def _start_again(cid):
+    """Starts a container that was stopped for another one, a few times if need be. True when it runs (or is gone for good)."""
+    for attempt in range(4):
+        if attempt:
+            RESTART_SLEEP(5)
+        try:
+            _start(cid)
+            kind, info = docker_inspect(cid)
+            if kind == "gone" or (kind == "ok" and info["State"].get("Running")):
+                return True
+        except Exception as e:  # noqa: BLE001  # the holder must be tried again whatever happens
+            log.error("restart: starting a stopped holder failed: %s", clean(e, 200))
+    return False
+
+
+def _holder_up(cid):
+    """_start_again, and when docker is away it is waited for (HELD_WAIT)."""
+    if _start_again(cid):
+        return True
+    try:
+        return not _docker_up(0) and _docker_up(HELD_WAIT) and _start_again(cid)
+    except Exception as e:  # noqa: BLE001
+        log.error("restart: waiting for docker failed: %s", clean(e, 200))
+        return False
+
+
+def _heal_held(note):
+    """Every holder the note still names is started when it does not run. It leaves the list only when it runs (or is gone)."""
+    for holder in list(note["held"]):
+        kind, info = docker_inspect(holder["id"])
+        if kind == "gone":
+            _add(note["missing"], holder["name"], "gone")
+        elif not (kind == "ok" and info["State"].get("Running")) and not _holder_up(holder["id"]):
+            _add(note["missing"], holder["name"], "start_failed")
+            continue
+        else:
+            note["missing"][:] = [m for m in note["missing"] if (m["name"], m["code"]) != (holder["name"], "start_failed")]     # it came back after all
+        note["held"].remove(holder)
+        save_restart_note(note)
+
+
+def _networks(info):
+    nets = (info.get("NetworkSettings") or {}).get("Networks")
+    return {k: v for k, v in nets.items() if isinstance(v, dict)} if isinstance(nets, dict) else {}
+
+
+def _fixed_address(net):
+    return (net.get("IPAMConfig") or {}).get("IPv4Address") or None
+
+
+def _network_mode(info_or_item):
+    mode = (info_or_item.get("HostConfig") or {}).get("NetworkMode")
+    return mode[len("container:"):] if isinstance(mode, str) and mode.startswith("container:") else None
+
+
+def _holders(cid, info):
+    """{id: (name, stop seconds)} of the containers that have the fixed address of `info` on one of its networks; {} when it is free.
+    None when one of them must not be moved, "shared" when another container lives in the network of one of them."""
+    out, names = {}, set()
+    for name, net in _networks(info).items():
+        address = _fixed_address(net)
+        if not address:
+            continue
+        network = net.get("NetworkID") or name
+        status, data = _docker("GET", "/networks/%s" % urllib.parse.quote(network, safe=""), 15)
+        if status != 200 or not isinstance(data, dict):
+            continue
+        for other, endpoint in (data.get("Containers") or {}).items():
+            if other == cid or not FULL_ID_RE.match(other) or str((endpoint or {}).get("IPv4Address", "")).split("/")[0] != address:
+                continue
+            kind, holder = docker_inspect(other)
+            if kind != "ok" or holder["State"].get("Paused") or (holder.get("HostConfig") or {}).get("AutoRemove"):
+                return None              # unknown, paused, or removed by a stop: leave it alone
+            own = [n for k, n in _networks(holder).items() if k == name or n.get("NetworkID") == network]
+            if not own or any(_fixed_address(n) for n in own):
+                return None              # it has a fixed address of its own here
+            own_stop = _number((holder.get("Config") or {}).get("StopTimeout"), 0)
+            full = str(holder.get("Name") or "").lstrip("/")
+            names.update((other, other[:12], full))
+            out[other] = (clean(full or other[:12], 64), min(max(own_stop, STOP_MIN), STOP_MAX))
+    if out:
+        status, items = _docker("GET", "/containers/json?all=1", 30, RESTART_LIST_LIMIT)
+        if status != 200 or not isinstance(items, list):
+            return None
+        if any(isinstance(c, dict) and c.get("Id") != cid and _network_mode(c) in names - {""} for c in items):
+            return "shared"
+    return out
+
+
+def _free_address(note, want, info):
+    """The start failed, maybe because another container got the fixed address: stop that one, start the wanted one, start the holder again. "up", "again" or "final".
+    The holder is written to the note before it is stopped, so it is started again even after a crash of the agent."""
+    holders = _holders(want["id"], info)
+    if holders == "shared":
+        _add(note["missing"], want["name"], "address_shared")
+        return "final"
+    if not holders:
+        return "again"
+    note["held"] += [{"id": i, "name": n, "at": int(time.time())} for i, (n, _) in holders.items()]
+    if not save_restart_note(note):
+        note["held"] = [h for h in note["held"] if h["id"] not in holders]
+        return "again"
+    try:
+        for hid, (_, seconds) in holders.items():
+            _docker("POST", "/containers/%s/stop?t=%d" % (hid, seconds), seconds + 30)
+        _start(want["id"])
+    finally:
+        for hid, (name, _) in holders.items():
+            if not _holder_up(hid):
+                _add(note["missing"], name, "start_failed")
+    kind, now = docker_inspect(want["id"])
+    if kind == "ok" and _runs(now):
+        _add(note["fixed"], want["name"], "address")
+        return "up"
+    return "again"
+
+
+def _bring_one(note, c, restarts):
+    """One try for one noted container: "up" (it runs or is paused), "again" (maybe after another one) or "final"."""
+    kind, info = docker_inspect(c["id"])
+    if kind == "gone":
+        _add(note["missing"], c["name"], "gone")
+        return "final"
+    if kind != "ok":
+        return "again"
+    restarts.setdefault(c["id"], int(info.get("RestartCount") or 0))
+    if _up_or_paused(info):
+        return "up"
+    other = _network_mode(info)
+    if other:
+        kind, sharer = docker_inspect(urllib.parse.quote(other, safe=""))
+        if kind == "ok" and not sharer["State"].get("Running"):
+            return "again"               # it lives in that one's network: that one first
+    if _start(c["id"]):
+        _add(note["fixed"], c["name"], "started")
+        result = "up"
+    else:
+        result = _free_address(note, c, info)
+    if result == "up":
+        restarts[c["id"]] = 0            # docker counts anew after a start by hand
+    return result
+
+
+def _look(note, noted, restarts, again=False):
+    """Looks at the noted ones that are not missing yet. With `again` those that ended without a restart loop are returned instead of being reported."""
+    failed = {m["name"] for m in note["missing"]}
+    ended = []
+    for c in noted:
+        if c["name"] in failed:
+            continue
+        kind, info = docker_inspect(c["id"])
+        if kind != "ok":
+            _add(note["missing"], c["name"], "gone" if kind == "gone" else "start_failed")     # "done" means: every one was seen running
+            continue
+        looped = int(info.get("RestartCount") or 0) > restarts.get(c["id"], 0)
+        if info["State"].get("Paused") or (_runs(info) and not looped):
+            continue
+        if again and not info["State"].get("Running") and not looped:
+            ended.append(c)
+        else:
+            _add(note["missing"], c["name"], "stops")
+    return ended
+
+
+def _bring_back(note):
+    only = note["only"]                  # a repair names what it may touch
+    noted = sorted((c for c in note["containers"] if only is None or c["id"] in only), key=lambda c: c["created"])      # oldest first
+    if not noted and not note["held"]:
+        note["missing"] = []
+        return None
+    if not _packages_done(note):
+        return "docker_away"
+    if not _docker_up(HELD_WAIT if note["held"] else 0 if only is not None else DOCKER_WAIT):
+        return "docker_away"
+    may = "docker" in permissions()      # read after the waits, right before anything is started or stopped
+    note["missing"] = []
+    if may:
+        _heal_held(note)
+    if only is None:
+        _settle(noted)
+    restarts = {}
+    if may:
+        pending = noted
+        for turn in range(MAX_PASSES):
+            if turn:
+                RESTART_SLEEP(RETURN_POLL)
+            still, came = [], 0
+            for c in pending:
+                result = _bring_one(note, c, restarts)
+                came += result == "up"
+                if result == "again":
+                    still.append(c)
+            pending = still
+            if not pending or not came:
+                break
+        for c in pending:
+            _add(note["missing"], c["name"], "start_failed")
+    else:
+        for c in noted + note["held"]:
+            kind, info = docker_inspect(c["id"])
+            if kind == "ok":
+                restarts[c["id"]] = int(info.get("RestartCount") or 0)
+            if kind != "ok" or not _up_or_paused(info):
+                _add(note["missing"], c["name"], "gone" if kind == "gone" else "not_permitted")
+    RESTART_SLEEP(STOPS_AFTER)
+    ended = _look(note, noted, restarts, again=may)
+    if ended:          # ended early without a restart loop (its database was not ready yet): once more, now that the others run
+        for c in ended:
+            if _start(c["id"]):
+                _add(note["fixed"], c["name"], "started")
+                restarts[c["id"]] = 0
+        RESTART_SLEEP(STOPS_AFTER)
+        _look(note, ended, restarts)
+    if may:
+        _heal_held(note)
+    return None
+
+
+def _end(note, code):
+    """done, partial, or failed when this way back followed a failed upgrade."""
+    if note["failed"] and code in ("docker_away", "internal") and not note["missing"]:
+        for c in note["containers"]:                  # nothing was looked at: all of them are missing, so that a repair is offered
+            if note["only"] is None or c["id"] in note["only"]:
+                _add(note["missing"], c["name"], "start_failed")
+    missing = {m["name"] for m in note["missing"]}
+    note["fixed"] = [f for f in note["fixed"] if f["name"] not in missing]
+    if note["failed"]:
+        phase, code = "failed", note["failed"]
+    else:
+        code = code or ("not_checked" if note["unchecked"] else None)
+        phase = "partial" if missing or code not in (None, "not_checked") else "done"
+    note.update(phase=phase, code=code, endedAt=int(time.time()))
+    save_restart_note(note)
+
+
+def way_back(note):
+    """Brings the noted containers back and ends the note. The caller holds RETURN_LOCK and WRITE_LOCK and has set the phase returning. Never raises."""
+    code = "internal"
+    try:
+        code = _bring_back(note)
+    except Exception as e:  # noqa: BLE001  # a crash here never ends the agent
+        log.error("restart: the way back failed: %s", clean(e, 200))
+        try:
+            if "docker" in permissions():
+                _heal_held(note)
+        except Exception as e2:  # noqa: BLE001
+            log.error("restart: a holder may still be stopped: %s", clean(e2, 200))
+    _end(note, code)
+
+
+def _give_up(note):
+    """Interrupted too often: the holders are started, everything that does not run is reported."""
+    _packages_done(note)
+    _docker_up(HELD_WAIT if note["held"] else DOCKER_WAIT)
+    if "docker" in permissions():
+        _heal_held(note)
+    for c in note["containers"]:
+        if note["only"] is None or c["id"] in note["only"]:
+            kind, info = docker_inspect(c["id"])
+            if kind != "ok" or not _up_or_paused(info):
+                _add(note["missing"], c["name"], "gone" if kind == "gone" else "start_failed")
+    _end(note, "interrupted")
+
+
+def _in_background(fn):
+    """A daemon thread that holds RETURN_LOCK (taken by the caller) and WRITE_LOCK: nothing here blocks the link to the server."""
+    mine = WRITE_LOCK.acquire(blocking=False)          # before the link starts: no write action slips in between
+    def run():
+        if not mine:
+            WRITE_LOCK.acquire()
+        _BACKGROUND.on = True
+        try:
+            fn()
+        except Exception as e:  # noqa: BLE001
+            log.error("restart: %s", clean(e, 200))
+        finally:
+            WRITE_LOCK.release()
+            RETURN_LOCK.release()
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    return t
+
+
+def restart_resume():
+    """At the start of the host agent. A way back starts when the boot id is another one (the machine restarted) or when one was interrupted.
+    Returns the thread it started, if any."""
+    note = restart_note()
+    if not note:
+        return None
+    phase = note["phase"]
+    if time.time() - note["time"] > RESTART_NOTE_MAX_AGE:
+        _prune_held(note)
+        def drop():
+            if note["held"] and "docker" in permissions():
+                _packages_done(note)
+                _docker_up(HELD_WAIT)
+                _heal_held(note)
+            with RESTART_GUARD:
+                if not note["held"]:
+                    _RESTART["note"] = None
+                    _remove(RESTART_FILE)
+        return _in_background(drop) if RETURN_LOCK.acquire(blocking=False) else None
+    if phase == "installing":
+        # the agent (or the machine) ended during the upgrade, which may have knocked containers over: the way back, on any boot; it ends failed/interrupted
+        if RETURN_LOCK.acquire(blocking=False):
+            boot = boot_id()
+            note.update(phase="returning", failed="interrupted", attempts=1, only=None, fixed=[], missing=[],
+                        backAt=int(time.time()) if boot and boot != note["bootId"] else None)
+            save_restart_note(note)
+            return _in_background(lambda: way_back(note))
+    elif phase == "restarting":
+        boot = boot_id()
+        if not boot or boot == note["bootId"]:
+            return restart_watch()
+        if RETURN_LOCK.acquire(blocking=False):
+            note.update(phase="returning", backAt=int(time.time()), attempts=1, fixed=[], missing=[])
+            save_restart_note(note)
+            return _in_background(lambda: way_back(note))
+    elif phase == "returning" and RETURN_LOCK.acquire(blocking=False):
+        if note["attempts"] >= MAX_ATTEMPTS:
+            return _in_background(lambda: _give_up(note))
+        note["attempts"] += 1
+        save_restart_note(note)
+        return _in_background(lambda: way_back(note))
+    elif note["held"] and RETURN_LOCK.acquire(blocking=False):
+        def heal():
+            if "docker" in permissions():
+                _packages_done(note)
+                _docker_up(HELD_WAIT)
+                _heal_held(note)
+        return _in_background(heal)
+    return None
+
+
+def act_power_repair(body, ctx):
+    """The way back once more, for what is missing and for the holders only, after a restart that ended partial, or failed with something missing or held. This job holds WRITE_LOCK."""
+    if set(body) != {"job"}:
+        return err(400, "invalid_request")
+    if not RETURN_LOCK.acquire(blocking=False):
+        return err(409, "busy")
+    try:
+        note = restart_note()
+        if note:
+            _prune_held(note)
+        if not note or not (note["phase"] == "partial" or note["phase"] == "failed" and (note["missing"] or note["held"])):
+            return err(409, "not_partial")
+        ctx.line("repair")
+        names = {m["name"] for m in note["missing"]}
+        unseen = not names and note["code"] in ("docker_away", "internal")        # nothing was looked at yet: all noted
+        note.update(phase="returning", code=None, endedAt=None, attempts=1,      # "failed" stays: a repair neither installs nor restarts
+                    only=[c["id"] for c in note["containers"] if unseen or c["name"] in names])
+        save_restart_note(note)
+        way_back(note)
+    finally:
+        RETURN_LOCK.release()
+    state = restart_status()
+    state.pop("job")          # the answer carries the number of this job
+    return 200, dict(state, ok=True)
+
+
+def restart_watch():
+    """While the note says restarting and the machine has not restarted: after RESTART_WAIT_BOOT the restart has failed."""
+    def run():
+        try:
+            while True:
+                with RESTART_GUARD:
+                    note = restart_note()
+                    if not note or note["phase"] != "restarting":
+                        return
+                    late = time.time() - note["time"] >= RESTART_WAIT_BOOT
+                    if late and RETURN_LOCK.acquire(blocking=False):        # the shutdown may have stopped containers already: the way back
+                        note.update(phase="returning", failed="no_restart", attempts=1, only=None, fixed=[], missing=[])
+                        save_restart_note(note)
+                        break
+                RESTART_SLEEP(15)
+            _in_background(lambda: way_back(note)).join()
+        except Exception as e:  # noqa: BLE001
+            log.error("restart watch failed: %s", clean(e, 200))
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    return t
+
+
+RESTART_SLEEP = time.sleep       # tests replace both
+RESTART_CLOCK = time.monotonic
+
+
 ACTIONS = {
     "updates.refresh": act_updates_refresh,
     "updates.install": act_updates_install,
     "updates.repair": act_updates_repair,
     "power.reboot": act_power("reboot"),
     "power.poweroff": act_power("poweroff"),
+    "power.restart": act_power_restart,
+    "power.repair": act_power_repair,
     "service.start": act_service("start"),
     "service.stop": act_service("stop"),
     "service.restart": act_service("restart"),
@@ -2123,7 +2971,7 @@ ACTIONS = {
     "logs.unit": act_logs_unit,
     "logs.container": act_logs_container,
 }
-KEEP_BUSY_AFTER = {"power.reboot", "power.poweroff"}       # der Rechner faehrt herunter: bis dahin keine weitere schreibende Aktion
+KEEP_BUSY_AFTER = {"power.reboot", "power.poweroff", "power.restart"}       # der Rechner faehrt herunter: bis dahin keine weitere schreibende Aktion
 
 
 def target_label(action, body):
@@ -2208,6 +3056,8 @@ def host_api(method, path, body, emit=None):
     emit(text, done, total) meldet den Fortschritt einer langen Aktion an den Server."""
     path = path.split("?")[0]
     try:
+        if RUN_MODE != "host" and (path == "/v1/host/restart" or path.startswith("/v1/host/restart/")):
+            return 404, {"error": "unsupported"}          # only the service (host) is there after a boot to bring the containers back
         if method == "GET":
             if path == "/v1/health":
                 return 200, {"ok": True, "api": API_VERSION, "platform": HOST_PLATFORM, "mode": "host", "caps": host_caps(), "allow": sorted(permissions())}
@@ -3121,11 +3971,17 @@ class Link:
 
     # ---- Aktualisierung auf Anweisung des Servers
     def do_update(self, id, m):
+        if restart_busy():                       # exec would end the upgrade's job or the way back; the server asks again later
+            return self.reply(id, 409, {"error": "busy"})
         if not self.updating.acquire(blocking=False):
             return self.reply(id, 409, {"error": "Eine Aktualisierung laeuft schon"})
+        if not SELF_UPDATE.acquire(blocking=False):
+            self.updating.release()
+            return self.reply(id, 409, {"error": "Eine Aktualisierung laeuft schon"})
+        replaced = False
         try:
             try:
-                version, replaced = apply_update(self.cfg["server"], m, allow_http=bool(self.cfg.get("allow_http")))
+                version, replaced = apply_update(self.cfg["server"], m, allow_http=bool(self.cfg.get("allow_http")), ready=lambda: not restart_busy())
             except UpdateError as e:
                 self.log("Aktualisierung abgelehnt (%d): %s" % (e.status, e))
                 return self.reply(id, e.status, {"error": str(e)})
@@ -3138,11 +3994,16 @@ class Link:
             self.reply(id, 200, {"ok": True, "version": version, "restarting": True})
         finally:
             self.updating.release()
-        time.sleep(0.5)                                      # die Antwort soll den Server noch erreichen
-        if self.restart:
-            self.restart()
-        else:
-            GLib.idle_add(restart_agent)
+            if not replaced:
+                SELF_UPDATE.release()
+        try:
+            time.sleep(0.5)                                  # die Antwort soll den Server noch erreichen
+            if self.restart:
+                self.restart()                               # exec; only a failed one comes back
+            else:
+                GLib.idle_add(restart_agent)
+        finally:
+            SELF_UPDATE.release()
 
     # ---- Bild aus der Zwischenablage zum Server
     def do_pull(self, id, limit):
@@ -3193,6 +4054,10 @@ def run_host(cfg):
     allowed = permissions()
     if allowed:
         log.info("Lokal erlaubte Aktionen (nur auf bestaetigten Auftrag des Servers): %s", ", ".join(sorted(allowed)))
+    try:
+        restart_resume()          # in its own thread: the link does not wait
+    except Exception as e:  # noqa: BLE001
+        log.error("restart: could not look at the note: %s", clean(e, 200))
     Link(cfg, handler=host_api, hello=host_hello, restart=restart_agent, transfers=False).run()
 
 

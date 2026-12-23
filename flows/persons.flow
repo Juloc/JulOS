@@ -1,5 +1,6 @@
 # The people app: the list, a request allowed and taken back, search while typing, a person (history and back, a switch off and on, the role, a device signed out, block and unblock),
 # an invitation (first without a name), its link copied, and the invited person deleted again.
+# Other flows leave apps ines may not use, so "no access" is always asked with the app's name before it.
 # The rows come from scripts/walkthrough-seed.sql: ines uses Calendar, pia asks for Calendar and has two devices.
 open /persons
 expect text pia wants to use Calendar
@@ -20,11 +21,11 @@ press * ines
 expect url /persons/*
 expect text May use
 fill Access to Calendar = no
-expect text no access
+expect text Calendar no access
 open /persons/00000000-0000-7000-8000-0000000000a1
-expect text no access
+expect text Calendar no access
 fill Access to Calendar = yes
-expect no text no access
+expect no text Calendar no access
 fill Role = Administrator
 expect text Saved
 open /persons/00000000-0000-7000-8000-0000000000a1

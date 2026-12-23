@@ -278,3 +278,11 @@ A settings area of the owner of the centre (the area "Google", group Administrat
 First on the page is the **ONE return address** to enter at Google (decision 145): JulOS's public address and `/outside/google/callback`, to copy, with "Listed at Google" when the stored client's `redirect_uris` has exactly that address and "Add it at Google" when not; with no public address JulOS says so and shows none. Last is the list of the **linked apps that hold the right** (name and origin), only as "these apps use it": no app needs an address of its own at Google. The list is read from the live links, so an app that is unlinked or loses the right leaves it.
 
 **Not checked:** against a real app that fetches the client; at Google itself (no real client was made); the page in a browser at 375 px and wide (the HTML and its parts were tested, not looked at).
+
+## The updates door and the store
+
+A linked app with the strong right `updates` (the owner alone gives it; a store code never carries it) reads and starts the waiting updates: [UPDATES-DOOR.md](UPDATES-DOOR.md) has the whole contract. What touches the store:
+
+- A start of a store app asks `GET /apps` first and sends `POST /installs` with `replace: true` only when the catalog's `version` is the one the list names and higher than `runningVersion`; else the start is refused as `changed`.
+- The job of that order is also kept as a reinstall of the store (`store_installs`), so `/store/installs/{id}` shows it and leads to the docker app's question when it asks one (`state: asks` and `answerUrl` at the door).
+- An order whose answer never came (time out, a broken connection, an unreadable answer) is not undone: the job stays and is settled by the `runningVersion` the docker app reports.

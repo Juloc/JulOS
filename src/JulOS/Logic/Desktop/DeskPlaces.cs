@@ -10,6 +10,11 @@ public sealed record DeskPlace(string Id, Localized Name, string Href, string Ke
 /// <summary>JulOS's own places on the desk. Each has its own symbol of the base's icon set, drawn as a themed icon (the base's decision 468, KIT-04).</summary>
 public static class DeskPlaces
 {
+    /// <summary>The address a window of a connected app comes back at: the one it was left at while it lies at the very origin JulOS holds for that app (a session of a remote computer, not the list again), else the app's own start (SEC-02).</summary>
+    public static string Back(string start, string? left) =>
+        left is { Length: > 0 and <= 500 } && Uri.TryCreate(start, UriKind.Absolute, out var own) && Uri.TryCreate(left, UriKind.Absolute, out var at)
+        && (own.Scheme == Uri.UriSchemeHttps || own.Scheme == Uri.UriSchemeHttp) && at.UserInfo.Length == 0 && at.Scheme == own.Scheme && at.IdnHost == own.IdnHost && at.Port == own.Port ? at.AbsoluteUri : start;
+
     public const string IconHref = "/icon.svg";
 
     public static IReadOnlyList<DeskPlace> All { get; } =

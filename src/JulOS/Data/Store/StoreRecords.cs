@@ -10,7 +10,7 @@ namespace JulOS.Store;
 /// </summary>
 public sealed record DockerApp(string Id, string Label, string? Version, bool Installed, bool Database, string Reach, bool Protected, int ExceptionCount, string? Blocked, bool? System = null, AppSummary? Summary = null, string? Symbol = null,
     bool Leftover = false, IReadOnlyList<string>? HubScopes = null, string? Address = null, bool Foreign = false,
-    bool HasIcon = false, IReadOnlyList<AppShot>? Shots = null, string? Category = null, string? Homepage = null, string? Path = null, bool DockerAccess = false, AppAbout? About = null);
+    bool HasIcon = false, IReadOnlyList<AppShot>? Shots = null, string? Category = null, string? Homepage = null, string? Path = null, bool DockerAccess = false, string? RunningVersion = null, AppAbout? About = null);
 
 /// <summary>
 /// What the docker app may say about an app beyond what the list needs (decision 149, docs/STORE-LINK.md "What the store reads"). Every field is optional: a missing, odd or over-long one is null (or cut) and the page simply leaves it out, never a guess.

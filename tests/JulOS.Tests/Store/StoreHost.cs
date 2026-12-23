@@ -48,6 +48,8 @@ internal sealed class FakeDockerApp : HttpMessageHandler
     public string? RefuseUninstall { get; set; }
     /// <summary>Called when a <c>POST /uninstalls</c> arrives (a test looks at what JulOS has done until then).</summary>
     public Action? OnUninstall { get; set; }
+    /// <summary>Called when a <c>POST /installs</c> arrives, before it is answered.</summary>
+    public Func<Task>? OnInstall { get; set; }
     public string AcceptedKey { get; set; } = Key;
     public HashSet<string> Installed { get; } = [];
     /// <summary>The ids the catalog marks as system apps; <see cref="SendSystemField"/> false is an older docker app that sends no <c>system</c> at all.</summary>
@@ -104,7 +106,7 @@ internal sealed class FakeDockerApp : HttpMessageHandler
         var body = text.Length == 0 ? default : JsonDocument.Parse(text).RootElement.Clone();
         var bearer = request.Headers.Authorization?.Parameter;
         Requests.Add(new Seen(request.Method, request.RequestUri!.AbsolutePath, body, bearer));
-        if (!Reachable) throw new HttpRequestException("down");
+        if (!Reachable) throw new HttpRequestException(HttpRequestError.ConnectionError, "down");
         if (bearer != AcceptedKey) return Error(HttpStatusCode.Unauthorized, "unauthorized");
         var path = request.RequestUri.AbsolutePath;
         if (!path.StartsWith("/api/install/v1/", StringComparison.Ordinal)) return Error(HttpStatusCode.NotFound, "not_found");
@@ -138,6 +140,7 @@ internal sealed class FakeDockerApp : HttpMessageHandler
         }
         if (request.Method == HttpMethod.Post && path == "/installs")
         {
+            if (OnInstall is { } hook) await hook();
             if (RefuseStart is { } code) return Error(HttpStatusCode.Conflict, code);
             var id = body.GetProperty("app").GetString()!;
             // the docker app: a missing host, null and "" all mean no host; a foreign entry takes no hubLink (invalid)

@@ -387,6 +387,9 @@ link.scope.notify = Meldungen
 link.scope.vault = Verschlüsselte Daten in JulOS (zum Beispiel Verbindungen)
 link.scope.hosts = Die Liste deiner Maschinen
 link.scope.agent = Anfragen an die Agenten auf deinen Maschinen
+link.scope.report = Fehlerberichte dieser App an JulOS
+link.scope.aihost = Die Rolle der KI-App
+link.scope.install = Installationscodes für andere Apps
 link.signin_redirect = Rückkehradresse der Anmeldung
 link.signin_redirect_hint = Auf der Adresse der App, zum Beispiel https://app.example.com/signin-callback
 link.signin_post_logout = Adresse nach dem Abmelden (freiwillig)
@@ -730,6 +733,8 @@ history.store.update_all = Alle Updates im Store gestartet
 history.store.settings = Einstellungen des Stores geändert
 history.store.grant = Starke Rechte einer verbundenen App im Store gewährt
 history.store.door.code = Die Docker-App hat einen Installationscode angefordert
+history.updates.start = Update über eine App gestartet
+history.updates.refused = Start eines Updates über eine App abgelehnt
 history.store.door.state = Die Docker-App hat gefragt, ob eine Adresse verbunden ist
 
 # Rechner (Schritt 6a, docs/HOSTS.md)
@@ -1175,6 +1180,8 @@ start.apps.more = Weitere Apps wählen
 connect.scope.google = Den EINEN Google-Client von JulOS abrufen (seine ID und sein Geheimnis, einmal vom Besitzer eingetragen) und nutzen, wenn diese App keinen eigenen Client bei Google hat
 link.scope.google = Der Google-Client von JulOS (ID und Geheimnis)
 store.right.google = Google-Client
+store.right.updates = Updates
+store.right.install = Installationscodes
 settings.google = Google
 settings.sub.google = Der eine Google-Client für deine Apps und die Adresse, die du bei Google einträgst
 settings.google_end = Google trennen
@@ -1306,3 +1313,13 @@ persons.answered_allow = {name}
 persons.answered_allow.plain = Erlaubt
 persons.answered_refuse = {name}
 persons.answered_refuse.plain = Abgelehnt
+
+# The updates door
+connect.scope.updates = Die wartenden Updates sehen (Apps, Agenten, JulOS selbst) und sie starten; ein Mensch sieht nur die Agenten seiner eigenen Rechner
+link.scope.updates = Die wartenden Updates (sehen und starten)
+notice.update.available.title = Ein Update wartet
+notice.update.available.body = {name} {from} kann auf {to} aktualisiert werden.
+notice.update.done.title = Update fertig
+notice.update.done.body = {name} läuft jetzt mit {to}.
+notice.update.put_back.title = Update zurückgenommen
+notice.update.put_back.body = Das Update von {name} auf {to} war nicht gut und wurde zurückgenommen. {name} läuft wieder mit der alten Version.

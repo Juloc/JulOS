@@ -3,9 +3,10 @@
 open /account
 press Sign out
 expect text Sign in
-open /settings
+# a page of its own: /settings itself leads on to the account on a wide screen and is the list on a phone
+open /settings/appearance
 fill User name = ${user}
 fill Password = ${password}
 press Next
-expect url /settings
+expect url /settings/appearance
 expect text Appearance

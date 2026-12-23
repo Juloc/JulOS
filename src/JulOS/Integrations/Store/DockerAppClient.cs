@@ -9,6 +9,9 @@ namespace JulOS.Store;
 public sealed class DockerAppException(string code) : Exception(code)
 {
     public string Code { get; } = StoreRules.Code(code);
+
+    /// <summary>A <c>POST</c> that may have reached the docker app (no answer in time, a connection that broke, an answer that cannot be read): whatever it started may be running.</summary>
+    public bool MaybeSent { get; init; }
 }
 
 /// <summary>The one HTTP client of the store for another server, with the seam a test replaces to reach a stand-in (like <see cref="IssuerHttp"/>, kept apart so a stand-in of the one never answers the other).</summary>
@@ -50,21 +53,25 @@ public sealed class DockerSession(AppConnection connection, StoreConfig config, 
         if (json is not null) request.Content = new StringContent(json, Encoding.UTF8, "application/json");
         HttpResponseMessage response;
         try { response = await client.SendAsync(request, HttpCompletionOption.ResponseContentRead, ct); }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { throw new DockerAppException("docker_unreachable"); }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException) { throw new DockerAppException("docker_unreachable") { MaybeSent = method == HttpMethod.Post && !NeverSent(e) }; }
         using (response)
         {
             var status = (int)response.StatusCode;
             string text;
             try { text = await response.Content.ReadAsStringAsync(ct); }
-            catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { throw new DockerAppException("docker_unreachable"); }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException) { throw new DockerAppException("docker_unreachable") { MaybeSent = method == HttpMethod.Post }; }
             if (status is 401 or 403) throw new DockerAppException("docker_unauthorized");
             JsonElement root = default;
             try { if (text.Length > 0 && text.Length <= StoreRules.MaxAnswer) root = JsonDocument.Parse(text).RootElement.Clone(); }
-            catch (JsonException) { if (status is >= 200 and < 300) throw new DockerAppException("docker_bad_answer"); }
-            if (status is >= 200 and < 300) return root.ValueKind == JsonValueKind.Object ? root : throw new DockerAppException("docker_bad_answer");
+            catch (JsonException) { if (status is >= 200 and < 300) throw new DockerAppException("docker_bad_answer") { MaybeSent = method == HttpMethod.Post }; }
+            if (status is >= 200 and < 300) return root.ValueKind == JsonValueKind.Object ? root : throw new DockerAppException("docker_bad_answer") { MaybeSent = method == HttpMethod.Post };
             throw new DockerAppException(root.ValueKind == JsonValueKind.Object && Text(root, "error") is { } code ? code : "failed");
         }
     }
+
+    /// <summary>A failure before a byte of the request left: the name, the connection or the TLS handshake failed.</summary>
+    private static bool NeverSent(Exception e) =>
+        e is HttpRequestException { HttpRequestError: HttpRequestError.NameResolutionError or HttpRequestError.ConnectionError or HttpRequestError.SecureConnectionError };
 
     // ---- the calls ----
 
@@ -80,14 +87,14 @@ public sealed class DockerSession(AppConnection connection, StoreConfig config, 
     {
         var id = Text(a, "id")!;
         return new DockerApp(id, Text(a, "label") is { Length: > 0 } label ? label : id, Text(a, "version"), Bool(a, "installed"), Bool(a, "database"), Text(a, "reach") is StoreRules.Internet ? StoreRules.Internet : StoreRules.Home, Bool(a, "protected"), Int(a, "exceptionCount"), Text(a, "blocked"), OptBool(a, "system"), Summary(a), Symbol(a), Bool(a, "leftover"), HubScopes(a), StoreRules.AddressHost(Text(a, "address")), Bool(a, "foreign"),
-            StoreRules.IconOk(id, Text(a, "iconUrl")), Shots(id, a), StoreRules.CategoryOf(Text(a, "category")), StoreRules.HomepageOf(Text(a, "homepage")), StoreRules.PathOf(Text(a, "path")), Bool(a, "dockerAccess"), About(a));
+            StoreRules.IconOk(id, Text(a, "iconUrl")), Shots(id, a), StoreRules.CategoryOf(Text(a, "category")), StoreRules.HomepageOf(Text(a, "homepage")), StoreRules.PathOf(Text(a, "path")), Bool(a, "dockerAccess"), RunningOf(a), About(a));
     }
 
     /// <summary>The optional facts of an entry beyond the list (<see cref="AppAbout"/>, decision 149): each read on its own, bounded and cleaned; null when none is there.</summary>
     internal static AppAbout? About(JsonElement a)
     {
         var about = new AppAbout(
-            StoreRules.VersionOf(Text(a, "runningVersion")), StoreRules.SourceOf(Text(a, "source")), StoreRules.HomepageOf(Text(a, "sourceUrl")),
+            RunningOf(a), StoreRules.SourceOf(Text(a, "source")), StoreRules.HomepageOf(Text(a, "sourceUrl")),
             Words(a, "description", StoreRules.MaxDescription), Features(a), Words(a, "releaseNotes", StoreRules.MaxNotes),
             StoreRules.DayOf(Text(a, "addedAt")), StoreRules.DayOf(Text(a, "updatedAt")));
         return about == new AppAbout() ? null : about;
@@ -121,6 +128,9 @@ public sealed class DockerSession(AppConnection connection, StoreConfig config, 
         return [.. list.EnumerateArray().Take(StoreRules.MaxShots).Where(x => x.ValueKind == JsonValueKind.Object).Select(x => (N: StoreRules.ShotIndex(app, Text(x, "url")), Caption: StoreRules.CaptionOf(Text(x, "caption"))))
             .Where(x => x.N is not null).GroupBy(x => x.N).Select(g => new AppShot(g.Key!.Value, g.First().Caption))];
     }
+
+    /// <summary>The optional <c>runningVersion</c> of an installed app (the tag that runs, docker app decision 189): text of 1 to 64 characters of the form a version tag has, else null. It says what runs; the list of updates compares it with <c>version</c> and never guesses when it is missing.</summary>
+    internal static string? RunningOf(JsonElement a) => Text(a, "runningVersion") is { Length: >= 1 and <= 64 } v && v.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '.' or '-' or '_' or '+') ? v : null;
 
     /// <summary>The optional <c>summary</c> <c>{"de","en"}</c>: a language that is not a string of 1 to 120 characters counts as missing; none left gives null (never a failure).</summary>
     internal static AppSummary? Summary(JsonElement a)
@@ -176,7 +186,8 @@ public sealed class DockerSession(AppConnection connection, StoreConfig config, 
             if (start.Connect) w.WriteBoolean("connect", true);
             w.WriteEndObject();
         }
-        return Id(await SendAsync(HttpMethod.Post, "/installs", Encoding.UTF8.GetString(ms.ToArray()), ct));
+        var answer = await SendAsync(HttpMethod.Post, "/installs", Encoding.UTF8.GetString(ms.ToArray()), ct);
+        return Text(answer, "id") is { Length: > 0 and <= 80 } job ? job : throw new DockerAppException("docker_bad_answer") { MaybeSent = true };
     }
 
     /// <summary>Starts an uninstall. <paramref name="deleteData"/> false sends the app and nothing else (the data stays); true adds <c>"deleteData": true</c> (the docker app removes the volumes after a copy kept 7 days, and the database).</summary>

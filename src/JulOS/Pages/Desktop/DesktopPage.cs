@@ -53,22 +53,27 @@ public sealed class DesktopPage(ReadDesk readDesk, ChangeDesk changeDesk, DeskMe
                 if (DeskPlaces.IsOwnPlace(_apps, w.Href)) windows.Add(new DeskWin(DeskPlaces.PictureOf(places, _apps, w.Href), w, new El(Tag.Div, new LinkButton(w.Href, "desktop.open_app", ButtonKind.Outline) { IconName = Ic.External })) { Live = true });
                 continue;
             }
-            // the app comes from the person's own tiles and the address from JulOS: a layout that names another address shows nothing
+            // the app comes from the person's own tiles and its origin from JulOS: a layout that names an address elsewhere gets the app's own start (SEC-02)
             if (_apps.FirstOrDefault(a => a.Id == w.App) is not { } app || !app.Href.StartsWith("https://", StringComparison.Ordinal) && !app.Href.StartsWith("http://", StringComparison.Ordinal)) continue;
-            var placed = w with { Href = app.Href };
+            var placed = w with { Href = DeskPlaces.Back(app.Href, w.Href) };
             windows.Add(new DeskWin(app, placed, new El(Tag.Div, new LinkButton(app.Href, "desktop.open_app", ButtonKind.Outline) { IconName = Ic.External })) { Live = true });
         }
+        var remote = memory.RemoteApp is { } id && _apps.Any(a => a.Id == id) ? id : null;          // only for a person who has the app
         page.Title("start.title").Desktop(new DeskFrame(_desk, _apps, "/")
         {
             Query = _query,
             SearchAt = "/desk/search",          // the base's search page of every source (decision 398)
             Frames = origins,
+            AskInstall = "JulOS",          // once, when the browser offers it: the installed window leaves Ctrl+W and Ctrl+T to a remote computer (base decision 970)
             SaveTo = "/api/desk",
             Windows = windows,
             WidgetCatalog = _widgets,
             WidgetsOpen = _pick,
             Places = places,        // JulOS's own pages open as windows of the desk (the owner's rule: no ordinary page but the sign-in)
             Open = _open,
+            RemoteApp = remote,          // its sessions stand in the taskbar as one group
+            RemoteImage = remote is null ? null : Base.Web.FamilyIcons.Path("remote"),
+            Asks = remote is not null ? new Dictionary<string, string> { [remote] = $"{DeskAsks.Microphone} {DeskAsks.ClipboardRead} {DeskAsks.Autoplay} {DeskAsks.Keys}" } : new Dictionary<string, string>(),          // the browser still asks before the microphone
             StartImage = Base.Web.FamilyIcons.Path("julos"),        // the start button is the JulOS 3D picture (base decision 850); none: the kit's symbol
         });
     }

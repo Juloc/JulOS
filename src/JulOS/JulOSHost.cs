@@ -42,6 +42,7 @@ public static class JulOSHost
     /// <summary>The definition with the memory the menu's check of the owner reads (<see cref="OwnerMemory"/>) and the one the desktop reads (<see cref="DeskMemory"/>); <see cref="Build"/> registers the same instance for the services.</summary>
     private static BaseAppOptions OptionsFor(OwnerMemory owner, LinkHooks links, DeskMemory desk) => new(AppIdValue, "JulOS", typeof(JulOSHost).Assembly)
     {
+        KeyboardResizes = true,          // the phone's keyboard makes the page smaller instead of lying over it: a program in the phone's frame keeps its keys and its picture (base decision 960)
         PartAssemblies = [SignInParts.Assembly],          // the sign-in code of JulOS.Core: its services, pages and texts (decision 791)
         Migrations = [Migrations],
         // the sign-in centre (docs/ON-BASE.md steps 3b and 3c): its address and its owner, instance settings (OPS-03)

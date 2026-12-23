@@ -238,10 +238,26 @@ Actions are the first thing in JulOS that changes a machine, so they are built t
 | `updates.install` | `updates` | one package: `apt-get install --only-upgrade --no-remove`; all: `apt-get upgrade` (never removes or adds packages). **On Proxmox, and elsewhere only if you tick "full-upgrade" in the confirmation:** `apt-get dist-upgrade`. Before it the helper checks `dpkg --audit` and refuses with `dpkg_broken` when packages are half configured | `all` or one package **of the update list** (not on Proxmox: it is updated as a whole) |
 | `updates.repair` | `updates` | `dpkg --configure -a`, then `apt-get -f install` (root helper, fixed argument lists); offered when a run left packages half configured, when `dpkg --audit` shows some, or when an update is refused with `dpkg_broken` | none |
 | `power.reboot`, `power.poweroff` | `reboot` | answers "accepted" first, then `systemctl reboot` / `poweroff` after a short delay (root helper) | none |
+| `power.restart` | `reboot` (and `updates` with `kernel: true`) | updates in (if asked), notes what runs, restarts, brings the containers back, see [Restart with a way back](#restart-with-a-way-back-agent-0150) | none |
 | `service.start`, `service.stop`, `service.restart` | `services` | `systemctl <verb> -- <unit>` (root helper); never the agent or its helper | a service **of the reported list** (`GET /v1/host/units`) |
 | `docker.start`, `docker.stop`, `docker.restart` | `docker` | one `POST /containers/<id>/<verb>` on the Docker socket the read functions already use | a container **of the container list** |
 | `docker.pull` | `docker` | fetches the image of that container again (`POST /images/create`) and says whether it changed; the container keeps running the old image until it is recreated | a container of the list; not for images that are only an id or a pinned digest |
 | `logs.unit`, `logs.container` | `logs` | last 10 to 200 lines (default 100, each at most 400 characters) of `journalctl --unit=<unit>` (root helper) or of the Docker logs | a service or container of the lists |
+
+#### Restart with a way back (agent 0.15.0)
+
+For the role `host` only (any other agent answers `404 unsupported`). The root helper is unchanged: it does `apt.upgrade` (`full`) and `power reboot`.
+
+`GET /v1/host/restart` (read, gate as `sysinfo`): `{needed, newKernel, kernelWaits, blocked, bootId, phase, job, startedAt, backAt, endedAt, code, fixed: [{name, code}], missing: [{name, code}]}`. `needed`: the flag file of apt or a newer installed kernel. `kernelWaits`: a kernel package (`linux-image-*`, `linux-headers-*`, `proxmox-kernel-*`) is among the packages `dist-upgrade` would install. `blocked`: `null`, `proxmox`, `broken` (half configured packages) or `would_remove` (the simulation removes a package). `phase`: `idle`, `installing`, `restarting`, `returning`, `done`, `partial` or `failed`. Times are Unix seconds. The simulation is repeated at most once a minute and not while a restart runs.
+
+`POST /v1/host/restart {job, kernel}` (nothing else in the body):
+
+1. Refused with `409 proxmox`, `would_remove`, `dpkg_broken` or `busy` (a restart runs); `403 not_permitted` without `reboot`, or without `updates` when `kernel` is true.
+2. With `kernel: true` and waiting packages: `apt-get dist-upgrade`, after a fresh simulation that removes nothing. A failure ends the job, nothing restarts.
+3. The note `restart.json` (state folder, mode 0600) takes the boot id and the running containers (not `--rm` ones, at most 300; none without Docker access). If it cannot be written, nothing restarts.
+4. The restart is ordered. A refusal of the helper ends in phase `failed`. When the boot id is still the same 10 minutes later: `failed` with `no_restart`.
+
+A note older than 24 hours is dropped; a broken or foreign one is ignored.
 
 #### Logs from a list
 
@@ -251,7 +267,7 @@ Limit, without loosening the keys: the list needs the local word `services` on t
 
 **Output with line breaks.** The output of a program (for example `apt`) keeps its line breaks end to end (the agent sends them, the server keeps them: control characters are dropped, a tab becomes a space, at most one blank line in a row, at most 4000 characters) and the dialog shows it as text with `white-space: pre-wrap`, never as HTML.
 
-Paths are fixed: `POST /v1/host/updates/refresh|install`, `/reboot`, `/poweroff`, `/service/start|stop|restart`, `/docker/start|stop|restart|pull`, `/logs/unit|container`. Body: `{"job": "<32 hex>", ...target}`. Answers: `200 {ok, job, action, ...}`, `400 invalid_request`,
+Paths are fixed: `POST /v1/host/updates/refresh|install`, `/reboot`, `/poweroff`, `/restart`, `/service/start|stop|restart`, `/docker/start|stop|restart|pull`, `/logs/unit|container`. Body: `{"job": "<32 hex>", ...target}`. Answers: `200 {ok, job, action, ...}`, `400 invalid_request`,
 `403 not_permitted`, `404 unknown_target`, `409 busy|duplicate_job|protected_unit|no_registry_image`, `500 <short code>` (`apt_locked`, `apt_failed`, `systemctl_failed`, `docker_failed`, ...), `501 not_implemented`, `503 helper_unavailable|docker_unavailable`.
 
 ### The confirmation (two steps, on the server)

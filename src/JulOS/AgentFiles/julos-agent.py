@@ -42,7 +42,7 @@ if sys.version_info < MIN_PYTHON:
 import argparse, base64, hashlib, hmac, http.client, http.server, ipaddress, json, logging, logging.handlers, os, queue, random, re, shutil, signal, socket, socketserver, ssl, stat, struct, subprocess, tempfile, threading, time
 import urllib.error, urllib.parse, urllib.request
 
-AGENT_VERSION = "0.14.3"     # der Server lehnt aeltere ab (AgentLinks.MinAgentVersion); ab 0.4.0 aktualisiert er sich auf Anweisung selbst; ab 0.5.0 gibt es den Host-Modus; ab 0.6.0 Schreib-Aktionen; ab 0.7.0 beantwortet auch der Desktop-Agent die Host-Anfragen (hello: caps desktop/host); ab 0.8.0 Dateien als root (Wort files-root, /v1/host/files/*); ab 0.9.1 erkennt der Agent eine tote Verbindung in rund 10 s (Ping alle 5 s, Frist 10 s, hello: hb) und verbindet mit zufaellig gestreutem Abstand neu; ab 0.10.0 nennt /v1/apps je Programm die Fensterklasse (wmclass) fuer den Dock; ab 0.11.0 nennt sysinfo die Temperatur echter CPU- und Board-Sensoren (temps); ab 0.12.0 nennt /v1/windows den Arbeitsbereich ohne Panels (workarea), damit JulOS die Leiste aus dem Bild schneidet; ab 0.13.0 nennt /v1/apps je Programm die Kategorien der .desktop-Datei (categories) fuer das Startmenue; ab 0.14.0 gibt es --role desktop|host (zwei Agenten je Rechner: der Dienst mit Rolle host beantwortet /v1/host/*, der Sitzungs-Agent mit Rolle desktop nie und oeffnet den root-Helfer nie; hello: role); ohne --role verhaelt er sich wie 0.13; ab 0.14.1 weckt POST /v1/host/wol per Wake-on-LAN einen Rechner aus der Erlaubnisdatei (Wort wol); ab 0.14.2 kann eine App mit dem Hub-Recht agent die eigenen Wake-on-LAN-Ziele setzen (PUT/DELETE/GET /v1/host/wol/targets, Datei wol-targets.json im Statusordner; nur Ziele, nie ein Recht, nur private Broadcast-Adressen, hoechstens 4 Ziele); ab 0.14.3 zeigt die Update-Liste halb eingerichtete Pakete (gelesen mit dpkg-query statt `dpkg --audit`, das ohne Root nicht laeuft) und sagt mit brokenKnown, ob sie es weiss
+AGENT_VERSION = "0.15.0"     # der Server lehnt aeltere ab (AgentLinks.MinAgentVersion); ab 0.4.0 aktualisiert er sich auf Anweisung selbst; ab 0.5.0 gibt es den Host-Modus; ab 0.6.0 Schreib-Aktionen; ab 0.7.0 beantwortet auch der Desktop-Agent die Host-Anfragen (hello: caps desktop/host); ab 0.8.0 Dateien als root (Wort files-root, /v1/host/files/*); ab 0.9.1 erkennt der Agent eine tote Verbindung in rund 10 s (Ping alle 5 s, Frist 10 s, hello: hb) und verbindet mit zufaellig gestreutem Abstand neu; ab 0.10.0 nennt /v1/apps je Programm die Fensterklasse (wmclass) fuer den Dock; ab 0.11.0 nennt sysinfo die Temperatur echter CPU- und Board-Sensoren (temps); ab 0.12.0 nennt /v1/windows den Arbeitsbereich ohne Panels (workarea), damit JulOS die Leiste aus dem Bild schneidet; ab 0.13.0 nennt /v1/apps je Programm die Kategorien der .desktop-Datei (categories) fuer das Startmenue; ab 0.14.0 gibt es --role desktop|host (zwei Agenten je Rechner: der Dienst mit Rolle host beantwortet /v1/host/*, der Sitzungs-Agent mit Rolle desktop nie und oeffnet den root-Helfer nie; hello: role); ohne --role verhaelt er sich wie 0.13; ab 0.14.1 weckt POST /v1/host/wol per Wake-on-LAN einen Rechner aus der Erlaubnisdatei (Wort wol); ab 0.14.2 kann eine App mit dem Hub-Recht agent die eigenen Wake-on-LAN-Ziele setzen (PUT/DELETE/GET /v1/host/wol/targets, Datei wol-targets.json im Statusordner; nur Ziele, nie ein Recht, nur private Broadcast-Adressen, hoechstens 4 Ziele); ab 0.14.3 zeigt die Update-Liste halb eingerichtete Pakete (gelesen mit dpkg-query statt `dpkg --audit`, das ohne Root nicht laeuft) und sagt mit brokenKnown, ob sie es weiss; from 0.15.0 the host role restarts the machine with a waiting kernel and brings back the containers that ran before (GET/POST /v1/host/restart, .../restart/repair, note restart.json)
 API_VERSION = 1
 PLATFORM = "linux-x11"         # im Host-Modus "linux-host" (HOST_PLATFORM)
 HOST_PLATFORM = "linux-host"
@@ -1534,6 +1534,7 @@ HOST_READS = {          # Pfad -> (Faehigkeit, Funktion); die Funktionen werden 
     "/v1/host/updates": ("updates", lambda: collect_updates()),
     "/v1/host/services": ("services", lambda: collect_services()),
     "/v1/host/docker": ("docker", lambda: collect_docker()),
+    "/v1/host/restart": ("sysinfo", lambda: (200, restart_status())),
 }
 
 
@@ -1565,6 +1566,7 @@ WRITE_ROUTES = {
     "/v1/host/updates/repair": ("updates", "updates.repair"),
     "/v1/host/reboot": ("reboot", "power.reboot"),
     "/v1/host/poweroff": ("reboot", "power.poweroff"),
+    "/v1/host/restart": ("reboot", "power.restart"),
     "/v1/host/service/start": ("services", "service.start"),
     "/v1/host/service/stop": ("services", "service.stop"),
     "/v1/host/service/restart": ("services", "service.restart"),
@@ -2107,12 +2109,252 @@ def act_docker_pull(body, ctx):
     return 200, {"ok": True, "container": c["name"], "image": full, "updated": bool(after and after != before)}
 
 
+# ---------------------------------------------------------------- Restart with a way back (0.15.0, role host only; docs/HOST-AGENT.md "Restart with a way back")
+# The note restart.json keeps what ran before the restart. The agent brings those containers back ALONE after the boot: when the proxy hangs, nobody reaches the server.
+RESTART_FILE = os.path.join(STATE_DIR, "restart.json")
+BOOT_ID_FILE = "/proc/sys/kernel/random/boot_id"
+RESTART_MAX_CONTAINERS = 300
+RESTART_NOTE_MAX_AGE = 24 * 3600     # an older note is dropped
+RESTART_WAIT_BOOT = 600              # same boot id this long after the order: the machine did not restart
+RESTART_CHECK_TTL = 60               # the app asks every few seconds; apt is not simulated that often
+RESTART_ACTIVE = ("installing", "restarting", "returning")
+RESTART_PHASES = RESTART_ACTIVE + ("done", "partial", "failed")
+FULL_ID_RE = re.compile(r"^[0-9a-f]{12,64}\Z")
+CODE_RE = re.compile(r"^[a-z_]{1,32}\Z")
+KERNEL_PREFIXES = ("linux-image-", "linux-headers-", "proxmox-kernel-")     # linux-libc-dev is not a kernel
+RESTART_GUARD = threading.RLock()
+_RESTART = {"loaded": False, "note": None}
+_RESTART_CHECK = {"at": None, "data": None}
+
+
+def boot_id():
+    return clean(read_text(BOOT_ID_FILE, 64).strip(), 64)
+
+
+def _entries(value, keys):
+    """A list of the note, read one by one: wrong entries are dropped, texts cleaned."""
+    out = []
+    for e in value if isinstance(value, list) else []:
+        if isinstance(e, dict) and all(isinstance(e.get(k), str) for k in keys):
+            if "id" in keys and not FULL_ID_RE.match(e["id"]):
+                continue
+            out.append({k: (e[k] if k == "id" else clean(e[k], 64)) for k in keys})
+    return out[:RESTART_MAX_CONTAINERS]
+
+
+def parse_restart_note(text):
+    """The note as a dict, or None for a broken or foreign file."""
+    try:
+        d = json.loads(text)
+        if not isinstance(d, dict) or d.get("v") != 1 or d.get("phase") not in RESTART_PHASES or not JOB_RE.match(d["job"]) or not isinstance(d["bootId"], str):
+            return None
+        num = lambda k: int(d[k]) if isinstance(d.get(k), (int, float)) and not isinstance(d.get(k), bool) else None
+        if num("startedAt") is None or num("time") is None:
+            return None
+        code = d.get("code")
+        return {"v": 1, "phase": d["phase"], "job": d["job"], "bootId": clean(d["bootId"], 64), "kernel": d.get("kernel") is True,
+                "startedAt": num("startedAt"), "time": num("time"), "backAt": num("backAt"), "endedAt": num("endedAt"),
+                "code": code if isinstance(code, str) and CODE_RE.match(code) else None,
+                "containers": _entries(d.get("containers"), ("id", "name")), "held": _entries(d.get("held"), ("id", "name")),
+                "fixed": _entries(d.get("fixed"), ("name", "code")), "missing": _entries(d.get("missing"), ("name", "code"))}
+    except (ValueError, TypeError, KeyError, OverflowError, RecursionError):
+        return None
+
+
+def save_restart_note(note):
+    """Keeps the note in memory and writes it (0600, temporary file and rename, synced: the machine restarts right after). False when it could not be written."""
+    with RESTART_GUARD:
+        _RESTART.update(loaded=True, note=note)
+        tmp = RESTART_FILE + ".tmp"
+        try:
+            os.makedirs(os.path.dirname(RESTART_FILE), exist_ok=True)
+            with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+                os.fchmod(f.fileno(), 0o600)
+                json.dump(note, f)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, RESTART_FILE)
+            d = os.open(os.path.dirname(RESTART_FILE), os.O_RDONLY)
+            try:
+                os.fsync(d)
+            finally:
+                os.close(d)
+            return True
+        except OSError as e:
+            log.warning("restart note not written: %s", clean(e, 200))
+            return False
+
+
+def restart_note():
+    """The current note or None. A note older than a day is dropped (unless a way back is running on it)."""
+    with RESTART_GUARD:
+        if not _RESTART["loaded"]:
+            text = read_text(RESTART_FILE)
+            note = parse_restart_note(text) if text else None
+            if text and note is None:
+                log.warning("restart note %s is broken or foreign and ignored", RESTART_FILE)
+            _RESTART.update(loaded=True, note=note)
+        note = _RESTART["note"]
+        if note and note["phase"] not in RESTART_ACTIVE and not note["held"] and time.time() - note["time"] > RESTART_NOTE_MAX_AGE:
+            _RESTART["note"] = note = None
+            _remove(RESTART_FILE)
+        return note
+
+
+def restart_check(fresh=False):
+    """What the update simulation says about a restart: {status, packages (count), kernelWaits, blocked}."""
+    now = time.monotonic()
+    if not fresh and _RESTART_CHECK["data"] is not None and now - _RESTART_CHECK["at"] < RESTART_CHECK_TTL:
+        return _RESTART_CHECK["data"]
+    status, upd, apt = 200, {}, update_manager() == "apt"
+    if apt:
+        status, upd = collect_updates()
+        upd = upd if status == 200 else {}
+    packages = upd.get("packages", [])
+    proxmox = bool(upd.get("proxmox")) if upd else is_proxmox()
+    blocked = "proxmox" if proxmox else "broken" if upd.get("broken") else "would_remove" if upd.get("removals") else None
+    data = {"status": status, "apt": apt, "packages": int(upd.get("count") or 0), "blocked": blocked,
+            "kernelWaits": any(p["name"].startswith(KERNEL_PREFIXES) for p in packages)}
+    _RESTART_CHECK.update(at=now, data=data)
+    return data
+
+
+def restart_status():
+    """GET /v1/host/restart. While a restart runs the simulation is not started again (apt may be working)."""
+    note = restart_note()
+    if note and note["phase"] in RESTART_ACTIVE:
+        check = _RESTART_CHECK["data"] or {"kernelWaits": False, "blocked": None}
+    else:
+        check = restart_check()
+    n = note or {}
+    return {"needed": reboot_needed(), "newKernel": kernel_pending(os.uname().release, read_installed_kernels()), "kernelWaits": check["kernelWaits"], "blocked": check["blocked"],
+            "bootId": boot_id(), "phase": n.get("phase", "idle"), "job": n.get("job"), "startedAt": n.get("startedAt"), "backAt": n.get("backAt"), "endedAt": n.get("endedAt"),
+            "code": n.get("code"), "fixed": list(n.get("fixed", [])), "missing": list(n.get("missing", []))}
+
+
+def _docker(method, path, timeout=30):
+    """(status, parsed JSON or None); status as docker_call, None without a socket. Docker's error text is only logged."""
+    r = docker_call(method, path, timeout)
+    if r is None:
+        return None, None
+    data = None
+    try:
+        data = json.loads(r[1].decode("utf-8", "replace")) if r[1] else None
+    except (ValueError, RecursionError):
+        pass
+    if isinstance(r[0], int) and r[0] >= 400 and r[0] != 404:
+        log.warning("docker %s %s: %s %s", method, path, r[0], clean(r[1].decode("utf-8", "replace"), 200))
+    return r[0], data
+
+
+def docker_inspect(cid):
+    """("ok", info), ("gone", None) or ("error", None)."""
+    status, info = _docker("GET", "/containers/%s/json" % cid)
+    if status == 200 and isinstance(info, dict) and isinstance(info.get("State"), dict):
+        return "ok", info
+    return ("gone" if status == 404 else "error"), None
+
+
+def running_containers():
+    """The containers that run now, to be brought back after the restart. Empty without docker access (the restart still goes)."""
+    status, items = _docker("GET", "/containers/json")
+    if status != 200 or not isinstance(items, list):
+        log.warning("restart: no container list from docker (%s), nothing is noted", status)
+        return []
+    out = []
+    for c in items:
+        if len(out) >= RESTART_MAX_CONTAINERS:
+            break
+        if not isinstance(c, dict) or c.get("State") != "running" or not isinstance(c.get("Id"), str) or not FULL_ID_RE.match(c["Id"]):
+            continue
+        kind, info = docker_inspect(c["Id"])
+        if kind == "gone" or (info and (info.get("HostConfig") or {}).get("AutoRemove")):
+            continue
+        names = c.get("Names") if isinstance(c.get("Names"), list) and c["Names"] else [c["Id"][:12]]
+        out.append({"id": c["Id"], "name": clean(str(names[0]).lstrip("/"), 64)})
+    return out
+
+
+def act_power_restart(body, ctx):
+    """Puts the waiting updates in (kernel: true), notes what runs, restarts. Any failure before the order leaves the machine running."""
+    if set(body) != {"job", "kernel"}:
+        return err(400, "invalid_request")
+    kernel = body["kernel"]
+    if not isinstance(kernel, bool):
+        return err(400, "invalid_request", field="kernel")
+    if kernel and "updates" not in permissions():
+        return err(403, "not_permitted", need="updates")
+    note = restart_note()
+    if note and note["phase"] in RESTART_ACTIVE:
+        return err(409, "busy")
+    check = restart_check(fresh=True)
+    if check["blocked"]:
+        return err(409, "dpkg_broken" if check["blocked"] == "broken" else check["blocked"])
+    if kernel and not check["apt"]:
+        return err(501, "not_implemented", detail="nur apt")
+    if kernel and check["status"] != 200:
+        return err(500, "update_check_failed")
+    boot = boot_id()
+    if not boot:
+        return err(500, "no_boot_id")
+    now = int(time.time())
+    note = {"v": 1, "phase": "installing", "job": ctx.job, "bootId": boot, "kernel": kernel, "startedAt": now, "time": now, "backAt": None, "endedAt": None,
+            "code": None, "containers": [], "held": [], "fixed": [], "missing": []}
+
+    def fail(status, res, code):
+        save_restart_note(dict(note, phase="failed", code=code, endedAt=int(time.time()), containers=[]))
+        return status, res
+
+    if not save_restart_note(note):
+        return fail(*err(500, "note_failed"), "note_failed")
+    try:
+        if kernel and check["packages"]:
+            ctx.line("apt-get dist-upgrade", 0, check["packages"])
+            status, res = from_helper(helper_call({"verb": "apt.upgrade", "full": True}, apt_progress(ctx, check["packages"]), 3600))
+            if status != 200:
+                return fail(status, res, res["error"])
+        ctx.line("reboot")
+        note = dict(note, phase="restarting", time=int(time.time()), containers=running_containers())
+        if not save_restart_note(note):
+            return fail(*err(500, "note_failed"), "note_failed")
+        status, res = from_helper(helper_call({"verb": "power", "op": "reboot", "delay": POWER_DELAY}, None, 30), delay=POWER_DELAY)
+        if status != 200:
+            return fail(status, res, res["error"])
+    except Exception:
+        fail(500, None, "internal")
+        raise
+    restart_watch()
+    return status, res
+
+
+def restart_watch():
+    """While the note says restarting and the machine has not restarted: after RESTART_WAIT_BOOT the restart has failed."""
+    def run():
+        try:
+            while True:
+                with RESTART_GUARD:
+                    note = restart_note()
+                    if not note or note["phase"] != "restarting":
+                        return
+                    if time.time() - note["time"] >= RESTART_WAIT_BOOT:
+                        save_restart_note(dict(note, phase="failed", code="no_restart", endedAt=int(time.time()), containers=[]))
+                        return
+                RESTART_SLEEP(15)
+        except Exception as e:  # noqa: BLE001
+            log.error("restart watch failed: %s", clean(e, 200))
+    threading.Thread(target=run, daemon=True).start()
+
+
+RESTART_SLEEP = time.sleep       # tests replace it
+
+
 ACTIONS = {
     "updates.refresh": act_updates_refresh,
     "updates.install": act_updates_install,
     "updates.repair": act_updates_repair,
     "power.reboot": act_power("reboot"),
     "power.poweroff": act_power("poweroff"),
+    "power.restart": act_power_restart,
     "service.start": act_service("start"),
     "service.stop": act_service("stop"),
     "service.restart": act_service("restart"),
@@ -2123,7 +2365,7 @@ ACTIONS = {
     "logs.unit": act_logs_unit,
     "logs.container": act_logs_container,
 }
-KEEP_BUSY_AFTER = {"power.reboot", "power.poweroff"}       # der Rechner faehrt herunter: bis dahin keine weitere schreibende Aktion
+KEEP_BUSY_AFTER = {"power.reboot", "power.poweroff", "power.restart"}       # der Rechner faehrt herunter: bis dahin keine weitere schreibende Aktion
 
 
 def target_label(action, body):
@@ -2208,6 +2450,8 @@ def host_api(method, path, body, emit=None):
     emit(text, done, total) meldet den Fortschritt einer langen Aktion an den Server."""
     path = path.split("?")[0]
     try:
+        if RUN_MODE != "host" and (path == "/v1/host/restart" or path.startswith("/v1/host/restart/")):
+            return 404, {"error": "unsupported"}          # only the service (host) is there after a boot to bring the containers back
         if method == "GET":
             if path == "/v1/health":
                 return 200, {"ok": True, "api": API_VERSION, "platform": HOST_PLATFORM, "mode": "host", "caps": host_caps(), "allow": sorted(permissions())}

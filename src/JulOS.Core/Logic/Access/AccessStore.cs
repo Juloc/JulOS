@@ -18,9 +18,9 @@ public sealed class AccessStore(NpgsqlDataSource db, IssuerApps apps)
     public static AppAccess ReadApp(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetFieldValue<string[]>(3), r.GetBoolean(4), r.GetString(5), r.TextOrNull(6));
 
     /// <summary>The apps with whether the person has a role in each (an enabled app only: a blocked one invites nobody). One statement for the owner's choice and for a member's.</summary>
-    public const string ChoiceSql = "select a.id, a.name, a.roles, a.registration, a.default_role, exists (select 1 from oidc_roles r where r.app_id = a.id and r.user_id = $1) from oidc_apps a where a.enabled order by lower(a.name), a.id";
+    public const string ChoiceSql = "select a.id, a.name, a.roles, a.registration, a.default_role, exists (select 1 from oidc_roles r where r.app_id = a.id and r.user_id = $1), coalesce((select l.origin from app_links l where l.oidc_app_id = a.id limit 1), a.redirect_uris[1]) from oidc_apps a where a.enabled order by lower(a.name), a.id";
 
-    public static ChoiceRow ReadChoice(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetFieldValue<string[]>(2), r.GetString(3), r.TextOrNull(4), r.GetBoolean(5));
+    public static ChoiceRow ReadChoice(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetFieldValue<string[]>(2), r.GetString(3), r.TextOrNull(4), r.GetBoolean(5), r.TextOrNull(6));
 
     /// <summary>How many requests one round of the notice worker takes.</summary>
     public const int NoticeBatch = 20;
@@ -117,4 +117,4 @@ public sealed class AccessStore(NpgsqlDataSource db, IssuerApps apps)
 }
 
 /// <summary>One app as the choice of an invitation reads it (see <see cref="AccessStore.ChoiceSql"/>).</summary>
-public sealed record ChoiceRow(Guid AppId, string Name, string[] Roles, string Mode, string? DefaultRole, bool HasRole);
+public sealed record ChoiceRow(Guid AppId, string Name, string[] Roles, string Mode, string? DefaultRole, bool HasRole, string? Address = null);

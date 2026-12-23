@@ -139,4 +139,6 @@ insert into oidc_apps (id, name, client_id, secret_hash, redirect_uris, post_log
 insert into oidc_roles (app_id, user_id, role) values ('00000000-0000-7000-8000-0000000000f5', '00000000-0000-7000-8000-0000000000a1', 'member');
 insert into sessions (hash, user_id, created_at, last_seen, rotated_at, user_agent, ip, form_token) values
   ('seed-filler-session-hash-1', '00000000-0000-7000-8000-0000000000a1', now() - interval '2 days', now() - interval '2 hours', now() - interval '2 days',
-   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1', '192.168.1.20', 'seed-filler-form-token-1');
+   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1', '192.168.1.20', 'seed-filler-form-token-1'),
+  ('seed-filler-session-hash-2', '00000000-0000-7000-8000-0000000000a1', now() - interval '6 days', now() - interval '1 day', now() - interval '6 days',
+   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Gecko/20100101 Firefox/128.0', '192.0.2.7', 'seed-filler-form-token-2');

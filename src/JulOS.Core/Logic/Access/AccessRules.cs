@@ -8,8 +8,8 @@ public static class AccessRules
     /// without a role a person may be given that way is no choice.
     /// </summary>
     public static InviteChoices Choices(bool owner, IEnumerable<ChoiceRow> apps) =>
-        new(owner, [.. apps.Select(a => owner ? new InviteChoice(a.AppId, a.Name, a.Roles) { Default = RegistrationModes.DefaultRole(a.Roles, a.DefaultRole) ?? a.Roles.LastOrDefault() ?? "" }
-            : a.HasRole && RegistrationModes.MembersInvite(a.Mode) && RegistrationModes.DefaultRole(a.Roles, a.DefaultRole) is { } role ? new InviteChoice(a.AppId, a.Name, [role]) { Default = role } : null)
+        new(owner, [.. apps.Select(a => owner ? new InviteChoice(a.AppId, a.Name, a.Roles) { Default = RegistrationModes.DefaultRole(a.Roles, a.DefaultRole) ?? a.Roles.LastOrDefault() ?? "", Address = a.Address }
+            : a.HasRole && RegistrationModes.MembersInvite(a.Mode) && RegistrationModes.DefaultRole(a.Roles, a.DefaultRole) is { } role ? new InviteChoice(a.AppId, a.Name, [role]) { Default = role, Address = a.Address } : null)
             .OfType<InviteChoice>().Where(c => c.Roles.Count > 0)]);
 
     /// <summary>The roles asked for that the caller may not give (an app that is no choice, a role that is not in it), or none. The list is one role per app: a second entry for the same app is refused too.</summary>

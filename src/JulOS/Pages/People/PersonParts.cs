@@ -13,8 +13,20 @@ internal static class PersonParts
     public static BadgeKind StateKind(string state) => state switch { PersonState.Active => BadgeKind.Ok, PersonState.Blocked => BadgeKind.Danger, _ => BadgeKind.Wait };
 
     /// <summary>The picture of an app (the family's set, found from its address), else its first letter.</summary>
-    public static Avatar Picture(PersonApp app, AvatarSize size = AvatarSize.Row, bool named = false) =>
-        new(app.Name) { Image = FamilyPictures.For(null, app.Address), Square = true, Size = size, Label = named ? app.Name : null };
+    public static Avatar Picture(PersonApp app, AvatarSize size = AvatarSize.Row, bool named = false) => Picture(app.Name, app.Address, size, named);
+
+    public static Avatar Picture(string name, string? address, AvatarSize size = AvatarSize.Row, bool named = false) =>
+        new(name) { Image = FamilyPictures.For(null, address), Square = true, Size = size, Label = named ? name : null };
+
+    /// <summary>A text as plain words, for the parts that take words and not keys; the writer encodes them again.</summary>
+    public static string Words(TextCatalog texts, string? lang, string key) => System.Net.WebUtility.HtmlDecode(System.Text.Encoding.UTF8.GetString(texts.For(lang).Get(key)));
+
+    /// <summary>The words of a role in an app, never the raw word: an app with one role says only that the person has access; with several, <c>admin</c> and <c>user</c> have their own words and other names stand as the app says them.</summary>
+    public static string RoleWords(TextCatalog texts, string? lang, IReadOnlyList<string> roles, string role) =>
+        roles.Count < 2 ? Words(texts, lang, "persons.has_access")
+        : role == Roles.Admin ? Words(texts, lang, "persons.approle.admin")
+        : role == "user" ? Words(texts, lang, "persons.approle.user")
+        : role;
 
     /// <summary>"Last active {date}", the invitation's end or "never".</summary>
     public static void Seen(ref Html h, PersonListed p)

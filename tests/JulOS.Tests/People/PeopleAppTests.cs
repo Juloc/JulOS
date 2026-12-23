@@ -28,7 +28,7 @@ public class PeopleAppTests
         var session = await a.Host.SessionOfAsync(guest);
         await AskAsync(a, session);
 
-        var pages = new[] { "/persons", Person(guest), Person(OldInstall.OwnerId) };
+        var pages = new[] { "/persons", Person(guest), Person(OldInstall.OwnerId), Person(guest) + "/history" };
         var posts = new (string, (string, string)[])[]
         {
             ("/persons", Answer("allow", guest, AccessHost.SecondId)),
@@ -62,8 +62,10 @@ public class PeopleAppTests
         Assert.DoesNotContain($"/people/{OldInstall.OwnerId}/block", page.Html);
         Assert.DoesNotContain($"/people/{OldInstall.OwnerId}/delete", page.Html);
 
-        var off = await a.OwnerPostAsync(Person(OldInstall.OwnerId), Switch(AccessHost.SecondId, "viewer", false));
-        Assert.NotEqual(HttpStatusCode.SeeOther, off.Status);
+        var rows = await a.Host.CountAsync($"select count(*) from oidc_roles where user_id = '{OldInstall.OwnerId}'");
+        await a.OwnerPostAsync(Person(OldInstall.OwnerId), Switch(AccessHost.SecondId, "viewer", true));
+        await a.OwnerPostAsync(Person(OldInstall.OwnerId), Switch(AccessHost.SecondId, "viewer", false));
+        Assert.Equal(rows, await a.Host.CountAsync($"select count(*) from oidc_roles where user_id = '{OldInstall.OwnerId}'"));
         Assert.NotEqual(HttpStatusCode.SeeOther, (await a.OwnerPostAsync($"/people/{OldInstall.OwnerId}/block")).Status);
 
         // signing out everywhere keeps the device in use
@@ -110,6 +112,8 @@ public class PeopleAppTests
         Assert.Equal(HttpStatusCode.SeeOther, (await a.OwnerPostAsync(undo + "allow")).Status);
         Assert.Equal(before, await a.RolesOfAsync("test-guest"));
         Assert.Equal(1, await a.Host.CountAsync("select count(*) from app_requests"));
+        // the address of the answer says nothing any more: the request waits again
+        Assert.DoesNotContain("may now use", (await a.GetAsync(allowed.Location!, a.Owner)).Html);
 
         Assert.Equal(HttpStatusCode.SeeOther, (await a.OwnerPostAsync("/persons", Answer("refuse", OldInstall.GuestId, AccessHost.SecondId))).Status);
         Assert.Equal(0, await a.Host.CountAsync("select count(*) from app_requests"));
@@ -123,6 +127,16 @@ public class PeopleAppTests
         a.Host.Clock.Advance(TimeSpan.FromHours(25));
         await AskAsync(a, await a.Host.SessionOfAsync(OldInstall.GuestId));
         Assert.Equal(1, await a.Host.CountAsync("select count(*) from app_requests"));
+    }
+
+    [Fact]
+    public async Task The_history_of_a_person_is_the_owners_and_has_a_way_back()
+    {
+        await using var a = await AccessHost.StartAsync();
+        await a.OwnerPostAsync(Person(OldInstall.MemberId), Switch(AccessHost.SecondId, "viewer", true));
+        var page = await a.GetAsync(Person(OldInstall.MemberId) + "/history", a.Owner);
+        Assert.Equal(HttpStatusCode.OK, page.Status);
+        Assert.Contains("href=\"" + Person(OldInstall.MemberId) + "\"", page.Html);
     }
 
     [Fact]

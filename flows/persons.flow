@@ -1,5 +1,6 @@
-# The people app: the list, a request allowed and taken back, a person, a switch off and on, an invitation (first without a name), block and unblock.
-# The rows come from scripts/walkthrough-seed.sql: ines uses Calendar, pia asks for it.
+# The people app: the list, a request allowed and taken back, search while typing, a person (history and back, a switch off and on, the role, a device signed out, block and unblock),
+# an invitation (first without a name), its link copied, and the invited person deleted again.
+# The rows come from scripts/walkthrough-seed.sql: ines uses Calendar and has two devices, pia asks for Calendar.
 open /persons
 expect text pia wants to use Calendar
 press Allow
@@ -11,21 +12,42 @@ press Refuse
 expect text Refused: pia, Calendar
 press Undo
 expect text pia wants to use Calendar
+fill Search a name = ine
+expect url /persons?q=ine
+expect no text noor
+press * Search
+expect text noor
 press * ines
 expect url /persons/*
 expect text May use
-fill Access = no
+press if there Actions
+press History
+expect text When
+press Done
+expect url /persons/*
+expect text May use
+fill Access to Calendar = no
 expect text no access
 open /persons/00000000-0000-7000-8000-0000000000a1
 expect text no access
-fill Access = yes
+fill Access to Calendar = yes
 expect no text no access
+press Role*
+press Administrator
+expect text Administrator
 open /persons/00000000-0000-7000-8000-0000000000a1
-expect text user
+expect text Administrator
+press Role*
+press User
+expect text User
+press Sign out
+expect text Signed out
+press if there Actions
 press Block
 expect text Block this person?
 press Block
 expect text Blocked
+press if there Actions
 press Unblock
 expect text Unblock this person?
 press Unblock
@@ -40,6 +62,13 @@ fill Name = f-${run}
 fill Calendar = yes
 press Make the link
 expect text The invitation is ready
+press Copy*
 press Done
 expect url /persons/*
 expect text f-${run}
+press if there Actions
+press Delete
+expect text Delete
+press Delete
+expect url /persons
+expect no text f-${run}

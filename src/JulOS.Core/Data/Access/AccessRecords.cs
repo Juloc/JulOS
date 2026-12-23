@@ -18,6 +18,9 @@ public sealed record InviteChoice(Guid AppId, string Name, IReadOnlyList<string>
 {
     /// <summary>The role a tick in the invitation gives: the app's default role, else its lowest one.</summary>
     public string Default { get; init; } = "";
+
+    /// <summary>The address the app opens at (its link or first return address), for its picture; null: none known.</summary>
+    public string? Address { get; init; }
 }
 
 /// <summary>What the invitation page asks of the services first: the apps and roles the caller may give, and whether the caller is the owner (the owner's invitation is a step that asks "Really?", AUTH-15).</summary>

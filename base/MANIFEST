@@ -1023,6 +1023,14 @@ d43381a2c1af186a6805708e04c78890e8a7eee46edde02c950d848e05663752  src/Base.Web/A
 318116c4db936ccb4b77f3f7eb0fd86a58479cf3e02c94db19b3c5e207e92ad0  src/Base.Web/AppIcons/icon-studio/icon.svg
 604b00c1040f89c9b90763a9857e7ab48e0b40a271987d3980926404d948a25d  src/Base.Web/AppIcons/invite/icon.svg
 60e3c1edbee0dd1e61ff75f9d74bde8b0000eb0e17e9f3ec8038e833221d168f  src/Base.Web/AppIcons/jularr/icon.svg
+b23dde25f4975e136ac351109a8612c957c7f96d2f61b7d47542086c7075b30e  src/Base.Web/AppIcons/julos/apple-touch-icon.png
+6cdbbfdc7d4ed0eb49b47bcdca4bef087778ce9de83de4297d469aa9311d986c  src/Base.Web/AppIcons/julos/favicon-32.png
+eb0ad68d50a199c6854a099613cdbb2862d1f6810ff962bd4f614f51c5469040  src/Base.Web/AppIcons/julos/favicon.ico
+434325376ea57de90d96a5018003b2bbd2444a3de8bbc588c472fcd9bf26b3a2  src/Base.Web/AppIcons/julos/favicon.svg
+4af6022baef0bea8c6e1170dbd7ac81cbd3f8789e17ffded5f56960370f5caeb  src/Base.Web/AppIcons/julos/icon-192.png
+6f6263a6d87c03718d9f38fe5006763eceb446985fc9473772c455bd581a3472  src/Base.Web/AppIcons/julos/icon-512.png
+b3d6063de6eaa68495db3870c3ea11fd811e9af3bd8128ac03ced27788f4e415  src/Base.Web/AppIcons/julos/icon-maskable-512.png
+596c0ab0c90c746ea8a9c27fee784cafa52d96c65df1acd6e0a9710900f7d511  src/Base.Web/AppIcons/julos/icon-maskable.svg
 90d6528bdf2dd9574ae8e9cc37a4a6e109dfdf2d755a963f63d78c30eaf29579  src/Base.Web/AppIcons/julos/icon.svg
 780a8d3eb06686588668f082191ca8080c2f7e61855a728fe17ae37175190563  src/Base.Web/AppIcons/kata/icon.svg
 adca2e8443962619aff91bc179274d98c9503e8a7559edbcc4fdd78f53f4f2dd  src/Base.Web/AppIcons/life/icon.svg

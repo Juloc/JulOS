@@ -1567,6 +1567,7 @@ WRITE_ROUTES = {
     "/v1/host/reboot": ("reboot", "power.reboot"),
     "/v1/host/poweroff": ("reboot", "power.poweroff"),
     "/v1/host/restart": ("reboot", "power.restart"),
+    "/v1/host/restart/repair": ("docker", "power.repair"),
     "/v1/host/service/start": ("services", "service.start"),
     "/v1/host/service/stop": ("services", "service.stop"),
     "/v1/host/service/restart": ("services", "service.restart"),
@@ -2285,8 +2286,9 @@ def act_power_restart(body, ctx):
     if kernel and "updates" not in permissions():
         return err(403, "not_permitted", need="updates")
     note = restart_note()
-    if note and note["phase"] in RESTART_ACTIVE:
+    if RETURN_LOCK.locked() or (note and note["phase"] in RESTART_ACTIVE):
         return err(409, "busy")
+    held = list(note["held"]) if note else []          # a holder that could not be started yet is not forgotten
     check = restart_check(fresh=True)
     if check["blocked"]:
         return err(409, "dpkg_broken" if check["blocked"] == "broken" else check["blocked"])
@@ -2299,7 +2301,7 @@ def act_power_restart(body, ctx):
         return err(500, "no_boot_id")
     now = int(time.time())
     note = {"v": 1, "phase": "installing", "job": ctx.job, "bootId": boot, "kernel": kernel, "startedAt": now, "time": now, "backAt": None, "endedAt": None,
-            "code": None, "containers": [], "held": [], "fixed": [], "missing": []}
+            "code": None, "containers": [], "held": held, "fixed": [], "missing": []}
 
     def fail(status, res, code):
         save_restart_note(dict(note, phase="failed", code=code, endedAt=int(time.time()), containers=[]))
@@ -2327,6 +2329,281 @@ def act_power_restart(body, ctx):
     return status, res
 
 
+# ---- The way back
+RETURN_LOCK = threading.Lock()       # two ways back never run at once
+RETURN_POLL = 3
+DOCKER_WAIT = 300
+SETTLE_STILL, SETTLE_MAX = 30, 180   # the restart policies get this long
+STOPS_AFTER = 10
+
+
+def _add(entries, name, code):
+    entries[:] = [e for e in entries if e["name"] != name]
+    entries.append({"name": name, "code": code})
+
+
+def _docker_up(wait):
+    end = RESTART_CLOCK() + wait
+    while True:
+        status, items = _docker("GET", "/containers/json?all=1", 10)
+        if status == 200 and isinstance(items, list):
+            return True
+        if RESTART_CLOCK() >= end:
+            return False
+        RESTART_SLEEP(5)
+
+
+def _settle(noted):
+    """Waits until all noted run, or nothing changed for SETTLE_STILL seconds (at most SETTLE_MAX)."""
+    wanted = {c["id"] for c in noted}
+    start = changed = RESTART_CLOCK()
+    last = None
+    while True:
+        status, items = _docker("GET", "/containers/json?all=1", 10)
+        up = {c.get("Id") for c in items if isinstance(c, dict) and c.get("State") == "running"} & wanted if status == 200 and isinstance(items, list) else set()
+        now = RESTART_CLOCK()
+        if up != last:
+            last, changed = up, now
+        if up == wanted or now - changed >= SETTLE_STILL or now - start >= SETTLE_MAX:
+            return
+        RESTART_SLEEP(RETURN_POLL)
+
+
+def _runs(info):
+    state = info["State"]
+    return bool(state.get("Running")) and not state.get("Restarting")
+
+
+def _start(cid):
+    status, _ = _docker("POST", "/containers/%s/start" % cid, 90)
+    return status in (204, 304)
+
+
+def _start_again(cid):
+    """Starts a container that was stopped for another one, a few times if need be. True when it runs (or is gone for good)."""
+    for attempt in range(4):
+        if attempt:
+            RESTART_SLEEP(5)
+        try:
+            _start(cid)
+            kind, info = docker_inspect(cid)
+            if kind == "gone" or (kind == "ok" and info["State"].get("Running")):
+                return True
+        except Exception as e:  # noqa: BLE001  # the holder must be tried again whatever happens
+            log.error("restart: starting a stopped holder failed: %s", clean(e, 200))
+    return False
+
+
+def _heal_held(note):
+    """Every holder the note still names is started when it does not run. It leaves the list only when it runs (or is gone)."""
+    for holder in list(note["held"]):
+        kind, info = docker_inspect(holder["id"])
+        if kind == "gone":
+            _add(note["missing"], holder["name"], "gone")
+        elif not (kind == "ok" and info["State"].get("Running")) and not _start_again(holder["id"]):
+            _add(note["missing"], holder["name"], "start_failed")
+            continue
+        else:
+            note["missing"][:] = [m for m in note["missing"] if (m["name"], m["code"]) != (holder["name"], "start_failed")]     # it came back after all
+        note["held"].remove(holder)
+        save_restart_note(note)
+
+
+def _networks(info):
+    nets = (info.get("NetworkSettings") or {}).get("Networks")
+    return {k: v for k, v in nets.items() if isinstance(v, dict)} if isinstance(nets, dict) else {}
+
+
+def _fixed_address(net):
+    return (net.get("IPAMConfig") or {}).get("IPv4Address") or None
+
+
+def _holders(cid, info):
+    """The containers that have the fixed address of `info` on one of its networks. None when one of them must not be moved; {} when the address is free."""
+    out = {}
+    for name, net in _networks(info).items():
+        address = _fixed_address(net)
+        if not address:
+            continue
+        network = net.get("NetworkID") or name
+        status, data = _docker("GET", "/networks/%s" % urllib.parse.quote(network, safe=""), 15)
+        if status != 200 or not isinstance(data, dict):
+            continue
+        for other, endpoint in (data.get("Containers") or {}).items():
+            if other == cid or not FULL_ID_RE.match(other) or str((endpoint or {}).get("IPv4Address", "")).split("/")[0] != address:
+                continue
+            kind, holder = docker_inspect(other)
+            if kind != "ok" or holder["State"].get("Paused") or (holder.get("HostConfig") or {}).get("AutoRemove"):
+                return None              # unknown, paused, or removed by a stop: leave it alone
+            own = [n for k, n in _networks(holder).items() if k == name or n.get("NetworkID") == network]
+            if not own or any(_fixed_address(n) for n in own):
+                return None              # it has a fixed address of its own here
+            out[other] = clean(str(holder.get("Name") or other[:12]).lstrip("/"), 64)
+    return out
+
+
+def _free_address(note, want, info):
+    """The start failed because another container got the fixed address: stop that one, start the wanted one, start the holder again. False when this is not the case
+    (or the holder must not move). The holder is written to the note before it is stopped, so it is started again even after a crash of the agent."""
+    holders = _holders(want["id"], info)
+    if not holders:
+        return False
+    note["held"] += [{"id": i, "name": n} for i, n in holders.items()]
+    if not save_restart_note(note):
+        note["held"] = [h for h in note["held"] if h["id"] not in holders]
+        return False
+    try:
+        for hid in holders:
+            _docker("POST", "/containers/%s/stop?t=10" % hid, 90)
+        _start(want["id"])
+    finally:
+        for hid, name in holders.items():
+            if not _start_again(hid):
+                _add(note["missing"], name, "start_failed")
+    kind, now = docker_inspect(want["id"])
+    if kind == "ok" and _runs(now):
+        _add(note["fixed"], want["name"], "address")
+    else:
+        _add(note["missing"], want["name"], "start_failed")
+    return True
+
+
+def _bring_back(note, repair):
+    note["missing"] = []
+    noted = note["containers"]
+    if not noted and not note["held"]:
+        return None
+    if not _docker_up(0 if repair else DOCKER_WAIT):
+        return "docker_away"
+    _heal_held(note)
+    if not repair:
+        _settle(noted)
+    restarts = {}
+    for c in noted:
+        kind, info = docker_inspect(c["id"])
+        if kind != "ok":
+            _add(note["missing"], c["name"], "gone" if kind == "gone" else "start_failed")
+            continue
+        restarts[c["id"]] = int(info.get("RestartCount") or 0)
+        if info["State"].get("Paused") or info["State"].get("Running"):
+            continue
+        if _start(c["id"]):
+            _add(note["fixed"], c["name"], "started")
+            restarts[c["id"]] = 0            # docker counts anew after a start by hand
+        elif _free_address(note, c, info):
+            restarts[c["id"]] = 0
+        else:
+            _add(note["missing"], c["name"], "start_failed")
+    RESTART_SLEEP(STOPS_AFTER)
+    failed = {m["name"] for m in note["missing"]}
+    for c in noted:
+        if c["name"] in failed:
+            continue
+        kind, info = docker_inspect(c["id"])
+        if kind == "gone":
+            _add(note["missing"], c["name"], "gone")
+        elif kind == "ok" and not info["State"].get("Paused") and (not _runs(info) or int(info.get("RestartCount") or 0) > restarts.get(c["id"], 0)):
+            _add(note["missing"], c["name"], "stops")
+    _heal_held(note)
+    return None
+
+
+def way_back(note, repair=False):
+    """Brings the noted containers back and ends the note with done or partial. The caller holds RETURN_LOCK and has set the phase returning. Never raises."""
+    code = "internal"
+    try:
+        code = _bring_back(note, repair)
+    except Exception as e:  # noqa: BLE001  # a crash here never ends the agent
+        log.error("restart: the way back failed: %s", clean(e, 200))
+        try:
+            _heal_held(note)
+        except Exception as e2:  # noqa: BLE001
+            log.error("restart: a holder may still be stopped: %s", clean(e2, 200))
+    missing = {m["name"] for m in note["missing"]}
+    note["fixed"] = [f for f in note["fixed"] if f["name"] not in missing]
+    note.update(phase="partial" if missing or code else "done", code=code, endedAt=int(time.time()))
+    save_restart_note(note)
+
+
+def _in_background(fn):
+    """A daemon thread that holds RETURN_LOCK: nothing here blocks the link to the server."""
+    def run():
+        try:
+            fn()
+        except Exception as e:  # noqa: BLE001
+            log.error("restart: %s", clean(e, 200))
+        finally:
+            RETURN_LOCK.release()
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    return t
+
+
+def restart_resume():
+    """At the start of the host agent. Only another boot id means the machine restarted: a restart of the agent alone (self-update) starts no way back.
+    Returns the thread it started, if any."""
+    note = restart_note()
+    if not note:
+        return None
+    phase = note["phase"]
+    if time.time() - note["time"] > RESTART_NOTE_MAX_AGE:
+        def drop():
+            if note["held"]:
+                _docker_up(DOCKER_WAIT)
+                _heal_held(note)
+            with RESTART_GUARD:
+                if not note["held"]:
+                    _RESTART["note"] = None
+                    _remove(RESTART_FILE)
+        if not RETURN_LOCK.acquire(blocking=False):
+            return None
+        return _in_background(drop)
+    if phase == "installing":
+        save_restart_note(dict(note, phase="failed", code="interrupted", endedAt=int(time.time())))
+    elif phase == "restarting":
+        boot = boot_id()
+        if not boot or boot == note["bootId"]:
+            return restart_watch()
+        elif RETURN_LOCK.acquire(blocking=False):
+            note.update(phase="returning", backAt=int(time.time()), fixed=[], missing=[])
+            save_restart_note(note)
+            return _in_background(lambda: way_back(note))
+    elif (phase == "returning" or note["held"]) and RETURN_LOCK.acquire(blocking=False):
+        def heal():
+            _docker_up(DOCKER_WAIT)          # phase returning: the agent ended in the middle; not a second way back, the person can press repair
+            _heal_held(note)
+            if phase == "returning":
+                for c in note["containers"]:
+                    kind, info = docker_inspect(c["id"])
+                    if kind != "ok" or not (info["State"].get("Running") or info["State"].get("Paused")):
+                        _add(note["missing"], c["name"], "gone" if kind == "gone" else "start_failed")
+                note.update(phase="partial", code="interrupted", endedAt=int(time.time()))
+                save_restart_note(note)
+        return _in_background(heal)
+    return None
+
+
+def act_power_repair(body, ctx):
+    """The way back once more for the noted containers, after a restart that ended partial."""
+    if set(body) != {"job"}:
+        return err(400, "invalid_request")
+    if not RETURN_LOCK.acquire(blocking=False):
+        return err(409, "busy")
+    try:
+        note = restart_note()
+        if not note or note["phase"] != "partial":
+            return err(409, "not_partial")
+        ctx.line("repair")
+        note.update(phase="returning", code=None, endedAt=None)
+        save_restart_note(note)
+        way_back(note, repair=True)
+    finally:
+        RETURN_LOCK.release()
+    state = restart_status()
+    state.pop("job")          # the answer carries the number of this job
+    return 200, dict(state, ok=True)
+
+
 def restart_watch():
     """While the note says restarting and the machine has not restarted: after RESTART_WAIT_BOOT the restart has failed."""
     def run():
@@ -2342,10 +2619,13 @@ def restart_watch():
                 RESTART_SLEEP(15)
         except Exception as e:  # noqa: BLE001
             log.error("restart watch failed: %s", clean(e, 200))
-    threading.Thread(target=run, daemon=True).start()
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    return t
 
 
-RESTART_SLEEP = time.sleep       # tests replace it
+RESTART_SLEEP = time.sleep       # tests replace both
+RESTART_CLOCK = time.monotonic
 
 
 ACTIONS = {
@@ -2355,6 +2635,7 @@ ACTIONS = {
     "power.reboot": act_power("reboot"),
     "power.poweroff": act_power("poweroff"),
     "power.restart": act_power_restart,
+    "power.repair": act_power_repair,
     "service.start": act_service("start"),
     "service.stop": act_service("stop"),
     "service.restart": act_service("restart"),
@@ -3437,6 +3718,10 @@ def run_host(cfg):
     allowed = permissions()
     if allowed:
         log.info("Lokal erlaubte Aktionen (nur auf bestaetigten Auftrag des Servers): %s", ", ".join(sorted(allowed)))
+    try:
+        restart_resume()          # in its own thread: the link does not wait
+    except Exception as e:  # noqa: BLE001
+        log.error("restart: could not look at the note: %s", clean(e, 200))
     Link(cfg, handler=host_api, hello=host_hello, restart=restart_agent, transfers=False).run()
 
 

@@ -259,6 +259,10 @@ For the role `host` only (any other agent answers `404 unsupported`). The root h
 
 A note older than 24 hours is dropped; a broken or foreign one is ignored.
 
+**The way back** starts when the host agent starts, the note says `restarting` and the boot id is another one (`returning`, in its own thread; an agent that only restarts itself starts none). It waits for Docker (5 minutes, else `partial` with `docker_away`), gives the restart policies time (until all noted run or nothing changes for 30 s, at most 3 minutes), then starts every noted container that does not run; a paused one stays. When a start fails because the container's **fixed** address is taken, the holder is moved only if it has no fixed address of its own there (and is not paused or `--rm`): it is stopped, the wanted one started, the holder started again. The holder is written to the note before it is stopped, so even a crash of the agent does not leave it stopped. After 10 s every noted one is looked at again. `fixed` codes: `started`, `address`; `missing` codes: `gone`, `start_failed`, `stops` (stopped again or restarting in a loop). `done` with nothing missing, else `partial`. An agent that ended in the middle ends in `partial` with `interrupted`. Nothing is created, removed, recreated or reconfigured, and no container that did not run before is touched, except a holder of an address.
+
+`POST /v1/host/restart/repair {job}` (right `docker`, phase `partial`, else `409 not_partial`) does the way back again for the noted containers, without the two waiting times, and answers with the new state (the fields of `GET`, without the restart's `job`).
+
 #### Logs from a list
 
 The section **Logs** of the host page offers the services of the agent's own list (`GET /api/hosts/{id}/units`, the list `GET /v1/host/units` above) and a number of lines from 10 to 200; the button opens the usual two-step confirmation, nothing is read before it. There is **no free input** of a name: the list is the only source, and the server checks the target against the same list (`unknown_target` otherwise). Logs of **containers** and of the **failed services** keep their button at the entry.
@@ -267,7 +271,7 @@ Limit, without loosening the keys: the list needs the local word `services` on t
 
 **Output with line breaks.** The output of a program (for example `apt`) keeps its line breaks end to end (the agent sends them, the server keeps them: control characters are dropped, a tab becomes a space, at most one blank line in a row, at most 4000 characters) and the dialog shows it as text with `white-space: pre-wrap`, never as HTML.
 
-Paths are fixed: `POST /v1/host/updates/refresh|install`, `/reboot`, `/poweroff`, `/restart`, `/service/start|stop|restart`, `/docker/start|stop|restart|pull`, `/logs/unit|container`. Body: `{"job": "<32 hex>", ...target}`. Answers: `200 {ok, job, action, ...}`, `400 invalid_request`,
+Paths are fixed: `POST /v1/host/updates/refresh|install`, `/reboot`, `/poweroff`, `/restart`, `/restart/repair`, `/service/start|stop|restart`, `/docker/start|stop|restart|pull`, `/logs/unit|container`. Body: `{"job": "<32 hex>", ...target}`. Answers: `200 {ok, job, action, ...}`, `400 invalid_request`,
 `403 not_permitted`, `404 unknown_target`, `409 busy|duplicate_job|protected_unit|no_registry_image`, `500 <short code>` (`apt_locked`, `apt_failed`, `systemctl_failed`, `docker_failed`, ...), `501 not_implemented`, `503 helper_unavailable|docker_unavailable`.
 
 ### The confirmation (two steps, on the server)

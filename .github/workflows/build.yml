@@ -1,7 +1,10 @@
 name: build
 
+# A branch is checked when a chat asks for it (base/tools/check-gh.sh starts it by hand); a push run of its own would only be cancelled by that a second later,
+# and a cancelled run at a commit that becomes a tag counts as red for the deploy.
 on:
   push:
+    branches: [main, dev]
   pull_request:
   workflow_dispatch:
 

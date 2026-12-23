@@ -1,3 +1,4 @@
+using System.Globalization;
 using Base.Service;
 using Base.Ui;
 using JulOS.Hub;
@@ -5,133 +6,42 @@ using JulOS.Hub;
 namespace JulOS.Store;
 
 /// <summary>
-/// The store (docs/ON-BASE.md step 4, S4, decisions 37 to 40): the apps of the docker app's catalog, each with what JulOS knows of it (installed, linked, running, taken away), one click to install and the installs of the last days. Where the docker app is not set or does not answer, the
-/// page says what is missing and where to set it; it never shows a guess. The docker app does the work (<c>/api/install/v1</c>); this page and the ones it leads to only ask, confirm and show. The owner of the centre alone (decision 18); one service call.
+/// The store (docs/ON-BASE.md step 4, S4, decisions 37 to 40 and 149): the apps of the docker app's catalog as a hero of what is new or just updated, one line with search, categories and the view (large or small), and the departments, each app with its one key. Search, categories
+/// and view are parts of the address, so they work together without script. Where the docker app is not set or does not answer, the page says what is missing and where to set it; it never shows a guess. The docker app does the work (<c>/api/install/v1</c>). The owner of the centre alone
+/// (decision 18); one service call.
 /// </summary>
 [Page("/store", HubPermissions.Centre)]
-public sealed class StorePage(ReadStore read) : Page
+public sealed class StorePage(ReadStore read, TimeProvider clock) : Page
 {
+    /// <summary>What the address says of the list: the search, the chosen categories and the view.</summary>
+    internal sealed record Asked(string Search, IReadOnlyList<string> Categories, string View)
+    {
+        public static readonly Asked Nothing = new("", [], Large);
+        public const string Large = "large", Small = "small";
+    }
+
     private StoreView _view = new(null, null, "docker_off", null, false, false, [], []);
-
-    /// <summary>The state of an app as one badge of its tile: the one thing that is going on with it (a running job, a block, what is left of it, the link, the system mark, the install, else "available").</summary>
-    private static Badge State(StoreApp a) =>
-        a.LastState == "running" ? new Badge("store.state.running", "wait")
-        : a.Blocked is not null && !a.Installed ? new Badge("store.state.blocked", "danger")
-        : a.Leftover && !a.Installed ? new Badge("store.state.leftover", "warn")
-        : a.Linked ? new Badge("store.state.linked", "ok")
-        : a.System ? new Badge("store.state.system", "")
-        : a.Installed ? new Badge("store.state.installed", "")
-        : new Badge("store.state.available", "");
-
-    /// <summary>The state badge, and next to it the badge of a foreign app (an app of another platform, not of the app family: decision 129).</summary>
-    private sealed class StateBadges(StoreApp a) : IComponent
-    {
-        public void Write(ref Html h)
-        {
-            var plain = !a.Installed && !a.Linked && !a.System && !a.Leftover && a.Blocked is null && a.LastState != "running";
-            if (!(a.Foreign && plain)) State(a).Write(ref h);       // "Available" says nothing beside "Foreign app" and the Install button
-            if (a.Foreign) Badge.Write(ref h, "store.state.foreign", "info");
-        }
-    }
-
-    /// <summary>
-    /// What a tile gives to press (decision 118, the owner: one tap): Progress while a job runs; for an app that is installed and linked, Open (a new tab) when its address is known, Repair and Uninstall (one tap each, not for a system app); installed and not linked, Connect too (the app runs, it only needs its link; not for JulOS, the docker app
-    /// and Caddy, and never for a foreign app); not installed (a system app or not, a leftover too), Install unless the docker app blocks it. Install and Connect are small forms (token and origin like every form, they work without script) that start the job AT ONCE with
-    /// the proposed address; before them stands what the app gets, the strong rights marked. Nothing is asked: only a step that loses data asks (reinstall, uninstall).
-    /// </summary>
-    private static IReadOnlyList<IComponent>? Button(StoreApp a)
-    {
-        if (a.LastState == "running" && a.LastInstall is { } job) return [new LinkButton("/store/installs/" + job.ToString("D"), "store.progress", ButtonKind.Outline) { IconName = Ic.Clock, Mini = true }];
-        if (!a.Installed) return a.Blocked is null ? [.. a.Foreign ? [] : new IComponent[] { new RightsLine(a.Rights) }, new PostButton("/store/" + a.Id + "/install", "store.install") { Kind = ButtonKind.Primary, IconName = Ic.Plus, Fields = [("quick", "1")] }] : null;          // a foreign app gets no family rights: no line of them (decision 129)
-        // installed (decision 144, the owner: install, repair and uninstall are one tap each): Open, Repair, Uninstall; a family app that no link names also gets Connect (never a foreign one: it has no family link); a system app gets no Repair and no Uninstall
-        List<IComponent> tools = [];
-        if (!a.Linked && !a.Foreign && StoreRules.Connectable(a.Id)) tools.AddRange([new RightsLine(a.Rights), new PostButton("/store/" + a.Id + "/connect", "store.connect_app") { Kind = ButtonKind.Primary, IconName = Ic.Link, Fields = [("quick", "1")] }]);
-        // linked: when the app declares strong rights its link does not hold, the one tap that grants them (decision 119); the owner sees which before he taps
-        if (a.Grant is { Count: > 0 } grant) tools.AddRange([new GrantLine(grant), new PostButton("/store/" + a.Id + "/grant", "store.grant") { Kind = ButtonKind.Outline, IconName = Ic.Key }]);
-        if (a.OpenAt is { } at) tools.Add(new LinkButton(at, "store.open", ButtonKind.Primary) { NewTab = true, Mini = true });
-        tools.AddRange(Care(a.Id, a.System, mini: true));
-        return tools.Count == 0 ? null : tools;
-    }
-
-    /// <summary>
-    /// Repair and Uninstall of an installed app that is not a system app, one tap each: the button is the confirmation of the dangerous step (<see cref="PostButton.Confirms"/>, AUTH-15: the owner confirms who they are once, nothing asks twice). Uninstall keeps the data; "Uninstall and delete data" is not here (it stands apart on the app's page).
-    /// The same two on the tile and on the app's page (<see cref="InstallPage"/>).
-    /// </summary>
-    internal static IEnumerable<IComponent> Care(string app, bool system, bool mini)
-    {
-        if (system) yield break;
-        yield return new PostButton("/store/" + app + "/reinstall", "store.repair") { Kind = ButtonKind.Outline, IconName = Ic.Refresh, Mini = mini, Confirms = Reinstall.Purpose };
-        yield return new PostButton("/store/" + app + "/uninstall", "store.uninstall") { Kind = ButtonKind.Outline, IconName = Ic.Trash, Mini = mini, Confirms = UninstallApp.Purpose };
-    }
-
-    /// <summary>The strong rights the link does not hold yet, as warn badges ("Not given yet: Vault, Agents"): the words of the tap beside it.</summary>
-    private sealed class GrantLine(IReadOnlyList<string> rights) : IComponent
-    {
-        public void Write(ref Html h) => new Muted(new Markup(Line)).Write(ref h);
-
-        private void Line(ref Html h)
-        {
-            h.T("store.grant_line"); h.Text(" ");
-            foreach (var r in rights) Badge.Write(ref h, "store.right." + r, "warn");
-        }
-    }
-
-    /// <summary>The rights an install or a connect will give, as a small line of words ("Gets: Sign-in, Tools, Notices"); a strong one is a warn badge. The same list the code is made from (<see cref="StoreRules.RightsFor"/>; the AI entry shows on the job page, which knows if the AI app is connected).</summary>
-    private sealed class RightsLine(IReadOnlyList<string>? rights) : IComponent
-    {
-        public void Write(ref Html h)
-        {
-            if (rights is not { Count: > 0 }) return;
-            new Muted(new Markup(Line)).Write(ref h);
-        }
-
-        private void Line(ref Html h)
-        {
-            h.T("store.rights_line"); h.Text(" ");
-            var first = true;
-            foreach (var r in rights ?? [])
-            {
-                if (!first && !StoreRules.IsStrong(r)) h.Text(", ");
-                first = false;
-                if (StoreRules.IsStrong(r)) Badge.Write(ref h, "store.right." + r, "warn");
-                else h.T("store.right." + r);
-            }
-        }
-    }
-
-    private static ListRow Tile(StoreApp a) =>
-        new(StoreFacts.TileLead(a), new El(Tag.A, new Text(a.Label)).Set(Attr.Href, "/store/" + a.Id + "/install"), a.Summary is null ? null : new Summary(a.Summary), a.Foreign ? new StateBadges(a) : State(a)) { Extra = Button(a) };
-
-    /// <summary>The sentence about the app in the language of the page, the other language when that one is missing.</summary>
-    private sealed class Summary(AppSummary summary) : IComponent
-    {
-        public void Write(ref Html h) { if (summary.For(h.Texts.Language) is { } text) h.Text(text); }
-    }
-
-    private static readonly Column<InstallRow>[] Recent =
-    [
-        new("store.col.app", static (ref Html h, InstallRow i) => h.Text(i.Label)) { Link = static (ref Html h, InstallRow i) => h.SetUrl(Attr.Href, "/store/installs/", i.Id), Wrap = true },
-        new("store.col.what", static (ref Html h, InstallRow i) => h.T("store.kind." + i.Kind)),
-        new("store.col.state", static (ref Html h, InstallRow i) => Badge.Write(ref h, "store.job." + i.State, i.State == "done" ? "ok" : i.State == "failed" ? "danger" : "wait")),
-        new("store.col.when", static (ref Html h, InstallRow i) => h.Text(h.When(i.StartedAt))) { From = ColumnFrom.M, PhoneHide = true },
-    ];
+    private Asked _asked = Asked.Nothing;
 
     public override async ValueTask Load(PageContext c)
     {
+        var search = (c.Query("q") ?? "").Trim();
+        _asked = new Asked(search.Length > 100 ? search[..100] : search, [.. c.QueryAll("cat").Select(StoreRules.CategoryOf).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).Take(30)],
+            c.Query("view") == Asked.Small ? Asked.Small : Asked.Large);
         var result = await c.Run(read, default);
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = result.Value;
     }
 
-    public override void Define(PageBody page) => Build(page, _view);
+    public override void Define(PageBody page) => Build(page, _view, _asked, clock.GetUtcNow());
 
     /// <summary>The page itself, also written under the settings dialog (<c>/store/settings</c> is a dialog over this page, user test 2026-12-12, #22).</summary>
-    internal static void Build(PageBody page, StoreView _view)
+    internal static void Build(PageBody page, StoreView view, Asked asked, DateTimeOffset now)
     {
         page.Title("store.title").Sub("store.intro");
         // one way to the settings: the head has it when the store works, the setup card has it when something is missing (user test 2026-12-12, #9)
-        if (_view.Problem is null) page.Action(new LinkButton("/store/settings", "store.settings", ButtonKind.Outline) { IconName = Ic.Sliders });
-        if (_view.Problem is { } problem)
+        if (view.Problem is null) page.Action(new LinkButton("/store/settings", "store.settings", ButtonKind.Outline) { IconName = Ic.Sliders });
+        if (view.Problem is { } problem)
         {
             // the one thing to do next, in order: set the address, connect the docker app with the right "install", then it is reachable
             page.Add(new Card("store.setup",
@@ -140,10 +50,91 @@ public sealed class StorePage(ReadStore read) : Page
         }
         else
         {
-            if (!_view.CaddyConnected) page.Add(new Notice("info", new T("store.caddy_off")));
-            // one tile per app (decision 116): its symbol, the name that leads to the app's page, one sentence, the state and one button
-            page.Add(_view.Apps.Count == 0 ? new Card("store.apps", new Muted(new T("store.apps_empty"))) : new RowList(_view.Apps.Select(a => (IComponent)Tile(a))) { Variant = ListVariant.Tiles });
+            if (!view.CaddyConnected) page.Add(new Notice("info", new T("store.caddy_off")));
+            if (view.Apps.Count == 0) page.Add(new Card("store.apps", new Muted(new T("store.apps_empty"))));
+            else Shelves(page, view.Apps, asked, now);
         }
-        if (_view.Recent.Count > 0) page.Add(new FoldCard("store.history", new Table<InstallRow>(_view.Recent, Recent, "store.recent_empty") { LabelKey = "store.recent" }) { Values = new Text(_view.Recent.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)) });
+        if (view.Recent.Count > 0) page.Add(new FoldCard("store.history", new Table<InstallRow>(view.Recent, Recent, "store.recent_empty") { LabelKey = "store.recent" }) { Values = new Text(view.Recent.Count.ToString(CultureInfo.InvariantCulture)) });
     }
+
+    private static void Shelves(PageBody page, IReadOnlyList<StoreApp> apps, Asked asked, DateTimeOffset now)
+    {
+        // the hero belongs to the whole store: with a search or a category chosen the answer stands first
+        if (asked.Search.Length == 0 && asked.Categories.Count == 0)
+        {
+            var news = apps.Select(a => (App: a, News: StoreShelves.News(a.About, now))).Where(x => x.News != AppNews.None)
+                .OrderByDescending(x => x.News == AppNews.New ? x.App.About!.AddedAt : x.App.About!.UpdatedAt).Take(5).ToList();
+            if (news.Count > 0) page.Add(new Markup((ref Html h) =>
+            {
+                var (language, isNew, updated) = (h.Texts.Language, h.Plain("store.hero.new"), h.Plain("store.hero.updated"));
+                new HeroCarousel("store-hero", [.. news.Select(x => Slide(x.App, x.News == AppNews.New ? new MediaTag(isNew, IconName: "spark", Dot: MediaDot.Ok) : new MediaTag(updated, IconName: "upload", Dot: MediaDot.Info), language))]) { Seconds = 8 }.Write(ref h);
+            }));
+        }
+        var categories = apps.Select(a => a.Category).OfType<string>().Concat(asked.Categories).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)
+            .Select(x => new Choice(x, "") { Text = x }).ToArray();
+        page.Add(new FilterBar("store.apps", "/store", categories.Length == 0 ? [] : [FilterItem.Multi("cat", "store.category", categories, [.. asked.Categories])])
+        {
+            SearchValue = asked.Search, SearchPlaceholderKey = "store.find",
+            Views = new ViewSwitch("view", asked.View, new(Asked.Large, "store.view.large", "grid"), new(Asked.Small, "store.view.small", "list")),
+        });
+        var shelves = StoreShelves.Departments(apps.Where(a => StoreShelves.Matches(a, asked.Search, asked.Categories)));
+        if (shelves.Count == 0) { page.Add(new Card("store.apps", new Muted(new T("store.no_match")))); return; }
+        foreach (var shelf in shelves) page.Add(new Shelf(shelf, asked.View == Asked.Large, now));
+    }
+
+    private static MediaHero Slide(StoreApp a, MediaTag mark, string language)
+    {
+        var page = "/store/" + a.Id + "/install";
+        var key = StoreShelves.Key(a);
+        var primary = key == AppKey.Open ? new LinkButton(a.OpenAt!, "store.open", ButtonKind.Primary) { IconName = Ic.External, NewTab = true }
+            : new LinkButton(page, key switch { AppKey.Install => "store.install", AppKey.Update => "store.update", _ => "store.details" }, ButtonKind.Primary) { IconName = key switch { AppKey.Install => "download", AppKey.Update => "upload", _ => Ic.Info } };
+        var secondary = a.About?.Notes is null ? null : new LinkButton(page + "#notes", "store.whats_new", ButtonKind.Neutral) { IconName = Ic.Info };
+        return StoreLook.Hero(a.Id, a.Label, a.Summary?.For(language) ?? "", a.Shots, a.Category, a.HasIcon, primary, secondary, a.Version is { } version ? [mark, new MediaTag("Version " + version)] : [mark]);
+    }
+
+    /// <summary>One department as a shelf, in the language of the page.</summary>
+    private sealed class Shelf(Department department, bool large, DateTimeOffset now) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            var language = h.Texts.Language;
+            var title = department.Kind == "source" ? h.Plain("store.shelf.source").Replace("{name}", department.Name, StringComparison.Ordinal) : h.Plain("store.shelf." + department.Kind);
+            new AppShelf(title, [.. department.Apps.Select(a => Plate(a, language, large, now))]) { Note = h.Plain("store.shelf." + department.Kind + "_note"), Large = large }.Write(ref h);
+        }
+    }
+
+    private static ShelfApp Plate(StoreApp a, string language, bool large, DateTimeOffset now)
+    {
+        List<Badge> tags = [];
+        if (a.LastState == "running") tags.Add(new Badge("store.state.running", "wait"));
+        else if (!a.Installed && a.Blocked is not null) tags.Add(new Badge("store.state.blocked", "danger"));
+        else if (!a.Installed && a.Leftover) tags.Add(new Badge("store.state.leftover", "warn"));
+        if (StoreShelves.UpdateReady(a)) tags.Add(new Badge("store.tag.update", "info"));
+        else if (StoreShelves.News(a.About, now) == AppNews.New) tags.Add(new Badge("store.tag.new", "ok"));
+        if (a.Grant is { Count: > 0 }) tags.Add(new Badge("store.tag.rights", "warn"));          // the one tap that grants them is on the app's page (decision 119)
+        return new ShelfApp(a.Label, "/store/" + a.Id + "/install")
+        {
+            ImageHref = StoreLook.Picture(a.Id, a.HasIcon), Rounded = JulOS.Desktop.FamilyPictures.For(a.Id, null) is null, Line = a.Summary?.For(language),
+            Preview = large && a.Shots is { Count: > 0 } shots ? StoreRules.MediaPath(a.Id, shots[0].N) : null, Tags = [.. tags], Action = StoreLook.Key(a),
+        };
+    }
+
+    /// <summary>
+    /// Repair and Uninstall of an installed app that is not a system app, one tap each: the button is the confirmation of the dangerous step (<see cref="PostButton.Confirms"/>, AUTH-15: the owner confirms who they are once, nothing asks twice). Uninstall keeps the data; "Uninstall and delete data" stands apart on the app's page.
+    /// </summary>
+    internal static IEnumerable<IComponent> Care(string app, bool system, bool mini)
+    {
+        if (system) yield break;
+        yield return new PostButton("/store/" + app + "/reinstall", "store.repair") { Kind = ButtonKind.Outline, IconName = Ic.Refresh, Mini = mini, Confirms = Reinstall.Purpose };
+        yield return new PostButton("/store/" + app + "/uninstall", "store.uninstall") { Kind = ButtonKind.Outline, IconName = Ic.Trash, Mini = mini, Confirms = UninstallApp.Purpose };
+    }
+
+    /// <summary>The installs of the last days, also those of one app on its page.</summary>
+    internal static readonly Column<InstallRow>[] Recent =
+    [
+        new("store.col.app", static (ref Html h, InstallRow i) => h.Text(i.Label)) { Link = static (ref Html h, InstallRow i) => h.SetUrl(Attr.Href, "/store/installs/", i.Id), Wrap = true },
+        new("store.col.what", static (ref Html h, InstallRow i) => h.T("store.kind." + i.Kind)),
+        new("store.col.state", static (ref Html h, InstallRow i) => Badge.Write(ref h, "store.job." + i.State, i.State == "done" ? "ok" : i.State == "failed" ? "danger" : "wait")),
+        new("store.col.when", static (ref Html h, InstallRow i) => h.Text(h.When(i.StartedAt))) { From = ColumnFrom.M, PhoneHide = true },
+    ];
 }

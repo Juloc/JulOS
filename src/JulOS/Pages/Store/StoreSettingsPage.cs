@@ -9,7 +9,7 @@ namespace JulOS.Store;
 /// <c>/settings/connect</c> with the right <c>install</c>; this only names it. A dangerous step (AUTH-15): its button is the confirmation (decision 91). The owner of the centre alone; a visit of anybody else is a 403.
 /// </summary>
 [Page("/store/settings", HubPermissions.Centre, MaxBody = 8192)]
-public sealed class StoreSettingsPage(ReadStore readStore, ReadStoreSettings read, SetStoreSettings set) : Page
+public sealed class StoreSettingsPage(ReadStore readStore, ReadStoreSettings read, SetStoreSettings set, TimeProvider clock) : Page
 {
     private StoreSettingsInput _view = new(null, null);
     private StoreView _store = new(null, null, "docker_off", null, false, false, [], []);
@@ -33,7 +33,7 @@ public sealed class StoreSettingsPage(ReadStore readStore, ReadStoreSettings rea
     {
         const string id = "store-form";
         // a dialog over the store page (DialogCard.Over): the store stands dimmed behind it, closing is the link back
-        StorePage.Build(page, _store);
+        StorePage.Build(page, _store, StorePage.Asked.Nothing, clock.GetUtcNow());
         page.Add(new DialogCard("store.settings_title", "/store",
             [
                 new Muted("store.settings_text"),

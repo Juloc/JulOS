@@ -71,7 +71,7 @@ public sealed class AppShelf(string title, IReadOnlyList<ShelfApp> apps) : IComp
 
     public void Write(ref Html h)
     {
-        h.Use("c/AppShelf.css");
+        h.Use("c/AppShelf.css"); h.Use("c/ShelfBadge.css");
         h.Open(Tag.Section); h.Class("card"u8); h.Class("as-well"u8); if (Large) h.Class("large"u8);
         h.Open(Tag.Div); h.Class("as-head"u8);
         h.Open(Tag.Div);
@@ -111,10 +111,10 @@ public sealed class AppShelf(string title, IReadOnlyList<ShelfApp> apps) : IComp
 }
 
 /// <summary>
-/// The pictures of an app on its page (decision 942): large, 16:10, side by side in a well that is swiped or scrolled; each opens in full in a new tab. Decoration beside the words of the page: a picture has the caption as its name.
+/// The pictures of an app on its page (decision 942): large, 16:10, side by side in a well that is swiped or scrolled; each opens in full in a new tab. Decoration beside the words of the page: a picture has the caption as its name. The well takes the focus, so the arrow keys scroll it.
 /// </summary>
 /// <param name="pictures">Paths of this server with a caption each, at most <see cref="Max"/>.</param>
-public sealed class AppPictures(IReadOnlyList<(string Src, string Caption)> pictures) : IComponent
+public sealed class AppGallery(IReadOnlyList<(string Src, string Caption)> pictures) : IComponent
 {
     public const int Max = 12;
 
@@ -122,7 +122,7 @@ public sealed class AppPictures(IReadOnlyList<(string Src, string Caption)> pict
     {
         if (pictures.Count > Max) throw new ArgumentException($"An app shows at most {Max} pictures.", nameof(pictures));
         h.Use("c/AppShelf.css");
-        h.Open(Tag.Ul); h.Class("card"u8); h.Class("as-pictures"u8); h.Set(Attr.Tabindex, "0");
+        h.Open(Tag.Ul); h.Class("card"u8); h.Class("as-pictures"u8); h.Set(Attr.Tabindex, "0"); h.AttrT(Attr.AriaLabel, "appgallery.label");
         foreach (var (src, caption) in pictures)
         {
             if (!RequestChecks.IsOwnImagePath(src)) throw new ArgumentException("The picture is a path of this server (KIT-04).", nameof(pictures));

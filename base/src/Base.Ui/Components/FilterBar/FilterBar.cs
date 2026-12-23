@@ -166,6 +166,7 @@ public sealed class FilterBar(string labelKey, string path, FilterItem[] filters
 
     public void Write(ref Html h)
     {
+        if (Views is not null) foreach (var (n, _) in Keep) if (n == Views.Name) throw new InvalidOperationException($"'{n}' is the name of the view switch: the bar keeps it itself, leave it out of Keep.");
         h.Use("c/FilterBar.js");
         h.Open(Tag.Div); h.Class("fbar"u8);
         Form.Begin(ref h, path, "fb-form", get: true);

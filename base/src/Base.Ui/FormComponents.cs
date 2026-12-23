@@ -502,13 +502,16 @@ public sealed class FormSwitch(string name, string labelKey, FormState state, bo
     /// <summary>Words of the page for the places of the label (<c>{app}</c> in the text); null: the label has none.</summary>
     public (string Name, string Value)[]? Words { get; init; }
 
+    /// <summary>The label is for a screen reader only: the switch stands beside the thing it is about (a row, a tile), so the eye needs no word, and the label says which one ("Access to Calendar").</summary>
+    public bool HideLabel { get; init; }
+
     public void Write(ref Html h)
     {
         var on = state.Owns(h.FormId) ? state.ValueIn(h.FormId, name) == "1" : start;
         h.Open(Tag.Label); h.Class("switch"u8); h.Class("reverse"u8);
         h.Open(Tag.Input); h.Set(Attr.Type, "checkbox"); h.Set(Attr.Role, "switch"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, "1"); if (on) h.Flag(Attr.Checked); state.WhenAttr(ref h, name, "1");
         h.Open(Tag.Span); h.Class("sw"u8); h.Close(Tag.Span);
-        h.Open(Tag.Span); h.Class("switch-text"u8);
+        h.Open(Tag.Span); h.Class("switch-text"u8); if (HideLabel) h.Class("sr-only"u8);
         h.Open(Tag.Span); if (Words is { } words) h.T(labelKey, words); else h.T(labelKey); h.Close(Tag.Span);
         if (hintKey is not null) { h.Open(Tag.Span); h.Class("field-hint"u8); h.T(hintKey); h.Close(Tag.Span); }
         h.Close(Tag.Span);

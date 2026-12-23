@@ -22,6 +22,6 @@ public class StoreRightTextsTests
                        from key in new[] { "store.right." + right, "link.scope." + right, LinkRules.Scopes.Single(s => s.Key == right).TextKey }
                        where !catalog.For(language).Has(key)
                        select language + " " + key).ToList();
-        Assert.Equal([], missing);
+        Assert.Empty(missing);
     }
 }

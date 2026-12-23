@@ -6,6 +6,7 @@ using JulOS.Hub;
 using JulOS.Links;
 using JulOS.Store;
 using JulOS.Tests.Import;
+using JulOS.Tests.Store;
 using JulOS.Updates;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;

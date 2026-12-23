@@ -451,6 +451,8 @@ public class UpdateDoorTests
         await h.Data.ExecAsync("insert into update_jobs (id, item_id, kind, name, to_version, started_by, started_at) values ($1, 'app:todo', 'app', 'Todo', '1.3.1', $2, $3)", CancellationToken.None, Guid.NewGuid(), OldInstall.OwnerId, h.Clock.GetUtcNow());
         Assert.Equal(0, await h.Worker.FollowAsync(CancellationToken.None));
         h.Clock.Advance(UpdateWorker.UnsentWait + TimeSpan.FromSeconds(1));
+        Assert.Equal(0, await h.Worker.FollowAsync(CancellationToken.None));          // the docker app is asked: the app does not run the version yet
+        h.Clock.Advance(UpdateWorker.MaybeWait);
         Assert.Equal(1, await h.Worker.FollowAsync(CancellationToken.None));
         Assert.Equal("lost", await h.Data.ScalarAsync<string>("select outcome from update_jobs", CancellationToken.None));
     }
@@ -518,10 +520,31 @@ public class UpdateDoorTests
         Assert.Equal(HttpStatusCode.OK, started.Status);
         var job = started.Body.GetProperty("jobId").GetString()!;
         Assert.Equal("running", (await h.StartUpdateAsync(Owner, "app:todo")).Code);          // the reinstall may be running: no second order
-        h.Clock.Advance(UpdateWorker.UnsentWait + TimeSpan.FromSeconds(1));
+        h.Clock.Advance(UpdateWorker.MaybeWait + TimeSpan.FromSeconds(1));
         Assert.Equal(1, await h.Worker.FollowAsync(CancellationToken.None));
         var end = (await h.JobAsync(Owner, job)).Body;
         Assert.Equal(("failed", "lost"), (end.GetProperty("outcome").GetString(), end.GetProperty("code").GetString()));
+    }
+
+    [Fact]
+    public async Task A_connection_that_breaks_after_the_order_keeps_the_job_and_the_docker_app_settles_it()
+    {
+        await using var h = await UpdatesHost.StartAsync();
+        h.Install("todo", "1.0.0");
+        await h.RefreshAsync();
+        h.Docker.OnInstall = () => throw new HttpRequestException(HttpRequestError.ResponseEnded, "the connection broke");
+        var started = await h.StartUpdateAsync(Owner, "app:todo");
+        Assert.Equal(HttpStatusCode.OK, started.Status);
+        var job = started.Body.GetProperty("jobId").GetString()!;
+        h.Clock.Advance(UpdateWorker.UnsentWait + TimeSpan.FromSeconds(1));
+        h.Docker.Reachable = false;
+        Assert.Equal(0, await h.Worker.FollowAsync(CancellationToken.None));          // cannot be asked: the job stays
+        h.Docker.Reachable = true;
+        h.Install("todo", "1.3.1");
+        h.Clock.Advance(UpdateWorker.AskEvery);
+        Assert.Equal(1, await h.Worker.FollowAsync(CancellationToken.None));
+        var end = (await h.JobAsync(Owner, job)).Body;
+        Assert.Equal(("done", "ok"), (end.GetProperty("outcome").GetString(), end.GetProperty("code").GetString()));
     }
 
     [Fact]

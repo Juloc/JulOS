@@ -87,6 +87,10 @@ public static class UpdateSteps
         return new UpdateProgress(steps, state, ended ? (ok ? "ok" : OutcomeCode(job.Outcome)) : null, Asks: !ended && job.Question is not null);
     }
 
+    /// <summary>An order whose job the docker app never named, and the app runs the new version: every step is done.</summary>
+    public static UpdateProgress Confirmed(string kind, IReadOnlyList<UpdateStep> before, DateTimeOffset now) =>
+        new([.. Keys.Select(k => Make(kind, k, Done, before.FirstOrDefault(b => b.Key == k), now))], UpdateRules.Done, "ok");
+
     /// <summary>A job that ended without a word of its source (the docker app lost it, or it never ended): what was done stays done, the step that ran (else the first not done) failed, the outcome is the code given (<c>lost</c>, <c>timeout</c>).</summary>
     public static UpdateProgress Gave(string kind, IReadOnlyList<UpdateStep> before, string outcome, DateTimeOffset now)
     {

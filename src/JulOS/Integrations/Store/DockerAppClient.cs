@@ -10,7 +10,7 @@ public sealed class DockerAppException(string code) : Exception(code)
 {
     public string Code { get; } = StoreRules.Code(code);
 
-    /// <summary>A <c>POST</c> that ran out of time: the docker app may have taken it, so whatever it started may be running.</summary>
+    /// <summary>A <c>POST</c> that may have reached the docker app (no answer in time, a connection that broke, an answer that cannot be read): whatever it started may be running.</summary>
     public bool MaybeSent { get; init; }
 }
 
@@ -53,21 +53,25 @@ public sealed class DockerSession(AppConnection connection, StoreConfig config, 
         if (json is not null) request.Content = new StringContent(json, Encoding.UTF8, "application/json");
         HttpResponseMessage response;
         try { response = await client.SendAsync(request, HttpCompletionOption.ResponseContentRead, ct); }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { throw new DockerAppException("docker_unreachable") { MaybeSent = e is TaskCanceledException && method == HttpMethod.Post }; }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException) { throw new DockerAppException("docker_unreachable") { MaybeSent = method == HttpMethod.Post && !NeverSent(e) }; }
         using (response)
         {
             var status = (int)response.StatusCode;
             string text;
             try { text = await response.Content.ReadAsStringAsync(ct); }
-            catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { throw new DockerAppException("docker_unreachable"); }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException) { throw new DockerAppException("docker_unreachable") { MaybeSent = method == HttpMethod.Post }; }
             if (status is 401 or 403) throw new DockerAppException("docker_unauthorized");
             JsonElement root = default;
             try { if (text.Length > 0 && text.Length <= 1_000_000) root = JsonDocument.Parse(text).RootElement.Clone(); }
-            catch (JsonException) { if (status is >= 200 and < 300) throw new DockerAppException("docker_bad_answer"); }
-            if (status is >= 200 and < 300) return root.ValueKind == JsonValueKind.Object ? root : throw new DockerAppException("docker_bad_answer");
+            catch (JsonException) { if (status is >= 200 and < 300) throw new DockerAppException("docker_bad_answer") { MaybeSent = method == HttpMethod.Post }; }
+            if (status is >= 200 and < 300) return root.ValueKind == JsonValueKind.Object ? root : throw new DockerAppException("docker_bad_answer") { MaybeSent = method == HttpMethod.Post };
             throw new DockerAppException(root.ValueKind == JsonValueKind.Object && Text(root, "error") is { } code ? code : "failed");
         }
     }
+
+    /// <summary>A failure before a byte of the request left: the name, the connection or the TLS handshake failed.</summary>
+    private static bool NeverSent(Exception e) =>
+        e is HttpRequestException { HttpRequestError: HttpRequestError.NameResolutionError or HttpRequestError.ConnectionError or HttpRequestError.SecureConnectionError };
 
     // ---- the calls ----
 
@@ -151,7 +155,8 @@ public sealed class DockerSession(AppConnection connection, StoreConfig config, 
             if (start.Connect) w.WriteBoolean("connect", true);
             w.WriteEndObject();
         }
-        return Id(await SendAsync(HttpMethod.Post, "/installs", Encoding.UTF8.GetString(ms.ToArray()), ct));
+        var answer = await SendAsync(HttpMethod.Post, "/installs", Encoding.UTF8.GetString(ms.ToArray()), ct);
+        return Text(answer, "id") is { Length: > 0 and <= 80 } job ? job : throw new DockerAppException("docker_bad_answer") { MaybeSent = true };
     }
 
     /// <summary>Starts an uninstall. <paramref name="deleteData"/> false sends the app and nothing else (the data stays); true adds <c>"deleteData": true</c> (the docker app removes the volumes after a copy kept 7 days, and the database).</summary>

@@ -106,7 +106,7 @@ internal sealed class FakeDockerApp : HttpMessageHandler
         var body = text.Length == 0 ? default : JsonDocument.Parse(text).RootElement.Clone();
         var bearer = request.Headers.Authorization?.Parameter;
         Requests.Add(new Seen(request.Method, request.RequestUri!.AbsolutePath, body, bearer));
-        if (!Reachable) throw new HttpRequestException("down");
+        if (!Reachable) throw new HttpRequestException(HttpRequestError.ConnectionError, "down");
         if (bearer != AcceptedKey) return Error(HttpStatusCode.Unauthorized, "unauthorized");
         var path = request.RequestUri.AbsolutePath;
         if (!path.StartsWith("/api/install/v1/", StringComparison.Ordinal)) return Error(HttpStatusCode.NotFound, "not_found");

@@ -21,8 +21,13 @@ public sealed class UpdateWorker(IServiceScopeFactory scopes, DockerAppClient do
     /// <summary>An agent that does not come back with the new version within this time is a failed update (<c>no_reconnect</c>).</summary>
     public static readonly TimeSpan AgentWait = TimeSpan.FromMinutes(3);
 
-    /// <summary>A job that was written but whose order never was (the server stopped in between) fails after this time.</summary>
+    /// <summary>A job without word that its order arrived (the server stopped, the connection broke) is looked at after this time: an agent's fails, a store app's is settled by asking the docker app what runs.</summary>
     public static readonly TimeSpan UnsentWait = TimeSpan.FromMinutes(5);
+
+    /// <summary>A store app whose order may have arrived and that still runs the old version after this time is <c>lost</c>; the docker app is asked once a minute until then.</summary>
+    public static readonly TimeSpan MaybeWait = TimeSpan.FromMinutes(30), AskEvery = TimeSpan.FromMinutes(1);
+
+    private DateTimeOffset _askedAt = DateTimeOffset.MinValue;
 
     private DateTimeOffset _nextRefresh = DateTimeOffset.MinValue;
     private TimeSpan _backoff = TimeSpan.Zero;
@@ -96,22 +101,42 @@ public sealed class UpdateWorker(IServiceScopeFactory scopes, DockerAppClient do
         if (jobs.Count == 0) return 0;
         DockerSession? session = null;
         string? closed = null;
-        if (jobs.Any(j => j.Remote is not null))
+        if (jobs.Any(j => j.Kind != UpdateRules.Agent))
         {
             try { session = await docker.OpenAsync(await settings.ReadAsync(ct), ct); }
             catch (DockerAppException e) { closed = e.Code; }
+        }
+        // the jobs without a job of the docker app are settled by what runs: asked for once, not every round
+        IReadOnlyList<DockerApp>? runs = null;
+        var time = clock.GetUtcNow();
+        if (session is not null && time - _askedAt >= AskEvery && jobs.Any(j => !j.Sent && j.Kind != UpdateRules.Agent && time - j.StartedAt > UnsentWait))
+        {
+            _askedAt = time;
+            try { runs = (await session.AppsAsync(ct)).Apps; }
+            catch (DockerAppException) { /* not reachable now: the jobs stay */ }
         }
         var ended = 0;
         foreach (var job in jobs)
         {
             var now = clock.GetUtcNow();
-            UpdateProgress? progress = !job.Sent ? (now - job.StartedAt > UnsentWait ? UpdateSteps.Gave(job.Kind, job.Steps, "lost", now) : null)
+            UpdateProgress? progress = !job.Sent ? LookAtUnsent(job, runs, now)
                 : job.Kind == UpdateRules.Agent ? LookAtAgent(job, now) : await LookAtDockerAsync(job, session, closed, now, ct);
             if (progress is null || (progress.State == UpdateRules.Running && progress.Asks == job.Asks && UpdateStore.StepsJson(progress.Steps) == UpdateStore.StepsJson(job.Steps))) continue;
             Value(await run.Run(save, new JobLook(job.Id, progress), ct));
             if (progress.State != UpdateRules.Running) ended++;
         }
         return ended;
+    }
+
+    /// <summary>A job without word of its order: an agent's is lost after <see cref="UnsentWait"/>. A store app's is done when the app runs the version (or higher), lost when it still does not after <see cref="MaybeWait"/>; a docker app that cannot be asked changes nothing until the store's own limit.</summary>
+    private static UpdateProgress? LookAtUnsent(UpdateJob job, IReadOnlyList<DockerApp>? runs, DateTimeOffset now)
+    {
+        var age = now - job.StartedAt;
+        if (age <= UnsentWait) return null;
+        if (job.Kind == UpdateRules.Agent) return UpdateSteps.Gave(job.Kind, job.Steps, "lost", now);
+        if (runs is null) return age > StoreStore.GiveUpAfter ? UpdateSteps.Gave(job.Kind, job.Steps, "timeout", now) : null;
+        if (runs.FirstOrDefault(a => UpdateRules.AppId(a.Id) == job.ItemId) is { } app && UpdateRules.Compare(app.RunningVersion, job.To) is >= 0) return UpdateSteps.Confirmed(job.Kind, job.Steps, now);
+        return age > MaybeWait ? UpdateSteps.Gave(job.Kind, job.Steps, "lost", now) : null;
     }
 
     /// <summary>The agents are back when EVERY role of the job has a link that says the new version (or higher); they are lost when that did not happen in <see cref="AgentWait"/>. A current agent of another role says nothing about the one that was ordered.</summary>

@@ -32,8 +32,8 @@ public sealed record UpdateSnapshot(IReadOnlyList<JulOS.Store.DockerApp>? Apps, 
 /// <summary>An agent of one machine as the list is made from it: the host and its owner, the name, and the version of the agent that answers.</summary>
 public sealed record AgentCandidate(Guid HostId, Guid UserId, string Name, string? Version);
 
-/// <summary>A notice to send: the person, their language, the kind (<c>available</c>, <c>done</c>, <c>put_back</c>) and what it names. <see cref="Key"/> marks it once sent (the item and version for <c>available</c>, the job for the others).</summary>
-public sealed record UpdateNotice(Guid Person, string? Lang, string Kind, string Name, string? From, string To, string ItemId, Guid? JobId);
+/// <summary>A notice to send (or, when the person's account is gone, only to mark): the person, their language, the kind (<c>available</c>, <c>done</c>, <c>put_back</c>) and what it names. <see cref="Key"/> marks it once sent (the item and version for <c>available</c>, the job for the others).</summary>
+public sealed record UpdateNotice(Guid Person, string? Lang, string Kind, string Name, string? From, string To, string ItemId, Guid? JobId, bool Gone = false);
 
 
 

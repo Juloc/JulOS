@@ -307,6 +307,21 @@ public class UpdateDoorTests
     }
 
     [Fact]
+    public async Task A_notice_for_a_starter_whose_account_is_gone_is_marked_and_dropped()
+    {
+        await using var h = await UpdatesHost.StartAsync();
+        h.Install("todo", "1.0.0");
+        await h.RefreshAsync();
+        await h.StartUpdateAsync(Owner, "app:todo");
+        h.Docker.Jobs.Values.Single(j => j.Replace).Outcome = "ok";
+        await h.Worker.FollowAsync(CancellationToken.None);
+        await h.Data.ExecAsync("update update_jobs set started_by = $1", CancellationToken.None, Guid.NewGuid());
+        await h.Worker.NoticesAsync(CancellationToken.None);
+        Assert.True(await h.Data.ScalarAsync<bool>("select noticed from update_jobs", CancellationToken.None));
+        Assert.Equal(0L, await h.Data.ScalarAsync<long>("select count(*) from notifications where kind = 'update.done'", CancellationToken.None));
+    }
+
+    [Fact]
     public async Task A_rolled_back_update_is_put_back_with_its_notice_and_a_refusal_of_the_docker_app_starts_nothing()
     {
         await using var h = await UpdatesHost.StartAsync();

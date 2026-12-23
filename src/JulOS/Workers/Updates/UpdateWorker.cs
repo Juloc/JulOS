@@ -145,7 +145,7 @@ public sealed class UpdateWorker(IServiceScopeFactory scopes, DockerAppClient do
         {
             try
             {
-                await notifier.SendAsync(n.Person, UpdateNotices.Draft(texts.For(n.Lang), n), ct);
+                if (!n.Gone) await notifier.SendAsync(n.Person, UpdateNotices.Draft(texts.For(n.Lang), n), ct);          // an account that is gone is told nothing: marked and dropped
                 Value(await run.Run(mark, n, ct));
             }
             catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning("A notice of an update could not be sent ({Type})", e.GetType().Name); _noticesDue = true; }

@@ -138,8 +138,8 @@ public static class UpdateStore
 
     /// <summary>The jobs that ended well or were put back and whose person was not told yet: the person who started the job.</summary>
     public static async ValueTask<List<UpdateNotice>> EndedAsync(ISqlRead sql, CancellationToken ct) =>
-        await sql.QueryAsync($"select j.started_by, {LangOf("j.started_by")}, j.state, j.name, j.from_version, j.to_version, j.item_id, j.id from update_jobs j where j.noticed = false and j.state in ('done', 'put_back') order by j.ended_at",
-            r => new UpdateNotice(r.GetGuid(0), r.TextOrNull(1), r.GetString(2), r.GetString(3), r.TextOrNull(4), r.GetString(5), r.GetString(6), r.GetGuid(7)), ct);
+        await sql.QueryAsync($"select j.started_by, {LangOf("j.started_by")}, j.state, j.name, j.from_version, j.to_version, j.item_id, j.id, not exists (select 1 from users u where u.id = j.started_by) from update_jobs j where j.noticed = false and j.state in ('done', 'put_back') order by j.ended_at",
+            r => new UpdateNotice(r.GetGuid(0), r.TextOrNull(1), r.GetString(2), r.GetString(3), r.TextOrNull(4), r.GetString(5), r.GetString(6), r.GetGuid(7), r.GetBoolean(8)), ct);
 
     public static ValueTask<int> MarkNoticedAsync(SqlTx tx, Guid job, CancellationToken ct) => tx.ExecAsync("update update_jobs set noticed = true where id = $1", ct, job);
 

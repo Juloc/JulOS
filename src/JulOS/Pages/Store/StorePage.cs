@@ -1,4 +1,3 @@
-using System.Globalization;
 using Base.Service;
 using Base.Ui;
 using JulOS.Hub;
@@ -6,9 +5,9 @@ using JulOS.Hub;
 namespace JulOS.Store;
 
 /// <summary>
-/// The store (docs/ON-BASE.md step 4, S4, decisions 37 to 40 and 149): the apps of the docker app's catalog as a hero of what is new or just updated, one line with search, categories and the view (large or small), and the departments, each app with its one key. Search, categories
-/// and view are parts of the address, so they work together without script. Where the docker app is not set or does not answer, the page says what is missing and where to set it; it never shows a guess. The docker app does the work (<c>/api/install/v1</c>). The owner of the centre alone
-/// (decision 18); one service call.
+/// The store (docs/ON-BASE.md step 4, S4, decisions 37 to 40, 149 and 150): the banner of what is new or just updated at the very top, the search and the view (large or small), the categories as a row of chips with a colour each (several can be on) and the departments, each app
+/// with its one key. Search, categories and view are parts of the address, so they work together without script. The installed apps and the administration have their own places in the store's side list. Where the docker app is not set or does not answer, the page says what is
+/// missing and where to set it; it never shows a guess. The owner of the centre alone (decision 18); one service call.
 /// </summary>
 [Page("/store", HubPermissions.Centre)]
 public sealed class StorePage(ReadStore read, TimeProvider clock) : Page
@@ -16,12 +15,11 @@ public sealed class StorePage(ReadStore read, TimeProvider clock) : Page
     /// <summary>What the address says of the list: the search, the chosen categories and the view.</summary>
     internal sealed record Asked(string Search, IReadOnlyList<string> Categories, string View)
     {
-        public static readonly Asked Nothing = new("", [], Large);
         public const string Large = "large", Small = "small";
     }
 
     private StoreView _view = new(null, null, "docker_off", null, false, false, [], []);
-    private Asked _asked = Asked.Nothing;
+    private Asked _asked = new("", [], Asked.Large);
 
     public override async ValueTask Load(PageContext c)
     {
@@ -33,33 +31,26 @@ public sealed class StorePage(ReadStore read, TimeProvider clock) : Page
         _view = result.Value;
     }
 
-    public override void Define(PageBody page) => Build(page, _view, _asked, clock.GetUtcNow());
-
-    /// <summary>The page itself, also written under the settings dialog (<c>/store/settings</c> is a dialog over this page, user test 2026-12-12, #22).</summary>
-    internal static void Build(PageBody page, StoreView view, Asked asked, DateTimeOffset now)
+    public override void Define(PageBody page)
     {
-        page.Title("store.title").Sub("store.intro");
-        // one way to the settings: the head has it when the store works, the setup card has it when something is missing (user test 2026-12-12, #9)
-        if (view.Problem is null) page.Action(new LinkButton("/store/settings", "store.settings", ButtonKind.Outline) { IconName = Ic.Sliders });
-        if (view.Problem is { } problem)
+        // the page starts with the banner: the title is in the phone's bar and unseen for a screen reader (decision 150)
+        page.Title("store.title").HeadInBar();
+        if (_view.Problem is { } problem)
         {
             // the one thing to do next, in order: set the address, connect the docker app with the right "install", then it is reachable
             page.Add(new Card("store.setup",
                 new Notice(problem == "docker_unreachable" ? "warn" : "info", new T(StoreRules.ProblemKey(problem))),
-                new El(Tag.Div, new LinkButton("/store/settings", "store.settings", ButtonKind.Primary) { IconName = Ic.Sliders }, new LinkButton("/settings/connect", "store.connect", ButtonKind.Outline) { IconName = Ic.Key }).Class("cluster")));
+                new El(Tag.Div, new LinkButton("/store/admin", "store.settings", ButtonKind.Primary) { IconName = Ic.Sliders }, new LinkButton("/settings/connect", "store.connect", ButtonKind.Outline) { IconName = Ic.Key }).Class("cluster")));
+            return;
         }
-        else
-        {
-            if (!view.CaddyConnected) page.Add(new Notice("info", new T("store.caddy_off")));
-            if (view.Apps.Count == 0) page.Add(new Card("store.apps", new Muted(new T("store.apps_empty"))));
-            else Shelves(page, view.Apps, asked, now);
-        }
-        if (view.Recent.Count > 0) page.Add(new FoldCard("store.history", new Table<InstallRow>(view.Recent, Recent, "store.recent_empty") { LabelKey = "store.recent" }) { Values = new Text(view.Recent.Count.ToString(CultureInfo.InvariantCulture)) });
+        if (!_view.CaddyConnected) page.Add(new Notice("info", new T("store.caddy_off")));
+        if (_view.Apps.Count == 0) { page.Add(new Card("store.apps", new Muted(new T("store.apps_empty")))); return; }
+        Shelves(page, _view.Apps, _asked, clock.GetUtcNow());
     }
 
     private static void Shelves(PageBody page, IReadOnlyList<StoreApp> apps, Asked asked, DateTimeOffset now)
     {
-        // the hero belongs to the whole store: with a search or a category chosen the answer stands first
+        // the banner belongs to the whole store: with a search or a category chosen the answer stands first
         if (asked.Search.Length == 0 && asked.Categories.Count == 0)
         {
             var news = apps.Select(a => (App: a, News: StoreShelves.News(a.About, now))).Where(x => x.News != AppNews.None)
@@ -70,17 +61,43 @@ public sealed class StorePage(ReadStore read, TimeProvider clock) : Page
                 new HeroCarousel("store-hero", [.. news.Select(x => Slide(x.App, x.News == AppNews.New ? new MediaTag(isNew, IconName: "spark") : new MediaTag(updated, IconName: "upload"), language))]) { Seconds = 8 }.Write(ref h);
             }));
         }
-        var categories = apps.Select(a => a.Category).OfType<string>().Concat(asked.Categories).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)
-            .Select(x => new Choice(x, "") { Text = x }).ToArray();
-        page.Add(new FilterBar("store.apps", "/store", categories.Length == 0 ? [] : [FilterItem.Multi("cat", "store.category", categories, [.. asked.Categories])])
+        List<(string Name, string Value)> keep = [.. asked.Categories.Select(x => ("cat", x))];
+        page.Add(new FilterBar("store.apps", "/store", [])
         {
-            SearchValue = asked.Search, SearchPlaceholderKey = "store.find",
+            SearchValue = asked.Search, SearchPlaceholderKey = "store.find", Keep = keep,
             Views = new ViewSwitch("view", asked.View, new(Asked.Large, "store.view.large", "grid"), new(Asked.Small, "store.view.small", "list")),
         });
+        if (Categories(apps, asked) is { } chips) page.Add(chips);
         var shelves = StoreShelves.Departments(apps.Where(a => StoreShelves.Matches(a, asked.Search, asked.Categories)));
         if (shelves.Count == 0) { page.Add(new Card("store.apps", new Muted(new T("store.no_match")))); return; }
         foreach (var shelf in shelves) page.Add(new Shelf(shelf, asked.View == Asked.Large, now));
     }
+
+    /// <summary>The categories of the apps as chips with a symbol and a colour, several can be on: each chip is a link to the list with itself switched; null when no app names one.</summary>
+    private static Chips? Categories(IReadOnlyList<StoreApp> apps, Asked asked)
+    {
+        var all = apps.Select(a => a.Category).OfType<string>().Concat(asked.Categories).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
+        if (all.Count == 0) return null;
+        var path = "/store" + (asked.View == Asked.Small || asked.Search.Length > 0 ? "?" : "") + string.Join('&', new[]
+        {
+            asked.View == Asked.Small ? "view=small" : null, asked.Search.Length > 0 ? "q=" + Uri.EscapeDataString(asked.Search) : null,
+        }.OfType<string>());
+        return new Chips("store.category", [.. all.Select(x => new Chip(Chips.Toggle(path, "cat", asked.Categories, x), null, asked.Categories.Contains(x, StringComparer.OrdinalIgnoreCase), x, Symbol(x), Cat: StoreShelves.Tone(x, "")))]);
+    }
+
+    /// <summary>The symbol of a category by the common words for one; any other has the plain one.</summary>
+    private static string Symbol(string category) => category.ToLowerInvariant() switch
+    {
+        "productivity" or "produktivität" => "check-circle",
+        "files" or "dateien" => "folder",
+        "media" or "medien" or "fun" => "image",
+        "communication" or "kommunikation" => "mail",
+        "developer" or "entwicklung" => "bot",
+        "monitoring" => "activity",
+        "tools" or "werkzeuge" or "system" => "sliders",
+        "websites" or "webseiten" => "globe",
+        _ => "grid",
+    };
 
     private static MediaHero Slide(StoreApp a, MediaTag mark, string language)
     {
@@ -117,16 +134,6 @@ public sealed class StorePage(ReadStore read, TimeProvider clock) : Page
             ImageHref = StoreLook.Picture(a.Id, a.HasIcon), Rounded = JulOS.Desktop.FamilyPictures.For(a.Id, null) is null, Line = a.Summary?.For(language),
             Preview = large && a.Shots is { Count: > 0 } shots ? StoreRules.MediaPath(a.Id, shots[0].N) : null, Tags = [.. tags], Action = StoreLook.Key(a),
         };
-    }
-
-    /// <summary>
-    /// Repair and Uninstall of an installed app that is not a system app, one tap each: the button is the confirmation of the dangerous step (<see cref="PostButton.Confirms"/>, AUTH-15: the owner confirms who they are once, nothing asks twice). Uninstall keeps the data; "Uninstall and delete data" stands apart on the app's page.
-    /// </summary>
-    internal static IEnumerable<IComponent> Care(string app, bool system, bool mini)
-    {
-        if (system) yield break;
-        yield return new PostButton("/store/" + app + "/reinstall", "store.repair") { Kind = ButtonKind.Outline, IconName = Ic.Refresh, Mini = mini, Confirms = Reinstall.Purpose };
-        yield return new PostButton("/store/" + app + "/uninstall", "store.uninstall") { Kind = ButtonKind.Outline, IconName = Ic.Trash, Mini = mini, Confirms = UninstallApp.Purpose };
     }
 
     /// <summary>The installs of the last days, also those of one app on its page.</summary>

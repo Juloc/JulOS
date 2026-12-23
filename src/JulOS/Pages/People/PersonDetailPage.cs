@@ -115,7 +115,7 @@ public sealed class PersonDetailPage(ReadPersonAccess access, ListPeople list, R
     {
         var parts = new List<IComponent> { new HiddenField("do", "app"), new HiddenField("app", app.Id.ToString("D")), new HiddenField("default", app.DefaultRole) };
         if (role is not null && app.Roles.Count > 1)
-            parts.Add(new FormSelect("role", "persons.role_in", Form, [.. app.Roles.Select(r => new Choice(r, "", Text: PersonParts.RoleWords(texts, _lang, app.Roles, r)))], role) { Id = "role-" + app.Id.ToString("N"), Dropdown = true, HideLabel = true });
+            parts.Add(new FormSelect("role", "persons.role_in", Form, [.. app.Roles.Select(r => new Choice(r, "", Text: PersonParts.RoleWords(texts, _lang, app.Roles, r)))], role) { Id = "role-" + app.Id.ToString("N"), HideLabel = true });
         parts.Add(new FormSwitch("on", "persons.switch", Form, start: role is not null) { Words = [("app", app.Name)], HideLabel = true });
         return new Form($"/persons/{_person.Person.Id:D}", [.. parts]) { Id = "app-" + app.Id.ToString("N"), Autosave = true, SwapParts = [Part], Confirms = SetAppRole.Purpose, Layout = "cluster end" };
     }

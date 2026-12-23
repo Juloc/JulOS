@@ -82,6 +82,7 @@ public static class JulOSHost
         Setup = JulOS.Setup.SetupSteps.All,
         Description = new Localized("The home of all apps: desktop, machines, remote access, sign-in.", "Das Zuhause aller Apps: Desktop, Rechner, Fernzugriff, Anmeldung."),
         Icon = "bookmark",
+        AppIcon = "julos",          // the designed JulOS picture at the door, in the menu, the browser tab and the installed app
         // the menu: the start page, and the settings at the foot (and in the person menu). The first four are the phone's pill (the owner's priorities, night 12 Dec): Start, AI approvals, Machines, Store; the rest sits under "More"
         Places =
         [

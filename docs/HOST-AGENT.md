@@ -174,7 +174,7 @@ ten-minute memory. Btrfs and LVM are not read yet (see the roadmap).
 **Docker.** For reading the agent only sends `GET /containers/json?all=1`, but **access to the Docker socket is access to root on that machine**: the `docker` group is root-equivalent. So the
 default is "no access", and the card says so. Two ways: run a socket proxy and give the agent its socket (`--docker-socket` or `JULOS_AGENT_DOCKER_SOCKET`; recommended, see
 [INTEGRATIONS.md](archive/INTEGRATIONS.md) 2.1), or accept the risk for this host with `install-host-agent.sh --docker-group` (adds the supplementary group `docker` to the unit). A **read-only** proxy blocks the container actions: for them
-the proxy must allow `POST /containers/<id>/start|stop|restart`, `GET /containers/<id>/json|logs` and the image pull (`POST /images/create`, `GET /images/<name>/json`); the agent answers `docker_denied` otherwise. Containers that keep restarting are counted
+the proxy must allow `POST /containers/<id>/start|stop|restart`, `GET /containers/<id>/json|logs`, `GET /networks/<id>` (the restart's address clash is not healed without it) and the image pull (`POST /images/create`, `GET /images/<name>/json`); the agent answers `docker_denied` otherwise. Containers that keep restarting are counted
 (`restarting`); the per-container restart counter is not in the list answer and is a roadmap item.
 
 ## Server side
@@ -238,10 +238,41 @@ Actions are the first thing in JulOS that changes a machine, so they are built t
 | `updates.install` | `updates` | one package: `apt-get install --only-upgrade --no-remove`; all: `apt-get upgrade` (never removes or adds packages). **On Proxmox, and elsewhere only if you tick "full-upgrade" in the confirmation:** `apt-get dist-upgrade`. Before it the helper checks `dpkg --audit` and refuses with `dpkg_broken` when packages are half configured | `all` or one package **of the update list** (not on Proxmox: it is updated as a whole) |
 | `updates.repair` | `updates` | `dpkg --configure -a`, then `apt-get -f install` (root helper, fixed argument lists); offered when a run left packages half configured, when `dpkg --audit` shows some, or when an update is refused with `dpkg_broken` | none |
 | `power.reboot`, `power.poweroff` | `reboot` | answers "accepted" first, then `systemctl reboot` / `poweroff` after a short delay (root helper) | none |
+| `power.restart` | `reboot` (and `updates` with `kernel: true`) | updates in (if asked), notes what runs, restarts, brings the containers back, see [Restart with a way back](#restart-with-a-way-back-agent-0150) | none |
 | `service.start`, `service.stop`, `service.restart` | `services` | `systemctl <verb> -- <unit>` (root helper); never the agent or its helper | a service **of the reported list** (`GET /v1/host/units`) |
 | `docker.start`, `docker.stop`, `docker.restart` | `docker` | one `POST /containers/<id>/<verb>` on the Docker socket the read functions already use | a container **of the container list** |
 | `docker.pull` | `docker` | fetches the image of that container again (`POST /images/create`) and says whether it changed; the container keeps running the old image until it is recreated | a container of the list; not for images that are only an id or a pinned digest |
 | `logs.unit`, `logs.container` | `logs` | last 10 to 200 lines (default 100, each at most 400 characters) of `journalctl --unit=<unit>` (root helper) or of the Docker logs | a service or container of the lists |
+
+#### Restart with a way back (agent 0.15.0)
+
+For the role `host` only (any other agent answers `404 unsupported`). The root helper is unchanged: it does `apt.upgrade` (`full`) and `power reboot`.
+
+`GET /v1/host/restart` (read, gate as `sysinfo`): `{needed, newKernel, kernelWaits, blocked, bootId, phase, job, startedAt, backAt, endedAt, code, fixed: [{name, code}], missing: [{name, code}]}`. `needed`: the flag file of apt or a newer installed kernel. `kernelWaits`: a kernel package (`linux-image-*`, `linux-headers-*`, `proxmox-kernel-*`) is among the packages `dist-upgrade` would install. `blocked`: `null`, `proxmox`, `broken` (half configured packages) or `would_remove` (the simulation removes a package). `phase`: `idle`, `installing`, `restarting`, `returning`, `done`, `partial` or `failed`. Times are Unix seconds. `code` is `null`, `not_checked`, `docker_away`, `interrupted`, `internal`, `no_restart` or why it failed. The simulation is repeated at most once a minute and not while a restart runs.
+
+`POST /v1/host/restart {job, kernel}` (nothing else in the body):
+
+1. `403 not_permitted` without `reboot`, or without `updates` when `kernel` is true; `409 busy` while a restart runs or the agent downloads or replaces itself; `409 apt_locked` while a package program runs (`apt`, `apt-get`, `dpkg`, `aptitude`, `unattended-upgrade`, read from the process names in `/proc`; a simulation and the waiting `unattended-upgrade-shutdown` do not count).
+2. The running containers are read **before** anything changes (not `--rm` ones). No Docker socket: no Docker, nothing to note (a socket named with `--docker-socket` or the variable that is not there counts as unreadable). Socket there but access denied: the restart goes and ends `done` with code `not_checked`. Any other failure (time-out, error, cut answer; the list may be 16 MB) is tried for 60 s, then `409 docker_unavailable`. More than 1000: `409 too_many`. What the last note (younger than 24 h) still has in `missing` (not `gone`) and does not run now is noted again, so `done` is never said while one of them is down.
+3. Refused with `409 proxmox`, `would_remove` or `dpkg_broken`. This simulation is the last step before the helper is called.
+4. The note `restart.json` (state folder, mode 0600) takes the boot id and the list. If it cannot be written, nothing changes.
+5. With `kernel: true` and waiting packages: `apt-get dist-upgrade`. Afterwards the list is read again (for up to 3 minutes, Docker may have restarted) and what runs in addition is added; nothing is taken out.
+6. When the upgrade fails, the list cannot be read afterwards (`docker_unavailable`, `too_many`), or anything else fails after the upgrade began: **no restart**, the way back runs at once, phase `failed` with that code and `fixed` and `missing` filled. The job answers when it is done.
+7. The restart is ordered. A refusal of the helper ends in phase `failed`. When the boot id is still the same 10 minutes later, the way back runs for all noted (the shutdown may have stopped some) and ends `failed` with `no_restart`.
+
+An agent that ends (or a machine that goes down) during the upgrade takes the way back up at its next start, on the same or another boot id; it ends `failed` with `interrupted`. A note older than 24 hours is dropped, and so is a holder (below) that could not be started for that long; a broken or foreign note is ignored.
+
+**The way back** starts when the host agent starts, the note says `restarting` and the boot id is another one (`returning`, in its own thread). An interrupted way back (the note says `returning`, same or other boot id) is taken up again, at most 3 attempts in all, then `partial` with `interrupted` and everything that does not run in `missing`. While the phase is `installing`, `restarting` or `returning` the agent's self-update is refused (`409 busy`, the server asks again later), and the way back holds the action lock the whole time: every other writing action answers `409 busy`.
+
+Before anything is started or stopped it waits for a running package program to end (looked at every 5 s, two quiet looks in a row, at most an hour, after a restart of the machine at most 5 minutes; then it goes on). A package program inside a container does not count: it may be waiting for the very container the way back has to start. While the way back that runs by itself only **waits** longer than 5 minutes, it gives the action lock free and takes it again before it acts; a second restart and the self-update stay refused. In a job (repair, after a failed upgrade) no wait is longer than 5 minutes, then `docker_away`. The self-update looks again right before it replaces the file.
+
+It waits for Docker (5 minutes, else `partial` with `docker_away`), gives the restart policies time (until all noted run or nothing changes for 30 s, at most 3 minutes), then starts every noted container that does not run, **oldest first**, with up to 3 passes over those that failed as long as a pass brings one more up; a container with `network_mode: container:X` waits for X. A paused one stays. Starting and stopping needs the word `docker`, read again before each way back: without it nothing is started or stopped, and what does not run is `missing` with `not_permitted`.
+
+When a start fails because the container's **fixed** address is taken, the holder is moved only if it has no fixed address of its own there, is not paused or `--rm`, and no other container lives in its network (`network_mode: container:<holder>`, else `missing` with `address_shared`): it is stopped with its own stop time or 60 s, whichever is longer, the wanted one started, the holder started again. The holder is written to the note before it is stopped, so even a crash of the agent does not leave it stopped; while one is stopped and Docker is away, Docker is waited for (every 5 s, for an hour).
+
+After 10 s every noted one is looked at again; one that ended without a restart loop (its database was not ready) is started once more and looked at after another 10 s. `fixed` codes: `started`, `address`; `missing` codes: `gone`, `start_failed`, `stops` (stopped again or restarting in a loop), `address_shared`, `not_permitted`. `done` without a code means every noted container was seen running (or paused). Nothing is created, removed, recreated or reconfigured, and no container that did not run before is touched, except a holder of an address.
+
+`POST /v1/host/restart/repair {job}` (right `docker`; phase `partial`, or `failed` with something in `missing` or a holder still stopped, else `409 not_partial`) does the way back again for what is `missing` and for the holders only, so that what a person stopped afterwards stays stopped (after `docker_away` nothing had been looked at, so all noted are). After a `failed` end it stays `failed` with the same code, `missing` empty when all are back (nothing was installed or restarted). It skips the two waiting times and answers with the new state (the fields of `GET`, without the restart's `job`).
 
 #### Logs from a list
 
@@ -251,7 +282,7 @@ Limit, without loosening the keys: the list needs the local word `services` on t
 
 **Output with line breaks.** The output of a program (for example `apt`) keeps its line breaks end to end (the agent sends them, the server keeps them: control characters are dropped, a tab becomes a space, at most one blank line in a row, at most 4000 characters) and the dialog shows it as text with `white-space: pre-wrap`, never as HTML.
 
-Paths are fixed: `POST /v1/host/updates/refresh|install`, `/reboot`, `/poweroff`, `/service/start|stop|restart`, `/docker/start|stop|restart|pull`, `/logs/unit|container`. Body: `{"job": "<32 hex>", ...target}`. Answers: `200 {ok, job, action, ...}`, `400 invalid_request`,
+Paths are fixed: `POST /v1/host/updates/refresh|install`, `/reboot`, `/poweroff`, `/restart`, `/restart/repair`, `/service/start|stop|restart`, `/docker/start|stop|restart|pull`, `/logs/unit|container`. Body: `{"job": "<32 hex>", ...target}`. Answers: `200 {ok, job, action, ...}`, `400 invalid_request`,
 `403 not_permitted`, `404 unknown_target`, `409 busy|duplicate_job|protected_unit|no_registry_image`, `500 <short code>` (`apt_locked`, `apt_failed`, `systemctl_failed`, `docker_failed`, ...), `501 not_implemented`, `503 helper_unavailable|docker_unavailable`.
 
 ### The confirmation (two steps, on the server)

@@ -259,12 +259,12 @@ internal sealed class StoreHost : IAsyncDisposable
 
     /// <summary>
     /// A tap on a tile of the store (decision 118): the small form of the tile is posted as the browser sends it, from a session that confirmed itself long ago and with exactly the fields the tile carries (the token, nothing else): no proof, no <c>_confirms</c>, no address.
-    /// The page of the form is given back with the form of that very address (the test reads it from the page <c>/store</c>).
+    /// The page of the form is given back with the form of that very address (the test reads it from the page <c>/store</c>, or from <paramref name="from"/>).
     /// </summary>
-    public async Task<(LinksHost.R Answer, string Page)> TapAsync(string path)
+    public async Task<(LinksHost.R Answer, string Page)> TapAsync(string path, string from = "/store")
     {
         await Links.Centre.Data.ExecAsync("update sessions set confirmed_at = $2 where user_id = $1", CancellationToken.None, OldInstall.OwnerId, Links.Centre.Clock.GetUtcNow() - TimeSpan.FromMinutes(10));
-        var page = await GetAsync("/store");
+        var page = await GetAsync(from);
         Assert.Equal(HttpStatusCode.OK, page.Status);
         var form = System.Text.RegularExpressions.Regex.Match(page.Html, "<form[^>]*action=\"" + System.Text.RegularExpressions.Regex.Escape(path) + "\"[^>]*>(.*?)</form>", System.Text.RegularExpressions.RegexOptions.Singleline);
         Assert.True(form.Success, "the tile has no form for " + path);

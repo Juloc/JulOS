@@ -50,10 +50,13 @@ public class StoreActionsTests
     [Theory]
     [InlineData(false, "todo", "https://todo.example.com")]
     [InlineData(true, "wiki", "https://wiki.example.com")]
-    public async Task An_installed_family_and_an_installed_foreign_app_show_Open_Repair_and_Uninstall_on_the_tile_and_on_the_page(bool foreign, string app, string origin)
+    public async Task An_installed_family_and_an_installed_foreign_app_have_one_key_Open_in_the_list_and_Open_Repair_and_Uninstall_on_the_page(bool foreign, string app, string origin)
     {
         await using var h = await InstalledAsync(foreign);
-        HasThree(Tile((await h.GetAsync("/store")).Html, app), app, origin);
+        var tile = Tile((await h.GetAsync("/store")).Html, app);
+        Assert.Contains($"href=\"{origin}", tile);
+        Assert.DoesNotContain("/reinstall", tile);
+        Assert.DoesNotContain("/uninstall", tile);
         HasThree((await h.GetAsync($"/store/{app}/install")).Html, app, origin);
         Assert.DoesNotContain("not found", (await h.GetAsync("/store")).Html);
     }
@@ -62,7 +65,7 @@ public class StoreActionsTests
     public async Task The_buttons_are_one_tap_each_the_tap_is_the_confirmation_and_no_page_asks_first()
     {
         await using var h = await InstalledAsync(false);
-        var tile = Tile((await h.GetAsync("/store")).Html, "todo");
+        var tile = (await h.GetAsync("/store/todo/install")).Html;
         Assert.Matches(new Regex("action=\"/store/todo/reinstall\".{0,300}?_confirms[^>]*" + Regex.Escape(Reinstall.Purpose), RegexOptions.Singleline), tile);
         Assert.Matches(new Regex("action=\"/store/todo/uninstall\".{0,300}?_confirms[^>]*" + Regex.Escape(UninstallApp.Purpose), RegexOptions.Singleline), tile);
     }

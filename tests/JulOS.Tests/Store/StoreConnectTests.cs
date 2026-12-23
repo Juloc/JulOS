@@ -52,12 +52,13 @@ public class StoreConnectTests
     {
         await using var h = await StoreHost.StartAsync();
         h.Docker.Installed.Add("todo");
-        Assert.DoesNotContain("Linked", (await h.GetAsync("/store")).Html);          // installed, nothing links it
+        const string key = "action=\"/store/todo/connect\"";
+        Assert.Contains(key, (await h.GetAsync("/store")).Html);          // installed, nothing links it: the one key is Connect
         await h.Links.ConnectAsync("signin,tools");          // on the consent page: app id "todo", https://todo.example.com
         Assert.Equal(0, await h.Links.CountAsync("select count(*) from store_installs"));
-        Assert.Contains("Linked", (await h.GetAsync("/store")).Html);
+        Assert.DoesNotContain(key, (await h.GetAsync("/store")).Html);
         await h.Links.Centre.Data.ExecAsync("update connected_apps set key_hash = null, revoked_at = now() where origin = 'https://todo.example.com'", CancellationToken.None);
-        Assert.DoesNotContain("Linked", (await h.GetAsync("/store")).Html);          // the link ended
+        Assert.Contains(key, (await h.GetAsync("/store")).Html);          // the link ended
     }
 
     // ---- the rights an install or a connect gives (decision 117) ----
@@ -154,7 +155,7 @@ public class StoreConnectTests
         Assert.Contains("Done: the app is running and has its address.", done);
         Assert.DoesNotContain("Waiting for the app to start", done);
         var tiles = (await h.GetAsync("/store")).Html;
-        Assert.Contains("Linked", tiles);
+        Assert.DoesNotContain("/store/todo/connect", tiles);          // linked
         Assert.Contains("href=\"https://todo.example.com\"", tiles);          // and it opens now
     }
 

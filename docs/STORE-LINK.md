@@ -16,15 +16,39 @@ The tap posts no address. `StoreStarter` finds it: for an Install the proposal o
 
 Both services are two doors to one start (C-14): the same checks (the address is not JulOS's, the AI app's, the site's or the docker app's; no job of the app runs), the same replace rule for a live link at the address (a link the store made is replaced; any other only with the box ticked on the page of the app), the same code, the same row, the same history line (`store.install` or `store.connect`, with the rights, never the code).
 
-## Which button a tile shows
+## The store's page and its one key (decision 149)
 
-One button, in this order: a running job, **Progress**; not installed, **Install** (unless the docker app blocks it); installed and linked, **Open** (when the address is known); installed and not linked, **Connect**. JulOS, the docker app and Caddy are never connected in place (`StoreRules.Connectable`); they get Open when their address is known. A leftover (not installed, but a record of it is left) shows the badge "Found, not running" and Install. Above Install and Connect stands a line of words: "Gets: Sign-in, Tools, Notices ..." with a strong right as a warn badge.
+`/store` shows, from top to bottom: the hero (only when the docker app says an app is new in the store or just updated, within 14 days, and no search or category is chosen), one line with search, categories (a multiple choice) and the view (large or small; all three are parts of the address, so they work together and without script), and the departments:
+
+- **JulOS apps**: every entry without `foreign`.
+- **{name} store**, one per source: the entries of a source whose `homepage` belongs to the same owner as the source's address (`sourceUrl`; the owner is the host, on a shared code host the account: `StoreShelves.OwnerOf`). The name is the source's name from the data.
+- **From all over the world**: every other entry of a source.
+
+Each app has one key with an icon, in this order: a running job, **Progress**; not installed, **Install** (none when the docker app blocks it); installed and not linked, **Connect** (family apps only; never JulOS, the docker app and Caddy, `StoreRules.Connectable`); a higher version in the store than the one that runs, **Update** (`POST /store/<app>/reinstall`; never a system app); **Open** (when the address is known); else **Repair**. Install and Connect start at once from the list (decision 118); when the app gets a strong right or access to Docker the key leads to the app's page, where that is said before the button (decision 117). The plain rights every family app gets are named under the department's title.
+
+The page of one app has the banner (with the way back), the pictures, the description and features, "What's new", for an app that is not here the rights and the confirm form, and beside them "Good to know", Connect, Update, Grant, Repair, Uninstall, "Uninstall and delete data" and the history of that app. A running job shows its live progress on top.
+
+### What the store reads beyond the contract (all optional)
+
+Each is read on its own, bounded and cleaned, shown as text, and left out when missing or odd. Nothing is made up.
+
+| Field of an entry of `GET /apps` | Form | Used for |
+|---|---|---|
+| `runningVersion` | text, 64 | Update key, "Good to know" |
+| `category`, `homepage`, `screenshots`, `iconUrl` | as in the contract | filter, departments, pictures |
+| `source` | text, 40 | the department's name |
+| `sourceUrl` | https address | **not sent yet**: without it an app of a source is never in a source's own department |
+| `description`, `releaseNotes` | text or `{"de","en"}`, 2000 | the page, "What's new" (one line per line) |
+| `features` | array of texts or `{"de","en"}`, 12 of 160 | the list with check marks |
+| `addedAt`, `updatedAt` | `2026-12-31` or ISO 8601 | hero, "New" mark |
+
+Today the docker app sends `category`, `homepage`, `screenshots` and `iconUrl` only for entries of a source.
 
 **Linked** means a live link (a key, not revoked) that names the app: the one at the address of the newest store row, or one whose `app_id` (the id the app gave when it linked, SD-03) is the catalog id. An app linked by hand on the consent page is linked.
 
 **Open** goes to: the origin of the live link, else the origin the owner confirmed at the last install or connect of the store (when no uninstall came after), else for the docker app its address in the settings, else the one origin of the desk (`AppOrigins`) whose first host label is the app's id. Never from a request; `ToolRules.OriginOf` keeps http and https only.
 
-**Installed apps (decision 142).** An installed app that is not a system app shows, besides the line above, **Open** (when the address is known), **Repair** and **Uninstall** on its tile and on its page, one tap each: the buttons post to `/store/<app>/reinstall` and `/store/<app>/uninstall` and are the confirmation of the step themselves (`PostButton.Confirms`). Uninstall keeps the data. Connect is only for a family app that no link names; a foreign app never shows it. A system app shows Open only. "Uninstall and delete data" is not there: the door `POST /uninstalls` has no delete flag yet (decision 142).
+**Installed apps (decisions 142 and 149).** The page of an installed app that is not a system app offers **Repair** and **Uninstall**, one tap each: the buttons post to `/store/<app>/reinstall` and `/store/<app>/uninstall` and are the confirmation of the step themselves (`PostButton.Confirms`). Uninstall keeps the data; "Uninstall and delete data" stands apart with its own question (decision 143). Connect is only for a family app that no link names; a foreign app never shows it.
 
 ## The contract with the docker app (`/api/install/v1`, docker app 0.2.1-dev.13)
 
@@ -146,7 +170,7 @@ Under the notify door of the apps of the family (`/api/apps/notify`), but its be
 
 ### On the store's pages
 
-A tile whose catalog entry has `foreign: true` shows the badge "Foreign app" ("Fremd-App") next to its state, and its install page says: "This app is not from the app family." (a second line, "This app gets access to Docker", shows only when the entry has `dockerAccess: true`, decision 143; it said "and gets access to Docker" before decision 142: the catalog has no field for the Docker socket, so the half sentence is gone) ("Diese App kommt nicht aus der App-Familie."). The Install tap of the store only starts the install for such an app: it makes NO install code (`POST /installs` carries no `hubLink`), the tile and the install page show no line or card of the family's rights, and a connect is refused (`not_connectable`); the docker app registers the app's sign-in client itself through this door. The history line of the install says `foreign` and has no rights.
+An entry with `foreign: true` stands in a source's department or in "From all over the world" (decision 149), and its page says: "This app is not from the app family." (a second line, "This app gets access to Docker", shows only when the entry has `dockerAccess: true`, decision 143; it said "and gets access to Docker" before decision 142: the catalog has no field for the Docker socket, so the half sentence is gone) ("Diese App kommt nicht aus der App-Familie."). The Install tap of the store only starts the install for such an app: it makes NO install code (`POST /installs` carries no `hubLink`), the app's page shows no card of the family's rights, and a connect is refused (`not_connectable`); the docker app registers the app's sign-in client itself through this door. The history line of the install says `foreign` and has no rights.
 
 **A foreign app with no web page (decision 141).** When the docker app answers `GET /proposal/{id}` with `409 no_page` for a foreign entry, the install page shows the foreign notice and "This app has no web page; it is installed without an address." ("Diese App hat keine Webseite; sie wird ohne Adresse installiert."), no address, reach or protection field and one Install button. Its post (`nopage=1`) asks no proposal and needs no origin: `POST /installs` goes with no `host` and no `hubLink` (the docker app refuses a `hubLink` for a foreign entry), no install code is made, the `store_installs` row has no host and no origin, and the progress page has no "Open" without an address. The tile's tap asks the proposal once and takes the same way on `no_page`. A family entry with `no_page` stays an error ("The docker app cannot propose an address for this app", code `no_page`): its link needs an address.
 

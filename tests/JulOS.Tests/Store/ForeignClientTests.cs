@@ -260,15 +260,9 @@ public class ForeignClientTests
     {
         await using var f = await Foreign.StartAsync();
         var store = (await f.Host.GetAsync("/store")).Html;
-        Assert.Contains("Foreign app", store);
+        Assert.Contains("From all over the world", store);
         Assert.Contains("action=\"/store/wiki/install\"", store);          // the tap is there
         Assert.Contains("action=\"/store/todo/install\"", store);
-        // the base app shows what it gets, the foreign app does not
-        var gets = System.Text.RegularExpressions.Regex.Matches(store, "Gets:").Count;
-        Assert.True(gets > 0);          // the base app shows what it gets
-        f.Host.Docker.Extras[Wiki]["foreign"] = false;          // the same app as a base app: one more line of rights
-        Assert.Equal(gets + 1, System.Text.RegularExpressions.Regex.Matches((await f.Host.GetAsync("/store")).Html, "Gets:").Count);
-        f.Host.Docker.Extras[Wiki]["foreign"] = true;
         var page = (await f.Host.GetAsync("/store/wiki/install")).Html;
         Assert.Contains("This app is not from the app family.", page);
         Assert.DoesNotContain("What the app gets", page);
@@ -737,7 +731,9 @@ public class ForeignClientTests
         await using var f = await Foreign.StartAsync();
         var store = await f.Host.GetAsync("/store");
         Assert.Equal(HttpStatusCode.OK, store.Status);
-        Assert.Single(System.Text.RegularExpressions.Regex.Matches(store.Html, "Foreign app"));          // the tile of the wiki; "board" has "yes" and is none
+        var world = store.Html.IndexOf("From all over the world", StringComparison.Ordinal);          // the wiki stands there; "board" has "yes" and is none
+        Assert.True(store.Html.IndexOf("href=\"/store/wiki/install\"", StringComparison.Ordinal) > world);
+        Assert.True(store.Html.IndexOf("href=\"/store/board/install\"", StringComparison.Ordinal) < world);
         var page = await f.Host.GetAsync("/store/wiki/install");
         Assert.Contains("This app is not from the app family.", page.Html);
         Assert.DoesNotContain("access to Docker", page.Html);          // the catalog has no field that says an entry asks for the Docker socket (docs/INSTALL-CONTRACT.md), so the page says nothing of it (decision 142)

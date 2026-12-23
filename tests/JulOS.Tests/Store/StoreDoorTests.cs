@@ -381,7 +381,8 @@ public class StoreDoorTests
         Assert.Equal(HttpStatusCode.OK, (await h.Links.InstallAsync(CodeOf(await CodeAsync(h, door)))).Status);
         var before = await h.Links.ScalarAsync<string>("select key_hash from connected_apps where origin = 'https://todo.example.com'");
 
-        var tiles = (await h.GetAsync("/store")).Html;
+        Assert.Contains("Rights missing", (await h.GetAsync("/store")).Html);          // the list marks it, the tap is on the app's page
+        var tiles = (await h.GetAsync("/store/todo/install")).Html;
         Assert.Equal(1, FormCount(tiles, "/store/todo/grant"));
         Assert.Contains("Not given yet:", tiles);
         Assert.Contains(">Vault<", tiles);
@@ -392,12 +393,12 @@ public class StoreDoorTests
         Assert.Equal(HttpStatusCode.Forbidden, (await h.GetAsync("/store/todo/grant", h.Member)).Status);
         Assert.False(await h.Links.ScalarAsync<bool>("select 'vault' = any(scopes) from connected_apps where origin = 'https://todo.example.com'"));
 
-        var (answer, _) = await h.TapAsync("/store/todo/grant");          // no "Really?", no address, no rights in the post: the page's own form
+        var (answer, _) = await h.TapAsync("/store/todo/grant", from: "/store/todo/install");          // no "Really?", no address, no rights in the post: the page's own form
         Assert.Equal(HttpStatusCode.SeeOther, answer.Status);
         Assert.Equal(["agent", "ai", "notify", "report", "signin", "tools", "vault"], (await h.Links.ScalarAsync<string[]>("select scopes from connected_apps where origin = 'https://todo.example.com'")).Order());
         Assert.Equal(before, await h.Links.ScalarAsync<string>("select key_hash from connected_apps where origin = 'https://todo.example.com'"));          // the key stays
         Assert.Equal(1, await h.Links.CountAsync("select count(*) from account_audit where event = 'store.grant' and detail like '%todo%rights=vault,agent%'"));
-        Assert.Equal(0, FormCount((await h.GetAsync("/store")).Html, "/store/todo/grant"));          // nothing is missing now
+        Assert.Equal(0, FormCount((await h.GetAsync("/store/todo/install")).Html, "/store/todo/grant"));          // nothing is missing now
     }
 
     [Fact]
@@ -421,10 +422,11 @@ public class StoreDoorTests
         var before = await h.Links.ScalarAsync<string>("select key_hash from connected_apps where origin = 'https://todo.example.com'");
         Assert.False(await h.Links.ScalarAsync<bool>("select 'google' = any(scopes) from connected_apps where origin = 'https://todo.example.com'"));
 
-        var tiles = (await h.GetAsync("/store")).Html;
+        Assert.Contains("Rights missing", (await h.GetAsync("/store")).Html);          // the list marks it, the tap is on the app's page
+        var tiles = (await h.GetAsync("/store/todo/install")).Html;
         Assert.Equal(1, FormCount(tiles, "/store/todo/grant"));
         Assert.Contains(">Google client<", tiles);
-        Assert.Equal(HttpStatusCode.SeeOther, (await h.TapAsync("/store/todo/grant")).Answer.Status);
+        Assert.Equal(HttpStatusCode.SeeOther, (await h.TapAsync("/store/todo/grant", from: "/store/todo/install")).Answer.Status);
         Assert.True(await h.Links.ScalarAsync<bool>("select 'google' = any(scopes) from connected_apps where origin = 'https://todo.example.com'"));
         Assert.Equal(before, await h.Links.ScalarAsync<string>("select key_hash from connected_apps where origin = 'https://todo.example.com'"));
         Assert.Equal(1, await h.Links.CountAsync("select count(*) from account_audit where event = 'store.grant' and detail like '%todo%rights=google%'"));
@@ -458,15 +460,16 @@ public class StoreDoorTests
         h.Docker.Addresses["ai"] = "https://ai.example.com";
         Assert.Equal(HttpStatusCode.OK, (await h.Links.InstallAsync(CodeOf(await CodeAsync(h, await KeyAsync(h), "ai", "https://ai.example.com")), "https://ai.example.com")).Status);
         Assert.Equal(0, await h.Links.CountAsync("select count(*) from instance_settings where key = 'tools.ai_origin'"));
-        var tiles = (await h.GetAsync("/store")).Html;
+        Assert.Contains("Rights missing", (await h.GetAsync("/store")).Html);          // the list marks it, the tap is on the app's page
+        var tiles = (await h.GetAsync("/store/ai/install")).Html;
         Assert.Equal(1, FormCount(tiles, "/store/ai/grant"));
         Assert.Contains("AI app role", tiles);
 
-        Assert.Equal(HttpStatusCode.SeeOther, (await h.TapAsync("/store/ai/grant")).Answer.Status);
+        Assert.Equal(HttpStatusCode.SeeOther, (await h.TapAsync("/store/ai/grant", from: "/store/ai/install")).Answer.Status);
         Assert.Equal(["aihost", "notify", "report", "signin", "tools"], (await h.Links.ScalarAsync<string[]>("select scopes from connected_apps where origin = 'https://ai.example.com'")).Order());
         Assert.Equal("https://ai.example.com", await h.Links.ScalarAsync<string>("select value #>> '{}' from instance_settings where key = 'tools.ai_origin'"));
         Assert.Equal(1, await h.Links.CountAsync("select count(*) from account_audit where event = 'tools.ai_origin' and detail like '%by the owner''s grant in the store%'"));
-        Assert.Equal(0, FormCount((await h.GetAsync("/store")).Html, "/store/ai/grant"));
+        Assert.Equal(0, FormCount((await h.GetAsync("/store/ai/install")).Html, "/store/ai/grant"));
     }
 
     [Fact]
@@ -495,12 +498,12 @@ public class StoreDoorTests
         // a link at an address that is not (any more) where the stack runs: the code was made while the catalog named that address, then the catalog says nothing about where the stack runs
         Assert.Equal(HttpStatusCode.OK, (await h.Links.InstallAsync(CodeOf(await CodeAsync(h, key, "ai", "https://x.attacker.example")), "https://x.attacker.example")).Status);
         h.Docker.Addresses.Remove("ai");
-        Assert.Equal(0, FormCount((await h.GetAsync("/store")).Html, "/store/ai/grant"));          // no stack address: no tap
+        Assert.Equal(0, FormCount((await h.GetAsync("/store/ai/install")).Html, "/store/ai/grant"));          // no stack address: no tap
         var none = await h.PostAsync("/store/ai/grant");
         Assert.NotEqual(HttpStatusCode.SeeOther, none.Status);
         // and the stack at its own address does not make the planted link the one to widen
         h.Docker.Addresses["ai"] = "https://ai.example.com";
-        Assert.Equal(0, FormCount((await h.GetAsync("/store")).Html, "/store/ai/grant"));
+        Assert.Equal(0, FormCount((await h.GetAsync("/store/ai/install")).Html, "/store/ai/grant"));
         Assert.NotEqual(HttpStatusCode.SeeOther, (await h.PostAsync("/store/ai/grant")).Status);
         Assert.Equal(["notify", "report", "signin", "tools"], (await h.Links.ScalarAsync<string[]>("select scopes from connected_apps where origin = 'https://x.attacker.example'")).Order());
         Assert.Equal(0, await h.Links.CountAsync("select count(*) from instance_settings where key = 'tools.ai_origin'"));
@@ -516,7 +519,7 @@ public class StoreDoorTests
         h.Docker.Extras["todo"] = new() { ["hubScopes"] = new[] { "vault" } };
         await h.Links.ConnectAsync("signin,tools");          // linked on the consent page: not by the store
         Assert.Equal(0, await h.Links.CountAsync("select count(*) from app_links where by_store"));
-        Assert.Equal(0, FormCount((await h.GetAsync("/store")).Html, "/store/todo/grant"));
+        Assert.Equal(0, FormCount((await h.GetAsync("/store/todo/install")).Html, "/store/todo/grant"));
         Assert.NotEqual(HttpStatusCode.SeeOther, (await h.PostAsync("/store/todo/grant")).Status);
         Assert.False(await h.Links.ScalarAsync<bool>("select 'vault' = any(scopes) from connected_apps where origin = 'https://todo.example.com'"));
     }
@@ -554,16 +557,16 @@ public class StoreDoorTests
         h.Docker.Extras[app] = new() { ["hubScopes"] = new[] { "tools" } };
         await ConsentAsync(h, app, "signin,notify");
         Assert.Equal(0, await h.Links.CountAsync("select count(*) from app_links where by_store"));
-        Assert.Equal(1, FormCount((await h.GetAsync("/store")).Html, "/store/" + app + "/grant"));
+        Assert.Equal(1, FormCount((await h.GetAsync("/store/" + app + "/install")).Html, "/store/" + app + "/grant"));
         Assert.Equal(HttpStatusCode.Forbidden, (await h.Links.PostAsync("/store/" + app + "/grant", h.Member, OldInstall.MemberId)).Status);
         Assert.Equal(["notify", "signin"], (await ScopesAsync(h)).Order());          // a member's tap changed nothing
 
-        Assert.Equal(HttpStatusCode.SeeOther, (await h.TapAsync("/store/" + app + "/grant")).Answer.Status);
+        Assert.Equal(HttpStatusCode.SeeOther, (await h.TapAsync("/store/" + app + "/grant", from: "/store/" + app + "/install")).Answer.Status);
         var after = await ScopesAsync(h);
         Assert.Contains("tools", after);
         Assert.DoesNotContain(after, x => StoreRules.IsStrong(x));          // plain rights only: the catalog declared no strong one
         Assert.Equal(1, await h.Links.CountAsync($"select count(*) from account_audit where event = 'store.grant' and detail like '{app} (%rights=%tools%'"));
-        Assert.Equal(0, FormCount((await h.GetAsync("/store")).Html, "/store/" + app + "/grant"));
+        Assert.Equal(0, FormCount((await h.GetAsync("/store/" + app + "/install")).Html, "/store/" + app + "/grant"));
     }
 
     /// <summary>Moves the consent link of the made-up app to another address (the address of a system app on the live install).</summary>
@@ -579,12 +582,12 @@ public class StoreDoorTests
         await using var h = await HostAsync();
         SystemApp(h, "caddy", null);
         await ConsentAsync(h, "caddy", "signin,notify");
-        Assert.Equal(0, FormCount((await h.GetAsync("/store")).Html, "/store/caddy/grant"));          // the link's first label is "todo": no tap
+        Assert.Equal(0, FormCount((await h.GetAsync("/store/caddy/install")).Html, "/store/caddy/grant"));          // the link's first label is "todo": no tap
         Assert.NotEqual(HttpStatusCode.SeeOther, (await h.PostAsync("/store/caddy/grant")).Status);
         Assert.Equal(["notify", "signin"], (await ScopesAsync(h)).Order());
         await MoveLinkAsync(h, "https://caddy.example.com");
-        Assert.Equal(1, FormCount((await h.GetAsync("/store")).Html, "/store/caddy/grant"));
-        Assert.Equal(HttpStatusCode.SeeOther, (await h.TapAsync("/store/caddy/grant")).Answer.Status);
+        Assert.Equal(1, FormCount((await h.GetAsync("/store/caddy/install")).Html, "/store/caddy/grant"));
+        Assert.Equal(HttpStatusCode.SeeOther, (await h.TapAsync("/store/caddy/grant", from: "/store/caddy/install")).Answer.Status);
         var scopes = await h.Links.ScalarAsync<string[]>("select scopes from connected_apps where origin = 'https://caddy.example.com'");
         Assert.Contains("tools", scopes);
     }
@@ -596,7 +599,7 @@ public class StoreDoorTests
         // no catalog entry at all for docker-app
         await KeyAsync(h);          // the live link of the docker app's own door at that address (the right "install")
         await h.Links.Centre.Data.ExecAsync("insert into app_links (connected_app_id, app_id, origin) select id, 'docker', origin from connected_apps where origin = $1 and key_hash is not null", CancellationToken.None, StoreHost.DockerOrigin);
-        Assert.Equal(0, FormCount((await h.GetAsync("/store")).Html, "/store/docker-app/grant"));          // no tile
+        Assert.Equal(0, FormCount((await h.GetAsync("/store/docker-app/install")).Html, "/store/docker-app/grant"));          // no tile
         var page = await h.GetAsync("/store/docker-app/grant");
         Assert.Equal(HttpStatusCode.OK, page.Status);
         Assert.Equal(1, FormCount(page.Html, "/store/docker-app/grant"));          // the page has the tap itself: the docker app has no tile
@@ -613,8 +616,8 @@ public class StoreDoorTests
         SystemApp(h, "docker-app", null);
         await KeyAsync(h);
         await h.Links.Centre.Data.ExecAsync("insert into app_links (connected_app_id, app_id, origin) select id, 'docker-app', origin from connected_apps where origin = $1 and key_hash is not null", CancellationToken.None, StoreHost.DockerOrigin);
-        Assert.Equal(1, FormCount((await h.GetAsync("/store")).Html, "/store/docker-app/grant"));
-        Assert.Equal(HttpStatusCode.SeeOther, (await h.TapAsync("/store/docker-app/grant")).Answer.Status);
+        Assert.Equal(1, FormCount((await h.GetAsync("/store/docker-app/install")).Html, "/store/docker-app/grant"));
+        Assert.Equal(HttpStatusCode.SeeOther, (await h.TapAsync("/store/docker-app/grant", from: "/store/docker-app/install")).Answer.Status);
         var scopes = await h.Links.ScalarAsync<string[]>("select scopes from connected_apps where origin = '" + StoreHost.DockerOrigin + "' and key_hash is not null");
         Assert.Contains("tools", scopes);
         Assert.Contains("install", scopes);          // nothing taken away
@@ -629,7 +632,7 @@ public class StoreDoorTests
         SystemApp(h, app, "https://other.example.com");
         h.Docker.Extras[app] = new() { ["hubScopes"] = new[] { "tools" } };
         await ConsentAsync(h, app, "signin,notify");
-        Assert.Equal(0, FormCount((await h.GetAsync("/store")).Html, "/store/" + app + "/grant"));
+        Assert.Equal(0, FormCount((await h.GetAsync("/store/" + app + "/install")).Html, "/store/" + app + "/grant"));
         var refused = await h.PostAsync("/store/" + app + "/grant");
         Assert.NotEqual(HttpStatusCode.SeeOther, refused.Status);
         Assert.Equal(["notify", "signin"], (await ScopesAsync(h)).Order());
@@ -649,7 +652,7 @@ public class StoreDoorTests
         h.Docker.Installed.Add("todo");
         h.Docker.Addresses["todo"] = "https://todo.example.com";
         await ConsentAsync(h, "todo", "signin,notify");
-        Assert.Equal(0, FormCount((await h.GetAsync("/store")).Html, "/store/todo/grant"));
+        Assert.Equal(0, FormCount((await h.GetAsync("/store/todo/install")).Html, "/store/todo/grant"));
         Assert.NotEqual(HttpStatusCode.SeeOther, (await h.PostAsync("/store/todo/grant")).Status);
         Assert.Equal(["notify", "signin"], (await ScopesAsync(h)).Order());
         Assert.Empty(StoreRules.Missing("todo", ["tools"], ["signin"]));          // for another app the rule is the strong ones only

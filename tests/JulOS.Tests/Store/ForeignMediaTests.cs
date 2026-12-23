@@ -163,18 +163,16 @@ public class ForeignMediaTests
             new Dictionary<string, object?> { ["url"] = "/api/install/v1/apps/other/screenshots/2" },
         };
         var html = (await h.GetAsync("/store/todo/install")).Html;
-        Assert.Contains("Category: Lists", html);
+        Assert.Contains(">Lists<", html);
         Assert.Matches(new Regex("<a[^>]*href=\"https://todo.example.com/about\"[^>]*>"), html);
         Assert.Matches(new Regex("<a[^>]*href=\"https://todo.example.com/about\"[^>]*rel=\"noopener noreferrer\"|<a[^>]*rel=\"noopener noreferrer\"[^>]*href=\"https://todo.example.com/about\""), html);
-        Assert.Contains("src=\"/store/media/todo/icon\"", html);
         Assert.Contains("src=\"/store/media/todo/screenshots/0\"", html);
         Assert.Contains("src=\"/store/media/todo/screenshots/1\"", html);
         Assert.DoesNotContain("/screenshots/2", html);
         Assert.Contains("A &lt;b&gt;list&lt;/b&gt;", html);
         Assert.DoesNotContain("<b>list", html);
         Assert.DoesNotContain("evil.example.com", html);
-        Assert.Contains("width=\"160\"", html);
-        Assert.Contains("height=\"120\"", html);
+        Assert.Contains("as-pictures", html);
     }
 
     [Fact]
@@ -190,11 +188,11 @@ public class ForeignMediaTests
         h.Docker.Extras["notes"] = new() { ["homepage"] = "javascript:alert(1)", ["category"] = "Notes" };
         var todo = (await h.GetAsync("/store/todo/install")).Html;
         Assert.DoesNotContain("http://todo.example.com/", todo);
-        Assert.DoesNotContain("Category:", todo);
-        Assert.Equal(6, Regex.Matches(todo, "src=\"/store/media/todo/screenshots/\\d\"").Count);
+        Assert.DoesNotContain(">Category<", todo);
+        Assert.Equal(6, Regex.Matches(todo, "<a[^>]*href=\"/store/media/todo/screenshots/\\d\"").Count);
         var notes = (await h.GetAsync("/store/notes/install")).Html;
         Assert.DoesNotContain("javascript:", notes);
-        Assert.Contains("Category: Notes", notes);
+        Assert.Contains(">Category<", notes);
     }
 
     [Theory]

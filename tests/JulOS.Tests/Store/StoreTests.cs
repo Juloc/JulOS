@@ -58,8 +58,8 @@ public class StoreTests
         Assert.Contains("signin", scopes);
         Assert.Contains("tools", scopes);
         Assert.Contains("ai", scopes);          // the AI app is connected (the stand-in)
-        var list = await h.GetAsync("/store");
-        Assert.Contains("Linked", list.Html);
+        h.Docker.Installed.Add("todo");
+        Assert.DoesNotContain("/store/todo/connect", (await h.GetAsync("/store")).Html);          // linked: no Connect
         Assert.Contains("Installed by JulOS", (await h.Links.GetAsync("/centre/apps/" + await h.Links.ScalarAsync<Guid>("select oidc_app_id from app_links"), h.Owner)).Html);
     }
 
@@ -359,19 +359,18 @@ public class StoreTests
         h.Docker.Jobs.Values.Single().Outcome = "ok";
         await h.PollAsync();
         h.Docker.Installed.Add("todo");
-        static int Marks(string html) => System.Text.RegularExpressions.Regex.Matches(html, "Linked").Count;
-        var before = Marks((await h.GetAsync("/store")).Html);
-        Assert.True(before > 0);
+        async Task<bool> ConnectKey() => (await h.GetAsync("/store")).Html.Contains("action=\"/store/todo/connect\"", StringComparison.Ordinal);
+        Assert.False(await ConnectKey());          // linked
 
         StoreHost.JobIdOf(await h.PostAsync("/store/todo/reinstall"));
-        Assert.Equal(before, Marks((await h.GetAsync("/store")).Html));          // SD-02: the newest row is a reinstall, the link is untouched
+        Assert.False(await ConnectKey());          // SD-02: the newest row is a reinstall, the link is untouched
 
         h.Docker.Jobs.Values.Last().Outcome = "ok";
         await h.PollAsync();
         StoreHost.JobIdOf(await h.PostAsync("/store/todo/uninstall"));
         h.Docker.Jobs.Values.Last().Outcome = "ok";
         await h.PollAsync();
-        Assert.True(Marks((await h.GetAsync("/store")).Html) < before);
+        Assert.True(await ConnectKey());
     }
 
     [Fact]
@@ -392,7 +391,7 @@ public class StoreTests
     }
 
     [Fact]
-    public async Task The_store_page_is_tiles_with_one_button_each_Open_for_an_installed_app_Install_for_an_available_one_none_for_a_system_app()
+    public async Task The_store_page_is_shelves_with_one_key_each_Open_for_an_installed_app_Install_for_an_available_one_none_for_a_blocked_one()
     {
         await using var h = await StoreHost.StartAsync();
         h.Docker.Extras["todo"] = new() { ["summary"] = new { en = "Tasks at a glance" } };
@@ -403,7 +402,7 @@ public class StoreTests
         await h.PollAsync();
         h.Docker.Installed.Add("todo");
         var html = (await h.GetAsync("/store")).Html;
-        Assert.Contains("v-tiles", html);
+        Assert.Contains("as-well", html);
         Assert.Contains("Tasks at a glance", html);
         Assert.Contains("href=\"https://todo.example.com\"", html);          // Open: the origin of the install
         Assert.Contains("noopener", html);

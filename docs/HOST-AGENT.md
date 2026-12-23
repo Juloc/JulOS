@@ -260,7 +260,7 @@ For the role `host` only (any other agent answers `404 unsupported`). The root h
 6. When the upgrade fails, the list cannot be read afterwards (`docker_unavailable`, `too_many`), or anything else fails after the upgrade began: **no restart**, the way back runs at once, phase `failed` with that code and `fixed` and `missing` filled. The job answers when it is done.
 7. The restart is ordered. A refusal of the helper ends in phase `failed`. When the boot id is still the same 10 minutes later: `failed` with `no_restart`.
 
-A note older than 24 hours is dropped, and so is a holder (below) that could not be started for that long; a broken or foreign note is ignored.
+An agent that ends (or a machine that goes down) during the upgrade takes the way back up at its next start, on the same or another boot id; it ends `failed` with `interrupted`. A note older than 24 hours is dropped, and so is a holder (below) that could not be started for that long; a broken or foreign note is ignored.
 
 **The way back** starts when the host agent starts, the note says `restarting` and the boot id is another one (`returning`, in its own thread). An interrupted way back (the note says `returning`, same or other boot id) is taken up again, at most 3 attempts in all, then `partial` with `interrupted` and everything that does not run in `missing`. While the phase is `installing`, `restarting` or `returning` the agent's self-update is refused (`409 busy`, the server asks again later), and the way back holds the action lock the whole time: every other writing action answers `409 busy`.
 
@@ -270,7 +270,7 @@ When a start fails because the container's **fixed** address is taken, the holde
 
 After 10 s every noted one is looked at again. `fixed` codes: `started`, `address`; `missing` codes: `gone`, `start_failed`, `stops` (stopped again or restarting in a loop), `address_shared`, `not_permitted`. `done` without a code means every noted container was seen running (or paused). Nothing is created, removed, recreated or reconfigured, and no container that did not run before is touched, except a holder of an address.
 
-`POST /v1/host/restart/repair {job}` (right `docker`, phase `partial`, else `409 not_partial`) does the way back again for what is `missing` and for the holders only, so that what a person stopped afterwards stays stopped (after `docker_away` nothing had been looked at, so all noted are). It skips the two waiting times and answers with the new state (the fields of `GET`, without the restart's `job`).
+`POST /v1/host/restart/repair {job}` (right `docker`; phase `partial`, or `failed` with something in `missing` or a holder still stopped, else `409 not_partial`) does the way back again for what is `missing` and for the holders only, so that what a person stopped afterwards stays stopped (after `docker_away` nothing had been looked at, so all noted are). It skips the two waiting times and answers with the new state (the fields of `GET`, without the restart's `job`).
 
 #### Logs from a list
 

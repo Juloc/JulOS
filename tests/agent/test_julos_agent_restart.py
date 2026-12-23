@@ -660,6 +660,58 @@ class SecondRound(Base):
         self.assertFalse(holder.running)
         self.assertEqual([], self.docker.calls)
 
+    def failed_upgrade(self, fails):
+        box = self.docker.add("a", "caddy")
+
+        def knock():
+            box.running, box.fails = False, fails
+        self.during_upgrade = knock
+        self.replies["apt.upgrade"] = {"ok": False, "code": "apt_failed"}
+        self.kernel()
+        return box
+
+    def repair(self):
+        return self.post(n=20, body={"job": job(20)}, path="/v1/host/restart/repair")
+
+    def test_repair_after_a_failed_upgrade(self):
+        box = self.failed_upgrade(fails=True)
+        self.assertEqual(("failed", "apt_failed", [{"name": "caddy", "code": "start_failed"}]), self.outcome())
+        box.fails = False
+        status, res = self.repair()
+        self.assertEqual((200, "done", None, []), (status, res["phase"], res["code"], res["missing"]))
+        self.assertTrue(box.running)
+
+    def test_no_repair_after_a_failure_with_nothing_missing(self):
+        self.failed_upgrade(fails=False)
+        self.assertEqual(("failed", "apt_failed", []), self.outcome())
+        status, res = self.repair()
+        self.assertEqual((409, "not_partial"), (status, res["error"]))
+
+    def test_docker_away_after_a_failed_upgrade_leaves_all_missing(self):
+        self.docker.add("a", "caddy")
+        self.during_upgrade = lambda: setattr(self.docker, "away_until", 10 ** 9)
+        self.replies["apt.upgrade"] = {"ok": False, "code": "apt_failed"}
+        self.kernel()
+        self.assertEqual(("failed", "apt_failed", [{"name": "caddy", "code": "start_failed"}]), self.outcome())
+
+    def killed_while_installing(self, boot):
+        box = self.docker.add("a", "caddy")
+        self.post()
+        self.edit_note(phase="installing")
+        box.running = False
+        self.fresh()
+        self.set_boot(boot)
+        self.agent.restart_resume().join(10)
+        self.assertTrue(box.running)
+        self.assertEqual(("failed", "interrupted", []), self.outcome())
+        self.assertEqual([{"name": "caddy", "code": "started"}], self.status()["fixed"])
+
+    def test_killed_while_installing_same_boot(self):
+        self.killed_while_installing(BOOT_A)
+
+    def test_killed_while_installing_other_boot(self):
+        self.killed_while_installing(BOOT_B)
+
 
 if __name__ == "__main__":
     unittest.main()

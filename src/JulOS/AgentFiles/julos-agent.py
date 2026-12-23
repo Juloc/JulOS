@@ -2648,6 +2648,9 @@ def _bring_back(note):
 
 def _end(note, code):
     """done, partial, or failed when this way back followed a failed upgrade."""
+    if note["failed"] and code in ("docker_away", "internal") and not note["missing"]:
+        for c in note["containers"]:                  # nothing was looked at: all of them are missing, so that a repair is offered
+            _add(note["missing"], c["name"], "start_failed")
     missing = {m["name"] for m in note["missing"]}
     note["fixed"] = [f for f in note["fixed"] if f["name"] not in missing]
     if note["failed"]:
@@ -2724,7 +2727,13 @@ def restart_resume():
                     _remove(RESTART_FILE)
         return _in_background(drop) if RETURN_LOCK.acquire(blocking=False) else None
     if phase == "installing":
-        save_restart_note(dict(note, phase="failed", code="interrupted", endedAt=int(time.time())))
+        # the agent (or the machine) ended during the upgrade, which may have knocked containers over: the way back, on any boot; it ends failed/interrupted
+        if RETURN_LOCK.acquire(blocking=False):
+            boot = boot_id()
+            note.update(phase="returning", failed="interrupted", attempts=1, only=None, fixed=[], missing=[],
+                        backAt=int(time.time()) if boot and boot != note["bootId"] else None)
+            save_restart_note(note)
+            return _in_background(lambda: way_back(note))
     elif phase == "restarting":
         boot = boot_id()
         if not boot or boot == note["bootId"]:
@@ -2749,17 +2758,18 @@ def restart_resume():
 
 
 def act_power_repair(body, ctx):
-    """The way back once more, for what is missing and for the holders only, after a restart that ended partial. This job holds WRITE_LOCK."""
+    """The way back once more, for what is missing and for the holders only, after a restart that ended partial, or failed with something missing or held. This job holds WRITE_LOCK."""
     if set(body) != {"job"}:
         return err(400, "invalid_request")
     if not RETURN_LOCK.acquire(blocking=False):
         return err(409, "busy")
     try:
         note = restart_note()
-        if not note or note["phase"] != "partial":
+        if note:
+            _prune_held(note)
+        if not note or not (note["phase"] == "partial" or note["phase"] == "failed" and (note["missing"] or note["held"])):
             return err(409, "not_partial")
         ctx.line("repair")
-        _prune_held(note)
         names = {m["name"] for m in note["missing"]}
         unseen = not names and note["code"] in ("docker_away", "internal")        # nothing was looked at yet: all noted
         note.update(phase="returning", code=None, endedAt=None, failed=None, attempts=1,

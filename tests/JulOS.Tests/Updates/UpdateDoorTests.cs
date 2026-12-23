@@ -81,6 +81,31 @@ public class UpdateDoorTests
     }
 
     [Fact]
+    public async Task A_start_writes_one_history_line_and_refused_starts_write_one_per_key_and_reason_an_hour()
+    {
+        await using var h = await UpdatesHost.StartAsync();
+        h.Install("todo", "1.0.0");
+        await h.RefreshAsync();
+        Task<long> Lines(string evt, string like) => h.Data.ScalarAsync<long>("select count(*) from account_audit where event = $1 and coalesce(detail, '') like $2", CancellationToken.None, evt, like);
+        Assert.Equal(HttpStatusCode.OK, (await h.StartUpdateAsync(Owner, "app:todo")).Status);
+        Assert.Equal(1, await Lines("updates.start", "Todo (app:todo) from 1.0.0 to 1.3.1, app=https://rechner.example.com"));
+        Assert.Equal(1, await h.Data.ScalarAsync<long>("select count(*) from account_audit where event = 'updates.start' and user_id = $1", CancellationToken.None, OldInstall.OwnerId));
+        for (var i = 0; i < 3; i++)
+        {
+            await h.StartUpdateAsync(Guid.NewGuid().ToString(), "app:todo");          // unknown person
+            await h.StartUpdateAsync(Member, "app:todo");          // may not see it
+            await h.StartUpdateAsync(Owner, "app:todo", key: h.KeyOther);          // no right
+        }
+        Assert.Equal(1, await Lines("updates.refused", "unknown person%"));
+        Assert.Equal(1, await Lines("updates.refused", "no right to start%"));
+        Assert.Equal(1, await Lines("updates.refused", "the key has no right updates, app=https://other.example.com"));
+        h.Clock.Advance(TimeSpan.FromHours(1) + TimeSpan.FromSeconds(1));
+        await h.StartUpdateAsync(Guid.NewGuid().ToString(), "app:todo");
+        Assert.Equal(2, await Lines("updates.refused", "unknown person%"));
+        Assert.Equal(0, await h.Data.ScalarAsync<long>("select count(*) from account_audit a where a::text like '%' || $1 || '%' or a::text like '%' || $2 || '%'", CancellationToken.None, h.Key, Member));
+    }
+
+    [Fact]
     public async Task The_list_has_the_shape_of_the_docs()
     {
         await using var h = await UpdatesHost.StartAsync();

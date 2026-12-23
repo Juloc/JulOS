@@ -671,6 +671,8 @@ history.store.reinstall = Reinstall started at the store
 history.store.settings = Settings of the store changed
 history.store.grant = Strong rights granted to a linked app in the store
 history.store.door.code = The docker app asked for an install code
+history.updates.start = Update started by an app
+history.updates.refused = Start of an update by an app refused
 history.store.door.state = The docker app asked whether an address is linked
 
 # machines (step 6a, docs/HOSTS.md)

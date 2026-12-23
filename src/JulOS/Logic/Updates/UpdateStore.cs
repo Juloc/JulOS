@@ -59,6 +59,13 @@ public static class UpdateStore
             "and not (i.state = 'done' and exists (select 1 from update_jobs j where j.id = i.job_id and j.ended_at > $3))", ct, keep, appsRead, now - TimeSpan.FromHours(1));
     }
 
+    /// <summary>The name and address of the connected app whose key called, and the name of a person, for the history of the door.</summary>
+    public static async ValueTask<(string Name, string Origin)> AppAsync(SqlTx tx, Guid id, CancellationToken ct) =>
+        (await tx.QueryAsync("select name, origin from connected_apps where id = $1", r => (r.GetString(0), r.GetString(1)), ct, id)).Cast<(string, string)?>().FirstOrDefault() ?? ("?", "?");
+
+    public static async ValueTask<string> NameOfAsync(SqlTx tx, Guid person, CancellationToken ct) =>
+        (await tx.QueryAsync("select name from users where id = $1", r => r.GetString(0), ct, person)).FirstOrDefault() ?? "?";
+
     // ---- jobs ----
 
     public const string JobColumns = "id, item_id, kind, remote_id, host_id, user_id, name, to_version, from_version, started_by, state, steps, outcome, started_at, ended_at, noticed, roles";

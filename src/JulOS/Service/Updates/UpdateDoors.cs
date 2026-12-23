@@ -1,8 +1,10 @@
 using System.Text;
 using System.Text.Json;
 using Base.Accounts;
+using Base.Core;
 using Base.Service;
 using Base.Web;
+using JulOS.Hosts;
 using JulOS.Hub;
 using JulOS.Links;
 using JulOS.Tools;
@@ -15,7 +17,20 @@ namespace JulOS.Updates;
 /// </summary>
 internal static class UpdateDoors
 {
-    public static ValueTask<bool> Check(HttpContext ctx) => ctx.RequestServices.GetRequiredService<ConnectedApps>().PassAsync(ctx, LinkRules.Updates);
+    /// <summary>The probes of a key that did not pass (is it a live key at all?) one address may make in a minute.</summary>
+    private const int ProbesPerMinute = 30;
+
+    public static async ValueTask<bool> Check(HttpContext ctx)
+    {
+        var apps = ctx.RequestServices.GetRequiredService<ConnectedApps>();
+        if (await apps.PassAsync(ctx, LinkRules.Updates)) return true;
+        // a start with a live key that lacks the right goes into the history, once an hour; the answer stays the guard's refusal
+        var hits = ctx.RequestServices.GetRequiredService<Hits>();
+        if (ctx.Request.Path == UpdatePaths.Start && ConnectedApps.BearerOf(ctx.Request) is { } bearer && hits.Allow(ConnectedApps.LimitKey(ctx, "updates-probe"), ProbesPerMinute, TimeSpan.FromMinutes(1))
+            && await apps.FindAsync(bearer, ctx.RequestAborted) is { } app && UpdateHistory.FirstThisHour(hits, app.Id, "no_right"))
+            await ctx.RequestServices.GetRequiredService<AuditStore>().AddAsync(app.Name, UpdateHistory.Refused, ctx.RequestServices.GetRequiredService<IClientReader>().Read(ctx).Address, $"the key has no right updates, app={app.Origin}", ctx.RequestAborted);
+        return false;
+    }
 
     public static void MapUpdateDoors(this IEndpointRouteBuilder app)
     {

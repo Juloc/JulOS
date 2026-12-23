@@ -39,7 +39,7 @@ public sealed record UpdateNotice(Guid Person, string? Lang, string Kind, string
 
 
 /// <summary>A start that is written but not sent: the job and the item as it was before (put back when the order is refused).</summary>
-public sealed record UpdateReservation(UpdateJob Job, UpdateItem Item);
+public sealed record UpdateReservation(UpdateJob Job, UpdateItem Item, string Who, string AppOrigin);
 
 /// <summary>What the sending of an order came to. With a refusal nothing runs; else the docker app's job or the roles that must come back, and the first steps.</summary>
 public sealed record UpdateSent(JulOS.Tools.DoorRefusal? Refusal, string? Remote, IReadOnlyList<string> Roles, IReadOnlyList<UpdateStep> Steps);

@@ -1,5 +1,7 @@
+using Base.Accounts;
 using Base.Core;
 using Base.Service;
+using JulOS.Hosts;
 using JulOS.Hub;
 using JulOS.Store;
 using JulOS.Tools;
@@ -27,6 +29,17 @@ public static class UpdateRefusals
     };
 }
 
+/// <summary>
+/// The history lines of the door (like <c>store.install</c>): <see cref="Start"/> once for a start whose order went out (the person the app named, the app, what, from, to); <see cref="Refused"/> for a start refused because the person is unknown or may not start this,
+/// or because the app's key has no right <c>updates</c>, at most once an hour per key and reason, so a caller in a loop cannot fill the history. Never the sub or the key.
+/// </summary>
+public static class UpdateHistory
+{
+    public const string Start = "updates.start", Refused = "updates.refused";
+
+    public static bool FirstThisHour(Hits hits, Guid appKey, string reason) => hits.Allow("updates-refused:" + appKey.ToString("N") + ":" + reason, 1, TimeSpan.FromHours(1));
+}
+
 /// <summary>The waiting updates a person may see (the door <c>GET /api/updates/v1</c>): what the worker stored. The owner of the centre sees every item, another person only the agents of their own machines; an unknown person, a blocked one and one with no role in the calling app are one answer.</summary>
 [NoTool("a door for connected apps, never a tool (TOOL-04)")]
 public sealed class ReadUpdatesForApp : Service<UpdateAsk, DoorAnswer<UpdateList>>
@@ -47,33 +60,49 @@ public sealed class ReadUpdatesForApp : Service<UpdateAsk, DoorAnswer<UpdateList
 /// always has its job. JulOS itself and the system apps answer <c>not_yet</c> until the docker app has its door. One job per item at a time.
 /// </summary>
 [NoTool("a door for connected apps, never a tool (TOOL-04)")]
-public sealed class ReserveUpdateForApp(TimeProvider clock) : Service<UpdateAsk, DoorAnswer<UpdateReservation>>
+public sealed class ReserveUpdateForApp(AuditStore audit, Hits hits, TimeProvider clock) : Service<UpdateAsk, DoorAnswer<UpdateReservation>>
 {
     public override ServiceInfo Info => ServiceInfo.Door(Op.Write);
 
     protected override async ValueTask<Result<DoorAnswer<UpdateReservation>>> Run(Call<UpdateAsk> c)
     {
-        if (await PersonSubs.FindInAppAsync(c.Tx, c.In.Sub, c.In.AppId, c.Ct) is not { } person) return DoorAnswer<UpdateReservation>.No(UpdateRefusals.NoPerson);
+        var (appName, appOrigin) = await UpdateStore.AppAsync(c.Tx, c.In.AppId, c.Ct);
+        if (await PersonSubs.FindInAppAsync(c.Tx, c.In.Sub, c.In.AppId, c.Ct) is not { } person)
+        {
+            if (UpdateHistory.FirstThisHour(hits, c.In.AppId, "unknown_person")) await audit.AddAsync(c.Tx, appName, UpdateHistory.Refused, c.Client.Address, $"unknown person, app={appOrigin}", c.Ct);
+            return DoorAnswer<UpdateReservation>.No(UpdateRefusals.NoPerson);
+        }
+        var who = await UpdateStore.NameOfAsync(c.Tx, person, c.Ct);
         var owner = await UpdateStore.IsOwnerAsync(c.Tx, person, c.Ct);
-        if (c.In.Id is not { Length: > 0 } id || await UpdateStore.FindItemForUpdateAsync(c.Tx, id, c.Ct) is not { } item || !UpdateRules.CanSee(item, person, owner)) return DoorAnswer<UpdateReservation>.No(UpdateRefusals.NotFound);
+        if (c.In.Id is not { Length: > 0 } id || await UpdateStore.FindItemForUpdateAsync(c.Tx, id, c.Ct) is not { } item) return DoorAnswer<UpdateReservation>.No(UpdateRefusals.NotFound);
+        if (!UpdateRules.CanSee(item, person, owner))
+        {
+            if (UpdateHistory.FirstThisHour(hits, c.In.AppId, "not_allowed")) await audit.AddAsync(c.Tx, who, UpdateHistory.Refused, c.Client.Address, $"no right to start {item.Name} ({item.Id}), app={appOrigin}", c.Ct);
+            return DoorAnswer<UpdateReservation>.No(UpdateRefusals.NotFound);
+        }
         if (UpdateRules.StartRefusal(item) is { } why) return DoorAnswer<UpdateReservation>.No(why == "running" ? UpdateRefusals.Running : UpdateRefusals.NotYet);
         var now = clock.GetUtcNow();
         var job = new UpdateJob(Guid.CreateVersion7(), item.Id, item.Kind, null, item.MachineId, item.UserId, item.Name, item.To, item.From, person, UpdateRules.Running, UpdateSteps.Waiting(item.Kind), null, now, null, false, []);
         await UpdateStore.AddJobAsync(c.Tx, job, c.Ct);
-        return DoorAnswer<UpdateReservation>.Yes(new UpdateReservation(job, item));
+        return DoorAnswer<UpdateReservation>.Yes(new UpdateReservation(job, item, who, appOrigin));
     }
 }
 
 /// <summary>The second write of a start: the order went out (the job keeps what to follow) or was refused (the job is gone, the item as it was).</summary>
 [NoTool("a door for connected apps, never a tool (TOOL-04)")]
-public sealed class SettleUpdateForApp : Service<UpdateSettle, None>
+public sealed class SettleUpdateForApp(AuditStore audit) : Service<UpdateSettle, None>
 {
     public override ServiceInfo Info => ServiceInfo.Door(Op.Write);
 
     protected override async ValueTask<Result<None>> Run(Call<UpdateSettle> c)
     {
         var (reservation, sent) = c.In;
-        if (sent.Refusal is null) await UpdateStore.SentAsync(c.Tx, reservation.Job.Id, sent.Remote, sent.Roles, sent.Steps, c.Ct);
+        if (sent.Refusal is null)
+        {
+            await UpdateStore.SentAsync(c.Tx, reservation.Job.Id, sent.Remote, sent.Roles, sent.Steps, c.Ct);
+            var job = reservation.Job;
+            await audit.AddAsync(c.Tx, reservation.Who, UpdateHistory.Start, c.Client.Address, $"{job.Name} ({job.ItemId}) from {job.From ?? "?"} to {job.To}, app={reservation.AppOrigin}", c.Ct);
+        }
         else await UpdateStore.UndoAsync(c.Tx, reservation.Job.Id, reservation.Item, c.Ct);
         return new None();
     }

@@ -148,6 +148,7 @@ public static class JulOSHost
         links.Bind(app.Services);
         app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(30) });          // the agents' link (decision 47)
         app.UseBase();
+        app.Use(JulOS.People.PeopleRedirects.Run);          // the old addresses of the people lead to /persons
         app.MapBase();
         app.MapIssuerDoors();          // the sign-in centre's doors outside /api (IssuerPaths.RawDoors)
         app.MapVaultDoors();           // the vault under /api/vault/v1 (VaultPaths.RawDoors)

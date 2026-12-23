@@ -219,7 +219,7 @@ public class AccessTests
         var worker = new RequestNoticeWorker(sp.GetRequiredService<Microsoft.Extensions.DependencyInjection.IServiceScopeFactory>(), sp.GetRequiredService<ReadRequestNotices>(), sp.GetRequiredService<MarkRequestAnnounced>(), sp.GetRequiredService<Base.Web.Notifications.Notifier>(), sp.GetRequiredService<Base.Ui.TextCatalog>(), Microsoft.Extensions.Logging.Abstractions.NullLogger<RequestNoticeWorker>.Instance);
         await worker.RoundAsync(CancellationToken.None);
         await worker.RoundAsync(CancellationToken.None);
-        Assert.Equal(1, await a.Host.CountAsync($"select count(*) from notifications where kind = 'access' and user_id = '{OldInstall.OwnerId}' and link like '/centre/apps/{AccessHost.SecondId}/requests/%' and body like '%hopeful%'"));
+        Assert.Equal(1, await a.Host.CountAsync($"select count(*) from notifications where kind = 'access' and user_id = '{OldInstall.OwnerId}' and link = '/persons' and body like '%hopeful%'"));
 
         // the owner sees the request on the page of the app and answers it
         var id = await a.Host.Data.ScalarAsync<Guid>("select id from users where name = 'hopeful'", CancellationToken.None);

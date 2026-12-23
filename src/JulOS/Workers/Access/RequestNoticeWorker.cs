@@ -8,7 +8,7 @@ namespace JulOS.Access;
 
 /// <summary>
 /// Tells the owner of the centre that a person asks to join an app (night 13 Dec: "My apps" is gone, so the waiting requests need their own way to the owner). Every few seconds it takes the requests that were not announced yet (<c>app_requests.notified</c>), sends ONE notice
-/// of the base's <see cref="Notifier"/> to the owner (the bell, the toast, the push) that links to the existing page of the request, and marks the row. It works from the committed rows, so a registration that rolled back is never announced. The kind is <c>access</c>, the key
+/// of the base's <see cref="Notifier"/> to the owner (the bell, the toast, the push) that links to the people app (/persons, the requests on top: the base's notifications carry no buttons), and marks the row. It works from the committed rows, so a registration that rolled back is never announced. The kind is <c>access</c>, the key
 /// the pair of person and app, so a later notice of the same request replaces the first. A failure is logged and tried again in the next round; the request is on the app's page all the same. It has no SQL of its own: a service reads, a service marks (SVC-01).
 /// </summary>
 public sealed class RequestNoticeWorker(IServiceScopeFactory scopes, ReadRequestNotices read, MarkRequestAnnounced mark, Notifier notifier, TextCatalog texts, ILogger<RequestNoticeWorker> log) : BackgroundService
@@ -48,13 +48,13 @@ public sealed class RequestNoticeWorker(IServiceScopeFactory scopes, ReadRequest
         }
     }
 
-    /// <summary>The notification for a request, in the language of <paramref name="set"/>: plain text, cut to the limits, linking to the page of the request (a path of this server).</summary>
+    /// <summary>The notification for a request, in the language of <paramref name="set"/>: plain text, cut to the limits, linking to the people app, where the request stands on top with Allow and Refuse.</summary>
     public static NotificationDraft Draft(TextSet set, Guid app, Guid user, string appName, string person)
     {
         static string Plain(string s) => new([.. s.Where(c => !char.IsControl(c))]);
         static string Text(TextSet set, string key) => System.Text.Encoding.UTF8.GetString(set.Get(key));
         var body = Text(set, "notice.access.body").Replace("{person}", Plain(person)).Replace("{app}", Plain(appName));
         return new NotificationDraft(Kind, Text(set, "notice.access.title"), body.Length > NotificationRules.MaxBody ? body[..NotificationRules.MaxBody] : body,
-            $"/centre/apps/{app:D}/requests/{user:D}", "info", app.ToString("N") + user.ToString("N"));
+            "/persons", "info", app.ToString("N") + user.ToString("N"));
     }
 }

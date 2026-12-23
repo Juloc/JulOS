@@ -96,8 +96,7 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
         if (v.ExceptionCount > 0) main.Add(new Notice("info", new Say("store.exceptions", ("count", v.ExceptionCount.ToString(System.Globalization.CultureInfo.InvariantCulture)))));
         // no web page: no address and no question of who reaches it, one button (decision 141)
         if (v.NoPage) { main.Add(new Notice("info", new T("store.no_page_text"))); main.Add(StoreConfirm.NoPageCard(v, Form)); return; }
-        if (!v.Foreign) main.Add(StoreConfirm.Rights(v.Rights ?? [], id: "install"));          // a foreign app gets no right of the family: the docker app registers its sign-in client itself (decision 129)
-        main.Add(StoreConfirm.Card(v, Form, _linked, connect: false, anchor: v.Foreign ? "install" : null));          // "install" is where the banner's Install leads
+        main.Add(StoreConfirm.Card(v, Form, _linked, connect: false, anchor: "install"));          // "install" is where the banner's Install leads
     }
 
     /// <summary>The strong rights the link does not hold yet, as warn badges ("Not given yet: Vault, Agents"): the words of the tap beside it.</summary>
@@ -135,7 +134,7 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
     private static IComponent Day(DateTimeOffset day) => new Markup((ref Html h) => h.ShortDate(DateOnly.FromDateTime(day.UtcDateTime)));
 
     private static Card? History(ProposalView v) => v.History is { Count: > 0 } rows
-        ? new Card("store.history", new Table<InstallRow>(rows, StorePage.Recent, "store.recent_empty") { LabelKey = "store.recent" }) : null;
+        ? new Card("store.history", new Table<InstallRow>(rows, StorePage.RecentOfOne, "store.recent_empty") { LabelKey = "store.recent" }) : null;
 
     /// <summary>
     /// The job on the app's own page (decision 150): while it runs its steps (the base's timeline, which asks for them every two seconds; without script the page reloads), the way to a question of the docker app, and at its end how it ended with what it left: the address,
@@ -166,7 +165,7 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
             if (facts.Count > 0) parts.Add(new Facts([.. facts]));
             if (row.Warnings.Count > 0) parts.Add(new El(Tag.P, new Say("store.warnings_count", ("count", row.Warnings.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)))));          // the words are the docker app's own: read there (I18N-01)
             new Card(null, [new BlockTitle(new Text(title)), .. parts]) { Id = "job" }.Write(ref h);
-            if (row.Rights is { Count: > 0 } rights) StoreConfirm.Rights(rights, "store.rights_given", "store.rights_given_hint").Write(ref h);
+            if (row.Rights is { Count: > 0 } rights) new Card("store.rights_given", StoreConfirm.Rights(rights)).Write(ref h);
         }
     }
 
@@ -276,18 +275,20 @@ public sealed class ConnectPage(ProposeInstall propose, ConnectApp connect) : Pa
         if (v.Linked) { page.Add(new Notice("ok", new T("store.linked_text"))); page.Add(StoreConfirm.Card(v, Form, _linked, connect: true, moveLink: true)); return; }
         page.Add(new Notice("info", new T("store.connect_text")));
         if (v.Problem is { } problem) page.Add(new Notice("warn", new T(StoreRules.ProblemKey(problem))));
-        page.Add(StoreConfirm.Rights(v.Rights ?? []));
         page.Add(StoreConfirm.Card(v, Form, _linked, connect: true));
     }
 }
 
 /// <summary>
-/// The owner's one tap on "Grant" at a tile (decision 119): the strong rights the app declares and its live link does not hold yet are added to the link (<see cref="GrantRights"/>). The tile's form posts here and the page goes back to the store; a GET says what the tap does and has the same button, for an app with no tile (the docker app). The owner of the centre alone.
+/// The owner's one tap on "Grant" at a tile (decision 119): the strong rights the app declares and its live link does not hold yet are added to the link (<see cref="GrantRights"/>). The tile's form posts here and the page goes back to the store; a GET says what the tap does and has the same button, for an app with no tile (the docker app).
+/// The tap never ends silently: with nothing to grant the page says so and offers to load the store list again (the docker app's page of its sources), since an old list is the usual reason. The owner of the centre alone.
 /// </summary>
 [Page("/store/{app}/grant", HubPermissions.Centre, MaxBody = 4096)]
-public sealed class GrantPage(GrantRights grant) : Page
+public sealed class GrantPage(GrantRights grant, ReadStoreSettings settings) : Page
 {
     private string _app = "";
+    private string? _nothing;          // the app's name when the tap found nothing to give
+    private string? _docker;
 
     public override ValueTask Load(PageContext c)
     {
@@ -298,12 +299,26 @@ public sealed class GrantPage(GrantRights grant) : Page
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var result = await c.Run(grant, new AppInput(c.Route("app") ?? ""));
-        return result.Ok ? PageResult.Redirect("/store") : PageResult.Again(result.Error!);
+        if (!result.Ok) return PageResult.Again(result.Error!);
+        if (result.Value.Added.Length > 0) return PageResult.Redirect("/store", "store.granted");
+        _nothing = result.Value.Label;
+        var read = await c.Run(settings, default);
+        if (read.Ok) _docker = read.Value.DockerOrigin;
+        return PageResult.Render();
     }
 
     public override void Define(PageBody page)
     {
         page.Title("store.grant_title").Sub("store.grant_sub").Action(new LinkButton("/store", "approvals.back", ButtonKind.Outline) { IconName = Ic.Left });
+        if (_nothing is { } name)
+        {
+            List<IComponent> parts = [new Notice("info", new Say("store.grant_nothing", ("name", name)))];
+            if (_docker is { } docker)
+                parts.Add(new El(Tag.Div, new LinkButton(docker + "/install/sources", "store.list_reload", ButtonKind.Primary) { IconName = Ic.Refresh, NewTab = true },
+                    new PostButton("/store/" + _app + "/grant", "store.grant_again") { IconName = Ic.Key, Kind = ButtonKind.Outline }).Class("cluster"));
+            page.Add(new Card(null, new El(Tag.Div, [.. parts]).Class("stack")));
+            return;
+        }
         page.Add(new Notice("info", new T("store.grant_text")));
         // the tap itself, for an app with no tile of its own (the docker app is not in its own catalog, decision 138)
         if (_app.Length > 0) page.Add(new PostButton("/store/" + _app + "/grant", "store.grant") { IconName = Ic.Key });

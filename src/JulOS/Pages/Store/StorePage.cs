@@ -34,7 +34,7 @@ public sealed class StorePage(ReadStore read, TimeProvider clock) : Page
     public override void Define(PageBody page)
     {
         // the page starts with the banner: the title is in the phone's bar and unseen for a screen reader (decision 150)
-        page.Title("store.title").HeadInBar();
+        page.Title("store.title").HeadInBar().SearchInPage();          // one search: the field in the page, no search key in the phone's bar
         if (_view.Problem is { } problem)
         {
             // the one thing to do next, in order: set the address, connect the docker app with the right "install", then it is reachable
@@ -92,10 +92,10 @@ public sealed class StorePage(ReadStore read, TimeProvider clock) : Page
         "files" or "dateien" => "folder",
         "media" or "medien" => "image",
         "communication" or "kommunikation" => "mail",
-        "business" or "geschäft" => "briefcase",
+        "business" or "geschäft" or "firma" or "unternehmen" => "briefcase",
         "finance" or "finanzen" => "wallet",
-        "developer" or "development" or "entwicklung" => "terminal",
-        "fun" or "games" or "spiele" or "unterhaltung" => "gamepad",
+        "developer" or "development" or "entwicklung" or "entwickler" => "terminal",
+        "fun" or "games" or "spiele" or "unterhaltung" or "spaß" or "spass" => "gamepad",
         "health" or "gesundheit" => "heart",
         "home" or "household" or "haus" or "zuhause" or "haushalt" => "home",
         "monitoring" or "überwachung" => "activity",
@@ -147,12 +147,21 @@ public sealed class StorePage(ReadStore read, TimeProvider clock) : Page
         };
     }
 
+    private static void State(ref Html h, InstallRow i) => Badge.Write(ref h, "store.job." + i.State, i.State == "done" ? "ok" : i.State == "failed" ? "danger" : "wait");
+
     /// <summary>The installs of the last days, also those of one app on its page.</summary>
     internal static readonly Column<InstallRow>[] Recent =
     [
         new("store.col.app", static (ref Html h, InstallRow i) => h.Text(i.Label)) { Link = static (ref Html h, InstallRow i) => h.SetUrl(Attr.Href, "/store/installs/", i.Id), Wrap = true },
-        new("store.col.what", static (ref Html h, InstallRow i) => h.T("store.kind." + i.Kind)),
-        new("store.col.state", static (ref Html h, InstallRow i) => Badge.Write(ref h, "store.job." + i.State, i.State == "done" ? "ok" : i.State == "failed" ? "danger" : "wait")),
+        // one cell: a phone row puts a dot between cells, which stood stray before the state's badge
+        new("store.col.what", static (ref Html h, InstallRow i) => { h.T("store.kind." + i.Kind); h.Text(" "); State(ref h, i); }),
         new("store.col.when", static (ref Html h, InstallRow i) => h.Text(h.When(i.StartedAt))) { From = ColumnFrom.M, PhoneHide = true },
+    ];
+
+    /// <summary>The same on the app's own page, without its name: a phone's row is the step (the link) with its state under it.</summary>
+    internal static readonly Column<InstallRow>[] RecentOfOne =
+    [
+        new("store.col.what", static (ref Html h, InstallRow i) => h.T("store.kind." + i.Kind)) { Link = static (ref Html h, InstallRow i) => h.SetUrl(Attr.Href, "/store/installs/", i.Id), Wrap = true },
+        new("store.col.state", State), Recent[^1],
     ];
 }

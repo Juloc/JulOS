@@ -78,18 +78,18 @@ public class StoreConnectTests
     }
 
     [Fact]
-    public async Task The_confirm_page_lists_the_rights_in_plain_words_strong_ones_marked_and_the_code_holds_exactly_those()
+    public async Task The_confirm_page_says_the_rights_in_one_sentence_and_each_strong_one_in_a_line_and_the_code_holds_exactly_those()
     {
         await using var h = await StoreHost.StartAsync();
         h.Docker.Extras["todo"] = new() { ["hubScopes"] = new[] { "agent", "vault", "bogus", "aihost" } };
         var page = (await h.GetAsync(Todo)).Html;
-        Assert.Contains("Let people sign in to this app with their JulOS account", page);
+        Assert.Contains("Signs you in with JulOS, shows notifications, can be operated by the AI, uses the AI itself and reports its errors to JulOS.", page);
+        Assert.DoesNotContain("Let people sign in to this app", page);          // the ordinary rights: the sentence, no row each
         Assert.Contains("Send requests to the agents", page);
         Assert.Contains("Store data encrypted in JulOS", page);
         Assert.DoesNotContain("Make this app the AI app", page);          // not the AI app: the right is not given
         Assert.DoesNotContain("bogus", page);
-        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(page, ">\\s*Strong\\s*<").Count);          // agent and vault carry the warn badge, sign-in, tools, notices and the AI do not
-        Assert.True(page.IndexOf("Send requests to the agents", StringComparison.Ordinal) < page.IndexOf("id=\"install-form\"", StringComparison.Ordinal));          // the rights stand before the button
+        Assert.True(page.IndexOf("Send requests to the agents", StringComparison.Ordinal) < page.IndexOf("form=\"install-form\"", StringComparison.Ordinal));          // the rights stand before the button
 
         StoreHost.JobIdOf(await h.PostAsync(Todo, ("host", "todo.example.com"), ("reach", "home")));
         var scopes = await h.Links.ScalarAsync<string[]>("select scopes from app_install_codes where hash = $1", LinkRules.Hash(h.SentCode()));
@@ -105,7 +105,6 @@ public class StoreConnectTests
         var page = (await h.GetAsync("/store/ai/install")).Html;
         Assert.Contains("Make this app the AI app of JulOS", page);
         Assert.DoesNotContain("own entry at the AI app", page);
-        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, ">\\s*Strong\\s*<"));
     }
 
     // ---- Connect ----

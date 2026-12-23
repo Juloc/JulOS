@@ -4,19 +4,39 @@ using JulOS.Links;
 namespace JulOS.Store;
 
 /// <summary>
-/// The confirm card of the store, shared by the page of an install and the page of a connect (C-14): the address, how the app is reached, the rights it will get and the one button. What the app gets stands on this page BEFORE the owner presses (decision 117): each right in plain words
-/// (the texts of the consent page, <c>connect.scope.*</c>) and a strong one marked with a warn badge (<see cref="StoreRules.IsStrong"/>).
+/// The confirm card of the store, shared by the page of an install and the page of a connect (C-14): the address, how the app is reached, the rights it will get and the one button. What the app gets stands on this page BEFORE the owner presses (decision 117): one sentence, and a line of its own for each strong right (<see cref="StoreRules.IsStrong"/>).
 /// </summary>
 internal static class StoreConfirm
 {
-    /// <summary>The rights, one row each: the plain text of the right, and for a strong one a warn badge. The same list the install code is made from (<see cref="StoreRules.RightsFor"/>).</summary>
-    public static IComponent Rights(IReadOnlyList<string> rights, string titleKey = "store.rights", string hintKey = "store.rights_hint", string? id = null) => new Card(titleKey,
-        new Muted(new T(hintKey)),
-        new RowList(rights.Select(r => (IComponent)new ListRow(new Lead(StoreRules.IsStrong(r) ? Ic.Alert : Ic.Check, StoreRules.IsStrong(r) ? "d" : null), new T(TextOf(r)), null,
-            StoreRules.IsStrong(r) ? [new Badge("store.rights.strong", "warn")] : [])))) { Id = id };
+    /// <summary>
+    /// What the app gets, said as text: ONE plain sentence of the ordinary rights in short words, and each strong right (<see cref="StoreRules.IsStrong"/>) as a line of its own with what it allows (the words of the consent page). Only the wording: the rights are the list the install
+    /// code is made from (<see cref="StoreRules.RightsFor"/>).
+    /// </summary>
+    public static IComponent Rights(IReadOnlyList<string> rights) => new RightsText(rights);
 
-    /// <summary>The text of a right: the one of the consent page for a right JulOS offers, else the plain name (never a raw word of an outside server: only rights from <see cref="StoreRules.RightsFor"/> get here).</summary>
+    /// <summary>The text of a strong right: the one of the consent page, else the plain name (never a raw word of an outside server: only rights from <see cref="StoreRules.RightsFor"/> get here).</summary>
     private static string TextOf(string right) => LinkRules.Scopes.FirstOrDefault(s => s.Key == right)?.TextKey ?? "store.rights.other";
+
+    private sealed class RightsText(IReadOnlyList<string> rights) : IComponent
+    {
+        /// <summary>The order the sentence names them in.</summary>
+        private static readonly string[] Plain = [LinkRules.SignIn, LinkRules.Notify, LinkRules.Tools, LinkRules.Ai, LinkRules.Report];
+
+        public void Write(ref Html h)
+        {
+            var words = new List<string>();
+            foreach (var r in Plain) if (rights.Contains(r)) words.Add(h.Plain("store.says." + r));
+            if (rights.Any(r => !StoreRules.IsStrong(r) && !Plain.Contains(r))) words.Add(h.Plain("store.says.other"));
+            List<IComponent> lines = [];
+            if (words.Count > 0)
+            {
+                var line = words.Count == 1 ? words[0] : string.Join(", ", words.Take(words.Count - 1)) + " " + h.Plain("store.says.and") + " " + words[^1];
+                lines.Add(new El(Tag.P, new Text(char.ToUpperInvariant(line[0]) + line[1..] + ".")));
+            }
+            lines.AddRange(rights.Where(StoreRules.IsStrong).Select(r => (IComponent)new Notice("warn", new T(TextOf(r)))));
+            new El(Tag.Div, [.. lines]).Class("stack").Write(ref h);
+        }
+    }
 
     /// <summary>The card of a foreign app with no web page: no address, reach or protection field, the post says so (<c>nopage=1</c>) and one Install button.</summary>
     public static Card NoPageCard(ProposalView v, FormState form)
@@ -29,7 +49,7 @@ internal static class StoreConfirm
     }
 
     /// <summary>
-    /// The form and its button. An install asks ONE thing, in words: who reaches the app (decision 150), with the safe answer chosen; the address the docker app proposes stands folded away to change. <paramref name="connect"/>: the post goes to <c>/store/&lt;app&gt;/connect</c>,
+    /// The form and its button. An install asks ONE thing, in words: who reaches the app (decision 150), with the safe answer chosen; the address the docker app proposes stands as text and can be changed in a fold of its own. What the app gets stands right above the button. <paramref name="connect"/>: the post goes to <c>/store/&lt;app&gt;/connect</c>,
     /// the page shows the address, reach and protection as before and the button says Connect; <paramref name="moveLink"/>: the app is linked already, the address starts empty and another one moves the link there.
     /// </summary>
     public static Card Card(ProposalView v, FormState form, string? linked, bool connect, bool moveLink = false, string? anchor = null)
@@ -43,7 +63,12 @@ internal static class StoreConfirm
             fields.Add(new ChoiceTiles("access", "store.access", form,
                 [new Tile(StoreAccess.Protected, "store.access.protected", "store.access.protected_line"), new Tile(StoreAccess.Home, "store.access.home", "store.access.home_line"), new Tile(StoreAccess.Open, "store.access.open", "store.access.open_line")], v.DefaultAccess));
             // without a proposal the address has to be typed: it stands open then
-            fields.Add(v.Host.Length == 0 || form.Problem is not null ? host : new El(Tag.Details, new El(Tag.Summary, new Say("store.address_is", ("host", v.Host))), host));
+            if (v.Host.Length == 0 || form.Problem is not null) fields.Add(host);
+            else
+            {
+                fields.Add(new El(Tag.P, new Say("store.address_is", ("host", v.Host))));
+                fields.Add(new FoldCard("store.address_change", host));
+            }
         }
         else
         {
@@ -53,10 +78,11 @@ internal static class StoreConfirm
             fields.Add(new Muted(new T("store.protected_hint")));
         }
         if (linked is not null) fields.Add(new FormCheck("replace_link", "store.replace_link", form));
+        if (!v.Foreign) fields.Add(Rights(v.Rights ?? []));          // last, right above the button; a foreign app gets no right of the family (the docker app registers its sign-in client itself, decision 129)
         return new Card("store.confirm",
             new ProblemNotice(form.Problem),
             linked is null ? new Text("") : new Notice("warn", new Say("store.link_exists", ("name", linked))),
-            new Form(path, [.. fields]) { Id = id },
-            new El(Tag.Div, new Button(connect ? "store.connect_app" : "store.install") { FormId = id, IconName = connect ? Ic.Link : Ic.Plus }, new LinkButton("/store", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }).Class("cluster")) { Id = anchor };
+            new El(Tag.Div, new Form(path, [.. fields]) { Id = id },
+                new El(Tag.Div, new Button(connect ? "store.connect_app" : "store.install") { FormId = id, IconName = connect ? Ic.Link : Ic.Plus }, new LinkButton("/store", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }).Class("cluster")).Class("stack")) { Id = anchor };
     }
 }

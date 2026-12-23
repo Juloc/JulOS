@@ -265,8 +265,8 @@ public class ForeignClientTests
         Assert.Contains("action=\"/store/todo/install\"", store);
         var page = (await f.Host.GetAsync("/store/wiki/install")).Html;
         Assert.Contains("This app is not from the app family.", page);
-        Assert.DoesNotContain("What the app gets", page);
-        Assert.Contains("What the app gets", (await f.Host.GetAsync("/store/todo/install")).Html);
+        Assert.DoesNotContain("Signs you in with JulOS", page);
+        Assert.Contains("Signs you in with JulOS", (await f.Host.GetAsync("/store/todo/install")).Html);
 
         var job = StoreHost.JobIdOf(await f.Host.PostAsync("/store/wiki/install", ("quick", "1")));
         var start = f.Host.Docker.Requests.Last(r => r.Method == HttpMethod.Post && r.Path.EndsWith("/installs", StringComparison.Ordinal));
@@ -275,7 +275,7 @@ public class ForeignClientTests
         Assert.Equal(0, await f.CountAsync("select count(*) from app_install_codes"));
         Assert.Equal(1, await f.CountAsync("select count(*) from store_installs where app = 'wiki' and coalesce(cardinality(rights), 0) = 0"));
         Assert.Equal(1, await f.CountAsync("select count(*) from account_audit where event = 'store.install' and detail like '%foreign rights=' and detail like '%wiki%'"));
-        Assert.DoesNotContain("What the app gets", (await f.Host.GetAsync("/store/installs/" + job.ToString("D"))).Html);
+        Assert.DoesNotContain("Signs you in with JulOS", (await f.Host.GetAsync("/store/installs/" + job.ToString("D"))).Html);
 
         // a base app still gets its code
         StoreHost.JobIdOf(await f.Host.PostAsync("/store/todo/install", ("quick", "1")));

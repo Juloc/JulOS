@@ -7,3 +7,5 @@
   .fa-keys { display: none; }
   .fa-menu { display: flex; }
 }
+/* the card that holds them may make a stacking context too: while the menu is open the whole card lies over what follows */
+.card:has(.fit-actions details[open]) { position: relative; z-index: 5; }

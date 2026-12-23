@@ -59,7 +59,7 @@ public sealed class DockerSession(AppConnection connection, StoreConfig config, 
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { throw new DockerAppException("docker_unreachable"); }
             if (status is 401 or 403) throw new DockerAppException("docker_unauthorized");
             JsonElement root = default;
-            try { if (text.Length > 0 && text.Length <= 1_000_000) root = JsonDocument.Parse(text).RootElement.Clone(); }
+            try { if (text.Length > 0 && text.Length <= StoreRules.MaxAnswer) root = JsonDocument.Parse(text).RootElement.Clone(); }
             catch (JsonException) { if (status is >= 200 and < 300) throw new DockerAppException("docker_bad_answer"); }
             if (status is >= 200 and < 300) return root.ValueKind == JsonValueKind.Object ? root : throw new DockerAppException("docker_bad_answer");
             throw new DockerAppException(root.ValueKind == JsonValueKind.Object && Text(root, "error") is { } code ? code : "failed");
@@ -80,7 +80,38 @@ public sealed class DockerSession(AppConnection connection, StoreConfig config, 
     {
         var id = Text(a, "id")!;
         return new DockerApp(id, Text(a, "label") is { Length: > 0 } label ? label : id, Text(a, "version"), Bool(a, "installed"), Bool(a, "database"), Text(a, "reach") is StoreRules.Internet ? StoreRules.Internet : StoreRules.Home, Bool(a, "protected"), Int(a, "exceptionCount"), Text(a, "blocked"), OptBool(a, "system"), Summary(a), Symbol(a), Bool(a, "leftover"), HubScopes(a), StoreRules.AddressHost(Text(a, "address")), Bool(a, "foreign"),
-            StoreRules.IconOk(id, Text(a, "iconUrl")), Shots(id, a), StoreRules.CategoryOf(Text(a, "category")), StoreRules.HomepageOf(Text(a, "homepage")), StoreRules.PathOf(Text(a, "path")), Bool(a, "dockerAccess"));
+            StoreRules.IconOk(id, Text(a, "iconUrl")), Shots(id, a), StoreRules.CategoryOf(Text(a, "category")), StoreRules.HomepageOf(Text(a, "homepage")), StoreRules.PathOf(Text(a, "path")), Bool(a, "dockerAccess"), About(a));
+    }
+
+    /// <summary>The optional facts of an entry beyond the list (<see cref="AppAbout"/>, decision 149): each read on its own, bounded and cleaned; null when none is there.</summary>
+    internal static AppAbout? About(JsonElement a)
+    {
+        var about = new AppAbout(
+            StoreRules.VersionOf(Text(a, "runningVersion")), StoreRules.SourceOf(Text(a, "source")), StoreRules.HomepageOf(Text(a, "sourceUrl")),
+            Words(a, "description", StoreRules.MaxDescription), Features(a), Words(a, "releaseNotes", StoreRules.MaxNotes),
+            StoreRules.DayOf(Text(a, "addedAt")), StoreRules.DayOf(Text(a, "updatedAt")));
+        return about == new AppAbout() ? null : about;
+    }
+
+    /// <summary>A text of an entry: a string, or <c>{"de","en"}</c>; control characters go (line breaks stay), a longer one is cut at <paramref name="max"/>; nothing left is null.</summary>
+    private static AppSummary? Words(JsonElement a, string name, int max) =>
+        a.ValueKind == JsonValueKind.Object && a.TryGetProperty(name, out var v) ? Words(v, max) : null;
+
+    private static AppSummary? Words(JsonElement v, int max)
+    {
+        static string? Clean(JsonElement e, int max) => e.ValueKind == JsonValueKind.String ? StoreRules.Prose(e.GetString(), max) : null;
+        var (de, en) = v.ValueKind == JsonValueKind.Object
+            ? (v.TryGetProperty("de", out var d) ? Clean(d, max) : null, v.TryGetProperty("en", out var e) ? Clean(e, max) : null)
+            : (null, Clean(v, max));
+        return de is null && en is null ? null : new AppSummary(de, en);
+    }
+
+    /// <summary>The optional <c>features</c>: an array of texts (each a string or <c>{"de","en"}</c>), at most <see cref="StoreRules.MaxFeatures"/>; an item that does not pass is left out.</summary>
+    private static IReadOnlyList<AppSummary>? Features(JsonElement a)
+    {
+        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty("features", out var list) || list.ValueKind != JsonValueKind.Array) return null;
+        List<AppSummary> found = [.. list.EnumerateArray().Select(x => Words(x, StoreRules.MaxFeature)).OfType<AppSummary>().Take(StoreRules.MaxFeatures)];
+        return found.Count == 0 ? null : found;
     }
 
     /// <summary>The optional <c>screenshots</c>: at most <see cref="StoreRules.MaxShots"/> items, each an object whose <c>url</c> is the door's own address of this app's screenshot (<see cref="StoreRules.ShotIndex"/>); the caption is text of 1 to 200 characters or none. An item that does not pass is left out, once each number. Never a failure.</summary>

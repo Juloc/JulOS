@@ -131,6 +131,29 @@ public static partial class StoreRules
     /// <summary>The most screenshots of an entry, the biggest image JulOS takes from the docker app's door and the longest category and caption it shows.</summary>
     public const int MaxShots = 6, MaxImageBytes = 256 * 1024, MaxCategory = 40, MaxCaption = 200, MaxPath = 200;
 
+    /// <summary>The longest answer of the docker app JulOS reads (the list carries the words of every app), and the bounds of the facts of an entry (<see cref="AppAbout"/>).</summary>
+    public const int MaxAnswer = 4_000_000, MaxDescription = 2000, MaxNotes = 2000, MaxFeature = 160, MaxFeatures = 12, MaxSource = 40, MaxVersion = 64;
+
+    /// <summary>A version as text: at most <see cref="MaxVersion"/> characters without control characters; else none.</summary>
+    public static string? VersionOf(string? version) => Plain(version, MaxVersion);
+
+    /// <summary>The name of a source: text of 1 to <see cref="MaxSource"/> characters without control characters; else none.</summary>
+    public static string? SourceOf(string? source) => Plain(source, MaxSource);
+
+    /// <summary>A longer text of an entry: control characters go (a line break stays), trimmed, cut at <paramref name="max"/>; nothing left is none. Only ever shown as text.</summary>
+    public static string? Prose(string? text, int max)
+    {
+        if (text is null) return null;
+        var clean = new string([.. text.Where(ch => ch == '\n' || !char.IsControl(ch))]).Trim();
+        if (clean.Length > max) clean = clean[..(char.IsHighSurrogate(clean[max - 1]) ? max - 1 : max)].TrimEnd() + "\u2026";
+        return clean.Length == 0 ? null : clean;
+    }
+
+    /// <summary>A day (<c>2026-12-31</c>, or a full ISO 8601 time) from the year 2000 on, in UTC; anything else is none.</summary>
+    public static DateTimeOffset? DayOf(string? value) =>
+        value is { Length: >= 10 and <= 40 } && value[4] == '-' && value[7] == '-'
+        && DateTimeOffset.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out var at) && at.Year >= 2000 ? at : null;
+
     /// <summary>The door's own address of an app's icon (the end of <c>/api/install/v1</c>): what JulOS asks for, made here and never taken from an entry.</summary>
     public static string IconDoor(string app) => "/apps/" + app + "/icon";
 

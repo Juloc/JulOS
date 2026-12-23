@@ -25,10 +25,11 @@ public sealed class ProposeInstall(DockerAppClient docker, IAiEntries ai, JulOS.
         var batch = c.Sql.Batch();
         var ownerRow = batch.Add(StoreErrors.IsOwnerSql, r => r.GetBoolean(0), c.UserId);
         var configRow = batch.Add(StoreSettings.ConfigSql, StoreSettings.ReadRow);
-        var live = batch.Add(StoreStore.LiveLinksSql, r => (App: r.GetString(0), Origin: r.GetString(1)));
+        var live = batch.Add(StoreStore.LiveLinksSql, r => (App: r.GetString(0), Origin: r.GetString(1), Scopes: r.GetFieldValue<string[]>(2), Id: r.GetGuid(3), ByStore: r.GetBoolean(4)));
         var latest = batch.Add($"select id, app, state, kind, linked, origin from ({StoreStore.LatestSql}) x where app = $1", r => new Latest(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetBoolean(4), r.TextOrNull(5)), c.In.App);
         var storeOrigin = batch.Add("select origin from store_installs where app = $1 and kind <> 'uninstall' and state = 'done' and origin is not null order by started_at desc limit 1", r => r.GetString(0), c.In.App);
         var lastHost = batch.Add("select host from store_installs where app = $1 and kind in ('install', 'connect') and state = 'done' and host is not null order by started_at desc limit 1", r => r.GetString(0), c.In.App);
+        var history = batch.Add($"select {StoreStore.Columns} from store_installs where app = $1 order by started_at desc limit 10", StoreStore.Read, c.In.App);
         await batch.RunAsync(c.Ct);
         if (!ownerRow.Items.Single()) return CentreErrors.OwnerOnly;
         var config = StoreSettings.Parse(configRow.Items);
@@ -49,13 +50,19 @@ public sealed class ProposeInstall(DockerAppClient docker, IAiEntries ai, JulOS.
                 catch (DockerAppException e) when (e.Code.StartsWith("caddy_", StringComparison.Ordinal) || e.Code == "catalog_unavailable") { problem = e.Code; }
             }
             var reach = proposal?.Reach ?? app.Reach;
+            var named = live.Items.Select(l => (l.App, l.Origin)).ToList();
+            var mine = live.Items.Where(l => l.App == app.Id).ToList();
+            var stackOrigin = app.Address is { } own ? StoreRules.OriginOf(own) : null;
+            var grantStack = stackOrigin ?? (app.Id == "caddy" ? StoreRules.OriginFor("caddy", mine.Select(l => l.Origin)) : null);
+            var grant = app.Installed && StoreRules.GrantLink(app.Id, mine, grantStack, config.DockerOrigin) is { } grantLink ? StoreRules.Missing(app.Id, app.HubScopes, grantLink.Scopes) : null;
             var aiOn = await ai.BaseAsync(c.Ct) is not null;
             var proposed = proposal is null ? null : c.In.Connect ? StoreRules.PlainHost(app.Id, proposal.Host, proposal.Domain) ?? proposal.Host : proposal.Host;          // a connect shows the plain name it will send
             return new ProposalView(app.Id, proposal?.Label ?? app.Label, known ?? proposed ?? "", proposal?.Domain ?? "", reach, proposal?.Protected ?? app.Protected, problem, app.Installed, app.Blocked, app.ExceptionCount, app.Database, catalog.DatabaseConfigured,
-                aiOn, System: StoreRules.IsSystem(app.Id, app.System), Rights: app.Foreign ? [] : StoreRules.RightsFor(app.Id, aiOn, app.HubScopes), Linked: StoreRules.LinkedAtStack(app.Id, live.Items, app.Address is { } stack ? StoreRules.OriginOf(stack) : null), Leftover: app.Leftover && !app.Installed, Foreign: app.Foreign, NoPage: noPage, HasIcon: app.HasIcon, Shots: app.Shots, Category: app.Category, Homepage: app.Homepage, DockerAccess: app.DockerAccess,
-                OpenAt: ReadStore.OpenAt(app, latest.Items.FirstOrDefault(), ReadStore.LinkOriginOf(app, [.. live.Items.Where(l => l.App == app.Id).Select(l => l.Origin)]), storeOrigin.Items.FirstOrDefault(), config.DockerOrigin, desk.Origins()));
+                aiOn, System: StoreRules.IsSystem(app.Id, app.System), Rights: app.Foreign ? [] : StoreRules.RightsFor(app.Id, aiOn, app.HubScopes), Linked: StoreRules.LinkedAtStack(app.Id, named, stackOrigin), Leftover: app.Leftover && !app.Installed, Foreign: app.Foreign, NoPage: noPage, HasIcon: app.HasIcon, Shots: app.Shots, Category: app.Category, Homepage: app.Homepage, DockerAccess: app.DockerAccess,
+                OpenAt: ReadStore.OpenAt(app, latest.Items.FirstOrDefault(), ReadStore.LinkOriginOf(app, [.. live.Items.Where(l => l.App == app.Id).Select(l => l.Origin)]), storeOrigin.Items.FirstOrDefault(), config.DockerOrigin, desk.Origins()),
+                Version: app.Version, Summary: app.Summary, About: app.About, Grant: grant, History: history.Items);
         }
-        catch (DockerAppException e) when (e.Code != "not_found") { return new ProposalView(c.In.App, c.In.App, "", "", StoreRules.Home, false, e.Code, false, null, 0, false, true, false, Open: false); }
+        catch (DockerAppException e) when (e.Code != "not_found") { return new ProposalView(c.In.App, c.In.App, "", "", StoreRules.Home, false, e.Code, false, null, 0, false, true, false, Open: false, History: history.Items); }
         catch (DockerAppException e) { return StoreErrors.From(e); }
     }
 }

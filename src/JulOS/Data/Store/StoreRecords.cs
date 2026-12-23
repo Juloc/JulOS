@@ -10,7 +10,14 @@ namespace JulOS.Store;
 /// </summary>
 public sealed record DockerApp(string Id, string Label, string? Version, bool Installed, bool Database, string Reach, bool Protected, int ExceptionCount, string? Blocked, bool? System = null, AppSummary? Summary = null, string? Symbol = null,
     bool Leftover = false, IReadOnlyList<string>? HubScopes = null, string? Address = null, bool Foreign = false,
-    bool HasIcon = false, IReadOnlyList<AppShot>? Shots = null, string? Category = null, string? Homepage = null, string? Path = null, bool DockerAccess = false);
+    bool HasIcon = false, IReadOnlyList<AppShot>? Shots = null, string? Category = null, string? Homepage = null, string? Path = null, bool DockerAccess = false, AppAbout? About = null);
+
+/// <summary>
+/// What the docker app may say about an app beyond what the list needs (decision 149, docs/STORE-LINK.md "What the store reads"). Every field is optional: a missing, odd or over-long one is null (or cut) and the page simply leaves it out, never a guess.
+/// <see cref="RunningVersion"/>: the version that runs here. <see cref="Source"/> and <see cref="SourceUrl"/>: the name and the https address of the source an app of a source came from (they make a source's own department). <see cref="Description"/>, <see cref="Features"/> and
+/// <see cref="Notes"/> (what is new in the version) are words of the data, shown as text. <see cref="AddedAt"/> and <see cref="UpdatedAt"/>: since when the app is in the store and when its newest version came.
+/// </summary>
+public sealed record AppAbout(string? RunningVersion = null, string? Source = null, string? SourceUrl = null, AppSummary? Description = null, IReadOnlyList<AppSummary>? Features = null, AppSummary? Notes = null, DateTimeOffset? AddedAt = null, DateTimeOffset? UpdatedAt = null);
 
 /// <summary>One screenshot of an app's entry: its number at the docker app (0 to <see cref="StoreRules.MaxShots"/> - 1, the end of the address it sent) and its caption, which is only ever shown as text. The address itself is never kept: the browser gets JulOS's own (<see cref="StoreRules.MediaPath"/>).</summary>
 public sealed record AppShot(int N, string? Caption);
@@ -54,7 +61,8 @@ public sealed record InstallRow(Guid Id, string Kind, string App, string Label, 
 
 /// <summary>An app of the list: the catalog's entry and what JulOS knows of it (its last install here, and whether the app is linked now).</summary>
 public sealed record StoreApp(string Id, string Label, string? Version, bool Installed, bool Linked, string Reach, bool Protected, int ExceptionCount, string? Blocked, bool Database, Guid? LastInstall, string? LastState, bool System = false,
-    AppSummary? Summary = null, string? Symbol = null, string? OpenAt = null, bool Leftover = false, IReadOnlyList<string>? Rights = null, IReadOnlyList<string>? Grant = null, bool Foreign = false, bool HasIcon = false);
+    AppSummary? Summary = null, string? Symbol = null, string? OpenAt = null, bool Leftover = false, IReadOnlyList<string>? Rights = null, IReadOnlyList<string>? Grant = null, bool Foreign = false, bool HasIcon = false,
+    IReadOnlyList<AppShot>? Shots = null, string? Category = null, string? Homepage = null, bool DockerAccess = false, AppAbout? About = null);
 
 /// <summary>The store's page: what is set, whether the docker app answers, its catalog and the installs of the last days. <see cref="Problem"/> is a code of the connection (<c>docker_off</c>, <c>docker_not_connected</c>, <c>docker_unreachable</c>, ...).</summary>
 public sealed record StoreView(string? DockerOrigin, string? HubInner, string? Problem, string? State, bool CaddyConnected, bool DatabaseConfigured, IReadOnlyList<StoreApp> Apps, IReadOnlyList<InstallRow> Recent);
@@ -65,7 +73,8 @@ public sealed record ProposeInput(string App, bool Connect = false);
 /// <summary>What the page of one app's install or connect shows: the entry, the proposal of the address, and what it will give the app (<see cref="Rights"/>, the rights of <see cref="StoreRules.RightsFor"/>; <see cref="Linked"/>: a live link names the app already; <see cref="Leftover"/>: only a record of it is left). <see cref="Problem"/> is a code of Caddy (the address could not be proposed), the page still lets the owner type one; <see cref="Open"/> false: the docker app could not be asked at all (the code is the problem), the page shows only that.</summary>
 public sealed record ProposalView(string App, string Label, string Host, string Domain, string Reach, bool Protected, string? Problem, bool Installed, string? Blocked, int ExceptionCount, bool Database, bool DatabaseConfigured, bool AiOn, bool Open = true, bool System = false,
     IReadOnlyList<string>? Rights = null, bool Linked = false, bool Leftover = false, bool Foreign = false, bool NoPage = false, string? OpenAt = null,
-    bool HasIcon = false, IReadOnlyList<AppShot>? Shots = null, string? Category = null, string? Homepage = null, bool DockerAccess = false);
+    bool HasIcon = false, IReadOnlyList<AppShot>? Shots = null, string? Category = null, string? Homepage = null, bool DockerAccess = false,
+    string? Version = null, AppSummary? Summary = null, AppAbout? About = null, IReadOnlyList<string>? Grant = null, IReadOnlyList<InstallRow>? History = null);
 
 /// <summary>The owner's confirmation of one install: the app, the address (edited or not) and how it is reached. <see cref="NoPage"/>: the page said the foreign app has no web page (decision 141): it is started with no address and no proposal is asked.</summary>
 /// <summary><see cref="Host"/> null: the tile's one tap, the address and the reach are the proposal (the app's own address for a connect); a typed host (also an empty one) is checked as it stands.</summary>

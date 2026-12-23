@@ -19,7 +19,7 @@ expect text no access
 open /persons/00000000-0000-7000-8000-0000000000a1
 expect text no access
 fill Access = yes
-expect text Saved
+expect no text no access
 open /persons/00000000-0000-7000-8000-0000000000a1
 expect text user
 press Block

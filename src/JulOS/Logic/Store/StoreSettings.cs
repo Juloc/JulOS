@@ -13,16 +13,19 @@ namespace JulOS.Store;
 /// </summary>
 public sealed class StoreSettings(NpgsqlDataSource db)
 {
-    public const string DockerKey = "store.dockerapp_origin", InnerKey = "store.hub_inner";
+    public const string DockerKey = "store.dockerapp_origin", InnerKey = "store.hub_inner", AccessKey = "store.default_access";
 
     public static SettingRule DockerRule => Rule(DockerKey);
     public static SettingRule InnerRule => Rule(InnerKey);
+
+    public static SettingRule AccessRule => new(AccessKey, SettingScope.Instance, v =>
+        v.ValueKind == JsonValueKind.String && v.GetString() is StoreAccess.Home or StoreAccess.Protected ? ToolSettings.Quote(v.GetString()!) : null);
 
     private static SettingRule Rule(string key) => new(key, SettingScope.Instance, v =>
         v.ValueKind == JsonValueKind.String && ToolRules.OriginOf(v.GetString()) is { } origin && origin == v.GetString() ? ToolSettings.Quote(origin) : null);
 
     /// <summary>The three values a call to the docker app needs, in ONE statement (to run on the connection of the request or of the transaction that is open: <c>await c.Sql.QueryAsync(ConfigSql, StoreSettings.ReadRow, ...)</c> then <see cref="Parse"/>).</summary>
-    public const string ConfigSql = "select key, value #>> '{}' from instance_settings where key in ('store.dockerapp_origin', 'store.hub_inner', 'oidc.issuer')";
+    public const string ConfigSql = "select key, value #>> '{}' from instance_settings where key in ('store.dockerapp_origin', 'store.hub_inner', 'store.default_access', 'oidc.issuer')";
 
     public static (string Key, string? Value) ReadRow(NpgsqlDataReader r) => (r.GetString(0), r.TextOrNull(1));
 
@@ -31,7 +34,7 @@ public sealed class StoreSettings(NpgsqlDataSource db)
     {
         string? Get(string key) => rows.Where(r => r.Key == key).Select(r => r.Value).FirstOrDefault();
         string? Origin(string key) => ToolRules.OriginOf(Get(key)) is { } origin && origin == Get(key) ? origin : null;
-        return new StoreConfig(Origin(DockerKey), Origin(InnerKey), IssuerRules.CheckIssuer(Get(IssuerSettings.Key)).Issuer);
+        return new StoreConfig(Origin(DockerKey), Origin(InnerKey), IssuerRules.CheckIssuer(Get(IssuerSettings.Key)).Issuer, StoreAccess.DefaultOf(Get(AccessKey)));
     }
 
     /// <summary>The same for a caller with no request (the worker): one trip.</summary>
@@ -39,4 +42,4 @@ public sealed class StoreSettings(NpgsqlDataSource db)
 }
 
 /// <summary>What the store needs of the settings: the address of the docker app, the inner address of JulOS for installed apps and the address of the centre (the hub of an app's link).</summary>
-public sealed record StoreConfig(string? DockerOrigin, string? HubInner, string? Issuer);
+public sealed record StoreConfig(string? DockerOrigin, string? HubInner, string? Issuer, string DefaultAccess = StoreAccess.Protected);

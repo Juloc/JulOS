@@ -117,7 +117,7 @@
 .rs2 .psh .xsw button { display: flex; flex-direction: column; align-items: stretch; min-width: 0; padding: 6px; border-radius: 16px; text-align: left; }
 .rs2 .psh .xsw button.on { background: var(--accent-soft); box-shadow: var(--ring-in-chosen); }
 .rs2 :where(.psh) .xsw .xth { display: grid; place-items: center; height: 104px; overflow: hidden; border-radius: 12px; background: var(--set-in-fill); }
-.rs2 :where(.psh) .xsw .xth img { width: 100%; height: 100%; object-fit: cover; object-position: top center; }
+.rs2 :where(.psh) .xsw .xth img { width: 100%; height: 100%; object-fit: cover; object-position: top left; }
 .rs2 :where(.psh) .xsw .xth .mk { --s: 56px; margin: 0; }
 .rs2 :where(.psh) .xsw .who { display: flex; align-items: center; gap: 11px; min-width: 0; padding: 9px 4px 4px; font-weight: 600; }
 .rs2 :where(.psh) .xsw .who .mk { --s: 28px; margin: 0; }

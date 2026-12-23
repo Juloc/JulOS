@@ -37,7 +37,7 @@
 .cm .csw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: white; box-shadow: var(--shadow-1); transition: translate .15s; }
 .cm .csw.on { background: var(--accent); }
 .cm .csw.on::after { translate: 14px 0; }
-.cm .mout { display: flex; align-items: center; gap: 6px; margin: 0; padding: 6px 10px; color: var(--text-2); font-size: 12.5px; }
+.cm .mout { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; padding: 6px 10px; color: var(--text-2); font-size: 12.5px; }
 .cm .mout .xi { width: 14px; height: 14px; }
 .rs2.rs-pc .rs-panel.sp-menu:has(.sp-clip:not([hidden])) { width: 416px; }
 .rs-phone .cm .cl { max-height: 44dvh; }

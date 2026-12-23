@@ -138,6 +138,8 @@ live-table--list-changed
 live-terminal
 locked-frame
 log
+long-list-in-an-area
+long-list-with-page-numbers
 main-and-side-column
 mark-choice
 mark-of-an-app

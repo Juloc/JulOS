@@ -5,7 +5,7 @@ namespace Base.Web.Catalogue;
 /// <summary>The examples of the views of a session and of the start with pictures (decision 972). Everything shown is made up. Same rules as <c>CatalogueExamples.cs</c>.</summary>
 internal static partial class CatalogueExamples
 {
-    [Example("Frame", "Session bar", "The flat row over a remote picture or a terminal, with its menu: a sign and a word per menu. The app's script builds the elements, the part is their look; here a standing example.", typeof(SessionBar), Wide = true)]
+    [Example("Building blocks", "Session bar", "The flat row over a remote picture or a terminal, with its menu: a sign and a word per menu. The app's script builds the elements, the part is their look; here a standing example.", typeof(SessionBar), Wide = true)]
     private static IComponent SessionBarExample()
     {
         // show
@@ -13,7 +13,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Frame", "Session on a phone", "The one row of keys at the bottom edge of a phone and the sheet directly above it, here with the machines as two columns of pictures. The app's script builds the elements, the part is their look.", typeof(SessionPhone), Wide = true)]
+    [Example("Building blocks", "Session on a phone", "The one row of keys at the bottom edge of a phone and the sheet directly above it, here with the machines as two columns of pictures. The app's script builds the elements, the part is their look.", typeof(SessionPhone), Wide = true)]
     private static IComponent SessionPhoneExample()
     {
         // show
@@ -21,7 +21,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Lists", "Start tiles", "A start of things one opens, each with its last picture: the first one large with a key to go on, the others beside it; on a phone rows below. A right click or the dots hold a tile's menu.", typeof(StartTiles), typeof(StartTile), Wide = true)]
+    [Example("Building blocks", "Start tiles", "A start of things one opens, each with its last picture: the first one large with a key to go on, the others beside it; on a phone rows below. A right click or the dots hold a tile's menu.", typeof(StartTiles), typeof(StartTile), Wide = true)]
     private static IComponent StartTilesExample()
     {
         // show
@@ -44,7 +44,7 @@ internal static partial class CatalogueExamples
 
 internal static partial class CatalogueExamples
 {
-    [Example("Frame", "Session files", "This device beside the computer: folders and files, what is on its way and what arrived, and the keys that send. The app's script builds the elements, the part is their look; here one side.", typeof(SessionFiles), Wide = true)]
+    [Example("Building blocks", "Session files", "This device beside the computer: folders and files, what is on its way and what arrived, and the keys that send. The app's script builds the elements, the part is their look; here one side.", typeof(SessionFiles), Wide = true)]
     private static IComponent SessionFilesExample()
     {
         // show
@@ -52,7 +52,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Frame", "Session clipboard", "What was copied, with a pin and what can be done with an entry. The app's script builds the elements, the part is their look.", typeof(SessionClipboard), Wide = true)]
+    [Example("Building blocks", "Session clipboard", "What was copied, with a pin and what can be done with an entry. The app's script builds the elements, the part is their look.", typeof(SessionClipboard), Wide = true)]
     private static IComponent SessionClipboardExample()
     {
         // show

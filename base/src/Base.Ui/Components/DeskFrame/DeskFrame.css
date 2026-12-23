@@ -229,8 +229,9 @@ b-desk.dragging iframe { pointer-events: none; }
 .d-dock.inline { position: relative; inset: auto; height: 60px; width: 100%; max-width: 760px; margin: 0 auto; border-radius: 22px; }
 .d-dk { position: relative; display: grid; place-items: center; width: calc(var(--bar-h) - 12px); height: calc(var(--bar-h) - 12px); padding: 0; border: 0; border-radius: var(--r-s); background: none; color: inherit; cursor: pointer; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .d-dk:hover, .d-dk:focus-visible, .d-dk.open { background: color-mix(in oklab, var(--text) 10%, transparent); outline: none; }
-.d-dk .ico { --i: calc(var(--bar-h) - 24px); }
-.d-rgroup .d-dk { width: calc(var(--bar-h) - 18px); height: calc(var(--bar-h) - 18px); }      /* a key's plate stays well inside the tile of the remote group */
+.d-dk .ico { --i: calc(var(--bar-h) - 20px); }
+.d-rgroup .d-dk { width: calc(var(--bar-h) - 18px); height: calc(var(--bar-h) - 18px); }
+.d-rgroup .d-dk .ico { --i: calc(var(--bar-h) - 24px); }      /* a key's plate stays well inside the tile of the remote group */
 .d-dk[data-focused] { background: var(--key-fill); box-shadow: var(--raised); }       /* the active app: a light raised plate under its picture (decision 850) */
 .d-dk[data-focused]:hover, .d-dk[data-focused]:focus-visible { background: var(--accent-soft); box-shadow: var(--ring-key-on); }
 .d-item { display: grid; }
@@ -292,7 +293,7 @@ b-desk:defined .d-keys b-menu { display: none; }      /* with script a key's men
 .d-wlist .wrow { min-height: 37px; border-radius: 12px; gap: 3px; padding-right: 5px; }
 .d-wlist .wrow-t { gap: 6px; padding: 0 11px; font-size: var(--text-s); }
 .d-wlist .wrow-t > em { font-size: 11px; }
-.d-wlist .wrow .rx { width: 30px; height: 30px; background: none; box-shadow: none; }
+.d-wlist .wrow .rx { width: 26px; height: 26px; margin-inline: 2px; border-radius: 50%; background: color-mix(in oklab, var(--text) 8%, transparent); box-shadow: none; }
 .d-wlist .wrow .rx .icon { width: 13px; height: 13px; }
 .d-pop-t { padding: 7px 10px 9px; font: 650 var(--text-xs)/1.2 var(--font); color: var(--text-2); }
 .d-pop-h { display: flex; align-items: center; gap: 11px; margin-bottom: 4px; padding: 7px 10px 11px; border-bottom: 1px solid var(--line); font: 650 var(--text-s)/1.2 var(--font); }

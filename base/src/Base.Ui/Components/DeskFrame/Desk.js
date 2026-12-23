@@ -231,6 +231,8 @@ class BDesk extends HTMLElement {
 
   #setState(win, state) {
     if (state !== 'min' && win.classList.contains('st-min')) this.#arrive(win);
+    if (state === 'min' && this.#state(win) !== 'min') win.dataset.was = this.#state(win);      // large or snapped: it comes back as it went
+    else if (state !== 'min') delete win.dataset.was;
     for (const s of STATES) win.classList.remove('st-' + s);
     if (state !== 'normal') win.classList.add('st-' + state);
     if (state !== 'min') this.#live(win);
@@ -299,7 +301,7 @@ class BDesk extends HTMLElement {
 
   #focus(win, save = true) {
     this.#frontRemote = null;
-    if (this.#state(win) === 'min') this.#setState(win, 'normal');
+    if (this.#state(win) === 'min') this.#setState(win, win.dataset.was ?? 'normal');
     const others = this.#all.filter((w) => w !== win).sort((a, b) => (parseInt(a.style.zIndex, 10) || Z0) - (parseInt(b.style.zIndex, 10) || Z0));
     for (const w of others) if (w.classList.contains('focus') && w.querySelector(':scope > .d-wbar > .d-wtools[data-program]')) this.#tell(w, { t: 'base.desk.blur' });      // its menus under the title bar close
     others.forEach((w, i) => { w.classList.remove('focus'); w.style.zIndex = String(Math.min(Z0 + i, Z1 - 1)); });

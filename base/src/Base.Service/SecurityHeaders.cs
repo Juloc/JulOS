@@ -117,14 +117,14 @@ public static class SecurityHeaders
     /// <summary>Set by the middleware from <c>BaseAppOptions.Microphone</c>, never from a request: the app's own pages may ask for the microphone (the browser still asks the person). Camera and the rest stay forbidden.</summary>
     public const string MicrophoneKey = "base.microphone";
 
-    /// <summary>The origins of programs in a window that may ask for the microphone (decision 966): a list only the desktop's own code writes from what the owner connected, never from a request. Each is an https origin, or it is left out.</summary>
+    /// <summary>The origins of programs in a window that may ask for the microphone (decision 966): a list only the desktop's own code writes from what the owner connected, never from a request. Each is an https origin (or this machine's own, for a try on localhost), or it is left out.</summary>
     public const string MicrophoneForKey = "base.microphone-for";
 
     /// <summary>The policy with the microphone for this app's own pages (<paramref name="self"/>) and for <paramref name="origins"/>.</summary>
     internal static string PermissionsFor(bool self, IReadOnlyList<string>? origins)
     {
         List<string> who = self ? ["self"] : [];
-        foreach (var o in origins ?? []) if (Uri.TryCreate(o, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps && u.GetLeftPart(UriPartial.Authority) == o) who.Add("\"" + o + "\"");
+        foreach (var o in origins ?? []) if (Uri.TryCreate(o, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttps || u.IsLoopback) && u.GetLeftPart(UriPartial.Authority) == o) who.Add("\"" + o + "\"");
         return Permissions.Replace("microphone=()", "microphone=(" + string.Join(' ', who) + ")", StringComparison.Ordinal);
     }
 

@@ -209,7 +209,7 @@ public class HostsPageTests
             Assert.Equal(HttpStatusCode.UnprocessableEntity, post.Status);
             Assert.Null(post.Location);
             Assert.Contains("This step is not known", post.Html);
-            Assert.DoesNotContain("Saved", post.Html);
+            Assert.DoesNotContain(">Saved", post.Html);          // the hint itself; the word also stands in an attribute of the form that saves at once
         }
         Assert.Equal(HttpStatusCode.NotFound, (await h.PostAsync($"/hosts/{Guid.NewGuid()}", h.Alice, ("do", "nothing"))).Status);          // still only the person's own machine
     }

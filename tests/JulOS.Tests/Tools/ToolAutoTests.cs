@@ -37,6 +37,59 @@ public class ToolAutoTests
     }
 
     [Fact]
+    public async Task A_tool_that_goes_out_is_not_automatic_and_runs_on_the_approval_of_its_values_only()
+    {
+        await using var h = await ToolsHost.StartAsync();
+        await h.ClientAsync("propose");
+        await AutoAsync(h, true);
+        async Task<string?> ModeAsync(bool goesOut, Guid? proposal = null)
+        {
+            var body = $$"""{"sub":"{{OldInstall.MemberSub}}","app":"{{h.AppAddress}}","kind":"agent","tool":"save_item","arguments":{"title":"x"},"outside":false,"chat":"chat-1","goesOut":{{(goesOut ? "true" : "false")}}{{(proposal is { } p ? $",\"proposal\":\"{p}\"" : "")}}}""";
+            var answer = await h.SendAsync(HttpMethod.Post, ToolPaths.Statement, body, ToolsHost.ClientA);
+            Assert.Equal(HttpStatusCode.OK, answer.Status);
+            return answer.Text("mode");
+        }
+        Assert.Equal("chat", await ModeAsync(goesOut: false));
+        Assert.Equal("read", await ModeAsync(goesOut: true));                    // the app refuses it in this mode, so the AI app has to ask
+        var asked = await h.ProposeAsync();
+        var id = Guid.Parse(asked.Text("proposal")!);
+        await h.Data.ExecAsync("update tool_proposals set state = 'approved', decided_at = now(), usable_until = now() + interval '5 minutes' where id = $1", id);
+        Assert.Equal("approved", await ModeAsync(goesOut: true, id));
+        Assert.Equal("read", await ModeAsync(goesOut: true));                    // used once
+    }
+
+    [Fact]
+    public async Task A_request_that_goes_out_gets_a_sheet_without_a_yes_for_the_chat_and_a_card_is_no_yes_for_it()
+    {
+        await using var h = await ToolsHost.StartAsync();
+        await h.ClientAsync("propose");
+        string Body(string extra) => $$"""{"sub":"{{OldInstall.MemberSub}}","app":"{{h.AppAddress}}","tool":"save_item","title":"Add an entry","danger":"routine","arguments":{"title":"x"},"chat":"chat-1",{{extra}}}""";
+        // a mark that is no true or false is refused, never read as "stays inside"
+        Assert.Equal(HttpStatusCode.BadRequest, (await h.SendAsync(HttpMethod.Post, ToolPaths.Statement, Body("\"kind\":\"agent\",\"goesOut\":\"true\""))).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await h.SendAsync(HttpMethod.Post, ToolPaths.Proposals, Body("\"kind\":\"agent\",\"goesOut\":1"))).Status);
+
+        // the press of a card waits for the sheet
+        var card = $"\"kind\":\"card\",\"card\":{{\"id\":\"card-0001\",\"confirmedAt\":\"{h.Clock.GetUtcNow():O}\"}},\"goesOut\":true,\"reason\":\"read from: Mail\"";
+        var made = await h.SendAsync(HttpMethod.Post, ToolPaths.Proposals, Body(card));
+        Assert.Equal("waiting", made.Text("state"));
+        var id = Guid.Parse(made.Text("proposal")!);
+
+        var person = await h.PersonAsync(OldInstall.MemberId);
+        var html = await person.HtmlAsync("/approvals/" + id);
+        Assert.Contains("The AI app says:", html);
+        Assert.DoesNotContain("value=\"chat\"", html);
+        await person.PostAsync("/approvals/" + id, false, ("do", "chat"), ("fingerprint", await h.FingerprintOfAsync(id)));
+        Assert.Equal("waiting", await h.Data.ScalarAsync<string>("select state from tool_proposals where id = $1", id));
+
+        // a card's yes given before the mark was known runs nothing, and asking again puts a new request on the sheet
+        await h.Data.ExecAsync("update tool_proposals set state = 'approved', card = true, decided_at = now(), usable_until = now() + interval '5 minutes' where id = $1", id);
+        Assert.Equal(HttpStatusCode.Conflict, (await h.SendAsync(HttpMethod.Post, ToolPaths.Statement, Body($"\"kind\":\"agent\",\"goesOut\":true,\"proposal\":\"{id}\""))).Status);
+        var again = await h.SendAsync(HttpMethod.Post, ToolPaths.Proposals, Body("\"kind\":\"agent\",\"goesOut\":true"));
+        Assert.Equal("waiting", again.Text("state"));
+        Assert.NotEqual(id.ToString(), again.Text("proposal"));
+    }
+
+    [Fact]
     public async Task One_plain_tap_with_no_Really_makes_the_client_automatic_once_and_the_page_shows_propose_and_the_line()
     {
         await using var h = await ToolsHost.StartAsync();

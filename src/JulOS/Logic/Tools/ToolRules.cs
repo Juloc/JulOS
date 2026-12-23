@@ -15,7 +15,7 @@ public static partial class ToolRules
 
     public const string ClientHeader = "X-Tool-Client", ClientNameHeader = "X-Tool-Client-Name";
     public const string ViaPrefix = "über die KI-App: ";
-    public const int BodyCap = 16 * 1024, SmallBodyCap = 1024, MaxApp = 200;
+    public const int BodyCap = 80 * 1024, SmallBodyCap = 1024, MaxApp = 200;
     public const int PerClientPerMinute = 120, PerKeyPerMinute = 600, MaxOpenWaitsPerKey = 20, MaxWaitSeconds = 25;
     /// <summary>So many clients (the AI app's clients) a person has at most; one more is refused.</summary>
     public const int MaxClients = 50;

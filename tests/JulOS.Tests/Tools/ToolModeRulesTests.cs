@@ -40,6 +40,18 @@ public class ToolModeRulesTests
     public void An_automatic_client_is_in_the_mode_chat_at_level_propose_and_every_other_rule_stays(bool method, ClientLevel level, ClientKind kind, bool outside, bool trusted, bool approval, bool chat, ToolMode expected) =>
         Assert.Equal(expected, ToolModeRules.Decide(method, level, kind, outside, trusted, approval, chat, auto: true));
 
+    [Theory]
+    [InlineData(ClientKind.Agent, false, false, true)]
+    [InlineData(ClientKind.Agent, true, true, false)]
+    [InlineData(ClientKind.Agent, true, true, true)]
+    [InlineData(ClientKind.Assistant, false, false, false)]
+    [InlineData(ClientKind.Assistant, true, true, true)]
+    public void A_tool_that_goes_out_runs_on_an_approval_only(ClientKind kind, bool trusted, bool chat, bool auto)
+    {
+        Assert.Equal(ToolMode.Read, ToolModeRules.Decide(false, ClientLevel.Propose, kind, false, trusted, false, chat, auto, goesOut: true));
+        Assert.Equal(ToolMode.Approved, ToolModeRules.Decide(false, ClientLevel.Propose, kind, false, trusted, true, chat, auto, goesOut: true));
+    }
+
     [Fact]
     public void A_client_that_is_not_automatic_is_decided_as_before()
     {

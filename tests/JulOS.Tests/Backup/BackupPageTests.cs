@@ -272,13 +272,13 @@ public partial class BackupPageTests
     }
 
     [Fact]
-    public async Task The_settings_page_links_to_the_backup_for_the_owner_only()
+    public async Task The_administration_links_to_the_backup_for_the_owner_only()
     {
         await using var h = await BackupHost.StartAsync();
         var owner = await h.Host.SessionOfAsync(OldInstall.OwnerId);
         var member = await h.Host.SessionOfAsync(OldInstall.MemberId);
-        Assert.Contains(Page, (await h.GetAsync("/settings", owner)).Html);
-        Assert.DoesNotContain(Page, (await h.GetAsync("/settings", member)).Html);
+        Assert.Contains(Page, (await h.GetAsync("/administration", owner)).Html);       // base decision 859: the administration has its own list, not the settings
+        foreach (var list in new[] { "/settings", "/administration" }) Assert.DoesNotContain(Page, (await h.GetAsync(list, member)).Html);
     }
 
     [Fact]

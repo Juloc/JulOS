@@ -123,7 +123,7 @@ public sealed class PersonsPage(ReadPeopleAccess access, ListPeople list, Approv
             page.Add(new Toast(new Say(done.Key, ("name", done.Person), ("app", done.App)), done.Undo.Length == 0 ? null : new HintAction(done.Undo, "persons.undo", Post: true)));
         if (_access.Requests.Count > 0)
             page.Add(new Card("persons.requests", new RowList([.. _access.Requests.Select(Request)])) { Flush = true });
-        page.Add(new FilterBar("persons.title", "/persons", []) { SearchValue = _search, SearchPlaceholderKey = "persons.search" });
+        page.Add(new Toolbar("persons.title", "/persons") { SearchValue = _search, SearchPlaceholderKey = "persons.search" });
         page.Add(new Table<PersonListed>(_people, Columns, "persons.none") { LabelKey = "persons.title", Explorer = true, Empty = new EmptyState(Ic.User, "persons.none") });
     }
 }

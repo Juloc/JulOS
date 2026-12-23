@@ -59,7 +59,7 @@ public sealed class PersonInvitePage(ReadInviteChoices read, InviteByOwner byOwn
         const string id = "invite-form";
         var fields = new List<IComponent>
         {
-            new FormControl("name", "people.name", Form, maxLength: 100).Hint("people.name_hint").Hints("off").Raw().Required().Autofocus(),
+            new FormControl("name", "persons.name", Form, maxLength: 100).Hint("people.name_hint").Hints("off").Raw().Required().Autofocus(),
             new El(Tag.Strong, new T("persons.which_apps")),
         };
         foreach (var app in _choices.Apps)

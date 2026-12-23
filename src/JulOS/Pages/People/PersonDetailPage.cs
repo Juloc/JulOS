@@ -101,7 +101,7 @@ public sealed class PersonDetailPage(ReadPersonAccess access, ListPeople list, R
             new HiddenField("do", "app"),
             new HiddenField("app", app.Id.ToString("D")),
             new HiddenField("default", app.DefaultRole),
-            new FormSwitch("on", "persons.switch", Form, start: role is not null) { Words = [("app", app.Name)] },
+            new FormSwitch("on", "persons.switch", Form, start: role is not null),
         };
         if (role is not null && app.Roles.Count > 1)
             parts.Add(new FormSelect("role", "persons.role_in", Form, [.. app.Roles.Select(r => new Choice(r, "", Text: r))], role) { Id = "role-" + app.Id.ToString("N") });
@@ -158,7 +158,7 @@ public sealed class PersonDetailPage(ReadPersonAccess access, ListPeople list, R
         var rows = _people.Select(x => new SplitRow(x.Person.Id.ToString("N"), $"/persons/{x.Person.Id:D}", x.Person.Name, "")
         {
             Lead = new Avatar(x.Person.Name),
-            Line = null,
+            Line = Words("people.state." + x.Person.State),
             Current = x.Person.Id == p.Id,
         });
         page.Add(new SplitView(new SplitPane(new SplitList("/persons", "persons.title", rows)) { TitleKey = "persons.title" }, new SplitPane(entry) { Title = p.Name }));

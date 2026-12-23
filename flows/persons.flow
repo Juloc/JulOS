@@ -11,21 +11,23 @@ press Refuse
 expect text Refused: pia, Calendar
 press Undo
 expect text pia wants to use Calendar
-press ines
+press * ines
 expect url /persons/*
 expect text May use
-fill Access to Calendar = no
+fill Access = no
 expect text no access
 open /persons/00000000-0000-7000-8000-0000000000a1
 expect text no access
-fill Access to Calendar = yes
+fill Access = yes
 expect text Saved
 open /persons/00000000-0000-7000-8000-0000000000a1
 expect text user
 press Block
+expect text Block this person?
 press Block
 expect text Blocked
 press Unblock
+expect text Unblock this person?
 press Unblock
 expect text Active
 open /persons

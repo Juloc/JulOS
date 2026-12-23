@@ -143,6 +143,9 @@ public sealed class MediaHero(string title, string text) : IComponent
     /// <summary>The address of the glass pill with the arrow and "Back" at the top left INSIDE the banner, for a details page whose head is the banner (the page then writes no head of its own); null for none. Without script (or with no history) the pill follows this address (the app passes the list); with script, when the person came from exactly that address in one step (the pages note it in sessionStorage; base sends no referrer), it goes back in the history, so the list shows as it was at the same scroll place (<c>MediaBack.js</c>, loaded by the rows, the bar and the banner).</summary>
     public string? Back { get; init; }
 
+    /// <summary>The way back stands in the banner from 900 px only: a page with <see cref="PageBody.Back"/> has it in the phone's bar already.</summary>
+    public bool BackWideOnly { get; init; }
+
     /// <summary>The address of the poster drawn at the right of the banner (decoration, empty alt: the buttons lead on); null for none.</summary>
     public string? Poster { get; init; }
 
@@ -179,7 +182,7 @@ public sealed class MediaHero(string title, string text) : IComponent
         if (Back is not null)
         {
             h.Use("c/MediaBack.js");
-            h.Open(Tag.Div); h.Class("media-hero-back"u8);
+            h.Open(Tag.Div); h.Class("media-hero-back"u8); if (BackWideOnly) h.Class("wide-only"u8);
             h.Open(Tag.BBack);
             new LinkButton(Back, "common.back", ButtonKind.Quiet) { IconName = Ic.Left }.Write(ref h);
             h.Close(Tag.BBack);

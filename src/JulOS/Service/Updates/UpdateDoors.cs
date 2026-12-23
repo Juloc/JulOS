@@ -104,7 +104,12 @@ internal static class UpdateDoors
         var sent = await ctx.RequestServices.GetRequiredService<UpdateSender>().SendAsync(reservation);
         var settled = await scope.Run(ctx.RequestServices.GetRequiredService<SettleUpdateForApp>(), new UpdateSettle(reservation, sent), CancellationToken.None);
         if (!settled.Ok) { await Refusal(ctx, UpdateRefusals.Failed); return; }
-        if (sent.Refusal is { } no) { await Refusal(ctx, no); return; }
+        if (sent.Refusal is { } no)
+        {
+            if (no.Code == UpdateRefusals.Changed.Code) ctx.RequestServices.GetRequiredService<UpdateWorker>().RefreshSoon();          // the list is made again at the next round
+            await Refusal(ctx, no);
+            return;
+        }
         await JobId(ctx, reservation.Job.Id);
     }
 

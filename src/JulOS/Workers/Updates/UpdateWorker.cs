@@ -27,6 +27,10 @@ public sealed class UpdateWorker(IServiceScopeFactory scopes, DockerAppClient do
     private DateTimeOffset _nextRefresh = DateTimeOffset.MinValue;
     private TimeSpan _backoff = TimeSpan.Zero;
     private bool _noticesDue = true;
+    private volatile bool _listStale;
+
+    /// <summary>Makes the list again at the next round (a start found that the list names another version than the source would install).</summary>
+    public void RefreshSoon() => _listStale = true;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -46,8 +50,9 @@ public sealed class UpdateWorker(IServiceScopeFactory scopes, DockerAppClient do
     /// <summary>One round. The three parts stand alone: one that fails is logged and does not stop the others; a failed refresh waits longer each time (1 minute, doubling, at most <see cref="RefreshEvery"/>).</summary>
     public async Task RoundAsync(CancellationToken ct)
     {
-        if (clock.GetUtcNow() >= _nextRefresh)
+        if (_listStale || clock.GetUtcNow() >= _nextRefresh)
         {
+            _listStale = false;
             if (await TryAsync("list", () => RefreshAsync(ct))) { _backoff = TimeSpan.Zero; _nextRefresh = clock.GetUtcNow() + RefreshEvery; _noticesDue = true; }
             else
             {

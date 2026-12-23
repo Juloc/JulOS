@@ -286,6 +286,27 @@ public class UpdateDoorTests
     }
 
     [Fact]
+    public async Task A_start_for_another_version_than_the_list_names_is_refused_as_changed_and_the_list_is_made_again()
+    {
+        await using var h = await UpdatesHost.StartAsync();
+        h.Install("todo", "1.0.0");
+        await h.RefreshAsync();
+        foreach (var (catalog, running) in new[] { ("1.4.0", "1.0.0"), ("1.2.0", "1.0.0"), ("1.3.1", "1.5.0") })          // newer, older, and what runs is ahead already
+        {
+            h.Docker.Catalog[0] = ("todo", "Todo", catalog, false, "home", 0, null);
+            h.Install("todo", running);
+            var no = await h.StartUpdateAsync(Owner, "app:todo");
+            Assert.Equal((HttpStatusCode.Conflict, "changed"), (no.Status, no.Code));
+        }
+        Assert.DoesNotContain(h.Docker.Requests, r => r.Path.EndsWith("/installs"));
+        Assert.Equal(0L, await h.Data.ScalarAsync<long>("select count(*) from update_jobs", CancellationToken.None));
+        h.Docker.Catalog[0] = ("todo", "Todo", "1.4.0", false, "home", 0, null);
+        h.Install("todo", "1.0.0");
+        await h.Worker.RoundAsync(CancellationToken.None);          // the refusal asked for the list to be made again
+        Assert.Equal("1.4.0", (await h.ListAsync(Owner)).Body.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("id").GetString() == "app:todo").GetProperty("to").GetString());
+    }
+
+    [Fact]
     public async Task A_rolled_back_update_is_put_back_with_its_notice_and_a_refusal_of_the_docker_app_starts_nothing()
     {
         await using var h = await UpdatesHost.StartAsync();

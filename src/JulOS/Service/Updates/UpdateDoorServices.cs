@@ -12,7 +12,7 @@ namespace JulOS.Updates;
 public static class UpdateRefusals
 {
     public static readonly DoorRefusal NoPerson = new(404, "unknown_person", "No such person."), NotFound = new(404, "not_found", "No such update."), BadRequest = new(400, "bad_request", "The body must be a JSON object: {\"id\"}."),
-        NotYet = new(409, "not_yet", "This update has no button yet."), Running = new(409, "running", "This update is running."), Unreachable = new(502, "unreachable", "The machine's agent is not connected."),
+        NotYet = new(409, "not_yet", "This update has no button yet."), Running = new(409, "running", "This update is running."), Changed = new(409, "changed", "Another version waits now; read the list again."), Unreachable = new(502, "unreachable", "The machine's agent is not connected."),
         Failed = new(502, "failed", "The update could not be started.");
 
     /// <summary>A refusal of the docker app: its own fixed code (a busy install is <c>install_busy</c>), 409 for what the person can change, 502 for a connection that failed.</summary>

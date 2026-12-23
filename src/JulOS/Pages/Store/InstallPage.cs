@@ -50,7 +50,8 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
             return;
         }
         // the title is the app's name, never its id (decision 142); the banner carries the way back (decision 149)
-        page.TitleOf(v.Label).HeadInBar();
+        if (StoreLook.Pictured(v.App, v.Shots, v.HasIcon)) page.TitleOf(v.Label).HeadInBar();
+        else page.TitleOf(v.Label).Action(new LinkButton("/store", "approvals.back", ButtonKind.Outline) { IconName = Ic.Left });          // a banner without a picture has no way back of its own
         page.Add(new Banner(v));
         if (v.History is [{ State: "running" } running, ..])
         {

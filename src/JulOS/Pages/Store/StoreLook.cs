@@ -8,13 +8,23 @@ internal static class StoreLook
     /// <summary>The app's picture: the family's 3D picture of the one set (base decision 843), else the entry's icon through JulOS's route; null when there is none.</summary>
     public static string? Picture(string app, bool hasIcon) => JulOS.Desktop.FamilyPictures.For(app, null) ?? (hasIcon ? StoreRules.MediaPath(app) : null);
 
-    /// <summary>A banner for an app: its first picture as a window on the category's colour, else its picture at the side on the plain card.</summary>
-    public static MediaHero Hero(string app, string title, string text, IReadOnlyList<AppShot>? shots, string? category, bool hasIcon, LinkButton? primary, LinkButton? secondary, MediaTag[] tags, string? back = null) =>
-        new(title, text)
+    /// <summary>Whether a banner of this app has a picture to stand on: a screenshot, or at least its own picture.</summary>
+    public static bool Pictured(string app, IReadOnlyList<AppShot>? shots, bool hasIcon) => shots is { Count: > 0 } || Picture(app, hasIcon) is not null;
+
+    /// <summary>
+    /// A banner for an app: its first screenshot as a window on the category's colour, else its own picture as the darkened ground (the tags and the way back are glass: they need a picture behind them). With neither the plain card, the tags as a line of words and no way back inside (the page's head has it).
+    /// </summary>
+    public static MediaHero Hero(string app, string title, string text, IReadOnlyList<AppShot>? shots, string? category, bool hasIcon, LinkButton? primary, LinkButton? secondary, MediaTag[] tags, string? back = null)
+    {
+        var shot = shots is { Count: > 0 } ? StoreRules.MediaPath(app, shots[0].N) : null;
+        var cover = shot is null ? Picture(app, hasIcon) : null;
+        var bare = shot is null && cover is null;
+        return new MediaHero(title, text)
         {
-            Shot = shots is { Count: > 0 } ? StoreRules.MediaPath(app, shots[0].N) : null, Tone = shots is { Count: > 0 } ? StoreShelves.Tone(category, app) : null,
-            Poster = shots is { Count: > 0 } ? null : Picture(app, hasIcon), Primary = primary, Secondary = secondary, Tags = tags, Back = back,
+            Shot = shot, Tone = shot is null ? null : StoreShelves.Tone(category, app), Image = cover, Primary = primary, Secondary = secondary,
+            Tags = bare ? [] : tags, Facts = bare ? [.. tags.Select(t => t.Text)] : [], Back = bare ? null : back,
         };
+    }
 
     /// <summary>
     /// The one key of an app in the list. Install and Connect are small forms that start the job at once with the proposed address (decision 118); for an app that gets a strong right or access to Docker the key leads to its page instead, where that is said first (decision 117). Update and Repair roll out

@@ -119,6 +119,7 @@ public static class BaseApp
         services.AddSingleton<LiveStreams>();
         services.AddSingleton<Base.Web.Notifications.QuietHoursReader>();      // the quiet hours of a person for code without a request (decision 783)
         services.AddSingleton<Base.Web.Notifications.Notifier>();      // what an app's code calls to tell a person something (decision 399)
+        services.AddScoped<Base.Ui.INoticeAnswers, Base.Web.Notifications.NoticeAnswers>();      // a button of a notification was answered (decision 949)
         services.TryAddSingleton(_ => Base.Web.Push.PushHttp.Create());   // the phone push (decision 403): the one client that only connects to public addresses; a test puts in its own before AddBase
         services.AddSingleton<Base.Web.Push.PushSender>();
         services.AddSingleton<Base.Web.Push.PushDispatcher>();

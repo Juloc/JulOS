@@ -423,6 +423,9 @@ public sealed class FormSelect(string name, string labelKey, FormState state, Ch
     /// <summary>The label stands inside the field ("State: All") instead of above it: with script the dropdown writes the label before its value and the label element is only for a screen reader; without script the label stays above.</summary>
     public bool LabelInside { get; init; }
 
+    /// <summary>The label is for a screen reader only: the field stands beside the thing it is about and in one line with it.</summary>
+    public bool HideLabel { get; init; }
+
     /// <summary>A label that is plain text (a name the app gives or another app told, not a text of a catalogue): written escaped instead of looking up <c>labelKey</c>, like <see cref="FormCheck.PlainLabel"/>. Never markup (SEC-05).</summary>
     public string? PlainLabel { get; init; }
 
@@ -433,7 +436,7 @@ public sealed class FormSelect(string name, string labelKey, FormState state, Ch
         var chosen = state.ValueIn(h.FormId, name, start);
         var scripted = Dropdown || Search;
         FieldFrame.Begin(ref h, error);
-        h.Open(Tag.Label); if (LabelInside) h.Class("in-label"u8); h.Set(Attr.For, id); if (PlainLabel is null) h.T(labelKey); else h.Text(PlainLabel); h.Close(Tag.Label);
+        h.Open(Tag.Label); if (LabelInside) h.Class("in-label"u8); if (HideLabel) h.Class("sr-only"u8); h.Set(Attr.For, id); if (PlainLabel is null) h.T(labelKey); else h.Text(PlainLabel); h.Close(Tag.Label);
         if (scripted)
         {
             h.Use("c/Dropdown.js");

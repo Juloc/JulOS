@@ -443,6 +443,16 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         }
         if (pc.Error is { } failed) { if (result.Answer is { } lostToFailure) await lostToFailure.DisposeAsync(); await Plain(ctx, failed, caller); return; }
 
+        // a button of a notification (decision 949): the page took the post, so the person goes back to where they pressed it, with the page's notice; a failed one (the form shown again, a refusal) changes nothing
+        string? back = null;
+        if (form.Get(NoticeButtons.IdField) is { Length: > 0 } pressedNotice && caller is not null && result is { SessionToken: null, StepToken: null, EndSession: false }
+            && (result.Which == PageResult.Kind.Redirect || result.Which == PageResult.Kind.Show && result.ShowStatus == StatusCodes.Status200OK))
+        {
+            if (long.TryParse(pressedNotice, NumberStyles.None, CultureInfo.InvariantCulture, out var notice) && ctx.RequestServices.GetService<INoticeAnswers>() is { } answers)
+                await answers.AnsweredAsync(scope, caller, notice, request.PathBase.Value + request.Path.Value, ct);
+            back = RequestChecks.LocalOrNull(form.Get(NoticeButtons.BackField)) ?? Bell.Address;
+        }
+
         switch (result.Which)
         {
             case PageResult.Kind.RedirectOut:
@@ -497,7 +507,8 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
                 }
                 if (result.Hint is { } key && SetFor(ctx, caller).Has(key))
                     ctx.Response.Cookies.Append(Cookies.HintName(app, request.IsHttps), HintCookie.Encode(key, result.HintValues, result.HintAction, result.HintItem), Cookies.Options(request, HintAge));
-                if (RequestChecks.IsLocalPath(result.To!)) SeeOther(ctx, scope, result.To!, t0, t1);
+                if (back is not null) SeeOther(ctx, scope, back, t0, t1);
+                else if (RequestChecks.IsLocalPath(result.To!)) SeeOther(ctx, scope, result.To!, t0, t1);
                 else { SetCounts(ctx, scope, 0, t0, t1); await GoOn.WriteAsync(ctx, SetFor(ctx, caller), result.To!); }       // another server: a page that moves on, not a redirect a form-action would refuse
                 return;
 
@@ -611,6 +622,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
                 b.Open(Tag.H1); b.Class("sr-only"u8); if (body.TitleKey is not null) b.T(body.TitleKey); else b.Text(body.TitleText!); b.Close(Tag.H1);
             }
             desk.Write(ref b, shell, scope, caller, here);
+            Hint.Of(hint).Write(ref b);      // the notice of the post that led here, also on the desk (decision 949: the answer to a notification's button)
         }
         else if (caller is not null && shell is not null)
         {

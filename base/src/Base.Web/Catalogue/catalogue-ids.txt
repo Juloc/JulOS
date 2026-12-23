@@ -149,6 +149,7 @@ monotext
 month-grid
 more-link
 notices-and-badges
+notification-buttons
 notifications
 notifications-tray
 number-boxes

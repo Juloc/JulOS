@@ -37,6 +37,6 @@ public sealed class AppInvites(PeopleService people, InviteStore invites, Access
             throw;
         }
         await audit.AddAsync(actor.UserName, "access.invite", ip, $"{made.Value.Person.Name}: " + string.Join(", ", wanted.Select(w => $"{choices.Apps.First(a => a.AppId == w.AppId).Name} = {w.Role}")), ct);
-        return new InviteMade(made.Value.Person.Name, made.Value.Invite.Token, made.Value.Invite.ExpiresAt);
+        return new InviteMade(made.Value.Person.Name, made.Value.Invite.Token, made.Value.Invite.ExpiresAt) { PersonId = made.Value.Person.Id };
     }
 }

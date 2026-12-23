@@ -35,7 +35,7 @@
 .as-pictures a { display: block; aspect-ratio: 16 / 10; overflow: hidden; border-radius: var(--r-l); --own: var(--key-fill); background: var(--own); box-shadow: var(--raised); }
 .as-pictures img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: left top; }
 @media (forced-colors: active) { .as-app, .as-pictures a { border: 1px solid CanvasText; } }     /* the plates are only shadows, which forced colours drop */
-.hero-carousel:has(+ .fbar) { margin-bottom: 4px; }
+.hero-carousel:has(+ .fbar) { margin-bottom: var(--s3); }     /* the page's normal gap (the bar's own box is display: contents, the stack's margin does not reach it) */
 @media (max-width: 899px) {
   .card.as-well { padding: 0; background: none; box-shadow: none; }
 }

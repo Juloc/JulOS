@@ -12,7 +12,7 @@ internal static class StoreLook
     public static bool Pictured(string app, IReadOnlyList<AppShot>? shots, bool hasIcon) => shots is { Count: > 0 } || Picture(app, hasIcon) is not null;
 
     /// <summary>
-    /// A banner for an app: its first screenshot as a window on the category's colour, else its own picture as the darkened ground (the tags and the way back are glass: they need a picture behind them). With neither the plain card, the tags as a line of words and no way back inside (the page's head has it).
+    /// A banner for an app: its first screenshot as a window on the category's colour, else its own picture, whole, on that colour (never blown up). With neither the plain card, the tags as a line of words and no way back inside (the page's head has it).
     /// </summary>
     public static MediaHero Hero(string app, string title, string text, IReadOnlyList<AppShot>? shots, string? category, bool hasIcon, LinkButton? primary, LinkButton? secondary, MediaTag[] tags, string? back = null, MenuItem[]? menu = null)
     {
@@ -21,7 +21,7 @@ internal static class StoreLook
         var bare = shot is null && cover is null;
         return new MediaHero(title, text)
         {
-            Shot = shot, Tone = shot is null ? null : StoreShelves.Tone(category, app), Image = cover, Primary = primary, Secondary = secondary,
+            Shot = shot, Tone = bare ? null : StoreShelves.Tone(category, app), Mark = cover, Primary = primary, Secondary = secondary,
             Tags = bare ? [] : tags, Facts = bare ? [.. tags.Select(t => t.Text)] : [], Back = bare ? null : back, BackWideOnly = true, Menu = menu ?? [],
         };
     }

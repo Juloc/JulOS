@@ -142,8 +142,9 @@ public class StoreShelvesTests
     {
         await using var h = await HostAsync();
         var bare = (await h.GetAsync("/store/todo/install")).Html;
-        foreach (var part in new[] { "About this app", "What&#x27;s new", "as-pictures", "Running version", "Updated", "In the store since", ">Source<", "Homepage", "has-shot" })
+        foreach (var part in new[] { "About this app", "What&#x27;s new", "as-pictures", "Running version", "Updated", "In the store since", ">Source<", "Homepage", "screenshot" })
             Assert.DoesNotContain(part, bare);
+        Assert.Contains("has-mark", bare);          // no wide picture: the app's own picture stands whole, not blown up
         Assert.Contains("Good to know", bare);
         Assert.Contains("href=\"/store\"", bare);          // the way back
 
@@ -158,6 +159,7 @@ public class StoreShelvesTests
         var full = (await h.GetAsync("/store/todo/install")).Html;
         foreach (var part in new[] { "About this app", "Keeps lists.", "Shares them.", "Due dates", "Repeats", "Faster search", "A new list view", "id=\"notes\"", "href=\"#notes\"", "has-shot", "as-pictures", "Todo, picture 1", "In the store since", "2026-01-05" })
             Assert.Contains(part, full);
+        Assert.DoesNotContain("has-mark", full);
         Assert.DoesNotContain("Updated", full);
         Assert.Contains("id=\"install-form\"", full);          // and it still installs
     }

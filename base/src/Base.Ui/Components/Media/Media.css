@@ -137,6 +137,15 @@
 .media-preview > .media-pic { border-radius: var(--r-l); }
 .media-preview > .media-pic::after { border-radius: var(--r-l); }
 
+/* a mark (MediaHero.Mark): the picture whole on the same ground, never stretched or cut; on a phone under the words, wide at the right */
+.media-hero.has-shot.has-mark > .media-bg { inset: auto var(--s4) var(--s4); height: 120px; display: flex; justify-content: flex-end; overflow: visible; border-radius: 0; box-shadow: none; }
+.media-hero.has-shot.has-mark > .media-bg > img { width: 120px; height: 120px; object-fit: contain; object-position: center; }
+.card.media-hero.has-shot.has-mark.has-shot { padding-block-end: calc(120px + var(--s5)); }
+@media (min-width: 600px) {
+  .media-hero.has-shot.has-mark > .media-bg { inset: 0 var(--s7) 0 auto; height: auto; align-items: center; }
+  .media-hero.has-shot.has-mark > .media-bg > img { width: 160px; height: 160px; }
+  .card.media-hero.has-shot.has-mark.has-shot { padding-block-end: var(--s7); }
+}
 /* the carousel: the slides in a scroller that snaps; padding keeps the plates' shadows inside it; the links under it work without script; no smooth scroll in the CSS (a plain link jumps; HeroCarousel.js is smooth only unless the person prefers less motion) */
 .hero-carousel { display: grid; gap: 0; position: relative; }
 .hero-slides { position: relative; display: flex; gap: 0; margin: 0; padding: 0; list-style: none; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-padding-inline: 0; scrollbar-width: none; }

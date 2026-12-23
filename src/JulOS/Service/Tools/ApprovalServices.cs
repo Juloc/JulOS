@@ -18,7 +18,7 @@ public sealed class ReadApprovals(TimeProvider clock) : Service<None, ApprovalLi
     protected override async ValueTask<Result<ApprovalList>> Run(Call<None> c)
     {
         var batch = c.Sql.Batch();
-        var open = batch.Add(ToolProposals.ListSql(true), ToolProposals.Read, c.UserId, ToolProposals.MaxWaitingPerPerson + 40);          // every waiting one is in it (they come first), and the ones on their way
+        var open = batch.Add(ToolProposals.ListSql(true), ToolProposals.Read, c.UserId, ToolProposals.MaxWaitingPerPerson + 20);          // every waiting one is in it (they come first), and the ones on their way
         var recent = batch.Add(ToolProposals.ListSql(false), ToolProposals.Read, c.UserId, 30);
         var grants = batch.Add(ChatGrants.CountSql, r => r.GetInt32(0), c.UserId, clock.GetUtcNow());
         await batch.RunAsync(c.Ct);

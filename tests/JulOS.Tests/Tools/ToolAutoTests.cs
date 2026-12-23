@@ -37,6 +37,28 @@ public class ToolAutoTests
     }
 
     [Fact]
+    public async Task A_tool_that_goes_out_is_not_automatic_and_runs_on_the_approval_of_its_values_only()
+    {
+        await using var h = await ToolsHost.StartAsync();
+        await h.ClientAsync("propose");
+        await AutoAsync(h, true);
+        async Task<string?> ModeAsync(bool goesOut, Guid? proposal = null)
+        {
+            var body = $$"""{"sub":"{{OldInstall.MemberSub}}","app":"{{h.AppAddress}}","kind":"agent","tool":"save_item","arguments":{"title":"x"},"outside":false,"chat":"chat-1","goesOut":{{(goesOut ? "true" : "false")}}{{(proposal is { } p ? $",\"proposal\":\"{p}\"" : "")}}}""";
+            var answer = await h.SendAsync(HttpMethod.Post, ToolPaths.Statement, body, ToolsHost.ClientA);
+            Assert.Equal(HttpStatusCode.OK, answer.Status);
+            return answer.Text("mode");
+        }
+        Assert.Equal("chat", await ModeAsync(goesOut: false));
+        Assert.Equal("read", await ModeAsync(goesOut: true));                    // the app refuses it in this mode, so the AI app has to ask
+        var asked = await h.ProposeAsync();
+        var id = Guid.Parse(asked.Text("proposal")!);
+        await h.Data.ExecAsync("update tool_proposals set state = 'approved', decided_at = now(), usable_until = now() + interval '5 minutes' where id = $1", id);
+        Assert.Equal("approved", await ModeAsync(goesOut: true, id));
+        Assert.Equal("read", await ModeAsync(goesOut: true));                    // used once
+    }
+
+    [Fact]
     public async Task One_plain_tap_with_no_Really_makes_the_client_automatic_once_and_the_page_shows_propose_and_the_line()
     {
         await using var h = await ToolsHost.StartAsync();

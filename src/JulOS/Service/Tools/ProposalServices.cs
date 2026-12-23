@@ -54,7 +54,7 @@ public sealed class ProposeToolCall(ToolProposals proposals, AuditStore audit, T
             return No(new DoorRefusal(400, "bad_request", "kind card needs card.id (1 to 64 characters of A-Z a-z 0-9 _ -) and card.confirmedAt (a time), and only kind card carries a card."));
         var (fingerprint, json, badArgs) = RequestToolStatement.Hash(ask.Arguments);
         if (badArgs is not null) return No(badArgs);
-        if (Encoding.UTF8.GetByteCount(json!) > ToolProposals.MaxArgumentsBytes) return No(new DoorRefusal(400, "bad_args", "The arguments are larger than 8 KB."));
+        if (Encoding.UTF8.GetByteCount(json!) > ToolProposals.MaxArgumentsBytes) return No(new DoorRefusal(400, "bad_args", "The arguments are larger than 64 KB."));
 
         // a card press comes from the AI app's own assistant: a client made by it is of that kind
         var (call, refused) = await ToolCallers.ResolveAsync(c.Tx, ask.Caller, ask.Sub, ask.App, isCard ? "assistant" : ask.Kind, ct);

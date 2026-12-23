@@ -125,7 +125,7 @@ public sealed class ApprovalPage(ReadApprovalSheet read, ApproveToolCall once, A
         if (a.UsableUntil is { } until && approved) facts.Add(("approvals.usable_until", new Moment(until)));
         if (a.ResultCode is { Length: > 0 } code) facts.Add(("approvals.result", new El(Tag.Code, new Text(SheetText.Show(code, 64)))));          // how it ended, as the app said it or as JulOS ended it
         var cards = new List<IComponent> { new El(Tag.P, new El(Tag.Strong, new Text(SheetText.Show(a.Title ?? a.Tool)))), new Facts([.. facts]) };
-        if (_sheet.Reason is { Length: > 0 } reason) cards.Add(new El(Tag.P, new Text(SheetText.Show(reason))));
+        if (_sheet.Reason is { Length: > 0 } reason) cards.Add(new Notice("info", new Text(SheetText.Show(reason))));          // where the wish came from ("read from: Mail"): seen before the buttons, decision 147
         // an agent (an outside program) may have read text from outside, such as a web page or a mail, and be led by it; the AI app's own assistant is not told so
         if (_sheet.Kind == ClientKind.Agent && (open || approved)) cards.Add(new Muted("approvals.outside_note"));
         if (a.Gone && (open || approved)) cards.Add(new Notice("info", new T("approvals.gone_note")));

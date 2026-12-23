@@ -23,12 +23,12 @@ public enum ProposalAdd { Created, Existing, Limit }
 public sealed class ToolProposals(SecretBox box)
 {
     /// <summary>Waiting requests per client and per person, and new requests per client per hour (counted inside the insert, under a lock of the person).</summary>
-    public const int MaxWaitingPerClient = 5, MaxWaitingPerPerson = 20, MaxNewPerClientPerHour = 10;
+    public const int MaxWaitingPerClient = 20, MaxWaitingPerPerson = 60, MaxNewPerClientPerHour = 60;       // decision 147: once a chat has read foreign text EVERY change asks, so an agent with several chats asks often
     /// <summary>Finished requests kept per person; waiting, approved and used ones are never pruned.</summary>
     public const int Keep = 500;
     /// <summary>After Allow the request must be used within this time, or it expires ("Not run"). A used request whose end never came is marked failed after the second time.</summary>
     public static readonly TimeSpan UsableFor = TimeSpan.FromMinutes(5), NoEndAfter = TimeSpan.FromMinutes(15);
-    public const int MaxArgumentsBytes = 8 * 1024, MaxPreview = 4096, MaxReason = 200, MaxTitle = 80;
+    public const int MaxArgumentsBytes = 64 * 1024, MaxPreview = 4096, MaxReason = 200, MaxTitle = 80;
 
     public const string Columns = "id, user_id, client_id, client_name, app_id, app_name, tool, title, danger, fingerprint, preview, reason, chat, state, gone, values_taken, result_code, created_at, decided_at, usable_until, used_at, card";
 

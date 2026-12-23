@@ -124,7 +124,7 @@ internal static class ToolDoors
         if (refused is not null) { await Fail(ctx, refused); return; }
         var (body, bad) = await ReadBodyAsync(ctx, ToolRules.BodyCap, true);
         if (bad is not null) { await Fail(ctx, bad); return; }
-        var ask = new StatementAsk(caller!, GuidOf(body, "sub"), Text(body, "app"), Text(body, "kind"), Text(body, "tool"), Raw(body, "arguments"), Bool(body, "outside"), GuidOf(body, "proposal"), Text(body, "chat"));
+        var ask = new StatementAsk(caller!, GuidOf(body, "sub"), Text(body, "app"), Text(body, "kind"), Text(body, "tool"), Raw(body, "arguments"), Bool(body, "outside"), GuidOf(body, "proposal"), Text(body, "chat"), Bool(body, "goesOut"));
         var result = await Scope(ctx).Run(ctx.RequestServices.GetRequiredService<RequestToolStatement>(), ask, ctx.RequestAborted);
         if (!result.Ok) { await Fail(ctx, result.Error!); return; }
         if (result.Value.Refusal is { } no) { await Fail(ctx, no); return; }

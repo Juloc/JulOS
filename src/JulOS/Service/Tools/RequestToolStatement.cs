@@ -66,14 +66,16 @@ public sealed class RequestToolStatement(ToolSigner signer, TimeProvider clock) 
         }
         // the person's "yes for this chat": only for a call of a tool at level propose, without an approval of its own, and only while it lasts. The two kinds never stand for each other (decision 121): a tool the list names as session-grantable
         // looks ONLY at a grant of exactly that tool and never at the normal grant; every other tool looks only at the normal one. A tool grant makes the statement an Approved one for exactly these arguments (the fingerprint below), a normal one the mode chat.
-        var canAsk = ask.Chat is not null && !isMethod && taken is null && level == ClientLevel.Propose;
+        // a tool that gives something to the outside (decision 147, the app's _meta.outside, told by the AI app) looks at NO grant: only an approval of exactly these values runs it
+        var goesOut = ask.GoesOut == true;
+        var canAsk = ask.Chat is not null && !isMethod && !goesOut && taken is null && level == ClientLevel.Propose;
         // the lookup and the use are ONE statement (ChatGrants.TakeAsync): a grant that ends in the same moment is used before its end or not at all
         var session = canAsk && await ToolStore.SessionGrantableAsync(c.Tx, target.AppId, tool, ct);
         // a session grant signs a DANGEROUS call, so it is the stricter of the rules: a call that may carry outside text (the default when the AI app does not say) from a client the person does not trust always gets a sheet, as an agent's write is never freed then
         var sessionAllowed = session && (client.Trusted || !(ask.Outside ?? true));
         DateTimeOffset? sessionEnds = sessionAllowed ? await ChatGrants.TakeAsync(c.Tx, target.UserId, client.Id, target.AppId, ask.Chat!, tool, now, ct) : null;
         DateTimeOffset? chatEnds = canAsk && !session ? await ChatGrants.TakeAsync(c.Tx, target.UserId, client.Id, target.AppId, ask.Chat!, null, now, ct) : null;
-        var mode = ToolModeRules.Decide(isMethod, level, client.Kind, ask.Outside ?? true, client.Trusted, taken is not null || sessionEnds is not null, chatEnds is not null, client.Auto);
+        var mode = ToolModeRules.Decide(isMethod, level, client.Kind, ask.Outside ?? true, client.Trusted, taken is not null || sessionEnds is not null, chatEnds is not null, client.Auto, goesOut);
         // an automatic client without a stored yes of the person (decision 139): the statement is for the chat the AI app named, or "auto", and ends in 15 minutes (the base wants at most 24 hours); a stored yes keeps its own end
         var autoOnly = mode == ToolMode.Chat && chatEnds is null;
 

@@ -10,7 +10,7 @@ namespace JulOS.Tools;
 /// What the AI app says in the body of <c>POST /api/tools/v1/statement</c> (docs/MCP.md of the AI app). Missing fields are null; the service checks each. The AI app never picks a mode, a person's id, a hash or a level: it names the person by <c>sub</c>,
 /// the app by its address, the tool and the arguments, and the chat it came from (<see cref="Chat"/>: the derived id the AI app makes of its session, 1 to 64 characters, never the session itself).
 /// </summary>
-public sealed record StatementAsk(ToolCaller Caller, Guid? Sub, string? App, string? Kind, string? Tool, JsonElement? Arguments, bool? Outside, Guid? Proposal, string? Chat);
+public sealed record StatementAsk(ToolCaller Caller, Guid? Sub, string? App, string? Kind, string? Tool, JsonElement? Arguments, bool? Outside, Guid? Proposal, string? Chat, bool? GoesOut = null);
 
 /// <summary>
 /// What the AI app says in the body of <c>POST /api/tools/v1/proposals</c>. <c>kind</c> is the kind of the client (agent or assistant) or <c>card</c>: the press of a suggestion card (decision 110), which comes with <see cref="Card"/>.

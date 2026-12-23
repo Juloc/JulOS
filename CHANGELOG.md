@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- Approvals: an action that gives something to the outside always asks, also in the automatic mode and after a yes for the chat. More requests may wait (20 per client), longer texts fit (64 KB), and the reason stands clearly above the buttons.
 - Deleting a person also ends their apps' Google access: before the person is removed, every linked app with the right "Google client" is told to disconnect them; an app that does not answer never stops the deletion and is told again for 24 hours (decision 146).
 - Google, disconnect entirely (Settings, "Personal", "Disconnect Google", for every person and their own access): JulOS asks each linked app whether it has a Google connection for you, names which apps lose Google and which were not reached, and one button ends the access at all of them, with the result per app (decision 146).
 - Google, one address: with JulOS's Google client you enter just one address at Google, JulOS's own (Settings, "Google" shows it to copy and says whether your client lists it). Google sends every app's sign-in there and JulOS passes it on to the app that started it, only there and only once. You no longer add one address per app. Apps need a version that uses this; an app with its own Google client is not touched (decision 145).

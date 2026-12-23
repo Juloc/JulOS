@@ -1328,7 +1328,7 @@ class BDesk extends HTMLElement {
     if (!url) return;
     const windows = this.#all.map((w) => {
       const g = this.#geom(w);
-      return { app: w.dataset.app, href: this.#kept(w.dataset.href ?? ''), x: round3(g.x), y: round3(g.y), w: round3(g.w), h: round3(g.h), state: this.#state(w) };
+      return { app: w.dataset.app, href: this.#kept(w.dataset.href ?? ''), x: round3(g.x), y: round3(g.y), w: round3(g.w), h: round3(g.h), state: this.#state(w), was: w.dataset.was };
     });
     try {
       await fetch(url, { method: 'POST', credentials: 'same-origin', keepalive: leaving, headers: { 'Content-Type': 'application/json', 'X-Base': '1' }, body: JSON.stringify({ kind: 'windows', windows }) });

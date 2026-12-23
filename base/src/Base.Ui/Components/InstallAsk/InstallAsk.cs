@@ -7,17 +7,35 @@ namespace Base.Ui;
 /// </summary>
 public sealed class InstallAsk(string name) : IComponent
 {
+    /// <summary>The app's own picture beside the question (a path of this server); without it the card has none.</summary>
+    public string? Image { get; init; }
+
+    /// <summary>The card in place, seen at once and without its script: for the catalogue.</summary>
+    public bool Still { get; init; }
+
     public void Write(ref Html h)
     {
+        h.Use("c/InstallAsk.css");
+        if (Still) { Card(ref h); return; }
         h.Use("c/InstallAsk.js");
         h.Open(Tag.BInstall); h.Flag(Attr.Hidden);
-        h.Open(Tag.Div); h.Class("toasts"u8);
-        h.Open(Tag.Div); h.Class("toast"u8); h.Class("still"u8); h.Class("info"u8); h.Set(Attr.Role, "status");
-        h.Open(Tag.Span); h.Class("toast-text"u8); h.T("install.ask", ("name", name)); h.Close(Tag.Span);
-        Button(ref h, "yes", "primary", "install.yes");
-        Button(ref h, "no", "ghost", "install.no");
-        h.Close(Tag.Div); h.Close(Tag.Div);
+        Card(ref h);
         h.Close(Tag.BInstall);
+    }
+
+    private void Card(ref Html h)
+    {
+        h.Open(Tag.Div); h.Class("install-ask"u8); h.Set(Attr.Role, "status");
+        if (Base.Service.RequestChecks.IsOwnImagePath(Image)) new AppIcon("/icon.svg", name, Ic.Grid, Image).Write(ref h);
+        h.Open(Tag.Div); h.Class("install-t"u8);
+        h.Open(Tag.B); h.T("install.ask", ("name", name)); h.Close(Tag.B);
+        h.Open(Tag.Span); h.T("install.sub"); h.Close(Tag.Span);
+        h.Close(Tag.Div);
+        h.Open(Tag.Div); h.Class("install-b"u8);
+        Button(ref h, "no", "ghost", "install.no");
+        Button(ref h, "yes", "go", "install.yes");
+        h.Close(Tag.Div);
+        h.Close(Tag.Div);
     }
 
     private static void Button(ref Html h, string act, string kind, string words)

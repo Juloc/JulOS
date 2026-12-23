@@ -40,6 +40,7 @@ class Box:
         self.mode = None            # "container:<id or name>"
         self.needs = None           # starts only while the box of this name runs
         self.stop_timeout = None
+        self.ends_once = False      # ends right after its first start
 
 
 class FakeDocker:
@@ -104,8 +105,8 @@ class FakeDocker:
         box.running, box.count = True, 0
         if box.loops:
             box.restarting = True
-        if box.dies:
-            box.running = False
+        if box.dies or box.ends_once:
+            box.running, box.ends_once = False, False
         return reply(204)
 
 
@@ -130,6 +131,7 @@ class Base(unittest.TestCase):
         a._JOBS = a.JobStore(os.path.join(d, "jobs.json"))
         a.RUN_MODE = "host"
         a.KEEP_BUSY_AFTER = set()
+        a.PROC_DIR = os.path.join(d, "proc")
         a.permissions = lambda args=None: set(self.rights)
         a.docker_call = self.docker.call
         a.helper_call = self.fake_helper
@@ -673,12 +675,12 @@ class SecondRound(Base):
     def repair(self):
         return self.post(n=20, body={"job": job(20)}, path="/v1/host/restart/repair")
 
-    def test_repair_after_a_failed_upgrade(self):
+    def test_repair_after_a_failed_upgrade_stays_failed(self):
         box = self.failed_upgrade(fails=True)
         self.assertEqual(("failed", "apt_failed", [{"name": "caddy", "code": "start_failed"}]), self.outcome())
         box.fails = False
         status, res = self.repair()
-        self.assertEqual((200, "done", None, []), (status, res["phase"], res["code"], res["missing"]))
+        self.assertEqual((200, "failed", "apt_failed", []), (status, res["phase"], res["code"], res["missing"]))
         self.assertTrue(box.running)
 
     def test_no_repair_after_a_failure_with_nothing_missing(self):
@@ -711,6 +713,208 @@ class SecondRound(Base):
 
     def test_killed_while_installing_other_boot(self):
         self.killed_while_installing(BOOT_B)
+
+
+class ThirdRound(SecondRound.__bases__[0]):
+    """One test per point of the second read (N1 to N5 and the rests)."""
+
+    kernel, edit_note, outcome, repair = SecondRound.kernel, SecondRound.edit_note, SecondRound.outcome, SecondRound.repair
+
+    def process(self, pid, comm, *args):
+        d = os.path.join(self.tmp.name, "proc", str(pid))
+        os.makedirs(d, exist_ok=True)
+        for name, text in (("comm", comm + "\n"), ("cmdline", "\0".join(args or (comm,)) + "\0")):
+            with open(os.path.join(d, name), "w") as f:
+                f.write(text)
+        return d
+
+    def end_process(self, d):
+        for name in ("comm", "cmdline"):
+            os.remove(os.path.join(d, name))
+
+    def at(self, hook):
+        """Calls hook(seconds) on every sleep of the agent started next."""
+        def sleep(s):
+            self.clock[0] += s
+            hook(self.clock[0])
+        self.agent.RESTART_SLEEP = sleep
+
+    def test_the_next_order_takes_over_what_is_still_missing(self):
+        box = self.docker.add("a", "caddy")
+
+        def knock():
+            box.running, box.fails = False, True
+        self.during_upgrade = knock
+        self.replies["apt.upgrade"] = {"ok": False, "code": "apt_failed"}
+        self.kernel()
+        self.during_upgrade, self.replies = None, {}
+        self.assertEqual(200, self.post(n=2)[0])
+        self.assertEqual(["caddy"], [c["name"] for c in self.note()["containers"]])
+        self.boot()
+        self.assertEqual(("partial", None, [{"name": "caddy", "code": "start_failed"}]), self.outcome())
+
+    def test_a_refused_order_keeps_what_was_missing(self):
+        box = self.docker.add("a", "caddy")
+        self.post()
+        box.running, box.fails = False, True
+        self.boot()
+        self.replies["power"] = {"ok": False, "code": "not_permitted"}
+        self.post(n=2)
+        self.assertEqual(("failed", "not_permitted", [{"name": "caddy", "code": "start_failed"}]), self.outcome())
+        self.assertEqual(["caddy"], [c["name"] for c in self.note()["containers"]])
+
+    def test_the_way_back_waits_for_the_package_program(self):
+        box = self.docker.add("a", "caddy")
+        self.post()
+        self.edit_note(phase="installing")
+        apt = self.process(10, "apt-get", "apt-get", "dist-upgrade", "-y")
+        self.fresh()
+        seen = []
+
+        def hook(now):
+            if now >= 100 and not seen:
+                seen.append(list(self.docker.calls))
+                box.running = False             # the package program knocks it over after the agent died
+                self.end_process(apt)
+        self.at(hook)
+        self.agent.restart_resume().join(10)
+        self.assertEqual([[]], seen)
+        self.assertTrue(box.running)
+        self.assertEqual(("failed", "interrupted", []), self.outcome())
+
+    def test_which_processes_count(self):
+        self.process(1, "unattended-upgr", "/usr/bin/python3", "/usr/share/unattended-upgrades/unattended-upgrade-shutdown", "--wait-for-signal")
+        self.process(2, "apt-get", "apt-get", "-s", "-q", "dist-upgrade")
+        self.process(3, "dpkg-query", "dpkg-query", "-W")
+        self.assertFalse(self.agent.package_running())
+        self.process(4, "unattended-upgr", "/usr/bin/python3", "/usr/bin/unattended-upgrade")
+        self.assertTrue(self.agent.package_running())
+        self.assertFalse(self.agent.package_running(os.path.join(self.tmp.name, "nothing")))
+
+    def test_an_order_while_apt_runs_is_refused_and_nothing_noted(self):
+        self.process(10, "dpkg", "dpkg", "--configure", "-a")
+        status, res = self.kernel()
+        self.assertEqual((409, "apt_locked"), (status, res["error"]))
+        self.assertEqual([], self.verbs())
+        self.assertFalse(os.path.exists(self.agent.RESTART_FILE))
+
+    def not_restarted(self, fails):
+        box = self.docker.add("a", "caddy")
+        self.post()
+        box.running, box.fails = False, fails            # the shutdown had stopped it already
+        self.edit_note(time=int(time.time()) - self.agent.RESTART_WAIT_BOOT - 1)
+        self.fresh()
+        self.agent.restart_resume().join(10)
+        return box
+
+    def test_accepted_but_not_restarted_is_healed(self):
+        self.assertTrue(self.not_restarted(False).running)
+        self.assertEqual(("failed", "no_restart", []), self.outcome())
+        self.assertEqual([{"name": "caddy", "code": "started"}], self.status()["fixed"])
+
+    def test_accepted_but_not_restarted_can_be_repaired(self):
+        box = self.not_restarted(True)
+        self.assertEqual(("failed", "no_restart", [{"name": "caddy", "code": "start_failed"}]), self.outcome())
+        box.fails = False
+        status, res = self.repair()
+        self.assertEqual((200, "failed", "no_restart", []), (status, res["phase"], res["code"], res["missing"]))
+        self.assertTrue(box.running)
+
+    def test_the_action_lock_is_free_during_a_long_wait_and_held_while_starting(self):
+        box = self.docker.add("a", "caddy")
+        self.post()
+        box.running = False
+        apt = self.process(10, "apt-get", "apt-get", "upgrade")
+        self.fresh()
+        self.set_boot(BOOT_B)
+        held, real = {}, self.docker.call
+
+        def hook(now):
+            held["early" if now < 300 else "late"] = self.agent.WRITE_LOCK.locked()
+            if now >= 1000:
+                self.end_process(apt) if os.path.exists(os.path.join(apt, "comm")) else None
+
+        def during(method, path, *a, **k):
+            if method == "POST":
+                held["start"] = self.agent.WRITE_LOCK.locked()
+            return real(method, path, *a, **k)
+        self.agent.docker_call = during
+        self.at(hook)
+        first = {}
+
+        def keep_first(now):
+            hook(now)
+            if now == 500:
+                first["free"] = not self.agent.WRITE_LOCK.locked()
+                first["order"] = self.agent.restart_busy()
+        self.at(keep_first)
+        self.agent.restart_resume().join(10)
+        self.assertEqual((True, True, True), (held["early"], first["free"], first["order"]))
+        self.assertTrue(held["start"])
+        self.assertTrue(box.running)
+        self.assertFalse(self.agent.WRITE_LOCK.locked())
+
+    def test_in_a_job_the_wait_is_five_minutes(self):
+        self.docker.add("a", "caddy")
+        self.during_upgrade = lambda: setattr(self.docker, "away_until", 10 ** 9)
+        self.replies["apt.upgrade"] = {"ok": False, "code": "apt_failed"}
+        self.kernel()
+        self.assertLess(self.clock[0], 2 * self.agent.JOB_WAIT)
+
+    def link(self):
+        link = self.agent.Link({"server": "https://example.com", "token": "t"}, handler=self.agent.host_api, transfers=False)
+        replies = []
+        link.reply = lambda id, status, body: replies.append((status, body))
+        return link, replies
+
+    def test_a_restart_is_refused_while_the_agent_updates_itself(self):
+        link, _ = self.link()
+        seen = []
+
+        def updating(*a, **k):
+            seen.append(self.post()[1]["error"])
+            return "0.15.0", False
+        with mock.patch.object(self.agent, "apply_update", updating):
+            link.do_update(1, {})
+        self.assertEqual(["busy"], seen)
+        self.assertEqual(200, self.post(n=2)[0])
+
+    def test_the_update_looks_again_before_it_replaces_the_file(self):
+        script = os.path.join(self.tmp.name, "agent.py")
+        with open(script, "w") as f:
+            f.write("old")
+
+        def download(url, sha256, dest, opener=None):
+            tmp = os.path.join(dest, "new.part")
+            data = b'AGENT_VERSION = "9.0.0"\n'
+            with open(tmp, "wb") as f:
+                f.write(data)
+            self.agent.RETURN_LOCK.acquire()      # a repair starts during the download
+            return tmp, data
+        self.agent.fetch_verified = download
+        self.agent.SCRIPT = script
+        link, replies = self.link()
+        link.do_update(1, {"sha256": "0" * 64, "version": "9.0.0", "path": "/agent-files/julos-agent.py"})
+        self.assertEqual([(409, {"error": "busy"})], replies)
+        with open(script) as f:
+            self.assertEqual("old", f.read())
+        self.assertFalse(self.agent.SELF_UPDATE.locked())
+
+    def test_a_named_socket_that_is_missing_refuses(self):
+        self.docker.away = True
+        self.agent.ARGS.docker_socket = os.path.join(self.tmp.name, "proxy.sock")
+        status, res = self.kernel()
+        self.assertEqual((409, "docker_unavailable"), (status, res["error"]))
+        self.assertEqual([], self.verbs())
+
+    def test_one_that_ended_early_gets_a_second_try(self):
+        box = self.docker.add("a", "app")
+        self.post()
+        box.running, box.ends_once = False, True
+        self.boot()
+        self.assertTrue(box.running)
+        self.assertEqual(("done", None, []), self.outcome())
+        self.assertEqual([("start", "app"), ("start", "app")], self.docker.calls)
 
 
 if __name__ == "__main__":

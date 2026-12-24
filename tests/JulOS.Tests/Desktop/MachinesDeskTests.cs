@@ -171,6 +171,27 @@ public class MachinesDeskTests
     }
 
     [Fact]
+    public async Task With_the_app_the_machines_are_the_last_personal_area_of_the_settings_only_for_who_sees_it()
+    {
+        await using var a = await WithMachinesAsync();
+        // the line under the area's name, which nothing else on a page says
+        static bool Listed(string html) => html.Contains("Add, pair and rename") || html.Contains("Hinzuf\u00fcgen, koppeln und umbenennen") || html.Contains("Hinzuf&#xFC;gen, koppeln und umbenennen");
+        var list = await a.GetAsync("/settings", a.Member);
+        Assert.True(Listed(list.Html));
+        // a wide screen goes from the list to the first area: the account, as before
+        Assert.Equal("/account", System.Text.RegularExpressions.Regex.Match(list.Html, "data-first=\"([^\"]*)\"").Groups[1].Value);
+        // and its side list, on the page of an area, has the machines too
+        var area = await a.GetAsync("/account", a.Member);
+        Assert.Equal(HttpStatusCode.OK, area.Status);
+        Assert.True(Listed(area.Html));
+
+        await a.Host.Data.ExecAsync("delete from oidc_roles where app_id = $1", CancellationToken.None, AccessHost.SecondId);
+        await a.Host.Kit.App.Services.GetRequiredService<DeskMemory>().LoadAsync(a.Host.Data, CancellationToken.None);
+        Assert.False(Listed((await a.GetAsync("/settings", a.Member)).Html));
+        Assert.False(Listed((await a.GetAsync("/account", a.Member)).Html));
+    }
+
+    [Fact]
     public async Task A_window_of_the_machines_tile_goes_by_its_address_and_gets_nothing_by_its_id()
     {
         await using var a = await WithMachinesAsync();

@@ -99,6 +99,8 @@ public static class JulOSHost
             new(BackupPage.Address, "settings.backup", "shield", HubPermissions.Centre, Check: owner.IsOwner, SettingsGroup: "settings.group.system", SubKey: "settings.sub.backup"),
             // the one Google client the linked apps may fetch (decision 144): the owner of the centre alone
             new(JulOS.Google.GooglePage.Address, "settings.google", "key", HubPermissions.Centre, Check: owner.IsOwner, SettingsGroup: "settings.group.system", SubKey: "settings.sub.google"),
+            // whoever has the connected machines app has no tile of the hosts pages any more: adding, pairing and the agent's details are an area of their settings then
+            new("/hosts", "nav.hosts", "monitor", Permissions.Session, Check: caller => desk.MachinesAppFor(caller.UserId) is not null, SettingsGroup: "settings.group.person", SubKey: "settings.sub.hosts") { AreaLast = true },
             // a person ends their own Google access in every app at once (decision 146): everybody who is signed in, for themselves
             new(JulOS.Google.GoogleEndPage.Address, "settings.google_end", "link", Permissions.Session, SettingsGroup: "settings.group.person", SubKey: "settings.sub.google_end") { AreaLast = true },
             // the diagnose page: the state of the whole install, for the owner of the centre alone

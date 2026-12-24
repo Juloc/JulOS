@@ -1230,6 +1230,7 @@ store.right.install = Install codes
 settings.google = Google
 settings.sub.google = The one Google client for your apps and the address you enter at Google
 settings.google_end = Disconnect Google
+settings.sub.hosts = Add, pair and rename
 settings.sub.google_end = Ends the access of your apps to your Google account
 google.title = Google
 google.intro = One Google client for all your apps. You set it up here once. Apps with the right Google client fetch it from JulOS.

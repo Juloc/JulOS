@@ -1230,6 +1230,7 @@ store.right.install = Installationscodes
 settings.google = Google
 settings.sub.google = Der eine Google-Client für deine Apps und die Adresse, die du bei Google einträgst
 settings.google_end = Google trennen
+settings.sub.hosts = Hinzufügen, koppeln und umbenennen
 settings.sub.google_end = Beendet den Zugriff deiner Apps auf dein Google-Konto
 google.title = Google
 google.intro = Ein Google-Client für alle deine Apps. Du richtest ihn hier einmal ein. Apps mit dem Recht Google-Client holen ihn bei JulOS.

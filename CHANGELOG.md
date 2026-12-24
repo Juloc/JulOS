@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- Settings: with the connected machines app, "Machines" is an area of the settings (personal, at the end) for adding, pairing and renaming; it also shows on a wide screen. The loose card on the settings page is gone.
 - Store: installing and updating no longer leaves or reloads the page. The key shows the progress and then says "Open"; "Update all" counts itself, and the steps on an app's page move by themselves.
 - Notifications: one update notice for each app or machine, the newest; it goes away when the update is done or no longer offered. Older ones are tidied by themselves.
 - Desktop: fewer grey stand-in pictures (the app's picture is found by its id; as the owner of the centre you also see the store's picture).

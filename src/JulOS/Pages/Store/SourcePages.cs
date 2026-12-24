@@ -36,8 +36,9 @@ public sealed class SourceNewPage(ReadStoreSources read, AddStoreSource add) : P
             Quiet = true, Open = Form.Error("branch") is not null || Form.Error("folder") is not null || Form.Error("token") is not null,
         };
         page.Title("store.source_add").AddDialog(new DialogCard("store.source_add", "/store/admin",
-            [new ProblemNotice(Form.Problem), new Muted(new T("store.source_trust")),
+            [new ProblemNotice(Form.Problem),
                 new Form(path,
+                    new Muted(new T("store.source_trust")),
                     new FormControl("url", "store.source_url", Form, maxLength: StoreRules.MaxSourceAddress).Hint("store.source_url_hint").Hints("off", "url").Raw().Required().Autofocus(),
                     new FormControl("name", "store.source_name", Form, maxLength: StoreRules.MaxSourceName).Hints("off").Required(),
                     more) { Id = id, Layout = "stack", Confirms = AddStoreSource.Purpose }],

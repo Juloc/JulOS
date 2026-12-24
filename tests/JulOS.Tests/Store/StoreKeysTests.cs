@@ -150,7 +150,7 @@ public class StoreKeysTests
     }
 
     [Fact]
-    public async Task Update_all_counts_itself_and_the_page_has_a_key_for_each_writing_of_its_bar()
+    public async Task Update_all_counts_itself_and_one_answer_serves_every_copy_of_the_bar()
     {
         await using var h = await InstalledAsync();
         h.Docker.Installed.Add("calendar");
@@ -159,8 +159,7 @@ public class StoreKeysTests
 
         var part = (await h.GetAsync("/store/keys?at=rows")).Html;
 
-        Assert.Contains("id=\"job-all-1\"", part);
-        Assert.Contains("id=\"job-all-2\"", part);
+        Assert.Contains("id=\"job-all\"", part);          // the copies of the bar take it by their data-job
         Assert.Contains("1 of 2", part);
         Assert.Contains("data-state=\"waiting\"", Key(part, "calendar") + Key(part, "todo"));
     }

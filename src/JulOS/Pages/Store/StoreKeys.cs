@@ -135,12 +135,10 @@ internal static class StoreKeys
     }
 }
 
-/// <summary>"Update all" as a key that counts itself. The page's bar writes its actions twice (the phone's top bar and the computer's dock), so every writing has an id of its own.</summary>
-internal sealed class UpdateAllKey(StoreView view) : IComponent
+/// <summary>"Update all" as a key that counts itself: an action of the page's bar (base decision 1027), which the frame writes once per place of the bar, each copy following the job.</summary>
+internal static class UpdateAllKey
 {
-    private int _written;
-
-    public void Write(ref Html h)
+    public static JobKey Of(StoreView view)
     {
         var installed = view.Apps.Where(a => a.Installed).ToList();
         var updates = installed.Where(StoreShelves.UpdateReady).ToList();
@@ -157,9 +155,9 @@ internal sealed class UpdateAllKey(StoreView view) : IComponent
             var now = running.Count > 0 ? StoreTimeline.Percent(running[0]) : 0;
             state = JobKeyState.Running(total > 0 ? (done * 100 + now) / total : null, step: Math.Min(done + 1, total), of: total);
         }
-        new JobKey("/store/installed", "store.update_all")
+        return new JobKey("/store/installed", "store.update_all")
         {
-            Id = "job-all-" + ++_written,
+            Id = "job-all",
             State = state,
             Kind = ButtonKind.Primary,
             Fields = [("back", "installed")],
@@ -169,8 +167,7 @@ internal sealed class UpdateAllKey(StoreView view) : IComponent
             Region = InstallJob.RegionName,
             Parts = [StoreKeys.CountPart],
             Counts = true,
-            PhoneRound = true,
-        }.Write(ref h);
+        };
     }
 }
 
@@ -209,9 +206,7 @@ public sealed class StoreKeysPart(ReadStore read) : Part
         var keys = _view.Apps.Where(a => _place != KeyPlace.Banner || a.Id == _app).Select(a => (IComponent)StoreKeys.Key(KeyFacts.Of(a, _view), _place, _back)).ToList();
         if (_place == KeyPlace.Rows)
         {
-            var all = new UpdateAllKey(_view);
-            keys.Add(all);
-            keys.Add(all);
+            keys.Add(UpdateAllKey.Of(_view));          // every copy in the bar takes the answer of this one (its data-job)
         }
         return new El(Tag.Div, [.. keys]);
     }

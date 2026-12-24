@@ -34,9 +34,9 @@ public sealed class InstalledPage(ReadStore read, UpdateAll updateAll, StoreMemo
             return;
         }
         if (Form.Problem is not null) page.Add(new ProblemNotice(Form.Problem));
-        // "Update all" is the key of the page's bar (the dock at the bottom, an icon's place in a phone's bar) whenever something waits or runs: it shows the run in itself, "3 of 7"
+        // "Update all" is the main key of the page's bar (the dock at the bottom, an icon's place in a phone's bar) whenever something waits or runs: it shows the run in itself, "3 of 7"
         var busy = _view.Waiting is { Count: > 0 } || _view.Running?.Any(r => _view.Apps.Any(a => a.Installed && a.Id == r.App)) == true;
-        if (busy || _view.Apps.Any(StoreShelves.UpdateReady)) page.Add(new ActionBar(null, null, new UpdateAllKey(_view)) { FirstIsHeadKey = true });
+        if (busy || _view.Apps.Any(StoreShelves.UpdateReady)) page.Add(new ActionBar(null, null, UpdateAllKey.Of(_view)));
         page.Add(new LiveRegion(InstallJob.RegionName, InstalledPart.At, InstallJob.Stream, new InstalledList(_view, live: false)));
         page.Add(StoreKeys.Count(_view));
     }

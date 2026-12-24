@@ -288,7 +288,7 @@ public class StoreShelvesTests
         Assert.Contains("Update all", list);
         Assert.Contains("/store/todo/uninstall", list);
 
-        Assert.Matches("id=\"job-all-1\"", list);          // "Update all" is the key of the page's bar that counts itself
+        Assert.Matches("data-job=\"job-all\"", list);          // "Update all" is the key of the page's bar that counts itself
         Assert.Matches("<form[^>]*action=\"/store/installed\"", list);
         Assert.Contains("value=\"" + UpdateAll.Purpose + "\"", list);
         var answer = await h.PostAsync("/store/installed", ("_confirms", UpdateAll.Purpose));

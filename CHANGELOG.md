@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- Store: the sources in Administration are a list again, each with its letter, the number of apps beside its name, its whole address and its menu. The account's security history never shows a code word; an old entry without words says so in general.
 - Store: when the Docker app refuses a version that is not released yet, the store says so; "Update all" goes on with the next app.
 - Store: an app shows its name in your language, when the Docker app gives one.
 - Store: when an install or update fails and the Docker app knows why, you read that reason in your language on the app's page and in the history.

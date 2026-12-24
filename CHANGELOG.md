@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- Store: when the Docker app refuses a version that is not released yet, the store says so; "Update all" goes on with the next app.
 - Store: an app shows its name in your language, when the Docker app gives one.
 - Store: when an install or update fails and the Docker app knows why, you read that reason in your language on the app's page and in the history.
 - Store: you add a source in Administration ("Add a source", a dialog), load it again or remove it from its menu. A source that cannot be read says so. This needs the docker app 0.2.1-dev.53 and your being an administrator there; an older docker app shows the sources as before.

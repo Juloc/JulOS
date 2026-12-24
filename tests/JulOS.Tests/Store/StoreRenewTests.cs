@@ -1,4 +1,5 @@
 using System.Net;
+using Base.Data;
 using JulOS.Store;
 
 namespace JulOS.Tests.Store;
@@ -83,6 +84,7 @@ public class StoreRenewTests
     [InlineData("own_changes", "changes of your own")]
     [InlineData("database_major", "new major version")]
     [InlineData("not_newer", "A newer version is running already.")]
+    [InlineData("not_released", "Not released yet.")]
     public async Task A_refused_order_is_said_on_the_job_page_and_in_the_history(string code, string words)
     {
         await using var h = await InstalledAsync();
@@ -100,5 +102,50 @@ public class StoreRenewTests
         Assert.DoesNotContain("<b>added", page);
         Assert.DoesNotContain(new string('x', 201), page);
         Assert.Equal(HttpStatusCode.Forbidden, (await h.GetAsync("/store/installs/" + job, h.Member)).Status);
+    }
+
+    [Fact]
+    public async Task A_version_that_is_not_released_is_said_at_the_start_and_starts_nothing()
+    {
+        await using var h = await InstalledAsync();
+        h.Docker.RefuseStart = "not_released";
+        // an install: no job, no row, the sentence
+        var answer = await h.PostAsync("/store/notes/install", ("host", "notes.example.com"), ("reach", "home"));
+        Assert.Contains("Not released yet.", answer.Html);
+        Assert.Empty(h.Docker.Jobs);
+        // a single update: said under its key, in the row, and no word of a repair
+        await h.PostAsync("/store/todo/reinstall");
+        Assert.Matches("class=\"jk-say\"[^>]*>Not released yet\\.<", (await h.GetAsync("/store")).Html);
+        var history = (await h.GetAsync("/store/admin")).Html;
+        Assert.Contains("Updating Todo failed", history);
+        Assert.DoesNotContain("Repairing", history);
+    }
+
+    [Fact]
+    public async Task Update_all_goes_on_after_a_version_that_is_not_released()
+    {
+        await using var h = await InstalledAsync();
+        foreach (var app in new[] { "calendar", "notes" })
+        {
+            h.Docker.Installed.Add(app);
+            h.Docker.Extras[app] = new() { ["runningVersion"] = "0.0.1" };
+        }
+        if (h.Docker.Catalog.All(a => a.Id != "calendar")) h.Docker.Catalog.Add(("calendar", "Calendar", "2.0.0", false, "home", 0, null));
+        // the middle one of the three in the order of the list
+        var order = h.Docker.Catalog.Where(a => h.Docker.Installed.Contains(a.Id)).Select(a => a.Id).ToList();
+        Assert.Equal(3, order.Count);
+        h.Docker.RefuseStartOf[order[1]] = "not_released";
+
+        await h.PostAsync("/store/installed", ("_confirms", UpdateAll.Purpose));
+        foreach (var _ in Enumerable.Range(0, 4))
+        {
+            foreach (var job in h.Docker.Jobs.Values.Where(j => j.Outcome is null)) job.Outcome = "ok";
+            h.Links.Centre.Clock.Advance(TimeSpan.FromSeconds(5));
+            await h.PollAsync();
+        }
+
+        // the first and the last ran; the middle one has its row with the refusal
+        Assert.Equal(new[] { order[0], order[2] }.Order(), h.Docker.Jobs.Values.Select(j => j.App).Order());
+        Assert.Equal("not_released", await h.Links.Centre.Data.ScalarAsync<string>("select outcome from store_installs where app = $1", CancellationToken.None, order[1]));
     }
 }

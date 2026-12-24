@@ -76,6 +76,8 @@ internal sealed class FakeDockerApp : HttpMessageHandler
     public object? RefusedChanges { get; set; }
     public bool Reachable { get; set; } = true;
     public string? RefuseStart { get; set; }
+    /// <summary>A refusal for one app alone, by its id.</summary>
+    public Dictionary<string, string> RefuseStartOf { get; } = [];
     public string? RefuseUninstall { get; set; }
     /// <summary>Called when a <c>POST /uninstalls</c> arrives (a test looks at what JulOS has done until then).</summary>
     public Action? OnUninstall { get; set; }
@@ -200,6 +202,7 @@ internal sealed class FakeDockerApp : HttpMessageHandler
             if (OnInstall is { } hook) await hook();
             if (RefuseStart is { } code) return RefusedChanges is null ? Error(HttpStatusCode.Conflict, code) : Json(HttpStatusCode.Conflict, new { error = code, changes = RefusedChanges });
             var id = body.GetProperty("app").GetString()!;
+            if (RefuseStartOf.TryGetValue(id, out var refused)) return Error(HttpStatusCode.Conflict, refused);
             // the docker app: a missing host, null and "" all mean no host; a foreign entry takes no hubLink (invalid)
             if (Extras.TryGetValue(id, out var ex) && ex.TryGetValue("foreign", out var fv) && fv is true && body.TryGetProperty("hubLink", out var hl) && hl.ValueKind != JsonValueKind.Null) return Error(HttpStatusCode.Conflict, "invalid");
             var replace = body.TryGetProperty("replace", out var r) && r.GetBoolean();

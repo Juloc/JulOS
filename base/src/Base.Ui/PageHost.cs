@@ -726,7 +726,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
             List<ActionBar>? bars = null;
             foreach (var c in body.Children) if (c is ActionBar bar) (bars ??= []).Add(bar);
             // a page's toolbar on a phone (decision of 14 Dec): its filters become icons in the top bar and the lines of its "⋮" join the top bar's one "⋮"; the toolbar keeps them for a wide screen
-            var toolbar = body.Children.OfType<Toolbar>().FirstOrDefault();
+            var toolbar = body.Children.OfType<Toolbar>().FirstOrDefault() ?? body.Children.OfType<FilterBar>().FirstOrDefault(static f => f.Strip)?.PhoneKeys();
             var headItems = body.HeadMenuItems;
             if (toolbar?.Menu is Menu toolMenu && toolMenu.Entries.Length > 0)
                 headItems = headItems is null ? toolMenu.Entries : [.. headItems, new MenuItem(MenuKind.Separator), .. toolMenu.Entries];
@@ -736,7 +736,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
             if (!inDesk && ShellFrame.PlaceToRemember(shell, scope, path, body.NamedPlace) is { } remember && remember != fromCookie && ctx.Request.Method == "GET")
                 ctx.Response.Cookies.Append(fromName, remember, Cookies.FromOptions(ctx.Request));
             ShellFrame.Begin(ref b, shell, scope, caller, path, body.BackHref, body.NoBarTitle ? null : body.TitleKey, body.NoBarTitle ? null : body.TitleText, body.Badges, body.TopSlot, headItems, inDesk: inDesk, place: body.NamedPlace, bars: bars, toolbar: toolbar, from: fromCookie, headSlot: body.HeadSlotWanted, hubFramed: !inDesk && HubFramed(ctx), titleOnPhoneOnly: body.BarTitleOnPhoneOnly, searchInPage: body.SearchStays, fitTitle: body.FitTitle, sideSlot: body.SidePart, marks: MarksOf(body));
-            if (body.Large || body.SearchStays || body.FitTitle) b.Use("c/PageOptions.css");
+            if (body.Large || body.SearchStays || body.FitTitle || body.TabsInHead is not null) b.Use("c/PageOptions.css");
             if (ctx.Request.Query.ContainsKey(DeskPlaces.NoDesk)) b.Use("kit.js");     // kit.js takes ?nodesk=1 out of the address (decision 509); a plain page loads it only then (JulOS)
             Hint.Of(hint).Write(ref b);
             banner?.Write(ref b);      // "N of M done" for an administrator (decision 792)
@@ -744,13 +744,13 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
             // the way back is ONE, top left (UI-13): the page's own, or under the settings the list (decisions 488 and 859); a wide screen has the menu's "Back" and hides this one under the settings
             var listBack = ShellFrame.SettingsBack(shell, path);
             var backIsList = listBack is not null && (body.BackHref is null || ShellFrame.WithoutFragment(body.BackHref) == listBack);
-            if (!body.NoHead) new PageHead(body.TitleKey, body.TitleText, body.SubKey, body.SubText, body.BackHref ?? listBack, body.ActionList, null, body.KeepsTitle) { Acts = acts, BackIsList = backIsList }.Write(ref b);
+            if (!body.NoHead) new PageHead(body.TitleKey, body.TitleText, body.SubKey, body.SubText, body.BackHref ?? listBack, body.ActionList, null, body.KeepsTitle) { Acts = acts, BackIsList = backIsList, Tabs = body.TabsInHead }.Write(ref b);
             else if (acts is not null) { b.Open(Tag.Div); b.Class("page-head"u8); b.Class("acts-only"u8); acts.WriteButtons(ref b, ShellFrame.PageMorePage, "page-acts"); b.Close(Tag.Div); }
             b.Open(Tag.Div); b.Class("page"u8); b.Class(body.LayoutClasses); if (body.Large) b.Class("large-heads"u8); if (body.SearchStays) b.Class("search-stays"u8); if (ShellFrame.InSettings(shell, path)) b.Class("settings-page"u8);      // under the settings and the administration the content uses the width beside the side menu (decision 859)
             foreach (var c in body.Children)
             {
                 if (c is ActionBar) continue;
-                if (c is SettingsAreas areas) ShellFrame.AreaList(ref b, shell, scope, areas.Parent, admin: areas.Admin, inDesk: inDesk);
+                if (c is SettingsAreas areas) ShellFrame.AreaList(ref b, shell, scope, areas.Parent, admin: areas.Admin, inDesk: inDesk, stay: ctx.Request.Query.ContainsKey("setup"));
                 else c.Write(ref b);
             }
             b.Close(Tag.Div);
@@ -804,6 +804,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
     private static PageMarks MarksOf(PageBody body)
     {
         var marks = body is { NoHead: false, KeepsTitle: true } ? PageMarks.KeepsTitle : PageMarks.None;
+        if (body is { NoHead: false, TabsInHead: not null, BackHref: null }) marks |= PageMarks.HeadTabs;
         foreach (var c in body.Children)
             if (c is IMarksFrame part) marks |= part.Marks;
         return marks;
@@ -829,6 +830,8 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         var name = FloatWindows.CookieName(app, request.IsHttps);
         var (state, focus) = FloatWindows.Read(request.Cookies[name], window.Key);
         if (focus) ctx.Response.Cookies.Append(name, FloatWindows.Encode(state, window.Key, false), Cookies.Options(request, FloatWindows.Kept));
+        // every browser of a phone says "Mobi" of itself (also without client hints), a tablet and a computer do not
+        if (window.ShrunkUnlessAsked) state = FloatWindows.Unasked(request.Cookies[name], window.Key, state, focus, request.Headers.UserAgent.ToString().Contains("Mobi", StringComparison.Ordinal));
         return new FloatWindowView(window, state) { Focus = focus, Next = RequestChecks.LocalOrNull(request.Path.ToUriComponent() + request.QueryString.ToUriComponent()) ?? "/" };
     }
 

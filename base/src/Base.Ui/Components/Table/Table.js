@@ -20,6 +20,7 @@
 import { h, icon, word, fragment, styled } from './dom.js';
 import { openMenuAt } from './menu-at.js';
 import { subscribe } from './stream.js';
+import { selectionBar } from './selection-bar.js';
 
 // the states of a state tag (StateTag of Table.cs and Parts.cs): its look and its icon
 const STATES = { ok: ['ok', 'check-circle'], warn: ['gone', 'alert'], blocked: ['danger', 'lock'], hidden: ['no', 'eye-off'], waiting: ['wait', 'clock'] };
@@ -35,7 +36,6 @@ const UNDER_INSIDE = INSIDE + ', form, details, b-speak, audio, video';
 
 class BTable extends HTMLElement {
   #bar = null;
-  #text = null;
   #select = null;
   #word = null;
   #all = null;
@@ -509,7 +509,7 @@ class BTable extends HTMLElement {
       return;
     }
     if (!this.#bar) this.#openBar();
-    this.#text.textContent = word(this, 'selected').replace('{n}', String(n));
+    this.#bar.say(word(this, 'selected').replace('{n}', String(n)));
   }
 
   // the page's action pill takes over the selection (ActionBar.SelectionForm = the form of the check boxes): the table writes no bar of its own then
@@ -519,13 +519,7 @@ class BTable extends HTMLElement {
   }
 
   #openBar() {
-    this.#text = h('span', { class: 'selection-bar-text', 'aria-live': 'polite' });
-    const clear = h('button', { class: 'btn icon-only', type: 'button', 'aria-label': word(this, 'clear'), title: word(this, 'clear') }, icon(this, 'x'));
-    clear.addEventListener('click', () => this.#clear());
-    // the bar holds copies of the bulk buttons: they keep their form, name and value, so pressing one sends the form beside the table
-    const actions = [...this.querySelectorAll('.bulk-actions button')].map((b) => b.cloneNode(true));
-    this.#bar = h('div', { class: 'selection-bar', role: 'region' }, this.#text, ...actions, clear);
-    document.body.append(this.#bar);
+    this.#bar = selectionBar(this, this.querySelectorAll('.bulk-actions button'), () => this.#clear());
     document.addEventListener('keydown', this.#onKey);
   }
 
@@ -731,7 +725,7 @@ class BTable extends HTMLElement {
   #closeCols() { const m = this.#cols; this.#cols = null; if (m) setTimeout(() => m.remove()); }
 
   #closeBar() {
-    if (this.#bar) { this.#bar.remove(); this.#bar = null; this.#text = null; }
+    if (this.#bar) { this.#bar.remove(); this.#bar = null; }
     if (!this.classList.contains('selecting')) document.removeEventListener('keydown', this.#onKey);
   }
 }

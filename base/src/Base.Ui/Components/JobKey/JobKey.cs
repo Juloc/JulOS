@@ -167,6 +167,7 @@ public sealed class JobKey(string action, string labelKey) : IComponent
             if (s.Percent is { } now) h.Set(AriaNow, now.ToString(CultureInfo.InvariantCulture));
         }
         if (reason && say is not null) h.Set(AriaDescribedBy, say);
+        if (s.Name == "failed") h.AttrT(Attr.Title, "jobkey.retry");
         h.Open(Tag.Span); h.Class("jk-fill"u8); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Span);
         h.Open(Tag.Span); h.Class("jk-ring"u8); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Span);
         h.Open(Tag.Span); h.Class("jk-words"u8);
@@ -183,19 +184,32 @@ public sealed class JobKey(string action, string labelKey) : IComponent
         h.Close(Tag.Span);
         h.Close(Tag.Span);
         Label(ref h, "jk-done", Ic.Check, s.Name == "done" && s.TextKey is { } done ? done : DoneKey);
-        Label(ref h, "jk-back", "refund", s.Name == "back" && s.TextKey is { } back ? back : "jobkey.back");
-        Label(ref h, "jk-failed", Ic.Refresh, "jobkey.retry");
+        Label(ref h, "jk-back", Ic.Undo, s.Name == "back" && s.TextKey is { } back ? back : "jobkey.back");
+        Label(ref h, "jk-failed", Ic.Refresh, "jobkey.retry", "jobkey.again");
         Label(ref h, "jk-locked", Ic.Lock, labelKey);
-        foreach (var step in Steps) Label(ref h, "jk-reserve", IconName, step);
+        // the widest a running key can be, whatever it says now: each of its words with "100 %" (and "99 of 99")
+        Reserve(ref h, RunningKey);
+        foreach (var step in Steps) Reserve(ref h, step);
         h.Close(Tag.Span);
         h.Close(asLink ? Tag.A : Tag.Button);
     }
 
-    private static void Label(ref Html h, string cls, string icon, string key)
+    private void Reserve(ref Html h, string words)
+    {
+        h.Open(Tag.Span); h.Class("jk-l"u8); h.Class("jk-reserve"u8);
+        h.Open(Tag.Span); h.Class("jk-text"u8); h.T(words); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("jk-pct"u8); h.T("jobkey.percent", ("n", "100")); h.Close(Tag.Span);
+        if (Counts) { h.Open(Tag.Span); h.Class("jk-of"u8); h.T("jobkey.of", ("n", "99"), ("total", "99")); h.Close(Tag.Span); }
+        h.Close(Tag.Span);
+    }
+
+    private static void Label(ref Html h, string cls, string icon, string key, string? shortKey = null)
     {
         h.Open(Tag.Span); h.Class("jk-l"u8); h.Class(cls);
         Icon.WriteSmall(ref h, icon);
         h.Open(Tag.Span); h.Class("jk-text"u8); h.T(key); h.Close(Tag.Span);
+        // the short word for a place of one width (JobKey.css): seen there, the long one is the title and what a screen reader hears
+        if (shortKey is not null) { h.Open(Tag.Span); h.Class("jk-short"u8); h.Set(Attr.AriaHidden, "true"); h.T(shortKey); h.Close(Tag.Span); }
         h.Close(Tag.Span);
     }
 }

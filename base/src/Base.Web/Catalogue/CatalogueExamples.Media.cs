@@ -71,6 +71,28 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Media", "Media card with a square cover", "The same card with Shape = MediaShape.Square: the picture is 1:1 (an album's or audiobook's cover), in a row and in a grid (MediaRow with Wrap); everything else is the card's.", typeof(MediaCard), typeof(MediaShape))]
+    private static IComponent MediaSquareExample()
+    {
+        // show
+        return new MediaRow(
+            new MediaCard("Night Ferry", "/base/catalog") { Shape = MediaShape.Square, Image = "/icon.svg", Kind = "Album", Year = "2024", MenuItems = MediaMenu() },
+            new MediaCard("Paper Lanterns", "/base/catalog") { Shape = MediaShape.Square, Image = "/icon.svg", Kind = "Audiobook", Year = "2021", Heart = new MediaHeart("/base/catalog", false) },
+            new MediaCard("Quiet Hours", "/base/catalog") { Shape = MediaShape.Square, Kind = "Album", KindIcon = Ic.Music, MenuItems = MediaMenu() }) { Title = "Recently added", Wrap = true };
+        // end
+    }
+
+    [Example("Media", "Media card of a title the library lacks", "Dimmed = true shows the picture alone at 55 percent (the quiet tile's icon too); the keys and tags on it stay full. The look alone says nothing to a screen reader: the Kind line or the availability names the lack. The last card is the usual one, for comparison.", typeof(MediaCard))]
+    private static IComponent MediaDimmedExample()
+    {
+        // show
+        return new MediaRow(
+            new MediaCard("Volume 16", "/base/catalog") { Dimmed = true, Image = "/icon.svg", Kind = "Not in the library", Availability = MediaAvailability.Requestable, MenuItems = MediaMenu() },
+            new MediaCard("Volume 17", "/base/catalog") { Dimmed = true, Shape = MediaShape.Square, Image = "/icon.svg", Kind = "Requested", Availability = MediaAvailability.Requested, Heart = new MediaHeart("/base/catalog", true) },
+            new MediaCard("Volume 15", "/base/catalog") { Image = "/icon.svg", Kind = "Manga", Availability = MediaAvailability.Have, CoverHref = "/base/catalog" }) { Title = "All volumes" };
+        // end
+    }
+
     [Example("Media", "Media row", "A title, the link See all and, with script, two round arrows that scroll the row by a page (without script the row scrolls by hand), then ONE row of cards that scrolls sideways at every width. With Wrap the cards wrap into a grid (a full list page). With Size (1 to 7, from ?size=N) a class per step sets the card width (the second row here is step 2).", typeof(MediaRow))]
     private static IComponent MediaRowExample()
     {

@@ -86,12 +86,16 @@ internal static partial class CatalogueExamples
     private static IComponent JobKeys()
     {
         // show
-        JobKey Key(JobKeyState state) => new("/base/catalog", "catalog.live.jobkey.update") { State = state };
+        JobKey Key(JobKeyState state, bool round = false) => new("/base/catalog", "catalog.live.jobkey.update") { State = state, PhoneRound = round };
+        JobKey Round(JobKeyState state) => Key(state, round: true);
         return new El(Tag.Div,
+            new LinkButton("/base/catalog/jobs", "catalog.jobs.title"),
+            new El(Tag.Div, Round(JobKeyState.Ready), Round(JobKeyState.Waiting), Round(JobKeyState.Running(42)), Round(JobKeyState.Running()), Round(JobKeyState.Done()),
+                Round(JobKeyState.Done(href: "/base/catalog")), Round(JobKeyState.RolledBack()), Round(JobKeyState.Failed("err.failed")), Round(JobKeyState.Locked("catalog.live.jobkey.locked"))).Class("cluster"),
             Key(JobKeyState.Ready), Key(JobKeyState.Waiting), Key(JobKeyState.Running(42)), Key(JobKeyState.Running()),
             Key(JobKeyState.Done()), Key(JobKeyState.Done(href: "/base/catalog")), Key(JobKeyState.RolledBack()),
             Key(JobKeyState.Failed("err.failed")), Key(JobKeyState.Locked("catalog.live.jobkey.locked")),
-            new JobKey("/base/catalog", "catalog.live.jobkey.all") { Counts = true, State = JobKeyState.Running(38, step: 3, of: 7) }).Class("cat-grid");
+            new JobKey("/base/catalog", "catalog.live.jobkey.all") { Counts = true, State = JobKeyState.Running(38, step: 3, of: 7) }).Class("stack");
         // a key that follows its job: new JobKey("/apps/x/update", "apps.update") { Id = "job-x", Source = "/parts/jobs", Stream = "/api/live/jobs", Region = "jobs", Parts = ["head"] }, and hub.PublishRegion(topic, "jobs") when a job moves
         // end
     }

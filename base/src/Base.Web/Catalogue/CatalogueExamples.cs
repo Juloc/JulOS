@@ -657,6 +657,16 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Messages", "Hub account question", "The two questions of a sign-in through the hub for a person the app does not know yet (/sign-in/join): connect with the account the browser proves, or \"do you have an account here?\". The door writes them; they are here to be looked at.", typeof(AuthCard))]
+    private static IComponent HubQuestionExample()
+    {
+        // show
+        return new El(Tag.Div,
+            Door.HubAskCards.Question(Glyph.Alert, "JulOS", "anna", "anna", Guid.Empty, Here),
+            Door.HubAskCards.Choice(Glyph.Alert, Door.HubAskCards.Have(Here), Here)).Class("cat-grid");
+        // end
+    }
+
     [Example("Messages", "Step card", "One step of a wizard: \"Step n of m\" on one line with what the step is called beside it and the bar under it (StepHeader), a title and the body (StepCard), and one end row that stays on one line at 375 px (StepEnd, the way back quiet at the left, the main action at the right). The first start of an app and the guided setup use this very card, so the numbers run on from step 1 to the last.", typeof(StepCard), typeof(StepHeader), typeof(StepEnd))]
     private static IComponent StepCardExample()
     {

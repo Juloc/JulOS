@@ -762,9 +762,12 @@ public sealed class PageHead(string? titleKey, string? titleText, string? subKey
     /// <summary>The way back leads to the list of the settings or of the administration (decision 859): a wide screen has "Back" in its swapped side menu, so the stylesheet hides this one there.</summary>
     internal bool BackIsList { get; init; }
 
+    /// <summary>The page's tabs, right beside the title (<see cref="PageBody.HeadTabs"/>).</summary>
+    internal IComponent? Tabs { get; init; }
+
     public void Write(ref Html h)
     {
-        h.Open(Tag.Div); h.Class("page-head"u8); if (keepOnPhone) h.Class("keep-title"u8);
+        h.Open(Tag.Div); h.Class("page-head"u8); if (keepOnPhone) h.Class("keep-title"u8); if (Tabs is not null) h.Class("with-tabs"u8);
         if (back is not null)
         {
             h.Open(Tag.Span); h.Class("page-back"u8); if (BackIsList) h.Class("page-back-list"u8);
@@ -776,6 +779,7 @@ public sealed class PageHead(string? titleKey, string? titleText, string? subKey
         if (subKey is not null) { h.Open(Tag.P); h.Class("page-sub"u8); h.T(subKey); h.Close(Tag.P); }
         else if (subText is not null) { h.Open(Tag.P); h.Class("page-sub"u8); h.Text(subText); h.Close(Tag.P); }
         h.Close(Tag.Div);
+        if (Tabs is not null) { h.Open(Tag.Div); h.Class("page-actions"u8); h.Class("page-tabs"u8); Tabs.Write(ref h); h.Close(Tag.Div); }     // of the class of the actions: a phone keeps a head that holds them
         // the actions of a bar that opted in (ActionBar.InHeadWide): at the right of the title on a computer, in the round button above the pill on a phone (P1, P6)
         Acts?.WriteButtons(ref h, ShellFrame.PageMorePage, "page-acts");
         if (wide is { Count: > 0 }) { h.Open(Tag.Div); h.Class("page-actions-wide"u8); foreach (var a in wide) a.Write(ref h); h.Close(Tag.Div); }

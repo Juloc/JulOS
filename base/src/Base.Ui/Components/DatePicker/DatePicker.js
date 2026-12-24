@@ -251,7 +251,10 @@ class BDate extends HTMLElement {
     addEventListener('resize', reposition); addEventListener('scroll', reposition, true);
     const off = () => { document.removeEventListener('pointerdown', outside, true); removeEventListener('resize', reposition); removeEventListener('scroll', reposition, true); };
     this.#ui = { pop, scrim, title, body, off };
-    document.body.append(...(scrim ? [scrim] : []), pop);
+    // in the top layer (a popover), inside the dialog when the field stands in one, as the dropdown's list: a modal dialog makes everything outside it inert and covers it
+    for (const el of [scrim, pop]) if (el && el.showPopover) el.setAttribute('popover', 'manual');
+    (this.closest('dialog') || document.body).append(...(scrim ? [scrim] : []), pop);
+    for (const el of [scrim, pop]) if (el && el.showPopover) el.showPopover();
     this.classList.add('open');
     this.#button.setAttribute('aria-expanded', 'true');
     this.#render();

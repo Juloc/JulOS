@@ -61,9 +61,16 @@ async function read(url, headers) {
 // no script and no noscript of an answer ever comes into the page (dom.js)
 const page = (markup) => inert(new DOMParser().parseFromString(markup, 'text/html'));
 
+// one news reaches every key of the page at once: they make ONE request
 function ask(address) {
   let s = sources.get(address);
-  if (!s) sources.set(address, (s = { failures: 0, since: 0, next: 0, running: false, again: false }));
+  if (!s) sources.set(address, (s = { failures: 0, since: 0, next: 0, running: false, again: false, queued: false }));
+  if (s.queued) return;
+  s.queued = true;
+  queueMicrotask(() => { s.queued = false; get(address, s); });
+}
+
+function get(address, s) {
   if (s.running) { s.again = true; return; }
   const url = local(address);
   if (!url) return;
@@ -82,14 +89,16 @@ function ask(address) {
 
 // one clock for all keys, running only while one of them has to ask
 function wake() {
-  if (clock || ![...keys].some((k) => k.asks())) return;
+  if (clock || !due().size) return;
   clock = setTimeout(() => {
     clock = null;
-    const due = new Set([...keys].filter((k) => k.asks()).map((k) => k.dataset.source));
-    for (const address of due) if ((sources.get(address)?.next ?? 0) <= Date.now()) ask(address);
+    for (const address of due()) if ((sources.get(address)?.next ?? 0) <= Date.now()) ask(address);
     wake();
   }, POLL_MS);
 }
+
+// without a stream that answers, and also after an ask that got no answer: the news that would ask again may never come
+const due = () => new Set([...keys].filter((k) => k.asks() || (k.dataset.source && active(k.dataset.state) && sources.get(k.dataset.source)?.failures)).map((k) => k.dataset.source));
 
 function gone(address, on) {
   for (const key of keys) if (key.dataset.source === address) key.gone(on);

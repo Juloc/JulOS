@@ -8,6 +8,9 @@
 // removed. A custom element this cannot look inside (all but a table, a menu, a context and a swap) is replaced only when the server's markup for it differs. Changed and new rows glow, never the whole list.
 //
 // While the person is busy in the region (a typed text field with the focus, an open menu, list, dialog or sheet, a drag) the update waits, and is asked for once when that ends.
+//
+// A region of readings (data-readings: numbers that change every few seconds) is different in three things only: nothing glows; while the page is hidden nothing is asked; and as soon as it is visible again it asks ONCE, whether or
+// not an event came (the numbers are old, and the server may have stopped sending because nobody asked).
 import { fragment, styled } from './dom.js';
 import { subscribe } from './stream.js';
 
@@ -109,12 +112,14 @@ class BRegion extends HTMLElement {
     }
     this.addEventListener('dragstart', this.#drag);
     this.addEventListener('dragend', this.#drag);
+    if ('readings' in this.dataset) document.addEventListener('visibilitychange', this.#seen);
     this.#off = subscribe(this.dataset.stream, 'region', (data) => { if (String(data).trim() === name) this.refresh(); });
   }
 
   disconnectedCallback() {
     this.removeEventListener('dragstart', this.#drag);
     this.removeEventListener('dragend', this.#drag);
+    document.removeEventListener('visibilitychange', this.#seen);
     this.#dragging = false;
     this.#stopWaiting();
     if (this.#off) { this.#off(); this.#off = null; }
@@ -123,6 +128,7 @@ class BRegion extends HTMLElement {
 
   /** Asks the part again now (an event does this; a page may too). While the person is busy in the region it waits. */
   async refresh() {
+    if ('readings' in this.dataset && document.hidden) return;          // nobody looks: #seen asks when somebody does
     if (this.#run) { this.#again = true; return; }
     if (this.#busy()) { this.#wait(); return; }
     const control = new AbortController();
@@ -150,6 +156,8 @@ class BRegion extends HTMLElement {
       }
     }
   }
+
+  #seen = () => { if (!document.hidden) this.refresh(); };
 
   // ---- waiting while the person is busy
 
@@ -194,7 +202,7 @@ class BRegion extends HTMLElement {
     this.#merge(this.#server, next, this);
     this.#server = next;
     if (focused && focused !== document.activeElement && focused.isConnected) focused.focus({ preventScroll: true });    // a moved row loses it
-    for (const el of this.#glowing) this.#glow(el);
+    if (!('readings' in this.dataset)) for (const el of this.#glowing) this.#glow(el);
     this.#glowing.clear();
     for (const table of this.querySelectorAll('b-table')) table.dispatchEvent(new Event('b-updated'));
   }

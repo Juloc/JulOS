@@ -110,7 +110,7 @@ b-dropdown > .dd-button { position: absolute; inset: 0; width: 100%; height: 100
 .fb-form :is(.dd-button, .bd-button, .list-bar-search .input) { font-size: var(--text-s); line-height: 1.3; }
 
      /* block: an inline select leaves a line gap that made the field 2 px taller (its label stood higher) */
-.t-explorer .table-bar .fb-form .list-bar-search .input { min-height: var(--input-h); height: var(--input-h); border-radius: var(--r-btn); --own: var(--key-fill); background: var(--own); box-shadow: var(--raised); }
+:is(.t-explorer .table-bar, .fbar.strip) .fb-form .list-bar-search .input { min-height: var(--input-h); height: var(--input-h); border-radius: var(--r-btn); --own: var(--key-fill); background: var(--own); box-shadow: var(--raised); }
 
 
 .fb-f > .field { flex: 1 1 auto; }

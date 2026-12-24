@@ -37,6 +37,7 @@
 /* no fill and no edge (a key in a bar that has its own plate: the selection in the head) */
 .btn.bare { --own: transparent; --btn-ink: var(--text); --btn-edge: none; }
 .btn.bare:hover { --own: color-mix(in oklab, var(--text) 8%, transparent); }
+.selection-bar > .btn:is(.ghost, .quiet):not(.dgo) { --btn-ink: var(--bg); }     /* the bar of chosen rows is the other scheme's colour (--text under --bg): a key with no plate of its own is written in the bar's ink */
 /* on a dark screen (the terminal's keys) */
 .btn.screen { --own: var(--screen-key); --btn-ink: var(--screen-key-ink); --btn-edge: none; }
 .btn.screen[aria-pressed="true"] { --own: var(--accent-soft); --btn-ink: var(--accent-ink); }

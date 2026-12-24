@@ -149,6 +149,12 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// </summary>
     public bool ErrorReports { get; init; } = true;
 
+    /// <summary>
+    /// A person of the hub whom this app does not know is asked first whether they have an account here, so that no empty twin of an older account is made (<see cref="IHubJoinProof"/> and docs/SIGN-IN-WITH-HUB.md). For an app whose accounts are not all joined yet. Off by default: then such a person is made at once, unless the
+    /// browser already proves an account that can be joined (then the app asks that one question).
+    /// </summary>
+    public bool HubAsksFirst { get; init; }
+
     /// <summary>The app's own settings (the base brings language, light or dark and the trusted proxies).</summary>
     public IReadOnlyList<SettingRule> Settings { get; init; } = [];
 

@@ -74,7 +74,8 @@ public sealed class StorePage(ReadStore read, TimeProvider clock) : Page
         var shelves = StoreShelves.Departments(apps.Where(a => StoreShelves.Matches(a, asked.Search, asked.Categories)));
         if (shelves.Count == 0) { page.Add(new Card("store.apps", new Muted(new T("store.no_match")))); return; }
         var back = StoreKeys.Back(asked.Search, asked.Categories, asked.View);
-        page.Add(new SwapPart(StoreKeys.ShelvesPart, [.. shelves.Select(shelf => (IComponent)new Shelf(shelf, view, back, asked.View == Asked.Large, now))]));
+        // a box of its own round the part: under a banner the page sets its spacing by margins, which the part (display: contents) does not take; inside the box the shelves keep the stack's gap
+        page.Add(new El(Tag.Div, new SwapPart(StoreKeys.ShelvesPart, [.. shelves.Select(shelf => (IComponent)new Shelf(shelf, view, back, asked.View == Asked.Large, now))])).Class("stack"));
     }
 
     /// <summary>The categories of the apps as chips with a symbol and a colour, each in the person's language and in its order, several can be on: each chip is a link to the list with itself switched; null when no app names one.</summary>

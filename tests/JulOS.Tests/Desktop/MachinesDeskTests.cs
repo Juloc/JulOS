@@ -58,6 +58,17 @@ public class MachinesDeskTests
     }
 
     [Fact]
+    public void The_address_stands_behind_a_name_only_where_the_person_sees_it_twice()
+    {
+        var one = new DeskApp(App, "Notes (a.example.com)", "https://a.example.com/");
+        var two = new DeskApp(Other, "Notes", "https://b.example.com/");
+        static string[] Names(IEnumerable<AppEntry> tiles) => [.. tiles.Where(t => t.Href.StartsWith("https", StringComparison.Ordinal)).Select(t => t.Name)];
+        Assert.Equal(["Notes"], Names(DeskTiles.For(Snap(one), Person, "en")));
+        Assert.Equal(["Notes (a.example.com)", "Notes (b.example.com)"], Names(DeskTiles.For(Snap(one, two), Person, "en")));
+        Assert.Equal("Notes (other)", AppNames.Plain("Notes (other)", "https://a.example.com/"));
+    }
+
+    [Fact]
     public async Task Only_the_id_kept_with_the_link_counts_and_who_has_no_right_never_learns_of_the_app()
     {
         await using var a = await AccessHost.StartAsync();

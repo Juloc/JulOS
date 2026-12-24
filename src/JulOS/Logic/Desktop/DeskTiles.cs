@@ -38,6 +38,6 @@ public static class DeskTiles
             var id = app.Id.ToString("D");
             list.Add((new AppEntry(id, app.Name, DeskPaths.Icon(id), app.Href, ImageHref: FamilyPictures.For(null, app.Href)), app.Href));          // the app's real icon through the base's icon door (the base's decision 414)
         }
-        return [.. list.Select(t => t.Entry)];
+        return AppNames.Shown(list);
     }
 }

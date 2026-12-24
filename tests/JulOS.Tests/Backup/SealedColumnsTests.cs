@@ -46,6 +46,7 @@ public class SealedColumnsTests
         await s.GetRequiredService<HubFlowStore>().CreateAsync("hub-state", "browser", "nonce", "hub-verifier", "https://example.com/cb");
         await ActivatorUtilities.CreateInstance<OidcFlowStore>(s).CreateAsync("oidc-state", "browser", "nonce", "oidc-verifier", "https://example.com/cb", null);
         await s.GetRequiredService<HubSettingsStore>().SaveSecretAsync("hub-secret");
+        await s.GetRequiredService<HubJoinStore>().CreateAsync(new HubIdentity("join-sub", "join-sid", "name", "member", "an-id-token"), "https://hub.example.com", "name", null, null);
         var keys = s.GetRequiredService<HubKeyStore>();
         await keys.SaveKeyAsync("hub-app-key");
         await keys.SaveAiAsync("https://ai.example.com", null, "ai-app-key");
@@ -120,6 +121,7 @@ public class SealedColumnsTests
             ["base/src/Base.Accounts/Logic/AppConnectionStore.cs"] = "connect_asks.verifier_sealed, app_connections.key_sealed",
             ["base/src/Base.Accounts/Logic/PushStore.cs"] = "push_vapid.private_sealed, push_subscriptions.auth_sealed (WebPush.Encrypt is the message's own encryption)",
             ["base/src/Base.Accounts/Logic/UserStore.cs"] = "users.totp_secret",
+            ["base/src/Base.Accounts/Logic/HubJoinStore.cs"] = "hub_joins.hint",
             ["base/src/Base.Accounts/Logic/OutsideStore.cs"] = "outside_*",
             ["base/src/Base.Web/Push/PushSender.cs"] = "the encryption of a push message (WebPush.Encrypt), nothing is stored",
             ["base/src/Base.Accounts/Logic/WebPush.cs"] = "the encryption of a push message, nothing is stored",

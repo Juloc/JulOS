@@ -60,6 +60,7 @@ public static class SealedColumns
         // the base's hub: the sign-in with a hub (a flow of ten minutes and the secret of the app) and the keys to the hub and the AI
         Text("hub_flows", "verifier"),
         Text("oidc_flows", "verifier"),                             // the PKCE verifier of an outside sign-in under way, ten minutes (base 009, OidcFlowStore; the id of the row)
+        Text("hub_joins", "hint"),                                  // the ID token of a sign-in through the hub that waits for its next step, ten minutes (base 039, HubJoinStore; the id of the row)
         Setting("hub.secret", HubSecret),
         Setting("hub.app_key", HubAppKey),
         Setting("ai.app_key", AiAppKey),

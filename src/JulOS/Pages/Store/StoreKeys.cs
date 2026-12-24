@@ -12,7 +12,7 @@ internal enum KeyPlace { Cards, Rows, Banner }
 internal sealed record KeyFacts(string App, bool Installed, bool Blocked, bool Look, bool Update, bool RenewKeeps, string? OpenAt, InstallRow? Job, bool Queued, InstallRow? Last, string? Refused)
 {
     /// <summary>How long a key that installed or updated still is that key (it says "Open" where it ran) and its row keeps its place.</summary>
-    private static readonly TimeSpan Fresh = TimeSpan.FromMinutes(10);
+    public static readonly TimeSpan Fresh = TimeSpan.FromMinutes(10);
 
     public bool Busy => Job is not null || Queued || Last?.State == "running";
 
@@ -76,12 +76,14 @@ internal static class StoreKeys
     {
         // the form stays the one of the job the key started (an install that has ended is still the install's form), so the key keeps its nodes
         var install = f.Job?.Kind == "install" || !f.Installed || !f.Update && f.Last?.Kind == "install";
+        var state = State(f);
         return new JobKey("/store/" + f.App + (install ? "/install" : "/reinstall"), install ? "store.install" : "store.update")
         {
             Id = Id(f.App),
-            State = State(f),
+            State = state,
             IconName = install ? "download" : Ic.Refresh,
-            Kind = place == KeyPlace.Rows ? ButtonKind.Outline : ButtonKind.Primary,
+            // the main colour only while there is something to press: the fill of a running job and "Open" stand on a plain key
+            Kind = place != KeyPlace.Rows && state.Name == "ready" ? ButtonKind.Primary : ButtonKind.Outline,
             Fields = [("quick", "1"), .. back],
             Confirms = install ? null : Reinstall.Purpose,
             Question = place == KeyPlace.Banner && !install ? "/store/" + f.App + "/reinstall?as=update" : null,
@@ -89,7 +91,7 @@ internal static class StoreKeys
             Source = place == KeyPlace.Rows ? null : Source(place, back, place == KeyPlace.Banner ? f.App : null),
             Stream = place == KeyPlace.Rows ? null : InstallJob.Stream,
             Region = place == KeyPlace.Rows ? null : InstallJob.RegionName,
-            Parts = place switch { KeyPlace.Cards => [ShelvesPart, CountPart], KeyPlace.Rows => [CountPart], _ => ["banner", "jobarea", CountPart] },
+            Parts = place switch { KeyPlace.Cards => [ShelvesPart, CountPart], KeyPlace.Rows => [CountPart], _ => ["banner", "jobarea", "facts", "past", CountPart] },
             OpenKey = !f.Installed && f.Look ? "store.details" : "store.open",
             PhoneRound = place != KeyPlace.Banner,
         };

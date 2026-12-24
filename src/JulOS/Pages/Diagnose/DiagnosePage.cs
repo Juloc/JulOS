@@ -13,6 +13,8 @@ namespace JulOS.Diagnose;
 /// button where one exists. ONE read (<see cref="ReadDiagnose"/>: the links, the backup, the error groups), no outside call: Caddy's setup state and the versions are parts of fixed height
 /// (<see cref="DiagnoseDomainPart"/>, <see cref="DiagnoseVersionsPart"/>, SHELL-02) and do not count in the head. Only what has a real source is shown. "Back up now" is a post of the page itself and works without script.
 /// </summary>
+// 16 trips: since base 2.0.1-dev.88 a Deferred is written with its page, so the two parts' reads count to the page
+[Budget(Trips = 16)]
 [Page(DiagnosePage.Address, HubPermissions.Centre, MaxBody = 4096)]
 public sealed class DiagnosePage(ReadDiagnose read, RunBackup run) : Page
 {

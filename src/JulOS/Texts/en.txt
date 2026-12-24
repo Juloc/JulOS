@@ -1368,3 +1368,7 @@ notice.update.done.title = Update done
 notice.update.done.body = {name} now runs {to}.
 notice.update.put_back.title = Update put back
 notice.update.put_back.body = The update of {name} to {to} was not good and was put back. {name} runs the old version again.
+
+# see de.txt
+#! override
+jobkey.retry = Try again

@@ -52,6 +52,7 @@ public class StoreKeysTests
     [InlineData("/store/keys?at=rows")]
     [InlineData("/store/keys?at=banner&app=todo")]
     [InlineData("/store/todo/open")]
+    [InlineData("/store/installs/00000000-0000-0000-0000-000000000000/card")]
     public async Task Only_the_owner_gets_the_keys_and_the_way_to_an_app(string path)
     {
         await using var h = await InstalledAsync();

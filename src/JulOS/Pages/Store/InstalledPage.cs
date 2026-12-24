@@ -37,7 +37,7 @@ public sealed class InstalledPage(ReadStore read, UpdateAll updateAll, StoreMemo
         // "Update all" is the key of the page's bar (the dock at the bottom, an icon's place in a phone's bar) whenever something waits or runs: it shows the run in itself, "3 of 7"
         var busy = _view.Waiting is { Count: > 0 } || _view.Running?.Any(r => _view.Apps.Any(a => a.Installed && a.Id == r.App)) == true;
         if (busy || _view.Apps.Any(StoreShelves.UpdateReady)) page.Add(new ActionBar(null, null, new UpdateAllKey(_view)) { FirstIsHeadKey = true });
-        page.Add(new LiveRegion(InstallJob.RegionName, InstalledPart.At, InstallJob.Stream, new InstalledList(_view)));
+        page.Add(new LiveRegion(InstallJob.RegionName, InstalledPart.At, InstallJob.Stream, new InstalledList(_view, live: false)));
         page.Add(StoreKeys.Count(_view));
     }
 }
@@ -58,11 +58,11 @@ public sealed class InstalledPart(ReadStore read) : Part
         _view = result.Value;
     }
 
-    public override IComponent Define() => new InstalledList(_view);
+    public override IComponent Define() => new InstalledList(_view, live: true);
 }
 
 /// <summary>The head of what waits, "Update all" and the rows.</summary>
-internal sealed class InstalledList(StoreView view) : IComponent
+internal sealed class InstalledList(StoreView view, bool live) : IComponent
 {
     public void Write(ref Html h)
     {
@@ -100,7 +100,7 @@ internal sealed class InstalledList(StoreView view) : IComponent
         var failed = update && job is null && !queued && a.LastState == "failed";
         var percent = job is null ? 0 : StoreTimeline.Percent(job);
         var running = a.About?.RunningVersion;
-        var key = StoreLook.RowKey(a, view);
+        var key = StoreLook.RowKey(a, view, live);
         return new UpdateRow(a.Label, page)
         {
             Id = a.Id, ImageHref = StoreLook.Picture(a.Id, a.HasIcon), Symbol = "grid",

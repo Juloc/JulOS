@@ -31,12 +31,13 @@ internal static class StoreLook
         [.. text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim().TrimStart('-', '*', '\u2022').Trim()).Where(x => x.Length > 0).Select(x => new UpdateNoteLine(UpdateNoteKind.Plain, x, null))];
 
     /// <summary>
-    /// Key 1 of a row of "Installed": while the app updates, waits or has just updated, and while an update waits, the key that shows its job (<see cref="StoreKeys"/>, the row's own part takes it in every state); else the link key "Open" or "Connect".
+    /// Key 1 of a row of "Installed": while the app updates or waits, and while an update waits, the key that shows its job (<see cref="StoreKeys"/>, the row's own part takes it in every state); else the link key "Open" or "Connect". <paramref name="live"/>: the list's live region asks (the page stays),
+    /// so the key of an app that has just updated stays the same key and says "Open" itself; a page that is loaded shows the plain link.
     /// </summary>
-    public static (IComponent? Job, LinkButton? Link) RowKey(StoreApp a, StoreView view)
+    public static (IComponent? Job, LinkButton? Link) RowKey(StoreApp a, StoreView view, bool live)
     {
         var facts = KeyFacts.Of(a, view);
-        if (facts.Busy || facts.Update || facts.JustDone(view.Now)) return (StoreKeys.Key(facts, KeyPlace.Rows, [("back", "installed")]), null);
+        if (facts.Busy || facts.Update || live && facts.JustDone(view.Now)) return (StoreKeys.Key(facts, KeyPlace.Rows, [("back", "installed")]), null);
         return (null, a.OpenAt is { } at ? new LinkButton(at, "store.open", ButtonKind.Outline) { IconName = Ic.External, NewTab = true, Mini = true, PhoneRound = true }
             : StoreShelves.Key(a) == AppKey.Connect ? new LinkButton("/store/" + a.Id + "/connect", "store.connect_app", ButtonKind.Outline) { IconName = Ic.Link, Mini = true, PhoneRound = true } : null);
     }
@@ -74,7 +75,7 @@ internal static class StoreLook
     public static IComponent? Key(StoreApp a, StoreView view, IReadOnlyList<(string Name, string Value)> back)
     {
         var facts = KeyFacts.Of(a, view);
-        if (facts.Busy || facts.JustDone(view.Now)) return StoreKeys.Key(facts, KeyPlace.Cards, back);
+        if (facts.Busy) return StoreKeys.Key(facts, KeyPlace.Cards, back);
         var page = "/store/" + a.Id + "/install";
         return StoreShelves.Key(a) switch
         {

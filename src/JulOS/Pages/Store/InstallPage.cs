@@ -60,20 +60,24 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install, Stor
             page.Title("store.install_title").Action(new LinkButton("/store", "approvals.back", ButtonKind.Outline) { IconName = Ic.Left });
             page.Add(new Card(null, new BlockTitle(new Text(v.Label)), new Muted(new Text(v.App))));
             page.Add(new Notice("warn", new T(StoreRules.ProblemKey(v.Problem!))));
-            if (Job(v) is { } open) page.Add(new JobCard(v, open));
+            if (Job(v) is { } open) page.Add(new LiveRegion(InstallJob.RegionName, InstallCardPart.At(open.Id), InstallJob.Stream, new JobCard(open, null, v.Linked)));
             if (History(v) is { } past) page.Add(past);
             return;
         }
         // the title is the app's name, never its id (decision 142); the banner carries the way back (decision 149)
         // one way back and one "⋮" on a screen: the side list's "Back" where it shows (app.css hides the banner's there), the bar's on a phone, where the banner's "⋮" is hidden too and its lines stand in the bar's
         page.TitleOf(v.Label).Back("/store").HeadInBar().HeadMenu(Actions(v));
-        page.Add(new SwapPart("banner", new Banner(v, _queued, memory.Now, _inWindow)));
+        page.Add(new SwapPart("banner", new Banner(v, _queued, _inWindow)));
         if (v.Installed && !v.System && !v.RenewKeeps) page.Add(new Muted(new T("store.renew_waits")));
         // what the job changes, one named part: a start posts in the background (below) and the page takes it over where it stands, without a reload
         List<IComponent> area = [];
         if (Form.Problem is not null) area.Add(new ProblemNotice(Form.Problem));          // a start that was refused: said under the banner, where the press was, not only at the form further down
         var job = Job(v);
-        if (job is not null) area.Add(new JobCard(v, job));
+        if (job is not null)
+        {
+            var answer = job.AnswerHref is { } href && href.StartsWith('/') && !href.StartsWith("//") && v.DockerOrigin is { } origin ? origin + href : null;
+            area.Add(new LiveRegion(InstallJob.RegionName, InstallCardPart.At(job.Id), InstallJob.Stream, new JobCard(job, answer, v.Linked)));
+        }
         page.Add(new SwapPart("jobarea", [.. area]));
         if (v.Foreign && !v.Installed) page.Add(new Notice("info", new T("store.foreign_text")));          // an app of another platform: said before anything else the page offers (decision 129)
         if (v.DockerAccess) page.Add(new Notice("warn", new T("store.docker_access_text")));          // only when the docker app says the app mounts the Docker socket
@@ -85,10 +89,10 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install, Stor
         if (v.About is { Description: not null } or { Features: not null }) main.Add(new AboutCard(v.About));
         if (v.About?.Notes is { } notes) main.Add(new WhatsNew(v, notes));
         if (!v.Installed) Start(v, main, job is { State: "running" });
-        if (GoodToKnow(v) is { } facts) side.Add(facts);
+        side.Add(new SwapPart("facts", GoodToKnow(v) is { } facts ? [facts] : []));
         if (v.Installed && v.Grant is { Count: > 0 } grant)
             side.Add(new Card("store.grant_title", new GrantLine(grant), new El(Tag.Div, new PostButton("/store/" + v.App + "/grant", "store.grant") { Kind = ButtonKind.Outline, IconName = Ic.Key }).Class("cluster")));
-        if (History(v) is { } history) side.Add(history);
+        side.Add(new SwapPart("past", History(v) is { } history ? [history] : []));
         if (main.Count == 0) { foreach (var part in side) page.Add(part); }
         else page.Add(new MainSide([.. main], [.. side]));
         page.Add(StoreKeys.Count(v.History ?? []));
@@ -111,8 +115,9 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install, Stor
 
     private static bool Connectable(ProposalView v) => v.Installed && !v.Linked && !v.Foreign && StoreRules.Connectable(v.App);          // a foreign app has no family link to make (decision 142)
 
-    /// <summary>The job this page shows: the one the address names, when it is one of this app, else the one that runs now.</summary>
-    private InstallRow? Job(ProposalView v) => v.History?.FirstOrDefault(r => r.Id == _job) ?? v.History?.FirstOrDefault(r => r.State == "running");
+    /// <summary>The job this page shows: the one the address names, when it is one of this app, else the one that runs now, else an install or update that has just ended (its steps stay where they ran, <see cref="KeyFacts.JustDone"/>).</summary>
+    private InstallRow? Job(ProposalView v) => v.History?.FirstOrDefault(r => r.Id == _job) ?? v.History?.FirstOrDefault(r => r.State == "running")
+        ?? v.History?.Take(1).FirstOrDefault(r => r.Kind is "install" or "reinstall" && r.FinishedAt is { } at && memory.Now - at < KeyFacts.Fresh);
 
     /// <summary>The install of an app that is not here: what stands in the way, the rights it will get and the one question. The rights first, then the form: what the app gets is read before the button is pressed (decision 117).</summary>
     private void Start(ProposalView v, List<IComponent> main, bool running)
@@ -165,42 +170,8 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install, Stor
     private static Card? History(ProposalView v) => v.History is { Count: > 0 } rows
         ? new Card("store.history", new StoreHistory(rows, app => StoreLook.Picture(app, v.HasIcon))) { Id = "history" } : null;
 
-    /// <summary>
-    /// The job on the app's own page (decision 150): while it runs its steps (the base's timeline, which asks for them every two seconds; without script the page reloads), the way to a question of the docker app, and at its end how it ended with what it left: the address,
-    /// the link, the rights given and the warnings.
-    /// </summary>
-    private sealed class JobCard(ProposalView v, InstallRow row) : IComponent
-    {
-        public void Write(ref Html h)
-        {
-            var (key, values) = StoreTimeline.Outcome(row);
-            var line = values.Aggregate(h.Plain(key), (text, x) => text.Replace("{" + x.Item1 + "}", x.Item2, StringComparison.Ordinal));
-            var words = h.Texts;
-            string Word(string k) => System.Net.WebUtility.HtmlDecode(System.Text.Encoding.UTF8.GetString(words.Get(k)));
-            var title = h.Plain("store.job_sub." + row.Kind).Replace("{app}", row.Label, StringComparison.Ordinal);
-            List<IComponent> parts = [];
-            var answer = row is { State: "running", AnswerHref: { } href } && href.StartsWith('/') && !href.StartsWith("//") && v.DockerOrigin is { } origin ? origin + href : null;
-            if (answer is not null) parts.Add(new Notice("warn", new T("store.asks." + (row.Question == "address" ? "address" : "exceptions")), new Text(" "), new LinkButton(answer, "store.answer", ButtonKind.Primary) { IconName = Ic.External, NewTab = true }));
-            if (row.State != "running") parts.Add(new Notice(row.State == "failed" ? "danger" : row.Outcome == "data_left" ? "warn" : "ok", new Text(line)));
-            if (row is { State: "failed", Outcome: "own_changes", Kept: { Count: > 0 } changes }) parts.AddRange(changes.Select(line => (IComponent)new El(Tag.P, new Text(line))));
-            if (row.State != "failed" || row.Steps.Count > 0) parts.Add(new StepTimeline(StoreTimeline.View(row, Word, line), "/store/installs/" + row.Id.ToString("D") + "/timeline"));
-            List<(string, IComponent)> facts = [];
-            if (row.Host is { } host) facts.Add(("store.host", new Text(host)));
-            if (row.Address is { } address)
-            {
-                facts.Add(("store.address", new Text(address)));
-                if (StoreRules.AddressWord(row.AddressState) is { } state) facts.Add(("store.address_state", new T("store.addrstate." + state)));          // a known state in our words, any other left out
-            }
-            if (row.Kind is "install" or "connect" && row.State == "done") facts.Add(("store.link", new T(v.Linked ? "store.link.live" : "store.link.waiting")));
-            if (facts.Count > 0) parts.Add(new Facts([.. facts]));
-            if (row.Warnings.Count > 0) parts.Add(new El(Tag.P, new Say("store.warnings_count", ("count", row.Warnings.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)))));          // the words are the docker app's own: read there (I18N-01)
-            new Card(null, [new BlockTitle(new Text(title)), .. parts]) { Id = "job" }.Write(ref h);
-            if (row.Rights is { Count: > 0 } rights) new Card("store.rights_given", StoreConfirm.Rights(rights)).Write(ref h);
-        }
-    }
-
     /// <summary>The banner: the app, its state, the one way on (Update, Open, Install, Connect), "What is new" when there are notes, the way back and the "⋮" with what else can be done (repair, uninstall, delete the data).</summary>
-    private sealed class Banner(ProposalView v, bool queued, DateTimeOffset now, bool inWindow) : IComponent
+    private sealed class Banner(ProposalView v, bool queued, bool inWindow) : IComponent
     {
         public void Write(ref Html h)
         {
@@ -217,7 +188,7 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install, Stor
             var running = v.History?.FirstOrDefault(r => r.State == "running");
             // the key that shows the job in itself: while a job runs or waits, and for an update (the key asks first, in a dialog)
             var facts = new KeyFacts(v.App, v.Installed, v.Blocked is not null, false, update, v.RenewKeeps, v.OpenAt, running, queued, running ?? v.History?.FirstOrDefault(), null);
-            var key = facts.Busy || update || facts.JustDone(now) ? StoreKeys.Key(facts, KeyPlace.Banner, []) : null;
+            var key = facts.Busy || update ? StoreKeys.Key(facts, KeyPlace.Banner, []) : null;
             var primary = busy || key is not null ? null
                 : v.Installed ? (v.OpenAt is { } at ? new LinkButton(at, "store.open", ButtonKind.Primary) { IconName = Ic.External, NewTab = true }
                     : connectable ? new LinkButton($"/store/{v.App}/connect", "store.connect_app", ButtonKind.Primary) { IconName = Ic.Link } : null)
@@ -445,3 +416,55 @@ public sealed class UninstallDataPage(ReadStoreApp read, UninstallAppAndData uni
             "store.uninstall_data", $"/store/{_view.Id}/uninstall-data", $"/store/{_view.Id}/install", problem: Form.Problem) { Confirms = UninstallAppAndData.Purpose });
 }
 
+/// <summary>The card of one job alone, asked by the live region of the app's page when the store's stream says a job moved: the same card as the page. The owner of the centre alone, the same read as the progress page.</summary>
+[Part("/store/installs/{id:guid}/card", HubPermissions.Centre)]
+public sealed class InstallCardPart(ReadInstall read) : Part
+{
+    private InstallDetail _view = null!;
+
+    internal static string At(Guid id) => "/store/installs/" + id.ToString("D") + "/card";
+
+    public override string? TitleKey => "store.job_title";
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var result = await c.Run(read, c.RouteGuid("id") ?? Guid.Empty);
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _view = result.Value;
+    }
+
+    public override IComponent Define() => new JobCard(_view.Row, _view.AnswerUrl, _view.Linked);
+}
+
+/// <summary>
+/// The job on the app's own page (decision 150): while it runs its steps (the base's timeline, written again by the live region around it when the store's stream says the job moved, so the page never reloads), the way to a question of the docker app, and at its end how it ended with what it left: the address,
+/// the link, the rights given and the warnings.
+/// </summary>
+internal sealed class JobCard(InstallRow row, string? answer, bool linked) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        var (key, values) = StoreTimeline.Outcome(row);
+        var line = values.Aggregate(h.Plain(key), (text, x) => text.Replace("{" + x.Item1 + "}", x.Item2, StringComparison.Ordinal));
+        var words = h.Texts;
+        string Word(string k) => System.Net.WebUtility.HtmlDecode(System.Text.Encoding.UTF8.GetString(words.Get(k)));
+        var title = h.Plain("store.job_sub." + row.Kind).Replace("{app}", row.Label, StringComparison.Ordinal);
+        List<IComponent> parts = [];
+        if (row.State == "running" && answer is not null) parts.Add(new Notice("warn", new T("store.asks." + (row.Question == "address" ? "address" : "exceptions")), new Text(" "), new LinkButton(answer, "store.answer", ButtonKind.Primary) { IconName = Ic.External, NewTab = true }));
+        if (row.State != "running") parts.Add(new Notice(row.State == "failed" ? "danger" : row.Outcome == "data_left" ? "warn" : "ok", new Text(line)));
+        if (row is { State: "failed", Outcome: "own_changes", Kept: { Count: > 0 } changes }) parts.AddRange(changes.Select(line => (IComponent)new El(Tag.P, new Text(line))));
+        if (row.State != "failed" || row.Steps.Count > 0) parts.Add(new StepTimeline(StoreTimeline.View(row, Word, line), "/store/installs/" + row.Id.ToString("D") + "/timeline") { Live = false });          // never its own poll: at the end it would read the page again
+        List<(string, IComponent)> facts = [];
+        if (row.Host is { } host) facts.Add(("store.host", new Text(host)));
+        if (row.Address is { } address)
+        {
+            facts.Add(("store.address", new Text(address)));
+            if (StoreRules.AddressWord(row.AddressState) is { } state) facts.Add(("store.address_state", new T("store.addrstate." + state)));          // a known state in our words, any other left out
+        }
+        if (row.Kind is "install" or "connect" && row.State == "done") facts.Add(("store.link", new T(linked ? "store.link.live" : "store.link.waiting")));
+        if (facts.Count > 0) parts.Add(new Facts([.. facts]));
+        if (row.Warnings.Count > 0) parts.Add(new El(Tag.P, new Say("store.warnings_count", ("count", row.Warnings.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)))));          // the words are the docker app's own: read there (I18N-01)
+        new Card(null, [new BlockTitle(new Text(title)), .. parts]) { Id = "job" }.Write(ref h);
+        if (row.Rights is { Count: > 0 } rights) new Card("store.rights_given", StoreConfirm.Rights(rights)).Write(ref h);
+    }
+}

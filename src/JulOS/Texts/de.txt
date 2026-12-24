@@ -1368,3 +1368,7 @@ notice.update.done.title = Update fertig
 notice.update.done.body = {name} läuft jetzt mit {to}.
 notice.update.put_back.title = Update zurückgenommen
 notice.update.put_back.body = Das Update von {name} auf {to} war nicht gut und wurde zurückgenommen. {name} läuft wieder mit der alten Version.
+
+# the word on a failed key of the store
+#! override
+jobkey.retry = Nochmal

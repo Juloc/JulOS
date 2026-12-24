@@ -24,6 +24,8 @@ public class IssuerHubClientTests
         public required IssuerHost Centre;
         public required AppKit Rp;
         public required HttpMessageInvoker ToCentre;
+        /// <summary>How often a sign-in of this browser went through the continue door (a person the app did not know yet).</summary>
+        public int Continued;
 
         public static async Task<World> CreateAsync()
         {
@@ -57,7 +59,7 @@ public class IssuerHubClientTests
             protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) => inner.SendAsync(request, ct);
         }
 
-        /// <summary>The browser: begin at the app, go to the centre with the cookie of a person's session there, come back to the app with the code. Gives the answer of the app's callback.</summary>
+        /// <summary>The browser: begin at the app, go to the centre with the cookie of a person's session there, come back to the app with the code, and go on as the app says (<see cref="HubAnswer"/>). Gives the answer of the app's callback.</summary>
         public async Task<(HttpResponseMessage Callback, string? RpSession)> SignInAsync(string centreSession)
         {
             using var begin = new HttpRequestMessage(HttpMethod.Post, HubPaths.Begin) { Content = new FormUrlEncodedContent([]) };
@@ -75,8 +77,8 @@ public class IssuerHubClientTests
             using var callback = new HttpRequestMessage(HttpMethod.Get, new Uri(back).PathAndQuery);
             callback.Headers.Add("Cookie", flowCookie);
             var answer = await Rp.Client.SendAsync(callback);
-            var session = answer.Headers.TryGetValues("Set-Cookie", out var cookies)
-                ? cookies.Select(c => c.Split(';')[0]).FirstOrDefault(c => c.StartsWith(Cookies.SessionName(new AppId(JulOSHost.AppIdValue), https: true) + "=")) : null;
+            var (session, continued) = await HubAnswer.FinishAsync(Rp.Client, JulOSHost.AppIdValue, answer, flowCookie);
+            if (continued) Continued++;
             return (answer, session?.Split('=', 2)[1]);
         }
 
@@ -103,6 +105,24 @@ public class IssuerHubClientTests
         // the app made a person from what the centre said: the name, the role, and the sub the old centre gave
         Assert.Equal("admin", await w.Rp.Data.ScalarAsync<string>("select roles[1] from users where name = 'test-owner'", CancellationToken.None));
         Assert.Equal(OldInstall.OwnerSub.ToString(), await w.Rp.Data.ScalarAsync<string>("select hub_sub from users where name = 'test-owner'", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task A_person_who_signed_in_once_gets_in_the_next_time_at_once()
+    {
+        await using var w = await World.CreateAsync();
+        var centreSession = await w.Centre.SessionOfAsync(OldInstall.MemberId);
+        var (_, first) = await w.SignInAsync(centreSession);
+        Assert.NotNull(first);
+        Assert.Equal(1, w.Continued);
+        var people = await w.Rp.Data.ScalarAsync<long>("select count(*) from users", CancellationToken.None);
+
+        var (callback, second) = await w.SignInAsync(centreSession);
+        Assert.Equal(HttpStatusCode.OK, callback.StatusCode);
+        Assert.NotNull(second);
+        Assert.Equal(1, w.Continued);          // the session came with the callback itself
+        Assert.True(await w.RpAliveAsync(second!));
+        Assert.Equal(people, await w.Rp.Data.ScalarAsync<long>("select count(*) from users", CancellationToken.None));
     }
 
     [Fact]

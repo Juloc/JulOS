@@ -117,7 +117,9 @@ public class SignInServiceTests
         using var callback = new HttpRequestMessage(HttpMethod.Get, new Uri(back).PathAndQuery);
         callback.Headers.Add("Cookie", flowCookie);
         using var answer = await rp.Client.SendAsync(callback);
-        var session = answer.Headers.GetValues("Set-Cookie").Select(c => c.Split(';')[0]).Single(c => c.StartsWith(Cookies.SessionName(new AppId(JulOSHost.AppIdValue), https: true) + "="));
+        var (session, continued) = await HubAnswer.FinishAsync(rp.Client, JulOSHost.AppIdValue, answer, flowCookie);
+        Assert.True(continued);          // a person the app does not know yet: the continue door makes them
+        Assert.NotNull(session);
         Assert.Equal("member", await rp.Data.ScalarAsync<string>("select roles[1] from users where name = 'signin-member'", CancellationToken.None));
 
         using var alive = new HttpRequestMessage(HttpMethod.Get, "/account");

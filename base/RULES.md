@@ -108,7 +108,7 @@ Long texts: `docs/history/RULES-2.0.1-dev.46.md` (older: `RULES-2.0.1-dev.6.md`)
 ## SHELL: the frame of an app
 
 - **SHELL-01 (GUIDE)** Every app uses the base `Shell`: on a phone a head and ONE floating pill (fixed, round, frosted) that holds every place.
-- **SHELL-02 (GUIDE)** A page shows at once and does not jump: frame and title first, a late part holds its final room (`Deferred`, fixed-height skeleton).
+- **SHELL-02 (GUIDE)** A page shows finished and does not change by itself: nothing appears, goes, moves or arrives after the load; live regions and running media are the exceptions (decision 878).
 - **SHELL-03 (GUIDE)** A page with `Workspace.Desktop` gets the `DeskFrame` instead of the SHELL-01 frame; a phone shows a launcher.
 - **SHELL-04 (GUIDE)** A widget tile has a fixed size (1x1, 2x1, 2x2 cells; 172 px a cell on a desk, 160 on a phone).
 - **SHELL-05 (GUIDE)** An app notifies only through `Notifier.SendAsync(person, NotificationDraft)`, stored in the person's own rows (`notifications`).

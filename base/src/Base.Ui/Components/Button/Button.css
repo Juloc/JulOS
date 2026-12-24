@@ -163,5 +163,7 @@ b-copy.copied > .btn.copy-btn { --own: var(--tile-ok); --btn-ink: var(--on-tile)
   :root:not([data-scheme="light"]) .rs2 .pcrow .btn:hover, :root:not([data-scheme="light"]) .rs2 .pcrow .btn[aria-expanded="true"] { background: var(--accent-soft) !important; }
 }
 
+/* the filter bar's "Filter" key in a narrow bar (FilterBar.css, container fb): a round key as high and as wide as the search beside it */
+@container fb (max-width: 639px) { .fb-form .btn.fb-open { width: var(--input-h); min-width: var(--input-h); height: var(--input-h); padding: 0; border-radius: var(--r-full); } }
 /* ---------- the round arrows and the close of a gallery (decision 984) ---------- */
 .btn.gal-key.icon-only { height: 44px; border-radius: 50%; }

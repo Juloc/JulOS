@@ -58,7 +58,7 @@ function keepFocus(place, swapped) {
   }
 }
 
-function swapIn(next, names, form, had) {
+export function swapIn(next, names, form, had, toast = true) {      // also JobKey.js (decision 995)
   const pairs = [];
   for (const name of names) {
     const fresh = next.querySelector(PART(name)), old = document.querySelector(PART(name));
@@ -78,7 +78,7 @@ function swapIn(next, names, form, had) {
     swapped.push(copy);
   }
   syncBadges(next);
-  showToast(next);
+  if (toast) showToast(next);
   if (place) keepFocus(place, swapped);
   (form.isConnected ? form : swapped[0]).dispatchEvent(new CustomEvent('base-swapped', { bubbles: true }));
   return true;

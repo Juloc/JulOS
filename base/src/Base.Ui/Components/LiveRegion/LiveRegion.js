@@ -13,6 +13,8 @@ import { subscribe } from './stream.js';
 
 const LIMIT_MS = 20000;
 const INSIDE = new Set(['b-table', 'b-menu', 'b-context', 'b-swap']);
+// a job key (JobKey.js, decision 995) takes over its own new state: it may have gone ahead of the region (a press), so attributes are not compared one by one; it keeps its node and its focus and nothing glows
+const OWN = 'b-job-key';
 const ROW = 'tr, li, [data-id], [data-key]';
 const FIELD = 'textarea, input:not([type=checkbox], [type=radio], [type=button], [type=submit], [type=hidden], [type=range], [type=color], [type=file])';
 const OPEN = 'details[open] > .menu, dialog[open], .dialog[open], b-dropdown.open, b-date.open, :popover-open, b-sheet:target, .t-grip.drag, .dragging';
@@ -263,6 +265,11 @@ class BRegion extends HTMLElement {
   #update(old, next, node, adopted) {
     if (next.nodeType === 3) {
       if (old.data !== next.data) { node.data = next.data; this.#glowing.add(node.parentElement); }
+      this.#nodes.set(next, node);
+      return node;
+    }
+    if (next.localName === OWN && typeof node.take === 'function') {
+      if (!same(old, next)) node.take(next);
       this.#nodes.set(next, node);
       return node;
     }

@@ -106,7 +106,10 @@ const open = async (from, href, init) => {
 const done = async (to) => {
   posted = false;
   const target = dialogUrl(to, location.href);
+  // the question of a job key (JobKey.js, decision 995): the page stays, the key reads where the post led and goes on
+  const key = opener?.closest?.('b-job-key');
   close();
+  if (key?.follow) { key.follow(target || location.href); return; }
   let alive = false;
   try { alive = (await fetch(location.pathname + location.search, { credentials: 'same-origin', headers: { 'X-Base-Probe': '1' } })).ok; } catch { /* the page is not there */ }
   if (alive) location.reload(); else location.replace(target || '/');

@@ -43,6 +43,7 @@ function join(list, rows, before) {
   const key = here && more ? groupKey(here) : null;
   if (key == null || groupKey(more) !== key) return;
   const items = entries(more);
+  for (const el of items) el.dataset.paged = '';     // rows that came after the page (an endless list): the walkthrough's guard of decision 878 knows them by this
   if (here.dataset.day) here.querySelector('.day-rows')[before ? 'prepend' : 'append'](...items);
   else if (before) here.querySelector('tr.t-group').after(...items);
   else here.append(...items);
@@ -177,6 +178,7 @@ class BPager extends HTMLElement {
       if (!this.isConnected) return false;
       join(list, rows, before);
       const fresh = unseen(list, rows);
+      for (const row of fresh) row.dataset.paged = '';
       if (page) for (const row of fresh) row.dataset.pg = page;
       if (before) this.#prepend(list, fresh); else list.append(...fresh);
       list.dispatchEvent(new CustomEvent('b-updated', { bubbles: true }));

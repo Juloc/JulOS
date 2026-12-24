@@ -51,10 +51,10 @@ public sealed class MediaRow(params MediaCard[] cards) : IComponent
 
     internal static readonly string[] SizeClass = ["media-size-1", "media-size-2", "media-size-3", "media-size-4", "media-size-5", "media-size-6", "media-size-7"];
 
-    // a round button that scrolls the row by a page; hidden until the script is there (without script the row scrolls by hand)
+    // a round button that scrolls the row by a page; drawn from the first paint with script and not without (the row then scrolls by hand)
     private static void WriteArrow(ref Html h, string key, string icon, string step)
     {
-        h.Open(Tag.Button); ButtonLook.Classes(ref h, ButtonKind.Quiet, iconOnly: true, wide: false); h.Class("media-arrow"u8); h.Set(Attr.Type, "button"); h.Flag(Attr.Hidden);
+        h.Open(Tag.Button); ButtonLook.Classes(ref h, ButtonKind.Quiet, iconOnly: true, wide: false); h.Class("media-arrow"u8); h.Set(Attr.Type, "button"); if (step == "-1") h.Flag(Attr.Disabled);     // the row starts at its beginning
         h.AttrT(Attr.AriaLabel, key); h.AttrT(Attr.Title, key); h.Set(Attr.Data("step"), step);
         Icon.Write(ref h, icon);
         h.Close(Tag.Button);
@@ -138,6 +138,9 @@ public sealed class MediaHero(string title, string text) : IComponent
     public int? Tone { get; init; }
 
     public LinkButton? Primary { get; init; }
+
+    /// <summary>A key of its own in the place of <see cref="Primary"/>: a <see cref="JobKey"/> that shows its job in itself (decision 995). It wins over <see cref="Primary"/>.</summary>
+    public IComponent? PrimaryKey { get; init; }
     public LinkButton? Secondary { get; init; }
 
     /// <summary>A lower banner for a start page (about two poster widths high, a little lower on a phone) with the title at its size and at most two lines (three on a phone).</summary>
@@ -230,10 +233,10 @@ public sealed class MediaHero(string title, string text) : IComponent
             new Meter(pr.Percent, 100) { Bare = true, Form = PartForm.A, LabelKey = "media.progress" }.Write(ref h);
             h.Close(Tag.Div);
         }
-        if (Primary is not null || Secondary is not null || More.Length > 0)
+        if (PrimaryKey is not null || Primary is not null || Secondary is not null || More.Length > 0)
         {
             h.Open(Tag.Div); h.Class("cluster"u8); h.Class("media-actions"u8);
-            Primary?.Write(ref h);
+            if (PrimaryKey is { } key) key.Write(ref h); else Primary?.Write(ref h);
             Secondary?.Write(ref h);
             foreach (var b in More) b.Write(ref h);
             h.Close(Tag.Div);

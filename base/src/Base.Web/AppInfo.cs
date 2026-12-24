@@ -296,6 +296,13 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     public bool KeyboardResizes { get; init; }
 
     /// <summary>
+    /// On a phone the app behaves like an installed app (decision 996): the page cannot be zoomed (viewport, <c>touch-action</c> and, for an iPhone, the gesture events), a field has at least 16 px where the pointer is coarse (so an iPhone does not zoom into it),
+    /// and the surface (bars, titles, tiles, keys, menus) cannot be selected while content and fields can. A part that zooms by itself is marked <c>data-zoom</c>; text of the app that must stay selectable gets the class <c>selectable</c>.
+    /// It takes a person's zoom away on purpose, so it is off by default and only an app that chooses it has it.
+    /// </summary>
+    public bool AppTouch { get; init; }
+
+    /// <summary>
     /// Extra origins the browser may connect to (<c>fetch</c>, WebSocket) beside the app itself, e.g. the owner's own password server that a vault in the browser talks to directly (SEC-02, decision 450). Asked for EVERY request, so the app returns a value it
     /// holds in memory (cached from its settings), never one that does I/O. Each entry goes through <see cref="Base.Service.SecurityHeaders.ConnectOrigin"/>: an absolute <c>https</c> origin (a single <c>/</c> after it is fine), no user, no path, query or fragment,
     /// no wildcard; written lower case, the default port left out, an international host in punycode. What is not such an origin is dropped, none twice, at most <see cref="Base.Service.SecurityHeaders.MaxConnectOrigins"/> (10). The function is the app's own code

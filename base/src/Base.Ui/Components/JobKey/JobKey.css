@@ -1,0 +1,23 @@
+/* The key of a job (JobKey.cs, decision 995): the form and the link of a done job stand in one cell, and all words of all states lie on each other in one cell, so the widest sets the width and no state moves anything.
+   The look of the key itself is Components/Button/JobKeys.css. */
+.jk { display: inline-grid; position: relative; vertical-align: middle; grid-template-columns: max-content; }
+.jk > .jk-form { display: contents; }
+.jk .jk-key, .jk .jk-link { grid-area: 1 / 1; }
+.jk .jk-words { display: grid; justify-items: center; align-items: center; position: relative; font-variant-numeric: tabular-nums; }
+.jk .jk-l { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; visibility: hidden; }
+.jk .jk-running > .icon, .jk .jk-starting > .icon { display: none; }
+.jk .jk-pct { min-width: 4.5ch; text-align: end; }
+.jk .jk-pct.none { visibility: hidden; }
+.jk[data-state="ready"] .jk-ready, .jk[data-state="waiting"] .jk-waiting, .jk[data-state="starting"] .jk-starting, .jk[data-state="running"] .jk-running, .jk[data-state="done"] .jk-done,
+.jk[data-state="back"] .jk-back, .jk[data-state="failed"] .jk-failed, .jk[data-state="locked"] .jk-locked { visibility: visible; }
+.jk[data-state="running"] .jk-pct.none { visibility: hidden; }
+.jk .jk-link { visibility: hidden; }
+.jk .jk-link[href] { visibility: visible; }
+.jk .jk-link[href] ~ .jk-say { visibility: hidden; }
+.jk .jk-form:has(~ .jk-link[href]) .jk-key { visibility: hidden; }
+/* the sentence of a fault hangs under the key and takes no room; the reason of a locked key is its title and is read, not shown */
+.jk .jk-say { position: absolute; inset-block-start: calc(100% + 4px); inset-inline-end: 0; z-index: 3; width: max-content; max-width: min(260px, 70vw); font-size: var(--text-s); color: var(--danger); background: var(--surface); box-shadow: var(--raised); border-radius: var(--r-xs); padding: 2px 8px; }
+.jk .jk-say:empty { display: none; }
+.jk:not([data-state="failed"], .jk-gone) .jk-say { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); box-shadow: none; }
+.jk.jk-gone .jk-say { color: var(--text-2); }
+.jk .jk-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

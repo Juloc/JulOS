@@ -526,9 +526,10 @@ public sealed class Table<TRow> : IComponent, IMarksFrame
         if (Selection is not null)
         {
             h.Open(Tag.Th); h.Class("c-sel"u8); h.Set(Attr.Scope, "col");
-            // an explorer's header cell is the key (Table.js puts the select-all box into it); the label stays for a reader
+            // an explorer's header cell is the key, and the select-all box stands on it; written here so it is there from the first paint (decision 878), wired by Table.js; without script there is none; the label stays for a reader
             if (Explorer) { h.Open(Tag.Span); h.Class("t-hl"u8); }
             h.Open(Tag.Span); h.Class("sr-only"u8); h.T("table.select_row"); h.Close(Tag.Span);
+            h.Open(Tag.Input); h.Class("t-check"u8); h.Class("t-all"u8); h.Set(Attr.Type, "checkbox"); h.AttrT(Attr.AriaLabel, "table.select_all"); h.Close(Tag.Input);
             if (Explorer) h.Close(Tag.Span);
             h.Close(Tag.Th);
         }

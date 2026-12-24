@@ -154,7 +154,7 @@
 .hero-slides::-webkit-scrollbar { display: none; }
 .hero-slides > li { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; }
 .hero-slides:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; border-radius: var(--r-card); }
-.hero-pause[hidden] { display: none; }
+@media (scripting: none), (prefers-reduced-motion: reduce) { .hero-pause { display: none; } }     /* nothing advances: no pause */
 /* the controls lie inside the banner: the nav covers the carousel and lets clicks through; the arrows sit at the sides (wide only, vertically centred), pause and dots in one glass pill at the bottom centre (the dark scrim and white marks of the cover) */
 .hero-controls { position: absolute; inset: 0; pointer-events: none; }
 .hero-controls > * { pointer-events: auto; }
@@ -315,7 +315,7 @@
 .media-row-tools { flex: none; flex-wrap: nowrap; align-items: center; gap: var(--s1); }
 .media-row-tools > a.media-all { display: inline-flex; align-items: center; gap: var(--s1); padding: 0 var(--s2); color: var(--accent-ink); font-weight: 600; font-size: var(--text-s); text-decoration: none; }     /* "See all" in the accent with the chevron AFTER the words */
 .media-row-tools > a.media-all .icon { width: 1rem; height: 1rem; }
-.media-arrow[hidden] { display: none; }
+@media (scripting: none) { .media-arrow { display: none; } }
 
 /* the top ten in a row: the pair of a big digit (the accent's tint) and a full card; the digit stands at the start behind the card's lower part, the card takes 70 % of the pair; a pair is wider than a card, so fewer fit (a phone: 1.7 pairs) */
 .media-list:has(.ranked) { --cols: 1.7; }

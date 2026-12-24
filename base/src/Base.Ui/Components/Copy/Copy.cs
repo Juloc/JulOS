@@ -22,14 +22,14 @@ public sealed class CopyText(string text, string labelKey = "copy.label") : ICom
         if (h.Icons.Filled) h.Set(DataPack, "filled");
         h.AttrT(DataDone, "copy.done"); h.AttrT(DataFailed, "copy.failed");
         h.Open(Tag.Code); h.Class("secret"u8); h.Class("copy-text"u8); h.Text(text); h.Close(Tag.Code);
-        // the button is made by the script (Copy.js): without script there is nothing that could not work. Its room is held by the stylesheet.
+        // the button works only with script (Copy.js): the stylesheet draws it from the first paint with script and not without (decision 878)
         h.Open(Tag.Button);
         if (wide) { ButtonLook.Classes(ref h, ButtonKind.Primary, false, true); }
         else ButtonLook.Classes(ref h, ButtonKind.Tonal, true, false);
         h.Class("copy-btn"u8);
         h.Set(Attr.Type, "button");
         if (!wide) h.AttrT(Attr.AriaLabel, labelKey);      // form B says its words itself, and then "Copied"
-        h.AttrT(Attr.Title, labelKey); h.Flag(Attr.Hidden);
+        h.AttrT(Attr.Title, labelKey);
         Icon.Write(ref h, Ic.Copy);
         if (wide) { h.Open(Tag.Span); h.T(labelKey); h.Close(Tag.Span); }
         h.Close(Tag.Button);

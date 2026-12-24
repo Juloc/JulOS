@@ -473,12 +473,8 @@ class BTable extends HTMLElement {
     this.#word = this.#select.querySelector('.t-select-label') ?? this.#select;
     this.#label = this.#word.textContent;
     this.#select.addEventListener('click', () => this.#setSelecting(!this.classList.contains('selecting')));
-    const head = this.querySelector('thead th.c-sel');
-    if (head) {
-      this.#all = h('input', { class: 't-check', type: 'checkbox', 'aria-label': word(this, 'all') });
-      this.#all.addEventListener('change', () => { for (const box of this.#boxes()) box.checked = this.#all.checked; this.#changed(); });
-      (head.querySelector('.t-hl') ?? head).append(this.#all);     // an explorer's header cell is a key (Table.cs): the box stands on it
-    }
+    this.#all = this.querySelector('thead .t-all');
+    this.#all?.addEventListener('change', () => { for (const box of this.#boxes()) box.checked = this.#all.checked; this.#changed(); });
   }
 
   #setSelecting(on) {

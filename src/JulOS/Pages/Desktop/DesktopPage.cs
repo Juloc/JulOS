@@ -70,6 +70,7 @@ public sealed class DesktopPage(ReadDesk readDesk, ChangeDesk changeDesk, DeskMe
             Frames = origins,
             AskInstall = "JulOS",          // once, when the browser offers it: the installed window leaves Ctrl+W and Ctrl+T to a remote computer (base decision 970)
             SaveTo = "/api/desk",
+            NoticeKeys = true,          // "Mark all read", "Clear all" and "All notifications" as keys under the list (base decision 1048)
             Windows = windows,
             WidgetCatalog = _widgets,
             WidgetsOpen = _pick,

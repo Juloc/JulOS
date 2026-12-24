@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- Notifications (test version 1.0.1-dev.40, base 2.0.1-dev.102): the panel over the clock has "Mark all read", "Clear all" and "All notifications" as three keys under the list. The page of all notifications opens again when there is more than one page.
 - Store: the sources in Administration are a list again, each with its letter, the number of apps beside its name, its whole address and its menu. The account's security history never shows a code word; an old entry without words says so in general.
 - Store: when the Docker app refuses a version that is not released yet, the store says so; "Update all" goes on with the next app.
 - Store: an app shows its name in your language, when the Docker app gives one.

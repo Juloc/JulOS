@@ -24,6 +24,22 @@ public class DesktopTests
     }
 
     [Fact]
+    public async Task The_panel_over_the_clock_asks_for_the_keys_and_the_page_of_all_messages_opens_with_more_than_a_hundred()
+    {
+        await using var a = await StartAsync();
+        await a.Host.Data.ExecAsync("insert into notifications (user_id, app, kind, key, title) select $1, 'julos', 'approval', 'made-up-' || n, 'Made-up message ' || n from generate_series(1, 101) n", CancellationToken.None, OldInstall.OwnerId);
+
+        var desk = (await a.GetAsync("/", a.Owner)).Html;
+        Assert.Matches("data-src=\"[^\"]*keys", desk);
+
+        var first = await a.GetAsync("/notifications", a.Owner);
+        Assert.Equal(HttpStatusCode.OK, first.Status);
+        var older = System.Text.RegularExpressions.Regex.Match(first.Html, "href=\"(/notifications\\?[^\"]+)\"[^>]*>(?:(?!</a>).)*Older", System.Text.RegularExpressions.RegexOptions.Singleline);
+        Assert.True(older.Success, "no key for the older messages");
+        Assert.Equal(HttpStatusCode.OK, (await a.GetAsync(System.Net.WebUtility.HtmlDecode(older.Groups[1].Value), a.Owner)).Status);
+    }
+
+    [Fact]
     public async Task Without_script_the_desk_shows_the_apps_of_the_person_as_links_and_the_owner_sees_every_app_that_is_on()
     {
         await using var a = await StartAsync();

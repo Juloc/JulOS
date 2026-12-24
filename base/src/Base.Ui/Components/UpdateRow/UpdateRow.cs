@@ -128,6 +128,9 @@ public sealed class UpdateRow(string name, string detailHref) : IComponent
     /// <summary>The row of an update the person skipped: no key "Update", and the skip form says "Show it again". It does not count in the head of its list. Its line is <see cref="Note"/>, else the versions.</summary>
     public bool Undo { get; init; }
 
+    /// <summary>A row of a list of apps: the end has always two places of one width, the one key (Update, else <see cref="Open"/>) and the "⋮" (which stays while the row runs, so the page leaves out of it what cannot be done then). On a narrow list both are round keys.</summary>
+    public bool TwoPlaces { get; init; }
+
     /// <summary>What is new in this version: the small key behind the name, which opens them on the spot; null (or no lines) writes no key.</summary>
     public UpdateNotes? Notes { get; init; }
 
@@ -149,6 +152,7 @@ public sealed class UpdateRow(string name, string detailHref) : IComponent
         if (retry) h.Class("is-retry"u8);
         if (Key is not null) h.Class("is-own"u8);
         if (NowShort is not null) h.Class("has-short"u8);
+        if (TwoPlaces) h.Class("ur-two"u8);
         if (Id is not null) h.Set(DataId, Id);
         h.Set(DataState, State.ToString().ToLowerInvariant());
         h.Open(Tag.Div); h.Class("row"u8);

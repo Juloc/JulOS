@@ -33,6 +33,9 @@ public sealed class ShelfApp(string name, string href)
     /// <summary>The one key: a link or a post button of the page.</summary>
     public IComponent? Action { get; init; }
 
+    /// <summary>The app's "⋮", the second place of a shelf with <see cref="AppShelf.TwoPlaces"/>.</summary>
+    public Menu? More { get; init; }
+
     private static string? Own(string? path, string what) =>
         path is null || RequestChecks.IsOwnImagePath(path) ? path : throw new ArgumentException("The picture is a path of this server (KIT-04).", what);
 
@@ -69,10 +72,13 @@ public sealed class AppShelf(string title, IReadOnlyList<ShelfApp> apps) : IComp
     /// <summary>Cards with preview pictures instead of rows.</summary>
     public bool Large { get; init; }
 
+    /// <summary>Every plate ends in two places of one width: the key (<see cref="ShelfApp.Action"/>; the place stays without one) and the "⋮" (<see cref="ShelfApp.More"/>). On a narrow screen both are round keys.</summary>
+    public bool TwoPlaces { get; init; }
+
     public void Write(ref Html h)
     {
-        h.Use("c/AppShelf.css"); h.Use("c/ShelfBadge.css");
-        h.Open(Tag.Section); h.Class("as-shelf"u8);
+        h.Use("c/AppShelf.css"); h.Use("c/ShelfBadge.css"); if (TwoPlaces) h.Use("c/RowKeys.css");
+        h.Open(Tag.Section); h.Class("as-shelf"u8); if (TwoPlaces) h.Class("as-two"u8);
         h.Open(Tag.Div); h.Class("as-head"u8);
         h.Open(Tag.Div);
         h.Open(Tag.H2); h.Class("ct"u8); h.Text(title); h.Close(Tag.H2);
@@ -102,7 +108,8 @@ public sealed class AppShelf(string title, IReadOnlyList<ShelfApp> apps) : IComp
             h.Close(Tag.Span);
             if (app.Line is not null) { h.Open(Tag.Span); h.Class("as-line"u8); h.Text(app.Line); h.Close(Tag.Span); }
             h.Close(Tag.Div);
-            if (app.Action is not null) { h.Open(Tag.Div); h.Class("as-do"u8); app.Action.Write(ref h); h.Close(Tag.Div); }
+            if (app.Action is not null || TwoPlaces) { h.Open(Tag.Div); h.Class("as-do"u8); app.Action?.Write(ref h); h.Close(Tag.Div); }
+            if (TwoPlaces && app.More is { } more) { h.Open(Tag.Div); h.Class("as-more"u8); more.Write(ref h); h.Close(Tag.Div); }
             h.Close(Tag.Div);
             h.Close(Tag.Li);
         }

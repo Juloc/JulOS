@@ -62,6 +62,9 @@ public sealed record Place(string Path, string TextKey, string Icon, string Perm
     /// </summary>
     public bool SideList { get; init; }
 
+    /// <summary>For the head of a side list: the page of this part's own administration. While the person is on one of its places, the menu's "Administration" (the side's foot, the phone's bar) leads there instead of the general one, so no list carries a second entry of that name.</summary>
+    public string? AdminHref { get; init; }
+
     /// <summary>The name in the phone's bar when the one of the side list is too long for it (<c>"All inboxes"</c> there, <c>"Inbox"</c> here); null: the same name.</summary>
     public string? BarKey { get; init; }
 
@@ -451,7 +454,7 @@ internal static class ShellFrame
     private static void SideItems(ref Html h, ShellInfo info, RequestScope scope, Caller caller, Place head, string path, string? named, List<(string Path, MenuBadge Badge)>? badges)
     {
         var places = GroupPlaces(info, scope, head);
-        var here = SideHere(places, path, named);
+        var here = head.AdminHref is { } admin && Fits(path, admin) ? null : SideHere(places, path, named);
         foreach (var p in places) AreaItem(ref h, p, ReferenceEquals(p, here), BadgeOf(badges, p, info, caller));
     }
 
@@ -520,6 +523,8 @@ internal static class ShellFrame
         h.Open(Tag.Nav); h.Class("nav"u8); h.Class("nav-settings"u8); h.AttrT(Attr.AriaLabel, head.TextKey);
         SideItems(ref h, info, scope, caller, head, path, named, badges);
         h.Close(Tag.Nav);
+        // a window has no foot: the part's administration stands under its list
+        if (head.AdminHref is { } own && HasAdmin(info, scope)) { h.Open(Tag.Nav); h.Class("nav"u8); h.AttrT(Attr.AriaLabel, "shell.nav"); AdminItem(ref h, Fits(path, own), own); h.Close(Tag.Nav); }
         h.Close(Tag.Aside);
     }
 
@@ -565,9 +570,9 @@ internal static class ShellFrame
     }
 
     /// <summary>The entry "Administration" at the foot of the side menu (decision 859): it leads to the list of the administration, which a wide screen leaves for its first area.</summary>
-    private static void AdminItem(ref Html h, bool current)
+    private static void AdminItem(ref Html h, bool current, string href = AdministrationPath)
     {
-        h.Open(Tag.A); h.Class("nav-item"u8); h.Class("nav-admin"u8); h.Set(Attr.Href, AdministrationPath); h.Set(Attr.DataNav, AdministrationPath); if (current) h.Set(Attr.AriaCurrent, "page");
+        h.Open(Tag.A); h.Class("nav-item"u8); h.Class("nav-admin"u8); h.Set(Attr.Href, href); h.Set(Attr.DataNav, href); if (current) h.Set(Attr.AriaCurrent, "page");
         Icon.WriteSmall(ref h, Ic.ShieldUser);
         h.Open(Tag.Span); h.T("shell.admin"); h.Close(Tag.Span);
         h.Close(Tag.A);
@@ -664,7 +669,11 @@ internal static class ShellFrame
             }
             // the foot (decision 859), in the swapped state too: "Administration" (only for a person who may open an area of it) and the app's settings, the open one marked, above the person row (avatar, name and the count of the notifications; look 3D, Part 12)
             h.Open(Tag.Nav); h.Class("nav"u8); h.Class("nav-foot"u8); h.AttrT(Attr.AriaLabel, "shell.nav");
-            if (HasAdmin(info, scope)) AdminItem(ref h, inAdmin);
+            if (HasAdmin(info, scope))
+            {
+                if (side?.AdminHref is { } own) AdminItem(ref h, Fits(path, own), own);
+                else AdminItem(ref h, inAdmin);
+            }
             for (var i = 0; i < info.Places.Count; i++)
                 if (info.Places[i].Foot && !info.Places[i].MenuOnly && Visible(scope, info.Places[i])) NavItem(ref h, info.Places[i], i == current && !inAdmin, BadgeOf(badges, info.Places[i], info, caller));
             Profile.Row(ref h, caller.Name, ProfileState.Of(info, caller), Fits(path, Bell.Address));
@@ -941,7 +950,8 @@ internal static class ShellFrame
             // the last two places of the bar (owner, 21 Dec): the administration (only for whoever may open an area of it, a short name) and the settings; they stand nowhere else on a phone (no person menu holds them)
             var inSettings = InSettings(info, path);
             var inAdmin = inSettings && InAdmin(info, path);
-            if (HasAdmin(info, scope)) EndTab(ref h, AdministrationPath, Ic.ShieldUser, "shell.admin_tab", inAdmin);
+            var own = SideHead(info, scope, path)?.AdminHref;
+            if (HasAdmin(info, scope)) EndTab(ref h, own ?? AdministrationPath, Ic.ShieldUser, "shell.admin_tab", own is null ? inAdmin : Fits(path, own));
             foreach (var p in info.Places)
             {
                 if (!p.Foot || p.MenuOnly || p.IsArea || !Visible(scope, p)) continue;

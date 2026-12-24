@@ -57,6 +57,17 @@ public sealed record DockerHubLink(string Hub, string Code, string? HubInner)
 /// <summary>The body of <c>POST /installs</c>. <see cref="Connect"/>: <c>connect: true</c>, link an app that runs in place (a job of kind <c>connect</c>; the contract refuses it with <see cref="Replace"/>).</summary>
 public sealed record DockerStart(string App, string? Host, string? Reach, bool? Protected, DockerHubLink? HubLink, bool Replace, bool Connect = false);
 
+// ---- the sources of apps (decision 156) ----
+
+/// <summary>A source as the docker app lists it: <see cref="Failed"/> when its last fetch did not work, <see cref="Apps"/> the number of apps it lists. Words of the docker app, only ever shown as text.</summary>
+public sealed record StoreSource(Guid Id, string Name, string Url, bool Failed, int Apps);
+
+/// <summary>What a person types to add a source. The token (only for a private one) goes to the docker app once: it is never stored, logged or written back, so this record never prints it.</summary>
+public sealed record SourceInput(string Name, string Url, string? Branch, string? Folder, string? Token)
+{
+    private bool PrintMembers(System.Text.StringBuilder builder) { builder.Append("Name = ").Append(Name).Append(", Token = ***"); return true; }
+}
+
 // ---- what the store's pages show ----
 
 /// <summary>One install, reinstall or uninstall as the store keeps it (a row of <c>store_installs</c>).</summary>

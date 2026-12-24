@@ -15,6 +15,12 @@ public sealed class DockerAppException(string code) : Exception(code)
 
     /// <summary>For <c>own_changes</c>: what it names (<see cref="DockerSession.ChangeLines"/>).</summary>
     public IReadOnlyList<string> Changes { get; init; } = [];
+
+    /// <summary>For <c>invalid</c>: the names of the wrong fields (only the names, never their values or a text of the other server).</summary>
+    public IReadOnlyList<string> Fields { get; init; } = [];
+
+    /// <summary>The HTTP status of the refusal (0: no answer).</summary>
+    public int Status { get; init; }
 }
 
 /// <summary>The one HTTP client of the store for another server, with the seam a test replaces to reach a stand-in (like <see cref="IssuerHttp"/>, kept apart so a stand-in of the one never answers the other).</summary>
@@ -47,12 +53,14 @@ public sealed class DockerSession(AppConnection connection, StoreConfig config, 
     /// <summary>What the settings said when this session was opened (the inner address of JulOS, the address of the centre).</summary>
     public StoreConfig Config => config;
 
-    private async Task<JsonElement> SendAsync(HttpMethod method, string path, string? json, CancellationToken ct)
+    /// <param name="person">The sub the person is known by (<c>/sources</c> alone): sent in <see cref="PersonSubs.Header"/>, and the docker app's refusal of that person keeps its own code.</param>
+    private async Task<JsonElement> SendAsync(HttpMethod method, string path, string? json, CancellationToken ct, Guid? person = null, TimeSpan? limit = null)
     {
         using var client = http.Create(IssuerNetPolicy.For(true, config.Issuer));
-        client.Timeout = TimeSpan.FromSeconds(15);
+        client.Timeout = limit ?? TimeSpan.FromSeconds(15);
         using var request = new HttpRequestMessage(method, connection.Base + DockerAppClient.Prefix + path);
         request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", connection.Key);
+        if (person is { } sub) request.Headers.Add(PersonSubs.Header, sub.ToString("D"));
         if (json is not null) request.Content = new StringContent(json, Encoding.UTF8, "application/json");
         HttpResponseMessage response;
         try { response = await client.SendAsync(request, HttpCompletionOption.ResponseContentRead, ct); }
@@ -63,13 +71,19 @@ public sealed class DockerSession(AppConnection connection, StoreConfig config, 
             string text;
             try { text = await response.Content.ReadAsStringAsync(ct); }
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException) { throw new DockerAppException("docker_unreachable") { MaybeSent = method == HttpMethod.Post }; }
-            if (status is 401 or 403) throw new DockerAppException("docker_unauthorized");
+            if (status == 401 || status == 403 && person is null) throw new DockerAppException("docker_unauthorized") { Status = status };
+            if (status == 204) return default;
             JsonElement root = default;
             try { if (text.Length > 0 && text.Length <= StoreRules.MaxAnswer) root = JsonDocument.Parse(text).RootElement.Clone(); }
             catch (JsonException) { if (status is >= 200 and < 300) throw new DockerAppException("docker_bad_answer") { MaybeSent = method == HttpMethod.Post }; }
             if (status is >= 200 and < 300) return root.ValueKind == JsonValueKind.Object ? root : throw new DockerAppException("docker_bad_answer") { MaybeSent = method == HttpMethod.Post };
             var error = root.ValueKind == JsonValueKind.Object && Text(root, "error") is { } code ? code : "failed";
-            throw new DockerAppException(error) { Changes = error == "own_changes" ? ChangeLines(root) : [] };
+            if (status == 403 && error is not ("person_required" or "unknown_person" or "forbidden")) error = "docker_unauthorized";          // a 403 that is not about the person is about the key
+            throw new DockerAppException(error)
+            {
+                Status = status, Changes = error == "own_changes" ? ChangeLines(root) : [],
+                Fields = error == "invalid" && root.TryGetProperty("fields", out var fields) && fields.ValueKind == JsonValueKind.Object ? [.. fields.EnumerateObject().Select(f => f.Name).Take(10)] : [],
+            };
         }
     }
 
@@ -172,6 +186,52 @@ public sealed class DockerSession(AppConnection connection, StoreConfig config, 
         if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty("hubScopes", out var list) || list.ValueKind != JsonValueKind.Array || list.GetArrayLength() > StoreRules.MaxHubScopes) return [];
         return [.. list.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()).OfType<string>().Where(StoreRules.ScopeOk).Distinct()];
     }
+
+    // ---- the sources of apps (decision 156): each call names the person it is for, and the docker app asks for the right the page of its sources asks ----
+
+    /// <summary>A fetch reads a whole repository (the docker app gives it 90 seconds).</summary>
+    private static readonly TimeSpan FetchLimit = TimeSpan.FromSeconds(100);
+
+    /// <summary>The sources. A docker app without this door (404) throws <c>no_sources_door</c>.</summary>
+    public async Task<IReadOnlyList<StoreSource>> SourcesAsync(Guid person, CancellationToken ct)
+    {
+        JsonElement root;
+        try { root = await SendAsync(HttpMethod.Get, "/sources", null, ct, person); }
+        catch (DockerAppException e) when (e.Status == 404) { throw new DockerAppException("no_sources_door") { Status = 404 }; }
+        if (!root.TryGetProperty("sources", out var list) || list.ValueKind != JsonValueKind.Array) throw new DockerAppException("docker_bad_answer");
+        return [.. list.EnumerateArray().Select(Source).OfType<StoreSource>().Take(StoreRules.MaxSources)];
+    }
+
+    private static StoreSource? Source(JsonElement s) =>
+        Guid.TryParse(Text(s, "id"), out var id)
+            ? new StoreSource(id, StoreRules.SourceNameOf(Text(s, "name")), StoreRules.Line(Text(s, "url"), StoreRules.MaxSourceAddress), Text(s, "state") == "error", Math.Clamp(Int(s, "listed"), 0, 9999))
+            : null;
+
+    /// <summary>Adds a source; the docker app fetches it at once and answers it. The token (of a private one) goes into this one body and nowhere else.</summary>
+    public async Task<StoreSource> AddSourceAsync(Guid person, SourceInput source, CancellationToken ct)
+    {
+        using var ms = new MemoryStream();
+        using (var w = new Utf8JsonWriter(ms))          // no reflection JSON
+        {
+            w.WriteStartObject();
+            w.WriteString("name", source.Name);
+            w.WriteString("url", source.Url);
+            if (source.Branch is not null) w.WriteString("branch", source.Branch);
+            if (source.Folder is not null) w.WriteString("folder", source.Folder);
+            if (source.Token is not null) w.WriteString("token", source.Token);
+            w.WriteEndObject();
+        }
+        var answer = await SendAsync(HttpMethod.Post, "/sources", Encoding.UTF8.GetString(ms.ToArray()), ct, person, FetchLimit);
+        return Source(answer) ?? throw new DockerAppException("docker_bad_answer") { MaybeSent = true };
+    }
+
+    /// <summary>Reads a source anew; true when it could be read.</summary>
+    public async Task<bool> FetchSourceAsync(Guid person, Guid id, CancellationToken ct) =>
+        Text(await SendAsync(HttpMethod.Post, "/sources/" + id.ToString("D") + "/fetch", null, ct, person, FetchLimit), "state") == "ok";
+
+    /// <summary>Removes a source. Without <paramref name="confirm"/> the docker app refuses with <c>confirm_needed</c> when apps were installed from it.</summary>
+    public async Task RemoveSourceAsync(Guid person, Guid id, bool confirm, CancellationToken ct) =>
+        await SendAsync(HttpMethod.Delete, "/sources/" + id.ToString("D"), confirm ? "{\"confirm\":true}" : null, ct, person);
 
     public async Task<DockerProposal> ProposalAsync(string app, CancellationToken ct)
     {

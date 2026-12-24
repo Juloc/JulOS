@@ -40,7 +40,6 @@ Each is read on its own, bounded and cleaned, shown as text, and left out when m
 | `category`, `homepage`, `screenshots`, `iconUrl` | as in the contract | filter, departments, pictures |
 | `source` | text, 40 | the department's name |
 | `sourceUrl` | https address | **not sent yet**: without it an app of a source is never in a source's own department |
-| `GET/POST/DELETE /sources` | (a door, not a field) | **not there**: the administration can only show the sources the list names; adding and removing needs it |
 | `description`, `releaseNotes` | text or `{"de","en"}`, 2000 | the page, "What's new" (one line per line) |
 | `features` | array of texts or `{"de","en"}`, 12 of 160 | the list with check marks |
 | `addedAt`, `updatedAt` | `2026-12-31` or ISO 8601 | hero, "New" mark |
@@ -52,6 +51,14 @@ Today the docker app sends `category`, `homepage`, `screenshots` and `iconUrl` o
 **Open** goes to: the origin of the live link, else the origin the owner confirmed at the last install or connect of the store (when no uninstall came after), else for the docker app its address in the settings, else the one origin of the desk (`AppOrigins`) whose first host label is the app's id. Never from a request; `ToolRules.OriginOf` keeps http and https only.
 
 **Installed apps (decisions 142 and 149).** The page of an installed app that is not a system app offers **Repair** and **Uninstall**, one tap each: the buttons post to `/store/<app>/reinstall` and `/store/<app>/uninstall` and are the confirmation of the step themselves (`PostButton.Confirms`). Uninstall keeps the data; "Uninstall and delete data" stands apart with its own question (decision 143). Connect is only for a family app that no link names; a foreign app never shows it.
+
+## The sources of apps (`/api/install/v1/sources`, docker app 0.2.1-dev.53, decision 156)
+
+`GET /sources`, `POST /sources`, `POST /sources/{id}/fetch`, `DELETE /sources/{id}` (contract section 1). Besides the key, each of them names the person JulOS acts for in the header `X-JulOS-Person`; the docker app finds the person by the `sub` they sign in there with and asks for its right of the administrator.
+
+**Which id.** The sign-in centre gives every app the same `sub` for a person: `person_sub.sub` (decision 8), written into the ID token (`TokenMint`), and a base app keeps it as `users.hub_sub`. So JulOS sends the `sub` of the signed-in person, read from `person_sub` by the id of their session, never anything of a request. A person without one has never signed in to any app and is answered like an unknown one.
+
+`403` with `person_required`, `unknown_person` or `forbidden` keeps its code; any other `403` is about the key. A docker app without the door answers `404`: the administration shows the sources its list names and offers nothing. A fetch may take a minute and a half, so those two calls wait up to 100 seconds, the others 15.
 
 ## The contract with the docker app (`/api/install/v1`, docker app 0.2.1-dev.13)
 

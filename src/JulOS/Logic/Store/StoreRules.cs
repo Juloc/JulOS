@@ -144,6 +144,19 @@ public static partial class StoreRules
     /// <summary>A version as text: at most <see cref="MaxVersion"/> characters without control characters; else none.</summary>
     public static string? VersionOf(string? version) => Plain(version, MaxVersion);
 
+    /// <summary>The limits of a source (the docker app's own): how many it keeps, its name, address, branch, folder and token.</summary>
+    public const int MaxSources = 20, MaxSourceName = 50, MaxSourceAddress = 300, MaxBranch = 100, MaxFolder = 200, MaxToken = 500;
+
+    /// <summary>A text of one line as it is shown: without control characters, cut at <paramref name="max"/>.</summary>
+    public static string Line(string? text, int max)
+    {
+        var clean = new string([.. (text ?? "").Where(ch => !char.IsControl(ch))]).Trim();
+        return clean.Length <= max ? clean : clean[..max];
+    }
+
+    /// <summary>The name of a source in the list of sources.</summary>
+    public static string SourceNameOf(string? name) => Line(name, MaxSourceName);
+
     /// <summary>The name of a source: text of 1 to <see cref="MaxSource"/> characters without control characters; else none.</summary>
     public static string? SourceOf(string? source) => Plain(source, MaxSource);
 
@@ -250,6 +263,7 @@ public static partial class StoreRules
         "own_changes", "database_major", "not_newer", "not_found", "system_app", "no_version", "exists", "not_installed", "protected", "invalid", "invalid_link", "no_backup_dir", "install_busy", "db_not_configured", "catalog_unavailable",
         "caddy_not_connected", "caddy_unreachable", "caddy_unauthorized", "caddy_rate_limited", "caddy_bad_answer", "caddy_failed", "caddy_refused", "host_taken", "link_no_place", "no_stack_address", "not_stack_address",
         "docker_off", "docker_not_connected", "docker_unreachable", "docker_unauthorized", "docker_bad_answer", "no_page",
+        "person_required", "unknown_person", "forbidden", "source_address_not_allowed", "too_many_sources", "source_exists", "confirm_needed", "no_sources_door",
     };
 
     /// <summary>The codes a page shows as a problem of the connection or of Caddy (<c>store.problem.&lt;code&gt;</c>); any other is <c>other</c>.</summary>

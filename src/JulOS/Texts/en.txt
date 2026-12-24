@@ -1414,3 +1414,4 @@ store.source_remove_title = Remove {name}?
 store.source_remove_text = The store gets nothing from there afterwards.
 store.source_remove_apps = Apps are installed from this source. They stay, only the source goes.
 store.source_remove_anyway = Remove anyway
+form.error.store.source_url_key = Put no name or key into the address. The key goes under "More".

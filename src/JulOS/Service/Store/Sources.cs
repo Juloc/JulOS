@@ -69,6 +69,7 @@ public sealed class AddStoreSource(AuditStore audit, DockerAppClient docker, Npg
         if (i.Name.Length == 0 || Bad(i.Name, StoreRules.MaxSourceName)) v.Fail("name", "store.source_name");
         if (Bad(i.Url, StoreRules.MaxSourceAddress) || !i.Url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || i.Url.Any(char.IsWhiteSpace) || !Uri.TryCreate(i.Url, UriKind.Absolute, out var u) || u.Host.Length == 0)
             v.Fail("url", "store.source_url");
+        else if (u.UserInfo.Length > 0) v.Fail("url", "store.source_url_key");          // a name or key in the address would be written into the history
         if (Bad(i.Branch, StoreRules.MaxBranch)) v.Fail("branch", "store.source_branch");
         if (Bad(i.Folder, StoreRules.MaxFolder)) v.Fail("folder", "store.source_folder");
         if (Bad(i.Token, StoreRules.MaxToken) || i.Token?.Any(char.IsWhiteSpace) == true) v.Fail("token", "store.source_token");
@@ -83,7 +84,9 @@ public sealed class AddStoreSource(AuditStore audit, DockerAppClient docker, Npg
             var open = await SourceGate.OpenAsync(db, docker, c.UserId, c.Ct);
             if (!open.Ok) return open.Error!;
             var added = await open.Value.Session.AddSourceAsync(open.Value.Person, input, c.Ct);
-            await audit.AddAsync(c.Caller.Name, "store.source.add", c.Client.Address, $"{input.Name} ({input.Url})", c.Ct);
+            // scheme, host and path only: a query or a fragment may carry a key
+            var address = new Uri(input.Url);
+            await audit.AddAsync(c.Caller.Name, "store.source.add", c.Client.Address, $"{input.Name} ({address.Scheme}://{address.Authority}{address.AbsolutePath})", c.Ct);
             return added;
         }
         catch (DockerAppException e) { return SourceGate.From(e); }

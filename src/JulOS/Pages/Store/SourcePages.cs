@@ -10,6 +10,8 @@ namespace JulOS.Store;
 [Page("/store/admin/sources/new", HubPermissions.Centre, MaxBody = 4096)]
 public sealed class SourceNewPage(ReadStoreSources read, AddStoreSource add) : Page
 {
+    private bool _keyInAddress;          // an address that was posted with a name or key in it is not written back
+
     public override async ValueTask Load(PageContext c)
     {
         var result = await c.Run(read, default);
@@ -19,6 +21,7 @@ public sealed class SourceNewPage(ReadStoreSources read, AddStoreSource add) : P
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
+        _keyInAddress = form.Get("url").Contains('@');
         // only the dialog's own button posts on: a post without its press would be answered with "Really?", which writes every field back into the page, the token too
         if (form.Get(StepUpRule.ButtonField) != AddStoreSource.Purpose) return PageResult.Again(StepUpRule.Needed(AddStoreSource.Purpose));
         var result = await c.Run(add, new SourceInput(form.Get("name"), form.Get("url"), form.Get("branch"), form.Get("folder"), form.Get("token")));
@@ -35,11 +38,13 @@ public sealed class SourceNewPage(ReadStoreSources read, AddStoreSource add) : P
         {
             Quiet = true, Open = Form.Error("branch") is not null || Form.Error("folder") is not null || Form.Error("token") is not null,
         };
+        var url = new FormControl("url", "store.source_url", Form, maxLength: StoreRules.MaxSourceAddress).Hint("store.source_url_hint").Hints("off", "url").Raw().Required().Autofocus();
+        if (_keyInAddress) url.NoEcho();
         page.Title("store.source_add").AddDialog(new DialogCard("store.source_add", "/store/admin",
             [new ProblemNotice(Form.Problem),
                 new Form(path,
                     new Muted(new T("store.source_trust")),
-                    new FormControl("url", "store.source_url", Form, maxLength: StoreRules.MaxSourceAddress).Hint("store.source_url_hint").Hints("off", "url").Raw().Required().Autofocus(),
+                    url,
                     new FormControl("name", "store.source_name", Form, maxLength: StoreRules.MaxSourceName).Hints("off").Required(),
                     more) { Id = id, Layout = "stack", Confirms = AddStoreSource.Purpose }],
             [], [new LinkButton("/store/admin", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("store.source_add_go") { FormId = id, IconName = Ic.Plus }]));

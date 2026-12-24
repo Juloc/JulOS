@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.RegularExpressions;
+using Base.Data;
 using Base.Service;
 using JulOS.Store;
 
@@ -98,6 +99,30 @@ public class StoreSourcePageTests
         Assert.Equal(HttpStatusCode.SeeOther, added.Status);
         Assert.DoesNotContain(Token, (await h.GetAsync(Admin)).Html);
         Assert.DoesNotContain(Token, added.Location);
+    }
+
+    [Theory]
+    [InlineData("https://someone:throwaway-in-address-0001@git.example.com/acme/store")]
+    [InlineData("https://throwaway-in-address-0001@git.example.com/acme/store")]
+    public async Task An_address_with_a_name_or_key_in_it_is_refused_and_the_key_is_neither_in_the_answer_nor_in_the_history(string url)
+    {
+        await using var h = await StoreHost.StartAsync();
+        var (answer, _) = await h.PressAsync(New, Form(url: url));
+        Assert.Contains("The key goes under", WebUtility.HtmlDecode(answer.Html));
+        Assert.DoesNotContain("throwaway-in-address", answer.Html);
+        var bare = await h.Links.PostAsync(New, h.Owner, null, Form(url: url));
+        Assert.DoesNotContain("throwaway-in-address", bare.Html);
+        Assert.DoesNotContain(h.Docker.SourceCalls, c => c.Method == HttpMethod.Post);
+        Assert.Equal(0, await h.Links.Centre.Data.ScalarAsync<long>("select count(*) from account_audit where detail like '%throwaway-in-address%'", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task The_history_line_of_a_source_holds_scheme_host_and_path_only()
+    {
+        await using var h = await StoreHost.StartAsync();
+        var (answer, _) = await h.PressAsync(New, Form(url: "https://git.example.com:8443/acme/store?key=throwaway-query-0001#frag"));
+        Assert.Equal(HttpStatusCode.SeeOther, answer.Status);
+        Assert.Equal("Acme (https://git.example.com:8443/acme/store)", await h.Links.Centre.Data.ScalarAsync<string>("select detail from account_audit where event = 'store.source.add'", CancellationToken.None));
     }
 
     [Fact]

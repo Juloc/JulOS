@@ -454,7 +454,8 @@ internal sealed class JobCard(InstallRow row, string? answer, bool linked) : ICo
         if (row.State == "running" && answer is not null) parts.Add(new Notice("warn", new T("store.asks." + (row.Question == "address" ? "address" : "exceptions")), new Text(" "), new LinkButton(answer, "store.answer", ButtonKind.Primary) { IconName = Ic.External, NewTab = true }));
         if (row.State != "running") parts.Add(new Notice(row.State == "failed" ? "danger" : row.Outcome == "data_left" ? "warn" : "ok", new Text(line)));
         if (row is { State: "failed", Outcome: "own_changes", Kept: { Count: > 0 } changes }) parts.AddRange(changes.Select(line => (IComponent)new El(Tag.P, new Text(line))));
-        if (row.State != "failed" || row.Steps.Count > 0) parts.Add(new StepTimeline(StoreTimeline.View(row, Word, line), "/store/installs/" + row.Id.ToString("D") + "/timeline") { Live = false });          // never its own poll: at the end it would read the page again
+        // a failure is said once, in the notice on top: the foot of the steps (the base always draws it, two lines high) says the one word
+        if (row.State != "failed" || row.Steps.Count > 0) parts.Add(new StepTimeline(StoreTimeline.View(row, Word, row.State == "failed" ? h.Plain("store.job.failed") : line), "/store/installs/" + row.Id.ToString("D") + "/timeline") { Live = false });          // never its own poll: at the end it would read the page again
         List<(string, IComponent)> facts = [];
         if (row.Host is { } host) facts.Add(("store.host", new Text(host)));
         if (row.Address is { } address)

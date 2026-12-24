@@ -26,7 +26,7 @@ public class StoreReasonTests
     {
         await using var h = await FailedAsync(new { de = De, en = En });
         var app = WebUtility.HtmlDecode((await h.GetAsync("/store/todo/install")).Html);
-        Assert.Contains(En, app);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(app, System.Text.RegularExpressions.Regex.Escape(En)));          // once: on top, not again at the foot
         Assert.DoesNotContain(De, app);
         Assert.Contains(En, WebUtility.HtmlDecode((await h.GetAsync("/store/admin")).Html));
         // the key keeps its short word: base's line under it cannot hold a sentence

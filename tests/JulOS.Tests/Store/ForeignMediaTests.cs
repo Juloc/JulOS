@@ -211,6 +211,8 @@ public class ForeignMediaTests
             Assert.Contains($"href=\"{expected}\"", html);
             Assert.DoesNotContain("evil.example.com", html);
         }
+        // "Open" of a finished key leads to the same address, checked the same way
+        Assert.Equal(expected.TrimEnd('/'), (await h.GetAsync("/store/wiki/open")).Location?.TrimEnd('/'));
     }
 
     // ---- uninstall and delete data ----

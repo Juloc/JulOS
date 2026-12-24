@@ -12,16 +12,17 @@ namespace JulOS.Tests.Desktop;
 public class MachinesDeskTests
 {
     private static readonly Guid Person = Guid.NewGuid(), Stranger = Guid.NewGuid(), App = Guid.NewGuid(), Other = Guid.NewGuid();
+    private static readonly HashSet<string> NoPictures = [];
 
     private static DeskSnapshot Snap(params DeskApp[] apps) =>
         new([], apps, new Dictionary<Guid, IReadOnlySet<Guid>> { [Person] = new HashSet<Guid> { App, Other } }, null);
 
-    private static DeskApp Machines(string? linkId = "rechner") => new(App, "An app", "https://m.example.com/", linkId);
+    private static DeskApp Machines(string? linkId = "rechner") => new(App, "An app", "https://m.example.com/", linkId, linkId);
 
     [Fact]
     public void Whoever_has_the_machines_app_gets_it_in_the_place_of_the_built_in_tile()
     {
-        var tiles = DeskTiles.For(Snap(Machines()), Person, "de");
+        var tiles = DeskTiles.For(Snap(Machines()), Person, "de", NoPictures);
         var tile = Assert.Single(tiles, t => t.Id == DeskTiles.MachinesPlace);
         Assert.Equal(("Rechner", "https://m.example.com/", "/base/app-icons/hosts.svg"), (tile.Name, tile.Href, tile.ImageHref));
         Assert.DoesNotContain(tiles, t => t.Id == App.ToString("D") || t.Href == "/hosts");
@@ -32,10 +33,10 @@ public class MachinesDeskTests
     {
         foreach (var (snap, person) in new[] { (Snap(), Person), (Snap(Machines()), Stranger), (Snap(Machines(null)), Person), (Snap(Machines("notes")), Person) })
         {
-            var tile = Assert.Single(DeskTiles.For(snap, person, "en"), t => t.Id == DeskTiles.MachinesPlace);
+            var tile = Assert.Single(DeskTiles.For(snap, person, "en", NoPictures), t => t.Id == DeskTiles.MachinesPlace);
             Assert.Equal("/hosts", tile.Href);
         }
-        Assert.DoesNotContain(DeskTiles.For(Snap(Machines()), Stranger, "en"), t => t.Href.Contains("m.example.com"));
+        Assert.DoesNotContain(DeskTiles.For(Snap(Machines()), Stranger, "en", NoPictures), t => t.Href.Contains("m.example.com"));
     }
 
     [Fact]
@@ -63,9 +64,18 @@ public class MachinesDeskTests
         var one = new DeskApp(App, "Notes (a.example.com)", "https://a.example.com/");
         var two = new DeskApp(Other, "Notes", "https://b.example.com/");
         static string[] Names(IEnumerable<AppEntry> tiles) => [.. tiles.Where(t => t.Href.StartsWith("https", StringComparison.Ordinal)).Select(t => t.Name)];
-        Assert.Equal(["Notes"], Names(DeskTiles.For(Snap(one), Person, "en")));
-        Assert.Equal(["Notes (a.example.com)", "Notes (b.example.com)"], Names(DeskTiles.For(Snap(one, two), Person, "en")));
+        Assert.Equal(["Notes"], Names(DeskTiles.For(Snap(one), Person, "en", NoPictures)));
+        Assert.Equal(["Notes (a.example.com)", "Notes (b.example.com)"], Names(DeskTiles.For(Snap(one, two), Person, "en", NoPictures)));
         Assert.Equal("Notes (other)", AppNames.Plain("Notes (other)", "https://a.example.com/"));
+    }
+
+    [Fact]
+    public void The_store_picture_is_the_owners_alone()
+    {
+        var snap = Snap(new DeskApp(App, "Thing", "https://t.example.com/", "thing", "thing")) with { Owner = Stranger };
+        HashSet<string> pictures = ["thing"];
+        Assert.Equal("/store/media/thing/icon", DeskTiles.For(snap, Stranger, "en", pictures).Single(t => t.Id == App.ToString("D")).ImageHref);
+        Assert.Null(DeskTiles.For(snap, Person, "en", pictures).Single(t => t.Id == App.ToString("D")).ImageHref);
     }
 
     [Fact]

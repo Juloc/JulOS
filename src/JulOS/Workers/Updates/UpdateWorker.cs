@@ -14,7 +14,7 @@ namespace JulOS.Updates;
 /// A failure is logged and tried again in the next round; a docker app that does not answer changes nothing. It has no SQL of its own: services read and write (SVC-01).
 /// </summary>
 public sealed class UpdateWorker(IServiceScopeFactory scopes, DockerAppClient docker, StoreSettings settings, AgentRelease release, AgentLinks links, Notifier notifier, TextCatalog texts, TimeProvider clock,
-    RefreshUpdates refresh, ReadRunningUpdateJobs running, SaveUpdateJob save, ReadUpdateNotices read, MarkUpdateNoticed mark, ILogger<UpdateWorker> log) : BackgroundService
+    JulOS.Desktop.DeskMemory desk, RefreshUpdates refresh, ReadRunningUpdateJobs running, SaveUpdateJob save, ReadUpdateNotices read, MarkUpdateNoticed mark, ILogger<UpdateWorker> log) : BackgroundService
 {
     public static readonly TimeSpan Every = TimeSpan.FromSeconds(3), RefreshEvery = TimeSpan.FromMinutes(15);
 
@@ -88,6 +88,7 @@ public sealed class UpdateWorker(IServiceScopeFactory scopes, DockerAppClient do
         IReadOnlyList<DockerApp>? apps = null;
         try { apps = (await (await docker.OpenAsync(await settings.ReadAsync(ct), ct)).AppsAsync(ct)).Apps; }
         catch (DockerAppException) { /* not connected or not reachable: the app rows stay as they were */ }
+        if (apps is not null) desk.StorePictures = apps.Where(a => a.HasIcon).Select(a => a.Id).ToHashSet(StringComparer.Ordinal);
         await using var scope = scopes.CreateAsyncScope();
         Value(await scope.ServiceProvider.GetRequiredService<RequestScope>().Run(refresh, new UpdateSnapshot(apps, release.Latest()), ct));
     }

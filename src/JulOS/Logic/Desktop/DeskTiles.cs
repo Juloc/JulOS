@@ -1,5 +1,6 @@
 using Base.Ui;
 using Base.Web.Desk;
+using JulOS.Store;
 
 namespace JulOS.Desktop;
 
@@ -18,7 +19,7 @@ public static class DeskTiles
     /// <summary>The machines app the person has a tile for, else null. Somebody without a role in it learns nothing of it.</summary>
     public static DeskApp? MachinesApp(DeskSnapshot snap, Guid person) => snap.Apps.FirstOrDefault(a => IsMachines(a.LinkId) && Has(snap, person, a));
 
-    public static IReadOnlyList<AppEntry> For(DeskSnapshot snap, Guid person, string lang)
+    public static IReadOnlyList<AppEntry> For(DeskSnapshot snap, Guid person, string lang, IReadOnlySet<string> storePictures)
     {
         var owner = snap.Owner == person;
         var member = snap.Members.ContainsKey(person);
@@ -36,7 +37,9 @@ public static class DeskTiles
         {
             if (app.Id == machines?.Id || !Has(snap, person, app)) continue;
             var id = app.Id.ToString("D");
-            list.Add((new AppEntry(id, app.Name, DeskPaths.Icon(id), app.Href, ImageHref: FamilyPictures.For(null, app.Href)), app.Href));          // the app's real icon through the base's icon door (the base's decision 414)
+            // the family's picture by id or address, else for the owner the store's own picture of the app, else the app's real icon through the base's icon door (its decision 414)
+            var picture = FamilyPictures.For(app.Slug, app.Href) ?? (owner && app.Slug is { } slug && storePictures.Contains(slug) ? StoreRules.MediaPath(slug) : null);
+            list.Add((new AppEntry(id, app.Name, picture ?? DeskPaths.Icon(id), app.Href, ImageHref: picture), app.Href));
         }
         return AppNames.Shown(list);
     }

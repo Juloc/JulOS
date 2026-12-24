@@ -14,6 +14,7 @@ public class FamilyPicturesTests
         Assert.Equal("/base/app-icons/school.svg", FamilyPictures.For(null, "https://school-notes.example.com/"));
         Assert.Equal("/base/app-icons/hosts.svg", FamilyPictures.For("rechner", null));
         Assert.Equal("/base/app-icons/hosts.svg", FamilyPictures.For("machines", "https://m.example.com"));
+        Assert.Equal("/base/app-icons/docker.svg", FamilyPictures.For("docker-app", null));
         Assert.Null(FamilyPictures.For("home-assistant", "https://ha.example.com"));
         Assert.Null(FamilyPictures.For(null, "not an address"));
     }

@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- Desktop: fewer grey stand-in pictures (the app's picture is found by its id; as the owner of the centre you also see the store's picture).
 - Desktop: the address behind an app's name shows only when you see two apps with the same name.
 - Desktop: one machines app. With the connected machines app, JulOS's own "Machines" tile and menu entry are gone; pinned places lead to the app and return when the app is gone. Adding and pairing stay reachable from the settings.
 - Store: "Update", "Update all" and "Repair" wait until the Docker app says that it keeps the settings you changed. When an order is refused, the store says why: your own changes, a new major version of the database, or a newer version already running.

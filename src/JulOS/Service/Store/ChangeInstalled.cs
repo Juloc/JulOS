@@ -85,10 +85,12 @@ public sealed class Reinstall(AuditStore audit, TimeProvider clock, DockerAppCli
         try
         {
             var config = StoreSettings.Parse(await tx.QueryAsync(StoreSettings.ConfigSql, StoreSettings.ReadRow, ct));
-            var job = await (await docker.OpenAsync(config, ct)).StartAsync(new DockerStart(app, null, null, null, null, true), ct);
+            var session = await docker.OpenAsync(config, ct);
+            var entry = (await session.AppsAsync(ct)).Apps.FirstOrDefault(a => a.Id == app);          // for the history's sentence: from which version to which
+            var job = await session.StartAsync(new DockerStart(app, null, null, null, null, true), ct);
             var id = Ids.New();
             var label = last?.Label ?? app;
-            await StoreStore.AddAsync(tx, id, "reinstall", app, label, last?.Host, last?.Origin, last?.Reach, last?.Protected ?? false, job, user, clock.GetUtcNow(), ct);
+            await StoreStore.AddAsync(tx, id, "reinstall", app, label, last?.Host, last?.Origin, last?.Reach, last?.Protected ?? false, job, user, clock.GetUtcNow(), ct, version: entry?.Version, wasVersion: entry?.About?.RunningVersion);
             await audit.AddAsync(tx, name, "store.reinstall", address, label, ct);
             return id;
         }

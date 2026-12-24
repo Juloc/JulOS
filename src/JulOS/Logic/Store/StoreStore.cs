@@ -11,10 +11,10 @@ namespace JulOS.Store;
 /// </summary>
 public static class StoreStore
 {
-    public const string Columns = "id, kind, app, label, host, origin, reach, protected, state, outcome, address, address_state, question, answer_href, steps::text, warnings, started_at, finished_at, rights, kept";
+    public const string Columns = "id, kind, app, label, host, origin, reach, protected, state, outcome, address, address_state, question, answer_href, steps::text, warnings, started_at, finished_at, rights, kept, version, was_version";
 
     public static InstallRow Read(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.TextOrNull(4), r.TextOrNull(5), r.TextOrNull(6), r.GetBoolean(7), r.GetString(8), r.TextOrNull(9), r.TextOrNull(10), r.TextOrNull(11),
-        r.TextOrNull(12), r.TextOrNull(13), StepsOf(r.GetString(14)), r.GetFieldValue<string[]>(15), r.Time(16), r.IsDBNull(17) ? null : r.Time(17), r.GetFieldValue<string[]>(18), r.GetFieldValue<string[]>(19));
+        r.TextOrNull(12), r.TextOrNull(13), StepsOf(r.GetString(14)), r.GetFieldValue<string[]>(15), r.Time(16), r.IsDBNull(17) ? null : r.Time(17), r.GetFieldValue<string[]>(18), r.GetFieldValue<string[]>(19), r.TextOrNull(20), r.TextOrNull(21));
 
     public static IReadOnlyList<DockerStep> StepsOf(string json)
     {
@@ -42,8 +42,8 @@ public static class StoreStore
         (await tx.QueryAsync($"select {Columns} from store_installs where id = $1", Read, ct, id)).FirstOrDefault();
 
     /// <summary>Starts a row: the job at the docker app was begun (<paramref name="remoteId"/>), nothing is known of it yet.</summary>
-    public static ValueTask<int> AddAsync(SqlTx tx, Guid id, string kind, string app, string label, string? host, string? origin, string? reach, bool isProtected, string remoteId, Guid startedBy, DateTimeOffset now, CancellationToken ct, IReadOnlyList<string>? rights = null) =>
-        tx.ExecAsync("insert into store_installs (id, kind, app, label, host, origin, reach, protected, remote_id, started_by, started_at, rights) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)", ct, id, kind, app, label, host, origin, reach, isProtected, remoteId, startedBy, now, (rights ?? []).ToArray());
+    public static ValueTask<int> AddAsync(SqlTx tx, Guid id, string kind, string app, string label, string? host, string? origin, string? reach, bool isProtected, string remoteId, Guid startedBy, DateTimeOffset now, CancellationToken ct, IReadOnlyList<string>? rights = null, string? version = null, string? wasVersion = null) =>
+        tx.ExecAsync("insert into store_installs (id, kind, app, label, host, origin, reach, protected, remote_id, started_by, started_at, rights, version, was_version) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)", ct, id, kind, app, label, host, origin, reach, isProtected, remoteId, startedBy, now, (rights ?? []).ToArray(), version, wasVersion);
 
     /// <summary>Whether a job of this app is running (the docker app allows one at a time; the store does not even ask a second time).</summary>
     public static async ValueTask<bool> RunningAsync(SqlTx tx, string app, CancellationToken ct) =>
@@ -75,7 +75,7 @@ public static class StoreStore
     /// </summary>
     public const string OpenSql = "select distinct on (app) app, origin from store_installs where kind <> 'uninstall' and state = 'done' and origin is not null order by app, started_at desc";
 
-    public const string RecentSql = $"select {Columns} from store_installs order by started_at desc limit 8";
+    public const string RecentSql = $"select {Columns} from store_installs order by started_at desc limit 30";
 
     // ---- the worker ----
 

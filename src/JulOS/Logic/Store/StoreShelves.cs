@@ -3,7 +3,7 @@ using JulOS.Links;
 namespace JulOS.Store;
 
 /// <summary>Which one key an app of the store gets, as its state asks (decision 149).</summary>
-public enum AppKey { None, Progress, Install, Connect, Update, Open, Repair }
+public enum AppKey { None, Progress, Install, Connect, Update, Open }
 
 /// <summary>Whether an app is worth the hero of the store: new in the store, or its newest version just came.</summary>
 public enum AppNews { None, New, Updated }
@@ -49,9 +49,9 @@ public static class StoreShelves
     /// <summary>Whether an app passes the search (its name, id, words, category and source, any case) and the chosen categories (none chosen: all).</summary>
     public static bool Matches(StoreApp a, string search, IReadOnlyCollection<string> categories)
     {
-        if (categories.Count > 0 && (a.Category is null || !categories.Contains(a.Category, StringComparer.OrdinalIgnoreCase))) return false;
+        if (categories.Count > 0 && (a.Category is null || !categories.Contains(StoreCategories.Key(a.Category), StringComparer.OrdinalIgnoreCase))) return false;
         if (search.Length == 0) return true;
-        string?[] words = [a.Label, a.Id, a.Summary?.De, a.Summary?.En, a.About?.Description?.De, a.About?.Description?.En, a.Category, a.About?.Source];
+        string?[] words = [a.Label, a.Id, a.Summary?.De, a.Summary?.En, a.About?.Description?.De, a.About?.Description?.En, a.About?.Source, .. a.Category is null ? [] : StoreCategories.Words(a.Category)];
         return words.Any(w => w?.Contains(search, StringComparison.OrdinalIgnoreCase) == true);
     }
 
@@ -61,14 +61,13 @@ public static class StoreShelves
 
     public static bool UpdateReady(StoreApp a) => UpdateReady(a.Installed, a.System, a.Blocked, a.About?.RunningVersion, a.Version);
 
-    /// <summary>The one key of an app: the running job; else Install (none when the docker app blocks it); for an installed one Connect while no link names a family app, then Update, Open, Repair.</summary>
+    /// <summary>The one key of an app: the running job; else Install (none when the docker app blocks it); for an installed one Update, else Open, else Connect while no link names a family app. Everything else stands in the app's "⋮".</summary>
     public static AppKey Key(StoreApp a) =>
         a.LastState == "running" && a.LastInstall is not null ? AppKey.Progress
         : !a.Installed ? a.Blocked is null ? AppKey.Install : AppKey.None
-        : !a.Linked && !a.Foreign && StoreRules.Connectable(a.Id) ? AppKey.Connect
         : UpdateReady(a) ? AppKey.Update
         : a.OpenAt is not null ? AppKey.Open
-        : !a.System ? AppKey.Repair
+        : !a.Linked && !a.Foreign && StoreRules.Connectable(a.Id) ? AppKey.Connect
         : AppKey.None;
 
     /// <summary>New in the store, or else just updated, by the days the docker app says; without them neither.</summary>
@@ -79,5 +78,5 @@ public static class StoreShelves
     }
 
     /// <summary>The colour of an app's banner: one of the eight category colours, the same for the same category (else the same app) at every visit.</summary>
-    public static int Tone(string? category, string app) => (category ?? app).ToLowerInvariant().Sum(c => c) % 8;
+    public static int Tone(string? category, string app) => (category is null ? app : StoreCategories.Key(category)).ToLowerInvariant().Sum(c => c) % 8;
 }

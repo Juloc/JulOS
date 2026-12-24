@@ -93,8 +93,8 @@ public class StoreShelvesTests
         Assert.True(Listed(both, "todo"));
         Assert.False(Listed(both, "wiki") || Listed(both, "painter"));
         Assert.DoesNotContain("as-well large", both);
-        Assert.Contains("cat=Tools&amp;cat=Media", both);          // the switch of the view keeps the search and the categories
-        Assert.Matches(new Regex("href=\"/store\\?cat=Tools&amp;cat=Media&amp;view=large&amp;q=glance\""), both);
+        Assert.Contains("cat=tools&amp;cat=media", both);          // the switch of the view keeps the search and the categories
+        Assert.Matches(new Regex("href=\"/store\\?cat=tools&amp;cat=media&amp;view=large&amp;q=glance\""), both);
 
         var none = (await h.GetAsync("/store?q=zzz-nothing")).Html;
         Assert.Contains("No app matches.", none);

@@ -50,13 +50,13 @@ public class StoreActionsTests
     [Theory]
     [InlineData(false, "todo", "https://todo.example.com")]
     [InlineData(true, "wiki", "https://wiki.example.com")]
-    public async Task An_installed_family_and_an_installed_foreign_app_have_one_key_Open_in_the_list_and_Open_Repair_and_Uninstall_on_the_page(bool foreign, string app, string origin)
+    public async Task An_installed_family_and_an_installed_foreign_app_have_one_key_Open_in_the_list_with_Repair_and_Uninstall_in_its_menu_and_on_the_page(bool foreign, string app, string origin)
     {
         await using var h = await InstalledAsync(foreign);
         var tile = Tile((await h.GetAsync("/store")).Html, app);
         Assert.Contains($"href=\"{origin}", tile);
-        Assert.DoesNotContain("/reinstall", tile);
-        Assert.DoesNotContain("/uninstall", tile);
+        Assert.Contains("/reinstall", tile);          // Repair and Uninstall stand in the tile's "⋮"
+        Assert.Contains("/uninstall", tile);
         HasThree((await h.GetAsync($"/store/{app}/install")).Html, app, origin);
         Assert.DoesNotContain("not found", (await h.GetAsync("/store")).Html);
     }

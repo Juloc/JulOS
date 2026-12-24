@@ -24,7 +24,7 @@ public sealed class StorePage(ReadStore read, TimeProvider clock) : Page
     public override async ValueTask Load(PageContext c)
     {
         var search = (c.Query("q") ?? "").Trim();
-        _asked = new Asked(search.Length > 100 ? search[..100] : search, [.. c.QueryAll("cat").Select(StoreRules.CategoryOf).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).Take(30)],
+        _asked = new Asked(search.Length > 100 ? search[..100] : search, [.. c.QueryAll("cat").Select(StoreRules.CategoryOf).OfType<string>().Select(StoreCategories.Key).Distinct(StringComparer.OrdinalIgnoreCase).Take(30)],
             c.Query("view") == Asked.Small ? Asked.Small : Asked.Large);
         var result = await c.Run(read, default);
         if (!result.Ok) { c.Fail(result.Error!); return; }
@@ -58,7 +58,7 @@ public sealed class StorePage(ReadStore read, TimeProvider clock) : Page
             if (news.Count > 0) page.Add(new Markup((ref Html h) =>
             {
                 var (language, isNew, updated) = (h.Texts.Language, h.Plain("store.hero.new"), h.Plain("store.hero.updated"));
-                new HeroCarousel("store-hero", [.. news.Select(x => Slide(x.App, x.News == AppNews.New ? new MediaTag(isNew, IconName: "spark") : new MediaTag(updated, IconName: "upload"), language))]) { Seconds = 8 }.Write(ref h);
+                new HeroCarousel("store-hero", [.. news.Select(x => Slide(x.App, x.News == AppNews.New ? new MediaTag(isNew, IconName: "spark") : new MediaTag(updated, IconName: Ic.Refresh), language))]) { Seconds = 8 }.Write(ref h);
             }));
         }
         List<(string Name, string Value)> keep = [.. asked.Categories.Select(x => ("cat", x))];
@@ -73,49 +73,30 @@ public sealed class StorePage(ReadStore read, TimeProvider clock) : Page
         foreach (var shelf in shelves) page.Add(new Shelf(shelf, asked.View == Asked.Large, now));
     }
 
-    /// <summary>The categories of the apps as chips with a symbol and a colour, several can be on: each chip is a link to the list with itself switched; null when no app names one.</summary>
-    private static Chips? Categories(IReadOnlyList<StoreApp> apps, Asked asked)
+    /// <summary>The categories of the apps as chips with a symbol and a colour, each in the person's language and in its order, several can be on: each chip is a link to the list with itself switched; null when no app names one.</summary>
+    private static IComponent? Categories(IReadOnlyList<StoreApp> apps, Asked asked)
     {
-        var all = apps.Select(a => a.Category).OfType<string>().Concat(asked.Categories).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
+        var all = apps.Select(a => a.Category).OfType<string>().Concat(asked.Categories).Select(StoreCategories.Key).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (all.Count == 0) return null;
         var path = "/store" + (asked.View == Asked.Small || asked.Search.Length > 0 ? "?" : "") + string.Join('&', new[]
         {
             asked.View == Asked.Small ? "view=small" : null, asked.Search.Length > 0 ? "q=" + Uri.EscapeDataString(asked.Search) : null,
         }.OfType<string>());
-        return new Chips("store.category", [.. all.Select(x => new Chip(Chips.Toggle(path, "cat", asked.Categories, x), null, asked.Categories.Contains(x, StringComparer.OrdinalIgnoreCase), x, Symbol(x), Cat: StoreShelves.Tone(x, "")))]);
+        return new Markup((ref Html h) =>
+        {
+            var named = new List<(string Name, string Key)>();
+            foreach (var x in all) named.Add((StoreCategories.TextKey(x) is { } key ? System.Net.WebUtility.HtmlDecode(h.Plain(key)) : x, x));
+            new Chips("store.category", [.. named.OrderBy(n => n.Name, StringComparer.OrdinalIgnoreCase).Select(n => new Chip(Chips.Toggle(path, "cat", asked.Categories, n.Key), null, asked.Categories.Contains(n.Key, StringComparer.OrdinalIgnoreCase),
+                n.Name, StoreCategories.Symbol(n.Key), Cat: StoreShelves.Tone(n.Key, "")))]).Write(ref h);
+        });
     }
-
-    /// <summary>The symbol of a category by the common words for one, each its own; an unknown one has the neutral tag.</summary>
-    internal static string Symbol(string category) => category.ToLowerInvariant() switch
-    {
-        "productivity" or "produktivität" => "check-circle",
-        "files" or "dateien" => "folder",
-        "media" or "medien" => "image",
-        "communication" or "kommunikation" => "mail",
-        "business" or "geschäft" or "firma" or "unternehmen" => "briefcase",
-        "finance" or "finanzen" => "wallet",
-        "developer" or "development" or "entwicklung" or "entwickler" => "terminal",
-        "fun" or "games" or "spiele" or "unterhaltung" or "spaß" or "spass" => "gamepad",
-        "health" or "gesundheit" => "heart",
-        "home" or "household" or "haus" or "zuhause" or "haushalt" => "home",
-        "monitoring" or "überwachung" => "activity",
-        "tools" or "werkzeuge" => "scissors",
-        "system" => "cpu",
-        "websites" or "webseiten" => "globe",
-        "security" or "sicherheit" => "shield",
-        "network" or "netzwerk" => "wifi",
-        "ai" or "ki" => "bot",
-        "education" or "bildung" or "school" or "schule" => "school",
-        "music" or "musik" => "music",
-        _ => "tag",
-    };
 
     private static MediaHero Slide(StoreApp a, MediaTag mark, string language)
     {
         var page = "/store/" + a.Id + "/install";
         var key = StoreShelves.Key(a);
         var primary = key == AppKey.Open ? new LinkButton(a.OpenAt!, "store.open", ButtonKind.Primary) { IconName = Ic.External, NewTab = true }
-            : new LinkButton(page, key switch { AppKey.Install => "store.install", AppKey.Update => "store.update", _ => "store.details" }, ButtonKind.Primary) { IconName = key switch { AppKey.Install => "download", AppKey.Update => "upload", _ => Ic.Info } };
+            : new LinkButton(page, key switch { AppKey.Install => "store.install", AppKey.Update => "store.update", _ => "store.details" }, ButtonKind.Primary) { IconName = key switch { AppKey.Install => "download", AppKey.Update => Ic.Refresh, _ => Ic.Info } };
         var secondary = a.About?.Notes is null ? null : new LinkButton(page + "#notes", "store.whats_new", ButtonKind.Neutral) { IconName = Ic.Info };
         return StoreLook.Hero(a.Id, a.Label, a.Summary?.For(language) ?? "", a.Shots, a.Category, a.HasIcon, primary, secondary, a.Version is { } version ? [mark, new MediaTag("Version " + version)] : [mark]);
     }
@@ -127,7 +108,7 @@ public sealed class StorePage(ReadStore read, TimeProvider clock) : Page
         {
             var language = h.Texts.Language;
             var title = department.Kind == "source" ? h.Plain("store.shelf.source").Replace("{name}", department.Name, StringComparison.Ordinal) : h.Plain("store.shelf." + department.Kind);
-            new AppShelf(title, [.. department.Apps.Select(a => Plate(a, language, large, now))]) { Note = h.Plain("store.shelf." + department.Kind + "_note"), Large = large }.Write(ref h);
+            new AppShelf(title, [.. department.Apps.Select(a => Plate(a, language, large, now))]) { Note = h.Plain("store.shelf." + department.Kind + "_note"), Large = large, TwoPlaces = true }.Write(ref h);
         }
     }
 
@@ -143,25 +124,7 @@ public sealed class StorePage(ReadStore read, TimeProvider clock) : Page
         return new ShelfApp(a.Label, "/store/" + a.Id + "/install")
         {
             ImageHref = StoreLook.Picture(a.Id, a.HasIcon), Rounded = JulOS.Desktop.FamilyPictures.For(a.Id, null) is null, Line = a.Summary?.For(language),
-            Preview = large && a.Shots is { Count: > 0 } shots ? StoreRules.MediaPath(a.Id, shots[0].N) : null, Tags = [.. tags], Action = StoreLook.Key(a),
+            Preview = large && a.Shots is { Count: > 0 } shots ? StoreRules.MediaPath(a.Id, shots[0].N) : null, Tags = [.. tags], Action = StoreLook.Key(a), More = StoreLook.More(a, a.LastState == "running"),
         };
     }
-
-    private static void State(ref Html h, InstallRow i) => Badge.Write(ref h, "store.job." + i.State, i.State == "done" ? "ok" : i.State == "failed" ? "danger" : "wait");
-
-    /// <summary>The installs of the last days, also those of one app on its page.</summary>
-    internal static readonly Column<InstallRow>[] Recent =
-    [
-        new("store.col.app", static (ref Html h, InstallRow i) => h.Text(i.Label)) { Link = static (ref Html h, InstallRow i) => h.SetUrl(Attr.Href, "/store/installs/", i.Id), Wrap = true },
-        // one cell: a phone row puts a dot between cells, which stood stray before the state's badge
-        new("store.col.what", static (ref Html h, InstallRow i) => { h.T("store.kind." + i.Kind); h.Text(" "); State(ref h, i); }),
-        new("store.col.when", static (ref Html h, InstallRow i) => h.Text(h.When(i.StartedAt))) { From = ColumnFrom.M, PhoneHide = true },
-    ];
-
-    /// <summary>The same on the app's own page, without its name: a phone's row is the step (the link) with its state under it.</summary>
-    internal static readonly Column<InstallRow>[] RecentOfOne =
-    [
-        new("store.col.what", static (ref Html h, InstallRow i) => h.T("store.kind." + i.Kind)) { Link = static (ref Html h, InstallRow i) => h.SetUrl(Attr.Href, "/store/installs/", i.Id), Wrap = true },
-        new("store.col.state", State), Recent[^1],
-    ];
 }

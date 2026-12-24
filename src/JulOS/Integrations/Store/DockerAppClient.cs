@@ -86,7 +86,7 @@ public sealed class DockerSession(AppConnection connection, StoreConfig config, 
     private static DockerApp App(JsonElement a)
     {
         var id = Text(a, "id")!;
-        return new DockerApp(id, Text(a, "label") is { Length: > 0 } label ? label : id, Text(a, "version"), Bool(a, "installed"), Bool(a, "database"), Text(a, "reach") is StoreRules.Internet ? StoreRules.Internet : StoreRules.Home, Bool(a, "protected"), Int(a, "exceptionCount"), Text(a, "blocked"), OptBool(a, "system"), Summary(a), Symbol(a), Bool(a, "leftover"), HubScopes(a), StoreRules.AddressHost(Text(a, "address")), Bool(a, "foreign"),
+        return new DockerApp(id, StoreRules.NameOf(Text(a, "label"), id), Text(a, "version"), Bool(a, "installed"), Bool(a, "database"), Text(a, "reach") is StoreRules.Internet ? StoreRules.Internet : StoreRules.Home, Bool(a, "protected"), Int(a, "exceptionCount"), Text(a, "blocked"), OptBool(a, "system"), Summary(a), Symbol(a), Bool(a, "leftover"), HubScopes(a), StoreRules.AddressHost(Text(a, "address")), Bool(a, "foreign"),
             StoreRules.IconOk(id, Text(a, "iconUrl")), Shots(id, a), StoreRules.CategoryOf(Text(a, "category")), StoreRules.HomepageOf(Text(a, "homepage")), StoreRules.PathOf(Text(a, "path")), Bool(a, "dockerAccess"), RunningOf(a), About(a));
     }
 

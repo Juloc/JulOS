@@ -61,7 +61,7 @@ internal static class StoreConfirm
         if (!connect)
         {
             fields.Add(new ChoiceTiles("access", "store.access", form,
-                [new Tile(StoreAccess.Protected, "store.access.protected", "store.access.protected_line"), new Tile(StoreAccess.Home, "store.access.home", "store.access.home_line"), new Tile(StoreAccess.Open, "store.access.open", "store.access.open_line")], v.DefaultAccess));
+                [new Tile(StoreAccess.Protected, "store.access.protected", "store.access.admins_only"), new Tile(StoreAccess.Home, "store.access.home", "store.access.home_line"), new Tile(StoreAccess.Open, "store.access.open", "store.access.open_line")], v.DefaultAccess));
             // without a proposal the address has to be typed: it stands open then
             if (v.Host.Length == 0 || form.Problem is not null) fields.Add(host);
             else

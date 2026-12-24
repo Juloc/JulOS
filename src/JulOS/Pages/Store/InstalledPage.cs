@@ -5,8 +5,7 @@ using JulOS.Hub;
 namespace JulOS.Store;
 
 /// <summary>
-/// The installed apps (decision 150): one plain list, updates first, built from the base's update parts. An update runs in its row with its steps; "Update all" rolls them out one after another; every row opens its app's page, has Open and a "⋮" with Repair and Uninstall
-/// (not for a system app). The owner of the centre alone.
+/// The installed apps (decision 150): one plain list, updates first, built from the base's update parts. An update runs in its row with its steps; "Update all" rolls them out one after another; every row opens its app's page, has Open and the "⋮" every row has. The owner of the centre alone.
 /// </summary>
 [Page("/store/installed", HubPermissions.Centre, MaxBody = 4096)]
 public sealed class InstalledPage(ReadStore read, UpdateAll updateAll) : Page
@@ -35,6 +34,13 @@ public sealed class InstalledPage(ReadStore read, UpdateAll updateAll) : Page
             return;
         }
         if (Form.Problem is not null) page.Add(new ProblemNotice(Form.Problem));
+        // "Update all" is the main key of the page's bar (the pill at the bottom, an icon in a phone's bar) whenever something waits; while an update runs it stays, off, and says why
+        if (_view.Apps.Any(StoreShelves.UpdateReady))
+        {
+            var busy = _view.Waiting is { Count: > 0 } || _view.Running?.Any(r => _view.Apps.Any(a => a.Installed && a.Id == r.App)) == true;
+            page.Add(new Form("/store/installed") { Id = "update-all", Confirms = UpdateAll.Purpose });
+            page.Add(new ActionBar(null, null, new Button(busy ? "store.update_all_busy" : "store.update_all", ButtonKind.Primary) { FormId = "update-all", IconName = Ic.Refresh, Disabled = busy }));
+        }
         page.Add(new LiveRegion(InstallJob.RegionName, InstalledPart.At, InstallJob.Stream, new InstalledList(_view)));
     }
 }
@@ -78,7 +84,6 @@ internal sealed class InstalledList(StoreView view) : IComponent
             Percent = now is null ? 0 : StoreTimeline.Progress(now) is var (done, total) ? done * 100 / total : 0,
             Now = now is null ? null : now.Label,
         }.Write(ref h);
-        if (updates > 1 && running == 0) new El(Tag.Div, new PostButton("/store/installed", "store.update_all") { Kind = ButtonKind.Primary, IconName = "upload", Mini = false, Confirms = UpdateAll.Purpose }).Class("cluster").Write(ref h);
         if (sorted.Count == 0) { new Card(null, new Muted(new T("store.installed_none"))).Write(ref h); return; }
         var (waits, failedWord) = (h.Plain("store.queued"), h.Plain("store.job.failed"));
         var words = h.Texts;
@@ -96,25 +101,18 @@ internal sealed class InstalledList(StoreView view) : IComponent
         var failed = update && job is null && !queued && a.LastState == "failed";
         var (done, total) = job is null ? (0, 1) : StoreTimeline.Progress(job);
         var running = a.About?.RunningVersion;
-        List<MenuItem> menu = [];
-        if (!a.Linked && !a.Foreign && StoreRules.Connectable(a.Id)) menu.Add(MenuItem.Link("store.connect_app", "/store/" + a.Id + "/connect", Ic.Link));
-        if (update && a.OpenAt is { } there) menu.Add(MenuItem.Link("store.open", there, Ic.External));
-        if (!a.System)
-        {
-            menu.Add(MenuItem.Link("store.repair", "/store/" + a.Id + "/reinstall", Ic.Refresh, dialog: true));
-            menu.Add(MenuItem.Link("store.uninstall", "/store/" + a.Id + "/uninstall", Ic.Trash, dialog: true));
-        }
         return new UpdateRow(a.Label, page)
         {
             Id = a.Id, ImageHref = StoreLook.Picture(a.Id, a.HasIcon), Symbol = "grid",
             From = update ? running : null, To = update ? a.Version : running ?? a.Version,
             State = job is not null || queued ? UpdateRowState.Running : failed ? UpdateRowState.Failed : UpdateRowState.Ready,
             Step = job is null ? 0 : Math.Min(4, done * 5 / total), StepPercent = job is null ? 0 : done * 5 % total * 100 / total, Percent = job is null ? 0 : done * 100 / total,
-            Now = queued ? waits : job is not null ? word(StoreTimeline.StepKey(job.Steps.FirstOrDefault(s => s.State == "run")?.Key ?? "start")) : failed ? failedWord : null,
+            Now = queued ? waits : job is not null ? word(StoreTimeline.StepKey(job.Kind, job.Steps.FirstOrDefault(s => s.State == "run")?.Key)) : failed ? failedWord : null,
             ActionAddress = update ? "/store/" + a.Id + "/reinstall" : null, ActionFields = [("back", "installed")], Confirms = Reinstall.Purpose,
-            Open = !update && a.OpenAt is { } at ? new LinkButton(at, "store.open", ButtonKind.Outline) { IconName = Ic.External, NewTab = true, Mini = true } : null,
-            More = menu.Count > 0 ? new Menu("shell.head_more", [.. menu]) : null,
-            Notes = update && a.About?.Notes?.For(language) is { } text ? new UpdateNotes(a.Label + " " + a.Version, StoreLook.Notes(text)) : null,
+            Open = update ? null
+                : a.OpenAt is { } at ? new LinkButton(at, "store.open", ButtonKind.Outline) { IconName = Ic.External, NewTab = true, Mini = true, PhoneRound = true }
+                : StoreShelves.Key(a) == AppKey.Connect ? new LinkButton("/store/" + a.Id + "/connect", "store.connect_app", ButtonKind.Outline) { IconName = Ic.Link, Mini = true, PhoneRound = true } : null,
+            TwoPlaces = true, More = StoreLook.More(a, job is not null || queued),
         };
     }
 }

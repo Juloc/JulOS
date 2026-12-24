@@ -89,11 +89,10 @@ public static class JulOSHost
             new("/", "nav.start", "home", Permissions.Session),
             new("/approvals", "nav.approvals", "bot", Permissions.Session),                  // step 4: what the AI asks to do, for everybody who is signed in
             new("/hosts", "nav.hosts", "monitor", Permissions.Session),                          // the machines ("Rechner"): the hosts pages are for everybody who is signed in (user test 2026-12-12, #3)
-            // step 4, S4: the store for the owner of the centre (the pages check the owner again: a 403 for anybody else). It has its own side list (decision 150): Store, Installed, Administration
-            new("/store", "nav.store", "grid", HubPermissions.Centre, Check: owner.IsOwner) { SideList = true },
+            // step 4, S4: the store for the owner of the centre (the pages check the owner again: a 403 for anybody else). It has its own side list (decision 150): Store and Installed (its administration is the menu's "Administration")
+            new("/store", "nav.store", "grid", HubPermissions.Centre, Check: owner.IsOwner) { SideList = true, AdminHref = "/store/admin" },          // the menu's one "Administration" leads to the store's part while the person is in the store
             new("/store", "store.nav.store", "grid", HubPermissions.Centre, Check: owner.IsOwner, SubKey: "store.nav.store_sub") { Under = "/store" },
-            new("/store/installed", "store.nav.installed", "upload", HubPermissions.Centre, Check: owner.IsOwner, SubKey: "store.nav.installed_sub") { Under = "/store" },
-            new("/store/admin", "store.nav.admin", "sliders", HubPermissions.Centre, Check: owner.IsOwner, SubKey: "store.nav.admin_sub") { Under = "/store" },
+            new("/store/installed", "store.nav.installed", Ic.Refresh, HubPermissions.Centre, Check: owner.IsOwner, SubKey: "store.nav.installed_sub") { Under = "/store" },
             new("/centre", "nav.centre", "shield", HubPermissions.Centre, Check: owner.IsOwner),          // step 3c: for the owner of the centre; the menu shows it to him alone, another administrator who opens it gets a 403 (decision 18)
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
             // the backup is a settings area of the owner (UI-12, night 12 Dec): the base adds Appearance, Account, AI and the installation around it

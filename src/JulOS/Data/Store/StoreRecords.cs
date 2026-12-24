@@ -57,7 +57,7 @@ public sealed record DockerStart(string App, string? Host, string? Reach, bool? 
 
 /// <summary>One install, reinstall or uninstall as the store keeps it (a row of <c>store_installs</c>).</summary>
 public sealed record InstallRow(Guid Id, string Kind, string App, string Label, string? Host, string? Origin, string? Reach, bool Protected, string State, string? Outcome, string? Address, string? AddressState,
-    string? Question, string? AnswerHref, IReadOnlyList<DockerStep> Steps, IReadOnlyList<string> Warnings, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt, IReadOnlyList<string>? Rights = null, IReadOnlyList<string>? Kept = null);
+    string? Question, string? AnswerHref, IReadOnlyList<DockerStep> Steps, IReadOnlyList<string> Warnings, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt, IReadOnlyList<string>? Rights = null, IReadOnlyList<string>? Kept = null, string? Version = null, string? WasVersion = null);
 
 /// <summary>An app of the list: the catalog's entry and what JulOS knows of it (its last install here, and whether the app is linked now).</summary>
 public sealed record StoreApp(string Id, string Label, string? Version, bool Installed, bool Linked, string Reach, bool Protected, int ExceptionCount, string? Blocked, bool Database, Guid? LastInstall, string? LastState, bool System = false,

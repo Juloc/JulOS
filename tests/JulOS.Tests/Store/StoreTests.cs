@@ -360,7 +360,7 @@ public class StoreTests
         h.Docker.Jobs.Values.Single().Outcome = "ok";
         await h.PollAsync();
         h.Docker.Installed.Add("todo");
-        async Task<bool> ConnectKey() => (await h.GetAsync("/store")).Html.Contains("action=\"/store/todo/connect\"", StringComparison.Ordinal);
+        async Task<bool> ConnectKey() => (await h.GetAsync("/store")).Html.Contains("/store/todo/connect", StringComparison.Ordinal);          // the key, or the line of the "⋮" when Open stands there
         Assert.False(await ConnectKey());          // linked
 
         StoreHost.JobIdOf(await h.PostAsync("/store/todo/reinstall"));
@@ -410,9 +410,9 @@ public class StoreTests
         Assert.Contains("History", (await h.GetAsync("/store/admin")).Html);          // the history stands on the administration
         // the name leads to the app's page, the button of an app that is not installed goes there too (a system app as well, decision 117); a blocked one and an installed one have only the name
         static int Links(string page, string app) => System.Text.RegularExpressions.Regex.Matches(page, "href=\"/store/" + app + "/install\"").Count;
-        Assert.Equal(1, Links(html, "notes"));          // a system app that is not installed: the name, and its Install is a form (a tap)
+        Assert.Equal(2, Links(html, "notes"));          // a system app that is not installed: the name and "Details", its Install is a form (a tap)
         Assert.Contains("action=\"/store/notes/install\"", html);
-        Assert.Equal(1, Links(html, "old"));
+        Assert.Equal(2, Links(html, "old"));
         Assert.Equal(1, Links(html, "todo"));
 
         // taken away: no Open for the app any more
@@ -507,7 +507,8 @@ public class StoreTests
         var running = await h.GetAsync("/store/installs/" + id + "/timeline");
         Assert.Equal(HttpStatusCode.OK, running.Status);
         Assert.Contains("\"state\":\"running\"", running.Html);
-        Assert.Contains("\"key\":\"stack\"", running.Html);
+        Assert.Contains("\"key\":\"setup\"", running.Html);
+        Assert.DoesNotContain("Stack", running.Html);
         var page = (await h.GetAsync("/store/installs/" + id)).Html;          // the app's page carries the same steps
         Assert.Contains("b-steptimeline", page);
         Assert.Contains("data-poll=\"/store/installs/" + id, page);

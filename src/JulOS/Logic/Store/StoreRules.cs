@@ -37,6 +37,10 @@ public static partial class StoreRules
     /// <summary>The origin an app of this host is reached at, and the one its install code is made for.</summary>
     public static string OriginOf(string host) => "https://" + host;
 
+    /// <summary>The name an app is shown with: its label; without one (or with the bare id as label) the id as a name ("to-do" is "To-Do").</summary>
+    public static string NameOf(string? label, string id) => !string.IsNullOrEmpty(label) && label != id ? label
+        : string.Join('-', id.Split('-').Select(part => part.Length == 0 ? part : char.ToUpperInvariant(part[0]) + part[1..]));
+
     /// <summary>The words the owner sees for the end of a job: the codes of its outcome that mean the app is running.</summary>
     public static bool Succeeded(string? outcome) => outcome is "ok" or "ok_no_address" or "ok_address_pending" or "address_failed" or "data_left";
 

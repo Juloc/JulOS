@@ -9,3 +9,15 @@
 .start-addr:has(input[name="how"][value="home"]:checked) .start-when-domain,
 .start-addr:has(input[name="how"][value="domain"]:checked) .start-when-home,
 .start-addr:not(:has(select[name="provider"] option[value="netcup"]:checked)) .start-when-netcup { display: none; }
+
+/* the store's app page: one way back and one "⋮" per screen. Outside a window of the desk the side list (wide) or the bar (phone) has the way back; on a phone the bar's "⋮" holds the banner's lines. */
+.shell:not(.in-desk) .media-hero-back { display: none; }
+@media (max-width: 899px) { .media-hero-more { display: none; } }
+
+/* the store's administration: two columns over the whole width from about 1100 px of content, one below */
+.store-wide { container-type: inline-size; }
+.store-cols .timeline { max-width: none; }
+.store-cols .as-list { grid-template-columns: minmax(0, 1fr); }     /* the sources as rows */
+.store-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-items: start; }
+@container (min-width: 1080px) { .store-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+#update-all { display: none; }     /* the form behind the bar's "Update all": nothing to see, the button names it */

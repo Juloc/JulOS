@@ -38,6 +38,8 @@ public class StoreSourcePageTests
         Assert.Contains("Cannot be read", page);
         Assert.Matches("href=\"" + RemovePath(acme) + "\"[^>]*data-dialog", page);
         Assert.Contains("value=\"" + acme.Id.ToString("D") + "\"", page);          // "Load again" posts the source's id
+        Assert.Contains("as-shelf as-one as-menus", page);          // a shelf in one column, every source with its "⋮"
+        Assert.Contains("class=\"as-count\">2<", page);
         Assert.Contains("Load again", page);
     }
 

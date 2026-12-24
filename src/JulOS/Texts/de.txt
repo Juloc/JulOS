@@ -1414,4 +1414,3 @@ store.source_remove_title = {name} entfernen?
 store.source_remove_text = Der Store holt danach nichts mehr von dort.
 store.source_remove_apps = Aus dieser Quelle sind Apps installiert. Sie bleiben, nur die Quelle geht.
 store.source_remove_anyway = Trotzdem entfernen
-store.job.why = {why}

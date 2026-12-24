@@ -63,7 +63,7 @@ Today the docker app sends `category`, `homepage`, `screenshots` and `iconUrl` o
 
 ## Why a job failed
 
-`GET /installs/{id}` may carry `reason` `{"de","en"}` (docker app decision 240). JulOS reads each language through `StoreRules.ReasonText`: one line of plain text, control and invisible characters out, at most 200 characters; a text with something that looks like a secret (a password or token with its value, an address with credentials, a long key) is not shown at all. It is kept with a failed job (`store_installs.reason_de`, `reason_en`, migration 032), so the history still says it when the docker app has forgotten the job, and stands in place of JulOS's own sentence on the app's page, under the failed key and in the history. Only ever written as text.
+`GET /installs/{id}` may carry `reason` `{"de","en"}` (docker app decision 240). JulOS reads each language through `StoreRules.ReasonText`: one line of plain text, control and invisible characters out, at most 200 characters; a text with something that looks like a secret (a password or token with its value, an address with credentials, a long key) is not shown at all. It is kept with a failed job (`store_installs.reason_de`, `reason_en`, migration 032), so the history still says it when the docker app has forgotten the job, and stands in place of JulOS's own sentence on the app's page and in the history. Only ever written as text. **Not under the failed key:** the base's line under a `JobKey` is a small popup for a word or two; a sentence runs off a phone's screen and is covered by the next row. It needs a part in base first.
 
 ## The contract with the docker app (`/api/install/v1`, docker app 0.2.1-dev.13)
 

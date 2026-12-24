@@ -22,17 +22,15 @@ public class StoreReasonTests
     }
 
     [Fact]
-    public async Task The_reason_stands_on_the_apps_page_in_the_history_and_under_the_failed_key()
+    public async Task The_reason_stands_on_the_apps_page_and_in_the_history()
     {
         await using var h = await FailedAsync(new { de = De, en = En });
         var app = WebUtility.HtmlDecode((await h.GetAsync("/store/todo/install")).Html);
         Assert.Contains(En, app);
         Assert.DoesNotContain(De, app);
         Assert.Contains(En, WebUtility.HtmlDecode((await h.GetAsync("/store/admin")).Html));
-        var keys = WebUtility.HtmlDecode((await h.GetAsync("/store")).Html);
-        Assert.Matches("class=\"jk-say\"[^>]*>" + System.Text.RegularExpressions.Regex.Escape(En) + "<", keys);
-        var part = WebUtility.HtmlDecode((await h.GetAsync("/store/keys?at=cards")).Html);
-        Assert.Contains(En, part);
+        // the key keeps its short word: base's line under it cannot hold a sentence
+        Assert.DoesNotContain(En, WebUtility.HtmlDecode((await h.GetAsync("/store")).Html));
         // the person's own language wins over the browser's
         await h.Links.Centre.Data.ExecAsync("insert into user_settings (user_id, key, value) values ($1, 'lang', '\"de\"') on conflict (user_id, key) do update set value = excluded.value", CancellationToken.None, Import.OldInstall.OwnerId);
         Assert.Contains(De, WebUtility.HtmlDecode((await h.GetAsync("/store/todo/install")).Html));
@@ -46,7 +44,6 @@ public class StoreReasonTests
     {
         await using var h = await FailedAsync(null);
         var page = WebUtility.HtmlDecode((await h.GetAsync("/store/todo/install")).Html);
-        Assert.DoesNotContain("jk-say\">{", page);
         Assert.Contains("The job failed", page);
     }
 

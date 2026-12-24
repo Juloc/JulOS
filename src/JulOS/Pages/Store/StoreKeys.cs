@@ -64,7 +64,6 @@ internal static class StoreKeys
         if (f.Update || !f.Installed && !f.Blocked && !f.Look)
         {
             if (f.Refused is { } code) return JobKeyState.Failed(code);
-            if (failed && f.Last!.Why is { } why) return JobKeyState.Failed("store.job.why", ("why", why));          // the docker app's own reason, as text
             if (failed) return JobKeyState.Failed(StoreRules.RenewRefusal(f.Last!.Outcome) ? "store.failed." + f.Last.Outcome : "store.job.failed");
             return JobKeyState.Ready;
         }
@@ -180,7 +179,7 @@ internal sealed class UpdateAllKey(StoreView view) : IComponent
 /// checked by the guard and again by the service.
 /// </summary>
 [Part(StoreKeys.At, HubPermissions.Centre)]
-public sealed class StoreKeysPart(ReadStore read, TextCatalog texts) : Part
+public sealed class StoreKeysPart(ReadStore read) : Part
 {
     private StoreView _view = new(null, null, "docker_off", null, false, false, [], []);
     private KeyPlace _place;
@@ -202,7 +201,7 @@ public sealed class StoreKeysPart(ReadStore read, TextCatalog texts) : Part
         };
         var result = await c.Run(read, default);
         if (!result.Ok) { c.Fail(result.Error!); return; }
-        _view = result.Value.In(StoreWords.LanguageOf(texts, c));
+        _view = result.Value;
     }
 
     public override IComponent Define()

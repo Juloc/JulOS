@@ -95,6 +95,8 @@ The answer of a refusal is `{"error":{"code":"...","message":"..."}}`.
 - `update.available`, once per item and version (a table `update_announced` remembers it): to the owner of the machine for an agent, to the owner of the centre for the rest;
 - `update.done` and `update.put_back`, once per job, to the person who started it (when that account is gone the notice is dropped); a failure is on the list and nobody is pushed.
 
+**One notice for each app or machine** (`UpdateNotices.Stale`, after each sending round): only the newest stays; an `update.available` goes when its version is not offered any more (done, installed another way, withdrawn), an `update.put_back` when the update is gone; an `update.done` stays until a newer notice of the item. Rows written by earlier versions are tidied by the same rule. No other notice is touched.
+
 The texts are `notice.update.*` in `de.txt` and `en.txt`, in the language the person chose. Tables: `update_items`, `update_jobs`, `update_announced` (migration 027); a month after it ended a job is forgotten.
 
 Not here: the visible parts (the tray key with the count, the overlay while JulOS updates itself) belong to the desk, the screens to the Rechner app.

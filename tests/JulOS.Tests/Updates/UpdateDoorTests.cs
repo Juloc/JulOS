@@ -429,7 +429,7 @@ public class UpdateDoorTests
         h.Docker.Catalog[0] = ("todo", "Todo", "1.4.0", false, "home", 0, null);
         await h.RefreshAsync();
         await h.Worker.NoticesAsync(CancellationToken.None);
-        Assert.Equal(3, await h.CountNoticesAsync(OldInstall.OwnerId, "update.available"));
+        Assert.Equal(2, await h.CountNoticesAsync(OldInstall.OwnerId, "update.available"));          // the newer version took the older one's place
         Assert.Equal(1, await h.CountNoticesAsync(OldInstall.MemberId, "update.available"));
         var text = await h.Data.ScalarAsync<string>("select title || ' | ' || body from notifications where user_id = $1 and kind = 'update.available' order by id desc limit 1", CancellationToken.None, OldInstall.OwnerId);
         Assert.Contains("Todo", text);

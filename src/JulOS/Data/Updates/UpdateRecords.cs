@@ -38,6 +38,9 @@ public sealed record UpdateNotice(Guid Person, string? Lang, string Kind, string
 
 
 
+/// <summary>A stored update notice of a person, as the tidying reads it.</summary>
+public sealed record NoticeRow(long Id, Guid Person, string Kind, string? Key);
+
 /// <summary>A start that is written but not sent: the job and the item as it was before (put back when the order is refused).</summary>
 public sealed record UpdateReservation(UpdateJob Job, UpdateItem Item, string Who, string AppOrigin, bool Finished = false);
 

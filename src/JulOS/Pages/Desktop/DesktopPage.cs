@@ -25,7 +25,7 @@ public sealed class DesktopPage(ReadDesk readDesk, ChangeDesk changeDesk, DeskMe
     {
         var result = await c.Run(readDesk, default);
         if (!result.Ok) { c.Fail(result.Error!); return; }
-        _desk = result.Value;
+        _desk = DeskRedirect.Apply(result.Value, memory.MachinesAppFor(c.Caller!.UserId));
         _apps = memory.AppsFor(c.Caller!);
         _query = c.Query("q");
         _pick = c.Query("widgets") == "1";
@@ -36,7 +36,11 @@ public sealed class DesktopPage(ReadDesk readDesk, ChangeDesk changeDesk, DeskMe
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        var result = await c.Run(changeDesk, DeskChange.FromForm(form));
+        var change = DeskChange.FromForm(form);
+        var result = await c.Run(changeDesk, change);
+        // a pin stored under the machines app's own id shows on the machines tile: taking the tile away takes that one too
+        if (result.Ok && DeskRedirect.TakesAway(change.Kind, change.Value, change.Name, change.On) && memory.MachinesAppFor(c.Caller!.UserId) is { } machines)
+            result = await c.Run(changeDesk, change with { Value = machines.ToString("D") });
         return result.Ok ? PageResult.Redirect("/") : PageResult.Fail(result.Error!);
     }
 

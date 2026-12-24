@@ -70,11 +70,12 @@ public sealed class ReadStore(DockerAppClient docker, JulOS.Desktop.DeskMemory d
                 return new StoreApp(a.Id, a.Label, a.Version, a.Installed, linked, a.Reach, a.Protected, a.ExceptionCount, a.Blocked, a.Database, last?.Id, last?.State, StoreRules.IsSystem(a.Id, a.System), a.Summary, a.Symbol,
                     OpenAt(a, last, byId.Origin, opens.Items.FirstOrDefault(o => o.App == a.Id).Origin, settings.DockerOrigin, desk.Origins()), a.Leftover && !a.Installed, a.Foreign ? [] : StoreRules.RightsFor(a.Id, false, a.HubScopes),
                     Grant: a.Installed && StoreRules.GrantLink(a.Id, mine, grantStack, settings.DockerOrigin) is { } grantLink ? StoreRules.Missing(a.Id, a.HubScopes, grantLink.Scopes) : null, Foreign: a.Foreign, HasIcon: a.HasIcon,
-                    Shots: a.Shots, Category: a.Category, Homepage: a.Homepage, DockerAccess: a.DockerAccess, About: a.About) { RenewKeeps = a.RenewKeeps, LastOutcome = last?.Outcome };          // the strong rights the app declares and its link at the stack address does not hold: the owner's one tap grants them (no stack address, no tap)
+                    Shots: a.Shots, Category: a.Category, Homepage: a.Homepage, DockerAccess: a.DockerAccess, About: a.About) { RenewKeeps = a.RenewKeeps, LastOutcome = last?.Outcome, Labels = a.Labels };          // the strong rights the app declares and its link at the stack address does not hold: the owner's one tap grants them (no stack address, no tap)
             })];
         }
         catch (DockerAppException e) { problem = e.Code; }
         if (problem is null) memory.Updates = apps.Count(StoreShelves.UpdateReady);
+        foreach (var a in apps) memory.Remember(a.Id, a.Labels);
         return new StoreView(settings.DockerOrigin, settings.HubInner, problem, state, caddy, database, apps, recent.Items, running.Items, memory.Waiting, settings.DefaultAccess) { Batch = memory.Batch, Refused = memory.Refusals(), Now = memory.Now };
     }
 }

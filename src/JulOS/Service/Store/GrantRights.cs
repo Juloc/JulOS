@@ -8,7 +8,11 @@ using JulOS.Links;
 namespace JulOS.Store;
 
 /// <summary>What one tap on "Grant" did: the rights added (none when there was nothing to give) and the app's name.</summary>
-public sealed record Granted(string[] Added, string Label);
+public sealed record Granted(string[] Added, string Label)
+{
+    /// <summary>The name per language, for the page.</summary>
+    public AppSummary? Labels { get; init; }
+}
 
 /// <summary>
 /// The owner's one tap on "Grant" at the tile of a linked app (decision 119, docs/STORE-LINK.md): the strong rights the app declares in the docker app's catalog (<c>hubScopes</c>: agents, machines, vault) and, for the AI app, its own role <c>aihost</c>, which its live link does not hold yet,
@@ -39,14 +43,14 @@ public sealed class GrantRights(AuditStore audit, ConnectStore connect, DockerAp
             if (StoreRules.GrantLink(c.In.App, links.Where(l => l.App == c.In.App || dockerOrigin is not null && string.Equals(l.Origin, dockerOrigin, StringComparison.OrdinalIgnoreCase)), stack, dockerOrigin) is not { } link) return StoreErrors.NotLinked;          // only a link the store made at the stack address; the docker app and Caddy: the live link there, whoever made it
             var label = entry?.Label ?? c.In.App;
             var missing = StoreRules.Missing(c.In.App, entry?.HubScopes, link.Scopes);
-            if (missing.Length == 0) return new Granted(missing, label);
+            if (missing.Length == 0) return new Granted(missing, label) { Labels = entry?.Labels };
             // the base writes its own table: it adds only what this app offers and only to the live row, in this transaction, with its history line and the hook of the change
             if (await connect.WidenAsync(c.Tx, link.Origin, missing, c.Ct, c.Caller.Name, c.Client.Address) is not { } widened) return StoreErrors.NotLinked;
             missing = missing.Where(m => widened.Scopes.Contains(m) && !link.Scopes.Contains(m)).ToArray();
-            if (missing.Length == 0) return new Granted(missing, label);
+            if (missing.Length == 0) return new Granted(missing, label) { Labels = entry?.Labels };
             if (missing.Contains(LinkRules.AiHost) && StoreRules.IsAiApp(c.In.App)) await LinkStore.SetAiOriginAsync(c.Tx, audit, link.Origin, "by the owner's grant in the store", c.Ct);
             await audit.AddAsync(c.Tx, c.Caller.Name, "store.grant", c.Client.Address, $"{c.In.App} ({link.Origin}) rights={string.Join(',', missing)}", c.Ct);
-            return new Granted(missing, label);
+            return new Granted(missing, label) { Labels = entry?.Labels };
         }
         catch (DockerAppException e) { return StoreErrors.From(e); }
     }

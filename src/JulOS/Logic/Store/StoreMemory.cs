@@ -22,6 +22,17 @@ public sealed class StoreMemory(TimeProvider? clock = null) : IMenuBadges
     private readonly Queue<(Guid User, string Name, string? Address, string App)> _queue = new();
     private volatile int _updates;
 
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, AppSummary> _names = new(StringComparer.Ordinal);
+
+    /// <summary>The names per language of the docker app's last list, for a part that reads one job alone and must not say another name than its page.</summary>
+    public void Remember(string app, AppSummary? labels)
+    {
+        if (labels is null) _names.TryRemove(app, out _);
+        else if (_names.Count < 1000 || _names.ContainsKey(app)) _names[app] = labels;
+    }
+
+    public AppSummary? NamesOf(string app) => _names.GetValueOrDefault(app);
+
     public int Updates { get => _updates; set => _updates = value; }
 
     public DateTimeOffset Now => _clock.GetUtcNow();

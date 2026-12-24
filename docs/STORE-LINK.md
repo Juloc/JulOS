@@ -40,6 +40,7 @@ Each is read on its own, bounded and cleaned, shown as text, and left out when m
 | `category`, `homepage`, `screenshots`, `iconUrl` | as in the contract | filter, departments, pictures |
 | `source` | text, 40 | the department's name |
 | `sourceUrl` | https address | **not sent yet**: without it an app of a source is never in a source's own department |
+| `labels` | `{"de"?,"en"?}`, 60 each | the name shown in that language (cards, rows, the app's page, dialogs, history); a language without one shows `label`; search finds both. Never used to recognise an app, and jobs and links keep `label` |
 | `description`, `releaseNotes` | text or `{"de","en"}`, 2000 | the page, "What's new" (one line per line) |
 | `features` | array of texts or `{"de","en"}`, 12 of 160 | the list with check marks |
 | `addedAt`, `updatedAt` | `2026-12-31` or ISO 8601 | hero, "New" mark |

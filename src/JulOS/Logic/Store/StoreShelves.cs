@@ -51,7 +51,7 @@ public static class StoreShelves
     {
         if (categories.Count > 0 && (a.Category is null || !categories.Contains(StoreCategories.Key(a.Category), StringComparer.OrdinalIgnoreCase))) return false;
         if (search.Length == 0) return true;
-        string?[] words = [a.Label, a.Id, a.Summary?.De, a.Summary?.En, a.About?.Description?.De, a.About?.Description?.En, a.About?.Source, .. a.Category is null ? [] : StoreCategories.Words(a.Category)];
+        string?[] words = [a.Label, a.Labels?.De, a.Labels?.En, a.Id, a.Summary?.De, a.Summary?.En, a.About?.Description?.De, a.About?.Description?.En, a.About?.Source, .. a.Category is null ? [] : StoreCategories.Words(a.Category)];
         return words.Any(w => w?.Contains(search, StringComparison.OrdinalIgnoreCase) == true);
     }
 

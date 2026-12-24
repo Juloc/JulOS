@@ -239,7 +239,7 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install, Stor
 /// </summary>
 [Budget(Trips = 5)]
 [Page("/store/{app}/connect", HubPermissions.Centre, MaxBody = 8192)]
-public sealed class ConnectPage(ProposeInstall propose, ConnectApp connect) : Page
+public sealed class ConnectPage(ProposeInstall propose, ConnectApp connect, TextCatalog texts) : Page
 {
     private ProposalView _view = null!;
     private string? _linked;
@@ -250,7 +250,7 @@ public sealed class ConnectPage(ProposeInstall propose, ConnectApp connect) : Pa
     {
         var result = await c.Run(propose, new ProposeInput(AppOf(c), Connect: true));
         if (!result.Ok) { c.Fail(result.Error!); return; }
-        _view = result.Value;
+        _view = result.Value.In(StoreWords.LanguageOf(texts, c));
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -281,7 +281,7 @@ public sealed class ConnectPage(ProposeInstall propose, ConnectApp connect) : Pa
 /// The tap never ends silently: with nothing to grant the page says so and offers to load the store list again (the docker app's page of its sources), since an old list is the usual reason. The owner of the centre alone.
 /// </summary>
 [Page("/store/{app}/grant", HubPermissions.Centre, MaxBody = 4096)]
-public sealed class GrantPage(GrantRights grant, ReadStoreSettings settings) : Page
+public sealed class GrantPage(GrantRights grant, ReadStoreSettings settings, TextCatalog texts) : Page
 {
     private string _app = "";
     private string? _nothing;          // the app's name when the tap found nothing to give
@@ -298,7 +298,7 @@ public sealed class GrantPage(GrantRights grant, ReadStoreSettings settings) : P
         var result = await c.Run(grant, new AppInput(c.Route("app") ?? ""));
         if (!result.Ok) return PageResult.Again(result.Error!);
         if (result.Value.Added.Length > 0) return PageResult.Redirect("/store", "store.granted");
-        _nothing = result.Value.Label;
+        _nothing = StoreWords.Name(result.Value.Labels, StoreWords.LanguageOf(texts, c)) ?? result.Value.Label;
         var read = await c.Run(settings, default);
         if (read.Ok) _docker = read.Value.DockerOrigin;
         return PageResult.Render();
@@ -324,7 +324,7 @@ public sealed class GrantPage(GrantRights grant, ReadStoreSettings settings) : P
 
 /// <summary>The question before the docker app rolls out the next version of an installed app (DIALOG-01, decision 39): the stack, the database and the volumes stay, the app stays linked. A dangerous step (AUTH-15). The owner alone.</summary>
 [Page("/store/{app}/reinstall", HubPermissions.Centre, MaxBody = 4096)]
-public sealed class ReinstallPage(ReadStoreApp read, Reinstall reinstall, StoreMemory memory) : Page
+public sealed class ReinstallPage(ReadStoreApp read, Reinstall reinstall, StoreMemory memory, TextCatalog texts) : Page
 {
     private DockerApp _view = null!;
     private bool _update;
@@ -336,7 +336,7 @@ public sealed class ReinstallPage(ReadStoreApp read, Reinstall reinstall, StoreM
         _update = c.Query("as") == "update";
         var result = await c.Run(read, new ProposeInput(AppOf(c)));
         if (!result.Ok) { c.Fail(result.Error!); return; }
-        _view = result.Value;
+        _view = result.Value.In(StoreWords.LanguageOf(texts, c));
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -358,7 +358,7 @@ public sealed class ReinstallPage(ReadStoreApp read, Reinstall reinstall, StoreM
 
 /// <summary>The question before an app is taken away (DIALOG-01, decision 39): its link is taken back and the docker app uninstalls it. A dangerous step (AUTH-15). The owner alone.</summary>
 [Page("/store/{app}/uninstall", HubPermissions.Centre, MaxBody = 4096)]
-public sealed class UninstallPage(ReadStoreApp read, UninstallApp uninstall) : Page
+public sealed class UninstallPage(ReadStoreApp read, UninstallApp uninstall, TextCatalog texts) : Page
 {
     private DockerApp _view = null!;
 
@@ -368,7 +368,7 @@ public sealed class UninstallPage(ReadStoreApp read, UninstallApp uninstall) : P
     {
         var result = await c.Run(read, new ProposeInput(AppOf(c)));
         if (!result.Ok) { c.Fail(result.Error!); return; }
-        _view = result.Value;
+        _view = result.Value.In(StoreWords.LanguageOf(texts, c));
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -390,7 +390,7 @@ public sealed class UninstallPage(ReadStoreApp read, UninstallApp uninstall) : P
 // 5 trips like the install page: the docker app's key and the settings are read before it answers
 [Budget(Trips = 5)]
 [Page("/store/{app}/uninstall-data", HubPermissions.Centre, MaxBody = 4096)]
-public sealed class UninstallDataPage(ReadStoreApp read, UninstallAppAndData uninstall) : Page
+public sealed class UninstallDataPage(ReadStoreApp read, UninstallAppAndData uninstall, TextCatalog texts) : Page
 {
     private DockerApp _view = null!;
 
@@ -401,7 +401,7 @@ public sealed class UninstallDataPage(ReadStoreApp read, UninstallAppAndData uni
         var result = await c.Run(read, new ProposeInput(AppOf(c)));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         if (StoreRules.IsSystem(result.Value.Id, result.Value.System)) { c.Fail(StoreErrors.SystemApp); return; }
-        _view = result.Value;
+        _view = result.Value.In(StoreWords.LanguageOf(texts, c));
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -418,7 +418,7 @@ public sealed class UninstallDataPage(ReadStoreApp read, UninstallAppAndData uni
 
 /// <summary>The card of one job alone, asked by the live region of the app's page when the store's stream says a job moved: the same card as the page. The owner of the centre alone, the same read as the progress page.</summary>
 [Part("/store/installs/{id:guid}/card", HubPermissions.Centre)]
-public sealed class InstallCardPart(ReadInstall read, TextCatalog texts) : Part
+public sealed class InstallCardPart(ReadInstall read, TextCatalog texts, StoreMemory memory) : Part
 {
     private InstallDetail _view = null!;
 
@@ -430,7 +430,7 @@ public sealed class InstallCardPart(ReadInstall read, TextCatalog texts) : Part
     {
         var result = await c.Run(read, c.RouteGuid("id") ?? Guid.Empty);
         if (!result.Ok) { c.Fail(result.Error!); return; }
-        _view = result.Value with { Row = result.Value.Row.In(StoreWords.LanguageOf(texts, c)) };
+        _view = result.Value with { Row = result.Value.Row.In(StoreWords.LanguageOf(texts, c), memory.NamesOf(result.Value.Row.App)) };
     }
 
     public override IComponent Define() => new JobCard(_view.Row, _view.AnswerUrl, _view.Linked);

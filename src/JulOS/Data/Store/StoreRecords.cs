@@ -14,6 +14,9 @@ public sealed record DockerApp(string Id, string Label, string? Version, bool In
 {
     /// <summary>The docker app keeps what a person changed in the stack file when it renews this app (its <c>renewKeeps</c>, read as true only for the JSON <c>true</c>). False or not said: a renew writes the file anew from the recipe, so JulOS starts none.</summary>
     public bool RenewKeeps { get; init; }
+
+    /// <summary>The name per language (<c>labels</c>), only ever shown; <see cref="Label"/> is the plain one.</summary>
+    public AppSummary? Labels { get; init; }
 }
 
 /// <summary>
@@ -88,6 +91,9 @@ public sealed record StoreApp(string Id, string Label, string? Version, bool Ins
 
     /// <summary>How the last job ended.</summary>
     public string? LastOutcome { get; init; }
+
+    /// <summary>The name per language (<see cref="DockerApp.Labels"/>).</summary>
+    public AppSummary? Labels { get; init; }
 }
 
 /// <summary>The store's page: what is set, whether the docker app answers, its catalog and the installs of the last days. <see cref="Problem"/> is a code of the connection (<c>docker_off</c>, <c>docker_not_connected</c>, <c>docker_unreachable</c>, ...).</summary>
@@ -110,6 +116,9 @@ public sealed record ProposalView(string App, string Label, string Host, string 
     string? Version = null, AppSummary? Summary = null, AppAbout? About = null, IReadOnlyList<string>? Grant = null, IReadOnlyList<InstallRow>? History = null, string? DockerOrigin = null, string DefaultAccess = StoreAccess.Protected)
 {
     public bool RenewKeeps { get; init; }
+
+    /// <summary>The name per language (<see cref="DockerApp.Labels"/>).</summary>
+    public AppSummary? Labels { get; init; }
 }
 
 /// <summary>The owner's confirmation of one install: the app, the address (edited or not) and how it is reached. <see cref="NoPage"/>: the page said the foreign app has no web page (decision 141): it is started with no address and no proposal is asked.</summary>

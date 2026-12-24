@@ -119,7 +119,16 @@ public sealed class DockerSession(AppConnection connection, StoreConfig config, 
     {
         var id = Text(a, "id")!;
         return new DockerApp(id, StoreRules.NameOf(Text(a, "label"), id), Text(a, "version"), Bool(a, "installed"), Bool(a, "database"), Text(a, "reach") is StoreRules.Internet ? StoreRules.Internet : StoreRules.Home, Bool(a, "protected"), Int(a, "exceptionCount"), Text(a, "blocked"), OptBool(a, "system"), Summary(a), Symbol(a), Bool(a, "leftover"), HubScopes(a), StoreRules.AddressHost(Text(a, "address")), Bool(a, "foreign"),
-            StoreRules.IconOk(id, Text(a, "iconUrl")), Shots(id, a), StoreRules.CategoryOf(Text(a, "category")), StoreRules.HomepageOf(Text(a, "homepage")), StoreRules.PathOf(Text(a, "path")), Bool(a, "dockerAccess"), RunningOf(a), About(a));
+            StoreRules.IconOk(id, Text(a, "iconUrl")), Shots(id, a), StoreRules.CategoryOf(Text(a, "category")), StoreRules.HomepageOf(Text(a, "homepage")), StoreRules.PathOf(Text(a, "path")), Bool(a, "dockerAccess"), RunningOf(a), About(a)) { Labels = LabelsOf(a) };
+    }
+
+    /// <summary>The optional <c>labels</c> <c>{"de","en"}</c> (the name per language, decision 239 of the docker app): each 1 to 60 characters without control characters, else none.</summary>
+    public static AppSummary? LabelsOf(JsonElement a)
+    {
+        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty("labels", out var l) || l.ValueKind != JsonValueKind.Object) return null;
+        string? In(string language) => Text(l, language)?.Trim() is { Length: >= 1 and <= 60 } t && !t.Any(ch => char.IsControl(ch) || char.GetUnicodeCategory(ch) == System.Globalization.UnicodeCategory.Format) ? t : null;
+        var (de, en) = (In("de"), In("en"));
+        return de is null && en is null ? null : new AppSummary(de, en);
     }
 
     /// <summary>The optional facts of an entry beyond the list (<see cref="AppAbout"/>, decision 149): each read on its own, bounded and cleaned; null when none is there.</summary>

@@ -47,8 +47,8 @@ internal static class StoreKeys
         return At + "?" + string.Join('&', query);
     }
 
-    /// <summary>A finished job becomes "Open": a path of JulOS that leads to the app (<see cref="OpenAppPage"/>), in a new tab as every "Open" of the store.</summary>
-    private static JobKeyState Done(string app) => JobKeyState.Done(href: "/store/" + app + "/open", newTab: true);
+    /// <summary>A finished job becomes "Open": a path of JulOS that leads to the app (<see cref="OpenAppPage"/>), in a window of the desk at the address JulOS holds for it (base decision 1049), else in a new tab, as every "Open" of the store.</summary>
+    private static JobKeyState Done(string app, string at) => JobKeyState.Done(href: "/store/" + app + "/open", newTab: true, inDesk: at);
 
     public static JobKeyState State(KeyFacts f)
     {
@@ -69,7 +69,7 @@ internal static class StoreKeys
         }
         // an app that asks for strong rights is read on its page before it is installed (decision 117): the key leads there, it never posts
         if (!f.Installed) return JobKeyState.Done("store.details", "/store/" + f.App + "/install");
-        return f.OpenAt is null ? JobKeyState.Done() : Done(f.App);
+        return f.OpenAt is { } at ? Done(f.App, at) : JobKeyState.Done();
     }
 
     public static JobKey Key(KeyFacts f, KeyPlace place, IReadOnlyList<(string Name, string Value)> back)

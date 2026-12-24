@@ -642,7 +642,7 @@ public class StoreConnectTests
         Assert.DoesNotContain("href=\"https://todo.example.com\"", (await h.GetAsync("/store")).Html);          // no link, no row: Connect, no address to open
         await h.Links.ConnectAsync("signin,tools");
         var html = (await h.GetAsync("/store")).Html;
-        Assert.Equal(2, HrefCount(html, "https://todo.example.com"));          // the key and the "⋮"
+        Assert.Equal(3, HrefCount(html, "https://todo.example.com"));          // the key and the two lines of the "⋮": "Open" and "Open in new tab"
         Assert.Contains("noopener", html);
     }
 

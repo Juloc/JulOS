@@ -42,6 +42,29 @@ internal sealed class FakeDockerApp : HttpMessageHandler
         public bool AddressSkipped { get; set; }
     }
 
+    public sealed class Source(string name, string url)
+    {
+        public Guid Id { get; } = Guid.NewGuid();
+        public string Name { get; } = name;
+        public string Url { get; } = url;
+        public string State { get; set; } = "ok";
+        public int Listed { get; set; } = 2;
+        /// <summary>Apps were installed from it: a remove without the confirm is refused.</summary>
+        public bool InUse { get; set; }
+    }
+
+    /// <summary>The sources behind <c>/sources</c> (contract, decision 237); <see cref="SourceDoor"/> false is an older docker app without the door (404).</summary>
+    public List<Source> Sources { get; } = [];
+    public bool SourceDoor { get; set; } = true;
+    /// <summary>What the check of the person says (<c>person_required</c>, <c>unknown_person</c>, <c>forbidden</c>), with a 403; null lets them pass.</summary>
+    public string? RefusePerson { get; set; }
+    /// <summary>A refusal of <c>POST /sources</c>: its code, and for <c>invalid</c> the wrong fields.</summary>
+    public (string Code, string[] Fields)? RefuseSource { get; set; }
+    /// <summary>The state a new source has after its first fetch.</summary>
+    public string NewSourceState { get; set; } = "ok";
+    /// <summary>Every call of the door with the value of the header <c>X-JulOS-Person</c>.</summary>
+    public List<(HttpMethod Method, string Path, string? Person)> SourceCalls { get; } = [];
+
     public List<Seen> Requests { get; } = [];
     public Dictionary<string, Job> Jobs { get; } = [];
     public bool CaddyConnected { get; set; } = true;
@@ -117,6 +140,32 @@ internal sealed class FakeDockerApp : HttpMessageHandler
         var path = request.RequestUri.AbsolutePath;
         if (!path.StartsWith("/api/install/v1/", StringComparison.Ordinal)) return Error(HttpStatusCode.NotFound, "not_found");
         path = path["/api/install/v1".Length..];
+
+        if (path == "/sources" || path.StartsWith("/sources/", StringComparison.Ordinal))
+        {
+            var person = request.Headers.TryGetValues("X-JulOS-Person", out var named) ? named.Single() : null;
+            SourceCalls.Add((request.Method, path, person));
+            if (!SourceDoor) return new HttpResponseMessage(HttpStatusCode.NotFound);
+            if (RefusePerson is { } no) return Error(HttpStatusCode.Forbidden, no);
+            object Row(Source x) => new { id = x.Id, name = x.Name, url = x.Url, branch = "main", folder = "", authed = false, state = x.State, lastError = x.State == "error" ? "fetch: not_found" : null, listed = x.Listed, entries = x.Listed };
+            if (request.Method == HttpMethod.Get && path == "/sources") return Json(HttpStatusCode.OK, new { sources = Sources.Select(Row).ToList(), entries = Array.Empty<object>() });
+            if (request.Method == HttpMethod.Post && path == "/sources")
+            {
+                if (RefuseSource is { } r)
+                    return Json(r.Code is "invalid" or "source_address_not_allowed" ? HttpStatusCode.BadRequest : HttpStatusCode.Conflict,
+                        new { error = r.Code, message = "A text of the other server that never reaches a page.", fields = r.Fields.ToDictionary(f => f, _ => "invalid") });
+                var added = new Source(body.GetProperty("name").GetString()!, body.GetProperty("url").GetString()!) { State = NewSourceState };
+                Sources.Add(added);
+                return Json(HttpStatusCode.OK, Row(added));
+            }
+            var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            var source = Sources.FirstOrDefault(x => parts.Length > 1 && x.Id.ToString("D") == parts[1]);
+            if (source is null) return Error(HttpStatusCode.NotFound, "not_found");
+            if (request.Method == HttpMethod.Post) return Json(HttpStatusCode.OK, new { id = source.Id, state = source.State, error = (string?)null, files = source.Listed, listed = source.Listed });
+            if (source.InUse && !(body.ValueKind == JsonValueKind.Object && body.TryGetProperty("confirm", out var yes) && yes.ValueKind == JsonValueKind.True)) return Error(HttpStatusCode.Conflict, "confirm_needed");
+            Sources.Remove(source);
+            return new HttpResponseMessage(HttpStatusCode.NoContent);
+        }
 
         if (request.Method == HttpMethod.Get && path.StartsWith("/apps/", StringComparison.Ordinal))
         {

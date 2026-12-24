@@ -58,7 +58,7 @@ public static class GoogleStore
         """;
 
     /// <summary>The id the apps know the person <c>$1</c> by (the person's own row, DATA-03), or none: a person who never had one signed in to no app.</summary>
-    public const string SubOfPerson = "select sub from person_sub where user_id = $1";
+    public const string SubOfPerson = JulOS.Hub.PersonSubs.OfSql;
 
     // ---- the revokes of a deleted person that an app did not take yet (decision 146) ----
 

@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- Store: when an install or update fails and the Docker app knows why, you read that reason in your language on the app's page, under the key and in the history.
 - Store: you add a source in Administration ("Add a source", a dialog), load it again or remove it from its menu. A source that cannot be read says so. This needs the docker app 0.2.1-dev.53 and your being an administrator there; an older docker app shows the sources as before.
 - Settings: with the connected machines app, "Machines" is an area of the settings (personal, at the end) for adding, pairing and renaming; it also shows on a wide screen. The loose card on the settings page is gone.
 - Store: installing and updating no longer leaves or reloads the page. The key shows the progress and then says "Open"; "Update all" counts itself, and the steps on an app's page move by themselves.

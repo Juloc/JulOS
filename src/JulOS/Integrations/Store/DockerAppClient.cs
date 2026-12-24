@@ -319,7 +319,16 @@ public sealed class DockerSession(AppConnection connection, StoreConfig config, 
         var warnings = root.TryGetProperty("warnings", out var w) && w.ValueKind == JsonValueKind.Array ? w.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!).Take(20).ToList() : [];
         DockerQuestion? question = root.TryGetProperty("question", out var q) && q.ValueKind == JsonValueKind.Object && Text(q, "key") is { } key ? new DockerQuestion(key, Text(q, "host"), Text(q, "label")) : null;
         return new DockerJob(id, Text(root, "kind") ?? "", Text(root, "app") ?? "", Bool(root, "replace"), steps, Text(root, "outcome"), Text(root, "address"), Text(root, "addressState"), warnings, question, Text(root, "answerHref"), Text(root, "outcome") == "own_changes" ? ChangeLines(root) : StoreRules.KeptOf(root),
-            root.TryGetProperty("percent", out var share) && share.ValueKind == JsonValueKind.Number && share.TryGetDouble(out var said) && said is >= 0 and <= 100 ? (int)said : null);
+            root.TryGetProperty("percent", out var share) && share.ValueKind == JsonValueKind.Number && share.TryGetDouble(out var said) && said is >= 0 and <= 100 ? (int)said : null, ReasonOf(root));
+    }
+
+    /// <summary>The optional <c>reason</c> <c>{"de","en"}</c> of a job (decision 240 of the docker app): each language through <see cref="StoreRules.ReasonText"/>, none left is none.</summary>
+    public static AppSummary? ReasonOf(JsonElement job)
+    {
+        if (job.ValueKind != JsonValueKind.Object || !job.TryGetProperty("reason", out var r) || r.ValueKind != JsonValueKind.Object) return null;
+        string? In(string language) => r.TryGetProperty(language, out var v) && v.ValueKind == JsonValueKind.String ? StoreRules.ReasonText(v.GetString()) : null;
+        var (de, en) = (In("de"), In("en"));
+        return de is null && en is null ? null : new AppSummary(de, en);
     }
 
     // ---- reading an answer: a missing or odd member is "not there", never a throw of the reader ----

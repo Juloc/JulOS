@@ -10,7 +10,7 @@ namespace JulOS.Store;
 /// missing and where to set it; it never shows a guess. The owner of the centre alone (decision 18); one service call.
 /// </summary>
 [Page("/store", HubPermissions.Centre)]
-public sealed class StorePage(ReadStore read, TimeProvider clock) : Page
+public sealed class StorePage(ReadStore read, TimeProvider clock, TextCatalog texts) : Page
 {
     /// <summary>What the address says of the list: the search, the chosen categories and the view.</summary>
     internal sealed record Asked(string Search, IReadOnlyList<string> Categories, string View)
@@ -28,7 +28,7 @@ public sealed class StorePage(ReadStore read, TimeProvider clock) : Page
             c.Query("view") == Asked.Small ? Asked.Small : Asked.Large);
         var result = await c.Run(read, default);
         if (!result.Ok) { c.Fail(result.Error!); return; }
-        _view = result.Value;
+        _view = result.Value.In(StoreWords.LanguageOf(texts, c));
     }
 
     public override void Define(PageBody page)

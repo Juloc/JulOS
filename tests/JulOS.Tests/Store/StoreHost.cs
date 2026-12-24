@@ -37,6 +37,8 @@ internal sealed class FakeDockerApp : HttpMessageHandler
         public string? Detail { get; set; }
         /// <summary>How far the docker app says the job is (<c>percent</c>); null: it says none.</summary>
         public int? Percent { get; set; }
+        /// <summary>The job's <c>reason</c>, as the docker app may send it: the value goes out as it is; null sends none.</summary>
+        public object? Reason { get; set; }
         public string AddressState { get; set; } = "active";
         /// <summary>A connect whose stack has an address already: the step <c>address</c> ends as <c>skipped</c> (state 4, the new state of the docker app 0.2.1-dev.12).</summary>
         public bool AddressSkipped { get; set; }
@@ -226,7 +228,7 @@ internal sealed class FakeDockerApp : HttpMessageHandler
                 steps = job.Kind == "connect"
                     ? new[] { new { key = "link", state = done ? 2 : 1, detail = job.Detail ?? "" }, new { key = "restart", state = done ? 2 : 0, detail = "" }, new { key = "address", state = done ? (job.AddressSkipped ? 4 : 2) : 0, detail = "" } }
                     : new[] { new { key = "catalog", state = 2, detail = "" }, new { key = "stack", state = done ? 2 : 1, detail = job.Detail ?? "" }, new { key = "link", state = done ? 2 : 0, detail = "" } },
-                percent = job.Percent, outcome = job.Outcome, address = job.Address, addressState = job.Address is null ? null : job.AddressState, kept = job.Kept ?? Array.Empty<string>(), warnings = job.Warnings,
+                percent = job.Percent, outcome = job.Outcome, reason = job.Reason, address = job.Address, addressState = job.Address is null ? null : job.AddressState, kept = job.Kept ?? Array.Empty<string>(), warnings = job.Warnings,
                 question = job.Question is null ? null : new { key = job.Question, host = "x.example.com", label = "X" },
                 answerHref = job.Question is null ? null : "/installs/" + job.Id + "/answer",
             });

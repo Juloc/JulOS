@@ -60,6 +60,10 @@ Today the docker app sends `category`, `homepage`, `screenshots` and `iconUrl` o
 
 `403` with `person_required`, `unknown_person` or `forbidden` keeps its code; any other `403` is about the key. A docker app without the door answers `404`: the administration shows the sources its list names and offers nothing. A fetch may take a minute and a half, so those two calls wait up to 100 seconds, the others 15.
 
+## Why a job failed
+
+`GET /installs/{id}` may carry `reason` `{"de","en"}` (docker app decision 240). JulOS reads each language through `StoreRules.ReasonText`: one line of plain text, control and invisible characters out, at most 200 characters; a text with something that looks like a secret (a password or token with its value, an address with credentials, a long key) is not shown at all. It is kept with a failed job (`store_installs.reason_de`, `reason_en`, migration 032), so the history still says it when the docker app has forgotten the job, and stands in place of JulOS's own sentence on the app's page, under the failed key and in the history. Only ever written as text.
+
 ## The contract with the docker app (`/api/install/v1`, docker app 0.2.1-dev.13)
 
 `GET /apps`, per app: the fields of the install contract plus

@@ -24,6 +24,7 @@ internal sealed class StoreHistory(IReadOnlyList<InstallRow> rows, Func<string, 
             // a done entry says all in its sentence; a running one says so, a failed one says why
             string? meta = null;
             if (row.State == "running") meta = Words(ref h, "store.job.running", row);
+            else if (row.State == "failed" && row.Why is { } why) meta = why;          // the docker app's reason, in place of JulOS's own sentence
             else if (row.State == "failed")
             {
                 var (key, values) = StoreTimeline.Outcome(row);

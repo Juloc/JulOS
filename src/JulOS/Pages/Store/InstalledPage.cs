@@ -8,7 +8,7 @@ namespace JulOS.Store;
 /// The installed apps (decision 150): one plain list, updates first, built from the base's update parts. An update runs in its row with its steps; "Update all" rolls them out one after another; every row opens its app's page, has Open and the "⋮" every row has. The owner of the centre alone.
 /// </summary>
 [Page("/store/installed", HubPermissions.Centre, MaxBody = 4096)]
-public sealed class InstalledPage(ReadStore read, UpdateAll updateAll, StoreMemory memory) : Page
+public sealed class InstalledPage(ReadStore read, UpdateAll updateAll, StoreMemory memory, TextCatalog texts) : Page
 {
     private StoreView _view = new(null, null, "docker_off", null, false, false, [], []);
 
@@ -16,7 +16,7 @@ public sealed class InstalledPage(ReadStore read, UpdateAll updateAll, StoreMemo
     {
         var result = await c.Run(read, default);
         if (!result.Ok) { c.Fail(result.Error!); return; }
-        _view = result.Value;
+        _view = result.Value.In(StoreWords.LanguageOf(texts, c));
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -44,7 +44,7 @@ public sealed class InstalledPage(ReadStore read, UpdateAll updateAll, StoreMemo
 
 /// <summary>The list alone, asked by the live region when the poll says a job moved. The owner of the centre alone, the same read as the page.</summary>
 [Part(InstalledPart.At, HubPermissions.Centre)]
-public sealed class InstalledPart(ReadStore read) : Part
+public sealed class InstalledPart(ReadStore read, TextCatalog texts) : Part
 {
     public const string At = "/store/installed/part";
     private StoreView _view = new(null, null, "docker_off", null, false, false, [], []);
@@ -55,7 +55,7 @@ public sealed class InstalledPart(ReadStore read) : Part
     {
         var result = await c.Run(read, default);
         if (!result.Ok) { c.Fail(result.Error!); return; }
-        _view = result.Value;
+        _view = result.Value.In(StoreWords.LanguageOf(texts, c));
     }
 
     public override IComponent Define() => new InstalledList(_view, live: true);

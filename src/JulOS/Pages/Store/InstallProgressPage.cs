@@ -29,9 +29,10 @@ public sealed class InstallTimelinePage(ReadInstall read, TextCatalog texts) : P
         if (!result.Ok) { c.Fail(result.Error!); return; }
         var words = texts.For(c.Caller!.Language, c.Request.Headers.AcceptLanguage);
         string Word(string key) => System.Net.WebUtility.HtmlDecode(Encoding.UTF8.GetString(words.Get(key)));
-        var (key, values) = StoreTimeline.Outcome(result.Value.Row);
-        var line = values.Aggregate(Word(key), (text, v) => text.Replace("{" + v.Item1 + "}", v.Item2, StringComparison.Ordinal));
-        c.File(new JsonAnswer(StoreTimeline.View(result.Value.Row, Word, line).ToJson()));
+        var row = result.Value.Row.In(words.Language);
+        var (key, values) = StoreTimeline.Outcome(row);
+        var line = row is { State: "failed", Why: { } why } ? why : values.Aggregate(Word(key), (text, v) => text.Replace("{" + v.Item1 + "}", v.Item2, StringComparison.Ordinal));
+        c.File(new JsonAnswer(StoreTimeline.View(row, Word, line).ToJson()));
     }
 
     public override void Define(PageBody page) { }

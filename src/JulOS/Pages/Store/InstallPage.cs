@@ -13,7 +13,7 @@ namespace JulOS.Store;
 // 5 trips: the owner, the settings and the links in one, the key of the docker app, and the AI app's connection (the install gives the AI only when it is there): the answer of the docker app is the page
 [Budget(Trips = 5)]
 [Page("/store/{app}/install", HubPermissions.Centre, MaxBody = 8192)]
-public sealed class InstallPage(ProposeInstall propose, InstallApp install, StoreMemory memory) : Page
+public sealed class InstallPage(ProposeInstall propose, InstallApp install, StoreMemory memory, TextCatalog texts) : Page
 {
     private ProposalView _view = null!;
     private Guid? _job;
@@ -35,7 +35,7 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install, Stor
     {
         var result = await c.Run(propose, new ProposeInput(AppOf(c)));
         if (!result.Ok) { c.Fail(result.Error!); return; }
-        _view = result.Value;
+        _view = result.Value.In(StoreWords.LanguageOf(texts, c));
         _queued = memory.Waiting.Contains(_view.App);
         _job = c.QueryGuid("job");
         // a window of the desk has no side list: only there the banner carries the way back (elsewhere the side list or the phone's bar has it)
@@ -418,7 +418,7 @@ public sealed class UninstallDataPage(ReadStoreApp read, UninstallAppAndData uni
 
 /// <summary>The card of one job alone, asked by the live region of the app's page when the store's stream says a job moved: the same card as the page. The owner of the centre alone, the same read as the progress page.</summary>
 [Part("/store/installs/{id:guid}/card", HubPermissions.Centre)]
-public sealed class InstallCardPart(ReadInstall read) : Part
+public sealed class InstallCardPart(ReadInstall read, TextCatalog texts) : Part
 {
     private InstallDetail _view = null!;
 
@@ -430,7 +430,7 @@ public sealed class InstallCardPart(ReadInstall read) : Part
     {
         var result = await c.Run(read, c.RouteGuid("id") ?? Guid.Empty);
         if (!result.Ok) { c.Fail(result.Error!); return; }
-        _view = result.Value;
+        _view = result.Value with { Row = result.Value.Row.In(StoreWords.LanguageOf(texts, c)) };
     }
 
     public override IComponent Define() => new JobCard(_view.Row, _view.AnswerUrl, _view.Linked);
@@ -446,6 +446,7 @@ internal sealed class JobCard(InstallRow row, string? answer, bool linked) : ICo
     {
         var (key, values) = StoreTimeline.Outcome(row);
         var line = values.Aggregate(h.Plain(key), (text, x) => text.Replace("{" + x.Item1 + "}", x.Item2, StringComparison.Ordinal));
+        if (row is { State: "failed", Why: { } why }) line = why;          // the docker app's reason, written as text like the sentence
         var words = h.Texts;
         string Word(string k) => System.Net.WebUtility.HtmlDecode(System.Text.Encoding.UTF8.GetString(words.Get(k)));
         var title = h.Plain("store.job_sub." + row.Kind).Replace("{app}", row.Label, StringComparison.Ordinal);

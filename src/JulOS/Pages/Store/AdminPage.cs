@@ -9,8 +9,9 @@ namespace JulOS.Store;
 /// Saving the connection is a dangerous step (AUTH-15: the button is the confirmation). The owner of the centre alone; a visit of anybody else is a 403.
 /// </summary>
 [Page("/store/admin", HubPermissions.Centre, MaxBody = 8192)]
-[Budget(Trips = 5)]
-public sealed class StoreAdminPage(ReadStore readStore, ReadStoreSources readSources, SetStoreSettings set, SetDefaultAccess setAccess, FetchStoreSource fetch) : Page
+// 7 trips: the store's read (its batch and the docker app's key) and the sources' (the same once more, with a call to the docker app of its own)
+[Budget(Trips = 7)]
+public sealed class StoreAdminPage(ReadStore readStore, ReadStoreSources readSources, SetStoreSettings set, SetDefaultAccess setAccess, FetchStoreSource fetch, TextCatalog texts) : Page
 {
     private StoreView _store = new(null, null, "docker_off", null, false, false, [], []);
     private StoreSourcesView _sources = new(null, null);
@@ -20,7 +21,7 @@ public sealed class StoreAdminPage(ReadStore readStore, ReadStoreSources readSou
     {
         var store = await c.Run(readStore, default);
         if (!store.Ok) { c.Fail(store.Error!); return; }
-        _store = store.Value;
+        _store = store.Value.In(StoreWords.LanguageOf(texts, c));
         if (_store.Problem is not null) return;          // the docker app does not answer: it is not asked a second time
         var sources = await c.Run(readSources, default);
         if (sources.Ok) _sources = sources.Value;

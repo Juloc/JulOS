@@ -133,6 +133,30 @@ public static partial class StoreRules
         return found.Count == 1 ? found[0] : null;
     }
 
+    // ---- the reason of a failed job (decision 156) ----
+
+    /// <summary>The longest reason of a failed job that is kept and shown.</summary>
+    public const int MaxReason = 200;
+
+    [GeneratedRegex(@"://[^\s/]*@|\b(password|passwd|passwort|kennwort|pwd|secret|token|api[-_ ]?key|key|authorization|credential)s?[""']?\s*[=:]\s*\S|\bbearer\s+\S{8,}|\b(cak|bat|jos_inst|ghp|gho|ghs|github_pat|glpat|sk)[-_][A-Za-z0-9_\-]{6,}|\beyJ[A-Za-z0-9_\-]{8,}\.|-----BEGIN |(?=[A-Za-z0-9_+/=\-]*[0-9])(?=[A-Za-z0-9_+/=\-]*[A-Za-z])[A-Za-z0-9_+/=\-]{32,}", RegexOptions.IgnoreCase, 200)]
+    private static partial Regex SecretInWords();
+
+    /// <summary>
+    /// A reason as it is shown: one line of plain text (control and invisible characters out, runs of blanks as one), cut at <see cref="MaxReason"/>. A text with something that looks like a secret (a password or token with its value, an address with credentials, a long key)
+    /// is not shown at all. Only ever written as text, never as markup.
+    /// </summary>
+    public static string? ReasonText(string? text)
+    {
+        if (text is null) return null;
+        if (text.Length > 2000) text = text[..2000];          // far more than is shown: enough to judge it
+        var flat = new string([.. text.Where(ch => char.GetUnicodeCategory(ch) != System.Globalization.UnicodeCategory.Format).Select(ch => char.IsControl(ch) || char.IsWhiteSpace(ch) ? ' ' : ch)]);
+        var clean = string.Join(' ', flat.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        if (clean.Length == 0) return null;
+        try { if (SecretInWords().IsMatch(clean)) return null; }
+        catch (RegexMatchTimeoutException) { return null; }
+        return Prose(clean, MaxReason);
+    }
+
     // ---- images and facts of an entry (decision of 19 December: icons, screenshots, category, homepage, start path) ----
 
     /// <summary>The most screenshots of an entry, the biggest image JulOS takes from the docker app's door and the longest category and caption it shows.</summary>

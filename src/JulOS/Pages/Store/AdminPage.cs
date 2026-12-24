@@ -5,28 +5,36 @@ using JulOS.Hub;
 namespace JulOS.Store;
 
 /// <summary>
-/// The administration of the store (decision 150): the sources, who reaches a new app (saves at once), the connection to the docker app (one line with its state, open when it does not work) and, beside them on a wide screen, the history by days. Adding and removing a source is done in the docker app (its
-/// door for the store has no call for it). Saving the connection is a dangerous step (AUTH-15: the button is the confirmation). The owner of the centre alone; a visit of anybody else is a 403.
+/// The administration of the store (decision 150): the sources (added, read anew and removed here, decision 156), who reaches a new app (saves at once), the connection to the docker app (one line with its state, open when it does not work) and, beside them on a wide screen, the history by days.
+/// Saving the connection is a dangerous step (AUTH-15: the button is the confirmation). The owner of the centre alone; a visit of anybody else is a 403.
 /// </summary>
 [Page("/store/admin", HubPermissions.Centre, MaxBody = 8192)]
 [Budget(Trips = 5)]
-public sealed class StoreAdminPage(ReadStore readStore, ReadStoreSettings read, SetStoreSettings set, SetDefaultAccess setAccess) : Page
+public sealed class StoreAdminPage(ReadStore readStore, ReadStoreSources readSources, SetStoreSettings set, SetDefaultAccess setAccess, FetchStoreSource fetch) : Page
 {
-    private StoreSettingsInput _settings = new(null, null);
     private StoreView _store = new(null, null, "docker_off", null, false, false, [], []);
+    private StoreSourcesView _sources = new(null, null);
+    private bool _fetching;
 
     public override async ValueTask Load(PageContext c)
     {
-        var result = await c.Run(read, default);
-        if (!result.Ok) { c.Fail(result.Error!); return; }
-        _settings = result.Value;
         var store = await c.Run(readStore, default);
-        if (store.Ok) _store = store.Value;
+        if (!store.Ok) { c.Fail(store.Error!); return; }
+        _store = store.Value;
+        if (_store.Problem is not null) return;          // the docker app does not answer: it is not asked a second time
+        var sources = await c.Run(readSources, default);
+        if (sources.Ok) _sources = sources.Value;
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        // two forms on one page: who reaches a new app saves at once; the connection is its own dangerous step
+        // three forms on one page: a source is read anew (from its "⋮"), who reaches a new app saves at once, and the connection is its own dangerous step
+        if (form.Get("part") == "fetch")
+        {
+            _fetching = true;
+            var read = await c.Run(fetch, new SourceKeyInput(Guid.TryParse(form.Get("source"), out var id) ? id : Guid.Empty));
+            return read.Ok ? PageResult.Redirect("/store/admin", read.Value ? "store.source_read" : "store.source_unread_now") : PageResult.Again(read.Error!);
+        }
         if (form.Get("part") == "access")
         {
             var saved = await c.Run(setAccess, new DefaultAccessInput(form.Get("default_access")));
@@ -40,9 +48,15 @@ public sealed class StoreAdminPage(ReadStore readStore, ReadStoreSettings read, 
     {
         const string id = "store-form";
         page.Title("store.admin_title");
+        // the key is there only where it does something: a list was given (a docker app with the door that knows this person)
+        if (_sources.Sources is not null)
+            page.Add(new ActionBar(null, null, new LinkButton("/store/admin/sources/new", "store.source_add", ButtonKind.Primary) { IconName = Ic.Plus, Dialog = true }));
+        var settingsProblem = _fetching ? null : Form.Problem;
         List<IComponent> left = [], right = [];
         if (_store.Problem is { } problem) left.Add(new Notice(problem == "docker_unreachable" ? "warn" : "info", new T(StoreRules.ProblemKey(problem))));
-        left.Add(new Sources(_store.Apps));
+        if (_fetching) left.Add(new ProblemNotice(Form.Problem));
+        if (_sources.Problem is { } refused) left.Add(new Notice("warn", new T("err.store." + refused)));
+        left.Add(_sources.Sources is { } sources ? new SourceRows(sources) : new NamedSources(_store.Apps));
         left.Add(new Card("store.new_apps",
             new El(Tag.Div, new Form("/store/admin",
                 new HiddenField("part", "access"),
@@ -51,13 +65,13 @@ public sealed class StoreAdminPage(ReadStore readStore, ReadStoreSettings read, 
             new Muted(new T("store.home_note"))).Class("stack")));
         left.Add(new FoldCard("store.connection_fold",
             new Muted("store.settings_text"),
-            new ProblemNotice(Form.Problem),
+            new ProblemNotice(settingsProblem),
             new Form("/store/admin",
-                new FormControl("docker_origin", "store.docker_origin", Form, maxLength: 200, start: _settings.DockerOrigin ?? "").Hint("store.docker_origin_hint").Hints("off").Raw(),
-                new FormControl("hub_inner", "store.hub_inner", Form, maxLength: 200, start: _settings.HubInner ?? "").Hint("store.hub_inner_hint").Hints("off").Raw()) { Id = id, Confirms = SetStoreSettings.Purpose },
+                new FormControl("docker_origin", "store.docker_origin", Form, maxLength: 200, start: _store.DockerOrigin ?? "").Hint("store.docker_origin_hint").Hints("off").Raw(),
+                new FormControl("hub_inner", "store.hub_inner", Form, maxLength: 200, start: _store.HubInner ?? "").Hint("store.hub_inner_hint").Hints("off").Raw()) { Id = id, Confirms = SetStoreSettings.Purpose },
             new El(Tag.Div, new Button("common.save") { FormId = id, IconName = Ic.Check }, new LinkButton("/settings/connect", "store.connect", ButtonKind.Outline) { IconName = Ic.Key }).Class("cluster"))
         {
-            SubKey = _store.Problem is null ? "store.conn_ok" : StoreRules.ProblemKey(_store.Problem), Open = _store.Problem is not null || Form.Problem is not null,
+            SubKey = _store.Problem is null ? "store.conn_ok" : StoreRules.ProblemKey(_store.Problem), Open = _store.Problem is not null || settingsProblem is not null,
         });
         if (_store.Recent.Count > 0)
         {
@@ -68,21 +82,41 @@ public sealed class StoreAdminPage(ReadStore readStore, ReadStoreSettings read, 
         page.Add(new PanelGrid(new El(Tag.Div, [.. left]).Class("stack"), new El(Tag.Div, [.. right]).Class("stack")) { Two = true });
     }
 
-    /// <summary>The sources the entries of the list name, as rows in a well: the name (it leads to the source's apps in the store), its address when the docker app says it, how many apps it brings.</summary>
-    private sealed class Sources(IReadOnlyList<StoreApp> apps) : IComponent
+    /// <summary>"2 apps" in the language of the page.</summary>
+    private static Badge Count(ref Html h, int n) =>
+        Badge.OfText(System.Net.WebUtility.HtmlDecode(n == 1 ? h.Plain("store.source_app_one") : h.Plain("store.source_apps").Replace("{count}", n.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)), BadgeKind.Info);
+
+    /// <summary>The sources as the docker app keeps them: name, address, how many apps (or that it could not be read) and the "⋮" of each. Words of the docker app, written as text.</summary>
+    private sealed class SourceRows(IReadOnlyList<StoreSource> sources) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            var rows = new List<IComponent>(sources.Count);
+            foreach (var s in sources.OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                var id = s.Id.ToString("D");
+                List<MenuItem> menu = [MenuItem.Post("store.source_fetch", "/store/admin", Ic.Refresh, false, ("part", "fetch"), ("source", id))];
+                if (s.Apps > 0) menu.Add(MenuItem.Link("store.source_show", "/store?q=" + Uri.EscapeDataString(s.Name), "grid"));
+                menu.Add(MenuItem.Link("store.remove", "/store/admin/sources/" + id + "/remove", Ic.Trash, dialog: true));
+                var state = s.Failed ? new Badge("store.source_unread", "danger") : Count(ref h, s.Apps);
+                rows.Add(new ListRow(new AppLead(s.Name), new Text(s.Name), new Text(s.Url), state, new Menu("shell.head_more", [.. menu])));
+            }
+            new RowWell("store.sources", rows) { Empty = new Muted(new T("store.sources_empty")) }.Write(ref h);
+        }
+    }
+
+    /// <summary>Without a list (a docker app without the door, or a refusal): the sources the entries of the list name, each leading to its apps.</summary>
+    private sealed class NamedSources(IReadOnlyList<StoreApp> apps) : IComponent
     {
         public void Write(ref Html h)
         {
             var sources = apps.Where(a => a.Foreign && a.About?.Source is not null).GroupBy(a => a.About!.Source!, StringComparer.OrdinalIgnoreCase).OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase).ToList();
-            var (one, many) = (h.Plain("store.source_app_one"), h.Plain("store.source_apps"));
             var rows = new List<IComponent>(sources.Count);
             foreach (var g in sources)
-            {
-                var n = g.Count();
-                var count = n == 1 ? one : many.Replace("{count}", n.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
-                rows.Add(new ListRow(new AppLead(g.Key), new Text(g.Key), g.Select(a => a.About!.SourceUrl).FirstOrDefault(u => u is not null) is { } url ? new Text(url) : null,
-                    Badge.OfText(System.Net.WebUtility.HtmlDecode(count), BadgeKind.Info)) { Href = "/store?q=" + Uri.EscapeDataString(g.Key) });
-            }
+                rows.Add(new ListRow(new AppLead(g.Key), new Text(g.Key), g.Select(a => a.About!.SourceUrl).FirstOrDefault(u => u is not null) is { } url ? new Text(url) : null, Count(ref h, g.Count()))
+                {
+                    Href = "/store?q=" + Uri.EscapeDataString(g.Key),
+                });
             new RowWell("store.sources", rows) { Empty = new Muted(new T("store.sources_none")) }.Write(ref h);
         }
     }

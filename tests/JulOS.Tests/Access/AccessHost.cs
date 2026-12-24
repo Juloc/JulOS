@@ -89,7 +89,7 @@ internal sealed partial class AccessHost : IAsyncDisposable
     public static string TokenOf(R made)
     {
         Assert.Equal(HttpStatusCode.OK, made.Status);
-        var m = Link().Match(made.Html);
+        var m = Link().Match(made.Html.Replace("<wbr>", ""));          // the base breaks a long line at marks that are never copied
         Assert.True(m.Success, "no link in the page: " + made.Html);
         return m.Groups[1].Value;
     }

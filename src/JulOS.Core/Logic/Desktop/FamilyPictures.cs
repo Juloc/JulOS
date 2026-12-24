@@ -9,7 +9,7 @@ public static class FamilyPictures
 {
     private static readonly Dictionary<string, string> Alias = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["todo"] = "to-do", ["school-notes"] = "school", ["web"] = "finance", ["fullworth"] = "finance", ["os"] = "julos",
+        ["todo"] = "to-do", ["school-notes"] = "school", ["web"] = "finance", ["fullworth"] = "finance", ["os"] = "julos", ["rechner"] = "hosts", ["machines"] = "hosts",
     };
 
     /// <summary>The picture's address on this server, or none.</summary>

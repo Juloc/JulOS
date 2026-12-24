@@ -1,0 +1,94 @@
+using System.Net;
+using Base.Data;
+using Base.Ui;
+using JulOS.Desktop;
+using JulOS.Tests.Access;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace JulOS.Tests.Desktop;
+
+/// <summary>One machines tile, plain names: the pure rules, and what a person really gets from the database. Nobody here is real (SEC-06).</summary>
+public class MachinesDeskTests
+{
+    private static readonly Guid Person = Guid.NewGuid(), Stranger = Guid.NewGuid(), App = Guid.NewGuid(), Other = Guid.NewGuid();
+
+    private static DeskSnapshot Snap(params DeskApp[] apps) =>
+        new([], apps, new Dictionary<Guid, IReadOnlySet<Guid>> { [Person] = new HashSet<Guid> { App, Other } }, null);
+
+    private static DeskApp Machines(string? linkId = "rechner") => new(App, "An app", "https://m.example.com/", linkId);
+
+    [Fact]
+    public void Whoever_has_the_machines_app_gets_it_in_the_place_of_the_built_in_tile()
+    {
+        var tiles = DeskTiles.For(Snap(Machines()), Person, "de");
+        var tile = Assert.Single(tiles, t => t.Id == DeskTiles.MachinesPlace);
+        Assert.Equal(("Rechner", "https://m.example.com/", "/base/app-icons/hosts.svg"), (tile.Name, tile.Href, tile.ImageHref));
+        Assert.DoesNotContain(tiles, t => t.Id == App.ToString("D") || t.Href == "/hosts");
+    }
+
+    [Fact]
+    public void Without_the_app_without_the_right_or_after_it_is_gone_the_built_in_tile_stays()
+    {
+        foreach (var (snap, person) in new[] { (Snap(), Person), (Snap(Machines()), Stranger), (Snap(Machines(null)), Person), (Snap(Machines("notes")), Person) })
+        {
+            var tile = Assert.Single(DeskTiles.For(snap, person, "en"), t => t.Id == DeskTiles.MachinesPlace);
+            Assert.Equal("/hosts", tile.Href);
+        }
+        Assert.DoesNotContain(DeskTiles.For(Snap(Machines()), Stranger, "en"), t => t.Href.Contains("m.example.com"));
+    }
+
+    [Fact]
+    public void Both_pinned_read_as_one_and_a_desk_without_the_app_is_left_as_it_is()
+    {
+        var own = App.ToString("D");
+        var desk = DeskState.Empty with
+        {
+            Pinned = [DeskTiles.MachinesPlace, "julos.settings", own], Favourites = [own, DeskTiles.MachinesPlace],
+            Folders = [new("a", [own, "x"]), new("b", [DeskTiles.MachinesPlace, "y"])], Icons = [new(DeskTiles.MachinesPlace, 0, 0), new(own, 1, 0)],
+        };
+        var read = DeskRedirect.Apply(desk, App);
+        Assert.Equal([DeskTiles.MachinesPlace, "julos.settings"], read.Pinned);
+        Assert.Equal([DeskTiles.MachinesPlace], read.Favourites);
+        Assert.Equal(["y"], read.Folders[1].Apps);
+        Assert.Single(read.Icons!);
+        Assert.Same(desk, DeskRedirect.Apply(desk, null));
+        Assert.True(DeskRedirect.TakesAway("pin", DeskTiles.MachinesPlace, null, on: false));
+        Assert.False(DeskRedirect.TakesAway("pin", DeskTiles.MachinesPlace, null, on: true));
+    }
+
+    [Fact]
+    public async Task Only_the_id_kept_with_the_link_counts_and_who_has_no_right_never_learns_of_the_app()
+    {
+        await using var a = await AccessHost.StartAsync();
+        var memory = a.Host.Kit.App.Services.GetRequiredService<DeskMemory>();
+        Task Load() => memory.LoadAsync(a.Host.Data, CancellationToken.None);
+        // the app says "rechner" of itself (its name, the claim of its connect), but the link holds no id
+        await a.Host.Data.ExecAsync("""
+            with c as (insert into connected_apps (id, origin, name, return_uri, scopes, key_hash, linked_at, client_id) values (gen_random_uuid(), 'https://second.example.com', 'rechner', 'https://second.example.com/back', array['signin'], 'x', now(), 'rechner') returning id)
+            insert into app_links (connected_app_id, oidc_app_id, app_id, origin) select c.id, o.id, null, 'https://second.example.com' from c, oidc_apps o where o.redirect_uris[1] like 'https://second.example.com%'
+            """, CancellationToken.None);
+        await Load();
+        var claimed = await a.GetAsync("/", a.Owner);
+        Assert.Contains("href=\"/hosts\"", claimed.Html);
+        Assert.Null(memory.MachinesAppFor(Import.OldInstall.OwnerId));
+
+        await a.Host.Data.ExecAsync("update app_links set app_id = 'rechner' where origin = 'https://second.example.com'", CancellationToken.None);
+        await Load();
+        var owner = await a.GetAsync("/", a.Owner);
+        Assert.DoesNotContain("href=\"/hosts\"", owner.Html);
+        Assert.Contains("href=\"https://second.example.com/\"", owner.Html);
+
+        // the member has no role in it: the pinned built-in tile stays what it was
+        var pinned = await a.PostAsync("/", a.Member, null, ("kind", "pin"), ("value", DeskTiles.MachinesPlace), ("on", "1"));
+        Assert.True((int)pinned.Status < 400);
+        var member = await a.GetAsync("/", a.Member);
+        Assert.Contains("href=\"/hosts\"", member.Html);
+        Assert.DoesNotContain("second.example.com", member.Html);
+        Assert.Null(memory.MachinesAppFor(Import.OldInstall.MemberId));
+
+        await a.Host.Data.ExecAsync("update connected_apps set revoked_at = now() where origin = 'https://second.example.com'", CancellationToken.None);
+        await Load();
+        Assert.Contains("href=\"/hosts\"", (await a.GetAsync("/", a.Owner)).Html);
+    }
+}

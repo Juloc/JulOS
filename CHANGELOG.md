@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- Desktop: one machines app. With the connected machines app, JulOS's own "Machines" tile and menu entry are gone; pinned places lead to the app and return when the app is gone. Adding and pairing stay reachable from the settings.
 - Store: "Update", "Update all" and "Repair" wait until the Docker app says that it keeps the settings you changed. When an order is refused, the store says why: your own changes, a new major version of the database, or a newer version already running.
 - Store: every installed app and every store card ends in the same two places, one key (Update, Open or Connect) and the menu. "Update all" and "Add a source" stand in the bar at the bottom. The history reads as sentences by day. The administration has two columns on a wide screen and is reached by the one "Administration" at the foot. Categories and the steps of an install are said in your language.
 - Store, third look: before an install the rights an app gets are one plain sentence, each strong right a line of its own above the button. The address stands as text and is changed in its own fold. An app without a wide picture shows its icon whole on its colour. One search on a phone. "Grant" with nothing to give says so and leads to the store list to load it again.

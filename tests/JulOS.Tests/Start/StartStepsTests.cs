@@ -136,14 +136,14 @@ public partial class StartStepsTests
         Assert.Matches(@"<button[^>]*value=""skip""[^>]*formnovalidate|<button[^>]*formnovalidate[^>]*value=""skip""", form.Html);
         var invited = await h.PostAsync("/start/family?setup=family", ("name", "ben"));
         Assert.Equal(HttpStatusCode.OK, invited.Status);
-        var link = Regex.Match(invited.Html, @"/invite/[A-Za-z0-9_-]{20,}");
+        var link = Regex.Match(invited.Html.Replace("<wbr>", ""), @"/invite/[A-Za-z0-9_-]{20,}");          // the base breaks a long line at marks that are never copied
         Assert.True(link.Success, "the link is shown in the answer to the post");
         Assert.Contains("<svg", invited.Html);          // the QR code
         Assert.True((await ProgressAsync(h.Links.Centre, h.Owner)).Value.Family);
         var visit = await h.GetAsync("/start/family?setup=family");
-        Assert.DoesNotContain(link.Value, visit.Html);          // shown once
+        Assert.DoesNotContain(link.Value, visit.Html.Replace("<wbr>", ""));          // shown once
         var bad = await h.PostAsync("/start/family?setup=family", ("name", "BAD NAME!"));
-        Assert.DoesNotContain("/invite/", bad.Html);
+        Assert.DoesNotContain("/invite/", bad.Html.Replace("<wbr>", ""));
     }
 
     [Fact]

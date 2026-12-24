@@ -102,8 +102,7 @@ public sealed class StoreAdminPage(ReadStore readStore, ReadStoreSources readSou
                 var state = s.Failed ? new Badge("store.source_unread", "danger") : Count(ref h, s.Apps);
                 rows.Add(new ListRow(new AppLead(s.Name), new Text(s.Name), new Text(s.Url), state, new Menu("shell.head_more", [.. menu])));
             }
-            // a list in a card, not the well of the other rows: the well cuts off the menu of a row (base's RowWell lets only the menu of an UpdateRow out)
-            new Card("store.sources", rows.Count > 0 ? new RowList(rows) : new Muted(new T("store.sources_empty"))).Write(ref h);
+            new RowWell("store.sources", rows) { Empty = new Muted(new T("store.sources_empty")) }.Write(ref h);
         }
     }
 

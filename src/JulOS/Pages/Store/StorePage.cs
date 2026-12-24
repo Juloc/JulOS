@@ -101,7 +101,7 @@ public sealed class StorePage(ReadStore read, TimeProvider clock, TextCatalog te
         var page = "/store/" + a.Id + "/install";
         var key = StoreShelves.Key(a);
         var primary = key == AppKey.Update && !a.RenewKeeps ? StoreLook.UpdateOff(a.Id, ButtonKind.Primary)
-            : key == AppKey.Open ? new LinkButton(a.OpenAt!, "store.open", ButtonKind.Primary) { IconName = Ic.External, NewTab = true }
+            : key == AppKey.Open ? new LinkButton(a.OpenAt!, "store.open", ButtonKind.Primary) { IconName = Ic.Window, NewTab = true, InDesk = true }
             : new LinkButton(page, key switch { AppKey.Install => "store.install", AppKey.Update => "store.update", _ => "store.details" }, ButtonKind.Primary) { IconName = key switch { AppKey.Install => "download", AppKey.Update => Ic.Refresh, _ => Ic.Info } };
         var secondary = a.About?.Notes is null ? null : new LinkButton(page + "#notes", "store.whats_new", ButtonKind.Neutral) { IconName = Ic.Info };
         return StoreLook.Hero(a.Id, a.Label, a.Summary?.For(language) ?? "", a.Shots, a.Category, a.HasIcon, primary, secondary, a.Version is { } version ? [mark, new MediaTag("Version " + version)] : [mark]);

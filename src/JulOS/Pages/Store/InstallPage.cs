@@ -102,6 +102,7 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install, Stor
     private static MenuItem[] Actions(ProposalView v)
     {
         List<MenuItem> menu = [];
+        if (v.Installed && v.OpenAt is { } at) menu.Add(StoreLook.OpenInTab(at));
         if (Connectable(v)) menu.Add(MenuItem.Link("store.connect_app", $"/store/{v.App}/connect", Ic.Link));
         if (v.Installed && !v.System)
         {
@@ -183,14 +184,14 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install, Stor
             if (update) tags.Add(new MediaTag(h.Plain("store.state.update"), IconName: Ic.Refresh));
             else if (v.Installed) tags.Add(new MediaTag(h.Plain("store.state.installed"), IconName: Ic.Check));
             var connectable = Connectable(v);
-            var open = v.Installed && v.OpenAt is { } there ? new LinkButton(there, "store.open", ButtonKind.Neutral) { IconName = Ic.External, NewTab = true } : null;
+            var open = v.Installed && v.OpenAt is { } there ? new LinkButton(there, "store.open", ButtonKind.Neutral) { IconName = Ic.Window, NewTab = true, InDesk = true } : null;
             var busy = v.History is [{ State: "running" }, ..];          // while a job runs the banner offers no way to start another one
             var running = v.History?.FirstOrDefault(r => r.State == "running");
             // the key that shows the job in itself: while a job runs or waits, and for an update (the key asks first, in a dialog)
             var facts = new KeyFacts(v.App, v.Installed, v.Blocked is not null, false, update, v.RenewKeeps, v.OpenAt, running, queued, running ?? v.History?.FirstOrDefault(), null);
             var key = facts.Busy || update ? StoreKeys.Key(facts, KeyPlace.Banner, []) : null;
             var primary = busy || key is not null ? null
-                : v.Installed ? (v.OpenAt is { } at ? new LinkButton(at, "store.open", ButtonKind.Primary) { IconName = Ic.External, NewTab = true }
+                : v.Installed ? (v.OpenAt is { } at ? new LinkButton(at, "store.open", ButtonKind.Primary) { IconName = Ic.Window, NewTab = true, InDesk = true }
                     : connectable ? new LinkButton($"/store/{v.App}/connect", "store.connect_app", ButtonKind.Primary) { IconName = Ic.Link } : null)
                 : v.Blocked is null ? new LinkButton("#install", "store.install", ButtonKind.Primary) { IconName = "download" } : null;
             var secondary = update && open is not null ? open : v.About?.Notes is null ? null : new LinkButton("#notes", "store.whats_new", ButtonKind.Neutral) { IconName = Ic.Info };

@@ -521,6 +521,7 @@ store.job.done = Fertig
 store.job.failed = Fehlgeschlagen
 store.install = Installieren
 store.open = Öffnen
+store.open_tab = In neuem Tab öffnen
 store.reinstall = Neu installieren
 store.repair = Reparieren
 store.uninstall = Entfernen

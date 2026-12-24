@@ -38,7 +38,7 @@ internal static class StoreLook
     {
         var facts = KeyFacts.Of(a, view);
         if (facts.Busy || facts.Update || live && facts.JustDone(view.Now)) return (StoreKeys.Key(facts, KeyPlace.Rows, [("back", "installed")]), null);
-        return (null, a.OpenAt is { } at ? new LinkButton(at, "store.open", ButtonKind.Outline) { IconName = Ic.External, NewTab = true, Mini = true, PhoneRound = true }
+        return (null, a.OpenAt is { } at ? new LinkButton(at, "store.open", ButtonKind.Outline) { IconName = Ic.Window, NewTab = true, InDesk = true, Mini = true, PhoneRound = true }
             : StoreShelves.Key(a) == AppKey.Connect ? new LinkButton("/store/" + a.Id + "/connect", "store.connect_app", ButtonKind.Outline) { IconName = Ic.Link, Mini = true, PhoneRound = true } : null);
     }
 
@@ -46,12 +46,15 @@ internal static class StoreLook
     public static LinkButton UpdateOff(string app, ButtonKind kind) =>
         new("/store/" + app + "/reinstall", "store.update", kind) { IconName = Ic.Refresh, Mini = true, PhoneRound = true, OffKey = "store.renew_waits" };
 
+    /// <summary>The line of a "⋮" beside "Open" (which opens a window of the desk, base decision 1049): the same app in a new tab.</summary>
+    public static MenuItem OpenInTab(string at) => MenuItem.Link("store.open_tab", at, Ic.External) with { NewTab = true };
+
     /// <summary>The "⋮" of an app in a list, the same everywhere: open, what is new, history, connect, repair, remove; what cannot be done (now) is left out, the menu never is.</summary>
     public static Menu More(StoreApp a, bool busy = false)
     {
         var page = "/store/" + a.Id + "/install";
         List<MenuItem> menu = [];
-        if (a.Installed && a.OpenAt is { } there) menu.Add(MenuItem.Link("store.open", there, Ic.External));
+        if (a.Installed && a.OpenAt is { } there) { menu.Add(MenuItem.Link("store.open", there, Ic.Window) with { NewTab = true, InDesk = true }); menu.Add(OpenInTab(there)); }
         if (a.About?.Notes is not null) menu.Add(MenuItem.Link("store.whats_new", page + "#notes", Ic.Info));
         if (a.LastInstall is not null) menu.Add(MenuItem.Link("store.history", page + "#history", Ic.Clock));
         if (!busy && a.Installed)
@@ -83,7 +86,7 @@ internal static class StoreLook
             AppKey.Connect => facts.Look ? new LinkButton("/store/" + a.Id + "/connect", "store.connect_app", ButtonKind.Primary) { IconName = Ic.Link, Mini = true, PhoneRound = true }
                 : new PostButton("/store/" + a.Id + "/connect", "store.connect_app") { Kind = ButtonKind.Primary, Mini = true, PhoneRound = true, IconName = Ic.Link, Fields = [("quick", "1")] },
             AppKey.Update => StoreKeys.Key(facts, KeyPlace.Cards, back),
-            AppKey.Open => new LinkButton(a.OpenAt!, "store.open", ButtonKind.Outline) { IconName = Ic.External, NewTab = true, Mini = true, PhoneRound = true },
+            AppKey.Open => new LinkButton(a.OpenAt!, "store.open", ButtonKind.Outline) { IconName = Ic.Window, NewTab = true, InDesk = true, Mini = true, PhoneRound = true },
             _ => null,
         };
     }

@@ -138,4 +138,65 @@ public class MachinesDeskTests
         await Load();
         Assert.Contains("href=\"/hosts\"", (await a.GetAsync("/", a.Owner)).Html);
     }
+
+    private const string Device = "AAAAAAAAAAAAAAAAAAAAAA";
+
+    /// <summary>A second linked app that is the machines app, with a role in it for the member.</summary>
+    private static async Task<AccessHost> WithMachinesAsync()
+    {
+        var a = await AccessHost.StartAsync();
+        await a.Host.Data.ExecAsync("""
+            with c as (insert into connected_apps (id, origin, name, return_uri, scopes, key_hash, linked_at) values (gen_random_uuid(), 'https://second.example.com', 'Second', 'https://second.example.com/back', array['signin'], 'x', now()) returning id)
+            insert into app_links (connected_app_id, oidc_app_id, app_id, origin) select c.id, o.id, 'rechner', 'https://second.example.com' from c, oidc_apps o where o.redirect_uris[1] like 'https://second.example.com%'
+            """, CancellationToken.None);
+        await a.Host.Data.ExecAsync("insert into oidc_roles (app_id, user_id, role) values ($1, $2, 'member')", CancellationToken.None, AccessHost.SecondId, Import.OldInstall.MemberId);
+        await a.Host.Kit.App.Services.GetRequiredService<DeskMemory>().LoadAsync(a.Host.Data, CancellationToken.None);
+        return a;
+    }
+
+    [Fact]
+    public async Task Only_the_menu_entry_is_hidden_and_the_machines_pages_still_answer()
+    {
+        await using var a = await WithMachinesAsync();
+        var host = Guid.NewGuid();
+        await a.Host.Data.ExecAsync("insert into hosts (id, user_id, name) values ($1, $2, 'Member Server')", CancellationToken.None, host, Import.OldInstall.MemberId);
+        Assert.DoesNotContain("href=\"/hosts\"", (await a.GetAsync("/approvals", a.Member)).Html);
+        foreach (var path in new[] { "/hosts", "/hosts/new", $"/hosts/{host:D}" })
+            Assert.Equal((path, HttpStatusCode.OK), (path, (await a.GetAsync(path, a.Member)).Status));
+        Assert.Contains("href=\"/hosts\"", (await a.GetAsync("/settings", a.Member)).Html);
+
+        await a.Host.Data.ExecAsync("delete from oidc_roles where app_id = $1", CancellationToken.None, AccessHost.SecondId);
+        await a.Host.Kit.App.Services.GetRequiredService<DeskMemory>().LoadAsync(a.Host.Data, CancellationToken.None);
+        Assert.Contains("href=\"/hosts\"", (await a.GetAsync("/approvals", a.Member)).Html);
+    }
+
+    [Fact]
+    public async Task A_window_of_the_machines_tile_goes_by_its_address_and_gets_nothing_by_its_id()
+    {
+        await using var a = await WithMachinesAsync();
+
+        async Task<(string Html, string Policy)> DeskAsync(string app, string href)
+        {
+            var layout = System.Text.Json.JsonSerializer.Serialize(new[] { new { device = Device, windows = new[] { new { app, href, x = 0.1, y = 0.1, w = 0.5, h = 0.5, state = "tr" } } } });
+            await a.Host.Data.ExecAsync("insert into user_settings (user_id, key, value) values ($1, 'desk.windows', $2::jsonb) on conflict (user_id, key) do update set value = excluded.value", CancellationToken.None, Import.OldInstall.MemberId, layout);
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/");
+            var id = new Base.Service.AppId(JulOSHost.AppIdValue);
+            request.Headers.Add("Cookie", Base.Service.Cookies.SessionName(id, https: false) + "=" + a.Member + "; " + Base.Service.DeviceMark.CookieName(id, https: false) + "=" + Device);
+            using var response = await a.Host.Client.SendAsync(request);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return (await response.Content.ReadAsStringAsync(), string.Join(" ", response.Headers.GetValues("Permissions-Policy")));
+        }
+
+        // a reload keeps a page of the app's own address and nothing else; a local path or another site gets the app's start
+        foreach (var (stored, shown) in new[] { ("https://second.example.com/m/1", "https://second.example.com/m/1"), ("/hosts", "https://second.example.com/"), ("https://other.example.com/", "https://second.example.com/") })
+        {
+            var desk = await DeskAsync(DeskTiles.MachinesPlace, stored);
+            Assert.Contains($"data-app=\"julos.hosts\" data-href=\"{shown}\"", desk.Html);
+            Assert.Contains("microphone=()", desk.Policy);
+            Assert.DoesNotContain("data-asks", desk.Html);
+        }
+        // JulOS's own machines pages keep their window, under JulOS's id alone
+        Assert.Contains("data-app=\"julos\" data-href=\"/hosts\"", (await DeskAsync("julos", "/hosts")).Html);
+        Assert.DoesNotContain("data-href=\"https://second", (await DeskAsync("julos", "https://second.example.com/m/1")).Html);
+    }
 }

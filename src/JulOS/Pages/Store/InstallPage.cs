@@ -13,10 +13,11 @@ namespace JulOS.Store;
 // 5 trips: the owner, the settings and the links in one, the key of the docker app, and the AI app's connection (the install gives the AI only when it is there): the answer of the docker app is the page
 [Budget(Trips = 5)]
 [Page("/store/{app}/install", HubPermissions.Centre, MaxBody = 8192)]
-public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Page
+public sealed class InstallPage(ProposeInstall propose, InstallApp install, StoreMemory memory) : Page
 {
     private ProposalView _view = null!;
     private Guid? _job;
+    private bool _queued;
     private bool _inWindow;
         private string? _linked;          // the app that is linked at the address (the refusal of the post: the page is shown again by this same object)
 
@@ -35,6 +36,7 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
         var result = await c.Run(propose, new ProposeInput(AppOf(c)));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = result.Value;
+        _queued = memory.Waiting.Contains(_view.App);
         _job = c.QueryGuid("job");
         // a window of the desk has no side list: only there the banner carries the way back (elsewhere the side list or the phone's bar has it)
         _inWindow = c.Request.Headers["Sec-Fetch-Dest"] == "iframe" && c.Request.Headers["Sec-Fetch-Site"] == "same-origin";
@@ -44,6 +46,7 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
     {
         var result = await c.Run(install, new InstallInput(AppOf(c), HostOf(form), form.Get("reach") is { Length: > 0 } reach ? reach : null, form.Get("protected") == "1", form.Get("replace_link") == "1", form.Get("nopage") == "1",
             form.Get("access") is { Length: > 0 } access ? access : null));
+        if (StoreKeys.Stay(c, form, memory, AppOf(c), result.Ok ? null : result.Error) is { } stay) return stay;
         if (!result.Ok && result.Error!.Fields?.ContainsKey("replace_link") == true) _linked = result.Error.Message;
         return result.Ok ? PageResult.Redirect("/store/installs/" + result.Value.ToString("D")) : PageResult.Again(result.Error!);
     }
@@ -64,11 +67,14 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
         // the title is the app's name, never its id (decision 142); the banner carries the way back (decision 149)
         // one way back and one "⋮" on a screen: the side list's "Back" where it shows (app.css hides the banner's there), the bar's on a phone, where the banner's "⋮" is hidden too and its lines stand in the bar's
         page.TitleOf(v.Label).Back("/store").HeadInBar().HeadMenu(Actions(v));
-        page.Add(new Banner(v, _inWindow));
+        page.Add(new SwapPart("banner", new Banner(v, _queued, memory.Now, _inWindow)));
         if (v.Installed && !v.System && !v.RenewKeeps) page.Add(new Muted(new T("store.renew_waits")));
-        if (Form.Problem is not null) page.Add(new ProblemNotice(Form.Problem));          // a start that was refused: said under the banner, where the press was, not only at the form further down
+        // what the job changes, one named part: a start posts in the background (below) and the page takes it over where it stands, without a reload
+        List<IComponent> area = [];
+        if (Form.Problem is not null) area.Add(new ProblemNotice(Form.Problem));          // a start that was refused: said under the banner, where the press was, not only at the form further down
         var job = Job(v);
-        if (job is not null) page.Add(new JobCard(v, job));
+        if (job is not null) area.Add(new JobCard(v, job));
+        page.Add(new SwapPart("jobarea", [.. area]));
         if (v.Foreign && !v.Installed) page.Add(new Notice("info", new T("store.foreign_text")));          // an app of another platform: said before anything else the page offers (decision 129)
         if (v.DockerAccess) page.Add(new Notice("warn", new T("store.docker_access_text")));          // only when the docker app says the app mounts the Docker socket
         if (v.Installed && v.System) page.Add(new Notice("info", new T("store.installed_system_text")));
@@ -83,8 +89,9 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
         if (v.Installed && v.Grant is { Count: > 0 } grant)
             side.Add(new Card("store.grant_title", new GrantLine(grant), new El(Tag.Div, new PostButton("/store/" + v.App + "/grant", "store.grant") { Kind = ButtonKind.Outline, IconName = Ic.Key }).Class("cluster")));
         if (History(v) is { } history) side.Add(history);
-        if (main.Count == 0) { foreach (var part in side) page.Add(part); return; }
-        page.Add(new MainSide([.. main], [.. side]));
+        if (main.Count == 0) { foreach (var part in side) page.Add(part); }
+        else page.Add(new MainSide([.. main], [.. side]));
+        page.Add(StoreKeys.Count(v.History ?? []));
     }
 
     /// <summary>What else can be done with this app, the lines of the "⋮": connect, repair, uninstall, delete the data.</summary>
@@ -116,9 +123,9 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
         if (v.Database && !v.DatabaseConfigured) main.Add(new Notice("warn", new T("store.database_off")));
         if (v.ExceptionCount > 0) main.Add(new Notice("info", new Say("store.exceptions", ("count", v.ExceptionCount.ToString(System.Globalization.CultureInfo.InvariantCulture)))));
         // no web page: no address and no question of who reaches it, one button (decision 141)
-        if (v.NoPage) { main.Add(new Notice("info", new T("store.no_page_text"))); if (!running) main.Add(StoreConfirm.NoPageCard(v, Form)); return; }
-        if (running) return;          // while it installs there is nothing to start
-        main.Add(StoreConfirm.Card(v, Form, _linked, connect: false, anchor: "install"));          // "install" is where the banner's Install leads
+        // the form posts in the background and names what it changes; while the job runs the part is empty, there is nothing to start
+        if (v.NoPage) { main.Add(new Notice("info", new T("store.no_page_text"))); main.Add(new SwapPart("start", running ? [] : [StoreConfirm.NoPageCard(v, Form)])); return; }
+        main.Add(new SwapPart("start", running ? [] : [StoreConfirm.Card(v, Form, _linked, connect: false, anchor: "install")]));          // "install" is where the banner's Install leads
     }
 
     /// <summary>The strong rights the link does not hold yet, as warn badges ("Not given yet: Vault, Agents"): the words of the tap beside it.</summary>
@@ -193,7 +200,7 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
     }
 
     /// <summary>The banner: the app, its state, the one way on (Update, Open, Install, Connect), "What is new" when there are notes, the way back and the "⋮" with what else can be done (repair, uninstall, delete the data).</summary>
-    private sealed class Banner(ProposalView v, bool inWindow) : IComponent
+    private sealed class Banner(ProposalView v, bool queued, DateTimeOffset now, bool inWindow) : IComponent
     {
         public void Write(ref Html h)
         {
@@ -207,12 +214,16 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install) : Pa
             var connectable = Connectable(v);
             var open = v.Installed && v.OpenAt is { } there ? new LinkButton(there, "store.open", ButtonKind.Neutral) { IconName = Ic.External, NewTab = true } : null;
             var busy = v.History is [{ State: "running" }, ..];          // while a job runs the banner offers no way to start another one
-            var primary = busy ? null : update && !v.RenewKeeps ? StoreLook.UpdateOff(v.App, ButtonKind.Primary) : update ? new LinkButton($"/store/{v.App}/reinstall?as=update", "store.update", ButtonKind.Primary) { IconName = Ic.Refresh, Dialog = true }
+            var running = v.History?.FirstOrDefault(r => r.State == "running");
+            // the key that shows the job in itself: while a job runs or waits, and for an update (the key asks first, in a dialog)
+            var facts = new KeyFacts(v.App, v.Installed, v.Blocked is not null, false, update, v.RenewKeeps, v.OpenAt, running, queued, running ?? v.History?.FirstOrDefault(), null);
+            var key = facts.Busy || update || facts.JustDone(now) ? StoreKeys.Key(facts, KeyPlace.Banner, []) : null;
+            var primary = busy || key is not null ? null
                 : v.Installed ? (v.OpenAt is { } at ? new LinkButton(at, "store.open", ButtonKind.Primary) { IconName = Ic.External, NewTab = true }
                     : connectable ? new LinkButton($"/store/{v.App}/connect", "store.connect_app", ButtonKind.Primary) { IconName = Ic.Link } : null)
                 : v.Blocked is null ? new LinkButton("#install", "store.install", ButtonKind.Primary) { IconName = "download" } : null;
             var secondary = update && open is not null ? open : v.About?.Notes is null ? null : new LinkButton("#notes", "store.whats_new", ButtonKind.Neutral) { IconName = Ic.Info };
-            StoreLook.Hero(v.App, v.Label, v.Summary?.For(language) ?? "", v.Shots, v.Category, v.HasIcon, primary, secondary, [.. tags], back: inWindow ? "/store" : null, menu: Actions(v), menuWideOnly: true).Write(ref h);
+            StoreLook.Hero(v.App, v.Label, v.Summary?.For(language) ?? "", v.Shots, v.Category, v.HasIcon, primary, secondary, [.. tags], back: inWindow ? "/store" : null, menu: Actions(v), menuWideOnly: true, key: key).Write(ref h);
         }
     }
 
@@ -342,7 +353,7 @@ public sealed class GrantPage(GrantRights grant, ReadStoreSettings settings) : P
 
 /// <summary>The question before the docker app rolls out the next version of an installed app (DIALOG-01, decision 39): the stack, the database and the volumes stay, the app stays linked. A dangerous step (AUTH-15). The owner alone.</summary>
 [Page("/store/{app}/reinstall", HubPermissions.Centre, MaxBody = 4096)]
-public sealed class ReinstallPage(ReadStoreApp read, Reinstall reinstall) : Page
+public sealed class ReinstallPage(ReadStoreApp read, Reinstall reinstall, StoreMemory memory) : Page
 {
     private DockerApp _view = null!;
     private bool _update;
@@ -360,6 +371,7 @@ public sealed class ReinstallPage(ReadStoreApp read, Reinstall reinstall) : Page
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var result = await c.Run(reinstall, new AppInput(AppOf(c)));
+        if (StoreKeys.Stay(c, form, memory, AppOf(c), result.Ok ? null : result.Error) is { } stay) return stay;
         if (!result.Ok) return PageResult.Again(result.Error!);
         return PageResult.Redirect(form.Get("back") == "installed" ? "/store/installed" : "/store/installs/" + result.Value.ToString("D"));
     }

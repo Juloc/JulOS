@@ -38,13 +38,16 @@ internal static class StoreConfirm
         }
     }
 
+    /// <summary>The named parts of the app's page a start changes.</summary>
+    private static readonly string[] Changes = ["banner", "jobarea", "start"];
+
     /// <summary>The card of a foreign app with no web page: no address, reach or protection field, the post says so (<c>nopage=1</c>) and one Install button.</summary>
     public static Card NoPageCard(ProposalView v, FormState form)
     {
         const string id = "install-form";
         return new Card("store.confirm",
             new ProblemNotice(form.Problem),
-            new Form($"/store/{v.App}/install", new HiddenField("nopage", "1")) { Id = id },
+            new Form($"/store/{v.App}/install", new HiddenField("nopage", "1")) { Id = id, SwapParts = Changes },
             new El(Tag.Div, new Button("store.install") { FormId = id, IconName = Ic.Plus }, new LinkButton("/store", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }).Class("cluster")) { Id = "install" };
     }
 
@@ -82,7 +85,7 @@ internal static class StoreConfirm
         return new Card("store.confirm",
             new ProblemNotice(form.Problem),
             linked is null ? new Text("") : new Notice("warn", new Say("store.link_exists", ("name", linked))),
-            new El(Tag.Div, new Form(path, [.. fields]) { Id = id },
+            new El(Tag.Div, new Form(path, [.. fields]) { Id = id, SwapParts = connect ? null : Changes },
                 new El(Tag.Div, new Button(connect ? "store.connect_app" : "store.install") { FormId = id, IconName = connect ? Ic.Link : Ic.Plus }, new LinkButton("/store", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }).Class("cluster")).Class("stack")) { Id = anchor };
     }
 }

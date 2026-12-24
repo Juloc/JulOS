@@ -77,7 +77,13 @@ public sealed record StoreApp(string Id, string Label, string? Version, bool Ins
 
 /// <summary>The store's page: what is set, whether the docker app answers, its catalog and the installs of the last days. <see cref="Problem"/> is a code of the connection (<c>docker_off</c>, <c>docker_not_connected</c>, <c>docker_unreachable</c>, ...).</summary>
 public sealed record StoreView(string? DockerOrigin, string? HubInner, string? Problem, string? State, bool CaddyConnected, bool DatabaseConfigured, IReadOnlyList<StoreApp> Apps, IReadOnlyList<InstallRow> Recent,
-    IReadOnlyList<InstallRow>? Running = null, IReadOnlyList<string>? Waiting = null, string DefaultAccess = StoreAccess.Protected);
+    IReadOnlyList<InstallRow>? Running = null, IReadOnlyList<string>? Waiting = null, string DefaultAccess = StoreAccess.Protected)
+{
+    /// <summary>The apps of the running "Update all" and the refused starts (<see cref="StoreMemory"/>), for the keys.</summary>
+    public IReadOnlyList<string>? Batch { get; init; }
+    public IReadOnlyDictionary<string, string>? Refused { get; init; }
+    public DateTimeOffset Now { get; init; }
+}
 
 /// <summary><see cref="Connect"/>: the page of Connect asks, so the address proposed is the one the app has already.</summary>
 public sealed record ProposeInput(string App, bool Connect = false);

@@ -127,6 +127,7 @@ public sealed class UpdateAll(AuditStore audit, TimeProvider clock, DockerAppCli
             var waiting = catalog.Apps.Where(a => StoreShelves.UpdateReady(a.Installed, StoreRules.IsSystem(a.Id, a.System), a.Blocked, a.About?.RunningVersion, a.Version) && !busy.Contains(a.Id)).Select(a => a.Id).ToList();
             if (waiting.Count == 0) return 0;
             if (catalog.Apps.Any(a => waiting.Contains(a.Id) && !a.RenewKeeps)) return StoreErrors.RenewWaits;
+            memory.Began(waiting);
             if (busy.Count == 0)
             {
                 var first = await Reinstall.StartAsync(c.Tx, docker, audit, clock, waiting[0], c.UserId, c.Caller.Name, c.Client.Address, c.Ct);

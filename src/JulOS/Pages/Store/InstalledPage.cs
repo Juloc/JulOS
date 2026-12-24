@@ -8,7 +8,7 @@ namespace JulOS.Store;
 /// The installed apps (decision 150): one plain list, updates first, built from the base's update parts. An update runs in its row with its steps; "Update all" rolls them out one after another; every row opens its app's page, has Open and the "⋮" every row has. The owner of the centre alone.
 /// </summary>
 [Page("/store/installed", HubPermissions.Centre, MaxBody = 4096)]
-public sealed class InstalledPage(ReadStore read, UpdateAll updateAll) : Page
+public sealed class InstalledPage(ReadStore read, UpdateAll updateAll, StoreMemory memory) : Page
 {
     private StoreView _view = new(null, null, "docker_off", null, false, false, [], []);
 
@@ -22,7 +22,7 @@ public sealed class InstalledPage(ReadStore read, UpdateAll updateAll) : Page
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var result = await c.Run(updateAll, default);
-        return result.Ok ? PageResult.Redirect("/store/installed") : PageResult.Again(result.Error!);
+        return StoreKeys.Stay(c, form, memory, StoreMemory.All, result.Ok ? null : result.Error) ?? (result.Ok ? PageResult.Redirect("/store/installed") : PageResult.Again(result.Error!));
     }
 
     public override void Define(PageBody page)
@@ -34,16 +34,11 @@ public sealed class InstalledPage(ReadStore read, UpdateAll updateAll) : Page
             return;
         }
         if (Form.Problem is not null) page.Add(new ProblemNotice(Form.Problem));
-        // "Update all" is the main key of the page's bar (the pill at the bottom, an icon in a phone's bar) whenever something waits; while an update runs it stays, off, and says why
-        if (_view.Apps.Any(StoreShelves.UpdateReady))
-        {
-            var keeps = _view.Apps.Where(StoreShelves.UpdateReady).All(a => a.RenewKeeps);
-            var busy = _view.Waiting is { Count: > 0 } || _view.Running?.Any(r => _view.Apps.Any(a => a.Installed && a.Id == r.App)) == true;
-            page.Add(new ActionBar(null, null, !keeps ? new LinkButton("/store/installed", "store.update_all", ButtonKind.Primary) { IconName = Ic.Refresh, OffKey = "store.renew_waits" } : new Button(busy ? "store.update_all_busy" : "store.update_all", ButtonKind.Primary) { FormId = "update-all", IconName = Ic.Refresh, Disabled = busy }));
-        }
+        // "Update all" is the key of the page's bar (the dock at the bottom, an icon's place in a phone's bar) whenever something waits or runs: it shows the run in itself, "3 of 7"
+        var busy = _view.Waiting is { Count: > 0 } || _view.Running?.Any(r => _view.Apps.Any(a => a.Installed && a.Id == r.App)) == true;
+        if (busy || _view.Apps.Any(StoreShelves.UpdateReady)) page.Add(new ActionBar(null, null, new UpdateAllKey(_view)) { FirstIsHeadKey = true });
         page.Add(new LiveRegion(InstallJob.RegionName, InstalledPart.At, InstallJob.Stream, new InstalledList(_view)));
-        // the form the bar's "Update all" sends: hidden fields only, at the end of the page where it takes no room of its own
-        if (_view.Apps.Any(StoreShelves.UpdateReady)) page.Add(new Form("/store/installed") { Id = "update-all", Confirms = UpdateAll.Purpose });
+        page.Add(StoreKeys.Count(_view));
     }
 }
 
@@ -75,7 +70,8 @@ internal sealed class InstalledList(StoreView view) : IComponent
         var installed = view.Apps.Where(a => a.Installed).ToList();
         var waiting = view.Waiting ?? [];
         bool Runs(StoreApp a) => view.Running?.Any(r => r.App == a.Id) == true || waiting.Contains(a.Id);
-        var sorted = installed.OrderByDescending(a => StoreShelves.UpdateReady(a) || Runs(a)).ThenBy(a => a.Label, StringComparer.OrdinalIgnoreCase).ToList();
+        // an app that has just updated keeps its place at the top, so no row moves away under the person
+        var sorted = installed.OrderByDescending(a => StoreShelves.UpdateReady(a) || Runs(a) || KeyFacts.Of(a, view).JustDone(view.Now)).ThenBy(a => a.Label, StringComparer.OrdinalIgnoreCase).ToList();
         var updates = installed.Count(StoreShelves.UpdateReady);
         var running = installed.Count(Runs);
         var state = running > 0 ? UpdateHeroState.Running : updates > 0 ? UpdateHeroState.Ready : UpdateHeroState.Done;
@@ -104,7 +100,7 @@ internal sealed class InstalledList(StoreView view) : IComponent
         var failed = update && job is null && !queued && a.LastState == "failed";
         var percent = job is null ? 0 : StoreTimeline.Percent(job);
         var running = a.About?.RunningVersion;
-        var key = StoreLook.RowKey(a);
+        var key = StoreLook.RowKey(a, view);
         return new UpdateRow(a.Label, page)
         {
             Id = a.Id, ImageHref = StoreLook.Picture(a.Id, a.HasIcon), Symbol = "grid",
@@ -112,8 +108,7 @@ internal sealed class InstalledList(StoreView view) : IComponent
             State = job is not null || queued ? UpdateRowState.Running : failed ? UpdateRowState.Failed : UpdateRowState.Ready,
             Step = Math.Min(4, percent / 20), StepPercent = percent == 100 ? 100 : percent % 20 * 5, Percent = percent,
             Now = queued ? waits : job is not null ? word(StoreTimeline.StepKey(job.Kind, job.Steps.FirstOrDefault(s => s.State == "run")?.Key)) : failed ? StoreRules.RenewRefusal(a.LastOutcome) ? word("store.failed." + a.LastOutcome) : failedWord : null,
-            ActionAddress = key.Post, ActionFields = [("back", "installed")], Confirms = Reinstall.Purpose,
-            Open = key.Link,
+            Do = key.Job, Open = key.Link,
             TwoPlaces = true, More = StoreLook.More(a, job is not null || queued),
         };
     }

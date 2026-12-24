@@ -46,11 +46,13 @@ public sealed class StorePage(ReadStore read, TimeProvider clock) : Page
         if (!_view.CaddyConnected) page.Add(new Notice("info", new T("store.caddy_off")));
         if (_view.Apps.Count == 0) { page.Add(new Card("store.apps", new Muted(new T("store.apps_empty")))); return; }
         if (_view.Apps.Any(a => a.Installed && !a.System && !a.RenewKeeps)) page.Add(new Muted(new T("store.renew_waits")));
-        Shelves(page, _view.Apps, _asked, clock.GetUtcNow());
+        Shelves(page, _view, _asked, clock.GetUtcNow());
+        page.Add(StoreKeys.Count(_view));
     }
 
-    private static void Shelves(PageBody page, IReadOnlyList<StoreApp> apps, Asked asked, DateTimeOffset now)
+    private static void Shelves(PageBody page, StoreView view, Asked asked, DateTimeOffset now)
     {
+        var apps = view.Apps;
         // the banner belongs to the whole store: with a search or a category chosen the answer stands first
         if (asked.Search.Length == 0 && asked.Categories.Count == 0)
         {
@@ -71,7 +73,8 @@ public sealed class StorePage(ReadStore read, TimeProvider clock) : Page
         if (Categories(apps, asked) is { } chips) page.Add(chips);
         var shelves = StoreShelves.Departments(apps.Where(a => StoreShelves.Matches(a, asked.Search, asked.Categories)));
         if (shelves.Count == 0) { page.Add(new Card("store.apps", new Muted(new T("store.no_match")))); return; }
-        foreach (var shelf in shelves) page.Add(new Shelf(shelf, asked.View == Asked.Large, now));
+        var back = StoreKeys.Back(asked.Search, asked.Categories, asked.View);
+        page.Add(new SwapPart(StoreKeys.ShelvesPart, [.. shelves.Select(shelf => (IComponent)new Shelf(shelf, view, back, asked.View == Asked.Large, now))]));
     }
 
     /// <summary>The categories of the apps as chips with a symbol and a colour, each in the person's language and in its order, several can be on: each chip is a link to the list with itself switched; null when no app names one.</summary>
@@ -104,17 +107,17 @@ public sealed class StorePage(ReadStore read, TimeProvider clock) : Page
     }
 
     /// <summary>One department as a shelf, in the language of the page.</summary>
-    private sealed class Shelf(Department department, bool large, DateTimeOffset now) : IComponent
+    private sealed class Shelf(Department department, StoreView view, IReadOnlyList<(string Name, string Value)> back, bool large, DateTimeOffset now) : IComponent
     {
         public void Write(ref Html h)
         {
             var language = h.Texts.Language;
             var title = department.Kind == "source" ? h.Plain("store.shelf.source").Replace("{name}", department.Name, StringComparison.Ordinal) : h.Plain("store.shelf." + department.Kind);
-            new AppShelf(title, [.. department.Apps.Select(a => Plate(a, language, large, now))]) { Note = h.Plain("store.shelf." + department.Kind + "_note"), Large = large, TwoPlaces = true }.Write(ref h);
+            new AppShelf(title, [.. department.Apps.Select(a => Plate(a, view, back, language, large, now))]) { Note = h.Plain("store.shelf." + department.Kind + "_note"), Large = large, TwoPlaces = true }.Write(ref h);
         }
     }
 
-    private static ShelfApp Plate(StoreApp a, string language, bool large, DateTimeOffset now)
+    private static ShelfApp Plate(StoreApp a, StoreView view, IReadOnlyList<(string Name, string Value)> back, string language, bool large, DateTimeOffset now)
     {
         List<Badge> tags = [];
         if (a.LastState == "running") tags.Add(new Badge("store.state.running", "wait"));
@@ -126,7 +129,7 @@ public sealed class StorePage(ReadStore read, TimeProvider clock) : Page
         return new ShelfApp(a.Label, "/store/" + a.Id + "/install")
         {
             ImageHref = StoreLook.Picture(a.Id, a.HasIcon), Rounded = JulOS.Desktop.FamilyPictures.For(a.Id, null) is null, Line = a.Summary?.For(language),
-            Preview = large && a.Shots is { Count: > 0 } shots ? StoreRules.MediaPath(a.Id, shots[0].N) : null, Tags = [.. tags], Action = StoreLook.Key(a), More = StoreLook.More(a, a.LastState == "running"),
+            Preview = large && a.Shots is { Count: > 0 } shots ? StoreRules.MediaPath(a.Id, shots[0].N) : null, Tags = [.. tags], Action = StoreLook.Key(a, view, back), More = StoreLook.More(a, a.LastState == "running"),
         };
     }
 }

@@ -14,14 +14,14 @@ internal static class StoreLook
     /// <summary>
     /// A banner for an app: its first screenshot as a window on the category's colour, else its own picture, whole, on that colour (never blown up). With neither the plain card and the tags as a line of words.
     /// </summary>
-    public static MediaHero Hero(string app, string title, string text, IReadOnlyList<AppShot>? shots, string? category, bool hasIcon, LinkButton? primary, LinkButton? secondary, MediaTag[] tags, string? back = null, MenuItem[]? menu = null, bool menuWideOnly = false)
+    public static MediaHero Hero(string app, string title, string text, IReadOnlyList<AppShot>? shots, string? category, bool hasIcon, LinkButton? primary, LinkButton? secondary, MediaTag[] tags, string? back = null, MenuItem[]? menu = null, bool menuWideOnly = false, IComponent? key = null)
     {
         var shot = shots is { Count: > 0 } ? StoreRules.MediaPath(app, shots[0].N) : null;
         var cover = shot is null ? Picture(app, hasIcon) : null;
         var bare = shot is null && cover is null;
         return new MediaHero(title, text)
         {
-            Shot = shot, Tone = bare ? null : StoreShelves.Tone(category, app), Mark = cover, Primary = primary, Secondary = secondary,
+            Shot = shot, Tone = bare ? null : StoreShelves.Tone(category, app), Mark = cover, Primary = primary, PrimaryKey = key, Secondary = secondary,
             Tags = bare ? [] : tags, Facts = bare ? [.. tags.Select(t => t.Text)] : [], Back = back, BackWideOnly = true, Menu = menu ?? [], MenuWideOnly = menuWideOnly,
         };
     }
@@ -30,10 +30,13 @@ internal static class StoreLook
     public static UpdateNoteLine[] Notes(string text) =>
         [.. text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim().TrimStart('-', '*', '\u2022').Trim()).Where(x => x.Length > 0).Select(x => new UpdateNoteLine(UpdateNoteKind.Plain, x, null))];
 
-    /// <summary>Key 1 of a row of "Installed" (the same choice as a card's, <see cref="Key"/>; the row's own part draws "Update"): where "Update" posts to, else the link key. One place, so another kind of key can take it over.</summary>
-    public static (string? Post, LinkButton? Link) RowKey(StoreApp a)
+    /// <summary>
+    /// Key 1 of a row of "Installed": while the app updates, waits or has just updated, and while an update waits, the key that shows its job (<see cref="StoreKeys"/>, the row's own part takes it in every state); else the link key "Open" or "Connect".
+    /// </summary>
+    public static (IComponent? Job, LinkButton? Link) RowKey(StoreApp a, StoreView view)
     {
-        if (StoreShelves.UpdateReady(a)) return a.RenewKeeps ? ("/store/" + a.Id + "/reinstall", null) : (null, UpdateOff(a.Id, ButtonKind.Outline));
+        var facts = KeyFacts.Of(a, view);
+        if (facts.Busy || facts.Update || facts.JustDone(view.Now)) return (StoreKeys.Key(facts, KeyPlace.Rows, [("back", "installed")]), null);
         return (null, a.OpenAt is { } at ? new LinkButton(at, "store.open", ButtonKind.Outline) { IconName = Ic.External, NewTab = true, Mini = true, PhoneRound = true }
             : StoreShelves.Key(a) == AppKey.Connect ? new LinkButton("/store/" + a.Id + "/connect", "store.connect_app", ButtonKind.Outline) { IconName = Ic.Link, Mini = true, PhoneRound = true } : null);
     }
@@ -60,27 +63,25 @@ internal static class StoreLook
                 menu.Add(MenuItem.Link("store.remove", "/store/" + a.Id + "/uninstall", Ic.Trash, dialog: true));
             }
         }
-        if (menu.Count == 0 || !a.Installed) menu.Insert(0, MenuItem.Link("store.details", page, Ic.Info));
+        if (menu.Count == 0 || !a.Installed || busy) menu.Insert(0, MenuItem.Link("store.details", page, Ic.Info));
         return new Menu("shell.head_more", [.. menu]);
     }
 
     /// <summary>
-    /// The one key of an app in the list. Install and Connect are small forms that start the job at once with the proposed address (decision 118); for an app that gets a strong right or access to Docker the key leads to its page instead, where that is said first (decision 117). Update rolls out
-    /// the store's version (a step the button itself confirms, AUTH-15).
+    /// The one key of an app in the list. Install and Update are keys that show their job in themselves (<see cref="StoreKeys"/>): Install starts at once with the proposed address (decision 118), Update is a step the key itself confirms (AUTH-15). For an app that gets a strong right
+    /// or access to Docker the key leads to its page instead, where that is said first (decision 117). Connect stays a small form, Open a link.
     /// </summary>
-    public static IComponent? Key(StoreApp a)
+    public static IComponent? Key(StoreApp a, StoreView view, IReadOnlyList<(string Name, string Value)> back)
     {
+        var facts = KeyFacts.Of(a, view);
+        if (facts.Busy || facts.JustDone(view.Now)) return StoreKeys.Key(facts, KeyPlace.Cards, back);
         var page = "/store/" + a.Id + "/install";
-        var look = a.DockerAccess || (a.Rights ?? []).Any(StoreRules.IsStrong);
         return StoreShelves.Key(a) switch
         {
-            AppKey.Progress => new LinkButton("/store/installs/" + a.LastInstall!.Value.ToString("D"), "store.progress", ButtonKind.Outline) { IconName = Ic.Clock, Mini = true, PhoneRound = true },
-            AppKey.Install => look ? new LinkButton(page, "store.install", ButtonKind.Primary) { IconName = "download", Mini = true, PhoneRound = true }
-                : new PostButton("/store/" + a.Id + "/install", "store.install") { Kind = ButtonKind.Primary, Mini = true, PhoneRound = true, IconName = "download", Fields = [("quick", "1")] },
-            AppKey.Connect => look ? new LinkButton("/store/" + a.Id + "/connect", "store.connect_app", ButtonKind.Primary) { IconName = Ic.Link, Mini = true, PhoneRound = true }
+            AppKey.Install => facts.Look ? new LinkButton(page, "store.install", ButtonKind.Primary) { IconName = "download", Mini = true, PhoneRound = true } : StoreKeys.Key(facts, KeyPlace.Cards, back),
+            AppKey.Connect => facts.Look ? new LinkButton("/store/" + a.Id + "/connect", "store.connect_app", ButtonKind.Primary) { IconName = Ic.Link, Mini = true, PhoneRound = true }
                 : new PostButton("/store/" + a.Id + "/connect", "store.connect_app") { Kind = ButtonKind.Primary, Mini = true, PhoneRound = true, IconName = Ic.Link, Fields = [("quick", "1")] },
-            AppKey.Update when !a.RenewKeeps => UpdateOff(a.Id, ButtonKind.Primary),
-            AppKey.Update => new PostButton("/store/" + a.Id + "/reinstall", "store.update") { Kind = ButtonKind.Primary, Mini = true, PhoneRound = true, IconName = Ic.Refresh, Confirms = Reinstall.Purpose },
+            AppKey.Update => StoreKeys.Key(facts, KeyPlace.Cards, back),
             AppKey.Open => new LinkButton(a.OpenAt!, "store.open", ButtonKind.Outline) { IconName = Ic.External, NewTab = true, Mini = true, PhoneRound = true },
             _ => null,
         };

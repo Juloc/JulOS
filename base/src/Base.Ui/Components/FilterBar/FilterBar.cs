@@ -143,11 +143,28 @@ public sealed class FilterBar(string labelKey, string path, FilterItem[] filters
     /// <summary>The switch between forms of this list, at the end of the row (opt-in). The bar keeps its value in every link and in the form, so it is not in <see cref="Keep"/>.</summary>
     public ViewSwitch? Views { get; init; }
 
+    /// <summary>The address the links of <see cref="Views"/> lead to, when it is not the list's own (a page that shows an entry beside the list asks for the arrangement under the entry). Null (the default): the list's address.</summary>
+    public string? ViewsAddress { get; init; }
+
     /// <summary>
     /// The bar as the strip of a list that is no table (opt-in): on a computer a set-in tray with white raised controls, as the strip of an explorer table. Below 900 px the row is not in the page: the search and the filters are two keys of the
     /// phone's top bar (the page's own child, so the frame finds it), the search opens under the bar and the filters open their sheet, with the number of the active ones at the key.
     /// </summary>
     public bool Strip { get; init; }
+
+    /// <summary>
+    /// Where the bar is folded to its one key (narrower than 640 px of its own) and the window has 900 px or more, the key says "Filter" beside its sign (from 280 px of bar on). A phone keeps the round sign. Off (the default): the round sign everywhere.
+    /// </summary>
+    public bool KeyWord { get; init; }
+
+    /// <summary>
+    /// Below 900 px of window the bar is not seen until the search key of the top bar (or its "Search" line behind the three dots) opens it: the address takes <c>#list-bar-search</c>, so the way back closes it again. It opens over the list, no row
+    /// moves. While a search or a filter is on it stands in its place as ever, and the top bar has no search key while the bar is seen. The form asks at <c>path#list-bar-search</c>, so it is still open after a search. Without script the same.
+    /// Not for a bar without a search field, a <see cref="Strip"/> (which does this itself) or a page with <see cref="PageBody.SearchInPage"/>, which has no key that opens it.
+    /// </summary>
+    public bool PhoneOnAsk { get; init; }
+
+    private bool Asks => PhoneOnAsk && HasSearch && !Strip;
 
     /// <summary>What the phone's bar shows of a strip: the key that opens the sheet of the filters, with the number of the active ones (the search key is the frame's own).</summary>
     internal Toolbar PhoneKeys() => new(labelKey, path) { Filters = filters.Length == 0 ? [] : [new ToolbarFilter("#" + SheetId, "filterbar.title", Ic.Sliders, ActiveCount())] };
@@ -215,7 +232,7 @@ public sealed class FilterBar(string labelKey, string path, FilterItem[] filters
     private int[] Needs(ref Html h)
     {
         var needs = new int[filters.Length];
-        var taken = (HasSearch ? Room.Search : 0) + (Strip ? Room.Tray : 0) + (Views is { } v ? v.Choices.Count * Room.View + 1 + Room.Gap : 0);
+        var taken = (HasSearch ? Room.Search : 0) + (Strip ? Room.Tray : 0) + (Views is { } v ? (v.AsMenu ? Room.MenuKey : v.Choices.Count * Room.View + 1) + Room.Gap : 0);
         for (var i = 0; i < filters.Length; i++)
         {
             var f = filters[i];
@@ -238,9 +255,11 @@ public sealed class FilterBar(string labelKey, string path, FilterItem[] filters
         if (Views is not null) foreach (var (n, _) in Keep) if (n == Views.Name) throw new InvalidOperationException($"'{n}' is the name of the view switch: the bar keeps it itself, leave it out of Keep.");
         h.Use("c/FilterBar.js");
         if (Strip) h.Use("c/FilterStrip.css");
+        if (KeyWord) h.Use("c/FilterKeyWord.css");
+        if (Asks) h.Use("c/FilterAsk.css");
         var needs = Needs(ref h);
-        h.Open(Tag.Div); h.Class("fbar"u8); if (Strip) h.Class("strip"u8);
-        Form.Begin(ref h, path, "fb-form", get: true);
+        h.Open(Tag.Div); h.Class("fbar"u8); if (Strip) h.Class("strip"u8); if (KeyWord) h.Class("key-word"u8); if (Asks) h.Class("on-ask"u8); if (Asks && Filtered) h.Class("kept"u8);
+        Form.Begin(ref h, Asks ? path + "#list-bar-search" : path, "fb-form", get: true);
         h.Set(Attr.Role, "search"); h.AttrT(Attr.AriaLabel, labelKey); h.Set(Attr.Autocomplete, "off");      // the fields say what the address says, never what the browser remembers (FilterBar.js)
         Carried(ref h);
         OpenRow(ref h, needs);
@@ -283,7 +302,7 @@ public sealed class FilterBar(string labelKey, string path, FilterItem[] filters
             h.Close(Tag.Div);
             OpenButton(ref h, "#" + SheetId, needs[^1]);
         }
-        Views?.Write(ref h, value => Address(view: value));
+        Views?.Write(ref h, value => ViewsAddress is { } own ? Views.With(own, value) : Address(view: value));
         h.Close(Tag.Div);
     }
 
@@ -346,7 +365,7 @@ public sealed class FilterBar(string labelKey, string path, FilterItem[] filters
     // the widths of the line in rem (Field.css, FilterBar.css) and the classes that hide what does not fit: FilterBar.css has one rule per step
     private static class Room
     {
-        public const double Search = 16, Field = 11, Range = 16.5, Box = 2, Letter = 0.42, Key = 7.5, View = 2.4, Tray = 1, Gap = 0.5;
+        public const double Search = 16, Field = 11, Range = 16.5, Box = 2, Letter = 0.42, Key = 7.5, View = 2.4, MenuKey = 3, Tray = 1, Gap = 0.5;
 
         /// <summary>Up to this width nothing hides (narrower is the phone's line, where all hide); above the last step a filter is never in the line.</summary>
         internal const int First = 40, Last = 128, Size = 4, Never = Last + Size;

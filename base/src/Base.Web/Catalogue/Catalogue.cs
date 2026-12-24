@@ -374,7 +374,7 @@ internal sealed class CatalogueDeskPage(BaseAppOptions options, TextCatalog text
     private bool _live;
     private bool _widgets;
     private bool _empty;
-    private bool _many, _noNotices;
+    private bool _many, _noNotices, _keys;
     private string? _open, _local;
     private bool _save;
     private IReadOnlyList<DeskIcon> _icons = [];
@@ -389,7 +389,7 @@ internal sealed class CatalogueDeskPage(BaseAppOptions options, TextCatalog text
         Query(c);
     }
 
-    private void Query(PageContext c) { _q = c.Query("q"); _live = c.Query("live") == "1"; _widgets = c.Query("widgets") == "1"; _empty = c.Query("empty") == "1"; _open = c.Query("open"); _many = c.Query("many") == "1"; _local = DeskFrames.Normalize(c.Query("frame")) is { } o && o.StartsWith("http://", StringComparison.Ordinal) ? o : null; }
+    private void Query(PageContext c) { _q = c.Query("q"); _live = c.Query("live") == "1"; _widgets = c.Query("widgets") == "1"; _empty = c.Query("empty") == "1"; _open = c.Query("open"); _many = c.Query("many") == "1"; _keys = c.Query("keys") == "1"; _local = DeskFrames.Normalize(c.Query("frame")) is { } o && o.StartsWith("http://", StringComparison.Ordinal) ? o : null; }
 
     public override ValueTask<PageResult> Post(PageContext c, FormData form) =>
         ValueTask.FromResult(PageResult.Redirect(Path));
@@ -435,7 +435,8 @@ internal sealed class CatalogueDeskPage(BaseAppOptions options, TextCatalog text
             Battery = 78, Online = true,
             Quick = [new QuickTile(Word("deskdemo.q.dark"), Ic.Moon, Path, Word("deskdemo.q.off")), new QuickTile(Word("deskdemo.q.dnd"), Ic.Bell, Path, Word("deskdemo.q.off")), new QuickTile(Word("deskdemo.q.ai"), Ic.Spark, Path, Word("deskdemo.q.ask"))],
             Glance = new ByLanguage((l, now) => new GlanceCard(WidgetsDemo.Appointments(l, now))),
-            Notices = _noNotices ? new ByLanguage((l, now) => new NoticeList(WidgetsDemo.Notices(l, now), Path)) : null,
+            NoticeKeys = _keys,       // ?keys=1: the base's own panel with the keys under its list (decision 1048), fed by the person's notifications
+            Notices = _noNotices && !_keys ? new ByLanguage((l, now) => new NoticeList(WidgetsDemo.Notices(l, now), Path)) : null,
         });
     }
 }

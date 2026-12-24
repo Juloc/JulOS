@@ -74,12 +74,14 @@ const fill = (el, card) => {
   el.replaceChildren(...[...inert(card).childNodes].map((n) => document.adoptNode(n)));
 };
 
-// the field a card names (autofocus) has the cursor. Else a card that is opened to be read (data-rest, TaskSheet) keeps its fields calm: the dialog itself has the focus, so a phone shows no keyboard; any other card starts in its first field.
+// the field a card names (autofocus) has the cursor. Else a card that is opened to be read (data-rest, TaskSheet) keeps its fields calm, and with a finger every card does: the dialog itself has the focus, so a phone shows no keyboard
+// over it; any other card starts in its first field.
+const FIELDS = 'input:not([type=hidden]):not([disabled]), textarea, select';
 const focusIn = (d) => {
   const named = d.querySelector('[autofocus]');
-  const calm = !named && d.querySelector('[data-rest]');
+  const calm = !named && (d.querySelector('[data-rest]') || (matchMedia('(pointer: coarse)').matches && d.querySelector(FIELDS)));
   if (calm) d.tabIndex = -1;
-  (named || (calm ? d : d.querySelector('input:not([type=hidden]):not([disabled]), textarea, select') || d.querySelector('.sheet-foot .btn:last-child') || d)).focus?.({ preventScroll: !named });
+  (named || (calm ? d : d.querySelector(FIELDS) || d.querySelector('.sheet-foot .btn:last-child') || d)).focus?.({ preventScroll: !named });
 };
 
 const show = (card) => {
@@ -174,7 +176,8 @@ const sending = new WeakSet();
 
 document.addEventListener('click', (e) => {
   const a = e.target instanceof Element ? e.target.closest('a[data-dialog][href]') : null;
-  if (!a || a.closest('dialog.blocking') || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || a.target) return;
+  // a way of a window (NavLink.Dialog) in a card that is the page itself is followed: there is no dialog to load it into
+  if (!a || (a.matches('.capsule-item') && a.closest('dialog.as-page')) || a.closest('dialog.blocking') || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || a.target) return;
   if (!dialogUrl(a.href, location.href)) return;
   e.preventDefault();
   open(a, a.href);

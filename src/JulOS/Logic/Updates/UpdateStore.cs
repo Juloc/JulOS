@@ -143,6 +143,19 @@ public static class UpdateStore
 
     public static ValueTask<int> MarkNoticedAsync(SqlTx tx, Guid job, CancellationToken ct) => tx.ExecAsync("update update_jobs set noticed = true where id = $1", ct, job);
 
+    /// <summary>Every stored update notice of JulOS, of all people (the worker's tidying, a system service).</summary>
+    public static async ValueTask<List<NoticeRow>> NoticeRowsAsync(SqlTx tx, CancellationToken ct) =>
+        await tx.QueryAsync("select id, user_id, kind, key from notifications where app = $1 and kind = any($2)", r => new NoticeRow(r.GetInt64(0), r.GetGuid(1), r.GetString(2), r.TextOrNull(3)), ct,
+            JulOSHost.AppIdValue, new[] { UpdateNotices.Available, UpdateNotices.DoneKind, UpdateNotices.PutBackKind });
+
+    /// <summary>The updates that are still offered: item and version. A done one is not.</summary>
+    public static async ValueTask<Dictionary<string, string>> OfferedAsync(SqlTx tx, CancellationToken ct) =>
+        (await tx.QueryAsync("select id, to_version from update_items where state <> 'done'", r => (Id: r.GetString(0), To: r.GetString(1)), ct)).ToDictionary(x => x.Id, x => x.To, StringComparer.Ordinal);
+
+    /// <summary>The item of each job, by the job's id as earlier notices carry it.</summary>
+    public static async ValueTask<Dictionary<string, string>> JobItemsAsync(SqlTx tx, CancellationToken ct) =>
+        (await tx.QueryAsync("select id, item_id from update_jobs", r => (Id: r.GetGuid(0).ToString("N"), Item: r.GetString(1)), ct)).ToDictionary(x => x.Id, x => x.Item, StringComparer.Ordinal);
+
     /// <summary>Forgets what is older than a month (ended jobs and announced versions): the list is a worker's note, not a history.</summary>
     public static async ValueTask SweepAsync(SqlTx tx, DateTimeOffset now, CancellationToken ct)
     {

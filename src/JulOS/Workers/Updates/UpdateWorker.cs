@@ -2,6 +2,7 @@ using Base.Accounts;
 using Base.Core;
 using Base.Service;
 using Base.Ui;
+using Base.Web;
 using Base.Web.Notifications;
 using JulOS.Hosts;
 using JulOS.Store;
@@ -14,7 +15,7 @@ namespace JulOS.Updates;
 /// A failure is logged and tried again in the next round; a docker app that does not answer changes nothing. It has no SQL of its own: services read and write (SVC-01).
 /// </summary>
 public sealed class UpdateWorker(IServiceScopeFactory scopes, DockerAppClient docker, StoreSettings settings, AgentRelease release, AgentLinks links, Notifier notifier, TextCatalog texts, TimeProvider clock,
-    JulOS.Desktop.DeskMemory desk, RefreshUpdates refresh, ReadRunningUpdateJobs running, SaveUpdateJob save, ReadUpdateNotices read, MarkUpdateNoticed mark, ILogger<UpdateWorker> log) : BackgroundService
+    JulOS.Desktop.DeskMemory desk, LiveHub live, RefreshUpdates refresh, TidyUpdateNotices tidy, ReadRunningUpdateJobs running, SaveUpdateJob save, ReadUpdateNotices read, MarkUpdateNoticed mark, ILogger<UpdateWorker> log) : BackgroundService
 {
     public static readonly TimeSpan Every = TimeSpan.FromSeconds(3), RefreshEvery = TimeSpan.FromMinutes(15);
 
@@ -176,5 +177,8 @@ public sealed class UpdateWorker(IServiceScopeFactory scopes, DockerAppClient do
             }
             catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning("A notice of an update could not be sent ({Type})", e.GetType().Name); _noticesDue = true; }
         }
+        // after the sending: one notice for each app or machine, and none for an update that is done or offered no more; the open pages take the new number
+        foreach (var (person, unread) in Value(await run.Run(tidy, default(None), ct)).People)
+            live.Publish(Notifier.Topic(person), Notifier.EventName, $"{{\"id\":0,\"unread\":{unread}}}");
     }
 }

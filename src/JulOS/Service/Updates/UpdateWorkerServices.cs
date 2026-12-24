@@ -1,4 +1,6 @@
+using Base.Accounts;
 using Base.Core;
+using Base.Data;
 using Base.Service;
 using JulOS.Hosts;
 using JulOS.Store;
@@ -56,7 +58,7 @@ public sealed class ReadUpdateNotices : Service<None, UpdateNoticeBatch>
     public override ServiceInfo Info => ServiceInfo.System(Op.Read);
 
     protected override async ValueTask<Result<UpdateNoticeBatch>> Run(Call<None> c) =>
-        new UpdateNoticeBatch([.. await UpdateStore.AvailableAsync(c.Sql, c.Ct), .. await UpdateStore.EndedAsync(c.Sql, c.Ct)]);
+        new UpdateNoticeBatch([.. await UpdateStore.EndedAsync(c.Sql, c.Ct), .. await UpdateStore.AvailableAsync(c.Sql, c.Ct)]);          // the newest last: it is the one that stays
 }
 
 /// <summary>A notice was sent: it is marked, so it is never sent again (the item and version for <c>available</c>, the job for the others). System, a write.</summary>
@@ -69,5 +71,28 @@ public sealed class MarkUpdateNoticed(TimeProvider clock) : Service<UpdateNotice
         if (c.In.Kind == "available") await UpdateStore.MarkAnnouncedAsync(c.Tx, c.In.ItemId, c.In.To, clock.GetUtcNow(), c.Ct);
         else if (c.In.JobId is { } job) await UpdateStore.MarkNoticedAsync(c.Tx, job, c.Ct);
         return new None();
+    }
+}
+
+/// <summary>Who lost a notice, with the number of unread ones they have now.</summary>
+public sealed record NoticesTidied(IReadOnlyList<(Guid Person, int Unread)> People);
+
+/// <summary>Takes away the update notices that are superseded or settled (<see cref="UpdateNotices.Stale"/>), also those of earlier versions of JulOS; no other notice is touched. System, a write.</summary>
+public sealed class TidyUpdateNotices : Service<None, NoticesTidied>
+{
+    public override ServiceInfo Info => ServiceInfo.System(Op.Write);
+
+    protected override async ValueTask<Result<NoticesTidied>> Run(Call<None> c)
+    {
+        var rows = await UpdateStore.NoticeRowsAsync(c.Tx, c.Ct);
+        if (rows.Count == 0) return new NoticesTidied([]);
+        var stale = UpdateNotices.Stale(rows, await UpdateStore.OfferedAsync(c.Tx, c.Ct), await UpdateStore.JobItemsAsync(c.Tx, c.Ct));
+        var people = new List<(Guid, int)>();
+        foreach (var person in stale.GroupBy(r => r.Person))
+        {
+            foreach (var row in person) await NotificationStore.DismissAsync(c.Tx, row.Person, row.Id, c.Ct);
+            people.Add((person.Key, (await c.Tx.QueryAsync(NotificationStore.UnreadSql, r => (int)r.GetInt64(0), c.Ct, person.Key))[0]));
+        }
+        return new NoticesTidied(people);
     }
 }

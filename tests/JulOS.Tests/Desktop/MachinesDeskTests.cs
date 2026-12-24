@@ -3,12 +3,13 @@ using Base.Data;
 using Base.Ui;
 using JulOS.Desktop;
 using JulOS.Tests.Access;
+using JulOS.Updates;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace JulOS.Tests.Desktop;
 
-/// <summary>One machines tile, plain names: the pure rules, and what a person really gets from the database. Nobody here is real (SEC-06).</summary>
+/// <summary>One machines tile, plain names and one update notice for each thing: the pure rules, and what a person really gets from the database. Nobody here is real (SEC-06).</summary>
 public class MachinesDeskTests
 {
     private static readonly Guid Person = Guid.NewGuid(), Stranger = Guid.NewGuid(), App = Guid.NewGuid(), Other = Guid.NewGuid();
@@ -76,6 +77,31 @@ public class MachinesDeskTests
         HashSet<string> pictures = ["thing"];
         Assert.Equal("/store/media/thing/icon", DeskTiles.For(snap, Stranger, "en", pictures).Single(t => t.Id == App.ToString("D")).ImageHref);
         Assert.Null(DeskTiles.For(snap, Person, "en", pictures).Single(t => t.Id == App.ToString("D")).ImageHref);
+    }
+
+    private static NoticeRow Row(long id, string kind, string key, Guid? person = null) => new(id, person ?? Person, kind, key);
+
+    private static long[] Gone(IReadOnlyList<NoticeRow> rows, Dictionary<string, string> offered, Dictionary<string, string>? jobs = null) =>
+        [.. UpdateNotices.Stale(rows, offered, jobs ?? []).Select(r => r.Id).Order()];
+
+    [Fact]
+    public void A_newer_version_replaces_a_done_update_goes_and_other_notices_stay()
+    {
+        var offered = new Dictionary<string, string> { ["app:a"] = "2", ["app:b"] = "1" };
+        NoticeRow[] rows = [Row(1, UpdateNotices.Available, "app:a@1"), Row(2, UpdateNotices.Available, "app:a@2"), Row(3, UpdateNotices.Available, "app:b@1"), Row(4, "app.notice", "app:a@1"), Row(5, UpdateNotices.Available, "app:a@1", Stranger)];
+        Assert.Equal([1L, 5L], Gone(rows, offered));
+        // done, or installed another way, or offered no more
+        Assert.Equal([2L, 3L], Gone([rows[1], rows[2], rows[3]], []));
+    }
+
+    [Fact]
+    public void The_notices_of_earlier_versions_are_tidied_by_the_same_rule()
+    {
+        var job = Guid.NewGuid().ToString("N");
+        var jobs = new Dictionary<string, string> { [job] = "app:a" };
+        Assert.Equal([1L, 7L], Gone([Row(1, UpdateNotices.Available, "app:a@1"), Row(2, UpdateNotices.DoneKind, job), Row(7, UpdateNotices.DoneKind, Guid.NewGuid().ToString("N"))], [], jobs));
+        Assert.Equal([2L], Gone([Row(2, UpdateNotices.PutBackKind, job)], [], jobs));
+        Assert.Empty(Gone([Row(2, UpdateNotices.PutBackKind, "app:a")], new() { ["app:a"] = "2" }));
     }
 
     [Fact]

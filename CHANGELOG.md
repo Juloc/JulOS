@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- Notifications: one update notice for each app or machine, the newest; it goes away when the update is done or no longer offered. Older ones are tidied by themselves.
 - Desktop: fewer grey stand-in pictures (the app's picture is found by its id; as the owner of the centre you also see the store's picture).
 - Desktop: the address behind an app's name shows only when you see two apps with the same name.
 - Desktop: one machines app. With the connected machines app, JulOS's own "Machines" tile and menu entry are gone; pinned places lead to the app and return when the app is gone. Adding and pairing stay reachable from the settings.

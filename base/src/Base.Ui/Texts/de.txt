@@ -664,6 +664,7 @@ install.sub = Eigenes Fenster, ohne Tabs und Adresszeile.
 install.yes = Installieren
 install.no = Nicht jetzt
 desk.open = Öffnen
+desk.open_tab = In neuem Tab öffnen
 desk.pin = An Taskleiste anheften
 desk.unpin = Von Taskleiste lösen
 desk.favourite = Zu den Favoriten

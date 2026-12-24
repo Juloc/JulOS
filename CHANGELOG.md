@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- An app update starts only when the docker app says that a renew keeps what was changed in the stack file (`renewKeeps` in its list); without that word the app is listed and has no button.
 - Desktop (test version 1.0.1-dev.38): every open remote computer is a group of its own in the taskbar, its mark with its programs beside it; the Remote icon opens the app; a computer can be pinned. The title bar of a remote window shows its menus with picture and word.
 - Machines: state, version and "Outdated" keep a gap on a phone.
 - Host agent 0.15.0: restart a machine with a waiting kernel (`GET`/`POST /v1/host/restart`); the agent notes the running containers and brings them back by itself after the boot, also when a fixed address is taken by another container, and at once when the update fails (`POST /v1/host/restart/repair` tries again). A socket proxy in front of Docker must allow `GET /networks/<id>`.

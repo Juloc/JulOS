@@ -64,7 +64,7 @@ internal sealed class UpdatesHost : IAsyncDisposable
     public void Install(string app, string running)
     {
         Docker.Installed.Add(app);
-        Docker.Extras[app] = new() { ["runningVersion"] = running };
+        Docker.Extras[app] = new() { ["runningVersion"] = running, ["renewKeeps"] = true };
     }
 
     public async Task RefreshAsync() => await Worker.RefreshAsync(CancellationToken.None);

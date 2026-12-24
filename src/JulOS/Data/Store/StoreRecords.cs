@@ -10,7 +10,11 @@ namespace JulOS.Store;
 /// </summary>
 public sealed record DockerApp(string Id, string Label, string? Version, bool Installed, bool Database, string Reach, bool Protected, int ExceptionCount, string? Blocked, bool? System = null, AppSummary? Summary = null, string? Symbol = null,
     bool Leftover = false, IReadOnlyList<string>? HubScopes = null, string? Address = null, bool Foreign = false,
-    bool HasIcon = false, IReadOnlyList<AppShot>? Shots = null, string? Category = null, string? Homepage = null, string? Path = null, bool DockerAccess = false, string? RunningVersion = null);
+    bool HasIcon = false, IReadOnlyList<AppShot>? Shots = null, string? Category = null, string? Homepage = null, string? Path = null, bool DockerAccess = false, string? RunningVersion = null)
+{
+    /// <summary>The docker app keeps what a person changed in the stack file when it renews this app (its <c>renewKeeps</c>, read as true only for the JSON <c>true</c>). False or not said: a renew writes the file anew from the recipe, so JulOS starts none.</summary>
+    public bool RenewKeeps { get; init; }
+}
 
 /// <summary>One screenshot of an app's entry: its number at the docker app (0 to <see cref="StoreRules.MaxShots"/> - 1, the end of the address it sent) and its caption, which is only ever shown as text. The address itself is never kept: the browser gets JulOS's own (<see cref="StoreRules.MediaPath"/>).</summary>
 public sealed record AppShot(int N, string? Caption);

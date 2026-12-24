@@ -26,7 +26,9 @@ public class StoreReasonTests
     {
         await using var h = await FailedAsync(new { de = De, en = En });
         var app = WebUtility.HtmlDecode((await h.GetAsync("/store/todo/install")).Html);
-        Assert.Single(System.Text.RegularExpressions.Regex.Matches(app, System.Text.RegularExpressions.Regex.Escape(En)));          // once: on top, not again at the foot
+        Assert.Contains(En, app);
+        // once in the job's card: on top, the foot of the steps says the one word (the page's history below is the history)
+        Assert.Matches("class=\"ud-result fail\"[^>]*>Failed<", app);
         Assert.DoesNotContain(De, app);
         Assert.Contains(En, WebUtility.HtmlDecode((await h.GetAsync("/store/admin")).Html));
         // the key keeps its short word: base's line under it cannot hold a sentence

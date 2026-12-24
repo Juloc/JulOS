@@ -260,7 +260,7 @@ public partial class GoogleClientTests
     {
         await using var w = await World.StartAsync();
         var hub = OldInstall.IssuerAddress + "/outside/google/callback";
-        var empty = (await w.Host.GetAsync(GooglePage.Address, w.Host.Owner)).Html;
+        var empty = (await w.Host.GetAsync(GooglePage.Address, w.Host.Owner)).Html.Replace("<wbr>", "");
         Assert.Contains(hub, empty);
         // no address per app any more, and no badge while no client is stored
         Assert.DoesNotContain(Callback(Todo), empty);
@@ -273,20 +273,20 @@ public partial class GoogleClientTests
         Assert.DoesNotContain("fourth.example.com", empty);          // revoked
 
         await w.SaveFileAsync(File(uris: [hub, "https://elsewhere.example.com/other"]));
-        var listed = (await w.Host.GetAsync(GooglePage.Address, w.Host.Owner)).Html;
+        var listed = (await w.Host.GetAsync(GooglePage.Address, w.Host.Owner)).Html.Replace("<wbr>", "");
         Assert.Contains("Listed at Google", listed);
         Assert.DoesNotContain("Add it at Google", listed);
 
         // the exact address counts: a trailing slash is not it
         await w.SaveAsync(("client_id", ClientId), ("client_secret", ""), ("redirect_uris", hub + "/"));
-        var other = (await w.Host.GetAsync(GooglePage.Address, w.Host.Owner)).Html;
+        var other = (await w.Host.GetAsync(GooglePage.Address, w.Host.Owner)).Html.Replace("<wbr>", "");
         Assert.Contains("Add it at Google", other);
         Assert.DoesNotContain("Listed at Google", other);
 
         // with no public address JulOS says so and guesses none (the client listed nothing, so no text of the form holds an address either)
         await w.SaveAsync(("client_id", ClientId), ("client_secret", ""), ("redirect_uris", ""));
         await w.Host.Centre.Data.ExecAsync("delete from instance_settings where key = 'oidc.issuer'", CancellationToken.None);
-        var none = (await w.Host.GetAsync(GooglePage.Address, w.Host.Owner)).Html;
+        var none = (await w.Host.GetAsync(GooglePage.Address, w.Host.Owner)).Html.Replace("<wbr>", "");
         Assert.Contains("JulOS has no public address yet", none);
         Assert.DoesNotContain("/outside/google/callback", none);
     }

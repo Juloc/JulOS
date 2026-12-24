@@ -511,7 +511,10 @@ public class StoreTests
         Assert.DoesNotContain("Stack", running.Html);
         var page = (await h.GetAsync("/store/installs/" + id)).Html;          // the app's page carries the same steps
         Assert.Contains("b-steptimeline", page);
-        Assert.Contains("data-poll=\"/store/installs/" + id, page);
+        // the page never asks the steps itself (that would read it again at the end): the live region around the card asks the card alone, which carries them too
+        Assert.DoesNotContain("data-poll=", page);
+        Assert.Contains("data-src=\"/store/installs/" + id.ToString("D") + "/card\"", page);
+        Assert.Contains("b-steptimeline", (await h.GetAsync("/store/installs/" + id + "/card")).Html);
         h.Docker.Jobs.Values.Single().Outcome = "ok";
         await h.PollAsync();
         Assert.Contains("\"state\":\"done\"", (await h.GetAsync("/store/installs/" + id + "/timeline")).Html);

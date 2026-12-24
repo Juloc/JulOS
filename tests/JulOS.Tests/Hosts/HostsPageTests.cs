@@ -58,7 +58,7 @@ public class HostsPageTests
         var added = await h.PostAsync("/hosts/new", h.Alice, ("name", "  Test Laptop "));
         Assert.Equal(HttpStatusCode.OK, added.Status);        // one step: the answer is the page with the codes and the command
         Assert.NotEmpty(HostsHost.CodeIn(added.Html));
-        Assert.Contains("--code-host ", added.Html);
+        Assert.Contains("--code-host ", added.Html.Replace("<wbr>", ""));          // the base breaks a long line at marks that are never copied
         var id = await h.Kit.Data.ScalarAsync<Guid>("select id from hosts where user_id = $1", CancellationToken.None, h.Alice.Id);
         Assert.Equal("Test Laptop", await h.Kit.Data.ScalarAsync<string>("select name from hosts where id = $1", CancellationToken.None, id));
 
@@ -105,9 +105,9 @@ public class HostsPageTests
         Assert.Equal(HttpStatusCode.OK, made.Status);
         var code = HostsHost.CodeIn(made.Html);
         Assert.NotEmpty(code);
-        Assert.Contains($"--code-host {code}", made.Html);
-        Assert.Matches("--code-desktop [A-Z2-7]{5}-[A-Z2-7]{5}", made.Html);          // the second code is for the session agent of a machine with a desktop
-        Assert.Contains("curl -fsSL http://localhost/agent-files/install-agent.sh -o julos-install-agent.sh &amp;&amp; sudo sh julos-install-agent.sh", made.Html);
+        Assert.Contains($"--code-host {code}", made.Html.Replace("<wbr>", ""));
+        Assert.Matches("--code-desktop [A-Z2-7]{5}-[A-Z2-7]{5}", made.Html.Replace("<wbr>", ""));          // the second code is for the session agent of a machine with a desktop
+        Assert.Contains("curl -fsSL http://localhost/agent-files/install-agent.sh -o julos-install-agent.sh &amp;&amp; sudo sh julos-install-agent.sh", made.Html.Replace("<wbr>", ""));
         Assert.Equal("", HostsHost.CodeIn((await h.GetAsync($"/hosts/{host}/pair", h.Alice)).Html));     // gone after the answer
 
         Assert.Equal(new[] { "desktop", "host" }, await h.Kit.Data.QueryAsync("select role from agent_codes where host_id = $1 order by role", r => r.GetString(0), CancellationToken.None, host));

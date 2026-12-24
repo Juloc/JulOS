@@ -6,7 +6,7 @@
 // the card in a window or a sheet) jumps and chooses the rows of a page (a cookie the server reads).
 // A list whose rows an app's own script holds (data-held, Pager.Held): nothing is loaded and the address is left alone. The app says where the person is with show(page, total); a jump is the event "b-page" ({ page }), another
 // number of rows per page the event "b-size" ({ size }).
-import { fragment, styled, linked } from './dom.js';
+import { fragment, styled, linked, inert } from './dom.js';
 
 const LIMIT_MS = 20000;
 const AHEAD = 600;
@@ -157,9 +157,8 @@ class BPager extends HTMLElement {
     next?.querySelector('b-listback')?.remove();
     // of a table with groups the groups are taken, not its head
     const found = from.tagName === 'TABLE' ? [...from.querySelectorAll(':scope > tbody')] : [...from.children];
-    const rows = found.map((row) => document.importNode(row, true));
-    for (const row of rows) for (const script of row.querySelectorAll('script')) script.remove();
-    return { rows, next: next && document.importNode(next, true) };
+    const rows = found.map((row) => inert(document.importNode(row, true)));
+    return { rows, next: next && inert(document.importNode(next, true)) };
   }
 
   // the next rows (before: the earlier ones); true when some came

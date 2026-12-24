@@ -1,4 +1,4 @@
-// What <b-job-key> decides without touching the page (decision 995). Pure: run in node by JobKeyTests.
+// What <b-jobkey> decides without touching the page (decision 995). Pure: run in node by JobKeyTests.
 export const POLL_MS = 1000;
 export const HIDDEN_MS = 10000;
 export const RETRY_MAX_MS = 15000;

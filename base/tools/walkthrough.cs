@@ -3146,6 +3146,15 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
             expect(await Eval("document.querySelector('#c-category-picker .cp-nothing').hidden") == "false", "no match did not show its line");
         });
 
+        await Behave("a fetched part never brings what stands there for a browser without script: no refresh of a job panel runs in the page", async expect =>
+        {
+            await Open(address + "/base/catalog?only=job-panel");
+            var dom = await Eval("performance.getEntriesByType('resource').map((r) => r.name).find((n) => n.endsWith('/dom.js')) ?? ''");
+            expect(dom.Length > 0, "the page loads no dom.js");
+            await Eval("import('" + dom + "').then((m) => { window.__left = m.fragment('<div><noscript><meta http-equiv=\"refresh\" content=\"1\"></noscript><p>x</p></div>').querySelectorAll('meta, noscript').length; })");
+            expect(await Until("window.__left !== undefined", 4000) && await Eval("String(window.__left)") == "0", "a refresh of a noscript is taken into the page");
+        });
+
         // the live region and the shared stream (the start app's list: its numbers are a region that follows /api/live/items). A page is asked once; a write of ANOTHER request (here a post by fetch, as a second tab would make it)
         // says "counts" on the stream, and the region shows the new state without a reload and without the page moving. Only one event stream is open for the address, though a feed is added to the page (stream.js shares it).
         await BehaveOwn("a desk with eight windows of the app's own pages keeps ONE event stream per address for the whole tab, and a further request answers within 2 s (wide)", async expect =>

@@ -14,7 +14,7 @@ import { subscribe } from './stream.js';
 const LIMIT_MS = 20000;
 const INSIDE = new Set(['b-table', 'b-menu', 'b-context', 'b-swap']);
 // a job key (JobKey.js, decision 995) takes over its own new state: it may have gone ahead of the region (a press), so attributes are not compared one by one; it keeps its node and its focus and nothing glows
-const OWN = 'b-job-key';
+const OWN = 'b-jobkey';
 const ROW = 'tr, li, [data-id], [data-key]';
 const FIELD = 'textarea, input:not([type=checkbox], [type=radio], [type=button], [type=submit], [type=hidden], [type=range], [type=color], [type=file])';
 const OPEN = 'details[open] > .menu, dialog[open], .dialog[open], b-dropdown.open, b-date.open, :popover-open, b-sheet:target, .t-grip.drag, .dragging';
@@ -105,6 +105,7 @@ class BRegion extends HTMLElement {
     if (!this.#server) {
       this.#server = document.implementation.createHTMLDocument('').importNode(this, true);
       this.#pair(this.#server, this);
+      for (const node of this.#server.querySelectorAll('noscript')) node.remove();       // an answer has none (dom.js), so it is no difference; the page keeps its own
     }
     this.addEventListener('dragstart', this.#drag);
     this.addEventListener('dragend', this.#drag);

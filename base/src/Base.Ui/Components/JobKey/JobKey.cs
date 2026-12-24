@@ -13,6 +13,7 @@ public sealed record JobKeyState
     public int? Percent { get; private init; }
     public string? TextKey { get; private init; }
     public string? Href { get; private init; }
+    public bool NewTab { get; private init; }
     public int Step { get; private init; }
     public int Of { get; private init; }
     public (string Name, string Value)[] Values { get; private init; } = [];
@@ -27,9 +28,9 @@ public sealed record JobKeyState
     public static JobKeyState Running(int? percent = null, string? textKey = null, int step = 0, int of = 0) =>
         new("running") { Percent = percent is { } p ? Math.Clamp(p, 0, 100) : null, TextKey = textKey, Step = Math.Clamp(step, 0, 999), Of = Math.Clamp(of, 0, 999) };
 
-    /// <summary>The job is done. With <paramref name="href"/> (a path of this server) the key is the link there ("Open"), in the same place.</summary>
-    public static JobKeyState Done(string? textKey = null, string? href = null) =>
-        new("done") { TextKey = textKey, Href = href is null ? null : RequestChecks.LocalOrNull(href) ?? throw new ArgumentException("The link of a done job is a path of this server.", nameof(href)) };
+    /// <summary>The job is done. With <paramref name="href"/> (a path of this server) the key is the link there ("Open"), in the same place; <paramref name="newTab"/> opens it in a new tab.</summary>
+    public static JobKeyState Done(string? textKey = null, string? href = null, bool newTab = false) =>
+        new("done") { TextKey = textKey, NewTab = newTab, Href = href is null ? null : RequestChecks.LocalOrNull(href) ?? throw new ArgumentException("The link of a done job is a path of this server.", nameof(href)) };
 
     /// <summary>The change was taken back (the old state runs again): a quiet word, not a fault.</summary>
     public static JobKeyState RolledBack(string? textKey = null) => new("back") { TextKey = textKey };
@@ -109,12 +110,12 @@ public sealed class JobKey(string action, string labelKey) : IComponent
     public void Write(ref Html h)
     {
         if (Id is null && (Source is not null || Region is not null)) throw new InvalidOperationException("A job key that follows its job has an Id.");
+        if (Stream is not null && (Region is null || Source is null)) throw new InvalidOperationException("A stream needs a Region and a Source: without them the key would never hear of its job.");
         if (Region is not null && !LiveRegion.IsName(Region)) throw new ArgumentException("A region name is 1 to 40 characters of a-z, 0-9, dot, dash, underscore.", nameof(Region));
         if (Parts.Any(p => !Swap.IsName(p))) throw new ArgumentException("A part name is 1 to 40 characters of a-z, 0-9, dot, dash, underscore.", nameof(Parts));
         h.Use("c/JobKey.js");
         h.Use("c/JobKey.css");
         h.Use("c/JobKeys.css");
-        h.Use("c/Ring.css");                      // dial-p-N: the share of the fill and of the ring, as a class (SEC-02)
         if (Question is not null) h.Use("c/DialogHost.js");
         var s = State;
         var say = Id is null ? null : Id + "-say";
@@ -142,7 +143,7 @@ public sealed class JobKey(string action, string labelKey) : IComponent
             h.Close(Tag.Form);
         }
         // the link of a done job stands in the same cell; without one it is there, unseen, so its words count for the width
-        h.Open(Tag.A); ButtonLook.Classes(ref h, Kind, false, false); h.Class("jk-link"u8); if (link) h.Set(Attr.Href, s.Href!);
+        h.Open(Tag.A); ButtonLook.Classes(ref h, Kind, false, false); h.Class("jk-link"u8); if (link) { h.Set(Attr.Href, s.Href!); if (s.NewTab) h.NewTab(); }
         Icon.WriteSmall(ref h, Ic.Right);
         h.Open(Tag.Span); h.Class("jk-text"u8); h.T(OpenKey); h.Close(Tag.Span);
         h.Close(Tag.A);

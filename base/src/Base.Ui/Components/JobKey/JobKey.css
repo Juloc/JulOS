@@ -2,7 +2,7 @@
    The look of the key itself is Components/Button/JobKeys.css. */
 .jk { display: inline-grid; position: relative; vertical-align: middle; grid-template-columns: max-content; }
 .jk > .jk-form { display: contents; }
-.jk .jk-key, .jk .jk-link { grid-area: 1 / 1; }
+.jk :is(.jk-key, .jk-link) { grid-area: 1 / 1; }
 .jk .jk-words { display: grid; justify-items: center; align-items: center; position: relative; font-variant-numeric: tabular-nums; }
 .jk .jk-l { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; visibility: hidden; }
 .jk .jk-running > .icon, .jk .jk-starting > .icon { display: none; }
@@ -10,7 +10,6 @@
 .jk .jk-pct.none { visibility: hidden; }
 .jk[data-state="ready"] .jk-ready, .jk[data-state="waiting"] .jk-waiting, .jk[data-state="starting"] .jk-starting, .jk[data-state="running"] .jk-running, .jk[data-state="done"] .jk-done,
 .jk[data-state="back"] .jk-back, .jk[data-state="failed"] .jk-failed, .jk[data-state="locked"] .jk-locked { visibility: visible; }
-.jk[data-state="running"] .jk-pct.none { visibility: hidden; }
 .jk .jk-link { visibility: hidden; }
 .jk .jk-link[href] { visibility: visible; }
 .jk .jk-link[href] ~ .jk-say { visibility: hidden; }

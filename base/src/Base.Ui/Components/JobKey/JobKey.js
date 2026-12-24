@@ -1,9 +1,9 @@
-// <b-job-key>: a key that starts a job and shows it in itself (decision 995, PAGE-01, SEC-04). The server wrote a POST form that works without script. With script a press posts the form's own body with its token to this origin, the
+// <b-jobkey>: a key that starts a job and shows it in itself (decision 995, PAGE-01, SEC-04). The server wrote a POST form that works without script. With script a press posts the form's own body with its token to this origin, the
 // answer is read as a page (as Swap.js does), and the key with this id and the named parts take over what the server wrote; only attributes, class names and texts of the nodes that are there are written. While the job is not over the key asks
 // its source when the stream names its region, and every second only while the stream is lost or there is none; one request per source address at a time, whatever the number of keys. A server that is away is asked again quietly.
-import { styled } from './dom.js';
+import { styled, inert } from './dom.js';
 import { subscribe } from './stream.js';
-import { swapIn } from './Swap.js';
+import { swapIn, syncBadges } from './Swap.js';
 import { postable, swappable, partNames } from './SwapPlan.js';
 import { POLL_MS, GONE_AFTER_MS, asks, pressable, active, retryMs, announces, ended } from './JobKeyPlan.js';
 
@@ -36,18 +36,18 @@ function changed(doc, names) {
     if (!fresh || !old) return false;
     const copy = old.cloneNode(true);
     for (const said of copy.querySelectorAll('.jk-live')) said.textContent = '';
-    return !copy.isEqualNode(fresh);
+    return !inert(copy).isEqualNode(fresh);      // as the answer: without what stands for a browser without script
   });
 }
 
 // the keys of the answer first (in place), then the parts that differ
-function takeOver(doc, names, from) {
-  for (const fresh of doc.querySelectorAll('b-job-key[id]')) {
+function takeOver(doc, names) {
+  for (const fresh of doc.querySelectorAll('b-jobkey[id]')) {
     const old = document.getElementById(fresh.id);
     if (old instanceof BJobKey && !old.posting) old.take(fresh, !names);
   }
   const parts = changed(doc, names ?? [...doc.querySelectorAll('[data-swap]')].map((n) => n.getAttribute('data-swap')).filter((n) => partNames(n).length));
-  if (parts.length) swapIn(doc, parts, from ?? document.body, undefined, !!names);
+  if (parts.length) swapIn(doc, parts, document.body, undefined, !!names);      // the body, not the key: a sheet around the key stays open
 }
 
 async function read(url, headers) {
@@ -55,8 +55,11 @@ async function read(url, headers) {
   if (!answer.ok) throw new Error('status ' + answer.status);
   if (!swappable({ type: answer.headers.get('Content-Type') || '', answerUrl: answer.url, pageUrl: location.href })) throw new Error('not a page of this server');
   await styled(answer);
-  return new DOMParser().parseFromString(await answer.text(), 'text/html');
+  return page(await answer.text());
 }
+
+// no script and no noscript of an answer ever comes into the page (dom.js)
+const page = (markup) => inert(new DOMParser().parseFromString(markup, 'text/html'));
 
 function ask(address) {
   let s = sources.get(address);
@@ -179,7 +182,7 @@ class BJobKey extends HTMLElement {
     try {
       const answer = await fetch(url, { method: 'POST', body, credentials: 'same-origin', headers: { Accept: 'text/html' } });
       await styled(answer);
-      if (swappable({ type: answer.headers.get('Content-Type') || '', answerUrl: answer.url, pageUrl: location.href })) doc = new DOMParser().parseFromString(await answer.text(), 'text/html');
+      if (swappable({ type: answer.headers.get('Content-Type') || '', answerUrl: answer.url, pageUrl: location.href })) doc = page(await answer.text());
     } catch { /* it may have reached the server: never send it again, look how the job stands */ }
     this.posting = false;
     if (doc && this.#takePage(doc)) return;
@@ -190,7 +193,8 @@ class BJobKey extends HTMLElement {
     const fresh = this.id ? doc.getElementById(this.id) : null;
     if (!fresh) return false;
     this.take(fresh, false);
-    takeOver(doc, partNames(this.dataset.parts), this);
+    takeOver(doc, partNames(this.dataset.parts));
+    syncBadges(doc);                                       // the counts of the menu, also when no part changed
     if (this.dataset.source && active(this.dataset.state)) ask(this.dataset.source);
     return true;
   }
@@ -216,4 +220,4 @@ class BJobKey extends HTMLElement {
   }
 }
 
-customElements.define('b-job-key', BJobKey);
+customElements.define('b-jobkey', BJobKey);

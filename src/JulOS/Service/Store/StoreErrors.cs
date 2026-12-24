@@ -11,6 +11,8 @@ internal static class StoreErrors
     public static readonly Error NoPage = Error.Conflict("store.no_page", "The docker app cannot propose an address for this app.");
     public static readonly Error SystemApp = Error.Conflict("store.system_app", "A system app is only updated, never uninstalled or reinstalled here.");
 
+    public static readonly Error RenewWaits = Error.Conflict("store.renew_waits", "The docker app has to be updated first, so that your settings are kept.");
+
     public static readonly Error NotConnectable = Error.Conflict("store.not_connectable", "JulOS, the docker app and Caddy are not linked in place.");
     public static readonly Error NotLinked = Error.Conflict("store.not_linked", "This app has no live link to JulOS.");
     public static readonly Error NoStackAddress = Error.Conflict("store.no_stack_address", "The docker app does not say where this app runs, so nothing is granted.");

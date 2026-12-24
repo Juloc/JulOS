@@ -9,6 +9,9 @@ namespace JulOS.Store;
 /// </summary>
 internal sealed class StoreHistory(IReadOnlyList<InstallRow> rows, Func<string, string?> picture) : IComponent
 {
+    /// <summary>The entries take the whole width of their column (the administration).</summary>
+    public bool Wide { get; init; }
+
     public void Write(ref Html h)
     {
         var entries = new List<TimelineEntry>(rows.Count);
@@ -31,16 +34,16 @@ internal sealed class StoreHistory(IReadOnlyList<InstallRow> rows, Func<string, 
                 At = row.StartedAt, ImageHref = picture(row.App), Href = "/store/installs/" + row.Id.ToString("D", CultureInfo.InvariantCulture),
             });
         }
-        new Timeline("store.recent", entries).Write(ref h);
+        new Timeline("store.recent", entries) { Wide = Wide }.Write(ref h);
     }
 
     private static string Words(ref Html h, string key, InstallRow row) =>
         System.Net.WebUtility.HtmlDecode(h.Plain(key)).Replace("{app}", row.Label, StringComparison.Ordinal).Replace("{version}", row.Version ?? "", StringComparison.Ordinal);
 
-    /// <summary>The text key of an entry: a reinstall that brought a newer version is an update, one that did not is a repair.</summary>
+    /// <summary>The text key of an entry: a reinstall that brought a newer version is an update, one that did not is a repair, one with no version known is a renewal.</summary>
     internal static string Sentence(InstallRow row)
     {
-        var what = row.Kind == "reinstall" ? row.Version is not null && row.WasVersion is not null && BaseVersions.Compare(row.Version, row.WasVersion) > 0 ? "update" : "repair" : row.Kind;
+        var what = row.Kind != "reinstall" ? row.Kind : row.Version is null || row.WasVersion is null ? "renew" : BaseVersions.Compare(row.Version, row.WasVersion) > 0 ? "update" : "repair";          // an old row knows no version: neither word is guessed
         if (row.State == "failed") return row.Outcome == "rolled_back" ? "store.hist.rolled_back" : "store.hist." + what + ".failed";
         return "store.hist." + what + (row.State == "running" ? ".running" : ".done");
     }

@@ -37,11 +37,13 @@ public sealed class InstalledPage(ReadStore read, UpdateAll updateAll) : Page
         // "Update all" is the main key of the page's bar (the pill at the bottom, an icon in a phone's bar) whenever something waits; while an update runs it stays, off, and says why
         if (_view.Apps.Any(StoreShelves.UpdateReady))
         {
+            var keeps = _view.Apps.Where(StoreShelves.UpdateReady).All(a => a.RenewKeeps);
             var busy = _view.Waiting is { Count: > 0 } || _view.Running?.Any(r => _view.Apps.Any(a => a.Installed && a.Id == r.App)) == true;
-            page.Add(new Form("/store/installed") { Id = "update-all", Confirms = UpdateAll.Purpose });
-            page.Add(new ActionBar(null, null, new Button(busy ? "store.update_all_busy" : "store.update_all", ButtonKind.Primary) { FormId = "update-all", IconName = Ic.Refresh, Disabled = busy }));
+            page.Add(new ActionBar(null, null, !keeps ? new LinkButton("/store/installed", "store.update_all", ButtonKind.Primary) { IconName = Ic.Refresh, OffKey = "store.renew_waits" } : new Button(busy ? "store.update_all_busy" : "store.update_all", ButtonKind.Primary) { FormId = "update-all", IconName = Ic.Refresh, Disabled = busy }));
         }
         page.Add(new LiveRegion(InstallJob.RegionName, InstalledPart.At, InstallJob.Stream, new InstalledList(_view)));
+        // the form the bar's "Update all" sends: hidden fields only, at the end of the page where it takes no room of its own
+        if (_view.Apps.Any(StoreShelves.UpdateReady)) page.Add(new Form("/store/installed") { Id = "update-all", Confirms = UpdateAll.Purpose });
     }
 }
 
@@ -81,9 +83,10 @@ internal sealed class InstalledList(StoreView view) : IComponent
         new UpdateHero(state, running > 0 ? running : updates)
         {
             Why = h.Plain("store.installed_why").Replace("{n}", installed.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal),
-            Percent = now is null ? 0 : StoreTimeline.Progress(now) is var (done, total) ? done * 100 / total : 0,
+            Percent = now is null ? 0 : StoreTimeline.Percent(now),
             Now = now is null ? null : now.Label,
         }.Write(ref h);
+        if (installed.Any(a => !a.System && !a.RenewKeeps)) new Muted(new T("store.renew_waits")).Write(ref h);
         if (sorted.Count == 0) { new Card(null, new Muted(new T("store.installed_none"))).Write(ref h); return; }
         var (waits, failedWord) = (h.Plain("store.queued"), h.Plain("store.job.failed"));
         var words = h.Texts;
@@ -99,19 +102,18 @@ internal sealed class InstalledList(StoreView view) : IComponent
         var job = view.Running?.FirstOrDefault(r => r.App == a.Id);
         var queued = view.Waiting?.Contains(a.Id) == true;
         var failed = update && job is null && !queued && a.LastState == "failed";
-        var (done, total) = job is null ? (0, 1) : StoreTimeline.Progress(job);
+        var percent = job is null ? 0 : StoreTimeline.Percent(job);
         var running = a.About?.RunningVersion;
+        var key = StoreLook.RowKey(a);
         return new UpdateRow(a.Label, page)
         {
             Id = a.Id, ImageHref = StoreLook.Picture(a.Id, a.HasIcon), Symbol = "grid",
             From = update ? running : null, To = update ? a.Version : running ?? a.Version,
             State = job is not null || queued ? UpdateRowState.Running : failed ? UpdateRowState.Failed : UpdateRowState.Ready,
-            Step = job is null ? 0 : Math.Min(4, done * 5 / total), StepPercent = job is null ? 0 : done * 5 % total * 100 / total, Percent = job is null ? 0 : done * 100 / total,
-            Now = queued ? waits : job is not null ? word(StoreTimeline.StepKey(job.Kind, job.Steps.FirstOrDefault(s => s.State == "run")?.Key)) : failed ? failedWord : null,
-            ActionAddress = update ? "/store/" + a.Id + "/reinstall" : null, ActionFields = [("back", "installed")], Confirms = Reinstall.Purpose,
-            Open = update ? null
-                : a.OpenAt is { } at ? new LinkButton(at, "store.open", ButtonKind.Outline) { IconName = Ic.External, NewTab = true, Mini = true, PhoneRound = true }
-                : StoreShelves.Key(a) == AppKey.Connect ? new LinkButton("/store/" + a.Id + "/connect", "store.connect_app", ButtonKind.Outline) { IconName = Ic.Link, Mini = true, PhoneRound = true } : null,
+            Step = Math.Min(4, percent / 20), StepPercent = percent == 100 ? 100 : percent % 20 * 5, Percent = percent,
+            Now = queued ? waits : job is not null ? word(StoreTimeline.StepKey(job.Kind, job.Steps.FirstOrDefault(s => s.State == "run")?.Key)) : failed ? StoreRules.RenewRefusal(a.LastOutcome) ? word("store.failed." + a.LastOutcome) : failedWord : null,
+            ActionAddress = key.Post, ActionFields = [("back", "installed")], Confirms = Reinstall.Purpose,
+            Open = key.Link,
             TwoPlaces = true, More = StoreLook.More(a, job is not null || queued),
         };
     }

@@ -45,6 +45,7 @@ public sealed class StorePage(ReadStore read, TimeProvider clock) : Page
         }
         if (!_view.CaddyConnected) page.Add(new Notice("info", new T("store.caddy_off")));
         if (_view.Apps.Count == 0) { page.Add(new Card("store.apps", new Muted(new T("store.apps_empty")))); return; }
+        if (_view.Apps.Any(a => a.Installed && !a.System && !a.RenewKeeps)) page.Add(new Muted(new T("store.renew_waits")));
         Shelves(page, _view.Apps, _asked, clock.GetUtcNow());
     }
 
@@ -95,7 +96,8 @@ public sealed class StorePage(ReadStore read, TimeProvider clock) : Page
     {
         var page = "/store/" + a.Id + "/install";
         var key = StoreShelves.Key(a);
-        var primary = key == AppKey.Open ? new LinkButton(a.OpenAt!, "store.open", ButtonKind.Primary) { IconName = Ic.External, NewTab = true }
+        var primary = key == AppKey.Update && !a.RenewKeeps ? StoreLook.UpdateOff(a.Id, ButtonKind.Primary)
+            : key == AppKey.Open ? new LinkButton(a.OpenAt!, "store.open", ButtonKind.Primary) { IconName = Ic.External, NewTab = true }
             : new LinkButton(page, key switch { AppKey.Install => "store.install", AppKey.Update => "store.update", _ => "store.details" }, ButtonKind.Primary) { IconName = key switch { AppKey.Install => "download", AppKey.Update => Ic.Refresh, _ => Ic.Info } };
         var secondary = a.About?.Notes is null ? null : new LinkButton(page + "#notes", "store.whats_new", ButtonKind.Neutral) { IconName = Ic.Info };
         return StoreLook.Hero(a.Id, a.Label, a.Summary?.For(language) ?? "", a.Shots, a.Category, a.HasIcon, primary, secondary, a.Version is { } version ? [mark, new MediaTag("Version " + version)] : [mark]);

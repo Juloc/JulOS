@@ -39,7 +39,7 @@ public sealed class ReadStore(DockerAppClient docker, JulOS.Desktop.DeskMemory d
     {
         var batch = c.Sql.Batch();
         var owner = batch.Add(StoreErrors.IsOwnerSql, r => r.GetBoolean(0), c.UserId);
-        var latest = batch.Add($"select id, app, state, kind, linked, origin from ({StoreStore.LatestSql}) x", r => new Latest(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetBoolean(4), r.TextOrNull(5)));
+        var latest = batch.Add($"select id, app, state, kind, linked, origin, outcome from ({StoreStore.LatestSql}) x", r => new Latest(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetBoolean(4), r.TextOrNull(5), r.TextOrNull(6)));
         var live = batch.Add(StoreStore.LiveLinksSql, r => (App: r.GetString(0), Origin: r.GetString(1), Scopes: r.GetFieldValue<string[]>(2), Id: r.GetGuid(3), ByStore: r.GetBoolean(4)));
         var opens = batch.Add(StoreStore.OpenSql, r => (App: r.GetString(0), Origin: r.GetString(1)));
         var recent = batch.Add(StoreStore.RecentSql, StoreStore.Read);
@@ -70,7 +70,7 @@ public sealed class ReadStore(DockerAppClient docker, JulOS.Desktop.DeskMemory d
                 return new StoreApp(a.Id, a.Label, a.Version, a.Installed, linked, a.Reach, a.Protected, a.ExceptionCount, a.Blocked, a.Database, last?.Id, last?.State, StoreRules.IsSystem(a.Id, a.System), a.Summary, a.Symbol,
                     OpenAt(a, last, byId.Origin, opens.Items.FirstOrDefault(o => o.App == a.Id).Origin, settings.DockerOrigin, desk.Origins()), a.Leftover && !a.Installed, a.Foreign ? [] : StoreRules.RightsFor(a.Id, false, a.HubScopes),
                     Grant: a.Installed && StoreRules.GrantLink(a.Id, mine, grantStack, settings.DockerOrigin) is { } grantLink ? StoreRules.Missing(a.Id, a.HubScopes, grantLink.Scopes) : null, Foreign: a.Foreign, HasIcon: a.HasIcon,
-                    Shots: a.Shots, Category: a.Category, Homepage: a.Homepage, DockerAccess: a.DockerAccess, About: a.About);          // the strong rights the app declares and its link at the stack address does not hold: the owner's one tap grants them (no stack address, no tap)
+                    Shots: a.Shots, Category: a.Category, Homepage: a.Homepage, DockerAccess: a.DockerAccess, About: a.About) { RenewKeeps = a.RenewKeeps, LastOutcome = last?.Outcome };          // the strong rights the app declares and its link at the stack address does not hold: the owner's one tap grants them (no stack address, no tap)
             })];
         }
         catch (DockerAppException e) { problem = e.Code; }
@@ -80,4 +80,4 @@ public sealed class ReadStore(DockerAppClient docker, JulOS.Desktop.DeskMemory d
 }
 
 /// <summary>The newest row of an app of the store's installs, with whether its origin is linked now.</summary>
-internal sealed record Latest(Guid Id, string App, string State, string Kind, bool Linked, string? Origin = null);
+internal sealed record Latest(Guid Id, string App, string State, string Kind, bool Linked, string? Origin = null, string? Outcome = null);

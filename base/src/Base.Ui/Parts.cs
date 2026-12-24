@@ -579,6 +579,9 @@ public sealed class LinkButton(string href, string labelKey, ButtonKind kind) : 
     /// <summary>A round icon key on a narrow list, as <see cref="PostButton.PhoneRound"/>.</summary>
     public bool PhoneRound { get; init; }
 
+    /// <summary>The key stands in its place but cannot be used now: written as a disabled button with this text (a key: why) as its tooltip, and no address. Null (the default): a link as ever.</summary>
+    public string? OffKey { get; init; }
+
     /// <summary>The address is a hand-back address of a native app (<see cref="PageResult.HandBack"/>, decision 587): its custom scheme is written as it is, which the check of an address would refuse. Only that page sets it.</summary>
     internal bool NativeApp { get; init; }
 
@@ -609,6 +612,16 @@ public sealed class LinkButton(string href, string labelKey, ButtonKind kind) : 
     /// <summary>The link as the top bar writes it (<see cref="PageActions"/>); see <see cref="Button.WriteSlot"/>.</summary>
     internal void WriteSlot(ref Html h, bool iconOnly, string? extra, bool slot = false, bool menu = false, ButtonKind? as_ = null)
     {
+        if (OffKey is { } why)
+        {
+            h.Open(Tag.Button);
+            if (menu) ButtonLook.MenuClasses(ref h, kind); else { ButtonLook.Classes(ref h, as_ ?? kind, iconOnly, Wide); if (!Wide) ButtonLook.SizeClass(ref h, Size); if (Mini) h.Class("sm"u8); if (PhoneRound) h.Class("phone-round"u8); }
+            if (extra is not null) h.Class(extra);
+            h.Set(Attr.Type, "button"); h.Flag(Attr.Disabled); h.AttrT(Attr.Title, why);
+            if (menu) ButtonLook.MenuInside(ref h, labelKey, IconName, Words); else ButtonLook.Inside(ref h, labelKey, IconName, iconOnly, Words, slot);
+            h.Close(Tag.Button);
+            return;
+        }
         h.Open(Tag.A); if (Id is not null) h.Set(Attr.Id, Id);
         if (menu) { ButtonLook.MenuClasses(ref h, kind); if (extra is not null) h.Class(extra); } else { ButtonLook.Classes(ref h, as_ ?? kind, iconOnly, Wide); if (!Wide) ButtonLook.SizeClass(ref h, Size); if (extra is not null) h.Class(extra); if (Mini) h.Class("sm"u8); if (PhoneRound) h.Class("phone-round"u8); } if (NativeApp) h.SetHandBack(Attr.Href, href); else h.Set(Attr.Href, href); if (NewTab) h.NewTab();
         if (OwnWindow)

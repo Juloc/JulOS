@@ -10,7 +10,11 @@ namespace JulOS.Store;
 /// </summary>
 public sealed record DockerApp(string Id, string Label, string? Version, bool Installed, bool Database, string Reach, bool Protected, int ExceptionCount, string? Blocked, bool? System = null, AppSummary? Summary = null, string? Symbol = null,
     bool Leftover = false, IReadOnlyList<string>? HubScopes = null, string? Address = null, bool Foreign = false,
-    bool HasIcon = false, IReadOnlyList<AppShot>? Shots = null, string? Category = null, string? Homepage = null, string? Path = null, bool DockerAccess = false, string? RunningVersion = null, AppAbout? About = null);
+    bool HasIcon = false, IReadOnlyList<AppShot>? Shots = null, string? Category = null, string? Homepage = null, string? Path = null, bool DockerAccess = false, string? RunningVersion = null, AppAbout? About = null)
+{
+    /// <summary>The docker app keeps what a person changed in the stack file when it renews this app (its <c>renewKeeps</c>, read as true only for the JSON <c>true</c>). False or not said: a renew writes the file anew from the recipe, so JulOS starts none.</summary>
+    public bool RenewKeeps { get; init; }
+}
 
 /// <summary>
 /// What the docker app may say about an app beyond what the list needs (decision 149, docs/STORE-LINK.md "What the store reads"). Every field is optional: a missing, odd or over-long one is null (or cut) and the page simply leaves it out, never a guess.
@@ -42,7 +46,7 @@ public sealed record DockerStep(string Key, string State, string? Detail);
 public sealed record DockerQuestion(string Key, string? Host, string? Label);
 
 /// <summary>A job of the docker app as <c>GET /installs/{id}</c> shows it. <see cref="Outcome"/> is null while it runs.</summary>
-public sealed record DockerJob(string Id, string Kind, string App, bool Replace, IReadOnlyList<DockerStep> Steps, string? Outcome, string? Address, string? AddressState, IReadOnlyList<string> Warnings, DockerQuestion? Question, string? AnswerHref, IReadOnlyList<string>? Kept = null);
+public sealed record DockerJob(string Id, string Kind, string App, bool Replace, IReadOnlyList<DockerStep> Steps, string? Outcome, string? Address, string? AddressState, IReadOnlyList<string> Warnings, DockerQuestion? Question, string? AnswerHref, IReadOnlyList<string>? Kept = null, int? Percent = null);
 
 /// <summary>The link to the hub that goes into a new app's <c>install.json</c>. The code is a secret: written once at the docker app and nowhere else, so this record never prints it.</summary>
 public sealed record DockerHubLink(string Hub, string Code, string? HubInner)
@@ -57,12 +61,19 @@ public sealed record DockerStart(string App, string? Host, string? Reach, bool? 
 
 /// <summary>One install, reinstall or uninstall as the store keeps it (a row of <c>store_installs</c>).</summary>
 public sealed record InstallRow(Guid Id, string Kind, string App, string Label, string? Host, string? Origin, string? Reach, bool Protected, string State, string? Outcome, string? Address, string? AddressState,
-    string? Question, string? AnswerHref, IReadOnlyList<DockerStep> Steps, IReadOnlyList<string> Warnings, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt, IReadOnlyList<string>? Rights = null, IReadOnlyList<string>? Kept = null, string? Version = null, string? WasVersion = null);
+    string? Question, string? AnswerHref, IReadOnlyList<DockerStep> Steps, IReadOnlyList<string> Warnings, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt, IReadOnlyList<string>? Rights = null, IReadOnlyList<string>? Kept = null, string? Version = null, string? WasVersion = null, int? Percent = null);
 
 /// <summary>An app of the list: the catalog's entry and what JulOS knows of it (its last install here, and whether the app is linked now).</summary>
 public sealed record StoreApp(string Id, string Label, string? Version, bool Installed, bool Linked, string Reach, bool Protected, int ExceptionCount, string? Blocked, bool Database, Guid? LastInstall, string? LastState, bool System = false,
     AppSummary? Summary = null, string? Symbol = null, string? OpenAt = null, bool Leftover = false, IReadOnlyList<string>? Rights = null, IReadOnlyList<string>? Grant = null, bool Foreign = false, bool HasIcon = false,
-    IReadOnlyList<AppShot>? Shots = null, string? Category = null, string? Homepage = null, bool DockerAccess = false, AppAbout? About = null);
+    IReadOnlyList<AppShot>? Shots = null, string? Category = null, string? Homepage = null, bool DockerAccess = false, AppAbout? About = null)
+{
+    /// <summary>The docker app's <c>renewKeeps</c> of this very read; false: no "Update" and no "Repair".</summary>
+    public bool RenewKeeps { get; init; }
+
+    /// <summary>How the last job ended.</summary>
+    public string? LastOutcome { get; init; }
+}
 
 /// <summary>The store's page: what is set, whether the docker app answers, its catalog and the installs of the last days. <see cref="Problem"/> is a code of the connection (<c>docker_off</c>, <c>docker_not_connected</c>, <c>docker_unreachable</c>, ...).</summary>
 public sealed record StoreView(string? DockerOrigin, string? HubInner, string? Problem, string? State, bool CaddyConnected, bool DatabaseConfigured, IReadOnlyList<StoreApp> Apps, IReadOnlyList<InstallRow> Recent,
@@ -75,7 +86,10 @@ public sealed record ProposeInput(string App, bool Connect = false);
 public sealed record ProposalView(string App, string Label, string Host, string Domain, string Reach, bool Protected, string? Problem, bool Installed, string? Blocked, int ExceptionCount, bool Database, bool DatabaseConfigured, bool AiOn, bool Open = true, bool System = false,
     IReadOnlyList<string>? Rights = null, bool Linked = false, bool Leftover = false, bool Foreign = false, bool NoPage = false, string? OpenAt = null,
     bool HasIcon = false, IReadOnlyList<AppShot>? Shots = null, string? Category = null, string? Homepage = null, bool DockerAccess = false,
-    string? Version = null, AppSummary? Summary = null, AppAbout? About = null, IReadOnlyList<string>? Grant = null, IReadOnlyList<InstallRow>? History = null, string? DockerOrigin = null, string DefaultAccess = StoreAccess.Protected);
+    string? Version = null, AppSummary? Summary = null, AppAbout? About = null, IReadOnlyList<string>? Grant = null, IReadOnlyList<InstallRow>? History = null, string? DockerOrigin = null, string DefaultAccess = StoreAccess.Protected)
+{
+    public bool RenewKeeps { get; init; }
+}
 
 /// <summary>The owner's confirmation of one install: the app, the address (edited or not) and how it is reached. <see cref="NoPage"/>: the page said the foreign app has no web page (decision 141): it is started with no address and no proposal is asked.</summary>
 /// <summary><see cref="Host"/> null: the tile's one tap, the address and the reach are the proposal (the app's own address for a connect); a typed host (also an empty one) is checked as it stands.</summary>

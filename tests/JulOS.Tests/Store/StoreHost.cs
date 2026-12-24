@@ -43,6 +43,10 @@ internal sealed class FakeDockerApp : HttpMessageHandler
     public List<Seen> Requests { get; } = [];
     public Dictionary<string, Job> Jobs { get; } = [];
     public bool CaddyConnected { get; set; } = true;
+    /// <summary>What the list says at its top beside "apps" (<c>renewKeeps</c>): true by default; null sends no such field, any other value goes out as it is.</summary>
+    public object? RenewKeeps { get; set; } = true;
+    /// <summary>What a refusal of an order names (<c>changes</c>), sent beside its code.</summary>
+    public object? RefusedChanges { get; set; }
     public bool Reachable { get; set; } = true;
     public string? RefuseStart { get; set; }
     public string? RefuseUninstall { get; set; }
@@ -125,11 +129,11 @@ internal sealed class FakeDockerApp : HttpMessageHandler
             return ok;
         }
         if (request.Method == HttpMethod.Get && path == "/apps")
-            return Json(HttpStatusCode.OK, new
-            {
-                apps = Catalog.Select(a => AppJson(a)),
-                state = "ok", caddyConnected = CaddyConnected, databaseConfigured = true,
-            });
+        {
+            var list = new Dictionary<string, object?> { ["apps"] = Catalog.Select(a => AppJson(a)).ToList(), ["state"] = "ok", ["caddyConnected"] = CaddyConnected, ["databaseConfigured"] = true };
+            if (RenewKeeps is not null) list["renewKeeps"] = RenewKeeps;
+            return Json(HttpStatusCode.OK, list);
+        }
         if (request.Method == HttpMethod.Get && path.StartsWith("/proposal/", StringComparison.Ordinal))
         {
             var app = Catalog.FirstOrDefault(a => a.Id == path["/proposal/".Length..]);
@@ -141,7 +145,7 @@ internal sealed class FakeDockerApp : HttpMessageHandler
         if (request.Method == HttpMethod.Post && path == "/installs")
         {
             if (OnInstall is { } hook) await hook();
-            if (RefuseStart is { } code) return Error(HttpStatusCode.Conflict, code);
+            if (RefuseStart is { } code) return RefusedChanges is null ? Error(HttpStatusCode.Conflict, code) : Json(HttpStatusCode.Conflict, new { error = code, changes = RefusedChanges });
             var id = body.GetProperty("app").GetString()!;
             // the docker app: a missing host, null and "" all mean no host; a foreign entry takes no hubLink (invalid)
             if (Extras.TryGetValue(id, out var ex) && ex.TryGetValue("foreign", out var fv) && fv is true && body.TryGetProperty("hubLink", out var hl) && hl.ValueKind != JsonValueKind.Null) return Error(HttpStatusCode.Conflict, "invalid");

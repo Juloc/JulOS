@@ -12,6 +12,9 @@ public sealed class DockerAppException(string code) : Exception(code)
 
     /// <summary>A <c>POST</c> that may have reached the docker app (no answer in time, a connection that broke, an answer that cannot be read): whatever it started may be running.</summary>
     public bool MaybeSent { get; init; }
+
+    /// <summary>For <c>own_changes</c>: what it names (<see cref="DockerSession.ChangeLines"/>).</summary>
+    public IReadOnlyList<string> Changes { get; init; } = [];
 }
 
 /// <summary>The one HTTP client of the store for another server, with the seam a test replaces to reach a stand-in (like <see cref="IssuerHttp"/>, kept apart so a stand-in of the one never answers the other).</summary>
@@ -65,8 +68,22 @@ public sealed class DockerSession(AppConnection connection, StoreConfig config, 
             try { if (text.Length > 0 && text.Length <= StoreRules.MaxAnswer) root = JsonDocument.Parse(text).RootElement.Clone(); }
             catch (JsonException) { if (status is >= 200 and < 300) throw new DockerAppException("docker_bad_answer") { MaybeSent = method == HttpMethod.Post }; }
             if (status is >= 200 and < 300) return root.ValueKind == JsonValueKind.Object ? root : throw new DockerAppException("docker_bad_answer") { MaybeSent = method == HttpMethod.Post };
-            throw new DockerAppException(root.ValueKind == JsonValueKind.Object && Text(root, "error") is { } code ? code : "failed");
+            var error = root.ValueKind == JsonValueKind.Object && Text(root, "error") is { } code ? code : "failed";
+            throw new DockerAppException(error) { Changes = error == "own_changes" ? ChangeLines(root) : [] };
         }
+    }
+
+    /// <summary>What an <c>own_changes</c> refusal or outcome names, read tolerantly (the exact form is not fixed yet): an array of texts, or of objects with a text, under one of the likely names; at most 10 lines of 200 characters, control characters gone. Only ever shown as text, to the owner.</summary>
+    internal static IReadOnlyList<string> ChangeLines(JsonElement root)
+    {
+        foreach (var name in new[] { "changes", "ownChanges", "details", "lines", "kept" })
+        {
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty(name, out var list) || list.ValueKind != JsonValueKind.Array) continue;
+            var lines = list.EnumerateArray().Select(x => x.ValueKind == JsonValueKind.String ? x.GetString() : x.ValueKind == JsonValueKind.Object ? new[] { "text", "line", "name", "key" }.Select(n => x.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null).FirstOrDefault(t => t is not null) : null)
+                .Select(t => t is null ? "" : new string([.. t.Where(ch => !char.IsControl(ch))]).Trim()).Where(t => t.Length > 0).Select(t => t.Length > 200 ? t[..200] : t).Take(10).ToList();
+            if (lines.Count > 0) return lines;
+        }
+        return [];
     }
 
     /// <summary>A failure before a byte of the request left: the name, the connection or the TLS handshake failed.</summary>
@@ -79,7 +96,8 @@ public sealed class DockerSession(AppConnection connection, StoreConfig config, 
     {
         var root = await SendAsync(HttpMethod.Get, "/apps", null, ct);
         if (!root.TryGetProperty("apps", out var list) || list.ValueKind != JsonValueKind.Array) throw new DockerAppException("docker_bad_answer");
-        var apps = list.EnumerateArray().Where(a => a.ValueKind == JsonValueKind.Object && StoreRules.AppOk(Text(a, "id"))).Select(App).ToList();
+        var keeps = Bool(root, "renewKeeps");          // at the top, beside "apps": a word inside an app counts for nothing
+        var apps = list.EnumerateArray().Where(a => a.ValueKind == JsonValueKind.Object && StoreRules.AppOk(Text(a, "id"))).Select(x => App(x) with { RenewKeeps = keeps }).ToList();          // one word for the whole answer, read at every call (nothing of it is remembered)
         return new DockerCatalog(apps, Text(root, "state") ?? "", Bool(root, "caddyConnected"), Bool(root, "databaseConfigured"));
     }
 
@@ -240,7 +258,8 @@ public sealed class DockerSession(AppConnection connection, StoreConfig config, 
             ? s.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Object && Text(x, "key") is not null).Select(x => new DockerStep(Text(x, "key")!, StepState(x), Text(x, "detail"))).ToList() : [];
         var warnings = root.TryGetProperty("warnings", out var w) && w.ValueKind == JsonValueKind.Array ? w.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!).Take(20).ToList() : [];
         DockerQuestion? question = root.TryGetProperty("question", out var q) && q.ValueKind == JsonValueKind.Object && Text(q, "key") is { } key ? new DockerQuestion(key, Text(q, "host"), Text(q, "label")) : null;
-        return new DockerJob(id, Text(root, "kind") ?? "", Text(root, "app") ?? "", Bool(root, "replace"), steps, Text(root, "outcome"), Text(root, "address"), Text(root, "addressState"), warnings, question, Text(root, "answerHref"), StoreRules.KeptOf(root));
+        return new DockerJob(id, Text(root, "kind") ?? "", Text(root, "app") ?? "", Bool(root, "replace"), steps, Text(root, "outcome"), Text(root, "address"), Text(root, "addressState"), warnings, question, Text(root, "answerHref"), Text(root, "outcome") == "own_changes" ? ChangeLines(root) : StoreRules.KeptOf(root),
+            root.TryGetProperty("percent", out var share) && share.ValueKind == JsonValueKind.Number && share.TryGetDouble(out var said) && said is >= 0 and <= 100 ? (int)said : null);
     }
 
     // ---- reading an answer: a missing or odd member is "not there", never a throw of the reader ----

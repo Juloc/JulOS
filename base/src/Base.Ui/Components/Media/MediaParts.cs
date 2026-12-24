@@ -152,6 +152,9 @@ public sealed class MediaHero(string title, string text) : IComponent
     /// <summary>The "⋮" of the banner (decision 956): the actions of the thing it is about that are not buttons (repair, remove), as a glass key at the top right; empty writes none.</summary>
     public MenuItem[] Menu { get; init; } = [];
 
+    /// <summary>The "⋮" of <see cref="Menu"/> only from 900 px: for a page whose phone bar holds the same lines in its own "⋮" (<see cref="PageBody.HeadMenu"/>), so a phone shows one.</summary>
+    public bool MenuWideOnly { get; init; }
+
     /// <summary>The address of the poster drawn at the right of the banner (decoration, empty alt: the buttons lead on); null for none.</summary>
     public string? Poster { get; init; }
 
@@ -198,7 +201,7 @@ public sealed class MediaHero(string title, string text) : IComponent
         }
         if (Menu.Length > 0)
         {
-            h.Open(Tag.Div); h.Class("media-hero-more"u8);
+            h.Open(Tag.Div); h.Class("media-hero-more"u8); if (MenuWideOnly) h.Class("wide-only"u8);
             new Ui.Menu("shell.head_more", Menu).Write(ref h);
             h.Close(Tag.Div);
         }

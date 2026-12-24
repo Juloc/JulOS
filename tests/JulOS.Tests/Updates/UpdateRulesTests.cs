@@ -33,8 +33,8 @@ public class UpdateRulesTests
         Assert.False(UpdateRules.IsNewer(a, b));
     }
 
-    private static DockerApp App(string id, string version, string? running, bool installed = true, bool foreign = false, bool leftover = false, bool? system = false) =>
-        new(id, id.ToUpperInvariant(), version, installed, false, "home", false, 0, null, system, Foreign: foreign, Leftover: leftover, RunningVersion: running);
+    private static DockerApp App(string id, string version, string? running, bool installed = true, bool foreign = false, bool leftover = false, bool? system = false, bool keeps = true) =>
+        new(id, id.ToUpperInvariant(), version, installed, false, "home", false, 0, null, system, Foreign: foreign, Leftover: leftover, RunningVersion: running) { RenewKeeps = keeps };
 
     [Fact]
     public void Only_an_installed_store_app_with_a_readable_higher_version_waits()
@@ -58,6 +58,14 @@ public class UpdateRulesTests
         Assert.True(todo.Restart);
         Assert.False(todo.Security);          // the catalog does not say: not a guess
         Assert.False(todo.System);
+    }
+
+    [Fact]
+    public void An_app_whose_own_settings_a_renew_would_lose_waits_but_is_never_started()
+    {
+        var item = Assert.Single(UpdateRules.WaitingApps([App("todo", "1.4.0", "1.3.1", keeps: false)]));
+        Assert.Equal(("app:todo", "not_yet"), (item.Id, UpdateRules.StartRefusal(item)));
+        Assert.Null(UpdateRules.StartRefusal(Assert.Single(UpdateRules.WaitingApps([App("todo", "1.4.0", "1.3.1")]))));
     }
 
     [Fact]

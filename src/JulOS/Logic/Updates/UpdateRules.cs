@@ -74,9 +74,10 @@ public static partial class UpdateRules
     /// The store apps (and JulOS itself) whose catalog version is higher than the one that runs. An app that is not installed, a foreign one, a leftover, or one whose running version the docker app does not say (or that is no version) waits for nothing here.
     /// The flags: <c>restart</c> is true (the stack is rolled out again); <c>security</c> is false, because the catalog does not say (an unknown flag is never a guess).
     /// </summary>
+    /// <remarks>An app whose own settings a renew would lose (<see cref="DockerApp.RenewKeeps"/> not said) is listed like a system app: it waits, but nothing starts it.</remarks>
     public static List<UpdateItem> WaitingApps(IEnumerable<DockerApp> apps) =>
         [.. apps.Where(a => a.Installed && !a.Foreign && !a.Leftover && IsNewer(a.Version, a.RunningVersion))
-            .Select(a => new UpdateItem(AppId(a.Id), a.Id == Julos ? Julos : App, null, ServerMachine, a.Id, Name(a.Label, a.Id), a.RunningVersion, a.Version!, Security: false, Restart: true, Size: null, System: StoreRules.IsSystem(a.Id, a.System), Ready, null, null))];
+            .Select(a => new UpdateItem(AppId(a.Id), a.Id == Julos ? Julos : App, null, ServerMachine, a.Id, Name(a.Label, a.Id), a.RunningVersion, a.Version!, Security: false, Restart: true, Size: null, System: StoreRules.IsSystem(a.Id, a.System) || !a.RenewKeeps, Ready, null, null))];
 
     /// <summary>Whether an agent of this version is behind the shipped file and old enough to take the order (<see cref="AgentLinks.CanUpdate"/>).</summary>
     public static bool AgentBehind(string? version, string latest) => AgentLinks.CanUpdate(version) && AgentLinks.IsNewer(latest, version);

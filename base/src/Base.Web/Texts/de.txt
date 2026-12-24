@@ -87,6 +87,7 @@ catalog.nav.done = Done
 catalog.btn.primary = Primary
 catalog.btn.tonal = Tonal
 catalog.btn.quiet = Quiet
+catalog.btn.off_why = Not possible right now.
 catalog.btn.outline = Outline
 catalog.btn.neutral = Neutral
 catalog.btn.danger = Delete

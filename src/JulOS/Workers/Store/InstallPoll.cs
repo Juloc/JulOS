@@ -54,6 +54,7 @@ public static class InstallPoll
             {
                 var started = await Reinstall.StartAsync(tx, client, audit, clock, next.App, next.User, next.Name, next.Address, ct);
                 if (started.Ok) { await tx.CommitAsync(ct); memory.Done(next.App); hub?.PublishRegion(InstallJob.Topic, InstallJob.RegionName); }
+                else if (started.Error!.Code == "store.renew_waits") memory.Clear();          // the docker app no longer keeps the settings: nothing of the list is started
                 else if (started.Error!.Code is not ("store.install_busy" or "store.busy" or "store.docker_unreachable")) memory.Done(next.App);          // one that can never start is left out; a busy or absent docker app is asked again
             }
         }

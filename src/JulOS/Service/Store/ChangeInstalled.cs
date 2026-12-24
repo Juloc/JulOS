@@ -86,12 +86,19 @@ public sealed class Reinstall(AuditStore audit, TimeProvider clock, DockerAppCli
         {
             var config = StoreSettings.Parse(await tx.QueryAsync(StoreSettings.ConfigSql, StoreSettings.ReadRow, ct));
             var session = await docker.OpenAsync(config, ct);
-            var entry = (await session.AppsAsync(ct)).Apps.FirstOrDefault(a => a.Id == app);          // for the history's sentence: from which version to which
-            var job = await session.StartAsync(new DockerStart(app, null, null, null, null, true), ct);
+            var entry = (await session.AppsAsync(ct)).Apps.FirstOrDefault(a => a.Id == app);
+            if (entry is null) return StoreErrors.From(new DockerAppException("not_found"));
+            // a renew writes the stack file anew: none is started until the docker app says, NOW, that it keeps what a person changed (every way here: the page, "Update all", its worker)
+            if (!entry.RenewKeeps) return StoreErrors.RenewWaits;
             var id = Ids.New();
-            var label = last?.Label ?? app;
-            await StoreStore.AddAsync(tx, id, "reinstall", app, label, last?.Host, last?.Origin, last?.Reach, last?.Protected ?? false, job, user, clock.GetUtcNow(), ct, version: entry?.Version, wasVersion: entry?.About?.RunningVersion);
-            await audit.AddAsync(tx, name, "store.reinstall", address, label, ct);
+            var label = last?.Label ?? entry.Label;
+            string job;
+            (string Outcome, IReadOnlyList<string> Changes)? refused = null;
+            try { job = await session.StartAsync(new DockerStart(app, null, null, null, null, true), ct); }
+            catch (DockerAppException e) when (StoreRules.RenewRefusal(e.Code)) { (job, refused) = ("refused-" + id.ToString("N"), (e.Code, e.Changes)); }
+            await StoreStore.AddAsync(tx, id, "reinstall", app, label, last?.Host, last?.Origin, last?.Reach, last?.Protected ?? false, job, user, clock.GetUtcNow(), ct, version: entry.Version, wasVersion: entry.About?.RunningVersion);
+            if (refused is { } no) await StoreStore.RefusedAsync(tx, id, no.Outcome, no.Changes, clock.GetUtcNow(), ct);
+            await audit.AddAsync(tx, name, "store.reinstall", address, refused is { } why ? label + " refused: " + why.Outcome : label, ct);
             return id;
         }
         catch (DockerAppException e) { return StoreErrors.From(e); }
@@ -119,6 +126,7 @@ public sealed class UpdateAll(AuditStore audit, TimeProvider clock, DockerAppCli
             var busy = (await c.Tx.QueryAsync("select app from store_installs where state = 'running'", r => r.GetString(0), c.Ct)).ToHashSet();
             var waiting = catalog.Apps.Where(a => StoreShelves.UpdateReady(a.Installed, StoreRules.IsSystem(a.Id, a.System), a.Blocked, a.About?.RunningVersion, a.Version) && !busy.Contains(a.Id)).Select(a => a.Id).ToList();
             if (waiting.Count == 0) return 0;
+            if (catalog.Apps.Any(a => waiting.Contains(a.Id) && !a.RenewKeeps)) return StoreErrors.RenewWaits;
             if (busy.Count == 0)
             {
                 var first = await Reinstall.StartAsync(c.Tx, docker, audit, clock, waiting[0], c.UserId, c.Caller.Name, c.Client.Address, c.Ct);

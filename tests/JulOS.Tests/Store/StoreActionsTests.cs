@@ -41,7 +41,7 @@ public class StoreActionsTests
         Assert.Contains($"href=\"/store/{app}/reinstall\"", html);          // the "⋮" of the banner leads to the short question
         Assert.Contains($"href=\"/store/{app}/uninstall\"", html);
         Assert.Contains("Repair", html);
-        Assert.Contains("Uninstall", html);
+        Assert.Contains("Remove", html);
         Assert.Contains($"href=\"{openAt}", html);
         Assert.Contains(">Open", html);
         Assert.DoesNotContain("Reinstall", html);

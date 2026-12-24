@@ -40,9 +40,6 @@ public sealed class StoreAdminPage(ReadStore readStore, ReadStoreSettings read, 
     {
         const string id = "store-form";
         page.Title("store.admin_title");
-        var docker = _settings.DockerOrigin;
-        // the one action of this page stands in its bar; the docker app's own page adds a source (its door for the store has no call for it)
-        if (docker is not null) page.Add(new ActionBar(null, null, new LinkButton(docker + "/install/sources", "store.source_add", ButtonKind.Primary) { IconName = Ic.Plus, NewTab = true }));
         List<IComponent> left = [], right = [];
         if (_store.Problem is { } problem) left.Add(new Notice(problem == "docker_unreachable" ? "warn" : "info", new T(StoreRules.ProblemKey(problem))));
         left.Add(new Sources(_store.Apps));
@@ -65,31 +62,28 @@ public sealed class StoreAdminPage(ReadStore readStore, ReadStoreSettings read, 
         if (_store.Recent.Count > 0)
         {
             var apps = _store.Apps;
-            right.Add(new Card("store.history", new StoreHistory(_store.Recent, app => StoreLook.Picture(app, apps.Any(a => a.Id == app && a.HasIcon)))));
+            right.Add(new Card("store.history", new StoreHistory(_store.Recent, app => StoreLook.Picture(app, apps.Any(a => a.Id == app && a.HasIcon))) { Wide = true }));
         }
-        // two columns once there is room (app.css), one below; never stretched over a very wide screen
-        page.Add(new El(Tag.Div, new El(Tag.Div, new El(Tag.Div, [.. left]).Class("stack"), new El(Tag.Div, [.. right]).Class("stack")).Class("store-cols")).Class("store-wide"));
+        // two equal columns where there is room (base: from about 1100 px), one below
+        page.Add(new PanelGrid(new El(Tag.Div, [.. left]).Class("stack"), new El(Tag.Div, [.. right]).Class("stack")) { Two = true });
     }
 
-    /// <summary>The sources the entries of the list name, as plates in a well: the name (it leads to the source's apps in the store), its address when the docker app says it, how many apps it brings.</summary>
+    /// <summary>The sources the entries of the list name, as rows in a well: the name (it leads to the source's apps in the store), its address when the docker app says it, how many apps it brings.</summary>
     private sealed class Sources(IReadOnlyList<StoreApp> apps) : IComponent
     {
         public void Write(ref Html h)
         {
             var sources = apps.Where(a => a.Foreign && a.About?.Source is not null).GroupBy(a => a.About!.Source!, StringComparer.OrdinalIgnoreCase).OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase).ToList();
-            if (sources.Count == 0) { new Card("store.sources", new Muted(new T("store.sources_none"))).Write(ref h); return; }
             var (one, many) = (h.Plain("store.source_app_one"), h.Plain("store.source_apps"));
-            var rows = new List<ShelfApp>(sources.Count);
+            var rows = new List<IComponent>(sources.Count);
             foreach (var g in sources)
             {
                 var n = g.Count();
-                rows.Add(new ShelfApp(g.Key, "/store?q=" + Uri.EscapeDataString(g.Key))
-                {
-                    Line = g.Select(a => a.About!.SourceUrl).FirstOrDefault(u => u is not null),
-                    Tags = [Badge.OfText(n == 1 ? one : many.Replace("{count}", n.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal), BadgeKind.Info)],
-                });
+                var count = n == 1 ? one : many.Replace("{count}", n.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+                rows.Add(new ListRow(new AppLead(g.Key), new Text(g.Key), g.Select(a => a.About!.SourceUrl).FirstOrDefault(u => u is not null) is { } url ? new Text(url) : null,
+                    Badge.OfText(System.Net.WebUtility.HtmlDecode(count), BadgeKind.Info)) { Href = "/store?q=" + Uri.EscapeDataString(g.Key) });
             }
-            new AppShelf(h.Plain("store.sources"), rows).Write(ref h);
+            new RowWell("store.sources", rows) { Empty = new Muted(new T("store.sources_none")) }.Write(ref h);
         }
     }
 }

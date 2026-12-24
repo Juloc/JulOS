@@ -58,6 +58,14 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Actions", "A key that is off", "A LinkButton with OffKey stands in its place but cannot be used now: a disabled button, its tooltip says why (the text of the key). For a key that must stay where it is, in a row, a banner or the bar.", typeof(LinkButton))]
+    private static IComponent OffKeyExample()
+    {
+        // show
+        return new LinkButton("/base/catalog", "catalog.btn.primary", ButtonKind.Primary) { IconName = Ic.Check, OffKey = "catalog.btn.off_why" };
+        // end
+    }
+
     [Example("Frame", "Action bar with selection and save", "The same ActionBar with its two extras, which the frame also puts in the top bar. SelectionForm and SelectionActions (with Pill) turn the top bar into the selection bar while a check box of that form is ticked: clear, \"n selected\", the actions as icons (more than three: two and the three dots), on a computer the floating bar at the bottom. ShowOnChangeOf names a form whose Save and Cancel stand in the top bar once something in it has changed (without script they stay). A button may send a form that stands elsewhere on the page (Button.FormId). Here the bar is held in its box.", typeof(ActionBar))]
     private static IComponent ActionPillExample()
     {

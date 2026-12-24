@@ -288,8 +288,9 @@ public class StoreShelvesTests
         Assert.Contains("Update all", list);
         Assert.Contains("/store/todo/uninstall", list);
 
-        var (answer, purpose) = await h.PressAsync("/store/installed");
-        Assert.Equal(UpdateAll.Purpose, purpose);
+        Assert.Matches("action=\"/store/installed\"[^>]*id=\"update-all\"|id=\"update-all\"[^>]*action=\"/store/installed\"", list);
+        Assert.Contains("value=\"" + UpdateAll.Purpose + "\"", list);
+        var answer = await h.PostAsync("/store/installed", ("_confirms", UpdateAll.Purpose));
         Assert.Equal(HttpStatusCode.SeeOther, answer.Status);
         int Starts() => h.Docker.Requests.Count(r => r.Method == HttpMethod.Post && r.Path.EndsWith("/installs", StringComparison.Ordinal));
         Assert.Equal(1, Starts());          // one job at a time

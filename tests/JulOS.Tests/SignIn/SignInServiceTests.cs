@@ -235,7 +235,7 @@ public class SignInServiceTests
     {
         Assert.Equal(
             ["001_person_sub", "002_issuer", "003_tools", "004_access", "005_chat_end", "006_app_links", "007_store", "008_vault", "009_hosts", "010_backup", "011_agent_roles", "012_request_notice", "013_drop_tool_apps", "014_request_refusals", "015_ai_pending_rename",
-             "016_drop_proposal_columns", "017_tool_cards", "018_store_connect", "019_store_kept", "020_session_grant", "021_standard_clients", "022_foreign_clients", "023_app_errors", "024_setup_before_guided", "025_tool_auto", "026_google_client", "027_updates", "028_google_return", "029_tool_goes_out"],
+             "016_drop_proposal_columns", "017_tool_cards", "018_store_connect", "019_store_kept", "020_session_grant", "021_standard_clients", "022_foreign_clients", "023_app_errors", "024_setup_before_guided", "025_tool_auto", "026_google_client", "027_updates", "028_google_return", "029_tool_goes_out", "030_store_versions", "031_store_percent"],
             JulOSHost.Migrations.Scripts.Select(s => s.Id["julos/".Length..]));
         var signIn = JulOS.SignIn.SignInHost.Migrations;
         Assert.Equal("signin", signIn.Name);

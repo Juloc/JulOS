@@ -26,6 +26,8 @@ public sealed class StoreMemory : IMenuBadges
 
     public (Guid User, string Name, string? Address, string App)? Next() { lock (_gate) return _queue.Count > 0 ? _queue.Peek() : null; }
 
+    public void Clear() { lock (_gate) _queue.Clear(); }
+
     public void Done(string app)
     {
         lock (_gate)

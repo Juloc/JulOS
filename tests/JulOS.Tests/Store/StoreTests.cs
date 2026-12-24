@@ -224,7 +224,7 @@ public class StoreTests
         var clientId = body.GetProperty("signin").GetProperty("clientId").GetString();
         Assert.True(await h.Links.ScalarAsync<bool>("select enabled from oidc_apps where client_id = $1", clientId!));
 
-        Assert.Contains("Uninstall", (await h.GetAsync("/store/todo/uninstall")).Html);
+        Assert.Contains("Remove", (await h.GetAsync("/store/todo/uninstall")).Html);
         var uninstall = await h.PostAsync("/store/todo/uninstall");
         var job = StoreHost.JobIdOf(uninstall);
 

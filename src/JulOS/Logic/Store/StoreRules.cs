@@ -37,6 +37,9 @@ public static partial class StoreRules
     /// <summary>The origin an app of this host is reached at, and the one its install code is made for.</summary>
     public static string OriginOf(string host) => "https://" + host;
 
+    /// <summary>The reasons the docker app may refuse a renew with (from the version that says <c>renewKeeps</c>): each has a sentence of its own.</summary>
+    public static bool RenewRefusal(string? code) => code is "own_changes" or "database_major" or "not_newer";
+
     /// <summary>The name an app is shown with: its label; without one (or with the bare id as label) the id as a name ("to-do" is "To-Do").</summary>
     public static string NameOf(string? label, string id) => !string.IsNullOrEmpty(label) && label != id ? label
         : string.Join('-', id.Split('-').Select(part => part.Length == 0 ? part : char.ToUpperInvariant(part[0]) + part[1..]));
@@ -244,7 +247,7 @@ public static partial class StoreRules
     /// <summary>A code of the docker app that the owner can read in his own language (<c>err.store.&lt;code&gt;</c>); every other one is <c>store.failed</c>, so a text of an outside server never reaches a page.</summary>
     public static readonly IReadOnlySet<string> KnownCodes = new HashSet<string>(StringComparer.Ordinal)
     {
-        "not_found", "system_app", "no_version", "exists", "not_installed", "protected", "invalid", "invalid_link", "no_backup_dir", "install_busy", "db_not_configured", "catalog_unavailable",
+        "own_changes", "database_major", "not_newer", "not_found", "system_app", "no_version", "exists", "not_installed", "protected", "invalid", "invalid_link", "no_backup_dir", "install_busy", "db_not_configured", "catalog_unavailable",
         "caddy_not_connected", "caddy_unreachable", "caddy_unauthorized", "caddy_rate_limited", "caddy_bad_answer", "caddy_failed", "caddy_refused", "host_taken", "link_no_place", "no_stack_address", "not_stack_address",
         "docker_off", "docker_not_connected", "docker_unreachable", "docker_unauthorized", "docker_bad_answer", "no_page",
     };

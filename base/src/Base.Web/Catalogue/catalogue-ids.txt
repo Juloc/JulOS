@@ -70,6 +70,8 @@ day-balance
 day-lead
 day-list
 day-list-without-a-date
+day-marks
+day-marks-on-a-phone
 days-as-cards
 dense-list
 desktop-shell--dock--window--launcher

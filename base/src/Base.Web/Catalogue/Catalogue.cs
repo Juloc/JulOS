@@ -297,11 +297,27 @@ internal sealed class CataloguePage : Page
             return ValueTask.FromResult(PageResult.Redirect(back, times.Id == "no" ? "catalog.drag.no" : "catalog.drag.done"));
         }
         if (c.Query("hint") == "moved") return ValueTask.FromResult(PageResult.Redirect(back, "catalog.drag.done"));
+        // a tapped sign of the day marks: the set of tapped signs travels in the address, only names of the examples' own shape are taken
+        if (c.Query("hint") == "marks" && Marks(form.Get("marks"), form.Get("key")) is { } marks)
+        {
+            var at = back.IndexOf('#');
+            var (head, anchor) = at < 0 ? (back, "") : (back[..at], back[at..]);
+            return ValueTask.FromResult(PageResult.Redirect(head + (head.Contains('?') ? "&" : "?") + "marks=" + marks + anchor, "catalog.hint"));
+        }
         return ValueTask.FromResult(c.Query("hint") switch
         {
             "counts" => PageResult.Redirect(back, "catalog.hint.counts", [("changed", 12), ("kept", 3)], new HintAction("/base/catalog", "catalog.hint.undo")),
             _ => PageResult.Redirect(back, "catalog.hint"),
         });
+    }
+
+    private static string? Marks(string? tapped, string? key)
+    {
+        static bool Ok(string k) => k.Length is > 2 and <= 20 && k.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '.');
+        if (key is null || !Ok(key)) return null;
+        var set = (tapped ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Where(Ok).Take(30).ToList();
+        if (!set.Remove(key)) set.Add(key);
+        return string.Join(',', set);
     }
 
     // the badges are the catalogue's own example of MenuBadge: a count on the first place and the small icon on "/timeline" (never a dot), whatever the app calls them

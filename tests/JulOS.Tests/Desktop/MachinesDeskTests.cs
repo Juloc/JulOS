@@ -171,7 +171,7 @@ public class MachinesDeskTests
     }
 
     [Fact]
-    public async Task With_the_app_the_machines_are_the_last_personal_area_of_the_settings_only_for_who_sees_it()
+    public async Task With_the_app_the_machines_are_a_personal_area_of_the_settings_only_for_who_sees_it()
     {
         await using var a = await WithMachinesAsync();
         // the line under the area's name, which nothing else on a page says

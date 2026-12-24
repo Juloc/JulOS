@@ -287,6 +287,22 @@ public class UpdateDoorTests
     }
 
     [Fact]
+    public async Task A_docker_app_that_no_longer_keeps_the_settings_at_that_very_read_gets_no_replace()
+    {
+        await using var h = await UpdatesHost.StartAsync();
+        h.Install("todo", "1.0.0");
+        h.Docker.Catalog[0] = ("todo", "Todo", "1.4.0", false, "home", 0, null);
+        await h.RefreshAsync();          // listed while the word was there
+        h.Docker.RenewKeeps = false;
+
+        var no = await h.StartUpdateAsync(Owner, "app:todo");
+
+        Assert.Equal((HttpStatusCode.Conflict, "changed"), (no.Status, no.Code));
+        Assert.DoesNotContain(h.Docker.Requests, r => r.Path.EndsWith("/installs"));
+        Assert.Equal(0L, await h.Data.ScalarAsync<long>("select count(*) from update_jobs", CancellationToken.None));
+    }
+
+    [Fact]
     public async Task A_start_for_another_version_than_the_list_names_is_refused_as_changed_and_the_list_is_made_again()
     {
         await using var h = await UpdatesHost.StartAsync();

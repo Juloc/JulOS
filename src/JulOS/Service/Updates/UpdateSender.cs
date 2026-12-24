@@ -24,9 +24,10 @@ public sealed class UpdateSender(DockerAppClient docker, StoreSettings settings,
     {
         using var limit = new CancellationTokenSource(Limit);
         var session = await docker.OpenAsync(await settings.ReadAsync(limit.Token), limit.Token);
-        // what the docker app would install NOW must be the version the item names, and higher than the one that runs: never another one, never a downgrade
+        // what the docker app would install NOW must be the version the item names, and higher than the one that runs: never another one, never a downgrade;
+        // and it must keep what a person changed, as said at this very read (a renew writes the stack file anew)
         var entry = (await session.AppsAsync(limit.Token)).Apps.FirstOrDefault(a => a.Id == r.Item.App);
-        if (entry is not { Installed: true } || entry.Version != r.Item.To || !UpdateRules.IsNewer(entry.Version, entry.RunningVersion)) return No(UpdateRefusals.Changed);
+        if (entry is not { Installed: true, RenewKeeps: true } || entry.Version != r.Item.To || !UpdateRules.IsNewer(entry.Version, entry.RunningVersion)) return No(UpdateRefusals.Changed);
         string? remote = null;
         try { remote = await session.StartAsync(new DockerStart(r.Item.App!, null, null, null, null, Replace: true), limit.Token); }
         catch (DockerAppException e) when (e.MaybeSent) { log.LogWarning("Update {Item}: the docker app did not answer the order in time, the job is kept", r.Item.Id); }

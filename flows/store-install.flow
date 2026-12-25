@@ -3,13 +3,17 @@
 # (from the walkthrough's rows) shows its progress. A whole install needs a running docker app, which the throwaway instance has not.
 open /store
 expect text Connect the docker app
-expect text History
 press Settings
 expect text Address of the docker app
 fill Address of the docker app = http://127.0.0.1:9
 press Save
-expect url /store
+# saving stays in the administration; the store itself then says what is missing
+expect url /store/admin
+expect text Saved.
+open /store
 expect text JulOS is not connected to the docker app
 open /store/installs/00000000-0000-7000-8000-0000000000e1
 expect text Todo
-expect text Answer at the docker app
+expect text Downloading
+# the install stands in the history of the app's own page
+expect text History

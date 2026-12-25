@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- Google: when the file has no address for JulOS, one amber card says what to do and takes the new file right there; no green "set up" line.
 - Google: "Remove" asks first and names the apps that use Google; the settings say that a file of another client means connecting every account again.
 - Google: "Allow" now works for an app you connected yourself, when it runs at exactly the address the Docker app names for it.
 - Google (test version 1.0.1-dev.41, base 2.0.1-dev.110): Settings, Google says in one look whether Google is set up and which of your apps use it. Setting it up is five numbered steps and you drop Google's file instead of pasting it. Each app gets Google with one key ("Allow all" for several); the key gives Google and nothing else. The store names a missing right in words ("Allow Google").

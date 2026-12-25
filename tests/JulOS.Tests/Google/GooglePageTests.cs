@@ -157,6 +157,24 @@ public class GooglePageTests
     }
 
     [Fact]
+    public async Task A_file_without_the_address_shows_one_amber_card_with_the_drop_and_no_green_line()
+    {
+        await using var h = await StartAsync();
+        var file = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { web = new { client_id = "123456789-throwaway.apps.example.com", client_secret = "GOCSPX-throwaway-secret-0123456789" } }));
+        await h.Links.UploadAsync(GooglePage.Address, h.Owner, file);
+
+        var page = await PageAsync(h);
+
+        Assert.DoesNotContain("Google is set up", page);
+        Assert.Contains("An address is missing at Google", page);
+        Assert.Contains("https://console.cloud.google.com/auth/clients\"", page);
+        Assert.Contains("Open at Google", page);
+        Assert.Equal(1, page.Split("type=\"file\"").Length - 1);          // the drop stands open in the card, not in the fold
+        Assert.True(page.IndexOf("type=\"file\"", StringComparison.Ordinal) < page.IndexOf("Your apps", StringComparison.Ordinal));
+        Assert.Contains("value=\"todo\"", page);          // the keys of the list work
+    }
+
+    [Fact]
     public async Task Removing_asks_first_and_names_the_apps_that_use_google()
     {
         await using var h = await StartAsync();
@@ -164,7 +182,7 @@ public class GooglePageTests
         await h.PostAsync(GooglePage.Address, ("do", "grant_all"));
         var page = await PageAsync(h);
         Assert.Contains("href=\"/settings/google/remove\"", page);
-        Assert.Contains("new client ID", page);          // said before a file is sent
+        Assert.Contains("new client ID", page);          // said before a file is sent, above the drop
 
         var ask = (await h.GetAsync(RemoveGooglePage.Address)).Html;
         Assert.Contains("can then no longer sync with Google", ask);

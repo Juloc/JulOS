@@ -194,7 +194,7 @@ public partial class GoogleClientTests
         var page = await w.Host.GetAsync(GooglePage.Address, w.Host.Owner);
         Assert.Equal(HttpStatusCode.OK, page.Status);
         Assert.Contains(ClientId, page.Html);
-        Assert.Contains("All set.", page.Html);
+        Assert.Contains("An address is missing at Google", page.Html);          // the file lists only Todo's address, so no green line
         foreach (var path in new[] { GooglePage.Address, "/settings", "/centre", "/settings/diagnose", "/store" })
         {
             var html = (await w.Host.GetAsync(path, w.Host.Owner)).Html;

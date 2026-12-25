@@ -166,10 +166,11 @@ public sealed class GooglePage(ReadGoogleClient read, SaveGoogleClient save, Gra
         var missing = v.Apps.Where(a => a.Use == GoogleUse.Missing).ToList();
         var uses = v.Apps.Where(a => a.Use == GoogleUse.Uses).ToList();
         var done = missing.Count == 0 && uses.Count > 0;
-        // one green line, and it says what is next
-        page.Add(Notice.Ok(new T(done ? "google.done" : missing.Count > 0 ? "google.ready_grant" : "google.ready")));
+        // Google does not know JulOS's address: one amber card with the one thing to do, and no green line
+        var unlisted = v.Address is not null && !v.Listed;
+        if (unlisted) page.Add(Notice.Warn(Spaced(new El(Tag.Strong, new T("google.address_missing")), P("google.address_missing_text"), new CopyText(v.Address!), Cluster(Out(Console + "auth/clients", "google.open_google")), P("google.other_client"), Drop())));
+        else page.Add(Notice.Ok(new T(done ? "google.done" : missing.Count > 0 ? "google.ready_grant" : "google.ready")));          // one green line, and it says what is next
         if (v.Address is null) page.Add(new Notice("warn", new T("google.address_none")));
-        else if (!v.Listed) page.Add(new Card("google.address_missing", Spaced(P("google.address_missing_text"), new CopyText(v.Address))));
 
         var away = v.Apps.Where(a => a.Use == GoogleUse.Unreachable).ToList();
 
@@ -194,7 +195,7 @@ public sealed class GooglePage(ReadGoogleClient read, SaveGoogleClient save, Gra
             new Say("google.ready_id", ("id", OutsideClientFile.Shorten(v.ClientId ?? ""))).Write(ref h);
             if (v.UpdatedAt is { } since) { h.Text(" "); new SayAt("google.ready_since", "date", since).Write(ref h); }
         }));
-        var change = Spaced(about, P("google.change_text"), Drop(),
+        var change = Spaced(about, unlisted ? new El(Tag.Div) : Spaced(P("google.other_client"), Drop()),          // the drop stands in the amber card then
             new FoldCard("google.by_hand", ByHand(v)) { Quiet = true, Open = Form.Problem?.Fields is not null },
             Cluster(new LinkButton(RemoveGooglePage.Address, "google.remove", ButtonKind.Danger) { IconName = Ic.Trash, Dialog = true }));          // it asks first
         page.Add(new FoldCard("google.change", change) { Open = Form.Problem is not null && _failed.Count == 0 });

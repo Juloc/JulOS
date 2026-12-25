@@ -126,6 +126,7 @@ public static class JulOSHost
         builder.Services.AddSingleton(owner);
         builder.Services.AddSingleton(links);
         builder.Services.AddSingleton(desk);
+        builder.Services.AddHttpContextAccessor();
         builder.AddBase(options is null ? OptionsFor(owner, links, desk) : options(OptionsFor(owner, links, desk)));
         AddTools(builder.Services);
         builder.Services.AddSingleton<IAiAzp, ToolAiAzp>();          // the one answer of JulOS to the sign-in code's seam (the discovery names the AI app's azp)
@@ -162,6 +163,7 @@ public static class JulOSHost
         builder.Services.AddSingleton<Base.Accounts.IPersonDeleting, JulOS.Google.GooglePersonDeleting>();
         var app = builder.Build();
         links.Bind(app.Services);
+        desk.Bind(app.Services.GetRequiredService<TextCatalog>(), app.Services.GetRequiredService<IHttpContextAccessor>());
         app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(30) });          // the agents' link (decision 47)
         app.UseBase();
         app.Use(JulOS.People.PeopleRedirects.Run);          // the old addresses of the people lead to /persons

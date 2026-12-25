@@ -19,7 +19,11 @@ public static class DeskTiles
     /// <summary>The machines app the person has a tile for, else null. Somebody without a role in it learns nothing of it.</summary>
     public static DeskApp? MachinesApp(DeskSnapshot snap, Guid person) => snap.Apps.FirstOrDefault(a => IsMachines(a.LinkId) && Has(snap, person, a));
 
-    public static IReadOnlyList<AppEntry> For(DeskSnapshot snap, Guid person, string lang, IReadOnlySet<string> storePictures)
+    /// <summary>The store entry's name in the person's language, matched by the app id of the link; null when there is none.</summary>
+    public static string? StoreName(IReadOnlyDictionary<string, AppSummary>? names, string? appId, string language) =>
+        appId is not null && names is not null && names.TryGetValue(appId, out var n) ? language == "de" ? n.De : n.En : null;
+
+    public static IReadOnlyList<AppEntry> For(DeskSnapshot snap, Guid person, string lang, IReadOnlySet<string> storePictures, IReadOnlyDictionary<string, AppSummary>? names = null)
     {
         var owner = snap.Owner == person;
         var member = snap.Members.ContainsKey(person);
@@ -39,7 +43,7 @@ public static class DeskTiles
             var id = app.Id.ToString("D");
             // the family's picture by id or address, else for the owner the store's own picture of the app, else the app's real icon through the base's icon door (its decision 414)
             var picture = FamilyPictures.For(app.Slug, app.Href) ?? (owner && app.Slug is { } slug && storePictures.Contains(slug) ? StoreRules.MediaPath(slug) : null);
-            list.Add((new AppEntry(id, app.Name, picture ?? DeskPaths.Icon(id), app.Href, ImageHref: picture), app.Href));
+            list.Add((new AppEntry(id, StoreName(names, app.LinkId, lang) ?? app.Name, picture ?? DeskPaths.Icon(id), app.Href, ImageHref: picture), app.Href));
         }
         return AppNames.Shown(list);
     }

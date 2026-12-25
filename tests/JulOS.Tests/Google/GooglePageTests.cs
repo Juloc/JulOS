@@ -85,12 +85,29 @@ public class GooglePageTests
         var apps = await PageAsync(h);
         Assert.Contains("Needs Google Tasks", apps);
         Assert.Contains("Switch on at Google", apps);
-        Assert.Equal(2, apps.Split("apis/library/tasks.googleapis.com").Length - 1);          // the quiet key of a computer and the "⋯" of a phone
+        Assert.Equal(2, apps.Split("apis/library/tasks.googleapis.com").Length - 1);          // one action written as the second key of a wide row and as the line of the "⋯" of a narrow one (RowKeys)
+        Assert.Contains("class=\"rks\"", apps);
+        Assert.DoesNotContain("class=\"only-", apps);
         await h.PostAsync(GooglePage.Address, ("do", "grant_all"));
-        Assert.Equal(1, (await PageAsync(h)).Split("apis/library/tasks.googleapis.com").Length - 1);          // with the right only the "⋯"
+        var after = await PageAsync(h);
+        Assert.Equal(2, after.Split("apis/library/tasks.googleapis.com").Length - 1);          // with the right "Open" is the main key and the page at Google the second
         Assert.DoesNotContain("apis/library/drive.googleapis.com", apps);          // Notes is unknown: it shows nothing
         Assert.Null(GoogleInterfaces.For("notes"));
         Assert.Equal("drive.googleapis.com", GoogleInterfaces.For("files")!.Api);
+    }
+
+    [Fact]
+    public async Task An_app_is_named_as_its_store_entry_names_it_matched_by_the_id_of_its_link()
+    {
+        await using var h = await StartAsync();
+        h.Docker.Extras["todo"]["labels"] = new { de = "Aufgaben", en = "Tasks of the store" };
+        await h.Links.UploadAsync(GooglePage.Address, h.Owner, ClientFile());
+        await h.Links.Centre.Data.ExecAsync("update connected_apps set name = 'Todo by hand' where origin = $1", CancellationToken.None, Todo);
+
+        var page = await PageAsync(h);
+
+        Assert.Contains("Tasks of the store", page);          // the link holds the id "todo", so the entry is the app's
+        Assert.DoesNotContain("Todo by hand", page);
     }
 
     [Fact]

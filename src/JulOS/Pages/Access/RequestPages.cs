@@ -22,7 +22,7 @@ public sealed class RequestApprovePage(ReadApp read, ApproveAppRequest approve, 
         var result = await c.Run(read, IdOf(c));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         if (result.Value.Requests.FirstOrDefault(r => r.UserId == UserOf(c)) is not { } request) { c.Fail(AccessErrors.RequestMissing); return; }
-        _app = result.Value.App;
+        _app = result.Value.Shown;
         _request = request;
     }
 
@@ -71,7 +71,7 @@ public sealed class RequestRefusePage(ReadApp read, RefuseAppRequest refuse, Not
         var result = await c.Run(read, IdOf(c));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         if (result.Value.Requests.FirstOrDefault(r => r.UserId == UserOf(c)) is not { } request) { c.Fail(AccessErrors.RequestMissing); return; }
-        _app = result.Value.App;
+        _app = result.Value.Shown;
         _request = request;
     }
 

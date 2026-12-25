@@ -10,7 +10,7 @@ namespace JulOS.Hub;
 /// the centre may read it (<see cref="CentreErrors.OwnerOnly"/>); no secret and no part of a key is read, but the sealed private part of the active key is opened once to see that this installation's key still fits it (a wrong key file is the one fault the page must show).
 /// </summary>
 [NoTool("the administration of the sign-in centre is not a tool (TOOL-04)")]
-public sealed class ReadCentre(SecretBox box, OwnerMemory memory) : Service<None, CentreView>
+public sealed class ReadCentre(SecretBox box, OwnerMemory memory, JulOS.Desktop.DeskMemory desk) : Service<None, CentreView>
 {
     public override ServiceInfo Info => new(Op.Read, HubPermissions.Centre, Area.Admin);
 
@@ -28,6 +28,6 @@ public sealed class ReadCentre(SecretBox box, OwnerMemory memory) : Service<None
         if (owner.Items.Count == 0 || owner.Items[0].Id != c.UserId) return CentreErrors.OwnerOnly;
         var address = issuer.Items.Count > 0 ? IssuerRules.CheckIssuer(issuer.Items[0]).Issuer : null;
         var problem = active.Items.Any(k => k.Sealed is not null && box.Decrypt(k.Sealed, k.Id) is null);
-        return new CentreView(address is not null && !problem, problem, address, owner.Items[0].Name, apps.Items, keys.Items);
+        return new CentreView(address is not null && !problem, problem, address, owner.Items[0].Name, [.. apps.Items.Select(a => a with { Name = desk.NameOf(a.Id, a.Name, c.Caller) })], keys.Items);
     }
 }

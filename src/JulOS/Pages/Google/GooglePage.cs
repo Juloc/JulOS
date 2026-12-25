@@ -17,7 +17,7 @@ namespace JulOS.Google;
 [Page(GooglePage.Address, HubPermissions.Centre, MaxBody = 64 * 1024)]
 // "Grant all" is one post that runs the grant once for each app, each in its own transaction, and reads the list again after it
 [Budget(Calls = 16, Trips = 64, Ms = 6000)]
-public sealed class GooglePage(ReadGoogleClient read, SaveGoogleClient save, GrantRights grant, AppInfo app, TextCatalog texts, ILogger<GooglePage> log) : Page
+public sealed class GooglePage(ReadGoogleClient read, SaveGoogleClient save, GrantRights grant, AppInfo app, ILogger<GooglePage> log) : Page
 {
     public const string Address = "/settings/google";
 
@@ -28,12 +28,10 @@ public sealed class GooglePage(ReadGoogleClient read, SaveGoogleClient save, Gra
     private const string Console = "https://console.cloud.google.com/";
 
     private GoogleView _view = new(null, false, 0, null, [], null, false, []);
-    private string _language = "en";
     private readonly Dictionary<string, Error> _failed = new(StringComparer.Ordinal);
 
     public override async ValueTask Load(PageContext c)
     {
-        _language = StoreWords.LanguageOf(texts, c);
         var result = await c.Run(read, default);
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = result.Value;
@@ -42,7 +40,6 @@ public sealed class GooglePage(ReadGoogleClient read, SaveGoogleClient save, Gra
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         // a post is not loaded before (the page is read again only when it is shown again), so what the taps need is read here; the service refuses anybody but the owner
-        _language = StoreWords.LanguageOf(texts, c);
         var now = await c.Run(read, default);
         if (!now.Ok) return PageResult.Fail(now.Error!);
         _view = now.Value;
@@ -185,7 +182,7 @@ public sealed class GooglePage(ReadGoogleClient read, SaveGoogleClient save, Gra
             foreach (var a in away)
             {
                 h.Text(" ");
-                h.Open(Tag.A); h.Set(Attr.Href, "/store/" + a.Id + "/install"); h.Text(NameOf(a)); h.Close(Tag.A);
+                h.Open(Tag.A); h.Set(Attr.Href, "/store/" + a.Id + "/install"); h.Text(a.Name); h.Close(Tag.A);
             }
         })));
         if (v.StoreAway) page.Add(new Muted("google.store_away"));
@@ -201,49 +198,33 @@ public sealed class GooglePage(ReadGoogleClient read, SaveGoogleClient save, Gra
         page.Add(new FoldCard("google.change", change) { Open = Form.Problem is not null && _failed.Count == 0 });
     }
 
-    private string NameOf(GoogleApp a) => StoreWords.Name(a.Labels, _language) ?? a.Name;
-
     /// <summary>
-    /// One calm row per app, one line high at every width: picture, name, under it what it needs or uses at Google, at the right the one key. While an app lacks the right, the key to the interface's page stands quiet beside it on a computer and in the row's "⋯" on a phone (where the keys are
-    /// round as in the store's installed list); once it has the right, the page is in the "⋯" on every width.
+    /// One calm row per app: picture, name, under it what it needs or uses at Google, at the right the keys (base <see cref="RowKeys"/>): "Grant" while the app lacks the right, "Open" once it has it, and the page at Google to switch the service on as the second key. A wide row shows both;
+    /// only a narrow one moves the second into the "⋯".
     /// </summary>
     private IComponent Row(GoogleApp a, bool only)
     {
         var failed = a.Id is { } id && _failed.TryGetValue(id, out var error) ? error : null;
         var needs = GoogleInterfaces.For(a.Id);
         var uses = a.Use == GoogleUse.Uses;
-        var name = NameOf(a);
+        var name = a.Name;
+        List<MenuItem> keys = [];
+        if (!uses) keys.Add(MenuItem.Post("google.grant", Address, Ic.Key, false, ("do", "grant"), ("app", a.Id!)));
+        else if (a.OpenAt is { } at) keys.Add(MenuItem.Link("store.open", at, Ic.Window) with { NewTab = true, InDesk = true });
+        if (needs is not null) keys.Add(MenuItem.Link("google.switch_on", needs.Address, Ic.External) with { NewTab = true });
         // an empty end of the row keeps it one line: a row with an end does not break its keys below the text
-        List<IComponent> end = [new RowEnd()];
-        if (needs is not null && !uses) end.Add(new OnlyWide(new LinkButton(needs.Address, "google.switch_on", ButtonKind.Quiet) { NewTab = true, IconName = Ic.External, Mini = true }));
-        if (!uses) end.Add(new PostButton(Address, "google.grant") { Kind = only ? ButtonKind.Primary : ButtonKind.Outline, IconName = Ic.Key, Mini = true, PhoneRound = true, Fields = [("do", "grant"), ("app", a.Id!)] });
-        else if (a.OpenAt is { } at) end.Add(new LinkButton(at, "store.open", ButtonKind.Outline) { IconName = Ic.Window, NewTab = true, InDesk = true, Mini = true, PhoneRound = true });
-        if (needs is not null)
-        {
-            // an app that has the right keeps the page at Google in its "⋯" on every width
-            var menu = new Menu("shell.head_more", MenuItem.Link("google.switch_on", needs.Address, Ic.External) with { NewTab = true }) { RowName = name };
-            end.Add(uses ? menu : new OnlyPhone(menu));
-        }
+        IComponent[] end = keys.Count == 0 ? [new RowEnd()] : [new RowKeys(name, keys[0], [.. keys.Skip(1)]) { Kind = !uses && only ? ButtonKind.Primary : ButtonKind.Outline }];
         IComponent? sub = failed is not null ? new ProblemText(failed)
             : uses ? new Markup((ref Html h) =>
             {
                 h.Open(Tag.Span); h.Class("line"u8);
                 Icon.WriteSmall(ref h, Ic.CheckCircle);          // the plain check, no pill; base has no part that tints it green in a row
-                // beside the check a phone has no room for "Nutzt": the check says it there, and the row stays two lines
-                if (needs is null)
-                {
-                    new OnlyWide(new T("google.uses")).Write(ref h);
-                    new OnlyPhone(new T("google.title")).Write(ref h);
-                }
-                else
-                {
-                    new OnlyWide(Named("google.using", needs)).Write(ref h);
-                    new OnlyPhone(new T(needs.NameKey)).Write(ref h);
-                }
+                if (needs is null) new T("google.uses").Write(ref h);
+                else Named("google.using", needs).Write(ref h);
                 h.Close(Tag.Span);
             })
             : needs is null ? null : Named("google.needs", needs);
-        return new ListRow(new AppLead(name) { Image = a.Id is null ? null : StoreLook.Picture(a.Id, a.HasIcon) }, new Text(name), sub, [.. end]) { Danger = failed is not null };
+        return new ListRow(new AppLead(name) { Image = a.Id is null ? null : StoreLook.Picture(a.Id, a.HasIcon) }, new Text(name), sub, end) { Danger = failed is not null };
     }
 
     /// <summary>A sentence with the interface's name in words (<c>{name}</c>).</summary>
@@ -270,7 +251,7 @@ public sealed class GooglePage(ReadGoogleClient read, SaveGoogleClient save, Gra
 /// </summary>
 [Page(RemoveGooglePage.Address, HubPermissions.Centre, MaxBody = 4096)]
 [Budget(Calls = 4, Trips = 16, Ms = 3000)]
-public sealed class RemoveGooglePage(ReadGoogleClient read, RemoveGoogleClient remove, TextCatalog texts) : Page
+public sealed class RemoveGooglePage(ReadGoogleClient read, RemoveGoogleClient remove) : Page
 {
     public const string Address = "/settings/google/remove";
 
@@ -280,8 +261,7 @@ public sealed class RemoveGooglePage(ReadGoogleClient read, RemoveGoogleClient r
     {
         var result = await c.Run(read, default);
         if (!result.Ok) { c.Fail(result.Error!); return; }
-        var language = StoreWords.LanguageOf(texts, c);
-        var names = result.Value.Apps.Where(a => a.Use == GoogleUse.Uses).Select(a => StoreWords.Name(a.Labels, language) ?? a.Name).ToList();
+        var names = result.Value.Apps.Where(a => a.Use == GoogleUse.Uses).Select(a => a.Name).ToList();
         _apps = names.Count == 0 ? null : string.Join(", ", names);
     }
 

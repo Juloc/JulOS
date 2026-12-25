@@ -89,6 +89,7 @@ public sealed class UpdateWorker(IServiceScopeFactory scopes, DockerAppClient do
         IReadOnlyList<DockerApp>? apps = null;
         try { apps = (await (await docker.OpenAsync(await settings.ReadAsync(ct), ct)).AppsAsync(ct)).Apps; }
         catch (DockerAppException) { /* not connected or not reachable: the app rows stay as they were */ }
+        if (apps is not null) desk.RememberNames(apps);
         if (apps is not null) desk.StorePictures = apps.Where(a => a.HasIcon).Select(a => a.Id).ToHashSet(StringComparer.Ordinal);
         await using var scope = scopes.CreateAsyncScope();
         Value(await scope.ServiceProvider.GetRequiredService<RequestScope>().Run(refresh, new UpdateSnapshot(apps, release.Latest()), ct));

@@ -7,7 +7,7 @@ namespace JulOS.Hub;
 /// One app of the centre with the active people and their roles in it, in ONE batch (the page of an app, its form, the question before a role is given). Only the owner may read it. Never the hash of the secret. A missing app is a 404.
 /// </summary>
 [NoTool("the administration of the sign-in centre is not a tool (TOOL-04)")]
-public sealed class ReadApp : Service<Guid, AppDetail>
+public sealed class ReadApp(JulOS.Desktop.DeskMemory desk) : Service<Guid, AppDetail>
 {
     public override ServiceInfo Info => new(Op.Read, HubPermissions.Centre, Area.Admin);
 
@@ -23,6 +23,7 @@ public sealed class ReadApp : Service<Guid, AppDetail>
 
         if (!people.Items.Any(p => p.Owner && p.Id == c.UserId)) return CentreErrors.OwnerOnly;
         if (app.Items.Count == 0) return CentreErrors.AppMissing;
-        return new AppDetail(app.Items[0], people.Items, roles.Items, requests.Items, link.Items.FirstOrDefault());
+        var view = app.Items[0];
+        return new AppDetail(view, people.Items, roles.Items, requests.Items, link.Items.FirstOrDefault()) { Shown = view with { Name = desk.NameOf(view.Id, view.Name, c.Caller) } };
     }
 }

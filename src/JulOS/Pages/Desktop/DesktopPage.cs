@@ -31,7 +31,7 @@ public sealed class DesktopPage(ReadDesk readDesk, ChangeDesk changeDesk, DeskMe
         _pick = c.Query("widgets") == "1";
         _open = c.Query("open");        // a visit to /hosts from the address bar comes back as /?open=/hosts (decisions 502 and 503 of the base)
         // the widgets of this server, and those the apps with a tile tell in their /api/about, only for an app whose address a window may frame (the frame is their one way in, SHELL-04)
-        _widgets = [.. WidgetCatalog.Own(options, c), .. about.Entries(_apps, frames.Origins(), c.Caller!.Language == "de" ? "de" : "en")];
+        _widgets = [.. WidgetCatalog.Own(options, c), .. about.Entries(_apps, frames.Origins(), memory.LanguageOf(c.Caller!))];
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)

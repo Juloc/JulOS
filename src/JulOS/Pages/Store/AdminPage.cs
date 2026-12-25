@@ -87,25 +87,23 @@ public sealed class StoreAdminPage(ReadStore readStore, ReadStoreSources readSou
     private static Badge Count(ref Html h, int n) =>
         Badge.OfText(System.Net.WebUtility.HtmlDecode(n == 1 ? h.Plain("store.source_app_one") : h.Plain("store.source_apps").Replace("{count}", n.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)), BadgeKind.Info);
 
-    /// <summary>The sources as the docker app keeps them: a shelf in one column with the letter, the name, how many apps beside it (or that it could not be read), the whole address and the "⋮" of each. Words of the docker app, written as text.</summary>
+    /// <summary>The sources as the docker app keeps them: one card of rows with the letter, the name, how many apps beside it (or that it could not be read), the whole address and the keys of each (base <see cref="RowKeys"/>: "Load again" and "Show its apps" where the row is wide, "Remove" always in the "⋯"). Words of the docker app, written as text.</summary>
     private sealed class SourceRows(IReadOnlyList<StoreSource> sources) : IComponent
     {
         public void Write(ref Html h)
         {
             if (sources.Count == 0) { new Card("store.sources", new Muted(new T("store.sources_empty"))).Write(ref h); return; }
-            var rows = new List<ShelfApp>(sources.Count);
+            var rows = new List<IComponent>(sources.Count);
             foreach (var s in sources.OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase))
             {
                 var id = s.Id.ToString("D");
-                List<MenuItem> menu = [MenuItem.Post("store.source_fetch", "/store/admin", Ic.Refresh, false, ("part", "fetch"), ("source", id))];
-                if (s.Apps > 0) menu.Add(MenuItem.Link("store.source_show", "/store?q=" + Uri.EscapeDataString(s.Name), "grid"));
-                menu.Add(MenuItem.Link("store.remove", "/store/admin/sources/" + id + "/remove", Ic.Trash, dialog: true));
-                rows.Add(new ShelfApp(s.Name, "/store?q=" + Uri.EscapeDataString(s.Name))
-                {
-                    Line = s.Url, Tags = [s.Failed ? new Badge("store.source_unread", "danger") : Count(ref h, s.Apps)], More = new Menu("shell.head_more", [.. menu]),
-                });
+                List<MenuItem> more = [];
+                if (s.Apps > 0) more.Add(MenuItem.Link("store.source_show", "/store?q=" + Uri.EscapeDataString(s.Name), "grid"));
+                more.Add(MenuItem.Link("store.remove", "/store/admin/sources/" + id + "/remove", Ic.Trash, danger: true, dialog: true));
+                var name = new El(Tag.Span, new Text(s.Name + " "), s.Failed ? new Badge("store.source_unread", "danger") : Count(ref h, s.Apps)).Class("line");
+                rows.Add(new ListRow(new AppLead(s.Name), name, new Muted(new Text(s.Url)), new RowKeys(s.Name, MenuItem.Post("store.source_fetch", "/store/admin", Ic.Refresh, false, ("part", "fetch"), ("source", id)), [.. more])));
             }
-            new AppShelf(h.Plain("store.sources"), rows) { OneColumn = true, Menus = true }.Write(ref h);
+            new Card("store.sources", new RowList(rows)) { Flush = true }.Write(ref h);
         }
     }
 

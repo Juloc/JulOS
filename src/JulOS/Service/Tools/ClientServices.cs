@@ -11,7 +11,7 @@ namespace JulOS.Tools;
 
 /// <summary>The person's clients with the apps each has a level in, and the apps the person has a role in (to give a level in), in ONE read.</summary>
 [NoTool("what an AI client may do is the person's own to see, never an AI's tool (TOOL-04)")]
-public sealed class ReadToolClients : Service<None, ClientList>
+public sealed class ReadToolClients(JulOS.Desktop.DeskMemory desk) : Service<None, ClientList>
 {
     public override ServiceInfo Info => new(Op.Read, Permissions.Session);
 
@@ -30,11 +30,11 @@ public sealed class ReadToolClients : Service<None, ClientList>
             """, r => (Id: r.GetGuid(0), Name: r.GetString(1)), c.UserId);
         await batch.RunAsync(c.Ct);
         // the apps to choose in the form: those a level can be given in, and those a client has a level in already (to lower it)
-        var choices = apps.Items.Select(a => new ClientAppChoice(a.Id, a.Name)).ToList();
-        foreach (var l in levels.Items) if (choices.All(x => x.AppId != l.App)) choices.Add(new ClientAppChoice(l.App, l.Name));
+        var choices = apps.Items.Select(a => new ClientAppChoice(a.Id, desk.NameOf(a.Id, a.Name, c.Caller))).ToList();
+        foreach (var l in levels.Items) if (choices.All(x => x.AppId != l.App)) choices.Add(new ClientAppChoice(l.App, desk.NameOf(l.App, l.Name, c.Caller)));
         // the rows of a client (decision 139): an automatic client also shows its explicit none, the person's no; the apps it has no row in are one line "all other apps: propose" on the page, never a line per app (PERF-04: the page stays small with many apps)
         return new ClientList([.. clients.Items.Select(k => new ClientRow(k.Id, k.Name, k.Kind, k.Trusted, k.Active, k.Last,
-            [.. levels.Items.Where(l => l.Client == k.Id && (l.Level != ClientLevel.None || k.Auto)).Select(l => new ClientAppLevel(l.App, l.Name, l.Level))], k.Auto))], choices);
+            [.. levels.Items.Where(l => l.Client == k.Id && (l.Level != ClientLevel.None || k.Auto)).Select(l => new ClientAppLevel(l.App, desk.NameOf(l.App, l.Name, c.Caller), l.Level))], k.Auto))], choices);
     }
 }
 

@@ -19,7 +19,7 @@ public sealed class RegistrationPage(ReadApp read, SetAppRegistration set) : Pag
     {
         var result = await c.Run(read, IdOf(c));
         if (!result.Ok) { c.Fail(result.Error!); return; }
-        _app = result.Value.App;
+        _app = result.Value.Shown;
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)

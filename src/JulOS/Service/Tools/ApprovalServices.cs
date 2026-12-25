@@ -11,7 +11,7 @@ namespace JulOS.Tools;
 
 /// <summary>Both lists of the person in ONE batch: the open requests (waiting, approved, used) and the finished ones, and how many permissions for a chat run. No values.</summary>
 [NoTool("the approvals of an AI are the person's own to see, never an AI's tool (TOOL-04)")]
-public sealed class ReadApprovals(TimeProvider clock) : Service<None, ApprovalList>
+public sealed class ReadApprovals(TimeProvider clock, JulOS.Desktop.DeskMemory desk) : Service<None, ApprovalList>
 {
     public override ServiceInfo Info => new(Op.Read, Permissions.Session);
 
@@ -22,13 +22,14 @@ public sealed class ReadApprovals(TimeProvider clock) : Service<None, ApprovalLi
         var recent = batch.Add(ToolProposals.ListSql(false), ToolProposals.Read, c.UserId, 30);
         var grants = batch.Add(ChatGrants.CountSql, r => r.GetInt32(0), c.UserId, clock.GetUtcNow());
         await batch.RunAsync(c.Ct);
-        return new ApprovalList([.. open.Items.Select(p => p.ToApproval())], [.. recent.Items.Select(p => p.ToApproval())], grants.Items[0]);
+        Approval Named(ProposalRow p) => p.ToApproval() with { App = desk.NameOf(p.AppId, p.AppName, c.Caller) };
+        return new ApprovalList([.. open.Items.Select(Named)], [.. recent.Items.Select(Named)], grants.Items[0]);
     }
 }
 
 /// <summary>The sheet of one request in ONE batch: the values exactly as they will be sent (only while it waits or is approved), what the app and the agent said, the fingerprint the buttons echo, and whether "for this chat" is offered (a routine request with a chat, whose client may still ask for writes) or "for this session" (a dangerous request with a chat for a tool the list names, <see cref="ToolRules.SessionGrantable"/>, under the same rule).</summary>
 [NoTool("the approvals of an AI are the person's own to see, never an AI's tool (TOOL-04)")]
-public sealed class ReadApprovalSheet(ToolProposals proposals) : Service<Guid, ApprovalSheet>
+public sealed class ReadApprovalSheet(ToolProposals proposals, JulOS.Desktop.DeskMemory desk) : Service<Guid, ApprovalSheet>
 {
     public override ServiceInfo Info => new(Op.Read, Permissions.Session) { Secret = true };
 
@@ -48,7 +49,7 @@ public sealed class ReadApprovalSheet(ToolProposals proposals) : Service<Guid, A
         var (kind, active, level) = client.Items.Count == 1 ? client.Items[0] : (ClientKind.Agent, false, ClientLevel.None);
         var canChat = p.State == "waiting" && !p.GoesOut && active && ToolRules.CanChat(p.Danger, p.Chat, level == ClientLevel.Propose);
         var canSession = p.State == "waiting" && !p.GoesOut && active && level == ClientLevel.Propose && Allowing.CanSession(p.Danger, p.Chat, origins.Items.Count == 1 && ToolRules.SessionGrantable(origins.Items[0].Origin, origins.Items[0].Docker, p.Tool));
-        return new ApprovalSheet(p.ToApproval(), p.Fingerprint, sealedValues.Items.Count == 1 ? proposals.Open(sealedValues.Items[0], p.Id) : null, p.Preview, p.Reason, kind, canChat, canSession);
+        return new ApprovalSheet(p.ToApproval() with { App = desk.NameOf(p.AppId, p.AppName, c.Caller) }, p.Fingerprint, sealedValues.Items.Count == 1 ? proposals.Open(sealedValues.Items[0], p.Id) : null, p.Preview, p.Reason, kind, canChat, canSession);
     }
 }
 

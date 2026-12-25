@@ -12,9 +12,9 @@ namespace JulOS.Tools;
 /// </summary>
 public static class ChatGrants
 {
-    public const string Columns = "g.id, c.name, a.name, g.chat, g.created_at, g.expires_at, g.ended_at, g.ended_by, g.uses, g.last_used_at, g.tool";
+    public const string Columns = "g.id, c.name, a.name, g.chat, g.created_at, g.expires_at, g.ended_at, g.ended_by, g.uses, g.last_used_at, g.tool, g.app_id";
 
-    public static ChatGrant Read(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.Time(4), r.Time(5), r.IsDBNull(6) ? null : r.Time(6), r.TextOrNull(7), r.GetInt32(8), r.IsDBNull(9) ? null : r.Time(9), r.TextOrNull(10));
+    public static ChatGrant Read(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.Time(4), r.Time(5), r.IsDBNull(6) ? null : r.Time(6), r.TextOrNull(7), r.GetInt32(8), r.IsDBNull(9) ? null : r.Time(9), r.TextOrNull(10)) { AppId = r.GetGuid(11) };
 
     /// <summary>The statement of the person's list: the running ones first, then what ended in the last two days.</summary>
     public const string ListSql = $"""

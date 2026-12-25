@@ -3,6 +3,7 @@ using Base.Data;
 using Base.Service;
 using Base.Ui;
 using Base.Web.Desk;
+using JulOS.Store;
 using JulOS.Access;
 using JulOS.Hub;
 using JulOS.Links;
@@ -38,7 +39,42 @@ public sealed class DeskMemory
     internal Task<bool> WaitAsync(TimeSpan time, CancellationToken ct) => _wake.WaitAsync(time, ct);
 
     /// <summary>The apps a person has a tile for: the apps they have a role in (the owner of the centre: every app that is on) and JulOS's own places they may open, with the names in their language. At most one tile per id.</summary>
-    public IReadOnlyList<AppEntry> AppsFor(Caller caller) => DeskTiles.For(_snapshot, caller.UserId, caller.Language == "de" ? "de" : "en", StorePictures);
+    public IReadOnlyList<AppEntry> AppsFor(Caller caller) => DeskTiles.For(_snapshot, caller.UserId, LanguageOf(caller), StorePictures, _names);
+
+    private Func<Caller, string>? _language;
+
+    /// <summary>The host hands over the texts once the services exist: then the language of a person who follows the browser is the browser's, as the page's texts are.</summary>
+    public void Bind(TextCatalog texts, IHttpContextAccessor http) => _language = caller => texts.For(caller.Language, http.HttpContext?.Request.Headers.AcceptLanguage).Language;
+
+    /// <summary>"de" or "en", the language of this person's page.</summary>
+    public string LanguageOf(Caller caller) => (_language?.Invoke(caller) ?? caller.Language) == "de" ? "de" : "en";
+
+    private volatile IReadOnlyDictionary<string, AppSummary> _names = new Dictionary<string, AppSummary>(StringComparer.Ordinal);
+
+    /// <summary>The names per language of the docker app's entries (by the app's id), from every read of its catalog. An entry without names keeps what was known of it.</summary>
+    public void RememberNames(IEnumerable<DockerApp> apps)
+    {
+        var next = new Dictionary<string, AppSummary>(_names, StringComparer.Ordinal);
+        foreach (var a in apps) if (a.Labels is { } l && next.Count < 1000) next[a.Id] = l;
+        _names = next;
+    }
+
+    /// <summary>
+    /// The name a person is shown for an app, the ONE way for every page: the store entry's name in their language when the app is the entry's by its id (kept with its link), else the name of the connection without its address, the address again only where two apps would share a name
+    /// (<see cref="AppNames"/>). Never a guess from the name.
+    /// </summary>
+    public string NameOf(Guid app, string fallback, Caller caller)
+    {
+        var language = LanguageOf(caller);
+        var apps = _snapshot.Apps;
+        var at = -1;
+        for (var i = 0; i < apps.Count; i++) if (apps[i].Id == app) { at = i; break; }
+        if (at < 0) return fallback;
+        return AppNames.Shown([.. apps.Select(a => (new AppEntry(a.Id.ToString("D"), DeskTiles.StoreName(_names, a.LinkId, language) ?? a.Name, "", a.Href), (string?)a.Href))])[at].Name;
+    }
+
+    /// <summary>The store entry's name for a link's app id, or null when there is none.</summary>
+    public string? StoreName(string? appId, Caller caller) => DeskTiles.StoreName(_names, appId, LanguageOf(caller));
 
     /// <summary>The connected machines app the person has a tile for, which stands in the place of JulOS's own tile; null: none, the built-in place stays.</summary>
     public Guid? MachinesAppFor(Guid person) => DeskTiles.MachinesApp(_snapshot, person)?.Id;

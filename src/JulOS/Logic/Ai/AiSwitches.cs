@@ -31,7 +31,7 @@ public sealed class AiSwitches(NpgsqlDataSource db, AiChoiceCaller caller, DeskM
         {
             var tile = tiles.FirstOrDefault(t => t.Id == r.Id.ToString("D"));
             var picture = tile?.ImageHref ?? FamilyPictures.For(r.LinkId, r.Origin + "/") ?? DeskPaths.Icon(r.Id.ToString("D"));
-            return new AiApp(r.Id, tile?.Name ?? r.Name, picture, r.Origin, r.Client, r.Alg, r.Private, r.LinkId == AiPaths.SingleAppId);
+            return new AiApp(r.Id, tile?.Name ?? desk.NameOf(r.Id, r.Name, who), picture, r.Origin, r.Client, r.Alg, r.Private, r.LinkId == AiPaths.SingleAppId);
         })];
     }
 

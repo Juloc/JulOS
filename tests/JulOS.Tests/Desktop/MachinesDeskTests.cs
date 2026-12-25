@@ -30,6 +30,20 @@ public class MachinesDeskTests
     }
 
     [Fact]
+    public void A_tile_takes_the_store_entry_s_name_in_the_person_s_language_by_the_id_of_its_link_only()
+    {
+        var names = new Dictionary<string, JulOS.Store.AppSummary> { ["calendar"] = new("Kalender", "Calendar") };
+        var linked = new DeskApp(App, "Calendar", "https://c.example.com/", "calendar", "calendar");
+        var unlinked = new DeskApp(Other, "calendar", "https://d.example.com/", null, null);          // the name alone is never a match
+
+        var tiles = DeskTiles.For(Snap(linked, unlinked), Person, "de", NoPictures, names);
+
+        Assert.Equal("Kalender", tiles.Single(t => t.Id == App.ToString("D")).Name);
+        Assert.Equal("calendar", tiles.Single(t => t.Id == Other.ToString("D")).Name);
+        Assert.Equal("Calendar", DeskTiles.For(Snap(linked), Person, "en", NoPictures, names).Single(t => t.Id == App.ToString("D")).Name);
+    }
+
+    [Fact]
     public void Without_the_app_without_the_right_or_after_it_is_gone_the_built_in_tile_stays()
     {
         foreach (var (snap, person) in new[] { (Snap(), Person), (Snap(Machines()), Stranger), (Snap(Machines(null)), Person), (Snap(Machines("notes")), Person) })

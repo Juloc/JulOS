@@ -7,7 +7,7 @@ namespace JulOS.People;
 
 /// <summary>What JulOS knows of one person, in ONE batch: the apps that are on, their roles (given, and those of an open invitation), the signed-in devices and how they sign in. The owner of the centre alone; an unknown person has no sign-in facts (404).</summary>
 [NoTool("the administration of the people is not a tool (TOOL-04)")]
-public sealed class ReadPersonAccess : Service<Guid, PersonAccess>
+public sealed class ReadPersonAccess(JulOS.Desktop.DeskMemory desk) : Service<Guid, PersonAccess>
 {
     public override ServiceInfo Info => new(Op.Read, HubPermissions.Centre, Area.Admin);
 
@@ -24,6 +24,6 @@ public sealed class ReadPersonAccess : Service<Guid, PersonAccess>
         await batch.RunAsync(c.Ct);
         if (owner.Items.FirstOrDefault() != c.UserId) return CentreErrors.OwnerOnly;
         if (facts.Items.Count == 0) return Error.NotFound("people.unknown", "No such person.");
-        return new PersonAccess(c.UserId, apps.Items, roles.Items, invited.Items, devices.Items, facts.Items[0]);
+        return new PersonAccess(c.UserId, [.. apps.Items.Select(a => a with { Name = desk.NameOf(a.Id, a.Name, c.Caller) })], roles.Items, invited.Items, devices.Items, facts.Items[0]);
     }
 }

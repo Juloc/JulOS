@@ -8,12 +8,12 @@ namespace JulOS.Tools;
 
 /// <summary>The grants of the person (the running ones first, then what ended in the last two days), in ONE read. Never a value, never the session of the chat (only the derived id's first characters).</summary>
 [NoTool("the permissions for chats are the person's own to see, never an AI's tool (TOOL-04)")]
-public sealed class ReadChatGrants(TimeProvider clock) : Service<None, ChatGrantList>
+public sealed class ReadChatGrants(TimeProvider clock, JulOS.Desktop.DeskMemory desk) : Service<None, ChatGrantList>
 {
     public override ServiceInfo Info => new(Op.Read, Permissions.Session);
 
     protected override async ValueTask<Result<ChatGrantList>> Run(Call<None> c) =>
-        new ChatGrantList(await c.Sql.QueryAsync(ChatGrants.ListSql, ChatGrants.Read, c.Ct, c.UserId, clock.GetUtcNow()));
+        new ChatGrantList([.. (await c.Sql.QueryAsync(ChatGrants.ListSql, ChatGrants.Read, c.Ct, c.UserId, clock.GetUtcNow())).Select(g => g with { App = desk.NameOf(g.AppId, g.App, c.Caller) })]);
 }
 
 /// <summary>Ends one running grant of the person: the next call of that chat asks again. Not there, not theirs or over already: <c>tool.grant_missing</c>.</summary>

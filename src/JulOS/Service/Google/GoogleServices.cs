@@ -16,7 +16,7 @@ namespace JulOS.Google;
 /// are known. The owner of the centre alone (decision 18). ONE batch of the read connection and one question to the docker app.
 /// </summary>
 [NoTool("the Google client is the owner's setting and holds a secret, never a tool (TOOL-04)")]
-public sealed class ReadGoogleClient(DockerAppClient docker) : Service<None, GoogleView>
+public sealed class ReadGoogleClient(DockerAppClient docker, Desktop.DeskMemory desk) : Service<None, GoogleView>
 {
     public override ServiceInfo Info => new(Op.Read, HubPermissions.Centre, Area.Admin);
 
@@ -43,6 +43,7 @@ public sealed class ReadGoogleClient(DockerAppClient docker) : Service<None, Goo
         try
         {
             var catalog = await (await docker.OpenAsync(settings, c.Ct)).AppsAsync(c.Ct);
+            desk.RememberNames(catalog.Apps);
             installed.AddRange(catalog.Apps.Where(a => a.Installed).Select(a => a.Id));
             foreach (var a in catalog.Apps.Where(a => a.Installed && (a.HubScopes ?? []).Contains(LinkRules.Google)))
             {
@@ -54,12 +55,16 @@ public sealed class ReadGoogleClient(DockerAppClient docker) : Service<None, Goo
                 var use = (grant ?? (at.Origin is null ? null : at)) is { } link && link.Scopes.Contains(LinkRules.Google) ? GoogleUse.Uses : grant is not null ? GoogleUse.Missing : GoogleUse.Unreachable;
                 var origin = grant?.Origin ?? at.Origin;
                 foreach (var l in mine) covered.Add(l.Origin);
-                apps.Add(new GoogleApp(a.Id, a.Label, a.Labels, origin is null ? null : StoreRules.WithPath(ToolRules.OriginOf(origin), a.Path), a.HasIcon, use));
+                apps.Add(new GoogleApp(a.Id, desk.StoreName(a.Id, c.Caller) ?? a.Label, a.Labels, origin is null ? null : StoreRules.WithPath(ToolRules.OriginOf(origin), a.Path), a.HasIcon, use));
             }
         }
         catch (DockerAppException) { away = true; }
         // an app that holds the right and is not in the list above (the owner connected it by hand, or the docker app is away) uses Google all the same
-        apps.AddRange(holding.Items.Where(h => !covered.Contains(h.Origin)).Select(h => new GoogleApp(live.Items.FirstOrDefault(l => l.Origin == h.Origin).App, h.Name, null, ToolRules.OriginOf(h.Origin), false, GoogleUse.Uses)));
+        apps.AddRange(holding.Items.Where(h => !covered.Contains(h.Origin)).Select(h =>
+        {
+            var app = live.Items.FirstOrDefault(l => l.Origin == h.Origin).App;
+            return new GoogleApp(app, desk.StoreName(app, c.Caller) ?? Desktop.AppNames.Plain(h.Name, h.Origin), null, ToolRules.OriginOf(h.Origin), false, GoogleUse.Uses);
+        }));
         return new GoogleView(stored?.ClientId, stored is not null, stored?.Version ?? 0, stored?.UpdatedAt, listed, address, address is not null && GoogleRules.Listed(listed, address),
             [.. apps.OrderBy(a => a.Name, StringComparer.OrdinalIgnoreCase)], away, installed);
     }

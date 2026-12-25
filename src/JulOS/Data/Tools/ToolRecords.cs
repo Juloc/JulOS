@@ -75,6 +75,8 @@ public sealed record ApprovalChoice(Guid Id, string Fingerprint, bool Stop = fal
 /// <summary>A "yes for this chat" (<see cref="Tool"/> null: all normal tools of the app) or "for this session" (<see cref="Tool"/>: that one dangerous tool) as the list shows it: who, which app, which chat (the first characters of its derived id), when it began, when it ends, how often it was used, and how it ended.</summary>
 public sealed record ChatGrant(Guid Id, string Client, string App, string Chat, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, DateTimeOffset? EndedAt, string? EndedBy, int Uses, DateTimeOffset? LastUsedAt, string? Tool = null)
 {
+    public Guid AppId { get; init; }
+
     public bool Active(DateTimeOffset now) => EndedAt is null && ExpiresAt > now;
 }
 

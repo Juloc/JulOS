@@ -11,7 +11,7 @@ namespace JulOS.Tools;
 
 /// <summary>The setup in ONE batch: the address of the AI app, and every registered app with what is set for it (the owner only, as every page of the centre).</summary>
 [NoTool("the administration of the sign-in centre is not a tool (TOOL-04)")]
-public sealed class ReadToolSetup : Service<None, ToolSetup>
+public sealed class ReadToolSetup(JulOS.Desktop.DeskMemory desk) : Service<None, ToolSetup>
 {
     public override ServiceInfo Info => new(Op.Read, HubPermissions.Centre, Area.Admin);
 
@@ -25,7 +25,7 @@ public sealed class ReadToolSetup : Service<None, ToolSetup>
             r => new ToolSetupApp(r.GetGuid(0), r.GetString(1), r.TextOrNull(2), r.TextOrNull(3)));
         await batch.RunAsync(c.Ct);
         if (!people.Items.Any(p => p.Owner && p.Id == c.UserId)) return CentreErrors.OwnerOnly;
-        return new ToolSetup(ai.Items.Count == 1 ? ToolRules.OriginOf(ai.Items[0]) : null, apps.Items);
+        return new ToolSetup(ai.Items.Count == 1 ? ToolRules.OriginOf(ai.Items[0]) : null, [.. apps.Items.Select(a => a with { Name = desk.NameOf(a.AppId, a.Name, c.Caller) })]);
     }
 }
 

@@ -20,7 +20,7 @@ public sealed class AppSecretPage(ReadApp read, NewAppSecret make) : Page
     {
         var result = await c.Run(read, IdOf(c));
         if (!result.Ok) { c.Fail(result.Error!); return; }
-        _app = result.Value.App;
+        _app = result.Value.Shown;
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -51,7 +51,7 @@ public abstract class AppEnabledPage(ReadApp read, SetAppEnabled set, bool enabl
     {
         var result = await c.Run(read, IdOf(c));
         if (!result.Ok) { c.Fail(result.Error!); return; }
-        _app = result.Value.App;
+        _app = result.Value.Shown;
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -88,7 +88,7 @@ public sealed class AppDeletePage(ReadApp read, DeleteApp delete) : Page
     {
         var result = await c.Run(read, IdOf(c));
         if (!result.Ok) { c.Fail(result.Error!); return; }
-        _app = result.Value.App;
+        _app = result.Value.Shown;
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -126,7 +126,7 @@ public sealed class AppRolePage(ReadApp read, SetAppRole set, Base.Web.Notificat
         if (!result.Ok) { c.Fail(result.Error!); return; }
         var user = UserOf(c);
         if (result.Value.People.FirstOrDefault(p => p.Id == user) is not { Owner: false } person) { c.Fail(CentreErrors.PersonMissing); return; }
-        _app = result.Value.App;
+        _app = result.Value.Shown;
         _person = person;
         _role = result.Value.Assignments.FirstOrDefault(a => a.UserId == user)?.Role ?? "";
     }

@@ -52,7 +52,7 @@ public sealed class AppPage(ReadApp read) : Page
     {
         var a = _detail.App;
         var id = a.Id;
-        page.TitleOf(a.Name).Back("/centre").Layout("narrow stack");
+        page.TitleOf(_detail.Shown.Name).Back("/centre").Layout("narrow stack");
         // the steps stand in the head on a computer (InHeadWide), each opens as a dialog over this page (P2 to P4)
         page.Add(new ActionBar(null, null,
             new LinkButton($"/centre/apps/{id}/edit", "centre.edit", ButtonKind.Outline) { IconName = Ic.Edit, Dialog = true },

@@ -56,6 +56,7 @@ public sealed class ReadStore(DockerAppClient docker, JulOS.Desktop.DeskMemory d
         {
             var catalog = await (await docker.OpenAsync(settings, c.Ct)).AppsAsync(c.Ct);
             (state, caddy, database) = (catalog.State, catalog.CaddyConnected, catalog.DatabaseConfigured);
+            desk.RememberNames(catalog.Apps);
             apps = [.. catalog.Apps.Select(a =>
             {
                 var last = latest.Items.FirstOrDefault(l => l.App == a.Id);

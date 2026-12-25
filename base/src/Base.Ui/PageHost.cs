@@ -889,6 +889,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
     private async ValueTask<HintData?> ReadHintAsync(HttpContext ctx, Caller? caller, CancellationToken ct)
     {
         var name = Cookies.HintName(app, ctx.Request.IsHttps);
+        if (ctx.Request.Path == OutsideWindow.DonePath) return null;          // the window of a connect only passes on: the hint is for the page that waits (decision 1054)
         if (ctx.Request.Headers.ContainsKey(ProbeHeader)) return null;        // the dialog script only asks whether the page is still there; the hint stays for the page it reloads
         if (!ctx.Request.Cookies.TryGetValue(name, out var raw)) return null;
         ctx.Response.Cookies.Append(name, "", Cookies.Options(ctx.Request, TimeSpan.Zero));

@@ -12,6 +12,7 @@
 //   baseDesk.forget(id)                            // the session ended
 //   baseDesk.front(id, win)                        // the window <win> of session <id> is in front on its machine (taken only while this window is the desk's front one)
 //   baseDesk.keys(all)                             // true: this program wants ALL keys (a remote computer), also Ctrl+W, Alt+Tab, the Windows key and Esc; the desk holds them for it while its window is in front and in full screen, false gives them back
+//   baseDesk.back(can)                             // back means back (decision 1061, Return.js): whether this page can go back; the desk may answer on('back') (go back now) and on('backbar') (the desk draws the arrow, the page hides its own). Never an address
 //   baseDesk.bar(tools)                            // the tools of this window's bar, drawn by the desk in the title bar (fields: DeskOpenFilter.js cleanTools); [] gives the plain title back
 // What comes back is taken only from window.parent at the desk origin and with the fixed shapes below; anything else is dropped. The desk binds a session to the window that told it,
 // and asks only that window; the program still checks that an ask is for its current session and a window it told last (no action on a machine it no longer shows).
@@ -69,6 +70,7 @@ export function fromDesk(data) {
     if (data.apps !== undefined) { if (!Array.isArray(data.apps) || data.apps.length > 80 || !data.apps.every((a) => typeof a === 'string' && ID.test(a))) return null; m.apps = [...data.apps]; }
     return m;
   }
+  if (data.t === 'base.desk.back' || data.t === 'base.desk.backbar') return Object.keys(data).length === 1 ? { type: data.t.slice('base.desk.'.length) } : null;
   if (data.t === 'base.desk.blur') return { type: 'blur' };
   if (data.t === 'base.desk.nozoom') return { type: 'nozoom' };
   if (data.t === 'base.desk.sizing') return typeof data.on === 'boolean' ? { type: 'sizing', on: data.on } : null;
@@ -80,7 +82,7 @@ export function fromDesk(data) {
   return null;
 }
 
-const listeners = { hello: new Set(), remote: new Set(), tool: new Set(), blur: new Set(), keys: new Set(), sizing: new Set() };
+const listeners = { hello: new Set(), remote: new Set(), tool: new Set(), blur: new Set(), keys: new Set(), sizing: new Set(), back: new Set(), backbar: new Set() };
 // the desk behaves like an installed app and asks the same of its programs (decision 996): no zoom here either, but selecting stays as this app has it. The stylesheet goes first, so its layer is the lowest.
 function noZoom() {
   const root = document.documentElement;
@@ -121,6 +123,7 @@ Object.assign(baseDesk, {
   front(id, win) { return send({ t: 'base.desk.front', id, win }); },
   keys(all) { if (typeof all !== 'boolean') return false; allKeys = all; return send({ t: 'base.desk.keys', all }); },
   bar(tools) { return send({ t: 'base.desk.bar', tools }); },
+  back(can) { return typeof can === 'boolean' && send({ t: 'base.desk.back', can }); },
 });
 
 export const baseDock = {

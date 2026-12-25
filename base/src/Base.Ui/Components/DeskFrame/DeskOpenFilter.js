@@ -221,3 +221,15 @@ export const allowOf = (named) => ['fullscreen', 'clipboard-write', ...String(na
 
 // Whether the desk names "keys" for this app: then it holds all keys for its program in full screen when the program says that it wants them (FrameKeys.js, decision 967).
 export const wantsKeys = (named) => String(named ?? '').split(/\s+/).includes('keys');
+
+/**
+ * The page in a window says whether it can go back (decision 1061, Return.js): {kind: 'back', can}, or null (drop it). The same rule of window and origin as {@link acceptOpen}, a function of its own so that a desk that does not
+ * draw the arrow yet takes nothing of it. The message is exactly {t: "base.desk.back", can}: no address, nothing else. The desk answers {t: "base.desk.backbar"} (it draws the arrow) and {t: "base.desk.back"} (go back).
+ */
+export function acceptBack(event, frameWindow, appOrigin) {
+  if (!event || !frameWindow || event.source !== frameWindow) return null;
+  if (typeof appOrigin !== 'string' || appOrigin === '' || appOrigin === 'null' || event.origin !== appOrigin) return null;
+  const data = event.data;
+  if (!plain(data) || data.t !== 'base.desk.back' || typeof data.can !== 'boolean' || Object.keys(data).length !== 2) return null;
+  return { kind: 'back', can: data.can };
+}

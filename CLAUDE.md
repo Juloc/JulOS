@@ -2,7 +2,7 @@
 
 > **JulOS on the base.** This repository is the new JulOS (the former `next/` folder, moved to the root by decision 105). [docs/ON-BASE.md](docs/ON-BASE.md) is the map and holds the owner's answers; the scope is [docs/SCOPE.md](docs/SCOPE.md), new ideas go into [docs/IDEAS.md](docs/IDEAS.md), not into code. The old JulOS (last release 0.37.0) is in git history; its docs are in `docs/archive/`, its open fixes in [docs/PORT-LIST.md](docs/PORT-LIST.md).
 
-Built on the shared base of the app family. base version: **2.0.1-dev.115** (the copy in `base/`).
+Built on the shared base of the app family. base version: **2.0.1-dev.119** (the copy in `base/`).
 
 0. **The owner's ground rules apply on top** (the agent rules: English, the three-part summary, approvals, nothing private, look versions up live, lessons). On the owner's machine they load by themselves from `~/.claude/CLAUDE.md`.
 1. **The rulebook is [base/RULES.md](base/RULES.md).** Every rule there applies here; cite the numbers (`AUTH-03`) in comments and reviews. A SHOULD rule that this app does not follow is written down with its reason in `docs/DECISIONS.md`. How a page, a service and a component are written: [base/GUIDE.md](base/GUIDE.md).

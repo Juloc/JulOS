@@ -40,10 +40,13 @@ public sealed class Form(string action, params IComponent[] children) : ICompone
     /// <summary>A form for a larger edit (a dialog, a page of its own): leaving with unsaved changes asks first (decision 877, <c>LeaveGuard.js</c>).</summary>
     public bool Guard { get; init; }
 
+    /// <summary>The form of a page of its own (<see cref="FormPage{T}"/>): a post of it is a step that was sent, whatever its address (<c>data-own-form</c>, Return.js, decision 1061).</summary>
+    internal bool Own { get; init; }
+
     public void Write(ref Html h)
     {
         var swap = !Get && Swap.Open(ref h, SwapParts);
-        Begin(ref h, action, Layout, Id, Get, autosave: Autosave ? Reload : null, guard: Guard, multipart: Multipart);
+        Begin(ref h, action, Layout, Id, Get, autosave: Autosave ? Reload : null, guard: Guard, multipart: Multipart, own: Own);
         if (!Get && Confirms is { } purpose) WriteConfirms(ref h, purpose);
         // a form with an id says which form it is in its post, so a page of several forms knows which one was sent and the others keep their own values (FormState)
         if (!Get && Id is not null) { h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, FormState.FormField); h.Set(Attr.Value, Id); }
@@ -89,7 +92,7 @@ public sealed class Form(string action, params IComponent[] children) : ICompone
     }
 
     /// <summary>Opens a form and writes its hidden token. For a component that writes its own markup (a button of a row): it closes the form itself.</summary>
-    internal static void Begin(ref Html h, string action, string layout, string? id = null, bool get = false, bool dialog = false, bool newTab = false, bool multipart = false, string? autosave = null, bool guard = false)
+    internal static void Begin(ref Html h, string action, string layout, string? id = null, bool get = false, bool dialog = false, bool newTab = false, bool multipart = false, string? autosave = null, bool guard = false, bool own = false)
     {
         h.Open(Tag.Form); if (layout.Length > 0) h.Class(layout);
         if (id is not null) h.Set(Attr.Id, id);
@@ -100,6 +103,7 @@ public sealed class Form(string action, params IComponent[] children) : ICompone
         // the attributes of the form itself, before the first field is written
         if (autosave is not null) AutoSave.Mark(ref h, autosave);
         if (guard) { h.Use("c/LeaveGuard.js"); h.Set(Attr.Data("guard"), h.Posted is { Unsaved: true } ? "changed" : ""); }
+        if (own) h.Flag(Attr.Data("own-form"));
         if (!get && h.FormToken is { } token) Token(ref h, token);
     }
 
@@ -301,7 +305,7 @@ public sealed class FormControl : IComponent
             if (_kind == ControlKind.Search) { h.Open(Tag.Div); h.Class("search"u8); Icon.Write(ref h, Ic.Search); }
             if (_reveal) { h.Use("kit.js"); h.Open(Tag.Div); h.Class("input-group"u8); h.Class("pw"u8); }
             if (_unit is not null) { h.Open(Tag.Div); h.Class("amount-field"u8); }
-            if (_kind == ControlKind.Date) { DatePickerOpen(ref h); DateRange.WriteButton(ref h, value, "", false, _placeholderKey ?? "datepicker.empty", null, _id, _hintKey, error); }
+            if (_kind == ControlKind.Date) { DatePickerOpen(ref h); DateRange.WriteField(ref h, value, null, _placeholderKey ?? "datepicker.empty", _id, _hintKey, error); }
             h.Open(Tag.Input); h.Class("input"u8); if (_class is not null) h.Class(_class);
             h.Set(Attr.Id, _id); h.Set(Attr.NameOf, _name);
             h.Set(Attr.Type, _kind switch { ControlKind.Password => "password", ControlKind.Number => "number", ControlKind.Date => "date", ControlKind.Month => "month", ControlKind.Time => "time", ControlKind.Search => "search", _ => "text" });
@@ -331,7 +335,7 @@ public sealed class FormControl : IComponent
         FieldFrame.End(ref h, _id, _hintKey, error, _hintWords);
     }
 
-    /// <summary>The date picker of the base (<c>b-date</c>, <c>DatePicker.js</c>): with script it shows the day in the page's language with a calendar and keeps the ISO value in this input; without script the native field works.</summary>
+    /// <summary>The date picker of the base (<c>b-date</c>, <c>DatePicker.js</c>): with script a text to type a day into, in the page's language, with a calendar, that keeps the ISO value in this input; without script the native field works.</summary>
     private void DatePickerOpen(ref Html h) => DateRange.OpenPicker(ref h, _placeholderKey ?? "datepicker.empty", false);
 
     private void Common(ref Html h, string? error, bool focus)

@@ -50,6 +50,14 @@ public sealed class DeskWin(AppEntry app, DeskWindow place, IComponent body) : I
         h.Close(Tag.Button);
     }
 
+    // back means back (decision 1065): the arrow at the start of the title bar, hidden until the page in the window says it can go back or not (Desk.js, which also switches it off)
+    private static void Back(ref Html h)
+    {
+        h.Open(Tag.Button); h.Class("d-wc"u8); h.Class("d-wback"u8); h.Set(Attr.Type, "button"); h.Set(DataAct, "back"); h.AttrT(Attr.AriaLabel, "desk.back"); h.AttrT(Attr.Title, "desk.back"); h.Flag(Attr.Hidden);
+        Icon.WriteSmall(ref h, Ic.ArrowLeft);
+        h.Close(Tag.Button);
+    }
+
     // the sign for a tab of its own (decision 1051): a real link to the same address as the window menu's line; the script keeps both current (Desk.js #apartAt)
     private static void Apart(ref Html h, string href)
     {
@@ -74,6 +82,7 @@ public sealed class DeskWin(AppEntry app, DeskWindow place, IComponent body) : I
         var a = app;
         var title = new Inline((ref Html w) =>
         {
+            Back(ref w);
             new AppIcon(filled).Write(ref w);
             w.Open(Tag.B); if (Bar is not null) w.Class("sr-only"u8); w.Text(Title is { Length: > 0 } ? Title : a.Name); w.Close(Tag.B);
             if (Bar is { } bar) { w.Open(Tag.Span); w.Class("d-wtools"u8); bar.Write(ref w); w.Close(Tag.Span); }

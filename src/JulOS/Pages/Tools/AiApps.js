@@ -3,7 +3,7 @@ let asked = null;
 
 document.addEventListener('click', (e) => {
   const box = e.target instanceof Element && e.target.closest('[data-ai-ask]');
-  if (box && e.target.closest('a[href]')) asked = box.querySelector('.ki-zurueck form');
+  if (box && e.target.closest('a[href]')) asked = box.querySelector('[data-ai-back] form');
 }, true);
 
 const back = () => {

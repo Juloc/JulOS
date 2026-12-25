@@ -118,7 +118,7 @@ public partial class AiSwitchTests
         var page = await w.VisitAsync();
         Assert.Equal(HttpStatusCode.OK, page.Status);
         Assert.Contains("loading", World.Row(page.Html, "Calendar"));
-        Assert.DoesNotContain("ki-leer", page.Html);          // while the apps are asked every line keeps its place
+        Assert.DoesNotContain("switch-none", page.Html);          // while the apps are asked every line keeps its place
 
         Assert.DoesNotContain("name=\"was\"", page.Html);
         Assert.Contains("<b-autostart", page.Html);
@@ -150,11 +150,12 @@ public partial class AiSwitchTests
         Assert.False(Has(cal, "AI may do things"));
         var money = World.Row(page.Html, "Finance");
         Assert.False(Has(money, "Uses the AI"));
-        Assert.Contains("ki-leer", money);          // a switch that is not there takes no line in a narrow table
+        Assert.Contains("switch-none", money);          // a switch that is not there takes no line in a narrow table
         Assert.True(Checked(money, "AI may do things"));
         var todo = World.Row(page.Html, "Todo");
         Assert.Contains("href=\"" + Todo + "/settings/outside/ai/allow\"", todo);
-        Assert.False(Has(todo, "Uses the AI"));
+        Assert.DoesNotContain("name=\"was\" value=\"use\"", todo);
+        Assert.Contains("switch-word", todo);          // the column's word beside the key on a phone
         Assert.Contains("1 of 3 use the AI", page.Html);
 
         foreach (var (body, status, said) in new[]
@@ -174,6 +175,7 @@ public partial class AiSwitchTests
             var row = World.Row((await w.PressAsync("nochmal", "", ("app", w.CalApp.ToString()))).Html, "Calendar");
             Assert.Contains(said, row);
             Assert.DoesNotContain("name=\"was\"", row);
+            Assert.Contains("disabled", row);          // both switches pale, so the row keeps its height
         }
     }
 

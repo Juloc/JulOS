@@ -72,7 +72,7 @@ public sealed class CardChoicePage(ReadCardChoice read, SaveCardChoice save, Rea
 
     public override void Define(PageBody page)
     {
-        page.Title("aicards.title").Layout("stack ai-page");
+        page.Title("aicards.title").Layout("narrow stack");
         page.Add(AiTabs.Bar(options, Address));
         if (_rows.Count > 0)
         {

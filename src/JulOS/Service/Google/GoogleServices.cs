@@ -71,7 +71,7 @@ public sealed class ReadGoogleClient(DockerAppClient docker) : Service<None, Goo
 /// id and the version, never the secret.
 /// </summary>
 [NoTool("a secret is entered by a person, never by an AI; a step-up guards it.")]
-public sealed class SaveGoogleClient(SecretBox box, AuditStore audit, TimeProvider clock) : Service<GoogleSaveInput, None>
+public sealed class SaveGoogleClient(SecretBox box, AuditStore audit, TimeProvider clock, Desktop.DeskMemory desk) : Service<GoogleSaveInput, None>
 {
     public const string Purpose = "google.client", Event = "google.saved";
 
@@ -87,6 +87,7 @@ public sealed class SaveGoogleClient(SecretBox box, AuditStore audit, TimeProvid
         var oldSecret = old is null ? null : GoogleStore.Open(box, old);
         var secret = read.Secret ?? (old?.ClientId == read.ClientId ? oldSecret : null);
         if (secret is null) return CentreErrors.Field(GoogleRules.Secret, "required");          // a first save, a new client id, or a stored secret that no longer opens: the person types one (an old secret never pairs with another client)
+        desk.Poke();          // "Google trennen" may appear in the settings menu
         var now = clock.GetUtcNow();
         int version;
         if (old is null)
@@ -106,7 +107,7 @@ public sealed class SaveGoogleClient(SecretBox box, AuditStore audit, TimeProvid
 
 /// <summary>The owner takes the Google client away: the apps that ask are told "not set" (404) from then on. The same fresh proof as a save (AUTH-15); the owner alone. History: <c>google.removed</c>.</summary>
 [NoTool("a secret is the owner's setting, never an AI's; a step-up guards it.")]
-public sealed class RemoveGoogleClient(AuditStore audit) : Service<None, None>
+public sealed class RemoveGoogleClient(AuditStore audit, Desktop.DeskMemory desk) : Service<None, None>
 {
     public const string Purpose = "google.remove", Event = "google.removed";
 
@@ -115,6 +116,7 @@ public sealed class RemoveGoogleClient(AuditStore audit) : Service<None, None>
     protected override async ValueTask<Result<None>> Run(Call<None> c)
     {
         if (!await AppRegistry.IsOwnerAsync(c.Tx, c.UserId, c.Ct)) return CentreErrors.OwnerOnly;
+        desk.Poke();          // "Google trennen" leaves the settings menu
         if (await GoogleStore.DeleteAsync(c.Tx, c.Ct) > 0) await audit.AddAsync(c.Tx, c.Caller.Name, Event, c.Client.Address, "the Google client was removed", c.Ct);
         return new None();
     }

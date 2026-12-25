@@ -26,6 +26,9 @@ public sealed class DeskMemory
     /// <summary>The origins a window may show: the list <c>DeskOptions.AppOrigins</c> hands to the base (it checks each again).</summary>
     public IReadOnlyList<string> Origins() => _snapshot.Origins;
 
+    /// <summary>A Google client is stored and at least one live link holds the right <c>google</c>: only then there is anything to disconnect, and the settings offer "Google trennen".</summary>
+    public bool GoogleInUse { get; private set; }
+
     /// <summary>The desk's id of the linked Remote app, null when none is linked.</summary>
     public string? RemoteApp => _snapshot.Remote?.ToString("D");
 
@@ -74,5 +77,6 @@ public sealed class DeskMemory
         // the live link that names the family's Remote app: its sessions are the remote group of the taskbar, and its window may use the microphone and sound (base decision 966)
         var remote = rows.Where(r => r.Remote && apps.Any(a => a.Id == r.Id)).Select(r => (Guid?)r.Id).FirstOrDefault();
         _snapshot = new DeskSnapshot(origins, apps, members, owner, remote);
+        GoogleInUse = await db.ScalarAsync<bool>("select exists (select 1 from google_client) and exists (select 1 from connected_apps where key_hash is not null and revoked_at is null and 'google' = any(scopes))", ct);
     }
 }

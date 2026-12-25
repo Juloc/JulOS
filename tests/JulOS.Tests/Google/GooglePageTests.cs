@@ -7,6 +7,8 @@ using JulOS.Google;
 using JulOS.Links;
 using JulOS.Tests.Import;
 using JulOS.Tests.Store;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 
 namespace JulOS.Tests.Google;
 
@@ -172,6 +174,26 @@ public class GooglePageTests
         Assert.Equal(1, page.Split("type=\"file\"").Length - 1);          // the drop stands open in the card, not in the fold
         Assert.True(page.IndexOf("type=\"file\"", StringComparison.Ordinal) < page.IndexOf("Your apps", StringComparison.Ordinal));
         Assert.Contains("value=\"todo\"", page);          // the keys of the list work
+    }
+
+    [Fact]
+    public async Task Google_disconnect_is_offered_only_with_a_client_and_an_app_that_holds_the_right()
+    {
+        await using var h = await StartAsync();
+        var desk = h.Links.Centre.Kit.App.Services.GetRequiredService<JulOS.Desktop.DeskMemory>();
+        var db = h.Links.Centre.Kit.App.Services.GetRequiredService<NpgsqlDataSource>();
+        async Task<bool> OfferedAsync()
+        {
+            await desk.LoadAsync(db, CancellationToken.None);
+            return (await h.GetAsync("/settings")).Html.Contains("href=\"/settings/google/disconnect\"", StringComparison.Ordinal);
+        }
+        Assert.False(await OfferedAsync());
+        await h.Links.UploadAsync(GooglePage.Address, h.Owner, ClientFile());
+        Assert.False(await OfferedAsync());          // a client, but no app has the right
+        await h.PostAsync(GooglePage.Address, ("do", "grant"), ("app", "todo"));
+        Assert.True(await OfferedAsync());
+        await h.PostAsync(RemoveGooglePage.Address);
+        Assert.False(await OfferedAsync());
     }
 
     [Fact]

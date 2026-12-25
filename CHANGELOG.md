@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- Settings: "Google trennen" is offered only when an app holds Google.
 - Google: when the file has no address for JulOS, one amber card says what to do and takes the new file right there; no green "set up" line.
 - Google: "Remove" asks first and names the apps that use Google; the settings say that a file of another client means connecting every account again.
 - Google: "Allow" now works for an app you connected yourself, when it runs at exactly the address the Docker app names for it.

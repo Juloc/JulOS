@@ -1409,7 +1409,7 @@ persons.answered_refuse.plain = Abgelehnt
 # The updates door
 connect.scope.updates = Wartende Updates sehen und starten.
 #! override
-connect.scope.tools = Die KI darf diese App für eine Person bedienen, Schritt für Schritt, wenn diese zustimmt.
+connect.scope.tools = Sich für eine Person von der KI bedienen lassen, wenn diese zustimmt.
 #! override
 connect.scope.notify = Den Leuten Mitteilungen in JulOS schicken.
 link.scope.updates = Die wartenden Updates (sehen und starten)

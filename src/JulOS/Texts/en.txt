@@ -1409,7 +1409,7 @@ persons.answered_refuse.plain = Refused
 # The updates door
 connect.scope.updates = See waiting updates and start them.
 #! override
-connect.scope.tools = The AI may operate this app for a person, step by step, when that person agrees.
+connect.scope.tools = Be operated by the AI for a person, when that person agrees.
 #! override
 connect.scope.notify = Send people notifications in JulOS.
 link.scope.updates = The waiting updates (see and start)

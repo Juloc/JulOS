@@ -12,7 +12,7 @@ namespace JulOS.Google;
 /// <summary>
 /// The owner's page of the Google client: what is stored (the id and whether a secret is there, never the secret), the version, the return addresses the client lists, the ONE return address to enter at Google (JulOS's public address and
 /// <c>/outside/google/callback</c>, decision 145) with whether the client lists it, and the apps: every installed app the docker app's catalog says can use Google (<c>hubScopes</c> <c>google</c>), each with whether it has the right, can be given it
-/// (a link the store made at the stack's address, <see cref="StoreRules.GrantLink"/>, so the tap never leads to a consent page) or cannot be reached; and every linked app that holds the right already. With no answer of the docker app only those last ones
+/// (a link at the stack's address: <see cref="StoreRules.GrantLink"/> or <see cref="StoreRules.GoogleConsentLink"/>, so the tap never leads to a consent page) or cannot be reached; and every linked app that holds the right already. With no answer of the docker app only those last ones
 /// are known. The owner of the centre alone (decision 18). ONE batch of the read connection and one question to the docker app.
 /// </summary>
 [NoTool("the Google client is the owner's setting and holds a secret, never a tool (TOOL-04)")]
@@ -48,7 +48,8 @@ public sealed class ReadGoogleClient(DockerAppClient docker) : Service<None, Goo
             {
                 var mine = live.Items.Where(l => l.App == a.Id).ToList();
                 var stack = a.Address is { } host ? StoreRules.OriginOf(host) : null;
-                var grant = StoreRules.GrantLink(a.Id, mine, stack ?? (a.Id == "caddy" ? StoreRules.OriginFor("caddy", mine.Select(l => l.Origin)) : null), settings.DockerOrigin);
+                var grant = StoreRules.GrantLink(a.Id, mine, stack ?? (a.Id == "caddy" ? StoreRules.OriginFor("caddy", mine.Select(l => l.Origin)) : null), settings.DockerOrigin)
+                    ?? StoreRules.GoogleConsentLink(a.Id, mine, stack);          // the same rule as the tap (decision 160)
                 var at = mine.FirstOrDefault(l => stack is null || string.Equals(l.Origin, stack, StringComparison.OrdinalIgnoreCase));
                 var use = (grant ?? (at.Origin is null ? null : at)) is { } link && link.Scopes.Contains(LinkRules.Google) ? GoogleUse.Uses : grant is not null ? GoogleUse.Missing : GoogleUse.Unreachable;
                 var origin = grant?.Origin ?? at.Origin;

@@ -156,6 +156,47 @@ public class GooglePageTests
         Assert.DoesNotContain("name=\"app\" value=\"notes\"", page);
     }
 
+    /// <summary>Todo's link made by hand on the consent page: not one the store made.</summary>
+    private static Task ByHandAsync(StoreHost h) => h.Links.Centre.Data.ExecAsync("update app_links set by_store = false", CancellationToken.None);
+
+    [Fact]
+    public async Task A_consent_link_at_the_stack_address_gets_google_and_no_other_strong_right()
+    {
+        await using var h = await StartAsync();
+        await ByHandAsync(h);
+        await h.Links.UploadAsync(GooglePage.Address, h.Owner, ClientFile());
+        Assert.Contains("name=\"app\" value=\"todo\"", await PageAsync(h));
+
+        Assert.NotEqual(HttpStatusCode.SeeOther, (await h.PostAsync("/store/todo/grant")).Status);          // the tap of the store: the agents and every strong right stay store-only
+        Assert.DoesNotContain("agent", await ScopesAsync(h, Todo));
+        Assert.DoesNotContain("google", await ScopesAsync(h, Todo));
+
+        Assert.Equal(HttpStatusCode.SeeOther, (await h.PostAsync(GooglePage.Address, ("do", "grant"), ("app", "todo"))).Status);
+        Assert.Contains("google", await ScopesAsync(h, Todo));
+        Assert.DoesNotContain("agent", await ScopesAsync(h, Todo));
+    }
+
+    [Theory]
+    [InlineData("elsewhere")]
+    [InlineData("no_address")]
+    [InlineData("two_links")]
+    [InlineData("revoked")]
+    public async Task A_consent_link_gets_nothing(string why)
+    {
+        await using var h = await StartAsync();
+        await ByHandAsync(h);
+        await h.Links.UploadAsync(GooglePage.Address, h.Owner, ClientFile());
+        if (why == "elsewhere") h.Docker.Addresses["todo"] = "https://elsewhere.example.com";
+        if (why == "no_address") h.Docker.Addresses.Remove("todo", out _);
+        if (why == "two_links") await h.Links.Centre.Data.ExecAsync("with second as (insert into connected_apps (id, name, origin, return_uri, scopes, key_hash, linked_at) values (gen_random_uuid(), 'Todo', 'https://todo-2.example.com', 'https://todo-2.example.com/connect/back', '{}', 'throwaway-second', now()) returning id) insert into app_links (connected_app_id, origin, app_id) select id, 'https://todo-2.example.com', 'todo' from second", CancellationToken.None);
+        if (why == "revoked") await h.Links.Centre.Data.ExecAsync("update connected_apps set revoked_at = now() where origin = $1", CancellationToken.None, Todo);
+
+        Assert.DoesNotContain("name=\"app\" value=\"todo\"", await PageAsync(h));
+        Assert.NotEqual(HttpStatusCode.SeeOther, (await h.PostAsync(GooglePage.Address, ("do", "grant"), ("app", "todo"))).Status);
+        Assert.DoesNotContain("google", await ScopesAsync(h, Todo));
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from account_audit where event = 'store.grant'"));
+    }
+
     [Fact]
     public async Task The_store_names_the_one_missing_right_on_the_card_the_row_and_the_page_of_the_app()
     {

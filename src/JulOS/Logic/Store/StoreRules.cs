@@ -368,6 +368,17 @@ public static partial class StoreRules
     }
 
     /// <summary>
+    /// For the ONE right <c>google</c> only (decision 160): a link the owner made on the consent page (never one of the store, which <see cref="GrantLink"/> already takes) counts too, when the app has exactly one live link and it sits at exactly the address the docker app's catalog names for its stack
+    /// (<paramref name="catalogOrigin"/>). The address proves the app: the connect sends the key only to that origin. With no such address, a second link of the app or a link elsewhere: null.
+    /// </summary>
+    public static (string App, string Origin, string[] Scopes, Guid Id, bool ByStore)? GoogleConsentLink(string app, IEnumerable<(string App, string Origin, string[] Scopes, Guid Id, bool ByStore)> live, string? catalogOrigin)
+    {
+        if (catalogOrigin is null) return null;
+        var mine = live.Where(l => l.App == app).Take(2).ToList();
+        return mine.Count == 1 && !mine[0].ByStore && string.Equals(mine[0].Origin, catalogOrigin, StringComparison.OrdinalIgnoreCase) ? mine[0] : null;
+    }
+
+    /// <summary>
     /// The address a running app is reached at, for the link of a connect (docs/STORE-LINK.md): the address its stack says it has (<paramref name="stackAddress"/>, the docker app's <c>address</c>: it links the app there), else the host of its last install or connect here that succeeded (never one of a failed job), else the
     /// one origin of the desk that fits its id (<see cref="OriginFor"/>, https only); null when none is known and the proposal of Caddy decides. The code is bound to this very address: a mismatch with where the app really is burns the code.
     /// </summary>

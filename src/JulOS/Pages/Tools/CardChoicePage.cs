@@ -20,6 +20,7 @@ public sealed class CardChoicePage(ReadCardChoice read, SaveCardChoice save, Rea
 
     private CardChoice _choice = new(true);
     private List<AiRow> _rows = [];
+    private bool _hasAi = true;
     private string? _undo;
 
     public override async ValueTask Load(PageContext c)
@@ -30,6 +31,7 @@ public sealed class CardChoicePage(ReadCardChoice read, SaveCardChoice save, Rea
         var mine = await c.Run(apps, default);
         if (!mine.Ok) { c.Fail(mine.Error!); return; }
         _rows = [.. mine.Value.Items.Select(a => new AiRow(a, AiAnswer.Waiting))];
+        _hasAi = mine.Value.HasAi;
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -82,7 +84,7 @@ public sealed class CardChoicePage(ReadCardChoice read, SaveCardChoice save, Rea
                 page.Add(new AutoStart(new Form(Address, new HiddenField("do", "stand"), new El(Tag.Noscript, new Button("aiapps.fetch", ButtonKind.Tonal) { IconName = "refresh" }))
                     { Layout = "", SwapParts = [AiAppList.HeadPart, AiAppList.ListPart] }));
             page.Add(AiAppList.Head(_rows, _undo));
-            page.Add(AiAppList.List(_rows));
+            page.Add(AiAppList.List(_rows, _hasAi));
         }
         page.Add(new Card("aicards.card", new Muted("aicards.sub"), new Form(Address,
             new FormSwitch("cards", "aicards.switch", Form, _choice.Enabled, "aicards.switch_hint")) { Autosave = true }));

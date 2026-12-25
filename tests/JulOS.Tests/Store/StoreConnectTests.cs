@@ -499,7 +499,7 @@ public class StoreConnectTests
         Assert.Equal(0, HrefCount((await h.GetAsync("/store")).Html, "/store/ai/connect"));          // stack unknown: linked is linked
 
         h.Docker.Addresses["ai"] = New;          // the docker app moved the route: its address is ai now
-        Assert.Equal(1, HrefCount((await h.GetAsync("/store")).Html, "/store/ai/connect"));          // the link at ai-2 does not count any more
+        Assert.Equal(2, HrefCount((await h.GetAsync("/store")).Html, "/store/ai/connect"));          // the link at ai-2 does not count any more: Connect stands as a key and as a line of the "⋯" (the width shows one)
         StoreHost.JobIdOf(await h.PostAsync("/store/ai/connect", ("quick", "1")));          // the tap on the page, where the strong right is said
         Assert.Equal("ai.example.com", h.Docker.Requests.Last(r => r.Method == HttpMethod.Post).Body.GetProperty("host").GetString());
         Assert.Equal(HttpStatusCode.OK, (await h.Links.InstallAsync(h.SentCode(), New)).Status);
@@ -555,7 +555,7 @@ public class StoreConnectTests
         h.Docker.Extras["todo"] = new() { ["hubScopes"] = new[] { "agent", "vault" } };
         var tiles = (await h.GetAsync("/store")).Html;
         Assert.Equal(0, FormCount(tiles, "/store/todo/install"));          // strong rights: no tap from the list, the key leads to the page that says them
-        Assert.Equal(3, HrefCount(tiles, Todo));          // the name, the key and "Details" in the "⋮"
+        Assert.Equal(2, HrefCount(tiles, Todo));          // the name and the key, which leads to the page: no "Details" that repeats it
         var app = (await h.GetAsync(Todo)).Html;
         Assert.Contains("send orders to the machines in this JulOS", app);
         Assert.Contains("store its own data encrypted in JulOS", app);
@@ -615,7 +615,7 @@ public class StoreConnectTests
         await using var h = await StoreHost.StartAsync();
         h.Docker.SystemApps.Add("notes");
         var html = (await h.GetAsync("/store")).Html;
-        Assert.Equal(2, HrefCount(html, "/store/notes/install"));          // the name, "Details" in the "⋮" ...
+        Assert.Equal(3, HrefCount(html, "/store/notes/install"));          // the name, "Details" as a key and as a line of the "⋯" ...
         Assert.Equal(1, FormCount(html, "/store/notes/install"));          // ... and the Install tap
     }
 
@@ -626,7 +626,7 @@ public class StoreConnectTests
         h.Docker.Extras["notes"] = new() { ["leftover"] = true };
         var html = (await h.GetAsync("/store")).Html;
         Assert.Contains("Found, not running", html);
-        Assert.Equal(2, HrefCount(html, "/store/notes/install"));          // the name and "Details" in the "⋮"
+        Assert.Equal(3, HrefCount(html, "/store/notes/install"));          // the name, "Details" as a key and as a line of the "⋯"
         Assert.Equal(1, FormCount(html, "/store/notes/install"));
         Assert.Contains("what is left of this app", (await h.GetAsync("/store/notes/install")).Html);
         h.Docker.Extras["notes"] = new() { ["leftover"] = false };
@@ -642,7 +642,7 @@ public class StoreConnectTests
         Assert.DoesNotContain("href=\"https://todo.example.com\"", (await h.GetAsync("/store")).Html);          // no link, no row: Connect, no address to open
         await h.Links.ConnectAsync("signin,tools");
         var html = (await h.GetAsync("/store")).Html;
-        Assert.Equal(3, HrefCount(html, "https://todo.example.com"));          // the key and the two lines of the "⋮": "Open" and "Open in new tab"
+        Assert.Equal(3, HrefCount(html, "https://todo.example.com"));          // the key "Open", and "Open in new tab" as a key and as a line of the "⋯"
         Assert.Contains("noopener", html);
     }
 

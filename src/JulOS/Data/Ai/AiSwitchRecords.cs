@@ -26,8 +26,8 @@ public sealed record AiApp(Guid Id, string Name, string Picture, string Origin, 
 /// <summary>One press: the app and the values to set (both null: only ask).</summary>
 public sealed record AiPress(Guid App, bool? Enabled = null, bool? Tools = null);
 
-/// <summary>The linked apps of one person, in the order the page shows them.</summary>
-public sealed record AiApps(IReadOnlyList<AiApp> Items);
+/// <summary>The linked apps of one person, in the order the page shows them; <see cref="HasAi"/>: an AI app is connected to JulOS, so an app without a link to the AI can be given one.</summary>
+public sealed record AiApps(IReadOnlyList<AiApp> Items, bool HasAi = true);
 
 public sealed record AiPresses(IReadOnlyList<AiPress> Items);
 

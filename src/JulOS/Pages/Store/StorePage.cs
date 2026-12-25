@@ -131,7 +131,8 @@ public sealed class StorePage(ReadStore read, TimeProvider clock, TextCatalog te
         return new ShelfApp(a.Label, "/store/" + a.Id + "/install")
         {
             ImageHref = StoreLook.Picture(a.Id, a.HasIcon), Rounded = JulOS.Desktop.FamilyPictures.For(a.Id, null) is null, Line = a.Summary?.For(language),
-            Preview = large && a.Shots is { Count: > 0 } shots ? StoreRules.MediaPath(a.Id, shots[0].N) : null, Tags = [.. tags], Action = StoreLook.Key(a, view, back), More = StoreLook.More(a, a.LastState == "running"),
+            Preview = large && a.Shots is { Count: > 0 } shots ? StoreRules.MediaPath(a.Id, shots[0].N) : null, Tags = [.. tags], Action = StoreLook.Key(a, view, back),
+            Actions = StoreLook.Actions(a, StoreLook.PlateMain(a, view), a.LastState == "running"), DangerInMenu = true,
         };
     }
 }

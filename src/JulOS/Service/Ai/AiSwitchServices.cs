@@ -2,16 +2,17 @@ using Base.Accounts;
 using Base.Core;
 using Base.Service;
 using JulOS.Hosts;
+using JulOS.Links;
 
 namespace JulOS.Ai;
 
 /// <summary>The linked apps of the CALLER, without asking any of them: the rows the page writes at once.</summary>
 [NoTool("about a person's AI switches: a person's own step on a page, never an AI's (TOOL-04)")]
-public sealed class ReadAiApps(AiSwitches switches) : Service<None, AiApps>
+public sealed class ReadAiApps(AiSwitches switches, IAiEntries ai) : Service<None, AiApps>
 {
     public override ServiceInfo Info => new(Op.Read, Permissions.Session);
 
-    protected override async ValueTask<Result<AiApps>> Run(Call<None> c) => new AiApps(await switches.AppsAsync(c.Caller, c.Ct));
+    protected override async ValueTask<Result<AiApps>> Run(Call<None> c) => new AiApps(await switches.AppsAsync(c.Caller, c.Ct), await ai.BaseAsync(c.Ct) is not null);
 }
 
 /// <summary>

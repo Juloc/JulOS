@@ -180,6 +180,17 @@ public partial class AiSwitchTests
     }
 
     [Fact]
+    public async Task With_no_AI_app_connected_an_app_without_a_link_to_the_AI_says_so_and_offers_no_key()
+    {
+        await using var w = await World.StartAsync();
+        w.Base.Host.Ai.Connected = false;
+        w.Apps.Stored[Todo] = new(Linked: false);
+        var todo = World.Row((await w.PressAsync("stand", "")).Html, "Todo");
+        Assert.Contains("no AI app connected yet", todo);
+        Assert.DoesNotContain("/settings/outside/ai/allow", todo);
+    }
+
+    [Fact]
     public async Task An_app_that_never_answers_holds_the_others_only_as_long_as_the_time_it_has()
     {
         await using var w = await World.StartAsync();

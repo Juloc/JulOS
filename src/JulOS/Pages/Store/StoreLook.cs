@@ -48,7 +48,7 @@ internal static class StoreLook
     {
         var facts = KeyFacts.Of(a, view);
         if (facts.Busy || facts.Update || live && facts.JustDone(view.Now)) return (StoreKeys.Key(facts, KeyPlace.Rows, [("back", "installed")]), null);
-        if (Free(a, "installed") is { } free) return (free, null);          // "Open" stays in the "⋮"
+        if (Free(a, "installed") is { } free) return (free, null);          // "Open" stays among the further actions
         return (null, a.OpenAt is { } at ? new LinkButton(at, "store.open", ButtonKind.Outline) { IconName = Ic.Window, NewTab = true, InDesk = true, Mini = true, PhoneRound = true }
             : StoreShelves.Key(a) == AppKey.Connect ? new LinkButton("/store/" + a.Id + "/connect", "store.connect_app", ButtonKind.Outline) { IconName = Ic.Link, Mini = true, PhoneRound = true } : null);
     }
@@ -57,29 +57,46 @@ internal static class StoreLook
     public static LinkButton UpdateOff(string app, ButtonKind kind) =>
         new("/store/" + app + "/reinstall", "store.update", kind) { IconName = Ic.Refresh, Mini = true, PhoneRound = true, OffKey = "store.renew_waits" };
 
-    /// <summary>The line of a "⋮" beside "Open" (which opens a window of the desk, base decision 1049): the same app in a new tab.</summary>
+    /// <summary>The action beside "Open" (which opens a window of the desk, base decision 1049): the same app in a new tab.</summary>
     public static MenuItem OpenInTab(string at) => MenuItem.Link("store.open_tab", at, Ic.External) with { NewTab = true };
 
-    /// <summary>The "⋮" of an app in a list, the same everywhere: open, what is new, history, connect, repair, remove; what cannot be done (now) is left out, the menu never is.</summary>
-    public static Menu More(StoreApp a, bool busy = false)
+    /// <summary>
+    /// What can be done with an app in a list beside its one key, the same everywhere (base decisions 1071 and 1072: each stands as a key where there is room, else as a line of the "⋯"), in the order a person needs it: open, what is new, new tab, history, connect, repair,
+    /// remove. What the one key already does (<paramref name="main"/>) is left out, and so is what cannot be done (now). "Remove" always stays in the "⋯" (<c>DangerInMenu</c> of the list).
+    /// </summary>
+    public static MenuItem[] Actions(StoreApp a, MainKey main, bool busy = false)
     {
         var page = "/store/" + a.Id + "/install";
-        List<MenuItem> menu = [];
-        if (a.Installed && a.OpenAt is { } there) { menu.Add(MenuItem.Link("store.open", there, Ic.Window) with { NewTab = true, InDesk = true }); menu.Add(OpenInTab(there)); }
-        if (a.About?.Notes is not null) menu.Add(MenuItem.Link("store.whats_new", page + "#notes", Ic.Info));
-        if (a.LastInstall is not null) menu.Add(MenuItem.Link("store.history", page + "#history", Ic.Clock));
+        List<MenuItem> more = [];
+        if (a.Installed && a.OpenAt is { } there && main != MainKey.Open) more.Add(MenuItem.Link("store.open", there, Ic.Window) with { NewTab = true, InDesk = true });
+        if (a.About?.Notes is not null) more.Add(MenuItem.Link("store.whats_new", page + "#notes", Ic.Info));
+        if (a.Installed && a.OpenAt is { } tab) more.Add(OpenInTab(tab));
+        if (a.LastInstall is not null) more.Add(MenuItem.Link("store.history", page + "#history", Ic.Clock));
         if (!busy && a.Installed)
         {
-            if (!a.Linked && !a.Foreign && StoreRules.Connectable(a.Id) && StoreShelves.Key(a) != AppKey.Connect) menu.Add(MenuItem.Link("store.connect_app", "/store/" + a.Id + "/connect", Ic.Link));
+            if (!a.Linked && !a.Foreign && StoreRules.Connectable(a.Id) && StoreShelves.Key(a) != AppKey.Connect) more.Add(MenuItem.Link("store.connect_app", "/store/" + a.Id + "/connect", Ic.Link));
             if (!a.System)
             {
                 var repair = MenuItem.Link("store.repair", "/store/" + a.Id + "/reinstall", Ic.Refresh, dialog: true);
-                menu.Add(a.RenewKeeps ? repair : repair.Off());
-                menu.Add(MenuItem.Link("store.remove", "/store/" + a.Id + "/uninstall", Ic.Trash, dialog: true));
+                more.Add(a.RenewKeeps ? repair : repair.Off());
+                more.Add(MenuItem.Link("store.remove", "/store/" + a.Id + "/uninstall", Ic.Trash, danger: true, dialog: true));
             }
         }
-        if (menu.Count == 0 || !a.Installed || busy) menu.Insert(0, MenuItem.Link("store.details", page, Ic.Info));
-        return new Menu("shell.head_more", [.. menu]);
+        if (main != MainKey.Page && (more.Count == 0 || !a.Installed || busy)) more.Insert(0, MenuItem.Link("store.details", page, Ic.Info));
+        return [.. more];
+    }
+
+    /// <summary>What the one key of a plate does, so that <see cref="Actions"/> does not offer it twice.</summary>
+    public static MainKey PlateMain(StoreApp a, StoreView view)
+    {
+        var facts = KeyFacts.Of(a, view);
+        if (facts.Busy) return MainKey.Other;
+        return StoreShelves.Key(a) switch
+        {
+            AppKey.Open => FreeKey(a.Grant) is null ? MainKey.Open : MainKey.Other,
+            AppKey.Install => facts.Look ? MainKey.Page : MainKey.Other,
+            _ => MainKey.Other,
+        };
     }
 
     /// <summary>
@@ -91,7 +108,7 @@ internal static class StoreLook
         var facts = KeyFacts.Of(a, view);
         if (facts.Busy) return StoreKeys.Key(facts, KeyPlace.Cards, back);
         var page = "/store/" + a.Id + "/install";
-        if (StoreShelves.Key(a) == AppKey.Open && Free(a, "store") is { } free) return free;          // the one thing to do next; "Open" stays in the "⋮"
+        if (StoreShelves.Key(a) == AppKey.Open && Free(a, "store") is { } free) return free;          // the one thing to do next; "Open" stays among the further actions
         return StoreShelves.Key(a) switch
         {
             AppKey.Install => facts.Look ? new LinkButton(page, "store.install", ButtonKind.Primary) { IconName = "download", Mini = true, PhoneRound = true } : StoreKeys.Key(facts, KeyPlace.Cards, back),
@@ -103,6 +120,9 @@ internal static class StoreLook
         };
     }
 }
+
+/// <summary>The one key of a row or plate, as far as the further actions care: "Open", the app's page, or anything else.</summary>
+internal enum MainKey { Other, Open, Page }
 
 /// <summary>A category as text in the person's language; a word nobody knows stands as it came.</summary>
 internal sealed class CategoryText(string category) : IComponent

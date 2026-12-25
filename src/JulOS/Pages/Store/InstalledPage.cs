@@ -111,7 +111,8 @@ internal sealed class InstalledList(StoreView view, bool live) : IComponent
             Step = Math.Min(4, percent / 20), StepPercent = percent == 100 ? 100 : percent % 20 * 5, Percent = percent,
             Now = queued ? waits : job is not null ? word(StoreTimeline.StepKey(job.Kind, job.Steps.FirstOrDefault(s => s.State == "run")?.Key)) : failed ? StoreRules.RenewRefusal(a.LastOutcome) ? word("store.failed." + a.LastOutcome) : failedWord : null,
             Do = key.Job, Open = key.Link,
-            TwoPlaces = true, More = StoreLook.More(a, job is not null || queued),
+            TwoPlaces = true, DangerInMenu = true,
+            Actions = StoreLook.Actions(a, key.Link is not null && a.OpenAt is not null || live && KeyFacts.Of(a, view).JustDone(view.Now) ? MainKey.Open : MainKey.Other, job is not null || queued),
         };
     }
 }

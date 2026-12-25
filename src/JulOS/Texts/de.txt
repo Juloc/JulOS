@@ -1510,5 +1510,6 @@ aiapps.never = noch nie geöffnet
 aiapps.nothing = nutzt keine KI
 aiapps.failed = Das hat nicht geklappt.
 aiapps.allow = KI erlauben
+aiapps.no_ai = noch keine KI-App verbunden
 aiapps.open = Öffnen
 history.ai.choice.set = KI einer App umgestellt

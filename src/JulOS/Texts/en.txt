@@ -1510,5 +1510,6 @@ aiapps.never = never opened
 aiapps.nothing = uses no AI
 aiapps.failed = That did not work.
 aiapps.allow = Allow AI
+aiapps.no_ai = no AI app connected yet
 aiapps.open = Open
 history.ai.choice.set = Changed the AI of an app

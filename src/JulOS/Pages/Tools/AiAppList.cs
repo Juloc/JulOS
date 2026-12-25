@@ -94,28 +94,31 @@ public static class AiAppList
     }
 
     /// <summary>One row per app (the base's <see cref="SwitchTable"/>). An app that could not be read shows both switches pale, so its row keeps its height; only an app that answered and has no such switch shows none.</summary>
-    public static IComponent List(IReadOnlyList<AiRow> rows)
+    public static IComponent List(IReadOnlyList<AiRow> rows, bool hasAi = true)
     {
         var have = Have(rows);
-        return new SwapPart(ListPart, new SwitchTable("aiapps.app", ["aiapps.use", "aiapps.tools"], [.. rows.Select(r => Row(r, have))], "aiapps.none"));
+        return new SwapPart(ListPart, new SwitchTable("aiapps.app", ["aiapps.use", "aiapps.tools"], [.. rows.Select(r => Row(r, have, hasAi))], "aiapps.none"));
     }
 
-    private static SwitchRow Row(AiRow r, string have)
+    private static SwitchRow Row(AiRow r, string have, bool hasAi)
     {
         var (app, seen) = (r.App, r.Seen);
+        // no AI app connected to JulOS: "Allow AI" would lead to a yes that gives nothing, so the row says why instead
+        var noAi = !hasAi && seen is { Sight: AiSight.Ok, Ai: true, Linked: false };
         var note = r.Failed ? "aiapps.failed" : seen.Sight switch
         {
             AiSight.Silent => "aiapps.silent",
             AiSight.Old => "aiapps.old",
             AiSight.NeverOpened => "aiapps.never",
             AiSight.Ok when !seen.Ai && seen.Tools is null => "aiapps.nothing",
+            _ when noAi => "aiapps.no_ai",
             _ => app.Single ? "aiapps.single" : null,
         };
         SwitchCell[] cells = seen.Sight switch
         {
             AiSight.Waiting => [SwitchCell.Waiting, SwitchCell.Waiting],
             AiSight.Ok => [
-                !seen.Ai ? SwitchCell.None
+                !seen.Ai || noAi ? SwitchCell.None
                     : !seen.Linked ? SwitchCell.Key(Ask(r, have, app.Origin + AiPaths.AppAllowPath, "aiapps.allow", Ic.Key))
                     : SwitchCell.Switch(Switch(r, have, "use", "aiapps.use", seen.Enabled)),
                 seen.Tools is { } may ? SwitchCell.Switch(Switch(r, have, "tun", "aiapps.tools", may)) : SwitchCell.None,

@@ -4,6 +4,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- Store (test version 1.0.1-dev.44): where a row or a tile has room, "What's new", "Open in new tab", "History", "Connect" and "Repair" stand as keys; else they are in "⋯". "Open" is no longer offered twice, and "Remove" is always in "⋯".
+- AI (test version 1.0.1-dev.44): when no AI app is connected to JulOS, an app without a link to the AI says so instead of offering "Allow AI".
 - Names (test version 1.0.1-dev.43, base 2.0.1-dev.127): an app has one shown name on the desk, on the Google, AI, sign-in centre, people and permission pages: the store entry's name in your language, matched by the id of its link; else the connection's name without its address. A person who follows the browser's language now gets the names in that language too.
 - Keys in wide rows (base RowKeys): Settings, Google shows "Grant" or "Open" and "Switch on at Google" side by side; the sources of the store have "Load again" as a key; on a wide table of machines the steps are icons in the row. Only a narrow row uses "⋯".
 - AI (test version 1.0.1-dev.43): Settings, AI, JulOS lists every connected app with two switches, "Uses the AI" and "AI may do things", read from the app itself; "Turn all on" (not Finanzen) with an undo; "Allow AI" opens the app's page where an app has no link to the AI yet; an app that cannot be switched from JulOS (older, or its link to JulOS is off) says so. The values stay in the apps.

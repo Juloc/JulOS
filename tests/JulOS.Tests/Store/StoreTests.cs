@@ -410,9 +410,9 @@ public class StoreTests
         Assert.Contains("History", (await h.GetAsync("/store/admin")).Html);          // the history stands on the administration
         // the name leads to the app's page, the button of an app that is not installed goes there too (a system app as well, decision 117); a blocked one and an installed one have only the name
         static int Links(string page, string app) => System.Text.RegularExpressions.Regex.Matches(page, "href=\"/store/" + app + "/install\"").Count;
-        Assert.Equal(2, Links(html, "notes"));          // a system app that is not installed: the name and "Details", its Install is a form (a tap)
+        Assert.Equal(3, Links(html, "notes"));          // a system app that is not installed: the name and "Details" (key and line of the "⋯"), its Install is a form (a tap)
         Assert.Contains("action=\"/store/notes/install\"", html);
-        Assert.Equal(2, Links(html, "old"));
+        Assert.Equal(3, Links(html, "old"));          // a blocked app: the name and "Details"
         Assert.Equal(1, Links(html, "todo"));
 
         // taken away: no Open for the app any more

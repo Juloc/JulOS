@@ -336,9 +336,9 @@ history.access.registered = Person registered for an app
 history.access.requested = Person asked for access to an app
 history.access.approved = Request for an app approved
 history.access.refused = Request for an app turned away
-connect.scope.signin = Let people sign in to this app with their JulOS account (it gets a sign-in client with the addresses and roles shown below)
-connect.scope.ai = Give this app its own entry at the AI app, with a key of its own, so it can use the AI
-connect.scope.vault = Store data encrypted in JulOS (for example connections); JulOS does not read it
+connect.scope.signin = Sign people in to this app with their JulOS account.
+connect.scope.ai = Use JulOS’s AI in this app.
+connect.scope.vault = Careful: store its own data encrypted in JulOS, which JulOS cannot read.
 form.error.link.origin = This is not the address of an app: an origin only (https://host or https://host:port), https, or http only for this machine.
 form.error.link.name = The name is 1 to 60 characters without control characters.
 form.error.link.app_id = The id of an app is lower case letters, digits and dashes, at most 64 characters.
@@ -859,11 +859,11 @@ err.host.update.too_old = This agent is too old to update itself: pair it again.
 err.host.update.current = The agent is up to date.
 err.host.update.unreachable = The agent did not answer.
 err.host.update.refused = The agent refused the update.
-connect.scope.hosts = See the machines of every person of this JulOS and whether their agents are online (the list only; it cannot reach the machines)
-connect.scope.agent = Send requests to the agents on the machines of every person of this JulOS (the agent decides for itself what it allows)
-connect.scope.aihost = Make this app the AI app of JulOS (it may hand JulOS a key to make entries for the other apps, and it asks for statements for the tools of the linked apps)
-connect.scope.install = Strong right, for the docker app of JulOS alone: ask JulOS for install codes of other apps and see which addresses are linked (the codes carry only the plain rights; every strong right still needs your own tap)
-connect.scope.report = Send this app's own error reports to JulOS (what failed and where, no data of people), so the owner can see them in one place
+connect.scope.hosts = Careful: see every machine in this JulOS and whether it is online.
+connect.scope.agent = Careful: send orders to the machines in this JulOS, as far as they allow them.
+connect.scope.aihost = Careful: become JulOS’s AI app and serve the other apps with AI.
+connect.scope.install = Careful, for the Docker app only: connect new apps to JulOS and see which are connected.
+connect.scope.report = Report this app’s errors to JulOS, without people’s data.
 
 desktop.open_app = Open
 
@@ -1225,7 +1225,7 @@ form.error.start.addr.other = Caddy already has a setup for another domain. Chan
 err.setup.unknown = Caddy reports a problem JulOS does not know. Look at Caddy's own pages.
 start.apps.rest = One press starts at most {max} apps. {n} more are waiting: choose them again afterwards.
 start.apps.more = Choose more apps
-connect.scope.google = Fetch the ONE Google client of JulOS (its id and secret, entered once by the owner) and use it when this app has no client of its own at Google
+connect.scope.google = Careful: use JulOS’s Google access, so that a Google account can be connected in this app.
 link.scope.google = The Google client of JulOS (id and secret)
 store.right.google = Google
 store.right.updates = Updates
@@ -1406,7 +1406,11 @@ persons.answered_refuse = {name}
 persons.answered_refuse.plain = Refused
 
 # The updates door
-connect.scope.updates = See the waiting updates (apps, agents, JulOS itself) and start them; a person sees only the agents of their own machines
+connect.scope.updates = See waiting updates and start them.
+#! override
+connect.scope.tools = The AI may operate this app for a person, step by step, when that person agrees.
+#! override
+connect.scope.notify = Send people notifications in JulOS.
 link.scope.updates = The waiting updates (see and start)
 notice.update.available.title = An update is waiting
 notice.update.available.body = {name} {from} can be updated to {to}.

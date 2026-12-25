@@ -336,9 +336,9 @@ history.access.registered = Person hat sich für eine App registriert
 history.access.requested = Person hat Zugang zu einer App angefragt
 history.access.approved = Anfrage für eine App angenommen
 history.access.refused = Anfrage für eine App abgewiesen
-connect.scope.signin = Menschen mit ihrem JulOS-Konto in dieser App anmelden lassen (sie bekommt einen Anmelde-Client mit den unten gezeigten Adressen und Rollen)
-connect.scope.ai = Dieser App einen eigenen Eintrag bei der KI-App mit eigenem Schlüssel geben, damit sie die KI nutzen kann
-connect.scope.vault = Daten verschlüsselt in JulOS ablegen (z. B. Verbindungen); JulOS liest sie nicht
+connect.scope.signin = Menschen mit ihrem JulOS-Konto in dieser App anmelden.
+connect.scope.ai = Die KI von JulOS in dieser App benutzen.
+connect.scope.vault = Achtung: eigene Daten verschlüsselt in JulOS ablegen, die JulOS nicht lesen kann.
 form.error.link.origin = Das ist nicht die Adresse einer App: nur ein Ursprung (https://host oder https://host:port), https, oder http nur für diesen Rechner.
 form.error.link.name = Der Name hat 1 bis 60 Zeichen ohne Steuerzeichen.
 form.error.link.app_id = Die Kennung einer App besteht aus Kleinbuchstaben, Ziffern und Bindestrichen, höchstens 64 Zeichen.
@@ -859,11 +859,11 @@ err.host.update.too_old = Dieser Agent ist zu alt, um sich selbst zu aktualisier
 err.host.update.current = Der Agent ist aktuell.
 err.host.update.unreachable = Der Agent hat nicht geantwortet.
 err.host.update.refused = Der Agent hat die Aktualisierung abgelehnt.
-connect.scope.hosts = Die Rechner aller Menschen dieses JulOS sehen und ob ihre Agenten online sind (nur die Liste; die Rechner selbst erreicht die App damit nicht)
-connect.scope.agent = Anfragen an die Agenten auf den Rechnern aller Menschen dieses JulOS senden (der Agent entscheidet selbst, was er erlaubt)
-connect.scope.aihost = Diese App zur KI-App von JulOS machen (sie darf JulOS einen Schlüssel übergeben, um Einträge für die anderen Apps zu machen, und Aussagen für die Werkzeuge der verbundenen Apps anfordern)
-connect.scope.install = Starkes Recht, nur für die Docker-App von JulOS: bei JulOS Installationscodes für andere Apps anfordern und sehen, welche Adressen verbunden sind (die Codes tragen nur die einfachen Rechte; jedes starke Recht braucht weiterhin dein eigenes Tippen)
-connect.scope.report = Die eigenen Fehlerberichte dieser App an JulOS senden (was wo schiefging, keine Daten von Menschen), damit der Besitzer sie an einer Stelle sieht
+connect.scope.hosts = Achtung: alle Rechner in diesem JulOS sehen und ob sie online sind.
+connect.scope.agent = Achtung: den Rechnern in diesem JulOS Aufträge schicken, soweit sie das erlauben.
+connect.scope.aihost = Achtung: die KI-App von JulOS werden und die anderen Apps mit KI bedienen.
+connect.scope.install = Achtung, nur für die Docker-App: neue Apps mit JulOS verbinden und sehen, welche verbunden sind.
+connect.scope.report = Fehler dieser App an JulOS melden, ohne Daten von Menschen.
 
 desktop.open_app = Öffnen
 
@@ -1225,7 +1225,7 @@ form.error.start.addr.other = Caddy hat schon eine Einrichtung für eine andere 
 err.setup.unknown = Caddy meldet ein Problem, das JulOS nicht kennt. Schau auf Caddys eigenen Seiten nach.
 start.apps.rest = Mit einem Druck starten höchstens {max} Apps. {n} weitere warten: wähle sie danach noch einmal.
 start.apps.more = Weitere Apps wählen
-connect.scope.google = Den EINEN Google-Client von JulOS abrufen (seine ID und sein Geheimnis, einmal vom Besitzer eingetragen) und nutzen, wenn diese App keinen eigenen Client bei Google hat
+connect.scope.google = Achtung: den Google-Zugang von JulOS benutzen, damit man in dieser App ein Google-Konto verbinden kann.
 link.scope.google = Der Google-Client von JulOS (ID und Geheimnis)
 store.right.google = Google
 store.right.updates = Updates
@@ -1406,7 +1406,11 @@ persons.answered_refuse = {name}
 persons.answered_refuse.plain = Abgelehnt
 
 # The updates door
-connect.scope.updates = Die wartenden Updates sehen (Apps, Agenten, JulOS selbst) und sie starten; ein Mensch sieht nur die Agenten seiner eigenen Rechner
+connect.scope.updates = Wartende Updates sehen und starten.
+#! override
+connect.scope.tools = Die KI darf diese App für eine Person bedienen, Schritt für Schritt, wenn diese zustimmt.
+#! override
+connect.scope.notify = Den Leuten Mitteilungen in JulOS schicken.
 link.scope.updates = Die wartenden Updates (sehen und starten)
 notice.update.available.title = Ein Update wartet
 notice.update.available.body = {name} {from} kann auf {to} aktualisiert werden.

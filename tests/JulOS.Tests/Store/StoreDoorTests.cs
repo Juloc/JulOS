@@ -363,7 +363,7 @@ public class StoreDoorTests
         var key = body.GetProperty("key").GetString()!;
         Assert.Equal(HttpStatusCode.OK, (await CodeAsync(h, key)).Status);          // and that key opens the door
         // text of the consent page: the right is shown with its own strong words
-        Assert.Contains("docker app", (await h.Links.GetAsync(LinksHost.ConnectUrl(LinksHost.Pkce.New(), "tools,install", app: "Docker", ret: ret, clientId: "docker-app", signin: false), h.Owner)).Html);
+        Assert.Contains("Docker app", (await h.Links.GetAsync(LinksHost.ConnectUrl(LinksHost.Pkce.New(), "tools,install", app: "Docker", ret: ret, clientId: "docker-app", signin: false), h.Owner)).Html);
     }
 
     // ---- the owner's tap on Grant (pending strong rights) ----

@@ -84,12 +84,12 @@ public class StoreConnectTests
         h.Docker.Extras["todo"] = new() { ["hubScopes"] = new[] { "agent", "vault", "bogus", "aihost" } };
         var page = (await h.GetAsync(Todo)).Html;
         Assert.Contains("Signs you in with JulOS, shows notifications, can be operated by the AI, uses the AI itself and reports its errors to JulOS.", page);
-        Assert.DoesNotContain("Let people sign in to this app", page);          // the ordinary rights: the sentence, no row each
-        Assert.Contains("Send requests to the agents", page);
-        Assert.Contains("Store data encrypted in JulOS", page);
-        Assert.DoesNotContain("Make this app the AI app", page);          // not the AI app: the right is not given
+        Assert.DoesNotContain("Sign people in to this app", page);          // the ordinary rights: the sentence, no row each
+        Assert.Contains("send orders to the machines in this JulOS", page);
+        Assert.Contains("store its own data encrypted in JulOS", page);
+        Assert.DoesNotContain("serve the other apps with AI", page);          // not the AI app: the right is not given
         Assert.DoesNotContain("bogus", page);
-        Assert.True(page.IndexOf("Send requests to the agents", StringComparison.Ordinal) < page.IndexOf("form=\"install-form\"", StringComparison.Ordinal));          // the rights stand before the button
+        Assert.True(page.IndexOf("send orders to the machines in this JulOS", StringComparison.Ordinal) < page.IndexOf("form=\"install-form\"", StringComparison.Ordinal));          // the rights stand before the button
 
         StoreHost.JobIdOf(await h.PostAsync(Todo, ("host", "todo.example.com"), ("reach", "home")));
         var scopes = await h.Links.ScalarAsync<string[]>("select scopes from app_install_codes where hash = $1", LinkRules.Hash(h.SentCode()));
@@ -103,8 +103,8 @@ public class StoreConnectTests
         await using var h = await StoreHost.StartAsync();
         h.Docker.Catalog.Add(("ai", "AI app", "1.0.0", true, "home", 0, null));
         var page = (await h.GetAsync("/store/ai/install")).Html;
-        Assert.Contains("Make this app the AI app of JulOS", page);
-        Assert.DoesNotContain("own entry at the AI app", page);
+        Assert.Contains("serve the other apps with AI", page);
+        Assert.DoesNotContain("AI in this app", page);
     }
 
     // ---- Connect ----
@@ -124,7 +124,7 @@ public class StoreConnectTests
         var page = await h.GetAsync(TodoConnect);
         Assert.Equal(HttpStatusCode.OK, page.Status);
         Assert.Contains("todo.example.com", page.Html);          // the proposed address (Caddy's, the app has no earlier install here)
-        Assert.Contains("Store data encrypted in JulOS", page.Html);
+        Assert.Contains("store its own data encrypted in JulOS", page.Html);
 
         var job = StoreHost.JobIdOf(await h.PostAsync(TodoConnect, ("host", "todo.example.com"), ("reach", "home")));
         var start = h.Docker.Requests.Last(r => r.Method == HttpMethod.Post && r.Path.EndsWith("/installs", StringComparison.Ordinal));
@@ -401,7 +401,7 @@ public class StoreConnectTests
         h.Docker.Addresses["todo"] = "https://todo.example.com";
         h.Docker.Extras["todo"] = new() { ["hubScopes"] = new[] { "vault" } };          // the tile shows "vault"
         h.Apps.Abouts["todo.example.com"] = (HttpStatusCode.OK, TodoAbout.Replace(",\"bogus words\"", ""));
-        Assert.Contains("Store data encrypted in JulOS", (await h.GetAsync(TodoConnect)).Html);
+        Assert.Contains("store its own data encrypted in JulOS", (await h.GetAsync(TodoConnect)).Html);
         StoreHost.JobIdOf(await h.PostAsync(TodoConnect, ("quick", "1")));
         Assert.Contains("https://todo.example.com/api/about", h.Apps.Asked);          // the read is at the origin the connect will use
         var (roles, redirect, scopes) = await CodeOfAsync(h);
@@ -557,13 +557,13 @@ public class StoreConnectTests
         Assert.Equal(0, FormCount(tiles, "/store/todo/install"));          // strong rights: no tap from the list, the key leads to the page that says them
         Assert.Equal(3, HrefCount(tiles, Todo));          // the name, the key and "Details" in the "⋮"
         var app = (await h.GetAsync(Todo)).Html;
-        Assert.Contains("Send requests to the agents", app);
-        Assert.Contains("Store data encrypted in JulOS", app);
+        Assert.Contains("send orders to the machines in this JulOS", app);
+        Assert.Contains("store its own data encrypted in JulOS", app);
         var job = StoreHost.JobIdOf(await h.PostAsync(Todo, ("quick", "1")));
         var page = (await h.GetAsync("/store/installs/" + job)).Html;
         Assert.Contains("Rights given", page);
-        Assert.Contains("Store data encrypted in JulOS", page);
-        Assert.Contains("Send requests to the agents", page);
+        Assert.Contains("store its own data encrypted in JulOS", page);
+        Assert.Contains("send orders to the machines in this JulOS", page);
         Assert.Equal(["agent", "ai", "notify", "report", "signin", "tools", "vault"], (await h.Links.ScalarAsync<string[]>("select rights from store_installs where id = $1", job)).Order());
     }
 

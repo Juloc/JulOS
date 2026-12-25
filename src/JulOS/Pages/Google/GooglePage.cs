@@ -178,12 +178,12 @@ public sealed class GooglePage(ReadGoogleClient read, SaveGoogleClient save, Rem
 
         var away = v.Apps.Where(a => a.Use == GoogleUse.Unreachable).ToList();
 
-        List<IComponent> parts = [];
-        if (missing.Count > 1) parts.Add(Cluster(new PostButton(Address, "google.grant_all") { Kind = ButtonKind.Primary, IconName = Ic.Key, Fields = [("do", "grant_all")] }));
+        // "Grant all" stands above the list; the rows have the card's whole width (a flush card), so each app stays one line on a phone
+        if (missing.Count > 1) page.Add(Cluster(new PostButton(Address, "google.grant_all") { Kind = ButtonKind.Primary, IconName = Ic.Key, Fields = [("do", "grant_all")] }));
         var shown = missing.Concat(uses).OrderBy(a => a.Name, StringComparer.OrdinalIgnoreCase).ToList();
-        if (shown.Count > 0) parts.Add(new RowList(shown.Select(a => Row(a, done, missing.Count == 1))));
-        else if (!v.StoreAway && away.Count == 0) parts.Add(Spaced(new Muted("google.apps_none"), Cluster(new LinkButton("/store", "google.to_store", ButtonKind.Outline) { IconName = "grid" })));
-        if (away.Count > 0) parts.Add(new Muted(new Markup((ref Html h) =>
+        if (shown.Count > 0) page.Add(new Card("google.apps", new RowList(shown.Select(a => Row(a, missing.Count == 1)))) { Flush = true });
+        else if (!v.StoreAway && away.Count == 0) page.Add(new Card("google.apps", Spaced(new Muted("google.apps_none"), Cluster(new LinkButton("/store", "google.to_store", ButtonKind.Outline) { IconName = "grid" }))));
+        if (away.Count > 0) page.Add(new Muted(new Markup((ref Html h) =>
         {
             h.T("google.unreachable");
             foreach (var a in away)
@@ -192,8 +192,7 @@ public sealed class GooglePage(ReadGoogleClient read, SaveGoogleClient save, Rem
                 h.Open(Tag.A); h.Set(Attr.Href, "/store/" + a.Id + "/install"); h.Text(NameOf(a)); h.Close(Tag.A);
             }
         })));
-        if (v.StoreAway) parts.Add(new Muted("google.store_away"));
-        page.Add(new Card("google.apps", Spaced([.. parts])));
+        if (v.StoreAway) page.Add(new Muted("google.store_away"));
 
         var about = new Muted(new Markup((ref Html h) =>
         {
@@ -208,23 +207,33 @@ public sealed class GooglePage(ReadGoogleClient read, SaveGoogleClient save, Rem
 
     private string NameOf(GoogleApp a) => StoreWords.Name(a.Labels, _language) ?? a.Name;
 
-    private IComponent Row(GoogleApp a, bool done, bool only)
+    /// <summary>
+    /// One calm row per app, one line high at every width: picture, name, under it what it needs or uses at Google, at the right the one key. The key to the interface's page stands quiet beside it on a computer and in the row's "⋯" on a phone,
+    /// where the keys are round as in the store's installed list.
+    /// </summary>
+    private IComponent Row(GoogleApp a, bool only)
     {
         var failed = a.Id is { } id && _failed.TryGetValue(id, out var error) ? error : null;
-        List<IComponent> end = [];
-        if (a.Use == GoogleUse.Uses)
-        {
-            end.Add(Badge.Ok("google.uses"));
-            if (done && a.OpenAt is { } at) end.Add(new LinkButton(at, "store.open", ButtonKind.Outline) { IconName = Ic.Window, NewTab = true, InDesk = true, Mini = true });
-        }
-        else end.Add(new PostButton(Address, "google.grant") { Kind = only ? ButtonKind.Primary : ButtonKind.Outline, IconName = Ic.Key, Mini = true, Fields = [("do", "grant"), ("app", a.Id!)] });
         var needs = GoogleInterfaces.For(a.Id);
-        List<IComponent> under = [];
-        if (failed is not null) under.Add(new El(Tag.Span, new ProblemText(failed)).Class("line-error"));
-        // quiet, under the name: it never competes with the key that gives the right
-        if (needs is not null) under.Add(new El(Tag.Div, new LinkButton(needs.Address, "google.switch_on", ButtonKind.Quiet) { NewTab = true, IconName = Ic.External, Mini = true }));
-        return new ListRow(new AppLead(NameOf(a)) { Image = a.Id is null ? null : StoreLook.Picture(a.Id, a.HasIcon) }, new Text(NameOf(a)),
-            needs is null ? null : new T("google.needs." + needs.Word), [.. end]) { Extra = under.Count > 0 ? under : null };
+        var uses = a.Use == GoogleUse.Uses;
+        var name = NameOf(a);
+        // an empty end of the row keeps it one line: a row with an end does not break its keys below the text
+        List<IComponent> end = [new RowEnd()];
+        if (needs is not null) end.Add(new OnlyWide(new LinkButton(needs.Address, "google.switch_on", ButtonKind.Quiet) { NewTab = true, IconName = Ic.External, Mini = true }));
+        if (!uses) end.Add(new PostButton(Address, "google.grant") { Kind = only ? ButtonKind.Primary : ButtonKind.Outline, IconName = Ic.Key, Mini = true, PhoneRound = true, Fields = [("do", "grant"), ("app", a.Id!)] });
+        else if (a.OpenAt is { } at) end.Add(new LinkButton(at, "store.open", ButtonKind.Outline) { IconName = Ic.Window, NewTab = true, InDesk = true, Mini = true, PhoneRound = true });
+        if (needs is not null) end.Add(new OnlyPhone(new Menu("shell.head_more", MenuItem.Link("google.switch_on", needs.Address, Ic.External) with { NewTab = true }) { RowName = name }));
+        IComponent? sub = failed is not null ? new ProblemText(failed)
+            : uses ? new Markup((ref Html h) =>
+            {
+                Badge.Of(new Markup((ref Html _) => { }), BadgeKind.Ok).Write(ref h);          // the small green check alone: the badge brings its own sign
+                h.Text(" ");
+                // beside the check a phone has no room for "Nutzt": the check says it there, and the row stays two lines
+                new OnlyWide(new T(needs is null ? "google.uses" : "google.using." + needs.Word)).Write(ref h);
+                new OnlyPhone(new T(needs is null ? "google.title" : "google.short." + needs.Word)).Write(ref h);
+            })
+            : needs is null ? null : new T("google.needs." + needs.Word);
+        return new ListRow(new AppLead(name) { Image = a.Id is null ? null : StoreLook.Picture(a.Id, a.HasIcon) }, new Text(name), sub, [.. end]) { Danger = failed is not null };
     }
 
     /// <summary>What stands in a card, with the usual space between its parts.</summary>

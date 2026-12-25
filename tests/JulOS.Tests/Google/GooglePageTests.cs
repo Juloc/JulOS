@@ -64,6 +64,7 @@ public class GooglePageTests
         Assert.Equal(HttpStatusCode.SeeOther, (await h.PostAsync(GooglePage.Address, ("do", "grant_all"))).Status);
         var done = await PageAsync(h);
         Assert.Contains("All set. Open an app and connect your Google account there.", done);
+        Assert.Contains("Uses Google Tasks", done);          // To-Do
         Assert.Equal(2, done.Split("Uses Google").Length - 1);
         Assert.DoesNotContain("Allow all", done);
         Assert.DoesNotContain("Google is set up.", done);          // one line at the top
@@ -82,7 +83,7 @@ public class GooglePageTests
         var apps = await PageAsync(h);
         Assert.Contains("Needs Google Tasks", apps);
         Assert.Contains("Switch on at Google", apps);
-        Assert.Equal(1, apps.Split("apis/library/tasks.googleapis.com").Length - 1);
+        Assert.Equal(2, apps.Split("apis/library/tasks.googleapis.com").Length - 1);          // the quiet key of a computer and the "⋯" of a phone
         Assert.DoesNotContain("apis/library/drive.googleapis.com", apps);          // Notes is unknown: it shows nothing
         Assert.Null(GoogleInterfaces.For("notes"));
         Assert.Equal("drive.googleapis.com", GoogleInterfaces.For("files")!.Api);
@@ -134,7 +135,7 @@ public class GooglePageTests
         var answer = await h.PostAsync(GooglePage.Address, ("do", "grant_all"));
 
         Assert.NotEqual(HttpStatusCode.SeeOther, answer.Status);
-        Assert.Contains("class=\"line-error\"", answer.Html);
+        Assert.Contains("row wrap danger", answer.Html);
         Assert.Contains("google", await ScopesAsync(h, Todo));
         Assert.DoesNotContain("google", await ScopesAsync(h, Notes));
         Assert.Contains("Uses Google", answer.Html);

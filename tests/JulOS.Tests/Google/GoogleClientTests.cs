@@ -194,7 +194,7 @@ public partial class GoogleClientTests
         var page = await w.Host.GetAsync(GooglePage.Address, w.Host.Owner);
         Assert.Equal(HttpStatusCode.OK, page.Status);
         Assert.Contains(ClientId, page.Html);
-        Assert.Contains("Google is set up.", page.Html);
+        Assert.Contains("All set.", page.Html);
         foreach (var path in new[] { GooglePage.Address, "/settings", "/centre", "/settings/diagnose", "/store" })
         {
             var html = (await w.Host.GetAsync(path, w.Host.Owner)).Html;

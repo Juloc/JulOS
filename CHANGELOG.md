@@ -4,7 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
-- Google (test version 1.0.1-dev.41): Settings, Google says in one look whether Google is set up and which of your apps use it. Setting it up is five numbered steps and you drop Google's file instead of pasting it. Each app gets Google with one key ("Grant all" for several); the key gives Google and nothing else. The store names a missing right in words ("Grant Google").
+- Google (test version 1.0.1-dev.41): Settings, Google says in one look whether Google is set up and which of your apps use it. Setting it up is five numbered steps and you drop Google's file instead of pasting it. Each app gets Google with one key ("Allow all" for several); the key gives Google and nothing else. The store names a missing right in words ("Allow Google").
 - Connecting: every right is one short plain sentence, the strong ones start with "Careful".
 - Host agent 0.15.1: the system information names the boot (`bootId`), so an app can tell that a restart really happened.
 - Store (test version 1.0.1-dev.40): "Open" opens the app as a window of the desk (on a phone between the two bars); the line "Open in new tab" in the "⋯" of the app keeps the tab. An app the desk has no tile for opens a tab as before. The "Open" a key turns into right after an install or update opens a window too.

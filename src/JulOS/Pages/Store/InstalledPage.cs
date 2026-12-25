@@ -104,7 +104,9 @@ internal sealed class InstalledList(StoreView view, bool live) : IComponent
         return new UpdateRow(a.Label, page)
         {
             Id = a.Id, ImageHref = StoreLook.Picture(a.Id, a.HasIcon), Symbol = "grid",
-            From = update ? running : null, To = update ? a.Version : running ?? a.Version,
+            From = update ? running : null,
+            // the second line names the missing right in words: on a phone the key beside it is round
+            To = update ? a.Version : a.Grant is [JulOS.Links.LinkRules.Google] ? string.Join(" \u00b7 ", new[] { running ?? a.Version, word("store.need.google") }.Where(x => x is { Length: > 0 })) : running ?? a.Version,
             State = job is not null || queued ? UpdateRowState.Running : failed ? UpdateRowState.Failed : UpdateRowState.Ready,
             Step = Math.Min(4, percent / 20), StepPercent = percent == 100 ? 100 : percent % 20 * 5, Percent = percent,
             Now = queued ? waits : job is not null ? word(StoreTimeline.StepKey(job.Kind, job.Steps.FirstOrDefault(s => s.State == "run")?.Key)) : failed ? StoreRules.RenewRefusal(a.LastOutcome) ? word("store.failed." + a.LastOutcome) : failedWord : null,

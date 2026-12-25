@@ -11,7 +11,7 @@ using JulOS.Tests.Store;
 namespace JulOS.Tests.Google;
 
 /// <summary>
-/// The owner's Google page with the store behind it: the three states (no client, client and apps that lack it, every app has it), the one tap that gives only the right <c>google</c>, "Grant all" with a failure said at its app, and the words of the store. Every address, key, id and secret is made up (SEC-06).
+/// The owner's Google page with the store behind it: the three states (no client, client and apps that lack it, every app has it), the one tap that gives only the right <c>google</c>, "Allow all" with a failure said at its app, and the words of the store. Every address, key, id and secret is made up (SEC-06).
 /// </summary>
 public class GooglePageTests
 {
@@ -53,18 +53,20 @@ public class GooglePageTests
         var saved = await h.Links.UploadAsync(GooglePage.Address, h.Owner, ClientFile());
         Assert.Equal(HttpStatusCode.SeeOther, saved.Status);
         var apps = await PageAsync(h);
-        Assert.Contains("Google is set up.", apps);
+        Assert.Contains("Google is set up. Now give your apps Google.", apps);
+        Assert.True(apps.IndexOf("Client ID", StringComparison.Ordinal) > apps.IndexOf("Change or remove", StringComparison.Ordinal));          // the id stands in the fold
         Assert.Contains("Your apps", apps);
-        Assert.Contains("Grant all", apps);
+        Assert.Contains("Allow all", apps);
         Assert.DoesNotContain("All set.", apps);
         Assert.DoesNotContain("5. Drop the file here", apps);
         Assert.DoesNotContain("throwaway-secret", apps);
 
         Assert.Equal(HttpStatusCode.SeeOther, (await h.PostAsync(GooglePage.Address, ("do", "grant_all"))).Status);
         var done = await PageAsync(h);
-        Assert.Contains("All set. Connect your Google account in the app.", done);
+        Assert.Contains("All set. Open an app and connect your Google account there.", done);
         Assert.Equal(2, done.Split("Uses Google").Length - 1);
-        Assert.DoesNotContain("Grant all", done);
+        Assert.DoesNotContain("Allow all", done);
+        Assert.DoesNotContain("Google is set up.", done);          // one line at the top
     }
 
     [Fact]
@@ -141,7 +143,8 @@ public class GooglePageTests
         foreach (var path in new[] { "/store", "/store/installed", "/store/notes/install" })
         {
             var html = (await h.GetAsync(path)).Html;
-            Assert.True(html.Contains("Grant Google", StringComparison.Ordinal) && html.Contains("action=\"/store/notes/grant\"", StringComparison.Ordinal), path);
+            Assert.True(html.Contains("Allow Google", StringComparison.Ordinal) && html.Contains("action=\"/store/notes/grant\"", StringComparison.Ordinal), path);
         }
+        Assert.Contains("Google missing", (await h.GetAsync("/store/installed")).Html);          // the words stand beside the round key of a phone
     }
 }

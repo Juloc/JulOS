@@ -156,19 +156,17 @@ public sealed class GooglePage(ReadGoogleClient read, SaveGoogleClient save, Rem
 
     private void Ready(PageBody page, GoogleView v)
     {
-        var at = v.UpdatedAt;
-        page.Add(Notice.Ok(new El(Tag.B, new T("google.ready")), new Text(" "),
-            new Say("google.ready_id", ("id", OutsideClientFile.Shorten(v.ClientId ?? ""))), new Text(" "), at is { } since ? new SayAt("google.ready_since", "date", since) : new Text("")));
-        if (v.Address is null) page.Add(new Notice("warn", new T("google.address_none")));
-        else if (!v.Listed) page.Add(new Card("google.address_missing", Spaced(P("google.address_missing_text"), new CopyText(v.Address))));
-
         var missing = v.Apps.Where(a => a.Use == GoogleUse.Missing).ToList();
         var uses = v.Apps.Where(a => a.Use == GoogleUse.Uses).ToList();
         var done = missing.Count == 0 && uses.Count > 0;
+        // one green line, and it says what is next
+        page.Add(Notice.Ok(new T(done ? "google.done" : missing.Count > 0 ? "google.ready_grant" : "google.ready")));
+        if (v.Address is null) page.Add(new Notice("warn", new T("google.address_none")));
+        else if (!v.Listed) page.Add(new Card("google.address_missing", Spaced(P("google.address_missing_text"), new CopyText(v.Address))));
+
         var away = v.Apps.Where(a => a.Use == GoogleUse.Unreachable).ToList();
 
         List<IComponent> parts = [];
-        if (done) parts.Add(Notice.Ok(new T("google.done")));
         if (missing.Count > 1) parts.Add(Cluster(new PostButton(Address, "google.grant_all") { Kind = ButtonKind.Primary, IconName = Ic.Key, Fields = [("do", "grant_all")] }));
         var shown = missing.Concat(uses).OrderBy(a => a.Name, StringComparer.OrdinalIgnoreCase).ToList();
         if (shown.Count > 0) parts.Add(new RowList(shown.Select(a => Row(a, done, missing.Count == 1))));
@@ -185,7 +183,12 @@ public sealed class GooglePage(ReadGoogleClient read, SaveGoogleClient save, Rem
         if (v.StoreAway) parts.Add(new Muted("google.store_away"));
         page.Add(new Card("google.apps", Spaced([.. parts])));
 
-        var change = Spaced(P("google.change_text"), Drop(),
+        var about = new Muted(new Markup((ref Html h) =>
+        {
+            new Say("google.ready_id", ("id", OutsideClientFile.Shorten(v.ClientId ?? ""))).Write(ref h);
+            if (v.UpdatedAt is { } since) { h.Text(" "); new SayAt("google.ready_since", "date", since).Write(ref h); }
+        }));
+        var change = Spaced(about, P("google.change_text"), Drop(),
             new FoldCard("google.by_hand", ByHand(v)) { Quiet = true, Open = Form.Problem?.Fields is not null },
             Cluster(new PostButton(Address, "google.remove") { Kind = ButtonKind.Danger, IconName = Ic.Trash, Confirms = RemoveGoogleClient.Purpose, Fields = [("do", "remove")] }));
         page.Add(new FoldCard("google.change", change) { Open = Form.Problem is not null && _failed.Count == 0 });

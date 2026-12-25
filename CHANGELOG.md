@@ -4,7 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
-- Desktop (test version 1.0.1-dev.42, base 2.0.1-dev.119): every window whose page says so has a back arrow at the left of its title bar, grey while there is nothing to go back to. A program such as Remote has one bar: name, keys and load stand in the title bar of its window.
+- Desktop (test version 1.0.1-dev.42, base 2.0.1-dev.122): every window whose page says so has a back arrow at the left of its title bar, grey while there is nothing to go back to. A program such as Remote has one bar: name, keys and load stand in the title bar of its window.
 - All pages (base 2.0.1-dev.118): X, Cancel, Save and Delete lead to where you came from, with its filters and scroll place.
 - All forms (base 2.0.1-dev.116 and dev.115): a date can be typed; a choice from eight entries on has a search.
 - Settings: "Google trennen" is offered only when an app holds Google.

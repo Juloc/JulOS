@@ -9,3 +9,24 @@
 .start-addr:has(input[name="how"][value="home"]:checked) .start-when-domain,
 .start-addr:has(input[name="how"][value="domain"]:checked) .start-when-home,
 .start-addr:not(:has(select[name="provider"] option[value="netcup"]:checked)) .start-when-netcup { display: none; }
+
+/* The AI of all apps (Settings, AI, JulOS): placing only, the measures of the draft chosen on 25 December */
+.page.ai-page { max-width: 760px; }
+.ki-satz { margin: 0 0 var(--s2); }
+.ki-tasten { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
+.ki-zahl { margin-left: auto; color: var(--text-2); }
+.ki-app { display: flex; align-items: center; gap: var(--s3); min-width: 0; min-height: 3rem; }
+.ki-name { display: flex; flex-direction: column; min-width: 0; margin-right: auto; }
+.ki-weg { color: var(--danger); }
+.ki-feld { display: flex; align-items: center; min-height: 2rem; }
+.ki-zurueck { display: none; }
+@media (min-width: 700px) {
+  .ki-liste .table th:nth-child(n+2) { width: 11rem; }
+  .ki-liste .table.rich .switch { justify-content: flex-start; }
+}
+/* on a phone there are no column heads: each switch says its own word, the switch at the right edge, the rows close */
+@media (max-width: 699px) {
+  .ki-liste .table.rich .t-sub-m, .ki-liste .table.rich .t-sub-m > span, .ki-liste .table.rich .t-sub-m b-swap, .ki-liste .table.rich .t-sub-m form, .ki-liste .table.rich .t-sub-m .ki-feld > * { display: block; width: 100%; }
+  .ki-liste .table.rich .switch { justify-content: space-between; gap: var(--s3); min-height: 2rem; width: 100%; }
+  .ki-liste .table.rich .switch .switch-text { display: flex; }
+}

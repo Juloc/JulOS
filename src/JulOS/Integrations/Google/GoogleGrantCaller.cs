@@ -20,25 +20,11 @@ public sealed class GoogleGrantCaller(IssuerKeys keys, IssuerHttp http, TimeProv
     public async Task<bool?> AskAsync(GoogleTarget app, string? issuer, Guid sub, string action, CancellationToken ct)
     {
         if (issuer is null || app.ClientId is null) return null;
-        var url = app.Origin.TrimEnd('/') + GooglePaths.AppGrantPath;
-        if (IssuerRules.BackchannelProblem(url, issuer, app.AllowPrivate) is not null) return null;
-        try
-        {
-            var signing = await keys.ActiveAsync(app.Alg, ct);
-            var token = IssuerTokens.CreateGoogleGrant(new GoogleGrantClaims(issuer, app.ClientId, sub.ToString(), clock.GetUtcNow(), IssuerRules.NewJti(), action), signing);
-            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            limit.CancelAfter(action == Revoke ? RevokeTimeout : Timeout);
-            using var client = http.Create(IssuerNetPolicy.For(app.AllowPrivate, issuer));
-            // the client's own five seconds are the logout token's: here the limit above is the one that counts, else a slow revoke that worked would be "not reached"
-            client.Timeout = System.Threading.Timeout.InfiniteTimeSpan;
-            using var body = new FormUrlEncodedContent([new("token", token)]);
-            using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = body };
-            // the wait holds whatever the transport does with the cancellation
-            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, limit.Token).WaitAsync(limit.Token);
-            if (response.StatusCode != HttpStatusCode.OK) return Missed(app, "http " + (int)response.StatusCode);
-            return await ReadAsync(response, action == Revoke ? "revoked" : "connected", limit.Token).WaitAsync(limit.Token) is { } yes ? yes : Missed(app, "answer");
-        }
-        catch (Exception e) when (!ct.IsCancellationRequested) { return Missed(app, e is OperationCanceledException ? "timeout" : e.GetType().Name); }
+        var answer = await AppOrderPost.SendAsync(http, issuer, app.Origin, GooglePaths.AppGrantPath, app.AllowPrivate,
+            async () => IssuerTokens.CreateGoogleGrant(new GoogleGrantClaims(issuer, app.ClientId, sub.ToString(), clock.GetUtcNow(), IssuerRules.NewJti(), action), await keys.ActiveAsync(app.Alg, ct)),
+            action == Revoke ? RevokeTimeout : Timeout, GooglePaths.GrantAnswerCap, ct);
+        if (answer.Status != HttpStatusCode.OK) return Missed(app, answer.Why);
+        return Read(answer.Body, action == Revoke ? "revoked" : "connected") is { } yes ? yes : Missed(app, "answer");
     }
 
     public const string Status = "status", Revoke = "revoke";
@@ -49,16 +35,12 @@ public sealed class GoogleGrantCaller(IssuerKeys keys, IssuerHttp http, TimeProv
         return null;
     }
 
-    private static async Task<bool?> ReadAsync(HttpResponseMessage response, string field, CancellationToken ct)
+    private static bool? Read(byte[]? body, string field)
     {
-        if (response.Content.Headers.ContentLength > GooglePaths.GrantAnswerCap) return null;
-        await using var stream = await response.Content.ReadAsStreamAsync(ct);
-        var buffer = new byte[GooglePaths.GrantAnswerCap + 1];
-        var length = await stream.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, ct);
-        if (length > GooglePaths.GrantAnswerCap) return null;
+        if (body is null) return null;
         try
         {
-            using var doc = JsonDocument.Parse(buffer.AsMemory(0, length));
+            using var doc = JsonDocument.Parse(body);
             return doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty(field, out var v) && v.ValueKind is JsonValueKind.True or JsonValueKind.False ? v.GetBoolean() : null;
         }
         catch (JsonException) { return null; }

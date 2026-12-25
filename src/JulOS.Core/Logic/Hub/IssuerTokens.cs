@@ -29,6 +29,9 @@ public sealed record LogoutTokenClaims(string Issuer, string ClientId, string Su
 /// </summary>
 public sealed record GoogleGrantClaims(string Issuer, string ClientId, string Subject, DateTimeOffset IssuedAt, string Jti, string Action);
 
+/// <summary>The order about a person's AI switches in one app (base decision 1064): both values null asks, else it sets.</summary>
+public sealed record AiChoiceClaims(string Issuer, string ClientId, string Subject, DateTimeOffset IssuedAt, string Jti, bool? Enabled = null, bool? Tools = null);
+
 /// <summary>
 /// What a statement of the hub for ONE tool call says (the old docs/TOOL-STATEMENTS.md): the person (<see cref="Subject"/>, the sub the apps know them by), the app the call is for (<see cref="Audience"/>, its stored origin, never normalised), the caller that is allowed to ask
 /// (<see cref="Azp"/>, the AI app's client id), the client it works for, the tool and the fingerprint of its arguments (<see cref="Args"/>, 43 characters), and how the call claims its right (<see cref="Mode"/>: <c>read</c>, <c>approved</c> or <c>freed</c>).
@@ -48,6 +51,8 @@ public static class IssuerTokens
 
     /// <summary>The type of the hub's order about its Google grant (header <c>typ</c>); the app checks exactly this value. Refused as an <c>id_token_hint</c>.</summary>
     public const string GoogleGrantType = "google-grant+jwt";
+
+    public const string AiChoiceType = "ai-choice+jwt";
 
     /// <summary>So long the order about a Google grant holds (the app accepts at most two minutes between <c>iat</c> and <c>exp</c>).</summary>
     public static readonly TimeSpan GoogleGrantLifetime = TimeSpan.FromMinutes(2);
@@ -158,6 +163,27 @@ public static class IssuerTokens
             w.WriteString("action", c.Action);
         });
         return Handler.CreateToken(payload, new SigningCredentials(signingKey, AlgOf(signingKey)), new Dictionary<string, object> { ["typ"] = GoogleGrantType });
+    }
+
+    /// <summary>
+    /// The order about a person's two AI switches (header <c>typ</c> <c>ai-choice+jwt</c>, base decision 1064), signed like the Google order: exactly <c>iss</c>, <c>aud</c>, <c>sub</c>, <c>iat</c>, <c>exp</c> (two minutes), <c>jti</c>, <c>action</c>
+    /// (<c>status</c>, or <c>set</c> with one or both of <c>enabled</c> and <c>tools</c> as booleans) and nothing else.
+    /// </summary>
+    public static string CreateAiChoice(AiChoiceClaims c, SecurityKey signingKey)
+    {
+        var payload = Json(w =>
+        {
+            w.WriteString("iss", c.Issuer);
+            w.WriteString("aud", c.ClientId);
+            w.WriteString("sub", c.Subject);
+            w.WriteNumber("iat", c.IssuedAt.ToUnixTimeSeconds());
+            w.WriteNumber("exp", c.IssuedAt.ToUnixTimeSeconds() + (long)GoogleGrantLifetime.TotalSeconds);
+            w.WriteString("jti", c.Jti);
+            w.WriteString("action", c.Enabled is null && c.Tools is null ? "status" : "set");
+            if (c.Enabled is { } on) w.WriteBoolean("enabled", on);
+            if (c.Tools is { } may) w.WriteBoolean("tools", may);
+        });
+        return Handler.CreateToken(payload, new SigningCredentials(signingKey, AlgOf(signingKey)), new Dictionary<string, object> { ["typ"] = AiChoiceType });
     }
 
     /// <summary>

@@ -143,6 +143,8 @@ public static class JulOSHost
         builder.Services.AddSingleton<JulOS.Updates.UpdateWorker>();          // a singleton of its own, so a test can run its rounds by hand
         builder.Services.AddHostedService(sp => sp.GetRequiredService<JulOS.Updates.UpdateWorker>());          // the list of waiting updates, their jobs and notices (docs/UPDATES-DOOR.md)
         AddBackup(builder.Services);
+        builder.Services.AddSingleton<JulOS.Ai.AiChoiceCaller>();                // the AI switches of a person in their linked apps (base decision 1064)
+        builder.Services.AddSingleton<JulOS.Ai.AiSwitches>();
         builder.Services.AddSingleton<JulOS.Google.GoogleGrantCaller>();          // ending a person's Google access asks the linked apps (decision 146)
         builder.Services.AddSingleton<JulOS.Google.GoogleGrant>();
         builder.Services.AddHostedService<JulOS.Google.GoogleRevokeWorker>();          // what an app did not take is tried again for a day

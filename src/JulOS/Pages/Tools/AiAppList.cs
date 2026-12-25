@@ -122,7 +122,7 @@ public static class AiAppList
     {
         var r = l.Row;
         var words = new List<IComponent> { new El(Tag.Strong, new Text(r.App.Name)) };
-        if (Note(r) is { } note) words.Add(new El(Tag.Small, new T(note)).Class(r.Failed || r.Seen.Sight == AiSight.Silent ? "ki-weg" : "field-hint"));
+        if (Note(r) is { } note) words.Add(NoSwitch(r.Seen) ? new El(Tag.Span, Small(r, note)).Class("ki-breit") : Small(r, note));
         var cell = new List<IComponent> { new AppLead(r.App.Name) { Image = r.App.Picture }, Box("ki-name", [.. words]) };
         if (r.Seen.Sight == AiSight.Silent) cell.Add(Again(l, "aiapps.again"));
         if (r.Seen.Sight == AiSight.NeverOpened) cell.Add(Ask(l, r.App.Origin + "/", "aiapps.open", Ic.Window));
@@ -138,24 +138,34 @@ public static class AiAppList
         new El(Tag.Noscript, Again(l, "aiapps.again")),
         new El(Tag.Div, Again(l, "aiapps.again")).Class("ki-zurueck")).Class("ki-frage").Set(Attr.Data("ai-ask"), "");
 
-    // every cell of a switch column is a box of one height, so nothing moves when the answer arrives (SHELL-02)
+    // While an app is asked, each row keeps the lines of both switches, so nothing moves before the answers (SHELL-02). Once it answered, a switch that is not there takes no line in a narrow table (ki-leer); in a row without any switch the note
+    // stands in the one line that is left (ki-schmal), so the row loses one line and no more.
     private static IComponent Use(Line l)
     {
-        var (app, seen, failed) = (l.Row.App, l.Row.Seen, l.Row.Failed);
+        var (app, seen) = (l.Row.App, l.Row.Seen);
         if (seen.Sight == AiSight.Waiting) return Box("ki-feld", new Muted("aiapps.waiting"));
-        if (seen.Sight != AiSight.Ok || !seen.Ai) return Box("ki-feld");
+        if (NoSwitch(seen)) return Note(l.Row) is { } note ? Box("ki-feld ki-schmal", Small(l.Row, note)) : Box("ki-feld ki-leer");
+        if (!seen.Ai) return Box("ki-feld ki-leer");
         if (!seen.Linked) return Box("ki-feld", Ask(l, app.Origin + AiPaths.AppAllowPath, "aiapps.allow", Ic.Key));
         return Box("ki-feld", Switch(l, "use", "aiapps.use", seen.Enabled));
     }
 
-    private static IComponent Tools(Line l) =>
-        l.Row.Seen is { Sight: AiSight.Ok, Tools: { } may } ? Box("ki-feld", Switch(l, "tun", "aiapps.tools", may)) : Box("ki-feld");
+    private static IComponent Tools(Line l) => l.Row.Seen switch
+    {
+        { Sight: AiSight.Waiting } => Box("ki-feld"),
+        { Sight: AiSight.Ok, Tools: { } may } => Box("ki-feld", Switch(l, "tun", "aiapps.tools", may)),
+        _ => Box("ki-feld ki-leer"),
+    };
+
+    private static bool NoSwitch(AiAnswer seen) => seen.Sight is AiSight.Silent or AiSight.Old or AiSight.NeverOpened || seen is { Sight: AiSight.Ok, Ai: false, Tools: null };
+
+    private static IComponent Small(AiRow r, string note) => new El(Tag.Small, new T(note)).Class(r.Failed || r.Seen.Sight == AiSight.Silent ? "ki-weg" : "field-hint");
 
     /// <summary>A switch that saves by itself; the box is drawn from what the app answered, never from what was posted.</summary>
     private static IComponent Switch(Line l, string was, string label, bool on) =>
         Made(true, "set", l.Have,
         [
             new HiddenField("app", l.Row.App.Id.ToString("D")), new HiddenField("was", was),
-            new FormSwitch("an", label, FormState.New(), on), new El(Tag.Noscript, new Button("common.save", ButtonKind.Neutral) { Size = ButtonSize.Small }),
+            new FormSwitch("an", label, FormState.New(), on),
         ]);
 }

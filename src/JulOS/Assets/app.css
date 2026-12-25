@@ -22,6 +22,7 @@
 .ki-zurueck { display: none; }
 /* the widths are base's own for a table (the container t-table): a window of the desk is narrower than the screen */
 @container t-table (min-width: 640px) {
+  .ki-schmal > * { display: none; }
   .ki-liste .table th:nth-child(n+2) { width: 11rem; }
   .ki-liste .table.rich .switch { justify-content: flex-start; }
 }
@@ -30,4 +31,6 @@
   .ki-liste .table.rich .t-sub-m, .ki-liste .table.rich .t-sub-m > span, .ki-liste .table.rich .t-sub-m b-swap, .ki-liste .table.rich .t-sub-m form, .ki-liste .table.rich .t-sub-m .ki-feld > * { display: block; width: 100%; }
   .ki-liste .table.rich .switch { justify-content: space-between; gap: var(--s3); min-height: 2rem; width: 100%; }
   .ki-liste .table.rich .switch .switch-text { display: flex; }
+  .ki-liste .table.rich .t-sub-m:has(.ki-leer) { display: none; }
+  .ki-breit { display: none; }
 }

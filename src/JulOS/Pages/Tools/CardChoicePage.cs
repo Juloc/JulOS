@@ -9,7 +9,7 @@ namespace JulOS.Tools;
 /// <summary>
 /// Settings, AI, JulOS. On top the AI of every linked app of the person (base decision 1064, <see cref="AiAppList"/>): the rows are written at once, their switches after the apps were asked (a form the script presses once the page is there; without
 /// script its button). Below, the person's one switch for suggestion cards (decision 111). On (the default): a press on a card in the AI app is the person's yes. Off: every suggestion waits under the approvals like any request.
-/// The page is the app's own tab of the AI area (<c>BaseAppOptions.AiTab</c>); it works as a plain form post, the script only improves it (PAGE-01).
+/// The page is the app's own tab of the AI area (<c>BaseAppOptions.AiTab</c>); every switch of the page saves at once, without script each form has the base's own save key (PAGE-01).
 /// </summary>
 [Page(Address, Permissions.Session, MaxBody = 32768)]
 // two parts of one area: the card's setting and the linked apps of the person. A press loads both again, sends the orders and writes a line of history per app it changes, so its trips grow with the apps (an app is asked only by a post).
@@ -85,10 +85,8 @@ public sealed class CardChoicePage(ReadCardChoice read, SaveCardChoice save, Rea
             page.Add(AiAppList.List(_rows));
         }
         page.Add(new Card("aicards.card", new Muted("aicards.sub"), new Form(Address,
-            new FormSwitch("cards", "aicards.switch", Form, _choice.Enabled, "aicards.switch_hint")) { Id = "aicards-form" }));
+            new FormSwitch("cards", "aicards.switch", Form, _choice.Enabled, "aicards.switch_hint")) { Autosave = true }));
         page.Add(new El(Tag.P, new LinkButton("/settings/ai", "aicards.base", ButtonKind.Quiet)));
-        // one save per area, in the pill (UI-26)
-        page.Add(new ActionBar(null, null, new Button("common.save", ButtonKind.Primary) { FormId = "aicards-form", IconName = Ic.Check }) { Pill = true });
     }
 
     private sealed class Uses(string file) : IComponent

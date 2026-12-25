@@ -118,10 +118,23 @@ public partial class AiSwitchTests
         var page = await w.VisitAsync();
         Assert.Equal(HttpStatusCode.OK, page.Status);
         Assert.Contains("loading", World.Row(page.Html, "Calendar"));
+        Assert.DoesNotContain("ki-leer", page.Html);          // while the apps are asked every line keeps its place
+
         Assert.DoesNotContain("name=\"was\"", page.Html);
         Assert.Contains("<b-autostart", page.Html);
         Assert.Contains("one by one only", World.Row(page.Html, "Finance"));
         Assert.Empty(w.Apps.Calls);
+    }
+
+    [Fact]
+    public async Task The_card_switch_counts_at_once_and_the_page_has_no_save_of_its_own()
+    {
+        await using var w = await World.StartAsync();
+        var html = (await w.VisitAsync()).Html;
+        var card = Regex.Matches(html, "<form[^>]*>.*?</form>", RegexOptions.Singleline).Select(m => m.Value).Single(f => f.Contains("name=\"cards\""));
+        Assert.Contains("data-autosave", card);
+        Assert.Contains("autosave-save", card);          // the small key of a page without script, inside the card's own form
+        Assert.DoesNotContain("aicards-form", html);
     }
 
     [Fact]
@@ -137,6 +150,7 @@ public partial class AiSwitchTests
         Assert.False(Has(cal, "AI may do things"));
         var money = World.Row(page.Html, "Finance");
         Assert.False(Has(money, "Uses the AI"));
+        Assert.Contains("ki-leer", money);          // a switch that is not there takes no line in a narrow table
         Assert.True(Checked(money, "AI may do things"));
         var todo = World.Row(page.Html, "Todo");
         Assert.Contains("href=\"" + Todo + "/settings/outside/ai/allow\"", todo);

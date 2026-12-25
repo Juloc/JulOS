@@ -664,6 +664,7 @@ install.sub = A window of its own, without tabs and address bar.
 install.yes = Install
 install.no = Not now
 desk.open = Open
+desk.open_tab = Open in a new tab
 desk.pin = Pin to taskbar
 desk.unpin = Unpin from taskbar
 desk.favourite = Add to favourites

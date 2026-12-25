@@ -90,7 +90,7 @@ public static class AiAppList
         if (undo is { Length: > 0 }) keys.Add(Press("zurueck", have, new HiddenField("undo", undo), new Button("aiapps.undo", ButtonKind.Quiet) { IconName = Ic.Undo }));
         var uses = rows.Count(r => r.Seen is { Sight: AiSight.Ok, Ai: true, Linked: true, Enabled: true });
         var count = new Muted(waiting ? new T("aiapps.waiting") : new Say("aiapps.count", ("n", uses.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("of", rows.Count.ToString(System.Globalization.CultureInfo.InvariantCulture))));
-        return new SwapPart(HeadPart, new Card(null, new El(Tag.P, new T("aiapps.what")), new El(Tag.Div, new El(Tag.Div, [.. keys]).Class("cluster"), count).Class("cluster between")));
+        return new SwapPart(HeadPart, new Card(null, JulOS.Google.GooglePage.Spaced(new El(Tag.P, new T("aiapps.what")), new El(Tag.Div, new El(Tag.Div, [.. keys]).Class("cluster"), count).Class("cluster between"))));
     }
 
     /// <summary>One row per app (the base's <see cref="SwitchTable"/>). An app that could not be read shows both switches pale, so its row keeps its height; only an app that answered and has no such switch shows none.</summary>

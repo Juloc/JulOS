@@ -49,7 +49,8 @@ public sealed class AiChoiceCaller(IssuerKeys keys, IssuerHttp http, TimeProvide
         try
         {
             using var doc = JsonDocument.Parse(body);
-            return doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var e) && e.ValueKind == JsonValueKind.Object && e.TryGetProperty("code", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() : null;
+            // base writes a refusal as {"error": "<code>", "message": "..."}
+            return doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var e) && e.ValueKind == JsonValueKind.String ? e.GetString() : null;
         }
         catch (JsonException) { return null; }
     }

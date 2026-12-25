@@ -145,8 +145,8 @@ public partial class AiSwitchTests
 
         foreach (var (body, status, said) in new[]
         {
-            ("""{"error":{"code":"hub.no_person"}}""", HttpStatusCode.NotFound, "never opened"),
-            ("""{"error":{"code":"not_found"}}""", HttpStatusCode.NotFound, "works with the next version"),
+            ("""{"error":"hub.no_person","message":"This person has no account in this app."}""", HttpStatusCode.NotFound, "never opened"),
+            ("""{"error":"not_found","message":"Not found."}""", HttpStatusCode.NotFound, "works with the next version"),
             ("", HttpStatusCode.NotFound, "works with the next version"),
             ("""{"ai":true}""", HttpStatusCode.OK, "not answering right now"),
             ("not json", HttpStatusCode.OK, "not answering right now"),

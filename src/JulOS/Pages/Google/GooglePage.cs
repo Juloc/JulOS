@@ -204,8 +204,8 @@ public sealed class GooglePage(ReadGoogleClient read, SaveGoogleClient save, Gra
     private string NameOf(GoogleApp a) => StoreWords.Name(a.Labels, _language) ?? a.Name;
 
     /// <summary>
-    /// One calm row per app, one line high at every width: picture, name, under it what it needs or uses at Google, at the right the one key. The key to the interface's page stands quiet beside it on a computer and in the row's "⋯" on a phone,
-    /// where the keys are round as in the store's installed list.
+    /// One calm row per app, one line high at every width: picture, name, under it what it needs or uses at Google, at the right the one key. While an app lacks the right, the key to the interface's page stands quiet beside it on a computer and in the row's "⋯" on a phone (where the keys are
+    /// round as in the store's installed list); once it has the right, the page is in the "⋯" on every width.
     /// </summary>
     private IComponent Row(GoogleApp a, bool only)
     {
@@ -215,10 +215,15 @@ public sealed class GooglePage(ReadGoogleClient read, SaveGoogleClient save, Gra
         var name = NameOf(a);
         // an empty end of the row keeps it one line: a row with an end does not break its keys below the text
         List<IComponent> end = [new RowEnd()];
-        if (needs is not null) end.Add(new OnlyWide(new LinkButton(needs.Address, "google.switch_on", ButtonKind.Quiet) { NewTab = true, IconName = Ic.External, Mini = true }));
+        if (needs is not null && !uses) end.Add(new OnlyWide(new LinkButton(needs.Address, "google.switch_on", ButtonKind.Quiet) { NewTab = true, IconName = Ic.External, Mini = true }));
         if (!uses) end.Add(new PostButton(Address, "google.grant") { Kind = only ? ButtonKind.Primary : ButtonKind.Outline, IconName = Ic.Key, Mini = true, PhoneRound = true, Fields = [("do", "grant"), ("app", a.Id!)] });
         else if (a.OpenAt is { } at) end.Add(new LinkButton(at, "store.open", ButtonKind.Outline) { IconName = Ic.Window, NewTab = true, InDesk = true, Mini = true, PhoneRound = true });
-        if (needs is not null) end.Add(new OnlyPhone(new Menu("shell.head_more", MenuItem.Link("google.switch_on", needs.Address, Ic.External) with { NewTab = true }) { RowName = name }));
+        if (needs is not null)
+        {
+            // an app that has the right keeps the page at Google in its "⋯" on every width
+            var menu = new Menu("shell.head_more", MenuItem.Link("google.switch_on", needs.Address, Ic.External) with { NewTab = true }) { RowName = name };
+            end.Add(uses ? menu : new OnlyPhone(menu));
+        }
         IComponent? sub = failed is not null ? new ProblemText(failed)
             : uses ? new Markup((ref Html h) =>
             {

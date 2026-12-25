@@ -86,6 +86,8 @@ public class GooglePageTests
         Assert.Contains("Needs Google Tasks", apps);
         Assert.Contains("Switch on at Google", apps);
         Assert.Equal(2, apps.Split("apis/library/tasks.googleapis.com").Length - 1);          // the quiet key of a computer and the "⋯" of a phone
+        await h.PostAsync(GooglePage.Address, ("do", "grant_all"));
+        Assert.Equal(1, (await PageAsync(h)).Split("apis/library/tasks.googleapis.com").Length - 1);          // with the right only the "⋯"
         Assert.DoesNotContain("apis/library/drive.googleapis.com", apps);          // Notes is unknown: it shows nothing
         Assert.Null(GoogleInterfaces.For("notes"));
         Assert.Equal("drive.googleapis.com", GoogleInterfaces.For("files")!.Api);

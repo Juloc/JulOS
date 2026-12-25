@@ -970,6 +970,12 @@ class ThirdRound(SecondRound.__bases__[0]):
         self.assertEqual(("done", None, []), self.outcome())
         self.assertEqual([("start", "app"), ("start", "app")], self.docker.calls)
 
+    def test_sysinfo_names_the_boot_and_says_null_when_it_cannot_be_read(self):
+        info = lambda: self.agent.collect_sysinfo(proc=os.path.join(self.tmp.name, "proc"), etc=self.tmp.name, var_run=self.tmp.name)
+        self.assertEqual(BOOT_A, info()["bootId"])
+        os.remove(self.agent.BOOT_ID_FILE)
+        self.assertIsNone(info()["bootId"])
+
 
 if __name__ == "__main__":
     unittest.main()

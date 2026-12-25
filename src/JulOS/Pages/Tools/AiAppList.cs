@@ -82,10 +82,12 @@ public static class AiAppList
     {
         var waiting = rows.Any(r => r.Seen.Sight == AiSight.Waiting);
         var nothing = !waiting && AllOn(rows).Count == 0;
+        // "Alle an" only when something answered that the key would take; else the key just has nothing to do
+        var done = nothing && rows.Any(r => !r.App.Single && r.Seen.Sight == AiSight.Ok);
         var have = Have(rows);
         var keys = new List<IComponent>
         {
-            Press("alle", have, new Button(nothing ? "aiapps.all_done" : "aiapps.all", ButtonKind.Primary) { IconName = "check-all", Disabled = waiting || nothing }),
+            Press("alle", have, new Button(done ? "aiapps.all_done" : "aiapps.all", ButtonKind.Primary) { IconName = "check-all", Disabled = waiting || nothing }),
         };
         if (undo is { Length: > 0 }) keys.Add(Press("zurueck", have, new HiddenField("undo", undo), new Button("aiapps.undo", ButtonKind.Quiet) { IconName = Ic.Undo }));
         var uses = rows.Count(r => r.Seen is { Sight: AiSight.Ok, Ai: true, Linked: true, Enabled: true });

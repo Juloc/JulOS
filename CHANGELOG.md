@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- AI (test version 1.0.1-dev.43): Settings, AI, JulOS lists every connected app with two switches, "Uses the AI" and "AI may do things", read from the app itself; "Turn all on" (not Finanzen) with an undo; "Allow AI" opens the app's page where an app has no link to the AI yet. The values stay in the apps.
 - Desktop (test version 1.0.1-dev.42, base 2.0.1-dev.119): every window whose page says so has a back arrow at the left of its title bar, grey while there is nothing to go back to. A program such as Remote has one bar: name, keys and load stand in the title bar of its window.
 - All pages (base 2.0.1-dev.118): X, Cancel, Save and Delete lead to where you came from, with its filters and scroll place.
 - All forms (base 2.0.1-dev.116 and dev.115): a date can be typed; a choice from eight entries on has a search.

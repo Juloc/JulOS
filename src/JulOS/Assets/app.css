@@ -20,12 +20,13 @@
 .ki-weg { color: var(--danger); }
 .ki-feld { display: flex; align-items: center; min-height: 2rem; }
 .ki-zurueck { display: none; }
-@media (min-width: 700px) {
+/* the widths are base's own for a table (the container t-table): a window of the desk is narrower than the screen */
+@container t-table (min-width: 640px) {
   .ki-liste .table th:nth-child(n+2) { width: 11rem; }
   .ki-liste .table.rich .switch { justify-content: flex-start; }
 }
 /* on a phone there are no column heads: each switch says its own word, the switch at the right edge, the rows close */
-@media (max-width: 699px) {
+@container t-table (max-width: 639px) {
   .ki-liste .table.rich .t-sub-m, .ki-liste .table.rich .t-sub-m > span, .ki-liste .table.rich .t-sub-m b-swap, .ki-liste .table.rich .t-sub-m form, .ki-liste .table.rich .t-sub-m .ki-feld > * { display: block; width: 100%; }
   .ki-liste .table.rich .switch { justify-content: space-between; gap: var(--s3); min-height: 2rem; width: 100%; }
   .ki-liste .table.rich .switch .switch-text { display: flex; }

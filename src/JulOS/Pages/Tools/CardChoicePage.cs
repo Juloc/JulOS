@@ -12,6 +12,8 @@ namespace JulOS.Tools;
 /// The page is the app's own tab of the AI area (<c>BaseAppOptions.AiTab</c>); it works as a plain form post, the script only improves it (PAGE-01).
 /// </summary>
 [Page(Address, Permissions.Session, MaxBody = 32768)]
+// two parts of one area: the card's setting and the linked apps of the person. A press loads both again, sends the orders and writes a line of history per app it changes, so its trips grow with the apps (an app is asked only by a post).
+[Budget(Trips = 30, Ms = 6000)]
 public sealed class CardChoicePage(ReadCardChoice read, SaveCardChoice save, ReadAiApps apps, SendAiOrders orders, BaseAppOptions options) : Page
 {
     public const string Address = "/settings/ai-julos";

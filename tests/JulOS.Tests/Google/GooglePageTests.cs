@@ -156,6 +156,25 @@ public class GooglePageTests
         Assert.DoesNotContain("name=\"app\" value=\"notes\"", page);
     }
 
+    [Fact]
+    public async Task Removing_asks_first_and_names_the_apps_that_use_google()
+    {
+        await using var h = await StartAsync();
+        await h.Links.UploadAsync(GooglePage.Address, h.Owner, ClientFile());
+        await h.PostAsync(GooglePage.Address, ("do", "grant_all"));
+        var page = await PageAsync(h);
+        Assert.Contains("href=\"/settings/google/remove\"", page);
+        Assert.Contains("new client ID", page);          // said before a file is sent
+
+        var ask = (await h.GetAsync(RemoveGooglePage.Address)).Html;
+        Assert.Contains("can then no longer sync with Google", ask);
+        Assert.Contains("Using Google now:", ask);
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from google_client"));
+
+        Assert.Equal(HttpStatusCode.SeeOther, (await h.PostAsync(RemoveGooglePage.Address)).Status);
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from google_client"));
+    }
+
     /// <summary>Todo's link made by hand on the consent page: not one the store made.</summary>
     private static Task ByHandAsync(StoreHost h) => h.Links.Centre.Data.ExecAsync("update app_links set by_store = false", CancellationToken.None);
 

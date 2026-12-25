@@ -166,7 +166,7 @@ public partial class GoogleClientTests
         await using var w = await World.StartAsync();
         Assert.Equal(HttpStatusCode.Forbidden, (await w.Host.GetAsync(GooglePage.Address, w.Host.Member)).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await w.Host.PostAsync(GooglePage.Address, w.Host.Member, OldInstall.MemberId, ("client_id", ClientId), ("client_secret", Secret))).Status);
-        Assert.Equal(HttpStatusCode.Forbidden, (await w.Host.PostAsync(GooglePage.Address, w.Host.Member, OldInstall.MemberId, ("do", "remove"))).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await w.Host.PostAsync(RemoveGooglePage.Address, w.Host.Member, OldInstall.MemberId)).Status);
         Assert.NotEqual(HttpStatusCode.OK, (await w.Host.GetAsync(GooglePage.Address, null)).Status);
         Assert.Equal(0, await w.Host.CountAsync("select count(*) from google_client"));
         Assert.Equal(HttpStatusCode.OK, (await w.Host.GetAsync(GooglePage.Address, w.Host.Owner)).Status);
@@ -246,7 +246,7 @@ public partial class GoogleClientTests
         await using var w = await World.StartAsync();
         await w.SaveFileAsync(File());
         Assert.Equal(HttpStatusCode.OK, (await w.FetchAsync(w.Key)).Status);
-        var gone = await w.Host.PostAsync(GooglePage.Address, w.Host.Owner, OldInstall.OwnerId, ("do", "remove"));
+        var gone = await w.Host.PostAsync(RemoveGooglePage.Address, w.Host.Owner, OldInstall.OwnerId);
         Assert.Equal(HttpStatusCode.SeeOther, gone.Status);
         Assert.Equal(0, await w.Host.CountAsync("select count(*) from google_client"));
         Assert.Equal("not_set", (await w.FetchAsync(w.Key)).Code);

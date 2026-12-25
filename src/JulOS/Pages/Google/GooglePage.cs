@@ -17,7 +17,7 @@ namespace JulOS.Google;
 [Page(GooglePage.Address, HubPermissions.Centre, MaxBody = 64 * 1024)]
 // "Grant all" is one post that runs the grant once for each app, each in its own transaction, and reads the list again after it
 [Budget(Calls = 16, Trips = 64, Ms = 6000)]
-public sealed class GooglePage(ReadGoogleClient read, SaveGoogleClient save, RemoveGoogleClient remove, GrantRights grant, AppInfo app, TextCatalog texts, ILogger<GooglePage> log) : Page
+public sealed class GooglePage(ReadGoogleClient read, SaveGoogleClient save, GrantRights grant, AppInfo app, TextCatalog texts, ILogger<GooglePage> log) : Page
 {
     public const string Address = "/settings/google";
 
@@ -41,11 +41,6 @@ public sealed class GooglePage(ReadGoogleClient read, SaveGoogleClient save, Rem
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        if (form.Get("do") == "remove")
-        {
-            var gone = await c.Run(remove, default);
-            return gone.Ok ? PageResult.Redirect(Address, "google.removed") : PageResult.Again(gone.Error!);
-        }
         // a post is not loaded before (the page is read again only when it is shown again), so what the taps need is read here; the service refuses anybody but the owner
         _language = StoreWords.LanguageOf(texts, c);
         var now = await c.Run(read, default);
@@ -201,7 +196,7 @@ public sealed class GooglePage(ReadGoogleClient read, SaveGoogleClient save, Rem
         }));
         var change = Spaced(about, P("google.change_text"), Drop(),
             new FoldCard("google.by_hand", ByHand(v)) { Quiet = true, Open = Form.Problem?.Fields is not null },
-            Cluster(new PostButton(Address, "google.remove") { Kind = ButtonKind.Danger, IconName = Ic.Trash, Confirms = RemoveGoogleClient.Purpose, Fields = [("do", "remove")] }));
+            Cluster(new LinkButton(RemoveGooglePage.Address, "google.remove", ButtonKind.Danger) { IconName = Ic.Trash, Dialog = true }));          // it asks first
         page.Add(new FoldCard("google.change", change) { Open = Form.Problem is not null && _failed.Count == 0 });
     }
 
@@ -262,4 +257,36 @@ public sealed class GooglePage(ReadGoogleClient read, SaveGoogleClient save, Rem
     private static IComponent Out(string href, string labelKey) => new LinkButton(href, labelKey, ButtonKind.Tonal) { NewTab = true, IconName = Ic.External };
 
     private static IComponent Step(string id, string titleKey, params IComponent[] body) => new Card(titleKey, Spaced(body)) { Id = id };
+}
+
+/// <summary>
+/// The question before the Google client is removed (it cannot be undone: the file from Google is needed again), with the apps that use Google now. The owner of the centre alone; the button is the step's confirmation (AUTH-15, decision 465).
+/// </summary>
+[Page(RemoveGooglePage.Address, HubPermissions.Centre, MaxBody = 4096)]
+[Budget(Calls = 4, Trips = 16, Ms = 3000)]
+public sealed class RemoveGooglePage(ReadGoogleClient read, RemoveGoogleClient remove, TextCatalog texts) : Page
+{
+    public const string Address = "/settings/google/remove";
+
+    private string? _apps;
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var result = await c.Run(read, default);
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        var language = StoreWords.LanguageOf(texts, c);
+        var names = result.Value.Apps.Where(a => a.Use == GoogleUse.Uses).Select(a => StoreWords.Name(a.Labels, language) ?? a.Name).ToList();
+        _apps = names.Count == 0 ? null : string.Join(", ", names);
+    }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var gone = await c.Run(remove, default);
+        return gone.Ok ? PageResult.Redirect(GooglePage.Address, "google.removed") : PageResult.Again(gone.Error!);
+    }
+
+    public override void Define(PageBody page) =>
+        page.Title("google.remove_title").AddDialog(new ConfirmDialog("google.remove_title",
+            _apps is null ? [new Muted("google.remove_text")] : [new Muted("google.remove_text"), new Muted(new Say("google.remove_apps", ("apps", _apps)))],
+            "google.remove", Address, GooglePage.Address, problem: Form.Problem) { Confirms = RemoveGoogleClient.Purpose });
 }

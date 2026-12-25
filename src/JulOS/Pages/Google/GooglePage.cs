@@ -226,15 +226,31 @@ public sealed class GooglePage(ReadGoogleClient read, SaveGoogleClient save, Rem
         IComponent? sub = failed is not null ? new ProblemText(failed)
             : uses ? new Markup((ref Html h) =>
             {
-                Badge.Of(new Markup((ref Html _) => { }), BadgeKind.Ok).Write(ref h);          // the small green check alone: the badge brings its own sign
-                h.Text(" ");
+                h.Open(Tag.Span); h.Class("line"u8);
+                Icon.WriteSmall(ref h, Ic.CheckCircle);          // the plain check, no pill; base has no part that tints it green in a row
                 // beside the check a phone has no room for "Nutzt": the check says it there, and the row stays two lines
-                new OnlyWide(new T(needs is null ? "google.uses" : "google.using." + needs.Word)).Write(ref h);
-                new OnlyPhone(new T(needs is null ? "google.title" : "google.short." + needs.Word)).Write(ref h);
+                if (needs is null)
+                {
+                    new OnlyWide(new T("google.uses")).Write(ref h);
+                    new OnlyPhone(new T("google.title")).Write(ref h);
+                }
+                else
+                {
+                    new OnlyWide(Named("google.using", needs)).Write(ref h);
+                    new OnlyPhone(new T(needs.NameKey)).Write(ref h);
+                }
+                h.Close(Tag.Span);
             })
-            : needs is null ? null : new T("google.needs." + needs.Word);
+            : needs is null ? null : Named("google.needs", needs);
         return new ListRow(new AppLead(name) { Image = a.Id is null ? null : StoreLook.Picture(a.Id, a.HasIcon) }, new Text(name), sub, [.. end]) { Danger = failed is not null };
     }
+
+    /// <summary>A sentence with the interface's name in words (<c>{name}</c>).</summary>
+    private static IComponent Named(string key, GoogleInterface api) => new Markup((ref Html h) =>
+    {
+        var name = h.Texts.TryGet(api.NameKey, out var text) ? Encoding.UTF8.GetString(text) : api.Api;
+        new Say(key, ("name", name)).Write(ref h);
+    });
 
     /// <summary>What stands in a card, with the usual space between its parts.</summary>
     internal static El Spaced(params IComponent[] parts) => new El(Tag.Div, parts).Class("stack");

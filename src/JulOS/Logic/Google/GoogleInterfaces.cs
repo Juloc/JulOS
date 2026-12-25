@@ -1,10 +1,17 @@
+using Base.Web;
+
 namespace JulOS.Google;
 
-/// <summary>One interface (API) of Google an app needs switched on in the owner's project: its name at Google and the word the texts are keyed by.</summary>
-public sealed record GoogleInterface(string Api, string Word)
+/// <summary>One interface (API) of Google an app needs switched on in the owner's project: its name at Google, the text key of its name in words and the page that switches it on.</summary>
+public sealed record GoogleInterface(string Api, string NameKey, string Address)
 {
-    /// <summary>The page of Google's console where it is switched on.</summary>
-    public string Address => "https://console.cloud.google.com/apis/library/" + Api;
+    private const string Prefix = "google.api.";
+
+    /// <summary>The last word of <see cref="NameKey"/> (<c>drive</c>), for the texts of this app's own keys.</summary>
+    public string Word => NameKey[Prefix.Length..];
+
+    /// <summary>One of base's list (decision 1058 there): its name and its addresses come from there.</summary>
+    public static GoogleInterface Of(GoogleApi api) => new(api.Id, api.NameKey, GoogleApis.EnableUrl(api, null));
 }
 
 /// <summary>
@@ -13,12 +20,15 @@ public sealed record GoogleInterface(string Api, string Word)
 /// </summary>
 public static class GoogleInterfaces
 {
+    // base's list has no Health interface, so its entry stands here
+    private static readonly GoogleInterface Health = new("health.googleapis.com", "google.api.health", "https://console.cloud.google.com/apis/library/health.googleapis.com");
+
     private static readonly (string App, GoogleInterface Interface)[] Map =
     [
-        ("calendar", new("calendar-json.googleapis.com", "calendar")),
-        ("todo", new("tasks.googleapis.com", "tasks")),
-        ("files", new("drive.googleapis.com", "drive")),
-        ("health", new("health.googleapis.com", "health")),
+        ("calendar", GoogleInterface.Of(GoogleApis.Calendar)),
+        ("todo", GoogleInterface.Of(GoogleApis.Tasks)),
+        ("files", GoogleInterface.Of(GoogleApis.Drive)),
+        ("health", Health),
     ];
 
     public static IReadOnlyList<GoogleInterface> All { get; } = [.. Map.Select(m => m.Interface)];

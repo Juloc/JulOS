@@ -13,7 +13,7 @@ namespace JulOS.Store;
 /// app, no write. The owner alone.
 /// </summary>
 [NoTool("the store is the administration of the owner, not a tool (TOOL-04)")]
-public sealed class ProposeInstall(DockerAppClient docker, IAiEntries ai, JulOS.Desktop.DeskMemory desk, StoreMemory memory) : Service<ProposeInput, ProposalView>
+public sealed class ProposeInstall(DockerAppClient docker, IAiEntries ai, JulOS.Desktop.DeskMemory desk) : Service<ProposeInput, ProposalView>
 {
     public override ServiceInfo Info => new(Op.Read, HubPermissions.Centre, Area.Admin);
 
@@ -56,7 +56,7 @@ public sealed class ProposeInstall(DockerAppClient docker, IAiEntries ai, JulOS.
             var grantStack = stackOrigin ?? (app.Id == "caddy" ? StoreRules.OriginFor("caddy", mine.Select(l => l.Origin)) : null);
             var grant = app.Installed && StoreRules.GrantLink(app.Id, mine, grantStack, config.DockerOrigin) is { } grantLink ? StoreRules.Missing(app.Id, app.HubScopes, grantLink.Scopes) : null;
             var aiOn = await ai.BaseAsync(c.Ct) is not null;
-            memory.Remember(app.Id, app.Labels);
+            desk.RememberNames([app]);
             var proposed = proposal is null ? null : c.In.Connect ? StoreRules.PlainHost(app.Id, proposal.Host, proposal.Domain) ?? proposal.Host : proposal.Host;          // a connect shows the plain name it will send
             return new ProposalView(app.Id, proposal?.Label ?? app.Label, known ?? proposed ?? "", proposal?.Domain ?? "", reach, proposal?.Protected ?? app.Protected, problem, app.Installed, app.Blocked, app.ExceptionCount, app.Database, catalog.DatabaseConfigured,
                 aiOn, System: StoreRules.IsSystem(app.Id, app.System), Rights: app.Foreign ? [] : StoreRules.RightsFor(app.Id, aiOn, app.HubScopes), Linked: StoreRules.LinkedAtStack(app.Id, named, stackOrigin), Leftover: app.Leftover && !app.Installed, Foreign: app.Foreign, NoPage: noPage, HasIcon: app.HasIcon, Shots: app.Shots, Category: app.Category, Homepage: app.Homepage, DockerAccess: app.DockerAccess,

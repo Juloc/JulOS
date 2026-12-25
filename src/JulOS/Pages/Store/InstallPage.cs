@@ -419,7 +419,7 @@ public sealed class UninstallDataPage(ReadStoreApp read, UninstallAppAndData uni
 
 /// <summary>The card of one job alone, asked by the live region of the app's page when the store's stream says a job moved: the same card as the page. The owner of the centre alone, the same read as the progress page.</summary>
 [Part("/store/installs/{id:guid}/card", HubPermissions.Centre)]
-public sealed class InstallCardPart(ReadInstall read, TextCatalog texts, StoreMemory memory) : Part
+public sealed class InstallCardPart(ReadInstall read, TextCatalog texts, JulOS.Desktop.DeskMemory desk) : Part
 {
     private InstallDetail _view = null!;
 
@@ -431,7 +431,7 @@ public sealed class InstallCardPart(ReadInstall read, TextCatalog texts, StoreMe
     {
         var result = await c.Run(read, c.RouteGuid("id") ?? Guid.Empty);
         if (!result.Ok) { c.Fail(result.Error!); return; }
-        _view = result.Value with { Row = result.Value.Row.In(StoreWords.LanguageOf(texts, c), memory.NamesOf(result.Value.Row.App)) };
+        _view = result.Value with { Row = result.Value.Row.In(StoreWords.LanguageOf(texts, c), desk.NamesOf(result.Value.Row.App)) };
     }
 
     public override IComponent Define() => new JobCard(_view.Row, _view.AnswerUrl, _view.Linked);

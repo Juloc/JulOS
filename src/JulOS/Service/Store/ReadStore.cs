@@ -76,7 +76,6 @@ public sealed class ReadStore(DockerAppClient docker, JulOS.Desktop.DeskMemory d
         }
         catch (DockerAppException e) { problem = e.Code; }
         if (problem is null) memory.Updates = apps.Count(StoreShelves.UpdateReady);
-        foreach (var a in apps) memory.Remember(a.Id, a.Labels);
         return new StoreView(settings.DockerOrigin, settings.HubInner, problem, state, caddy, database, apps, recent.Items, running.Items, memory.Waiting, settings.DefaultAccess) { Batch = memory.Batch, Refused = memory.Refusals(), Now = memory.Now };
     }
 }

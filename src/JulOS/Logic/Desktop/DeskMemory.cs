@@ -49,14 +49,18 @@ public sealed class DeskMemory
     /// <summary>"de" or "en", the language of this person's page.</summary>
     public string LanguageOf(Caller caller) => (_language?.Invoke(caller) ?? caller.Language) == "de" ? "de" : "en";
 
+    private readonly Lock _namesGate = new();
     private volatile IReadOnlyDictionary<string, AppSummary> _names = new Dictionary<string, AppSummary>(StringComparer.Ordinal);
 
     /// <summary>The names per language of the docker app's entries (by the app's id), from every read of its catalog. An entry without names keeps what was known of it.</summary>
     public void RememberNames(IEnumerable<DockerApp> apps)
     {
-        var next = new Dictionary<string, AppSummary>(_names, StringComparer.Ordinal);
-        foreach (var a in apps) if (a.Labels is { } l && next.Count < 1000) next[a.Id] = l;
-        _names = next;
+        lock (_namesGate)
+        {
+            var next = new Dictionary<string, AppSummary>(_names, StringComparer.Ordinal);
+            foreach (var a in apps) if (a.Labels is { } l && (next.Count < 1000 || next.ContainsKey(a.Id))) next[a.Id] = l;
+            _names = next;
+        }
     }
 
     /// <summary>
@@ -72,6 +76,9 @@ public sealed class DeskMemory
         if (at < 0) return fallback;
         return AppNames.Shown([.. apps.Select(a => (new AppEntry(a.Id.ToString("D"), DeskTiles.StoreName(_names, a.LinkId, language) ?? a.Name, "", a.Href), (string?)a.Href))])[at].Name;
     }
+
+    /// <summary>The names per language of one entry, for a part that reads one job alone and must not say another name than its page.</summary>
+    public AppSummary? NamesOf(string app) => _names.GetValueOrDefault(app);
 
     /// <summary>The store entry's name for a link's app id, or null when there is none.</summary>
     public string? StoreName(string? appId, Caller caller) => DeskTiles.StoreName(_names, appId, LanguageOf(caller));

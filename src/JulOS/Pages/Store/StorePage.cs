@@ -1,5 +1,6 @@
 using Base.Service;
 using Base.Ui;
+using JulOS.Links;
 using JulOS.Hub;
 
 namespace JulOS.Store;
@@ -126,7 +127,7 @@ public sealed class StorePage(ReadStore read, TimeProvider clock, TextCatalog te
         else if (!a.Installed && a.Leftover) tags.Add(new Badge("store.state.leftover", "warn"));
         if (StoreShelves.UpdateReady(a)) tags.Add(new Badge("store.tag.update", "info"));
         else if (StoreShelves.News(a.About, now) == AppNews.New) tags.Add(new Badge("store.tag.new", "ok"));
-        if (a.Grant is { Count: > 0 }) tags.Add(new Badge("store.tag.rights", "warn"));          // the one tap that grants them is on the app's page (decision 119)
+        if (a.Grant is { Count: > 0 }) tags.Add(new Badge(a.Grant is [LinkRules.Google] ? "store.need.google" : "store.tag.rights", "warn"));          // the words of the mark: a key on a phone is round          // the one tap that grants them is on the app's page (decision 119)
         return new ShelfApp(a.Label, "/store/" + a.Id + "/install")
         {
             ImageHref = StoreLook.Picture(a.Id, a.HasIcon), Rounded = JulOS.Desktop.FamilyPictures.For(a.Id, null) is null, Line = a.Summary?.For(language),

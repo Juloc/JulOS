@@ -1,4 +1,5 @@
 using Base.Ui;
+using JulOS.Links;
 
 namespace JulOS.Store;
 
@@ -30,6 +31,15 @@ internal static class StoreLook
     public static UpdateNoteLine[] Notes(string text) =>
         [.. text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim().TrimStart('-', '*', '\u2022').Trim()).Where(x => x.Length > 0).Select(x => new UpdateNoteLine(UpdateNoteKind.Plain, x, null))];
 
+    /// <summary>The words of the one right an app lacks ("Grant Google"), or null when it lacks none or several: then the tap is on the app's page, which names them.</summary>
+    public static string? FreeKey(IReadOnlyList<string>? missing) =>
+        missing is [var one] && one is LinkRules.Google or LinkRules.Vault or LinkRules.Hosts or LinkRules.Agent or LinkRules.Updates or LinkRules.AiHost ? "store.free." + one : null;
+
+    /// <summary>The key that grants that one right from a list: the same step as the button on the app's page.</summary>
+    private static PostButton? Free(StoreApp a, string from) => FreeKey(a.Grant) is { } words
+        ? new PostButton("/store/" + a.Id + "/grant", words) { Kind = ButtonKind.Outline, IconName = Ic.Key, Mini = true, PhoneRound = true, Fields = [("back", from)] }
+        : null;
+
     /// <summary>
     /// Key 1 of a row of "Installed": while the app updates or waits, and while an update waits, the key that shows its job (<see cref="StoreKeys"/>, the row's own part takes it in every state); else the link key "Open" or "Connect". <paramref name="live"/>: the list's live region asks (the page stays),
     /// so the key of an app that has just updated stays the same key and says "Open" itself; a page that is loaded shows the plain link.
@@ -38,6 +48,7 @@ internal static class StoreLook
     {
         var facts = KeyFacts.Of(a, view);
         if (facts.Busy || facts.Update || live && facts.JustDone(view.Now)) return (StoreKeys.Key(facts, KeyPlace.Rows, [("back", "installed")]), null);
+        if (Free(a, "installed") is { } free) return (free, null);          // "Open" stays in the "⋮"
         return (null, a.OpenAt is { } at ? new LinkButton(at, "store.open", ButtonKind.Outline) { IconName = Ic.Window, NewTab = true, InDesk = true, Mini = true, PhoneRound = true }
             : StoreShelves.Key(a) == AppKey.Connect ? new LinkButton("/store/" + a.Id + "/connect", "store.connect_app", ButtonKind.Outline) { IconName = Ic.Link, Mini = true, PhoneRound = true } : null);
     }
@@ -80,6 +91,7 @@ internal static class StoreLook
         var facts = KeyFacts.Of(a, view);
         if (facts.Busy) return StoreKeys.Key(facts, KeyPlace.Cards, back);
         var page = "/store/" + a.Id + "/install";
+        if (StoreShelves.Key(a) == AppKey.Open && Free(a, "store") is { } free) return free;          // the one thing to do next; "Open" stays in the "⋮"
         return StoreShelves.Key(a) switch
         {
             AppKey.Install => facts.Look ? new LinkButton(page, "store.install", ButtonKind.Primary) { IconName = "download", Mini = true, PhoneRound = true } : StoreKeys.Key(facts, KeyPlace.Cards, back),

@@ -64,7 +64,7 @@ public partial class GoogleClientTests
         /// <summary>The owner saves the client as the page's own form posts it (with the press of "Really?").</summary>
         public Task<LinksHost.R> SaveAsync(params (string, string)[] fields) => Host.PostAsync(GooglePage.Address, Host.Owner, OldInstall.OwnerId, fields);
 
-        public Task<LinksHost.R> SaveFileAsync(string json) => SaveAsync(("client_json", json));
+        public Task<LinksHost.R> SaveFileAsync(string json) => Host.UploadAsync(GooglePage.Address, Host.Owner, System.Text.Encoding.UTF8.GetBytes(json));
 
         public Task<long> HistoryAsync(string evt) => Host.CountAsync("select count(*) from account_audit where event = $1", evt);
 
@@ -165,7 +165,7 @@ public partial class GoogleClientTests
     {
         await using var w = await World.StartAsync();
         Assert.Equal(HttpStatusCode.Forbidden, (await w.Host.GetAsync(GooglePage.Address, w.Host.Member)).Status);
-        Assert.Equal(HttpStatusCode.Forbidden, (await w.Host.PostAsync(GooglePage.Address, w.Host.Member, OldInstall.MemberId, ("client_json", File()))).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await w.Host.PostAsync(GooglePage.Address, w.Host.Member, OldInstall.MemberId, ("client_id", ClientId), ("client_secret", Secret))).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await w.Host.PostAsync(GooglePage.Address, w.Host.Member, OldInstall.MemberId, ("do", "remove"))).Status);
         Assert.NotEqual(HttpStatusCode.OK, (await w.Host.GetAsync(GooglePage.Address, null)).Status);
         Assert.Equal(0, await w.Host.CountAsync("select count(*) from google_client"));
@@ -194,7 +194,7 @@ public partial class GoogleClientTests
         var page = await w.Host.GetAsync(GooglePage.Address, w.Host.Owner);
         Assert.Equal(HttpStatusCode.OK, page.Status);
         Assert.Contains(ClientId, page.Html);
-        Assert.Contains("Stored, never shown again", page.Html);
+        Assert.Contains("Google is set up.", page.Html);
         foreach (var path in new[] { GooglePage.Address, "/settings", "/centre", "/settings/diagnose", "/store" })
         {
             var html = (await w.Host.GetAsync(path, w.Host.Owner)).Html;
@@ -202,10 +202,9 @@ public partial class GoogleClientTests
             Assert.DoesNotContain("throwaway-secret", html);
         }
 
-        // a wrong post (the file together with a typed id) shows the page again with the error and does not write the secret back, in the file field or anywhere
-        var wrong = await w.SaveAsync(("client_json", File()), ("client_id", "typed"));
+        // a wrong file shows the page again and writes nothing back
+        var wrong = await w.SaveFileAsync(File().Replace("\"web\"", "\"installed\""));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, wrong.Status);
-        Assert.Contains("not both", wrong.Html);
         Assert.DoesNotContain(Secret, wrong.Html);
         var typedWrong = await w.SaveAsync(("client_id", "has space"), ("client_secret", Secret));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, typedWrong.Status);
@@ -252,36 +251,33 @@ public partial class GoogleClientTests
         Assert.Equal(0, await w.Host.CountAsync("select count(*) from google_client"));
         Assert.Equal("not_set", (await w.FetchAsync(w.Key)).Code);
         Assert.Equal(1, await w.HistoryAsync(RemoveGoogleClient.Event));
-        Assert.Contains("No Google client is set yet", (await w.Host.GetAsync(GooglePage.Address, w.Host.Owner)).Html);
+        Assert.Contains("Set up Google", (await w.Host.GetAsync(GooglePage.Address, w.Host.Owner)).Html);
     }
 
     [Fact]
-    public async Task The_page_shows_the_one_address_of_JulOS_to_copy_whether_the_client_lists_it_and_the_apps_that_use_it()
+    public async Task The_page_shows_the_one_address_of_JulOS_to_copy_and_warns_when_the_client_does_not_list_it_and_the_apps_that_use_it()
     {
         await using var w = await World.StartAsync();
         var hub = OldInstall.IssuerAddress + "/outside/google/callback";
         var empty = (await w.Host.GetAsync(GooglePage.Address, w.Host.Owner)).Html.Replace("<wbr>", "");
         Assert.Contains(hub, empty);
-        // no address per app any more, and no badge while no client is stored
+        Assert.Contains("1. Create a project", empty);
         Assert.DoesNotContain(Callback(Todo), empty);
-        Assert.DoesNotContain(Callback(Notes), empty);
-        Assert.DoesNotContain("Listed at Google", empty);
-        Assert.DoesNotContain("Add it at Google", empty);
-        Assert.Contains(Todo, empty);
-        Assert.Contains(Notes, empty);
-        Assert.DoesNotContain("third.example.com", empty);          // no right
-        Assert.DoesNotContain("fourth.example.com", empty);          // revoked
+        Assert.DoesNotContain("An address is missing at Google", empty);
 
+        // without a docker app the apps that use it already are known, by name
         await w.SaveFileAsync(File(uris: [hub, "https://elsewhere.example.com/other"]));
         var listed = (await w.Host.GetAsync(GooglePage.Address, w.Host.Owner)).Html.Replace("<wbr>", "");
-        Assert.Contains("Listed at Google", listed);
-        Assert.DoesNotContain("Add it at Google", listed);
+        Assert.Contains(">Todo<", listed);
+        Assert.Contains(">Notes<", listed);
+        Assert.DoesNotContain(">Third<", listed);          // no right
+        Assert.DoesNotContain(">Fourth<", listed);          // revoked
+        Assert.DoesNotContain("An address is missing at Google", listed);
 
         // the exact address counts: a trailing slash is not it
         await w.SaveAsync(("client_id", ClientId), ("client_secret", ""), ("redirect_uris", hub + "/"));
         var other = (await w.Host.GetAsync(GooglePage.Address, w.Host.Owner)).Html.Replace("<wbr>", "");
-        Assert.Contains("Add it at Google", other);
-        Assert.DoesNotContain("Listed at Google", other);
+        Assert.Contains("An address is missing at Google", other);
 
         // with no public address JulOS says so and guesses none (the client listed nothing, so no text of the form holds an address either)
         await w.SaveAsync(("client_id", ClientId), ("client_secret", ""), ("redirect_uris", ""));
@@ -292,18 +288,19 @@ public partial class GoogleClientTests
     }
 
     [Fact]
-    public async Task A_file_that_is_not_the_client_of_a_web_application_is_refused_as_a_whole()
+    public async Task A_dropped_file_that_is_not_the_client_of_a_web_application_is_refused_as_a_whole_and_says_why()
     {
         await using var w = await World.StartAsync();
-        foreach (var bad in new[]
+        foreach (var (bad, why) in new (string, string)[]
         {
-            "not json", "{}", "[]", File().Replace("\"web\"", "\"installed\""), File(uris: ["http://todo.example.com/outside/google/callback"]), File(uris: ["https://a.example.com/x#frag"]),
-            "{\"web\":{\"client_id\":\"a\"},\"installed\":{}}", "{\"web\":{\"client_id\":\"has space\",\"client_secret\":\"s\"}}", "{\"web\":{\"client_id\":\"a\",\"client_secret\":3}}",
+            ("", "The file is empty."), ("not json", "not a JSON file"), ("[]", "not the file of a Google client"), ("{}", "not the file of a Google client"),
+            (File().Replace("\"web\"", "\"installed\""), "file of a desktop program"), ("{\"web\":{\"client_id\":\"a\"}}", "no client ID or no client secret"),
+            (File(uris: ["http://todo.example.com/outside/google/callback"]), "not the file of a Google client"), (new string('x', GoogleRules.MaxJson + 1), "too large"),
         })
         {
             var answer = await w.SaveFileAsync(bad);
             Assert.Equal(HttpStatusCode.UnprocessableEntity, answer.Status);
-            Assert.Contains("not the client file of a Google web client", answer.Html);
+            Assert.Contains(why, answer.Html);
         }
         Assert.Equal(0, await w.Host.CountAsync("select count(*) from google_client"));
     }

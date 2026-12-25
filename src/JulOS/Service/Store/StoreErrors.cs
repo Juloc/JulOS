@@ -16,6 +16,7 @@ internal static class StoreErrors
     public static readonly Error NotConnectable = Error.Conflict("store.not_connectable", "JulOS, the docker app and Caddy are not linked in place.");
     public static readonly Error NotLinked = Error.Conflict("store.not_linked", "This app has no live link to JulOS.");
     public static readonly Error NoStackAddress = Error.Conflict("store.no_stack_address", "The docker app does not say where this app runs, so nothing is granted.");
+    public static readonly Error NotDeclared = Error.Conflict("store.not_declared", "This app does not say that it needs this right.");
     /// <summary>The app's base is older than <see cref="JulOS.Links.LinkRules.MinBaseVersion"/> (decision 125). The version in the texts is that constant; a test keeps them in step.</summary>
     public static readonly Error BaseTooOld = Error.Conflict("store.base_too_old", $"This app is too old for JulOS. Update it first (it needs base {JulOS.Links.LinkRules.MinBaseVersion} or newer).");
     public static readonly Error AlreadyLinked = Error.Conflict("store.already_linked", "This app is linked already.");

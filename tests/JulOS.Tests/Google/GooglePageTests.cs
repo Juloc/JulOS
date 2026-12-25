@@ -1,0 +1,147 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using Base.Accounts;
+using Base.Data;
+using JulOS.Google;
+using JulOS.Links;
+using JulOS.Tests.Import;
+using JulOS.Tests.Store;
+
+namespace JulOS.Tests.Google;
+
+/// <summary>
+/// The owner's Google page with the store behind it: the three states (no client, client and apps that lack it, every app has it), the one tap that gives only the right <c>google</c>, "Grant all" with a failure said at its app, and the words of the store. Every address, key, id and secret is made up (SEC-06).
+/// </summary>
+public class GooglePageTests
+{
+    private const string Todo = "https://todo.example.com", Notes = "https://notes.example.com";
+
+    private static byte[] ClientFile() => Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { web = new { client_id = "123456789-throwaway.apps.example.com", client_secret = "GOCSPX-throwaway-secret-0123456789", redirect_uris = new[] { OldInstall.IssuerAddress + "/outside/google/callback" } } }));
+
+    /// <summary>A store with Todo and Notes installed and linked by it (the plain rights only), both declaring google; Todo declares the agents too.</summary>
+    private static async Task<StoreHost> StartAsync()
+    {
+        var h = await StoreHost.StartAsync();
+        h.Docker.Extras["todo"] = new() { ["hubScopes"] = new[] { "google", "agent" } };
+        h.Docker.Extras["notes"] = new() { ["hubScopes"] = new[] { "google" } };
+        foreach (var (app, origin) in new[] { ("todo", Todo), ("notes", Notes) })
+        {
+            StoreHost.JobIdOf(await h.PostAsync("/store/" + app + "/install", ("host", origin["https://".Length..]), ("reach", "home")));
+            Assert.Equal(HttpStatusCode.OK, (await h.Links.InstallAsync(h.SentCode(), origin)).Status);
+            h.Docker.Installed.Add(app);
+            h.Docker.Addresses[app] = origin;
+        }
+        await h.Links.Centre.Data.ExecAsync("update store_installs set state = 'done', finished_at = now() - interval '1 day'", CancellationToken.None);          // the installs are long over: the keys are the ones of an installed app
+        await h.Links.Centre.Data.ExecAsync("update connected_apps set scopes = array_remove(array_remove(scopes, 'google'), 'agent') where origin in ($1, $2)", CancellationToken.None, Todo, Notes);
+        return h;
+    }
+
+    private static Task<string[]> ScopesAsync(StoreHost h, string origin) => h.Links.ScalarAsync<string[]>("select scopes from connected_apps where origin = $1", origin)!;
+
+    private static async Task<string> PageAsync(StoreHost h) => (await h.GetAsync(GooglePage.Address)).Html.Replace("<wbr>", "");
+
+    [Fact]
+    public async Task The_three_states_and_every_app_has_it()
+    {
+        await using var h = await StartAsync();
+        var none = await PageAsync(h);
+        Assert.Contains("Set up Google", none);
+        Assert.Contains("5. Drop the file here", none);
+        Assert.DoesNotContain("Your apps", none);
+
+        var saved = await h.Links.UploadAsync(GooglePage.Address, h.Owner, ClientFile());
+        Assert.Equal(HttpStatusCode.SeeOther, saved.Status);
+        var apps = await PageAsync(h);
+        Assert.Contains("Google is set up.", apps);
+        Assert.Contains("Your apps", apps);
+        Assert.Contains("Grant all", apps);
+        Assert.DoesNotContain("All set.", apps);
+        Assert.DoesNotContain("5. Drop the file here", apps);
+        Assert.DoesNotContain("throwaway-secret", apps);
+
+        Assert.Equal(HttpStatusCode.SeeOther, (await h.PostAsync(GooglePage.Address, ("do", "grant_all"))).Status);
+        var done = await PageAsync(h);
+        Assert.Contains("All set. Connect your Google account in the app.", done);
+        Assert.Equal(2, done.Split("Uses Google").Length - 1);
+        Assert.DoesNotContain("Grant all", done);
+    }
+
+    [Fact]
+    public async Task The_tap_gives_the_right_google_and_no_other_with_one_history_line_per_app()
+    {
+        await using var h = await StartAsync();
+        await h.Links.UploadAsync(GooglePage.Address, h.Owner, ClientFile());
+        var before = await ScopesAsync(h, Todo);
+
+        var answer = await h.PostAsync(GooglePage.Address, ("do", "grant"), ("app", "todo"));
+
+        Assert.Equal(HttpStatusCode.SeeOther, answer.Status);
+        Assert.Equal(before.Append("google").Order(), (await ScopesAsync(h, Todo)).Order());          // the agents it declares too stay with the owner
+        Assert.DoesNotContain("google", await ScopesAsync(h, Notes));
+        Assert.Equal(1, await h.Links.CountAsync("select count(*) from account_audit where event = 'store.grant' and detail like 'todo %rights=google'"));
+    }
+
+    [Fact]
+    public async Task An_app_that_does_not_declare_google_is_refused_and_a_member_gets_403()
+    {
+        await using var h = await StartAsync();
+        h.Docker.Extras["notes"] = new() { ["hubScopes"] = new[] { "agent" } };
+        await h.Links.UploadAsync(GooglePage.Address, h.Owner, ClientFile());
+        var before = await ScopesAsync(h, Notes);
+
+        var refused = await h.PostAsync(GooglePage.Address, ("do", "grant"), ("app", "notes"));
+        Assert.NotEqual(HttpStatusCode.SeeOther, refused.Status);
+        Assert.Contains("does not say that it needs this right", refused.Html);
+
+        var member = await h.Links.PostAsync(GooglePage.Address, h.Member, OldInstall.MemberId, ("do", "grant"), ("app", "todo"));
+        Assert.Equal(HttpStatusCode.Forbidden, member.Status);
+        Assert.Equal(before, await ScopesAsync(h, Notes));
+        Assert.DoesNotContain("google", await ScopesAsync(h, Todo));
+        Assert.Equal(0, await h.Links.CountAsync("select count(*) from account_audit where event = 'store.grant'"));
+    }
+
+    [Fact]
+    public async Task Grant_all_goes_on_past_an_app_that_fails_and_says_it_at_that_app()
+    {
+        await using var h = await StartAsync();
+        await h.Links.UploadAsync(GooglePage.Address, h.Owner, ClientFile());
+        // the database refuses the change of Notes' link: its own transaction fails, the one of Todo stands
+        await h.Links.Centre.Data.ExecAsync("create function refuse_notes() returns trigger language plpgsql as $f$ begin if new.origin = 'https://notes.example.com' then raise exception 'refused by the test'; end if; return new; end $f$", CancellationToken.None);
+        await h.Links.Centre.Data.ExecAsync("create trigger refuse_notes before update on connected_apps for each row execute function refuse_notes()", CancellationToken.None);
+
+        var answer = await h.PostAsync(GooglePage.Address, ("do", "grant_all"));
+
+        Assert.NotEqual(HttpStatusCode.SeeOther, answer.Status);
+        Assert.Contains("class=\"line-error\"", answer.Html);
+        Assert.Contains("google", await ScopesAsync(h, Todo));
+        Assert.DoesNotContain("google", await ScopesAsync(h, Notes));
+        Assert.Contains("Uses Google", answer.Html);
+        Assert.Contains("value=\"notes\"", answer.Html);
+    }
+
+    [Fact]
+    public async Task An_installed_app_that_is_not_connected_through_the_store_is_one_quiet_line_and_no_key()
+    {
+        await using var h = await StartAsync();
+        h.Docker.Addresses["notes"] = "https://elsewhere.example.com";
+        await h.Links.UploadAsync(GooglePage.Address, h.Owner, ClientFile());
+
+        var page = await PageAsync(h);
+
+        Assert.Contains("Not reachable yet", page);
+        Assert.Contains("href=\"/store/notes/install\"", page);
+        Assert.DoesNotContain("name=\"app\" value=\"notes\"", page);
+    }
+
+    [Fact]
+    public async Task The_store_names_the_one_missing_right_on_the_card_the_row_and_the_page_of_the_app()
+    {
+        await using var h = await StartAsync();
+        foreach (var path in new[] { "/store", "/store/installed", "/store/notes/install" })
+        {
+            var html = (await h.GetAsync(path)).Html;
+            Assert.True(html.Contains("Grant Google", StringComparison.Ordinal) && html.Contains("action=\"/store/notes/grant\"", StringComparison.Ordinal), path);
+        }
+    }
+}

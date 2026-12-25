@@ -9,14 +9,19 @@ public sealed record GoogleSaveInput(string ClientJson, string ClientId, string 
     public override string ToString() => nameof(GoogleSaveInput);
 }
 
-/// <summary>One linked app that holds the right <c>google</c>: its name and the origin of its link.</summary>
-public sealed record GoogleAppRow(string Name, string Origin);
+/// <summary>How one app stands to Google on the owner's page: it uses it, it can be given it with one tap, or JulOS cannot reach it (installed, but not connected through the store).</summary>
+public enum GoogleUse { Uses, Missing, Unreachable }
+
+/// <summary>
+/// One app on the owner's Google page: the catalog id (null for a linked app the catalog does not know), its name (and the names per language), the address it is opened at (null when JulOS holds none) and whether the docker app has a picture of it.
+/// </summary>
+public sealed record GoogleApp(string? Id, string Name, JulOS.Store.AppSummary? Labels, string? OpenAt, bool HasIcon, GoogleUse Use);
 
 /// <summary>
 /// The client as the owner's page sees it: the id and whether a secret is stored (never the secret), the version, the addresses the client lists, the ONE return address to enter at Google (<see cref="Address"/>: JulOS's public address and the callback,
-/// null while JulOS has no public address) and whether the client lists it, and the apps that use the client.
+/// null while JulOS has no public address) and whether the client lists it, the apps that use or can use it and whether the docker app answered (<see cref="StoreAway"/>: then only the apps that use it already are known).
 /// </summary>
-public sealed record GoogleView(string? ClientId, bool SecretSet, int Version, DateTimeOffset? UpdatedAt, IReadOnlyList<string> RedirectUris, string? Address, bool Listed, IReadOnlyList<GoogleAppRow> Apps);
+public sealed record GoogleView(string? ClientId, bool SecretSet, int Version, DateTimeOffset? UpdatedAt, IReadOnlyList<string> RedirectUris, string? Address, bool Listed, IReadOnlyList<GoogleApp> Apps, bool StoreAway = false);
 
 /// <summary>The door's question: the id of the link whose key passed the check.</summary>
 public sealed record GoogleAsk(Guid KeyId);

@@ -74,6 +74,20 @@ internal sealed partial class LinksHost : IAsyncDisposable
 
     public sealed record R(HttpStatusCode Status, string Html, string? Location);
 
+    /// <summary>A file chosen in a page's file drop, as a browser sends it: the page is read, and its token and the confirmation the drop carries are posted with the file.</summary>
+    public async Task<R> UploadAsync(string path, string session, byte[] file, string name = "client_secret.json", string confirms = "google.client")
+    {
+        var page = await GetAsync(path, session);
+        var token = Regex.Match(page.Html, "name=\"_token\" value=\"([^\"]*)\"") is { Success: true } m ? WebUtility.HtmlDecode(m.Groups[1].Value) : "";
+        using var body = new MultipartFormDataContent { { new StringContent(token), "_token" }, { new StringContent(confirms), "_confirms" }, { new ByteArrayContent(file), "file", name } };
+        using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = body };
+        request.Headers.Add("Cookie", Cookies.SessionName(new AppId(JulOSHost.AppIdValue), https: false) + "=" + session);
+        request.Headers.Add("Origin", "http://localhost");
+        request.Headers.Add("Accept-Language", "en");
+        using var response = await Centre.Client.SendAsync(request);
+        return new(response.StatusCode, await response.Content.ReadAsStringAsync(), response.Headers.Location?.OriginalString);
+    }
+
     public async Task<R> GetAsync(string path, string? session)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, path);

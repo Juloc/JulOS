@@ -11,10 +11,12 @@ namespace JulOS.Google;
 
 /// <summary>
 /// The owner's page of the Google client: what is stored (the id and whether a secret is there, never the secret), the version, the return addresses the client lists, the ONE return address to enter at Google (JulOS's public address and
-/// <c>/outside/google/callback</c>, decision 145) with whether the client lists it, and the linked apps that hold the right <c>google</c>. The owner of the centre alone (decision 18). ONE batch of the read connection.
+/// <c>/outside/google/callback</c>, decision 145) with whether the client lists it, and the apps: every installed app the docker app's catalog says can use Google (<c>hubScopes</c> <c>google</c>), each with whether it has the right, can be given it
+/// (a link the store made at the stack's address, <see cref="StoreRules.GrantLink"/>, so the tap never leads to a consent page) or cannot be reached; and every linked app that holds the right already. With no answer of the docker app only those last ones
+/// are known. The owner of the centre alone (decision 18). ONE batch of the read connection and one question to the docker app.
 /// </summary>
 [NoTool("the Google client is the owner's setting and holds a secret, never a tool (TOOL-04)")]
-public sealed class ReadGoogleClient : Service<None, GoogleView>
+public sealed class ReadGoogleClient(DockerAppClient docker) : Service<None, GoogleView>
 {
     public override ServiceInfo Info => new(Op.Read, HubPermissions.Centre, Area.Admin);
 
@@ -23,15 +25,40 @@ public sealed class ReadGoogleClient : Service<None, GoogleView>
         var batch = c.Sql.Batch();
         var owner = batch.Add(StoreErrors.IsOwnerSql, r => r.GetBoolean(0), c.UserId);
         var row = batch.Add(GoogleStore.Select, GoogleStore.Read);
-        var apps = batch.Add(GoogleStore.AppsWith, r => (Name: r.GetString(0), Origin: r.GetString(1)), LinkRules.Google);
+        var live = batch.Add(StoreStore.LiveLinksSql, r => (App: r.GetString(0), Origin: r.GetString(1), Scopes: r.GetFieldValue<string[]>(2), Id: r.GetGuid(3), ByStore: r.GetBoolean(4)));
+        var holding = batch.Add(GoogleStore.AppsWith, r => (Name: r.GetString(0), Origin: r.GetString(1)), LinkRules.Google);
+        var config = batch.Add(StoreSettings.ConfigSql, StoreSettings.ReadRow);
         var issuer = batch.Add("select value #>> '{}' from instance_settings where key = $1", r => r.TextOrNull(0), IssuerSettings.Key);
         await batch.RunAsync(c.Ct);
         if (!owner.Items.Single()) return CentreErrors.OwnerOnly;
         var stored = row.Items.FirstOrDefault();
         var listed = stored?.RedirectUris ?? [];
         var address = IssuerRules.CheckIssuer(issuer.Items.FirstOrDefault()).Issuer is { } hub ? GooglePaths.Callback(hub) : null;
+
+        List<GoogleApp> apps = [];
+        var away = false;
+        var settings = StoreSettings.Parse(config.Items);
+        var covered = new HashSet<string>(StringComparer.OrdinalIgnoreCase);          // the origins of links an app of the catalog speaks for
+        try
+        {
+            var catalog = await (await docker.OpenAsync(settings, c.Ct)).AppsAsync(c.Ct);
+            foreach (var a in catalog.Apps.Where(a => a.Installed && (a.HubScopes ?? []).Contains(LinkRules.Google)))
+            {
+                var mine = live.Items.Where(l => l.App == a.Id).ToList();
+                var stack = a.Address is { } host ? StoreRules.OriginOf(host) : null;
+                var grant = StoreRules.GrantLink(a.Id, mine, stack ?? (a.Id == "caddy" ? StoreRules.OriginFor("caddy", mine.Select(l => l.Origin)) : null), settings.DockerOrigin);
+                var at = mine.FirstOrDefault(l => stack is null || string.Equals(l.Origin, stack, StringComparison.OrdinalIgnoreCase));
+                var use = (grant ?? (at.Origin is null ? null : at)) is { } link && link.Scopes.Contains(LinkRules.Google) ? GoogleUse.Uses : grant is not null ? GoogleUse.Missing : GoogleUse.Unreachable;
+                var origin = grant?.Origin ?? at.Origin;
+                foreach (var l in mine) covered.Add(l.Origin);
+                apps.Add(new GoogleApp(a.Id, a.Label, a.Labels, origin is null ? null : StoreRules.WithPath(ToolRules.OriginOf(origin), a.Path), a.HasIcon, use));
+            }
+        }
+        catch (DockerAppException) { away = true; }
+        // an app that holds the right and is not in the list above (the owner connected it by hand, or the docker app is away) uses Google all the same
+        apps.AddRange(holding.Items.Where(h => !covered.Contains(h.Origin)).Select(h => new GoogleApp(live.Items.FirstOrDefault(l => l.Origin == h.Origin).App, h.Name, null, ToolRules.OriginOf(h.Origin), false, GoogleUse.Uses)));
         return new GoogleView(stored?.ClientId, stored is not null, stored?.Version ?? 0, stored?.UpdatedAt, listed, address, address is not null && GoogleRules.Listed(listed, address),
-            [.. apps.Items.Select(a => new GoogleAppRow(a.Name, a.Origin))]);
+            [.. apps.OrderBy(a => a.Name, StringComparer.OrdinalIgnoreCase)], away);
     }
 }
 

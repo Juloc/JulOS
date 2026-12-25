@@ -1,24 +1,40 @@
-using System.Globalization;
+using System.Text;
+using Base.Core;
 using Base.Service;
 using Base.Ui;
+using Base.Web;
 using JulOS.Hub;
+using JulOS.Store;
 
 namespace JulOS.Google;
 
 /// <summary>
-/// The Google client of JulOS (area "Google" of the settings, decision 144; the owner of the centre alone, anybody else gets a 403): the ONE OAuth web client the owner sets up at Google once and every linked app with the hub right <c>google</c> may fetch. Paste Google's client file
-/// or type the id and the secret; the secret is write-only (the field is empty, the page says only that one is stored, and nothing writes it back, not even after a wrong post). First the ONE return address to enter at Google (JulOS's public address and
-/// <c>/outside/google/callback</c>, to copy) with whether the stored client lists it (decision 145); last the apps that use the client. Saving and removing are dangerous steps (AUTH-15): the press confirms. It works without script.
+/// Google in JulOS (area "Google" of the settings, decision 144; the owner of the centre alone, anybody else gets a 403), one page for the one question "is Google set up, which of my apps use it, what is next". With no client yet: five numbered cards (project,
+/// interfaces, consent screen, client with JulOS's ONE address, the file drop) and typing by hand folded away. With a client: one calm line, at once the apps ("Uses Google" or the one key "Grant", "Grant all" for several; the tap gives only the right
+/// <c>google</c>, <see cref="GrantRights"/> with <see cref="GrantInput.Only"/>, each app on its own), and changing or removing the client folded away at the end. The secret is write-only. Saving and removing are dangerous steps (AUTH-15): the press or the
+/// chosen file confirms. It works without script.
 /// </summary>
-[Page(GooglePage.Address, HubPermissions.Centre, MaxBody = 16384)]
-public sealed class GooglePage(ReadGoogleClient read, SaveGoogleClient save, RemoveGoogleClient remove) : Page
+[Page(GooglePage.Address, HubPermissions.Centre, MaxBody = 64 * 1024)]
+// "Grant all" is one post that runs the grant once for each app, each in its own transaction, and reads the list again after it
+[Budget(Calls = 16, Trips = 64, Ms = 6000)]
+public sealed class GooglePage(ReadGoogleClient read, SaveGoogleClient save, RemoveGoogleClient remove, GrantRights grant, AppInfo app, TextCatalog texts, ILogger<GooglePage> log) : Page
 {
     public const string Address = "/settings/google";
 
+    /// <summary>The name of the file field of the drop.</summary>
+    public const string File = "file";
+
+    // the guide is written for Google's console; the interfaces are the ones the apps of the family ask (tasks, calendar, health)
+    private const string Console = "https://console.cloud.google.com/";
+    private static readonly (string Api, string Key)[] Apis = [("calendar-json.googleapis.com", "google.s2.calendar"), ("tasks.googleapis.com", "google.s2.tasks"), ("health.googleapis.com", "google.s2.health")];
+
     private GoogleView _view = new(null, false, 0, null, [], null, false, []);
+    private string _language = "en";
+    private readonly Dictionary<string, Error> _failed = new(StringComparer.Ordinal);
 
     public override async ValueTask Load(PageContext c)
     {
+        _language = StoreWords.LanguageOf(texts, c);
         var result = await c.Run(read, default);
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = result.Value;
@@ -31,50 +47,174 @@ public sealed class GooglePage(ReadGoogleClient read, SaveGoogleClient save, Rem
             var gone = await c.Run(remove, default);
             return gone.Ok ? PageResult.Redirect(Address, "google.removed") : PageResult.Again(gone.Error!);
         }
-        var saved = await c.Run(save, new GoogleSaveInput(form.Get(GoogleRules.Json), form.Get(GoogleRules.Id), form.Get(GoogleRules.Secret), form.Get(GoogleRules.Uris)));
-        return saved.Ok ? PageResult.Redirect(Address, "google.saved") : PageResult.Again(saved.Error!);
+        // a post is not loaded before (the page is read again only when it is shown again), so what the taps need is read here; the service refuses anybody but the owner
+        _language = StoreWords.LanguageOf(texts, c);
+        var now = await c.Run(read, default);
+        if (!now.Ok) return PageResult.Fail(now.Error!);
+        _view = now.Value;
+        switch (form.Get("do"))
+        {
+            case "grant":
+                return await GrantAsync(c, _view.Apps.Where(a => a.Id == form.Get("app") && a.Id is not null).ToList(), form.Get("app"));
+            case "grant_all":
+                return await GrantAsync(c, _view.Apps.Where(a => a.Use == GoogleUse.Missing).ToList(), null);
+        }
+        if (c.Request.HasFormContentType && c.Request.Form.Files.Count > 0) return await DropAsync(c);
+        return await SaveAsync(c, new GoogleSaveInput("", form.Get(GoogleRules.Id), form.Get(GoogleRules.Secret), form.Get(GoogleRules.Uris)));
+    }
+
+    /// <summary>The dropped file: read only as far as a client file can be long; a file that is not one says why, and nothing of it is ever written back.</summary>
+    private async ValueTask<PageResult> DropAsync(PageContext c)
+    {
+        var files = c.Request.Form.Files;
+        if (files.Count != 1 || files[0].Length == 0) return Refused("empty");
+        if (files[0].Length > GoogleRules.MaxJson) return Refused("big");
+        string text;
+        try
+        {
+            await using var stream = files[0].OpenReadStream();
+            using var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer, c.Ct);
+            text = new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(buffer.ToArray()).TrimStart('\uFEFF');
+        }
+        catch (DecoderFallbackException) { return Refused("json"); }
+        return GoogleRules.FileWhy(text) is { } why ? Refused(why) : await SaveAsync(c, new GoogleSaveInput(text, "", "", ""));
+    }
+
+    private static PageResult Refused(string why) => PageResult.Again(new Error(ErrorKind.Invalid, "google.file_" + why, "This is not the client file of a Google web client."));
+
+    private async ValueTask<PageResult> SaveAsync(PageContext c, GoogleSaveInput input)
+    {
+        var saved = await c.Run(save, input);
+        if (!saved.Ok) return PageResult.Again(saved.Error!);
+        return PageResult.Redirect(Address, _view.Apps.Any(a => a.Use == GoogleUse.Missing) ? "google.saved_grant" : "google.saved");
+    }
+
+    /// <summary>The right <c>google</c> and only that one, for each of these apps in a transaction of its own: a failure of one is said at that app and the others go on.</summary>
+    private async ValueTask<PageResult> GrantAsync(PageContext c, IReadOnlyList<GoogleApp> apps, string? asked)
+    {
+        if (apps.Count == 0 && asked is not null) apps = [new GoogleApp(asked, asked, null, null, false, GoogleUse.Missing)];          // a post for an app the list does not know: the service says what is wrong with it
+        foreach (var a in apps)
+        {
+            Result<Granted> done;
+            try { done = await c.Run(grant, new GrantInput(a.Id!, Links.LinkRules.Google)); }
+            catch (Exception e) when (e is not OperationCanceledException)          // its own transaction is undone; the other apps go on
+            {
+                log.LogError(e, "Google could not be given to {App}", a.Id);
+                done = new Error(ErrorKind.Conflict, "google.grant_failed", "Google could not be given to this app.");
+            }
+            if (done.Ok) continue;
+            if (done.Error!.Kind == ErrorKind.Forbidden) return PageResult.Fail(done.Error);
+            _failed[a.Id!] = done.Error;
+        }
+        if (_failed.Count == 0) return PageResult.Redirect(Address, "google.granted");
+        return PageResult.Again(_failed.Values.First());
+    }
+
+    public override void Define(PageBody page)
+    {
+        var v = _view;
+        page.Title(v.SecretSet ? "google.title" : "google.setup_title").Back("/settings").Layout("narrow stack");
+        if (!_failed.Keys.Any(id => v.Apps.Any(a => a.Id == id && a.Use != GoogleUse.Unreachable))) page.Add(new ProblemNotice(Form.Problem));          // said at the app when it has a row
+        if (!v.SecretSet) { Setup(page, v); return; }
+        Ready(page, v);
+    }
+
+    // ---- no client yet: the five steps ----
+
+    private void Setup(PageBody page, GoogleView v)
+    {
+        page.Add(new Muted(new T("google.intro")));
+        page.Add(Step("og-1", "google.s1.title", P("google.s1.text"), Cluster(Out(Console + "projectcreate", "google.s1.go")), new CopyText(app.Name)));
+        page.Add(Step("og-2", "google.s2.title", P("google.s2.text"), Cluster([.. Apis.Select(a => Out(Console + "apis/library/" + a.Api, a.Key))])));
+        page.Add(Step("og-3", "google.s3.title", P("google.s3.text"), Cluster(Out(Console + "auth/branding", "google.s3.go1"), Out(Console + "auth/audience", "google.s3.go2")), new Muted("google.s3.why")));
+        page.Add(Step("og-4", "google.s4.title", P("google.s4.text"), Cluster(Out(Console + "auth/clients/create", "google.s4.go")), P("google.s4.address"), TheAddress(v), P("google.s4.after")));
+        page.Add(Step("og-5", "google.s5.title", P("google.s5.text"), Drop()));
+        page.Add(new FoldCard("google.by_hand", ByHand(v)) { Open = Form.Problem is not null && Form.Problem.Fields is not null });
+    }
+
+    private static IComponent TheAddress(GoogleView v) => v.Address is null ? new Notice("warn", new T("google.address_none")) : new CopyText(v.Address);
+
+    private static IComponent Drop() => new FileDrop(Address, File)
+    {
+        Accept = ".json,application/json", TitleKey = "google.drop.title", HintKey = "google.drop.hint", SubmitKey = "google.drop.send", SendOnChoose = true,
+        Hidden = [(StepUpRule.ButtonField, SaveGoogleClient.Purpose)],          // choosing the file is the confirmation (decision 465)
+    };
+
+    private IComponent ByHand(GoogleView v)
+    {
+        const string id = "google-form";
+        return Spaced(new Muted("google.by_hand_text"),
+            new Form(Address,
+                new FormControl(GoogleRules.Id, "google.client_id", Form, maxLength: GoogleRules.MaxClientId, start: v.ClientId ?? "").Hints("off").Raw(),
+                new FormControl(GoogleRules.Secret, "google.secret", Form, ControlKind.Password, GoogleRules.MaxSecret).Hint(v.SecretSet ? "google.secret_keep_hint" : "google.secret_hint").Hints("off").NoEcho(),
+                new FormControl(GoogleRules.Uris, "google.uris", Form, ControlKind.Multiline, 3000, string.Join('\n', v.RedirectUris)).Hint("google.uris_hint").Hints("off").Raw(),
+                new El(Tag.Div, new Button("common.save", ButtonKind.Primary) { FormId = id, IconName = Ic.Check }).Class("cluster")) { Id = id, Confirms = SaveGoogleClient.Purpose });
+    }
+
+    // ---- with a client: the line, the apps, the folded change ----
+
+    private void Ready(PageBody page, GoogleView v)
+    {
+        var at = v.UpdatedAt;
+        page.Add(Notice.Ok(new El(Tag.B, new T("google.ready")), new Text(" "),
+            new Say("google.ready_id", ("id", OutsideClientFile.Shorten(v.ClientId ?? ""))), new Text(" "), at is { } since ? new SayAt("google.ready_since", "date", since) : new Text("")));
+        if (v.Address is null) page.Add(new Notice("warn", new T("google.address_none")));
+        else if (!v.Listed) page.Add(new Card("google.address_missing", Spaced(P("google.address_missing_text"), new CopyText(v.Address))));
+
+        var missing = v.Apps.Where(a => a.Use == GoogleUse.Missing).ToList();
+        var uses = v.Apps.Where(a => a.Use == GoogleUse.Uses).ToList();
+        var done = missing.Count == 0 && uses.Count > 0;
+        var away = v.Apps.Where(a => a.Use == GoogleUse.Unreachable).ToList();
+
+        List<IComponent> parts = [];
+        if (done) parts.Add(Notice.Ok(new T("google.done")));
+        if (missing.Count > 1) parts.Add(Cluster(new PostButton(Address, "google.grant_all") { Kind = ButtonKind.Primary, IconName = Ic.Key, Fields = [("do", "grant_all")] }));
+        var shown = missing.Concat(uses).OrderBy(a => a.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        if (shown.Count > 0) parts.Add(new RowList(shown.Select(a => Row(a, done, missing.Count == 1))));
+        else if (!v.StoreAway && away.Count == 0) parts.Add(Spaced(new Muted("google.apps_none"), Cluster(new LinkButton("/store", "google.to_store", ButtonKind.Outline) { IconName = "grid" })));
+        if (away.Count > 0) parts.Add(new Muted(new Markup((ref Html h) =>
+        {
+            h.T("google.unreachable");
+            foreach (var a in away)
+            {
+                h.Text(" ");
+                h.Open(Tag.A); h.Set(Attr.Href, "/store/" + a.Id + "/install"); h.Text(NameOf(a)); h.Close(Tag.A);
+            }
+        })));
+        if (v.StoreAway) parts.Add(new Muted("google.store_away"));
+        page.Add(new Card("google.apps", Spaced([.. parts])));
+
+        var change = Spaced(P("google.change_text"), Drop(),
+            new FoldCard("google.by_hand", ByHand(v)) { Quiet = true, Open = Form.Problem?.Fields is not null },
+            Cluster(new PostButton(Address, "google.remove") { Kind = ButtonKind.Danger, IconName = Ic.Trash, Confirms = RemoveGoogleClient.Purpose, Fields = [("do", "remove")] }));
+        page.Add(new FoldCard("google.change", change) { Open = Form.Problem is not null && _failed.Count == 0 });
+    }
+
+    private string NameOf(GoogleApp a) => StoreWords.Name(a.Labels, _language) ?? a.Name;
+
+    private IComponent Row(GoogleApp a, bool done, bool only)
+    {
+        var failed = a.Id is { } id && _failed.TryGetValue(id, out var error) ? error : null;
+        List<IComponent> end = [];
+        if (a.Use == GoogleUse.Uses)
+        {
+            end.Add(Badge.Ok("google.uses"));
+            if (done && a.OpenAt is { } at) end.Add(new LinkButton(at, "store.open", ButtonKind.Outline) { IconName = Ic.Window, NewTab = true, InDesk = true, Mini = true });
+        }
+        else end.Add(new PostButton(Address, "google.grant") { Kind = only ? ButtonKind.Primary : ButtonKind.Outline, IconName = Ic.Key, Mini = true, Fields = [("do", "grant"), ("app", a.Id!)] });
+        return new ListRow(new AppLead(NameOf(a)) { Image = a.Id is null ? null : StoreLook.Picture(a.Id, a.HasIcon) }, new Text(NameOf(a)),
+            failed is null ? null : new El(Tag.Span, new ProblemText(failed)).Class("line-error"), [.. end]);
     }
 
     /// <summary>What stands in a card, with the usual space between its parts.</summary>
     internal static El Spaced(params IComponent[] parts) => new El(Tag.Div, parts).Class("stack");
 
-    public override void Define(PageBody page)
-    {
-        page.Title("google.title").Sub("google.intro").Back("/settings").Layout("narrow stack");
-        page.Add(new ProblemNotice(Form.Problem));
-        var v = _view;
+    private static IComponent P(string key) => new El(Tag.P, new T(key));
 
-        // the ONE address that goes into Google
-        page.Add(new Card("google.address", Spaced(new Muted("google.address_text"),
-            v.Address is null
-                ? new Notice("warn", new T("google.address_none"))
-                : new El(Tag.Div, v.SecretSet ? [new CopyText(v.Address), v.Listed ? Badge.Ok("google.listed") : Badge.Gone("google.not_listed")] : [new CopyText(v.Address)]).Class("cluster"))));
+    private static IComponent Cluster(params IComponent[] parts) => new El(Tag.Div, parts).Class("cluster");
 
-        // what is stored
-        if (v.SecretSet)
-            page.Add(new Card("google.stored", Spaced(new Facts(
-                    ("google.client_id", new Text(v.ClientId ?? "")),
-                    ("google.secret", Badge.Ok("google.secret_kept")),
-                    ("google.version", new Text(v.Version.ToString(CultureInfo.InvariantCulture))),
-                    ("google.updated", v.UpdatedAt is { } at ? new SayAt("google.updated_at", "date", at) : new Text("-"))),
-                new El(Tag.Div, new PostButton(Address, "google.remove") { Kind = ButtonKind.Outline, IconName = Ic.Trash, Confirms = RemoveGoogleClient.Purpose, Fields = [("do", "remove")] }).Class("cluster"))));
-        else
-            page.Add(new Notice("info", new T("google.none")));
+    private static IComponent Out(string href, string labelKey) => new LinkButton(href, labelKey, ButtonKind.Tonal) { NewTab = true, IconName = Ic.External };
 
-        // the form: the file, or the id and the secret
-        const string id = "google-form";
-        page.Add(new Card("google.set", Spaced(new Muted("google.set_text"),
-            new Form(Address,
-                new FormControl(GoogleRules.Json, "google.json", Form, ControlKind.Multiline, GoogleRules.MaxJson).Hint("google.json_hint").Hints("off").Raw().NoEcho(),
-                new FormControl(GoogleRules.Id, "google.client_id", Form, maxLength: GoogleRules.MaxClientId, start: v.ClientId ?? "").Hints("off").Raw(),
-                new FormControl(GoogleRules.Secret, "google.secret", Form, ControlKind.Password, GoogleRules.MaxSecret).Hint(v.SecretSet ? "google.secret_keep_hint" : "google.secret_hint").Hints("off").NoEcho(),
-                new FormControl(GoogleRules.Uris, "google.uris", Form, ControlKind.Multiline, 3000, string.Join('\n', v.RedirectUris)).Hint("google.uris_hint").Hints("off").Raw(),
-                new El(Tag.Div, new Button("common.save", ButtonKind.Primary) { FormId = id, IconName = Ic.Check }).Class("cluster")) { Id = id, Confirms = SaveGoogleClient.Purpose })));
-
-        // the apps that use it
-        page.Add(new Card("google.apps", Spaced(new Muted("google.apps_text"),
-            v.Apps.Count == 0
-                ? new Muted("google.apps_none")
-                : new RowList(v.Apps.Select(a => (IComponent)new ListRow(new Lead(Ic.Grid), new Text(a.Name), new Muted(new Text(a.Origin))))))));
-    }
+    private static IComponent Step(string id, string titleKey, params IComponent[] body) => new Card(titleKey, Spaced(body)) { Id = id };
 }

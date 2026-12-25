@@ -79,7 +79,7 @@ internal sealed class GoogleWorld : IAsyncDisposable
     public async Task SaveClientAsync(params string[] redirectUris)
     {
         var json = JsonSerializer.Serialize(new { web = new { client_id = ClientId, client_secret = Secret, redirect_uris = redirectUris.Length == 0 ? [HubCallback] : redirectUris } });
-        Assert.Equal(HttpStatusCode.SeeOther, (await Host.PostAsync(GooglePage.Address, Host.Owner, OldInstall.OwnerId, ("client_json", json))).Status);
+        Assert.Equal(HttpStatusCode.SeeOther, (await Host.UploadAsync(GooglePage.Address, Host.Owner, Encoding.UTF8.GetBytes(json))).Status);
     }
 
     public sealed record Answer(HttpStatusCode Status, JsonElement Body, string Raw, string? CacheControl, string? RetryAfter)

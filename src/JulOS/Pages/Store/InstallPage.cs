@@ -91,7 +91,7 @@ public sealed class InstallPage(ProposeInstall propose, InstallApp install, Stor
         if (!v.Installed) Start(v, main, job is { State: "running" });
         side.Add(new SwapPart("facts", GoodToKnow(v) is { } facts ? [facts] : []));
         if (v.Installed && v.Grant is { Count: > 0 } grant)
-            side.Add(new Card("store.grant_title", new GrantLine(grant), new El(Tag.Div, new PostButton("/store/" + v.App + "/grant", "store.grant") { Kind = ButtonKind.Outline, IconName = Ic.Key }).Class("cluster")));
+            side.Add(new Card("store.grant_title", new GrantLine(grant), new El(Tag.Div, new PostButton("/store/" + v.App + "/grant", StoreLook.FreeKey(grant) ?? "store.grant") { Kind = ButtonKind.Outline, IconName = Ic.Key }).Class("cluster")));
         side.Add(new SwapPart("past", History(v) is { } history ? [history] : []));
         if (main.Count == 0) { foreach (var part in side) page.Add(part); }
         else page.Add(new MainSide([.. main], [.. side]));
@@ -296,9 +296,9 @@ public sealed class GrantPage(GrantRights grant, ReadStoreSettings settings, Tex
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        var result = await c.Run(grant, new AppInput(c.Route("app") ?? ""));
+        var result = await c.Run(grant, new GrantInput(c.Route("app") ?? ""));
         if (!result.Ok) return PageResult.Again(result.Error!);
-        if (result.Value.Added.Length > 0) return PageResult.Redirect("/store", "store.granted");
+        if (result.Value.Added.Length > 0) return PageResult.Redirect(form.Get("back") == "installed" ? "/store/installed" : "/store", "store.granted");
         _nothing = StoreWords.Name(result.Value.Labels, StoreWords.LanguageOf(texts, c)) ?? result.Value.Label;
         var read = await c.Run(settings, default);
         if (read.Ok) _docker = read.Value.DockerOrigin;

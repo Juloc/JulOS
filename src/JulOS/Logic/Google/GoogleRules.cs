@@ -50,6 +50,27 @@ public static class GoogleRules
     }
 
     /// <summary>
+    /// Why a dropped file is not taken, as the end of the code <c>google.file_*</c> with words of its own: <c>empty</c>, <c>json</c> (no JSON), <c>desktop</c> (the file of a client for a program on a computer, Google's "installed"),
+    /// <c>fields</c> (a web client without id or secret) or <c>other</c>; null when <see cref="File"/> reads it. Nothing of the file is in the answer.
+    /// </summary>
+    public static string? FileWhy(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return "empty";
+        if (text.Length > MaxJson) return "big";
+        if (File(text) is not null) return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(text, new JsonDocumentOptions { MaxDepth = 8 });
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return "other";
+            if (root.TryGetProperty("installed", out _) && !root.TryGetProperty("web", out _)) return "desktop";
+            if (!root.TryGetProperty("web", out var web) || web.ValueKind != JsonValueKind.Object) return "other";
+            return web.TryGetProperty("client_id", out _) && web.TryGetProperty("client_secret", out _) ? "other" : "fields";
+        }
+        catch (JsonException) { return "json"; }
+    }
+
+    /// <summary>
     /// Google's client file (the file one downloads for a client): an object with ONE key <c>web</c> that holds <c>client_id</c>, <c>client_secret</c> and, when there are any, <c>redirect_uris</c>. An <c>installed</c> client (a desktop app), a file with both, a missing or wrong part, too deep or too long
     /// is refused as a whole: null. The values are texts of the file, never evaluated.
     /// </summary>

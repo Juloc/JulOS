@@ -127,6 +127,9 @@ public sealed record InstallInput(string App, string? Host, string? Reach, bool 
 
 public sealed record AppInput(string App);
 
+/// <summary>The tap on "Grant": the app and, when the tap stands for one right only (the Google page), that right.</summary>
+public sealed record GrantInput(string App, string? Only = null);
+
 /// <summary>What the settings page of the store sends: the address of the docker app and, when apps reach JulOS under another address from inside their network, that one.</summary>
 public sealed record StoreSettingsInput(string? DockerOrigin, string? HubInner);
 

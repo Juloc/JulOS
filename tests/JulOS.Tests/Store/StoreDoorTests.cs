@@ -422,10 +422,10 @@ public class StoreDoorTests
         var before = await h.Links.ScalarAsync<string>("select key_hash from connected_apps where origin = 'https://todo.example.com'");
         Assert.False(await h.Links.ScalarAsync<bool>("select 'google' = any(scopes) from connected_apps where origin = 'https://todo.example.com'"));
 
-        Assert.Contains("Rights missing", (await h.GetAsync("/store")).Html);          // the list marks it, the tap is on the app's page
+        Assert.Contains("Grant Google", (await h.GetAsync("/store")).Html);          // the list marks it, the tap is on the app's page
         var tiles = (await h.GetAsync("/store/todo/install")).Html;
         Assert.Equal(1, FormCount(tiles, "/store/todo/grant"));
-        Assert.Contains(">Google client<", tiles);
+        Assert.Contains(">Google<", tiles);
         Assert.Equal(HttpStatusCode.SeeOther, (await h.TapAsync("/store/todo/grant", from: "/store/todo/install")).Answer.Status);
         Assert.True(await h.Links.ScalarAsync<bool>("select 'google' = any(scopes) from connected_apps where origin = 'https://todo.example.com'"));
         Assert.Equal(before, await h.Links.ScalarAsync<string>("select key_hash from connected_apps where origin = 'https://todo.example.com'"));
@@ -460,7 +460,7 @@ public class StoreDoorTests
         h.Docker.Addresses["ai"] = "https://ai.example.com";
         Assert.Equal(HttpStatusCode.OK, (await h.Links.InstallAsync(CodeOf(await CodeAsync(h, await KeyAsync(h), "ai", "https://ai.example.com")), "https://ai.example.com")).Status);
         Assert.Equal(0, await h.Links.CountAsync("select count(*) from instance_settings where key = 'tools.ai_origin'"));
-        Assert.Contains("Rights missing", (await h.GetAsync("/store")).Html);          // the list marks it, the tap is on the app's page
+        Assert.Contains("Grant the AI role", (await h.GetAsync("/store")).Html);          // the list marks it, the tap is on the app's page
         var tiles = (await h.GetAsync("/store/ai/install")).Html;
         Assert.Equal(1, FormCount(tiles, "/store/ai/grant"));
         Assert.Contains("AI app role", tiles);

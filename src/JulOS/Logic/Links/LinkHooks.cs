@@ -40,6 +40,18 @@ public sealed class LinkHooks(JulOS.Desktop.DeskMemory desk)
         OnGranted = GrantedAsync,
         OnChanged = ChangedAsync,
         Install = InstallAsync,
+        CannotGive = CannotGiveAsync,
+    };
+
+    /// <summary>
+    /// What cannot be given now (base decision 1057): <c>ai</c> while no AI app is connected, <c>signin</c> while the centre has no address. Told by what JulOS has stored, never by a call (an AI app that is only not reachable right now is connected), and nothing is written.
+    /// The base leaves such a right out, names it to the person and to the app, and gives the rest; a right the key holds already stays, and <see cref="GrantedAsync"/> leaves out what it cannot make for it.
+    /// </summary>
+    private async ValueTask<ConnectUnavailable?> CannotGiveAsync(string scope, string origin, CancellationToken ct) => scope switch
+    {
+        LinkRules.Ai => await Get<IAiEntries>().BaseAsync(ct) is null ? ConnectUnavailable.NoAi : null,
+        LinkRules.SignIn => await Get<IssuerSettings>().GetAsync(ct) is null ? ConnectUnavailable.NoAddress : null,
+        _ => null,
     };
 
     // ---- the grant ----
@@ -66,21 +78,26 @@ public sealed class LinkHooks(JulOS.Desktop.DeskMemory desk)
 
         var answer = new Dictionary<string, JsonNode?>();
         var oidc = link?.OidcAppId;
+        List<string> leftOut = [];          // held rights of a reconnect that cannot be made now
         if (app.Scopes.Contains(LinkRules.SignIn) && g.Extras.ContainsKey(ConnectExtra.SigninRedirect.Name))
         {
-            var client = await LinkStore.EnsureClientAsync(tx, app, oidc, g.Extras, now, ct);
-            oidc = client.AppId;
-            var issuer = await IssuerAddress.ReadAsync(tx, ct);
-            answer["signin"] = new JsonObject { ["issuer"] = issuer, ["clientId"] = client.ClientId, ["clientSecret"] = client.Secret };
+            if (await IssuerAddress.ReadAsync(tx, ct) is not { } issuer) leftOut.Add(LinkRules.SignIn);          // the client of before stays as it is
+            else
+            {
+                var client = await LinkStore.EnsureClientAsync(tx, app, oidc, g.Extras, now, ct);
+                oidc = client.AppId;
+                answer["signin"] = new JsonObject { ["issuer"] = issuer, ["clientId"] = client.ClientId, ["clientSecret"] = client.Secret };
+            }
         }
         var remote = link?.AiRemoteId;
         var entries = Get<IAiEntries>();
         Guid? made = null;          // an entry made at the AI app by THIS grant: a rollback cannot take it back, so it is guarded (LVN-01)
         try
         {
-            if (app.Scopes.Contains(LinkRules.Ai))
+            var aiBase = app.Scopes.Contains(LinkRules.Ai) ? await entries.BaseAsync(ct) : null;
+            if (app.Scopes.Contains(LinkRules.Ai) && aiBase is null) leftOut.Add(LinkRules.Ai);          // no half entry: the entry of before (if any) stays as it is
+            else if (aiBase is not null)
             {
-                var aiBase = await entries.BaseAsync(ct) ?? throw new InvalidOperationException("The AI app is not connected to JulOS, so no entry can be made for the app.");
                 if (g.KeyMade || remote is null)
                 {
                     // a new entry first (a failure leaves the old one). The old one is not removed here: it goes to the pending list inside this transaction, so it is removed only when the grant committed (and the new entry is renamed then);
@@ -106,6 +123,7 @@ public sealed class LinkHooks(JulOS.Desktop.DeskMemory desk)
             if (g.Via == ConnectGrant.Install && code is { ByStore: true } && app.ClientId is { } movedId)
                 foreach (var old in await LinkStore.OthersOfAppAsync(tx, movedId, app.Id, ct))
                     if (await RevokeAsync(tx, old.Id, ct)) await Get<AuditStore>().AddAsync(tx, "(connect)", "connect.revoke", null, $"{old.Name} ({old.Origin}), replaced by the store's link at {app.Origin}", ct);
+            if (leftOut.Count > 0) await Get<AuditStore>().AddAsync(tx, "(connect)", "connect.left_out", null, $"{app.Name} ({app.Origin}) rights={string.Join(',', leftOut)}", ct);
             if (made is { } mine) await AiPending.RemoveAsync(tx, mine, ct);          // the mark goes with the commit; without a commit it stays and the worker removes the entry
         }
         catch
@@ -187,8 +205,7 @@ public sealed class LinkHooks(JulOS.Desktop.DeskMemory desk)
             var storeOwns = req.Replace && existingLink is not null && (row.IssuedBy is { } by ? existingLink.InstalledBy == by : row.ByStore && existingLink.ByStore);
             if (!storeOwns) return ConnectInstallResult.Refused(true, "linked");
         }
-        if (req.WantsSignIn && centre is null) return ConnectInstallResult.Refused(true, "centre");
-        if (req.Scopes.Contains(LinkRules.Ai) && await Get<IAiEntries>().BaseAsync(ct) is null) return ConnectInstallResult.Refused(true, "ai");
+        // a sign-in without an address of the centre, or the AI without an AI app, is left out by the base (CannotGive) and the rest is installed
         // the app that asks is running, so its about answers; one with a base that is too old is refused with the code of the store's own refusal, and one that does not answer is let through (the base reads it again at its first start)
         if (BaseVersions.TooOld(await Get<JulOS.Desktop.AboutClient>().BaseVersionAsync(call.Origin, ct))) return ConnectInstallResult.Refused(true, "base_too_old");
         await InstallCodes.RememberAsync(tx, hash, ct);          // the grant hook of the base finds the installer by it

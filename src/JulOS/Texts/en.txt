@@ -1268,6 +1268,7 @@ google.result_text = Google ends the access for the client as a whole: one confi
 form.error.google.either = Paste the file or type the id and the secret, not both.
 form.error.google.json = This is not the client file of a Google web client (it holds one web part with a client id and a secret).
 form.error.google.uri = One line is not a return address: https://host/path, one per line, at most 100.
+history.connect.left_out = A right could not be set up and was left out
 history.google.client = A linked app fetched the Google client
 history.google.saved = Google client saved
 history.google.removed = Google client removed

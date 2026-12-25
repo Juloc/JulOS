@@ -106,19 +106,13 @@ public class LinksConnectTests
     }
 
     [Fact]
-    public async Task Without_a_connected_ai_app_a_consent_with_the_ai_right_does_not_end_in_a_key()
+    public async Task Without_a_connected_ai_app_a_consent_gives_the_rest_and_no_ai_entry()
     {
         await using var h = await LinksHost.StartAsync();
         h.Ai.Connected = false;
-        var p = LinksHost.Pkce.New();
-        var (allowed, code) = await h.AllowAsync(LinksHost.ConnectUrl(p, "signin,ai"), h.Owner, OldInstall.OwnerId, "signin", "ai");
-        if (code is not null)
-        {
-            var (status, _) = await h.ExchangeAsync(code, p);
-            Assert.NotEqual(HttpStatusCode.OK, status);
-        }
-        else Assert.NotEqual(HttpStatusCode.Found, allowed.Status);
-        Assert.Equal(0, await h.CountAsync("select count(*) from app_links"));
+        var body = await h.ConnectAsync("signin,ai");
+        Assert.Equal(["signin"], body.GetProperty("scopes").EnumerateArray().Select(x => x.GetString()!));          // LinkMissingRightsTests says the rest of the answer
+        Assert.Equal(1, await h.CountAsync("select count(*) from app_links where ai_remote_id is null"));
         Assert.Empty(h.Ai.Entries);
     }
 }

@@ -1268,6 +1268,7 @@ google.result_text = Google beendet den Zugriff für den Client als Ganzes: eine
 form.error.google.either = Füge die Datei ein oder tippe ID und Geheimnis, nicht beides.
 form.error.google.json = Das ist nicht die Client-Datei eines Google-Web-Clients (sie hat einen Teil web mit Client-ID und Geheimnis).
 form.error.google.uri = Eine Zeile ist keine Rückkehradresse: https://host/pfad, eine pro Zeile, höchstens 100.
+history.connect.left_out = Ein Recht konnte nicht eingerichtet werden und blieb aus
 history.google.client = Eine verbundene App hat den Google-Client abgerufen
 history.google.saved = Google-Client gespeichert
 history.google.removed = Google-Client entfernt

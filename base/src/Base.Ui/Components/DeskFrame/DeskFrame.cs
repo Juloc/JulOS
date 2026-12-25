@@ -250,7 +250,7 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
     internal void Write(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string next)
     {
         h.UseWorkspace(Workspace.Desktop);
-        h.Use("c/DeskFrame.css"); h.Use("c/DeskFlush.css"); h.Use("c/DeskGroups.css"); h.Use("c/ProgramBar.css"); h.Use("c/TaskParts.css");       // the desk's own look, first: a later part file refines it
+        h.Use("c/DeskFrame.css"); h.Use("c/DeskFlush.css"); h.Use("c/DeskGroups.css"); h.Use("c/ProgramBar.css"); h.Use("c/Tabs.css"); h.Use("c/Meter.css"); h.Use("c/Meter.js"); h.Use("c/Swipe.js"); h.Use("c/TaskParts.css");       // the desk's own look, first: a later part file refines it
         var origins = Origins;
         var listed = Symbols?.Fill(apps) ?? apps;
         foreach (var window in Windows) window.Symbols = Symbols;
@@ -426,7 +426,7 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         h.Close(Tag.Span);
     }
 
-    private static readonly string[] ToolIcons = [Ic.Grid, Ic.Keyboard, Ic.Monitor, Ic.Clipboard, Ic.Folder, Ic.Key, Ic.Volume, Ic.VolumeOff, Ic.More, Ic.Wifi, Ic.Terminal, Ic.Plus, Ic.Mic, Ic.MicOff, Ic.Down];
+    private static readonly string[] ToolIcons = [Ic.Grid, Ic.Keyboard, Ic.Monitor, Ic.Clipboard, Ic.Folder, Ic.Key, Ic.Volume, Ic.VolumeOff, Ic.More, Ic.Wifi, Ic.Terminal, Ic.Plus, Ic.Mic, Ic.MicOff, Ic.Cpu, Ic.Memory, Ic.Disk, Ic.Plug, Ic.Down];
 
     /// <summary>The window the script copies for a program that opens in one: the same markup as a window of the page, empty (nothing of a program is written from text by the script, SEC-05).</summary>
     private void WriteTemplate(ref Html h)

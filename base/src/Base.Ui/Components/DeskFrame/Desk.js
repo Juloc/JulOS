@@ -1166,7 +1166,7 @@ class BDesk extends HTMLElement {
 
   // what the frame of <win> told: hello (a new page in the window: what the old one told is forgotten, and the desk says what it takes), a session with its windows (or its end), its front window, its bar
   #fromProgram(win, ask) {
-    if (ask.kind === 'hello') { this.#forgetFrame(win); this.#tell(win, { t: 'base.desk.hello', can: ['session', 'bar', 'launch', 'groups'] }); return; }
+    if (ask.kind === 'hello') { this.#forgetFrame(win); this.#tell(win, { t: 'base.desk.hello', can: ['session', 'bar', 'launch', 'groups', 'title', 'tray', 'meter', 'give', 'sizing'] }); return; }
     if (ask.kind === 'bar') { this.#programBar(win, ask.tools); return; }
     if (ask.kind === 'keys') { this.#allKeys.want(win, ask.all); this.#holdKeys(); if (document.activeElement === document.body || win.contains(document.activeElement)) this.#typeInto(win); return; }
     if (ask.kind === 'front') {
@@ -1306,6 +1306,7 @@ class BDesk extends HTMLElement {
   #close(win) {
     const wasFront = win.classList.contains('focus');
     const had = wasFront || win.contains(document.activeElement);
+    if (this.#drag?.win === win) this.#drag.gesture.cancel();      // while its frame is still there to hear that the drag ended
     if (win.hasAttribute('data-own') && win.dataset.app) { win.classList.remove('focus'); this.#closedOwn.set(win.dataset.app, win); }
     this.#forgetFrame(win);
     win.remove();
@@ -1630,6 +1631,7 @@ class BDesk extends HTMLElement {
       onStart: () => {
         this.classList.add('dragging');
         win.classList.add('moving');
+        if (mode === 'resize') this.#tell(win, { t: 'base.desk.sizing', on: true });      // a program may hold its own picture back while its window changes size (decision 1047)
       },
       onMove: (p) => {
         // a snapped or filling window is taken out under the pointer, by the same share of its width where it was held (at the first move: a long press alone changes nothing)
@@ -1667,6 +1669,7 @@ class BDesk extends HTMLElement {
         this.classList.remove('dragging');
         this.#show(null);
         this.#drag = null;
+        if (mode === 'resize') this.#tell(win, { t: 'base.desk.sizing', on: false });      // also when the drag is broken off: a lost pointer, Escape, the window closed
         // written back: a cancelled move goes back to where it was
         if (cancelled) { win.style.translate = ''; this.#setState(win, was); this.#place(win, start); win.classList.remove('moving'); }
         else if (mode === 'move') {

@@ -404,13 +404,13 @@ public readonly record struct Choice(string Value, string TextKey, string? IconN
 
 /// <summary>
 /// A choice in the look of <c>.select</c> (FORM-01: label above, hint, error in words). It is a native <c>select</c>, so the browser's own list opens and it works without script. With
-/// <see cref="Dropdown"/> or <see cref="Search"/> a <c>&lt;b-dropdown&gt;</c> wraps the select and, with script, the base's own list takes the browser's place: a sheet on a phone, hanging at
+/// <see cref="Dropdown"/>, with <see cref="Search"/>, or by itself from eight real choices on, a <c>&lt;b-dropdown&gt;</c> wraps the select and, with script, the base's own list takes the browser's place: a sheet on a phone, hanging at
 /// the button on a wide screen, with a search field that filters as you type (the 0.x <c>dropdown()</c>). The select stays the value of the form either way, and holds the same room. The chosen
 /// value is what was entered, else <paramref name="start"/>.
 /// </summary>
 public sealed class FormSelect(string name, string labelKey, FormState state, Choice[] choices, string start = "") : IComponent
 {
-    private static readonly Attr DataIcons = Attr.Data("icons"), DataPack = Attr.Data("pack"), DataSearch = Attr.Data("search"), DataSearchLabel = Attr.Data("search-label"), DataNothing = Attr.Data("nothing"), DataSub = Attr.Data("sub"), DataBadge = Attr.Data("badge"), DataAny = Attr.Data("any"), DataChosen = Attr.Data("chosen"), DataPrefix = Attr.Data("prefix"), DataLabel = Attr.Data("label"), DataFit = Attr.Data("fit"), DataNeutral = Attr.Data("neutral"), DataN = Attr.Data("n");
+    private static readonly Attr DataIcons = Attr.Data("icons"), DataPack = Attr.Data("pack"), DataSearch = Attr.Data("search"), DataIcon = Attr.Data("icon"), DataSearchLabel = Attr.Data("search-label"), DataNothing = Attr.Data("nothing"), DataSub = Attr.Data("sub"), DataBadge = Attr.Data("badge"), DataAny = Attr.Data("any"), DataChosen = Attr.Data("chosen"), DataPrefix = Attr.Data("prefix"), DataLabel = Attr.Data("label"), DataFit = Attr.Data("fit"), DataNeutral = Attr.Data("neutral"), DataN = Attr.Data("n");
 
     private string? _hintKey;
     private (string Name, string Value)[]? _hintWords;
@@ -425,8 +425,13 @@ public sealed class FormSelect(string name, string labelKey, FormState state, Ch
     /// <summary>The base's own list instead of the browser's (with script). Good for a choice the browser's list shows badly; without script nothing changes.</summary>
     public bool Dropdown { get; init; }
 
-    /// <summary>The same with a search field in the list, for a long list (more than about ten entries). Implies <see cref="Dropdown"/>.</summary>
-    public bool Search { get; init; }
+    /// <summary>
+    /// A search field in the list. Null, the default: the field is there from 8 real choices on (<see cref="FilterBar.SearchFrom"/>; a choice with an empty value, "none" or "any", is not counted), so no page can forget it.
+    /// True: always. False: never, a deliberate opt-out. A search implies <see cref="Dropdown"/>; without script the browser's own select stays (decision 1062).
+    /// </summary>
+    public bool? Search { get; init; }
+
+    private bool Searches => Search ?? choices.Count(static c => c.Value.Length > 0) >= FilterBar.SearchFrom;
 
     /// <summary>
     /// Several choices from the list (a <c>select multiple</c>; with <see cref="Dropdown"/> the base's list shows a check box per entry and stays open, the field says "any", the chosen names or "n chosen"). The ticked values are
@@ -526,7 +531,8 @@ public sealed class FormSelect(string name, string labelKey, FormState state, Ch
         var id = Id ?? "f-" + name;
         var error = state.Error(name);
         var chosen = state.ValueIn(h.FormId, name, start);
-        var scripted = Dropdown || Search;
+        var search = Searches;
+        var scripted = Dropdown || search;
         FieldFrame.Begin(ref h, error);
         h.Open(Tag.Label); if (LabelInside) h.Class("in-label"u8); if (HideLabel || !LabelInside && PlainLabel is null && h.TakeRowLabel(labelKey)) h.Class("sr-only"u8); h.Set(Attr.For, id); if (PlainLabel is null) h.T(labelKey); else h.Text(PlainLabel); h.Close(Tag.Label);
         if (scripted)
@@ -541,7 +547,7 @@ public sealed class FormSelect(string name, string labelKey, FormState state, Ch
                 if (!Multiple) h.Set(DataNeutral, w.Neutral);
             }
             if (h.Icons.Filled) h.Set(DataPack, "filled");
-            if (Search) h.Flag(DataSearch);
+            if (search) h.Flag(DataSearch);
             h.AttrT(DataSearchLabel, "dropdown.search"); h.AttrT(DataNothing, "dropdown.nothing");
             if (Multiple && Words is null) { h.AttrT(DataAny, "dropdown.any"); h.AttrT(DataChosen, "dropdown.chosen"); }
             if (Words is { } words) WriteWords(ref h, words, id, chosen); else WriteButton(ref h, id, chosen, error);
@@ -563,6 +569,7 @@ public sealed class FormSelect(string name, string labelKey, FormState state, Ch
             h.Open(Tag.Option); h.Set(Attr.Value, c.Value); if (Multiple ? Chosen is not null && Chosen.Contains(c.Value) : c.Value == chosen) h.Flag(Attr.Selected);
             if (Words is not null && Multiple) h.Set(DataN, Array.IndexOf(choices, c).ToString(System.Globalization.CultureInfo.InvariantCulture));
             state.WhenAttr(ref h, name, c.Value);
+            if (search && c.IconName is not null) h.Set(DataIcon, c.IconName);      // the list draws it; without a search the option is as it always was
             if (c.Sub is not null) h.Set(DataSub, c.Sub);
             if (c.Badge is not null) h.Set(DataBadge, c.Badge);
             if (c.Text is not null) h.Text(c.Text); else h.T(c.TextKey);

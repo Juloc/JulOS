@@ -19,9 +19,9 @@ public sealed record GoogleApp(string? Id, string Name, JulOS.Store.AppSummary? 
 
 /// <summary>
 /// The client as the owner's page sees it: the id and whether a secret is stored (never the secret), the version, the addresses the client lists, the ONE return address to enter at Google (<see cref="Address"/>: JulOS's public address and the callback,
-/// null while JulOS has no public address) and whether the client lists it, the apps that use or can use it and whether the docker app answered (<see cref="StoreAway"/>: then only the apps that use it already are known).
+/// null while JulOS has no public address) and whether the client lists it, the apps that use or can use it and whether the docker app answered (<see cref="StoreAway"/>: then only the apps that use it already are known) and the ids of every installed app (<see cref="Installed"/>), for the interfaces to switch on.
 /// </summary>
-public sealed record GoogleView(string? ClientId, bool SecretSet, int Version, DateTimeOffset? UpdatedAt, IReadOnlyList<string> RedirectUris, string? Address, bool Listed, IReadOnlyList<GoogleApp> Apps, bool StoreAway = false);
+public sealed record GoogleView(string? ClientId, bool SecretSet, int Version, DateTimeOffset? UpdatedAt, IReadOnlyList<string> RedirectUris, string? Address, bool Listed, IReadOnlyList<GoogleApp> Apps, bool StoreAway = false, IReadOnlyList<string>? Installed = null);
 
 /// <summary>The door's question: the id of the link whose key passed the check.</summary>
 public sealed record GoogleAsk(Guid KeyId);

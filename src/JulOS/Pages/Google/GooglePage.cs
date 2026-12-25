@@ -24,9 +24,8 @@ public sealed class GooglePage(ReadGoogleClient read, SaveGoogleClient save, Rem
     /// <summary>The name of the file field of the drop.</summary>
     public const string File = "file";
 
-    // the guide is written for Google's console; the interfaces are the ones the apps of the family ask (tasks, calendar, health)
+    // the guide is written for Google's console; which app needs which interface stands in GoogleInterfaces
     private const string Console = "https://console.cloud.google.com/";
-    private static readonly (string Api, string Key)[] Apis = [("calendar-json.googleapis.com", "google.s2.calendar"), ("tasks.googleapis.com", "google.s2.tasks"), ("health.googleapis.com", "google.s2.health")];
 
     private GoogleView _view = new(null, false, 0, null, [], null, false, []);
     private string _language = "en";
@@ -126,11 +125,24 @@ public sealed class GooglePage(ReadGoogleClient read, SaveGoogleClient save, Rem
     {
         page.Add(new Muted(new T("google.intro")));
         page.Add(Step("og-1", "google.s1.title", P("google.s1.text"), Cluster(Out(Console + "projectcreate", "google.s1.go")), new CopyText(app.Name)));
-        page.Add(Step("og-2", "google.s2.title", P("google.s2.text"), Cluster([.. Apis.Select(a => Out(Console + "apis/library/" + a.Api, a.Key))])));
+        page.Add(Step("og-2", "google.s2.title", Interfaces(v)));
         page.Add(Step("og-3", "google.s3.title", P("google.s3.text"), Cluster(Out(Console + "auth/branding", "google.s3.go1"), Out(Console + "auth/audience", "google.s3.go2")), new Muted("google.s3.why")));
         page.Add(Step("og-4", "google.s4.title", P("google.s4.text"), Cluster(Out(Console + "auth/clients/create", "google.s4.go")), P("google.s4.address"), TheAddress(v), P("google.s4.after")));
         page.Add(Step("og-5", "google.s5.title", P("google.s5.text"), Drop()));
         page.Add(new FoldCard("google.by_hand", ByHand(v)) { Open = Form.Problem is not null && Form.Problem.Fields is not null });
+    }
+
+    /// <summary>Step 2: the interfaces of the apps that are installed here, and one quiet line for the others.</summary>
+    private static IComponent[] Interfaces(GoogleView v)
+    {
+        var here = (v.Installed ?? []).Concat(v.Apps.Select(a => a.Id)).Select(GoogleInterfaces.For).OfType<GoogleInterface>().ToHashSet();
+        var needed = GoogleInterfaces.All.Where(here.Contains).ToList();
+        var others = GoogleInterfaces.All.Where(i => !here.Contains(i)).ToList();
+        List<IComponent> parts = [P(needed.Count > 0 ? "google.s2.text" : "google.s2.text_none")];
+        if (needed.Count > 0) parts.Add(Cluster([.. needed.Select(i => Out(i.Address, "google.s2." + i.Word))]));
+        if (others.Count > 0)
+            parts.Add(Cluster([new Muted(needed.Count > 0 ? "google.s2.others" : "google.s2.any"), .. others.Select(i => new LinkButton(i.Address, "google.s2." + i.Word, ButtonKind.Quiet) { NewTab = true, IconName = Ic.External, Mini = true })]));
+        return [.. parts];
     }
 
     private static IComponent TheAddress(GoogleView v) => v.Address is null ? new Notice("warn", new T("google.address_none")) : new CopyText(v.Address);
@@ -206,8 +218,13 @@ public sealed class GooglePage(ReadGoogleClient read, SaveGoogleClient save, Rem
             if (done && a.OpenAt is { } at) end.Add(new LinkButton(at, "store.open", ButtonKind.Outline) { IconName = Ic.Window, NewTab = true, InDesk = true, Mini = true });
         }
         else end.Add(new PostButton(Address, "google.grant") { Kind = only ? ButtonKind.Primary : ButtonKind.Outline, IconName = Ic.Key, Mini = true, Fields = [("do", "grant"), ("app", a.Id!)] });
+        var needs = GoogleInterfaces.For(a.Id);
+        List<IComponent> under = [];
+        if (failed is not null) under.Add(new El(Tag.Span, new ProblemText(failed)).Class("line-error"));
+        // quiet, under the name: it never competes with the key that gives the right
+        if (needs is not null) under.Add(new El(Tag.Div, new LinkButton(needs.Address, "google.switch_on", ButtonKind.Quiet) { NewTab = true, IconName = Ic.External, Mini = true }));
         return new ListRow(new AppLead(NameOf(a)) { Image = a.Id is null ? null : StoreLook.Picture(a.Id, a.HasIcon) }, new Text(NameOf(a)),
-            failed is null ? null : new El(Tag.Span, new ProblemText(failed)).Class("line-error"), [.. end]);
+            needs is null ? null : new T("google.needs." + needs.Word), [.. end]) { Extra = under.Count > 0 ? under : null };
     }
 
     /// <summary>What stands in a card, with the usual space between its parts.</summary>

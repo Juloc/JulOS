@@ -7,6 +7,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 - Google (test version 1.0.1-dev.41, base 2.0.1-dev.109): Settings, Google says in one look whether Google is set up and which of your apps use it. Setting it up is five numbered steps and you drop Google's file instead of pasting it. Each app gets Google with one key ("Allow all" for several); the key gives Google and nothing else. The store names a missing right in words ("Allow Google").
 - Connecting: every right is one short plain sentence, the strong ones start with "Careful".
 - Host agent 0.15.1: the system information names the boot (`bootId`), so an app can tell that a restart really happened.
+- Google: each app names what it needs at Google ("Needs Google Drive") with a key to that page, and the setup lists the interfaces of your installed apps (Drive was missing).
 - Connecting (base 2.0.1-dev.109): the consent page is in simple words, and connecting a Google account is one press, also inside a window of the desk.
 - Desktop (test version 1.0.1-dev.40, base 2.0.1-dev.107): on a PC the house (start menu) stands in the middle of the taskbar before the app keys; every window has "open in a new tab" beside reload; a "⋯" menu closes after "Open".
 - Sign-in: opening the installed app from the home screen of a phone no longer shows the sign-in to somebody who is signed in.

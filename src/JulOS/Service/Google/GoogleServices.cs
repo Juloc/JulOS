@@ -37,11 +37,13 @@ public sealed class ReadGoogleClient(DockerAppClient docker) : Service<None, Goo
 
         List<GoogleApp> apps = [];
         var away = false;
+        List<string> installed = [];
         var settings = StoreSettings.Parse(config.Items);
         var covered = new HashSet<string>(StringComparer.OrdinalIgnoreCase);          // the origins of links an app of the catalog speaks for
         try
         {
             var catalog = await (await docker.OpenAsync(settings, c.Ct)).AppsAsync(c.Ct);
+            installed.AddRange(catalog.Apps.Where(a => a.Installed).Select(a => a.Id));
             foreach (var a in catalog.Apps.Where(a => a.Installed && (a.HubScopes ?? []).Contains(LinkRules.Google)))
             {
                 var mine = live.Items.Where(l => l.App == a.Id).ToList();
@@ -58,7 +60,7 @@ public sealed class ReadGoogleClient(DockerAppClient docker) : Service<None, Goo
         // an app that holds the right and is not in the list above (the owner connected it by hand, or the docker app is away) uses Google all the same
         apps.AddRange(holding.Items.Where(h => !covered.Contains(h.Origin)).Select(h => new GoogleApp(live.Items.FirstOrDefault(l => l.Origin == h.Origin).App, h.Name, null, ToolRules.OriginOf(h.Origin), false, GoogleUse.Uses)));
         return new GoogleView(stored?.ClientId, stored is not null, stored?.Version ?? 0, stored?.UpdatedAt, listed, address, address is not null && GoogleRules.Listed(listed, address),
-            [.. apps.OrderBy(a => a.Name, StringComparer.OrdinalIgnoreCase)], away);
+            [.. apps.OrderBy(a => a.Name, StringComparer.OrdinalIgnoreCase)], away, installed);
     }
 }
 

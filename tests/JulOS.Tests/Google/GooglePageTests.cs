@@ -70,6 +70,25 @@ public class GooglePageTests
     }
 
     [Fact]
+    public async Task Each_app_names_the_interface_it_needs_with_its_page_and_an_unknown_app_names_none()
+    {
+        await using var h = await StartAsync();
+        var setup = await PageAsync(h);
+        Assert.Contains("https://console.cloud.google.com/apis/library/tasks.googleapis.com", setup);          // To-Do is installed
+        Assert.Contains("For other apps later:", setup);
+        Assert.Contains("apis/library/drive.googleapis.com", setup);
+
+        await h.Links.UploadAsync(GooglePage.Address, h.Owner, ClientFile());
+        var apps = await PageAsync(h);
+        Assert.Contains("Needs Google Tasks", apps);
+        Assert.Contains("Switch on at Google", apps);
+        Assert.Equal(1, apps.Split("apis/library/tasks.googleapis.com").Length - 1);
+        Assert.DoesNotContain("apis/library/drive.googleapis.com", apps);          // Notes is unknown: it shows nothing
+        Assert.Null(GoogleInterfaces.For("notes"));
+        Assert.Equal("drive.googleapis.com", GoogleInterfaces.For("files")!.Api);
+    }
+
+    [Fact]
     public async Task The_tap_gives_the_right_google_and_no_other_with_one_history_line_per_app()
     {
         await using var h = await StartAsync();

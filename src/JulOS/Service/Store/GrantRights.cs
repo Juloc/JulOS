@@ -21,7 +21,7 @@ public sealed record Granted(string[] Added, string Label)
 /// are shown on the tile before). The docker app and Caddy were linked on the consent page, not by the store: for them (decision 138) the live link at the stack address of the catalog is the one, and the plain rights they declare but lack (tools, notices, reports) are granted too; the strong ones only when the catalog declares them. History: <c>store.grant</c> with the app, the address and the rights. The owner of the centre alone. Gives the rights that were added (none when the link held them all) and the app's name.
 /// </summary>
 [NoTool("the store is the administration of the owner, not a tool (TOOL-04)")]
-public sealed class GrantRights(AuditStore audit, ConnectStore connect, DockerAppClient docker) : Service<GrantInput, Granted>
+public sealed class GrantRights(AuditStore audit, ConnectStore connect, DockerAppClient docker, JulOS.Desktop.DeskMemory desk) : Service<GrantInput, Granted>
 {
     protected override Error? Validate(GrantInput input) => StoreRules.AppOk(input.App) && input.Only is null or LinkRules.Google ? null : StoreErrors.NotThere;          // a tap for one right alone is the Google page's
 
@@ -50,14 +50,14 @@ public sealed class GrantRights(AuditStore audit, ConnectStore connect, DockerAp
                 if (!(entry?.HubScopes ?? []).Contains(only) && !link.Scopes.Contains(only)) return StoreErrors.NotDeclared;          // one right alone: only one the app says it needs
                 missing = [.. missing.Where(m => m == only)];
             }
-            if (missing.Length == 0) return new Granted(missing, label) { Labels = entry?.Labels };
+            if (missing.Length == 0) return new Granted(missing, label) { Labels = desk.NamesOf(c.In.App) };
             // the base writes its own table: it adds only what this app offers and only to the live row, in this transaction, with its history line and the hook of the change
             if (await connect.WidenAsync(c.Tx, link.Origin, missing, c.Ct, c.Caller.Name, c.Client.Address) is not { } widened) return StoreErrors.NotLinked;
             missing = missing.Where(m => widened.Scopes.Contains(m) && !link.Scopes.Contains(m)).ToArray();
-            if (missing.Length == 0) return new Granted(missing, label) { Labels = entry?.Labels };
+            if (missing.Length == 0) return new Granted(missing, label) { Labels = desk.NamesOf(c.In.App) };
             if (missing.Contains(LinkRules.AiHost) && StoreRules.IsAiApp(c.In.App)) await LinkStore.SetAiOriginAsync(c.Tx, audit, link.Origin, "by the owner's grant in the store", c.Ct);
             await audit.AddAsync(c.Tx, c.Caller.Name, "store.grant", c.Client.Address, $"{c.In.App} ({link.Origin}) rights={string.Join(',', missing)}", c.Ct);
-            return new Granted(missing, label) { Labels = entry?.Labels };
+            return new Granted(missing, label) { Labels = desk.NamesOf(c.In.App) };
         }
         catch (DockerAppException e) { return StoreErrors.From(e); }
     }

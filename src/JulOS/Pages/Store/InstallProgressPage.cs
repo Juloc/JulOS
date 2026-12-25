@@ -21,7 +21,7 @@ public sealed class InstallProgressPage(ReadInstall read) : Page
 
 /// <summary>The steps of a job as JSON, what the timeline of the app's page asks every two seconds while it runs (base <c>StepTimeline</c>). The owner of the centre alone, the same read as the page.</summary>
 [Page("/store/installs/{id:guid}/timeline", HubPermissions.Centre)]
-public sealed class InstallTimelinePage(ReadInstall read, TextCatalog texts) : Page
+public sealed class InstallTimelinePage(ReadInstall read, TextCatalog texts, JulOS.Desktop.DeskMemory desk) : Page
 {
     public override async ValueTask Load(PageContext c)
     {
@@ -29,7 +29,7 @@ public sealed class InstallTimelinePage(ReadInstall read, TextCatalog texts) : P
         if (!result.Ok) { c.Fail(result.Error!); return; }
         var words = texts.For(c.Caller!.Language, c.Request.Headers.AcceptLanguage);
         string Word(string key) => System.Net.WebUtility.HtmlDecode(Encoding.UTF8.GetString(words.Get(key)));
-        var row = result.Value.Row.In(words.Language);
+        var row = result.Value.Row.In(words.Language, desk.NamesOf(result.Value.Row.App));
         var (key, values) = StoreTimeline.Outcome(row);
         var line = row is { State: "failed", Why: { } why } ? why : values.Aggregate(Word(key), (text, v) => text.Replace("{" + v.Item1 + "}", v.Item2, StringComparison.Ordinal));
         c.File(new JsonAnswer(StoreTimeline.View(row, Word, line).ToJson()));

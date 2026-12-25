@@ -23,6 +23,14 @@ public static class DeskTiles
     public static string? StoreName(IReadOnlyDictionary<string, AppSummary>? names, string? appId, string language) =>
         appId is not null && names is not null && names.TryGetValue(appId, out var n) ? language == "de" ? n.De : n.En : null;
 
+    /// <summary>The names of one entry of the docker app: its own, and for a language it has none for the name of the ONE desk app with that link id; two of them say nothing.</summary>
+    public static AppSummary? NamesOf(AppSummary? entry, IReadOnlyList<DeskApp> apps, string appId)
+    {
+        if (entry is { De: not null, En: not null }) return entry;
+        var linked = apps.Where(a => a.LinkId == appId).Take(2).ToList();
+        return linked.Count == 1 && AppNames.Plain(linked[0].Name, linked[0].Href) is { Length: > 0 } own ? new AppSummary(entry?.De ?? own, entry?.En ?? own) : entry;
+    }
+
     public static IReadOnlyList<AppEntry> For(DeskSnapshot snap, Guid person, string lang, IReadOnlySet<string> storePictures, IReadOnlyDictionary<string, AppSummary>? names = null)
     {
         var owner = snap.Owner == person;

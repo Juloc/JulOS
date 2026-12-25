@@ -77,11 +77,14 @@ public sealed class DeskMemory
         return AppNames.Shown([.. apps.Select(a => (new AppEntry(a.Id.ToString("D"), DeskTiles.StoreName(_names, a.LinkId, language) ?? a.Name, "", a.Href), (string?)a.Href))])[at].Name;
     }
 
-    /// <summary>The names per language of one entry, for a part that reads one job alone and must not say another name than its page.</summary>
-    public AppSummary? NamesOf(string app) => _names.GetValueOrDefault(app);
+    /// <summary>
+    /// The names per language of one entry as every page of the store says them: the entry's own, and where it gives none for a language the name the app has on the desk (its connection's, found by the app id of its link; two links of one
+    /// id say nothing). Null: neither is known, the entry's plain label stands.
+    /// </summary>
+    public AppSummary? NamesOf(string? app) => app is null ? null : DeskTiles.NamesOf(_names.GetValueOrDefault(app), _snapshot.Apps, app);
 
-    /// <summary>The store entry's name for a link's app id, or null when there is none.</summary>
-    public string? StoreName(string? appId, Caller caller) => DeskTiles.StoreName(_names, appId, LanguageOf(caller));
+    /// <summary>The name for a link's app id in the person's language (<see cref="NamesOf"/>), or null when there is none.</summary>
+    public string? StoreName(string? appId, Caller caller) => NamesOf(appId) is { } n ? LanguageOf(caller) == "de" ? n.De : n.En : null;
 
     /// <summary>The connected machines app the person has a tile for, which stands in the place of JulOS's own tile; null: none, the built-in place stays.</summary>
     public Guid? MachinesAppFor(Guid person) => DeskTiles.MachinesApp(_snapshot, person)?.Id;

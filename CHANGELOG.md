@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- Desktop (test version 1.0.1-dev.45, base 2.0.1-dev.136): the back arrow stands before the heading of the page in a window too; the title bar has none.
 - Store (test version 1.0.1-dev.44): where a row or a tile has room, "What's new", "Open in new tab", "History", "Connect" and "Repair" stand as keys; else they are in "⋯". "Open" is no longer offered twice, and "Remove" is always in "⋯".
 - AI (test version 1.0.1-dev.44): when no AI app is connected to JulOS, an app without a link to the AI says so instead of offering "Allow AI".
 - Names (test version 1.0.1-dev.43, base 2.0.1-dev.127): an app has one shown name on the desk, on the Google, AI, sign-in centre, people and permission pages: the store entry's name in your language, matched by the id of its link; else the connection's name without its address. A person who follows the browser's language now gets the names in that language too.

@@ -32,7 +32,7 @@ Status: **agreed draft**, 2026-11-23 (the decisions are at the end). The reposit
 | **Services** | mail (SMTP), push (Web Push), background jobs, files, connections to outside accounts (Google and the like, tokens encrypted), the AI client | JulOS (push), the three Codex bridges (one client) |
 | **Project** | Dockerfile, Compose, CI, the agent rules, the rulebook, a start project that is a running app in minutes | new |
 
-Only JulOS has on top: the **sign-in provider** and the **registry and home of the apps**. The **AI gateway** (and everything else AI: the MCP door, the assistant, the making of apps) lives in the system app **`ai`**, built on the base (owner, 2026-12-01; [AI-APP-PLAN.md](AI-APP-PLAN.md)); until its first release the gateway still runs inside JulOS.
+Only JulOS has on top: the **sign-in provider** and the **registry and home of the apps**. The **AI gateway** (and everything else AI: the MCP door, the assistant, the making of apps) lives in the system app **`ai`**, built on the base (owner, 2026-12-01; AI-APP-PLAN.md); until its first release the gateway still runs inside JulOS.
 
 Delivery (decided): the base is **copied** into an app by a script, with its version in the files and a check that shows drift. No package server, every app builds alone. NuGet stays possible later for the C# part.
 
@@ -75,7 +75,7 @@ Connecting Google for data (calendar for the life app) is a separate thing, a **
 
 ## The Codex bridge through JulOS
 
-Today three apps each carry a copy of the bridge and each is signed in separately. New: the ChatGPT sign-in happens **once in JulOS**. An app asks JulOS with its own key; JulOS forwards, counts and limits per app (budget, model, what may be sent). An app that runs alone can still be given a bridge of its own. The base holds the one client all apps use. See [ASSISTANT.md](ASSISTANT.md) for the bridge itself.
+Today three apps each carry a copy of the bridge and each is signed in separately. New: the ChatGPT sign-in happens **once in JulOS**. An app asks JulOS with its own key; JulOS forwards, counts and limits per app (budget, model, what may be sent). An app that runs alone can still be given a bridge of its own. The base holds the one client all apps use. See ASSISTANT.md for the bridge itself.
 
 ## Order of work
 

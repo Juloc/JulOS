@@ -187,7 +187,7 @@ OPS-02 allows no variables in the Compose file and OPS-03 reads only `BASE_DB`, 
 
 ## Keeping JulOS running during the move
 
-- From step 2 the old projects get **fixes only**. Every fix of the old code gets one line in [PORT-LIST.md](PORT-LIST.md) (made
+- From step 2 the old projects get **fixes only**. Every fix of the old code gets one line in PORT-LIST.md (made
   with step 2), and the new code takes it over before the switch.
 - The new JulOS runs on the dev machine on a test port with its own database, filled by the import from a copy.
 - The switch needs the owner's yes: backup, stop the old one, last import, Caddy points the address at the new container, everyone

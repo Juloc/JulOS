@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- The app keeps its bar of places inside JulOS on a phone; wide windows on a computer.
 - Desktop (test version 1.0.1-dev.45, base 2.0.1-dev.136): the back arrow stands before the heading of the page in a window too; the title bar has none.
 - Store (test version 1.0.1-dev.44): where a row or a tile has room, "What's new", "Open in new tab", "History", "Connect" and "Repair" stand as keys; else they are in "⋯". "Open" is no longer offered twice, and "Remove" is always in "⋯".
 - AI (test version 1.0.1-dev.44): when no AI app is connected to JulOS, an app without a link to the AI says so instead of offering "Allow AI".

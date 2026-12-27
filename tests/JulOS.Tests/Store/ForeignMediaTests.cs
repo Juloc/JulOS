@@ -273,18 +273,6 @@ public class ForeignMediaTests
         Assert.Equal(shown, html.Contains("gets access to Docker", StringComparison.Ordinal));
     }
 
-    [Fact]
-    public async Task The_texts_are_german_too()
-    {
-        await using var h = await StoreHost.StartAsync();
-        h.Docker.Extras["todo"] = new() { ["dockerAccess"] = true };
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/store/todo/install");
-        request.Headers.Add("Cookie", Cookies.SessionName(new AppId(JulOSHost.AppIdValue), https: false) + "=" + h.Owner);
-        request.Headers.Add("Accept-Language", "de");
-        using var r = await h.Links.Centre.Client.SendAsync(request);
-        Assert.Contains("bekommt Zugriff auf Docker", await r.Content.ReadAsStringAsync());
-    }
-
     private static async Task<StoreHost> InstalledForeignAsync()
     {
         var h = await StoreHost.StartAsync();

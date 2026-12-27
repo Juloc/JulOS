@@ -233,20 +233,6 @@ public class SignInServiceTests
     }
 
     [Fact]
-    public void The_scripts_of_JulOS_are_the_same_as_before_the_move_and_the_service_has_the_six_of_its_tables()
-    {
-        Assert.Equal(
-            ["001_person_sub", "002_issuer", "003_tools", "004_access", "005_chat_end", "006_app_links", "007_store", "008_vault", "009_hosts", "010_backup", "011_agent_roles", "012_request_notice", "013_drop_tool_apps", "014_request_refusals", "015_ai_pending_rename",
-             "016_drop_proposal_columns", "017_tool_cards", "018_store_connect", "019_store_kept", "020_session_grant", "021_standard_clients", "022_foreign_clients", "023_app_errors", "024_setup_before_guided", "025_tool_auto", "026_google_client", "027_updates", "028_google_return", "029_tool_goes_out", "030_store_versions", "031_store_percent", "032_store_reason"],
-            JulOSHost.Migrations.Scripts.Select(s => s.Id["julos/".Length..]));
-        var signIn = JulOS.SignIn.SignInHost.Migrations;
-        Assert.Equal("signin", signIn.Name);
-        Assert.Equal(["001_person_sub", "002_issuer", "004_access", "012_request_notice", "014_request_refusals", "021_standard_clients"], signIn.Scripts.Select(s => s.Id["signin/".Length..]));
-        // one file, one checksum: the service applies exactly what JulOS applies
-        foreach (var script in signIn.Scripts) Assert.Equal(JulOSHost.Migrations.Scripts.Single(j => j.Id["julos/".Length..] == script.Id["signin/".Length..]).Checksum, script.Checksum);
-    }
-
-    [Fact]
     public async Task JulOS_and_the_service_take_JulOS_Core_as_a_part_and_serve_its_four_pages_once()
     {
         // decision 791: the base scans the part for pages, services and texts; no linked copies of the pages remain

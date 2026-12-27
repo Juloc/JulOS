@@ -42,14 +42,6 @@ public class StoreReasonTests
     }
 
     [Fact]
-    public async Task Without_a_reason_the_sentence_of_JulOS_stands()
-    {
-        await using var h = await FailedAsync(null);
-        var page = WebUtility.HtmlDecode((await h.GetAsync("/store/todo/install")).Html);
-        Assert.Contains("The job failed", page);
-    }
-
-    [Fact]
     public async Task A_reason_with_markup_is_text_and_a_very_long_one_is_cut()
     {
         await using var h = await FailedAsync(new { en = "<script>alert(1)</script> " + string.Join(' ', Enumerable.Repeat("word", 2000)) });

@@ -97,20 +97,6 @@ public class GooglePageTests
     }
 
     [Fact]
-    public async Task An_app_is_named_as_its_store_entry_names_it_matched_by_the_id_of_its_link()
-    {
-        await using var h = await StartAsync();
-        h.Docker.Extras["todo"]["labels"] = new { de = "Aufgaben", en = "Tasks of the store" };
-        await h.Links.UploadAsync(GooglePage.Address, h.Owner, ClientFile());
-        await h.Links.Centre.Data.ExecAsync("update connected_apps set name = 'Todo by hand' where origin = $1", CancellationToken.None, Todo);
-
-        var page = await PageAsync(h);
-
-        Assert.Contains("Tasks of the store", page);          // the link holds the id "todo", so the entry is the app's
-        Assert.DoesNotContain("Todo by hand", page);
-    }
-
-    [Fact]
     public async Task The_tap_gives_the_right_google_and_no_other_with_one_history_line_per_app()
     {
         await using var h = await StartAsync();

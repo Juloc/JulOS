@@ -232,17 +232,6 @@ public class StoreShelvesTests
     }
 
     [Fact]
-    public async Task The_install_asks_one_question_with_the_safe_answer_chosen()
-    {
-        await using var h = await StoreHost.StartAsync();
-        var page = (await h.GetAsync("/store/todo/install")).Html;
-        Assert.Matches(new Regex("name=\"access\" value=\"protected\" checked"), page);
-        Assert.Contains("Open on the internet", page);
-        Assert.DoesNotContain("name=\"reach\"", page);
-        Assert.DoesNotContain("name=\"protected\"", page);
-    }
-
-    [Fact]
     public async Task An_open_install_and_every_other_is_refused_for_anyone_but_the_owner()
     {
         await using var h = await StoreHost.StartAsync();

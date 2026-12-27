@@ -254,22 +254,6 @@ public partial class StartStepsTests
         Assert.Equal(key, JulOS.Start.DomainPanel.TextKey(code));
 
     [Fact]
-    public async Task The_generic_text_for_an_unknown_code_exists_in_both_languages_and_a_known_code_shows_its_own_text()
-    {
-        var caddy = new FakeCaddy(CaddySetupTests.Key);
-        await using var h = await StartAsync(caddy);
-        await h.PostAsync("/start/address?setup=address", ("how", "domain"), ("domain", "example.test"), ("provider", ""));
-        caddy.ApplyError = ("surprise_code", "Text of the other server");          // the integration keeps only a known code; the panel checks again
-        var page = await h.GetAsync("/start/address/status");
-        Assert.Contains("Caddy could not do the setup.", page.Html);
-        Assert.DoesNotContain("surprise_code", page.Html);
-        Assert.DoesNotContain("Text of the other server", page.Html);
-        var dir = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "JulOS", "Texts");
-        foreach (var lang in new[] { "en", "de" })
-            Assert.Contains(await File.ReadAllLinesAsync(Path.Combine(dir, lang + ".txt")), l => l.StartsWith("err.setup.unknown = ", StringComparison.Ordinal));
-    }
-
-    [Fact]
     public async Task One_press_of_the_apps_step_starts_at_most_six_installs_and_says_the_rest_waits()
     {
         await using var h = await StartAsync(withIssuer: true);

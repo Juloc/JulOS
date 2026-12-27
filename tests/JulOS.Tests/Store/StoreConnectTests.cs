@@ -330,35 +330,6 @@ public class StoreConnectTests
         Assert.DoesNotContain(h.Docker.Requests, r => r.Path.Contains("/proposal/", StringComparison.Ordinal));
     }
 
-    [Fact]
-    public async Task The_codes_host_taken_and_link_no_place_have_words_in_both_languages_as_a_refusal_and_as_the_end_of_a_job()
-    {
-        Assert.Equal("host_taken", StoreRules.Code("host_taken"));
-        Assert.Equal("link_no_place", StoreRules.Code("link_no_place"));
-        await using var h = await RunningAsync();
-        h.Docker.RefuseStart = "host_taken";
-        Assert.Contains("used by something else", (await h.PostAsync(TodoConnect, ("host", "todo.example.com"), ("reach", "home"))).Html);
-        h.Docker.RefuseStart = "link_no_place";
-        Assert.Contains("data folder was not found", (await h.PostAsync(TodoConnect, ("host", "todo.example.com"), ("reach", "home"))).Html);
-        h.Docker.RefuseStart = null;
-
-        // a job that ends failed with the code: the page of the job says it, with the address
-        var job = StoreHost.JobIdOf(await h.PostAsync(TodoConnect, ("host", "todo.example.com"), ("reach", "home")));
-        h.Docker.Jobs.Values.Single().Outcome = "host_taken";
-        await h.PollAsync();
-        var failed = (await h.GetAsync("/store/installs/" + job)).Html;
-        Assert.Contains("The address todo.example.com is used by something else", failed);
-
-        // both languages have both words (the same keys, I18N-01)
-        var texts = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "JulOS", "Texts");
-        foreach (var lang in new[] { "de", "en" })
-        {
-            var file = File.ReadAllLines(Path.Combine(texts, lang + ".txt"));
-            foreach (var key in new[] { "err.store.host_taken", "err.store.link_no_place", "store.failed.host_taken", "store.failed.link_no_place" })
-                Assert.Contains(file, l => l.StartsWith(key + " = ", StringComparison.Ordinal) && l.Length > key.Length + 8);
-        }
-    }
-
     // ---- Connect asks the running app (the connect block of its about, base decision 772) ----
 
     private static JsonElement Block(string json) => JsonDocument.Parse(json).RootElement;

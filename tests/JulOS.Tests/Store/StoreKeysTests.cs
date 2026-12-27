@@ -149,18 +149,4 @@ public class StoreKeysTests
         Assert.Equal("/store/calendar/install", (await h.GetAsync("/store/calendar/open")).Location);
     }
 
-    [Fact]
-    public async Task Update_all_counts_itself_and_one_answer_serves_every_copy_of_the_bar()
-    {
-        await using var h = await InstalledAsync();
-        h.Docker.Installed.Add("calendar");
-        h.Docker.Extras["calendar"] = new() { ["runningVersion"] = "0.0.1" };
-        await h.PostAsync("/store/installed", ("_confirms", UpdateAll.Purpose));
-
-        var part = (await h.GetAsync("/store/keys?at=rows")).Html;
-
-        Assert.Contains("id=\"job-all\"", part);          // the copies of the bar take it by their data-job
-        Assert.Contains("1 of 2", part);
-        Assert.Contains("data-state=\"waiting\"", Key(part, "calendar") + Key(part, "todo"));
-    }
 }

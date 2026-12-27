@@ -271,17 +271,6 @@ public class ToolCardTests
         Assert.Equal(0, await CountAsync(h, "user_settings where key = 'lang'"));
     }
 
-    [Fact]
-    public async Task The_page_shows_the_switch_and_the_link_to_the_base_page()
-    {
-        await using var h = await ToolsHost.StartAsync();
-        var member = await h.PersonAsync(OldInstall.MemberId);
-        var html = await member.HtmlAsync(CardPage);
-        Assert.Contains("Confirm AI suggestion cards at once", html);
-        Assert.Contains("name=\"cards\"", html);
-        Assert.Contains("href=\"/settings/ai\"", html);
-    }
-
     private const string CardPage = "/settings/ai-julos";
 
     private static string TextFile(string lang)

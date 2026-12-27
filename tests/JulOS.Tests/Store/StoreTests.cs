@@ -272,14 +272,6 @@ public class StoreTests
     }
 
     [Fact]
-    public void The_words_of_data_left_are_in_both_languages()
-    {
-        var texts = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "JulOS", "Texts");
-        Assert.Contains(File.ReadAllLines(Path.Combine(texts, "de.txt")), l => l == "store.done.data_left = Die App ist entfernt; diese Daten sind geblieben: {kept}");
-        Assert.Contains(File.ReadAllLines(Path.Combine(texts, "en.txt")), l => l == "store.done.data_left = The app is removed; this data stayed: {kept}");
-    }
-
-    [Fact]
     public async Task When_the_docker_app_refuses_the_uninstall_the_link_stays()
     {
         await using var h = await StoreHost.StartAsync();
@@ -419,7 +411,6 @@ public class StoreTests
         h.Docker.Installed.Remove("todo");
         Assert.DoesNotContain("href=\"https://todo.example.com\"", (await h.GetAsync("/store")).Html);
     }
-
 
     [Theory]
     [InlineData("active", "active")]

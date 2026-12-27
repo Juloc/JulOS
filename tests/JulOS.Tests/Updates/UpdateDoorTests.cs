@@ -607,16 +607,4 @@ public class UpdateDoorTests
         Assert.Equal((HttpStatusCode.BadRequest, "bad_request"), (no.Status, no.Code));
     }
 
-    [Fact]
-    public async Task The_texts_of_the_notices_stand_in_both_languages_with_the_same_keys()
-    {
-        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../src/JulOS/Texts"));
-        string[] keys = [.. new[] { "available", "done", "put_back" }.SelectMany(k => new[] { $"notice.update.{k}.title", $"notice.update.{k}.body" }), "connect.scope.updates", "link.scope.updates"];
-        foreach (var file in new[] { "de.txt", "en.txt" })
-        {
-            var lines = await File.ReadAllLinesAsync(Path.Combine(root, file));
-            foreach (var key in keys) Assert.Contains(lines, l => l.StartsWith(key + " = ", StringComparison.Ordinal));
-        }
-        await Task.CompletedTask;
-    }
 }

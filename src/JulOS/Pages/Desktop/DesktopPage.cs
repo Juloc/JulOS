@@ -12,7 +12,7 @@ namespace JulOS.Desktop;
 /// that comes to <see cref="Post"/> and is handed to <see cref="ChangeDesk"/> (PAGE-01). A window shows only an app the person has a tile for, at the address JulOS holds for it, never one the stored layout names (SEC-02).
 /// </summary>
 [Page("/", Permissions.Session, Workspace = Workspace.Desktop, MaxBody = 8192)]
-public sealed class DesktopPage(ReadDesk readDesk, ChangeDesk changeDesk, DeskMemory memory, AboutMemory about, DeskFrames frames, BaseAppOptions options) : Page
+public sealed class DesktopPage(ReadDesk readDesk, ChangeDesk changeDesk, DeskMemory memory, AboutMemory about, DeskFrames frames, BaseAppOptions options, Base.Accounts.PasskeySite site) : Page
 {
     private DeskState _desk = DeskState.Empty;
     private IReadOnlyList<AppEntry> _apps = [];
@@ -70,6 +70,7 @@ public sealed class DesktopPage(ReadDesk readDesk, ChangeDesk changeDesk, DeskMe
             Frames = origins,
             AskInstall = "JulOS",          // once, when the browser offers it: the installed window leaves Ctrl+W and Ctrl+T to a remote computer (base decision 970)
             SaveTo = "/api/desk",
+            OfferPush = site.Available,          // the switch for this phone at the top of the notices, until it has push (base decision 1079)
             NoticeKeys = true,          // "Mark all read", "Clear all" and "All notifications" as keys under the list (base decision 1048)
             Windows = windows,
             WidgetCatalog = _widgets,

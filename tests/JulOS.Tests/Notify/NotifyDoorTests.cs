@@ -109,6 +109,7 @@ public class NotifyDoorTests
         Assert.Equal(HttpStatusCode.OK, sent.Status);
         Assert.Equal(["hub"], sent.Delivered);
         Assert.Equal("Todo: New list", await n.Host.Data.ScalarAsync<string>("select title from notifications where user_id = $1 and kind = 'app.notice'", OldInstall.MemberId));
+        Assert.Equal("Todo", await n.Host.Data.ScalarAsync<string>("select from_name from notifications where user_id = $1 and kind = 'app.notice'", OldInstall.MemberId));
         Assert.Equal("https://app.example.com/lists/1", await n.Host.Data.ScalarAsync<string>("select link from notifications where user_id = $1 and kind = 'app.notice'", OldInstall.MemberId));
 
         // the guest holds no role in THIS app (only one in another): nobody is reached and the answer says no more than for an unknown person

@@ -22,11 +22,13 @@ public static class NotifyRules
     public static string? Join(string origin, string? href) => href is null ? null : origin.TrimEnd('/') + href;
 
     /// <summary>The name of the app in front of the title, so no app can pass for JulOS; the name is cut at <see cref="MaxName"/>, control characters are dropped.</summary>
-    public static string Title(string appName, string title)
+    public static string Title(string appName, string title) => Name(appName) + ": " + title.Trim();
+
+    /// <summary>The app's name as it stands in a message: one line, cut to <see cref="MaxName"/>.</summary>
+    public static string Name(string appName)
     {
         var name = new string([.. appName.Where(c => !char.IsControl(c))]).Trim();
-        if (name.Length > MaxName) name = name[..MaxName];
-        return name + ": " + title.Trim();
+        return name.Length > MaxName ? name[..MaxName] : name;
     }
 }
 

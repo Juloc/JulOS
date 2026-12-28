@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- Dialogs open as real windows, menus open at their key, a phone message shows the icon of its app
 - Phone messages of another app (a reminder of To-Do) show that app's icon; the small sign in the status bar is a one-colour one.
 - Pages no longer move while they load on a slow connection, and no page goes through a service worker any more; notifications stay.
 - Notifications on your phone: the switch stands at the top of the notices, and a test message shows at once that it works.

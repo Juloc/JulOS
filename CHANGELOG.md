@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- Messages show the app's icon and name, reach a sleeping phone at once, and the app's own icon renews itself
 - Notifications: a message of an app shows that app's icon and name, in the list and when it pops up; an installed JulOS takes a new icon by itself.
 - Dialogs open as real windows, menus open at their key, a phone message shows the icon of its app
 - Phone messages of another app (a reminder of To-Do) show that app's icon; the small sign in the status bar is a one-colour one.

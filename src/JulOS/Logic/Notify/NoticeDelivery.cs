@@ -38,7 +38,8 @@ public sealed class NoticeDelivery(Notifier notifier, Hits hits, NotifyDedupe de
         }
         var link = NotifyRules.Join(ask.Origin, m.Href);
         if (link is not null && !NotificationRules.LinkOk(link)) link = null;          // only a path of this server or https may be a link: an app at http gets none
-        var draft = new NotificationDraft(Kind, NotifyRules.Title(ask.AppName, m.Title), m.Body.Trim(), link, level);
+        // the app's id at the sign-in centre, the one the desk's icon door knows: the phone shows that app's icon (base decision 1089)
+        var draft = new NotificationDraft(Kind, NotifyRules.Title(ask.AppName, m.Title), m.Body.Trim(), link, level) { IconApp = plan.OidcAppId?.ToString("D") };
         var results = new List<NoticeResult>();
         foreach (var person in plan.Recipients)
         {

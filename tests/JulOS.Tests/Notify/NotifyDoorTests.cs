@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Base.Accounts;
 using JulOS.Notify;
+using JulOS.Tests.Hub;
 using JulOS.Tests.Import;
 using JulOS.Tests.Tools;
 using Microsoft.AspNetCore.Routing;
@@ -22,9 +23,9 @@ public class NotifyDoorTests
         public readonly string Key = ConnectRules.NewKey(), KeyNoScope = ConnectRules.NewKey(), KeyUnlinked = ConnectRules.NewKey();
         public readonly Guid LinkedApp = Guid.NewGuid();
 
-        public static async Task<Notices> StartAsync()
+        public static async Task<Notices> StartAsync(Action<IServiceCollection>? more = null)
         {
-            var n = new Notices { Host = await ToolsHost.StartAsync(connectAi: false, link: false) };          // the test links its own apps below
+            var n = new Notices { Host = await ToolsHost.OverAsync(await IssuerHost.StartAsync(more: more), OldInstall.AppId, ToolsHost.AppOrigin, ToolsHost.ToolApp, connectAi: false, link: false) };          // the test links its own apps below
             await n.Connect(n.LinkedApp, "https://app.example.com", n.Key, "notify");
             await n.Host.Data.ExecAsync("insert into app_links (connected_app_id, oidc_app_id, app_id, origin) values ($1, $2, 'todo', 'https://app.example.com')", n.LinkedApp, OldInstall.AppId);
             await n.Connect(Guid.NewGuid(), "https://other.example.com", n.KeyNoScope, "vault");
@@ -61,6 +62,22 @@ public class NotifyDoorTests
         public Task<long> CountAsync(Guid user) => Host.Data.ScalarAsync<long>("select count(*) from notifications where user_id = $1 and kind = 'app.notice'", user);
 
         public ValueTask DisposeAsync() => Host.DisposeAsync();
+    }
+
+    private sealed class Sent : Base.Web.Notifications.INotificationSink
+    {
+        public readonly List<string?> Icons = [];
+        public ValueTask SentAsync(Base.Web.Notifications.NotificationSent sent, CancellationToken ct) { Icons.Add(sent.IconApp); return ValueTask.CompletedTask; }
+    }
+
+    // base decision 1089: the phone shows the icon of the app the message is about, named by the id the desk knows, not by the connected app's
+    [Fact]
+    public async Task A_message_of_a_connected_app_names_that_apps_id_for_the_icon()
+    {
+        var sink = new Sent();
+        await using var n = await Notices.StartAsync(s => s.AddSingleton<Base.Web.Notifications.INotificationSink>(sink));
+        Assert.Equal(["hub"], (await n.SendAsync(Notices.Message(Notices.ToPerson(OldInstall.MemberSub)))).Delivered);
+        Assert.Equal([OldInstall.AppId.ToString("D")], sink.Icons);
     }
 
     [Fact]

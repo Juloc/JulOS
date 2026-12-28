@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- Pages no longer move while they load on a slow connection, and no page goes through a service worker any more; notifications stay.
 - Notifications on your phone: the switch stands at the top of the notices, and a test message shows at once that it works.
 - The app keeps its bar of places inside JulOS on a phone; wide windows on a computer.
 - Desktop (test version 1.0.1-dev.45, base 2.0.1-dev.136): the back arrow stands before the heading of the page in a window too; the title bar has none.

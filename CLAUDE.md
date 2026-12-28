@@ -2,7 +2,7 @@
 
 The home of the person's self-hosted apps: one desktop in the browser, one sign-in for every app, their machines at a glance, store, updates and backup.
 
-Built on the shared framework. base version: **2.0.1-dev.150** (the copy in `base/`, never edited here).
+Built on the shared framework. base version: **2.0.1-dev.151** (the copy in `base/`, never edited here).
 
 **Read first:** [base/START.md](base/START.md) (how an app is built; until this copy has it, [base/RULES-INDEX.md](base/RULES-INDEX.md)), then [docs/STATE.md](docs/STATE.md) (what runs, what is open).
 

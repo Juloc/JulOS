@@ -93,7 +93,10 @@ public static class AiAppList
         return new SwapPart(HeadPart, new Card(null, JulOS.Google.GooglePage.Spaced(new El(Tag.P, new T("aiapps.what")), new El(Tag.Div, new El(Tag.Div, [.. keys]).Class("cluster"), count).Class("cluster between"))));
     }
 
-    /// <summary>One row per app (the base's <see cref="SwitchTable"/>). An app that could not be read shows both switches pale, so its row keeps its height; only an app that answered and has no such switch shows none.</summary>
+    /// <summary>
+    /// One row per app (the base's <see cref="SwitchTable"/>). What the server wrote keeps its place when the answers come (decision 878): every row has a note under the name, a key beside it and two switches from the first byte, pale and
+    /// disabled until the app is known to have them; an answer changes words and switches where they stand.
+    /// </summary>
     public static IComponent List(IReadOnlyList<AiRow> rows, bool hasAi = true)
     {
         var have = Have(rows);
@@ -112,35 +115,28 @@ public static class AiAppList
             AiSight.NeverOpened => "aiapps.never",
             AiSight.Ok when !seen.Ai && seen.Tools is null => "aiapps.nothing",
             _ when noAi => "aiapps.no_ai",
-            _ => app.Single ? "aiapps.single" : null,
+            _ => app.Single ? "aiapps.single" : seen.Sight == AiSight.Waiting ? "aiapps.waiting" : "aiapps.answered",
         };
-        SwitchCell[] cells = seen.Sight switch
-        {
-            AiSight.Waiting => [SwitchCell.Waiting, SwitchCell.Waiting],
-            AiSight.Ok => [
-                !seen.Ai || noAi ? SwitchCell.None
-                    : !seen.Linked ? SwitchCell.Key(Ask(r, have, app.Origin + AiPaths.AppAllowPath, "aiapps.allow", Ic.Key))
-                    : SwitchCell.Switch(Switch(r, have, "use", "aiapps.use", seen.Enabled)),
-                seen.Tools is { } may ? SwitchCell.Switch(Switch(r, have, "tun", "aiapps.tools", may)) : SwitchCell.None,
-            ],
-            _ => [SwitchCell.Pale, SwitchCell.Pale],
-        };
+        SwitchCell[] cells = seen.Sight != AiSight.Ok ? [SwitchCell.Pale, SwitchCell.Pale] :
+        [
+            !seen.Ai || noAi ? SwitchCell.Pale
+                : !seen.Linked ? SwitchCell.Key(Ask(r, have, app.Origin + AiPaths.AppAllowPath, "aiapps.allow", Ic.Key))
+                : SwitchCell.Switch(Switch(r, have, "use", "aiapps.use", seen.Enabled)),
+            seen.Tools is { } may ? SwitchCell.Switch(Switch(r, have, "tun", "aiapps.tools", may)) : SwitchCell.Pale,
+        ];
         return new SwitchRow(app.Name, cells)
         {
             Image = app.Picture,
             NoteKey = note,
             Danger = r.Failed || seen.Sight == AiSight.Silent,
-            Key = seen.Sight switch
-            {
-                AiSight.Silent => Again(r, have),
-                AiSight.NeverOpened => Ask(r, have, app.Origin + "/", "aiapps.open", Ic.Window),
-                _ => null,
-            },
+            Key = seen.Sight == AiSight.NeverOpened ? Ask(r, have, app.Origin + "/", "aiapps.open", Ic.Window) : Again(r, have),
         };
     }
 
+    /// <summary>The key that asks one app again; it stands in the row from the start and can be pressed once the app was asked.</summary>
     private static IComponent Again(AiRow r, string have) =>
-        Press("nochmal", have, new HiddenField("app", r.App.Id.ToString("D")), new Button("aiapps.again", ButtonKind.Tonal) { IconName = "refresh", Size = ButtonSize.Small });
+        Press("nochmal", have, new HiddenField("app", r.App.Id.ToString("D")),
+            new Button(r.Seen.Sight == AiSight.Silent ? "aiapps.again" : "aiapps.ask", ButtonKind.Tonal) { IconName = "refresh", Size = ButtonSize.Small, Disabled = r.Seen.Sight == AiSight.Waiting });
 
     /// <summary>A key that leads to the app, in a window of the desk or a tab of its own, and asks the row again when the person is back (AiApps.js; without script the small form beside it).</summary>
     private static IComponent Ask(AiRow r, string have, string address, string key, string icon) => new El(Tag.Div,

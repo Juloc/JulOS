@@ -7,13 +7,14 @@ using JulOS.Ai;
 namespace JulOS.Tools;
 
 /// <summary>
-/// Settings, AI, JulOS. On top the AI of every linked app of the person (base decision 1064, <see cref="AiAppList"/>): the rows are written at once, their switches after the apps were asked (a form the script presses once the page is there; without
+/// Settings, AI, JulOS. On top the AI of every linked app of the person (base decision 1064, <see cref="AiAppList"/>): the rows are written at once and complete, their switches pale until the apps were asked (a form the script presses once the page is there; without
 /// script its button). Below, the person's one switch for suggestion cards (decision 111). On (the default): a press on a card in the AI app is the person's yes. Off: every suggestion waits under the approvals like any request.
 /// The page is the app's own tab of the AI area (<c>BaseAppOptions.AiTab</c>); every switch of the page saves at once, without script each form has the base's own save key (PAGE-01).
 /// </summary>
 [Page(Address, Permissions.Session, MaxBody = 32768)]
 // two parts of one area: the card's setting and the linked apps of the person. A press loads both again, sends the orders and writes a line of history per app it changes, so its trips grow with the apps (an app is asked only by a post).
-[Budget(Trips = 30, Ms = 6000)]
+// Kb: every row is written complete at the first byte (decision 878), its switches once per column and once for a narrow window, about 2 kB an app; measured with 100 linked apps 231 kB.
+[Budget(Trips = 30, Kb = 260, Ms = 6000)]
 public sealed class CardChoicePage(ReadCardChoice read, SaveCardChoice save, ReadAiApps apps, SendAiOrders orders, BaseAppOptions options) : Page
 {
     public const string Address = "/settings/ai-julos";

@@ -124,7 +124,16 @@ public partial class AiSwitchTests
         Assert.Contains("<b-autostart", page.Html);
         Assert.Contains("one by one only", World.Row(page.Html, "Finance"));
         Assert.Empty(w.Apps.Calls);
+
+        // decision 878: the answers change words and switches where they stand, so what a row is made of is there before and after
+        foreach (var origin in new[] { Cal, Money, Todo }) w.Apps.Says(origin, "not json");
+        var after = await w.PressAsync("stand", "");
+        foreach (var name in new[] { "Calendar", "Finance", "Todo" })
+            Assert.Equal(Parts(World.Row(page.Html, name)), Parts(World.Row(after.Html, name)));
     }
+
+    /// <summary>How often each thing a person sees stands in a row: the note, the key and its icon, the two switches.</summary>
+    private static int[] Parts(string row) => [.. new[] { "<small", "<button", "<svg", "<a ", "type=\"checkbox\"", "class=\"sw\"", "<p[ >]", "<form" }.Select(p => Regex.Matches(row, p).Count)];
 
     [Fact]
     public async Task The_card_switch_counts_at_once_and_the_page_has_no_save_of_its_own()
@@ -147,10 +156,12 @@ public partial class AiSwitchTests
         var page = await w.PressAsync("stand", "");
         var cal = World.Row(page.Html, "Calendar");
         Assert.True(Checked(cal, "Uses the AI"));
-        Assert.False(Has(cal, "AI may do things"));
+        Assert.DoesNotContain("name=\"was\" value=\"tun\"", cal);          // no such switch: it stays pale
         var money = World.Row(page.Html, "Finance");
-        Assert.False(Has(money, "Uses the AI"));
-        Assert.Contains("switch-none", money);          // a switch that is not there takes no line in a narrow table
+        Assert.False(Checked(money, "Uses the AI"));
+        Assert.Contains("disabled", money);          // a switch the app does not have stays pale, so the row keeps its height
+        Assert.DoesNotContain("name=\"was\" value=\"use\"", money);
+        Assert.DoesNotContain("switch-none", page.Html);
         Assert.True(Checked(money, "AI may do things"));
         var todo = World.Row(page.Html, "Todo");
         Assert.Contains("href=\"" + Todo + "/settings/outside/ai/allow\"", todo);

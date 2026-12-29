@@ -10,7 +10,7 @@ namespace JulOS.Hub;
 /// all), and the result stands in the security history. The apps are served at the same time, within one app one after another and only up to the first failure: a dead or slow app holds no other back. The entries are taken fairly across the apps (<see cref="IssuerFlow.DueLogoutsAsync"/>), and when an app was not reached the rest of its due entries wait as long as the failed one (<see cref="IssuerFlow.PushBackAppAsync"/>), so a dead app is not asked again and again with every entry it has. Now and then it cleans up.
 /// System: the worker of the host calls it (<c>IssuerLogoutWorker</c>), no person and no address. Execute: it calls other servers and must not sit in a transaction or hold a connection (<see cref="Op.Execute"/>). Gives the number of deliveries tried.
 /// </summary>
-public sealed class DeliverLogoutTokens(IssuerFlow flow, IssuerKeys keys, IssuerCentre centre, LogoutDelivery delivery, AuditStore audit, TimeProvider clock, ILogger<DeliverLogoutTokens> log) : Service<None, int>
+public sealed class DeliverLogoutTokens(IssuerFlow flow, IssuerKeys keys, IssuerCentre centre, LogoutDelivery delivery, AuditStore audit, TimeProvider clock, Npgsql.NpgsqlDataSource db, ILogger<DeliverLogoutTokens> log) : Service<None, int>
 {
     /// <summary>The wait after the n-th failed try; after that it is over.</summary>
     public static readonly TimeSpan[] Backoff = [TimeSpan.FromSeconds(10), TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(30)];
@@ -30,10 +30,11 @@ public sealed class DeliverLogoutTokens(IssuerFlow flow, IssuerKeys keys, Issuer
         var issuer = (await centre.StateAsync(c.Ct)) is { Ready: true } state ? state.Issuer : null;
         await Task.WhenAll(due.GroupBy(j => j.AppId).Select(async group =>
         {
-            foreach (var job in group)
+            // the logouts first: a settings event an app does not take (an app before it, decision 165) never holds back a sign-out
+            foreach (var job in group.OrderBy(j => j.Settings))
             {
                 var (reached, wait) = await DeliverAsync(job, issuer, c.Ct);
-                if (reached) continue;
+                if (reached || job.Settings) continue;
                 await flow.PushBackAppAsync(job.AppId, job.Id, now, now + wait, c.Ct);
                 break;
             }
@@ -46,16 +47,16 @@ public sealed class DeliverLogoutTokens(IssuerFlow flow, IssuerKeys keys, Issuer
     private async Task<(bool Reached, TimeSpan Wait)> DeliverAsync(LogoutJob job, string? issuer, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
-        var (outcome, result) = await delivery.DeliverAsync(job, issuer, now, ct);
+        var (outcome, result) = await delivery.DeliverAsync(job, issuer, now, ct, job.Settings ? await PersonLook.OfSubAsync(db, job.Sub, ct) : null);
         switch (outcome)
         {
             case DeliveryOutcome.Delivered:
                 await flow.FinishLogoutAsync(job.Id, result, now, ct);
-                await AuditAsync(job, "oidc.logout.ok", $"{job.AppName}: {job.UserName} ({job.Reason})");
+                if (!job.Settings) await AuditAsync(job, "oidc.logout.ok", $"{job.AppName}: {job.UserName} ({job.Reason})");       // a changed setting is no event of the security history
                 return (true, default);
             case DeliveryOutcome.Skipped:
                 await flow.FinishLogoutAsync(job.Id, result, now, ct);
-                if (result != "no_uri") await AuditAsync(job, "oidc.logout.failed", $"{job.AppName}: {job.UserName} (address not allowed)");
+                if (result != "no_uri") await AuditAsync(job, job.Settings ? "oidc.settings.failed" : "oidc.logout.failed", $"{job.AppName}: {job.UserName} (address not allowed)");
                 return (true, default);
             case DeliveryOutcome.NotReady:
                 log.LogWarning("OIDC: the logout token for {App} waits, the issuer or the signing key is missing.", job.AppName);
@@ -68,7 +69,7 @@ public sealed class DeliverLogoutTokens(IssuerFlow flow, IssuerKeys keys, Issuer
                     return (false, Backoff[job.Attempts]);
                 }
                 await flow.FinishLogoutAsync(job.Id, result, now, ct);
-                await AuditAsync(job, "oidc.logout.failed", $"{job.AppName}: {job.UserName}");
+                await AuditAsync(job, job.Settings ? "oidc.settings.failed" : "oidc.logout.failed", $"{job.AppName}: {job.UserName}");
                 return (false, Backoff[0]);
         }
     }

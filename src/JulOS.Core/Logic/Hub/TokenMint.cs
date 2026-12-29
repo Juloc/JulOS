@@ -23,7 +23,9 @@ public sealed class TokenMint(IssuerApps apps, IssuerKeys keys)
         var roleClaim = app.Standard && !withRoles ? null : role;
         var set = withRoles ? await apps.RoleSetAsync(app.Id, role, ct) : null;
         var scope = string.Join(' ', scopes);
-        var idToken = IssuerTokens.CreateIdToken(new IdTokenClaims(issuer, app.ClientId, session.Sub.ToString(), sid, now, authTime, nonce, scopes.Contains(IssuerRules.Profile) ? session.UserName : null, roleClaim, session.Strength, set),
+        // only the apps of the family hear what the person set (decision 165), as with the other claims of the family
+        var look = app.Standard ? null : await PersonLook.ReadAsync(tx, session.UserId, ct);
+        var idToken = IssuerTokens.CreateIdToken(new IdTokenClaims(issuer, app.ClientId, session.Sub.ToString(), sid, now, authTime, nonce, scopes.Contains(IssuerRules.Profile) ? session.UserName : null, roleClaim, session.Strength, set, look),
             signing, IssuerRules.TokenLifetime);
 
         string access, hash;

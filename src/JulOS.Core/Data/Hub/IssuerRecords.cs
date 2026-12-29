@@ -73,7 +73,11 @@ public sealed record IssuerSession(Guid UserId, string UserName, Guid Sub, DateT
 
 public sealed record IssuerAccessToken(Guid AppId, Guid UserId, Guid SessionId, string Scope);
 
-public sealed record LogoutJob(long Id, Guid AppId, string AppName, string ClientId, string? Uri, Guid Sub, string UserName, string Sid, string Reason, int Attempts, bool AllowPrivate = false, string Alg = IssuerTokens.Alg);
+public sealed record LogoutJob(long Id, Guid AppId, string AppName, string ClientId, string? Uri, Guid Sub, string UserName, string Sid, string Reason, int Attempts, bool AllowPrivate = false, string Alg = IssuerTokens.Alg)
+{
+    /// <summary>The entry is a settings event (decision 165), not a logout.</summary>
+    public bool Settings => Reason == "settings";
+}
 
 /// <summary>The setting that says how the centre is addressed and whether it can work.</summary>
 public sealed record IssuerState(string? Issuer, bool KeyUnusable)

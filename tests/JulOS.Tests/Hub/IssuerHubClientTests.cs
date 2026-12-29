@@ -152,6 +152,39 @@ public class IssuerHubClientTests
         Assert.False(await w.RpAliveAsync(session!));
     }
 
+    [Fact]
+    public async Task What_the_person_sets_at_the_centre_counts_in_the_app_at_sign_in_and_at_once_on_a_change()
+    {
+        await using var w = await World.CreateAsync();
+        const string Set = "insert into user_settings (user_id, key, value) values ($1, $2, to_jsonb($3::text)) on conflict (user_id, key) do update set value = excluded.value";
+        Task AtCentreAsync(string key, string value) => w.Centre.Data.ExecAsync(Set, CancellationToken.None, OldInstall.MemberId, key, value);
+        await AtCentreAsync("lang", "en");
+        await AtCentreAsync("scheme", "dark");
+        var (_, session) = await w.SignInAsync(await w.Centre.SessionOfAsync(OldInstall.MemberId));
+
+        async Task<string> RpPageAsync()
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/account");
+            request.Headers.Add("Cookie", Cookies.SessionName(new AppId(JulOSHost.AppIdValue), https: true) + "=" + session);
+            using var response = await w.Rp.Client.SendAsync(request);
+            return Regex.Match(await response.Content.ReadAsStringAsync(), "<html[^>]*>").Value;
+        }
+        var atSignIn = await RpPageAsync();
+        Assert.Contains("lang=\"en\"", atSignIn);
+        Assert.Contains("data-scheme=\"dark\"", atSignIn);
+
+        await AtCentreAsync("lang", "de");
+        Assert.Equal(1, await w.Centre.DeliverAsync());
+        Assert.Equal(1, await w.Centre.CountAsync("select count(*) from oidc_logouts where reason = 'settings' and result = 'ok'"));      // the app took it
+        Assert.Contains("lang=\"de\"", await RpPageAsync());
+        Assert.True(await w.RpAliveAsync(session!));          // and nobody was signed out
+
+        await w.Centre.Data.ExecAsync("delete from user_settings where user_id = $1", CancellationToken.None, OldInstall.MemberId);
+        await w.Centre.DeliverAsync();
+        Assert.DoesNotContain("data-scheme", await RpPageAsync());
+        Assert.Equal(0, await w.Rp.Data.ScalarAsync<long>("select count(*) from hub_settings", CancellationToken.None));
+    }
+
     /// <summary>The centre signs a statement for one call (<see cref="ToolSigner"/>, the signing of the door of statements).</summary>
     private static async Task<string> SignStatementAsync(IssuerHost centre, Guid sub, string tool, string args, ToolMode mode = ToolMode.Read, string audience = RpAddress)
     {

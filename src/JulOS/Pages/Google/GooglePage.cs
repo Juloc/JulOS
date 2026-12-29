@@ -211,7 +211,7 @@ public sealed class GooglePage(ReadGoogleClient read, SaveGoogleClient save, Gra
         List<MenuItem> keys = [];
         if (!uses) keys.Add(MenuItem.Post("google.grant", Address, Ic.Key, false, ("do", "grant"), ("app", a.Id!)));
         else if (a.OpenAt is { } at) keys.Add(MenuItem.Link("store.open", at, Ic.Window) with { NewTab = true, InDesk = true });
-        if (needs is not null) keys.Add(MenuItem.Link("google.switch_on", needs.Address, Ic.External) with { NewTab = true });
+        if (needs is not null) keys.Add(MenuItem.Link("google.switch_on", needs.Address, Ic.External) with { NewTab = true, InDesk = true });
         // an empty end of the row keeps it one line: a row with an end does not break its keys below the text
         IComponent[] end = keys.Count == 0 ? [new RowEnd()] : [new RowKeys(name, keys[0], [.. keys.Skip(1)]) { Kind = !uses && only ? ButtonKind.Primary : ButtonKind.Outline }];
         IComponent? sub = failed is not null ? new ProblemText(failed)

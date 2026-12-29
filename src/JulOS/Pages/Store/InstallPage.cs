@@ -312,7 +312,7 @@ public sealed class GrantPage(GrantRights grant, ReadStoreSettings settings, Tex
         {
             List<IComponent> parts = [new Notice("info", new Say("store.grant_nothing", ("name", name)))];
             if (_docker is { } docker)
-                parts.Add(new El(Tag.Div, new LinkButton(docker + "/install/sources", "store.list_reload", ButtonKind.Primary) { IconName = Ic.Refresh, NewTab = true },
+                parts.Add(new El(Tag.Div, new LinkButton(docker + "/install/sources", "store.list_reload", ButtonKind.Primary) { IconName = Ic.Refresh, NewTab = true, InDesk = true },
                     new PostButton("/store/" + _app + "/grant", "store.grant_again") { IconName = Ic.Key, Kind = ButtonKind.Outline }).Class("cluster"));
             page.Add(new Card(null, new El(Tag.Div, [.. parts]).Class("stack")));
             return;
@@ -452,7 +452,7 @@ internal sealed class JobCard(InstallRow row, string? answer, bool linked) : ICo
         string Word(string k) => System.Net.WebUtility.HtmlDecode(System.Text.Encoding.UTF8.GetString(words.Get(k)));
         var title = h.Plain("store.job_sub." + row.Kind).Replace("{app}", row.Label, StringComparison.Ordinal);
         List<IComponent> parts = [];
-        if (row.State == "running" && answer is not null) parts.Add(new Notice("warn", new T("store.asks." + (row.Question == "address" ? "address" : "exceptions")), new Text(" "), new LinkButton(answer, "store.answer", ButtonKind.Primary) { IconName = Ic.External, NewTab = true }));
+        if (row.State == "running" && answer is not null) parts.Add(new Notice("warn", new T("store.asks." + (row.Question == "address" ? "address" : "exceptions")), new Text(" "), new LinkButton(answer, "store.answer", ButtonKind.Primary) { IconName = Ic.External, NewTab = true, InDesk = true }));
         if (row.State != "running") parts.Add(new Notice(row.State == "failed" ? "danger" : row.Outcome == "data_left" ? "warn" : "ok", new Text(line)));
         if (row is { State: "failed", Outcome: "own_changes", Kept: { Count: > 0 } changes }) parts.AddRange(changes.Select(line => (IComponent)new El(Tag.P, new Text(line))));
         // a failure is said once, in the notice on top: the foot of the steps (the base always draws it, two lines high) says the one word

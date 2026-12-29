@@ -1,4 +1,4 @@
-# The people app: the list, a request allowed and taken back, search while typing, a person (history and back, a switch off and on, the role, a device signed out, block and unblock),
+# The people app: the list, a request allowed and taken back, search (sent with Enter, and the way back to the full list), a person (history and back, a switch off and on, the role, a device signed out, block and unblock),
 # an invitation (first without a name), its link copied, and the invited person deleted again.
 # Other flows leave apps ines may not use, so "no access" is always asked with the app's name before it.
 # The rows come from scripts/walkthrough-seed.sql: ines uses Calendar, pia asks for Calendar and has two devices.
@@ -14,6 +14,8 @@ expect text Refused: pia, Calendar
 press Undo
 expect text pia wants to use Calendar
 fill Search a name = ine
+press key Enter
+expect text ines
 expect no text noor
 press * Search
 expect text noor

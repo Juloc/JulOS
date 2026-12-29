@@ -1496,7 +1496,6 @@ aiapps.all = Turn all on
 aiapps.all_done = All on
 aiapps.undo = Undo
 aiapps.again = Try again
-aiapps.ask = Ask again
 aiapps.fetch = Get state
 aiapps.app = App
 aiapps.use = Uses the AI

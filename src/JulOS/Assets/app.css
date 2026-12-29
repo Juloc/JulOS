@@ -9,3 +9,6 @@
 .start-addr:has(input[name="how"][value="home"]:checked) .start-when-domain,
 .start-addr:has(input[name="how"][value="domain"]:checked) .start-when-home,
 .start-addr:not(:has(select[name="provider"] option[value="netcup"]:checked)) .start-when-netcup { display: none; }
+
+/* The AI list (/settings/ai-julos): the room of a row's key where there is nothing to press. */
+.ai-nokey { visibility: hidden; }

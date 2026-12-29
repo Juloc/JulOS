@@ -1496,7 +1496,6 @@ aiapps.all = Alle einschalten
 aiapps.all_done = Alle an
 aiapps.undo = Rückgängig
 aiapps.again = Nochmal
-aiapps.ask = Neu fragen
 aiapps.fetch = Stand holen
 aiapps.app = App
 aiapps.use = Nutzt die KI

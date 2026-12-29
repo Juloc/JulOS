@@ -94,8 +94,8 @@ public static class AiAppList
     }
 
     /// <summary>
-    /// One row per app (the base's <see cref="SwitchTable"/>). What the server wrote keeps its place when the answers come (decision 878): every row has a note under the name, a key beside it and two switches from the first byte, pale and
-    /// disabled until the app is known to have them; an answer changes words and switches where they stand.
+    /// One row per app (the base's <see cref="SwitchTable"/>). What the server wrote keeps its place when the answers come (decision 878): every row has a note under the name, two switches from the first byte, pale and disabled until the app is
+    /// known to have them, and the room of the "Try again" key, which is seen only in the row of an app that did not answer. An answer changes words, colour and switches where they stand.
     /// </summary>
     public static IComponent List(IReadOnlyList<AiRow> rows, bool hasAi = true)
     {
@@ -128,16 +128,20 @@ public static class AiAppList
         {
             Image = app.Picture,
             NoteKey = note,
-            // red only after a press: a class that changes with the first answers would be another element (decision 878)
-            Danger = r.Failed,
-            Key = seen.Sight == AiSight.NeverOpened ? Ask(r, have, app.Origin + "/", "aiapps.open", Ic.Window) : Again(r, have),
+            Danger = r.Failed || seen.Sight == AiSight.Silent,
+            Key = seen.Sight == AiSight.NeverOpened ? Ask(r, have, app.Origin + "/", "aiapps.open", Ic.Window) : RowKey(r, have),
         };
     }
 
-    /// <summary>The key that asks one app again; it stands in the row from the start and can be pressed once the app was asked.</summary>
     private static IComponent Again(AiRow r, string have) =>
-        Press("nochmal", have, new HiddenField("app", r.App.Id.ToString("D")),
-            new Button(r.Seen.Sight == AiSight.Silent ? "aiapps.again" : "aiapps.ask", ButtonKind.Tonal) { IconName = "refresh", Size = ButtonSize.Small, Disabled = r.Seen.Sight == AiSight.Waiting });
+        Press("nochmal", have, new HiddenField("app", r.App.Id.ToString("D")), new Button("aiapps.again", ButtonKind.Tonal) { IconName = "refresh", Size = ButtonSize.Small });
+
+    /// <summary>The room of the key beside the name. Every row has it from the start; only an app that did not answer shows the key (invisible it takes no focus and is not read out).</summary>
+    private static IComponent RowKey(AiRow r, string have)
+    {
+        var room = new El(Tag.Div, Again(r, have));
+        return r.Seen.Sight == AiSight.Silent ? room : room.Class("ai-nokey");
+    }
 
     /// <summary>A key that leads to the app, in a window of the desk or a tab of its own, and asks the row again when the person is back (AiApps.js; without script the small form beside it).</summary>
     private static IComponent Ask(AiRow r, string have, string address, string key, string icon) => new El(Tag.Div,

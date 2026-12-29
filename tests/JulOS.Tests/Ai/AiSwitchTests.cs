@@ -129,7 +129,14 @@ public partial class AiSwitchTests
         foreach (var origin in new[] { Cal, Money, Todo }) w.Apps.Says(origin, "not json");
         var after = await w.PressAsync("stand", "");
         foreach (var name in new[] { "Calendar", "Finance", "Todo" })
+        {
             Assert.Equal(Parts(World.Row(page.Html, name)), Parts(World.Row(after.Html, name)));
+            // the key's room is there from the start, the key is seen only where the app did not answer, and the row says it in the warning colour
+            Assert.Contains("ai-nokey", World.Row(page.Html, name));
+            Assert.DoesNotContain("ai-nokey", World.Row(after.Html, name));
+            Assert.Contains("switch-red", World.Row(after.Html, name));
+            Assert.DoesNotContain("switch-red", World.Row(page.Html, name));
+        }
     }
 
     /// <summary>How often each thing a person sees stands in a row: the note, the key and its icon, the two switches.</summary>

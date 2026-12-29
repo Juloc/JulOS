@@ -17,3 +17,10 @@ end $$;
 
 create trigger julos_settings_added after insert or delete on user_settings for each row execute function julos_settings_changed();
 create trigger julos_settings_saved after update on user_settings for each row when (old.value is distinct from new.value) execute function julos_settings_changed();
+
+-- once for everybody: what people set in JulOS before this reaches the apps they are signed in to now, not only after the next change. An app that does not know the event yet refuses it; it hears the values at the next sign-in or change.
+insert into oidc_logouts (app_id, sub, user_name, sid, reason, next_at)
+  select distinct on (g.app_id, g.sub) g.app_id, g.sub, g.user_name, '', 'settings', to_timestamp(0)
+  from oidc_grants g join oidc_apps a on a.id = g.app_id
+  where a.kind = 'base' and a.enabled and a.backchannel_uri is not null
+    and exists (select 1 from user_settings s where s.user_id = g.user_id and s.key in ('lang', 'scheme', 'accent', 'density', 'zone'));

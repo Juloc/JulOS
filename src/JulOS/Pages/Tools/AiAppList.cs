@@ -128,7 +128,8 @@ public static class AiAppList
         {
             Image = app.Picture,
             NoteKey = note,
-            Danger = r.Failed || seen.Sight == AiSight.Silent,
+            // red only after a press: a class that changes with the first answers would be another element (decision 878)
+            Danger = r.Failed,
             Key = seen.Sight == AiSight.NeverOpened ? Ask(r, have, app.Origin + "/", "aiapps.open", Ic.Window) : Again(r, have),
         };
     }

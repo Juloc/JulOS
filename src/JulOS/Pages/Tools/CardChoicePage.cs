@@ -23,6 +23,10 @@ public sealed class CardChoicePage(ReadCardChoice read, SaveCardChoice save, Rea
     private List<AiRow> _rows = [];
     private bool _hasAi = true;
     private string? _undo;
+    private bool _asked;
+
+    /// <summary>The part that asks the apps once: the answer of that post has it empty.</summary>
+    private const string StartPart = "ai-start";
 
     public override async ValueTask Load(PageContext c)
     {
@@ -45,6 +49,7 @@ public sealed class CardChoicePage(ReadCardChoice read, SaveCardChoice save, Rea
     /// <summary>A press on the list: the orders it means, sent through the service, and the page written from what the apps answered.</summary>
     private async ValueTask<PageResult> Switches(PageContext c, string what, FormData form)
     {
+        _asked = true;          // the answer of a press never presses again by itself
         // a post is a page of its own: nothing was loaded for it
         await Load(c);
         var seen = AiAppList.Read(form.Get("have"));
@@ -80,16 +85,18 @@ public sealed class CardChoicePage(ReadCardChoice read, SaveCardChoice save, Rea
         if (_rows.Count > 0)
         {
             page.Add(new Uses("p/AiApps.js"));
-            // outside the parts that are swapped, so it is pressed once and not again
-            if (_rows.Any(a => a.Seen.Sight == AiSight.Waiting))
-                page.Add(new AutoStart(new Form(Address, new HiddenField("do", "stand"), new El(Tag.Noscript, new Button("aiapps.fetch", ButtonKind.Tonal) { IconName = "refresh" }))
-                    { Layout = "", SwapParts = [AiAppList.HeadPart, AiAppList.ListPart] }));
             page.Add(AiAppList.Head(_rows, _undo));
             page.Add(AiAppList.List(_rows, _hasAi));
         }
         page.Add(new Card("aicards.card", new Muted("aicards.sub"), new Form(Address,
             new FormSwitch("cards", "aicards.switch", Form, _choice.Enabled, "aicards.switch_hint")) { Autosave = true }));
         page.Add(new El(Tag.P, new LinkButton("/settings/ai", "aicards.base", ButtonKind.Quiet)));
+        // a part of its own that only the first ask swaps, so its form leaves with the answers and is pressed once; last on the page, so that nothing below it moves (decision 878)
+        IComponent[] ask = !_asked && _rows.Any(a => a.Seen.Sight == AiSight.Waiting)
+            ? [new AutoStart(new Form(Address, new HiddenField("do", "stand"), new El(Tag.Noscript, new Button("aiapps.fetch", ButtonKind.Tonal) { IconName = "refresh" }))
+                { Layout = "", SwapParts = [AiAppList.HeadPart, AiAppList.ListPart, StartPart] })]
+            : [];
+        if (_rows.Count > 0) page.Add(new SwapPart(StartPart, ask));
     }
 
     private sealed class Uses(string file) : IComponent

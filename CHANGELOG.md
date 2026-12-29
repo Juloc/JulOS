@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- On a phone the first Back after a reload goes one level up; the catalogue shows every form of every part and the app's own parts
 - On a phone a reload brings back the app you were in; pulling down reloads only the app
 - Windows open where and as large as they were closed, also full or snapped; they keep their size while minimised; the AI settings no longer move while they load
 - Messages show the app's icon and name, reach a sleeping phone at once, and the app's own icon renews itself

@@ -23,7 +23,7 @@ public enum DeliveryOutcome
 /// </summary>
 public sealed class LogoutDelivery(IssuerKeys keys, IssuerHttp http, ILogger<LogoutDelivery> log)
 {
-    public async Task<(DeliveryOutcome Outcome, string Result)> DeliverAsync(LogoutJob job, string? issuer, DateTimeOffset now, CancellationToken ct)
+    public async Task<(DeliveryOutcome Outcome, string Result)> DeliverAsync(LogoutJob job, string? issuer, DateTimeOffset now, CancellationToken ct, IReadOnlyDictionary<string, string>? look = null)
     {
         if (job.Uri is null) return (DeliveryOutcome.Skipped, "no_uri");
         if (issuer is null) return (DeliveryOutcome.NotReady, "waiting");
@@ -35,9 +35,12 @@ public sealed class LogoutDelivery(IssuerKeys keys, IssuerHttp http, ILogger<Log
             SecurityKey signing;
             try { signing = await keys.ActiveAsync(job.Alg, ct); }
             catch (IssuerKeysUnusableException) { return (DeliveryOutcome.NotReady, "waiting"); }
-            var token = IssuerTokens.CreateLogoutToken(new LogoutTokenClaims(issuer, job.ClientId, job.Sub.ToString(), job.Sid, now, IssuerRules.NewJti()), signing);
+            // the same way for both events, each with its own token and its own form field (decision 165)
+            var (field, token) = job.Settings
+                ? ("settings_token", IssuerTokens.CreateSettingsToken(new SettingsTokenClaims(issuer, job.ClientId, job.Sub.ToString(), now, IssuerRules.NewJti(), look ?? new Dictionary<string, string>()), signing))
+                : ("logout_token", IssuerTokens.CreateLogoutToken(new LogoutTokenClaims(issuer, job.ClientId, job.Sub.ToString(), job.Sid, now, IssuerRules.NewJti()), signing));
             using var client = http.Create(IssuerNetPolicy.For(job.AllowPrivate, issuer));
-            using var body = new FormUrlEncodedContent([new("logout_token", token)]);
+            using var body = new FormUrlEncodedContent([new(field, token)]);
             using var request = new HttpRequestMessage(HttpMethod.Post, job.Uri) { Content = body };
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
             if (response.StatusCode is HttpStatusCode.OK or HttpStatusCode.NoContent) return (DeliveryOutcome.Delivered, "ok");
@@ -46,8 +49,8 @@ public sealed class LogoutDelivery(IssuerKeys keys, IssuerHttp http, ILogger<Log
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (TaskCanceledException) { detail = "timeout"; }
         catch (HttpRequestException e) { detail = "unreachable: " + e.Message; }
-        catch (Exception e) { log.LogWarning(e, "The logout token for {App} was not delivered", job.AppName); detail = "error"; }
-        log.LogWarning("The logout token for {App} was not delivered ({Detail}), try {N}", job.AppName, detail, job.Attempts + 1);
+        catch (Exception e) { log.LogWarning(e, "The {Kind} token for {App} was not delivered", job.Settings ? "settings" : "logout", job.AppName); detail = "error"; }
+        log.LogWarning("The {Kind} token for {App} was not delivered ({Detail}), try {N}", job.Settings ? "settings" : "logout", job.AppName, detail, job.Attempts + 1);
         return (DeliveryOutcome.Failed, "failed");
     }
 }

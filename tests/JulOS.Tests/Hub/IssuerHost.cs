@@ -32,6 +32,7 @@ internal sealed class IssuerHost : IAsyncDisposable
     /// <summary>What the stand-in of an app answers to a logout token (default 204), and what it was sent.</summary>
     public Func<HttpResponseMessage> AppAnswer { get; set; } = () => new HttpResponseMessage(HttpStatusCode.NoContent);
     public List<(Uri Url, string Token)> Posted { get; } = [];
+    public List<string> Bodies { get; } = [];
 
     /// <summary>When set, a logout token is really handed to this handler (another host of the tests) and its answer is the answer of the app.</summary>
     public Func<HttpRequestMessage, Task<HttpResponseMessage>>? Forward { get; set; }
@@ -65,7 +66,8 @@ internal sealed class IssuerHost : IAsyncDisposable
         {
             var body = await request.Content!.ReadAsStringAsync(ct);
             var form = QueryHelpers.ParseQuery(body);
-            host.Posted.Add((request.RequestUri!, form["logout_token"].ToString()));
+            host.Posted.Add((request.RequestUri!, form.TryGetValue("settings_token", out var settings) ? settings.ToString() : form["logout_token"].ToString()));
+            host.Bodies.Add(body);
             if (host.Forward is { } forward)
             {
                 var copy = new HttpRequestMessage(request.Method, request.RequestUri) { Content = new StringContent(body, Encoding.UTF8, "application/x-www-form-urlencoded") };

@@ -15,7 +15,7 @@ public sealed record RoleSet(string[] Entitlements, IReadOnlyDictionary<string, 
 /// What an ID token says (the claims the connected apps read: <c>sub</c> is the id the apps know the person by, <c>role</c> the person's role in that app). A base app always gets <c>role</c>; a standard client gets <see cref="Role"/> and <see cref="Roles"/> only
 /// when it asked for the scope <c>roles</c> (then they are null here, else they are set).
 /// </summary>
-public sealed record IdTokenClaims(string Issuer, string ClientId, string Subject, string Sid, DateTimeOffset IssuedAt, DateTimeOffset AuthTime, string? Nonce, string? Name, string? Role, string Strength = "password", RoleSet? Roles = null);
+public sealed record IdTokenClaims(string Issuer, string ClientId, string Subject, string Sid, DateTimeOffset IssuedAt, DateTimeOffset AuthTime, string? Nonce, string? Name, string? Role, string Strength = "password", RoleSet? Roles = null, IReadOnlyDictionary<string, string>? Look = null);
 
 /// <summary>What the signed access token of a standard client says (RFC 9068): <c>aud</c> is the client id, <c>jti</c> names the row that lets userinfo and a revocation reach it.</summary>
 public sealed record AccessTokenClaims(string Issuer, string ClientId, string Subject, string Sid, DateTimeOffset IssuedAt, string Scope, string Jti, string? Role, RoleSet? Roles);
@@ -23,8 +23,11 @@ public sealed record AccessTokenClaims(string Issuer, string ClientId, string Su
 /// <summary>What a logout token says (OIDC Back-Channel Logout 1.0).</summary>
 public sealed record LogoutTokenClaims(string Issuer, string ClientId, string Subject, string Sid, DateTimeOffset IssuedAt, string Jti);
 
+/// <summary>The event that a person's settings changed (decision 165): the app, the person and every value they have set (what is missing is cleared at the app).</summary>
+public sealed record SettingsTokenClaims(string Issuer, string ClientId, string Subject, DateTimeOffset IssuedAt, string Jti, IReadOnlyDictionary<string, string> Look);
+
 /// <summary>
-/// The hub's order to one linked app about its Google grant (decision 146, base CONTRACT.md "One return address for the hub's Google client", point 6): the app (<see cref="ClientId"/>, its sign-in client), the person as the app knows them
+/// The hub\'s order to one linked app about its Google grant (decision 146, base CONTRACT.md "One return address for the hub's Google client", point 6): the app (<see cref="ClientId"/>, its sign-in client), the person as the app knows them
 /// (<see cref="Subject"/>), when it was made, its one use and what is asked (<see cref="Action"/>: <c>status</c> or <c>revoke</c>).
 /// </summary>
 public sealed record GoogleGrantClaims(string Issuer, string ClientId, string Subject, DateTimeOffset IssuedAt, string Jti, string Action);
@@ -47,6 +50,9 @@ public static class IssuerTokens
     public const string Alg = SecurityAlgorithms.EcdsaSha256;
     public const string RsAlg = SecurityAlgorithms.RsaSha256;
     public const string LogoutType = "logout+jwt";
+
+    /// <summary>The type of the settings event (header <c>typ</c>) and the name of its event; the base checks exactly these. Refused as an <c>id_token_hint</c>.</summary>
+    public const string SettingsType = "settings+jwt", SettingsEvent = "urn:base:event:settings";
     public const string AccessType = "at+jwt";
 
     /// <summary>The type of the hub's order about its Google grant (header <c>typ</c>); the app checks exactly this value. Refused as an <c>id_token_hint</c>.</summary>
@@ -96,6 +102,7 @@ public static class IssuerTokens
             w.WriteStartArray("amr"); foreach (var m in Amr(c.Strength)) w.WriteStringValue(m); w.WriteEndArray();
             if (c.Name is not null) { w.WriteString("name", c.Name); w.WriteString("preferred_username", c.Name); }
             WriteRoles(w, c.Role, c.Roles);
+            if (c.Look is not null) PersonLook.Write(w, c.Look);
         });
         return Handler.CreateToken(payload, new SigningCredentials(signingKey, AlgOf(signingKey)));
     }
@@ -145,6 +152,23 @@ public static class IssuerTokens
             w.WriteString("sub", c.Subject);
         });
         return Handler.CreateToken(payload, new SigningCredentials(signingKey, AlgOf(signingKey)), new Dictionary<string, object> { ["typ"] = LogoutType });
+    }
+
+    /// <summary>The settings event: type settings+jwt, iss, aud, iat, exp, jti, events, sub and the values, no nonce; the key, the algorithm and the life of the app\'s logout token.</summary>
+    public static string CreateSettingsToken(SettingsTokenClaims c, SecurityKey signingKey)
+    {
+        var payload = Json(w =>
+        {
+            w.WriteString("iss", c.Issuer);
+            w.WriteString("aud", c.ClientId);
+            w.WriteNumber("iat", c.IssuedAt.ToUnixTimeSeconds());
+            w.WriteNumber("exp", c.IssuedAt.Add(IssuerRules.LogoutTokenLifetime).ToUnixTimeSeconds());
+            w.WriteString("jti", c.Jti);
+            w.WriteStartObject("events"); w.WriteStartObject(SettingsEvent); w.WriteEndObject(); w.WriteEndObject();
+            w.WriteString("sub", c.Subject);
+            PersonLook.Write(w, c.Look);
+        });
+        return Handler.CreateToken(payload, new SigningCredentials(signingKey, AlgOf(signingKey)), new Dictionary<string, object> { ["typ"] = SettingsType });
     }
 
     /// <summary>
@@ -229,7 +253,7 @@ public static class IssuerTokens
         // a logout token (signed by us, but sent to the app and kept in its logs) is neither an ID token nor a hint; neither is a statement for a tool call (tool+jwt, signed with the same key and sent to the app): otherwise
         // it could be used to start the sign-out of a person
         if (string.Equals(jwt.Typ, LogoutType, StringComparison.OrdinalIgnoreCase) || string.Equals(jwt.Typ, ToolType, StringComparison.OrdinalIgnoreCase) || string.Equals(jwt.Typ, AccessType, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(jwt.Typ, GoogleGrantType, StringComparison.OrdinalIgnoreCase) || jwt.TryGetPayloadValue<object>("events", out _) || jwt.TryGetPayloadValue<object>("cli", out _)) return null;
+            || string.Equals(jwt.Typ, GoogleGrantType, StringComparison.OrdinalIgnoreCase) || string.Equals(jwt.Typ, SettingsType, StringComparison.OrdinalIgnoreCase) || jwt.TryGetPayloadValue<object>("events", out _) || jwt.TryGetPayloadValue<object>("cli", out _)) return null;
         return jwt;
     }
 

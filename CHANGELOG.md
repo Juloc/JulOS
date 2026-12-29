@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- Set once in JulOS, valid everywhere: the apps take the language, light or dark, colour, density and time zone set in JulOS, at sign-in and at once on a change (each app may still differ)
 - On a phone the first Back after a reload goes one level up; the catalogue shows every form of every part and the app's own parts
 - On a phone a reload brings back the app you were in; pulling down reloads only the app
 - Windows open where and as large as they were closed, also full or snapped; they keep their size while minimised; the AI settings no longer move while they load

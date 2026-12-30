@@ -122,7 +122,7 @@ internal static class HostDoors
         });
     }
 
-    /// <summary>The files the installer and the agent download (old <c>/agent-files/&lt;name&gt;</c>): only the names of <see cref="AgentRelease.Files"/> and the sums file, nothing else of the folder.</summary>
+    /// <summary>The files the installer and the agent download (old <c>/agent-files/&lt;name&gt;</c>): only the names of <see cref="AgentRelease.Files"/>, their signatures and the sums file, nothing else of the folder.</summary>
     private static async Task File(HttpContext ctx)
     {
         var release = ctx.RequestServices.GetRequiredService<AgentRelease>();
@@ -135,7 +135,7 @@ internal static class HostDoors
             return;
         }
         var path = Path.Combine(release.Directory, name);
-        if (!AgentRelease.Files.Contains(name) || !System.IO.File.Exists(path)) { ctx.Response.StatusCode = 404; return; }
+        if (!AgentRelease.Serves(name) || !System.IO.File.Exists(path)) { ctx.Response.StatusCode = 404; return; }
         ctx.Response.ContentType = "text/plain; charset=utf-8";
         ctx.Response.Headers.ContentDisposition = $"attachment; filename=\"{name}\"";
         await ctx.Response.SendFileAsync(path, ctx.RequestAborted);

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text.Json;
 
 namespace JulOS.Hosts;
 
@@ -10,7 +11,7 @@ public sealed record UpdateOutcome(int Status, string? Version, string? Code)
 
 /// <summary>
 /// Orders a connected agent to update itself (moved from the old JulOS): only the fixed path of the file this server ships and its SHA-256, never an address from a request. Used by the button of the host page and by the automatic update at connect (a switch at the agent, off
-/// by default). The agent fetches the file itself, checks the sum and replaces itself; the answer comes before it restarts.
+/// by default). The agent fetches the file itself, checks the sum and the release signature and replaces itself; the answer comes before it restarts.
 /// </summary>
 public sealed class AgentUpdater(AgentRelease release, ILogger<AgentUpdater> log, TimeProvider time)
 {
@@ -18,6 +19,9 @@ public sealed class AgentUpdater(AgentRelease release, ILogger<AgentUpdater> log
     public static readonly TimeSpan AutoCooldown = TimeSpan.FromMinutes(10);
 
     private readonly ConcurrentDictionary<(Guid Host, string Role), DateTimeOffset> _lastAuto = new();
+
+    /// <summary>The words an agent (0.16.0 and later) says why it did not install what it fetched. Only these reach a person; anything else it sends is <c>refused</c>.</summary>
+    private static readonly string[] Reasons = ["unsigned", "bad_signature", "no_ssh_keygen", "verify_failed"];
 
     public async Task<UpdateOutcome> UpdateAsync(AgentLink link, CancellationToken ct)
     {
@@ -32,8 +36,20 @@ public sealed class AgentUpdater(AgentRelease release, ILogger<AgentUpdater> log
             log.LogInformation("Agent update {Host}: {From} to {To} ordered, the agent restarts", link.HostId, link.Version ?? "?", latest.Version);
             return new UpdateOutcome(200, latest.Version, null);
         }
-        log.LogWarning("Agent update {Host}: refused by the agent ({Status})", link.HostId, reply.Status);
-        return new UpdateOutcome(reply.Status == 409 ? 409 : 502, null, "refused");
+        var reason = Reason(reply.Json);
+        log.LogWarning("Agent update {Host}: refused by the agent ({Status}, {Reason})", link.HostId, reply.Status, reason);
+        return new UpdateOutcome(reply.Status == 409 ? 409 : 502, null, reason);
+    }
+
+    private static string Reason(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("code", out var code) && code.ValueKind == JsonValueKind.String
+                && Reasons.FirstOrDefault(code.ValueEquals) is { } known ? known : "refused";
+        }
+        catch (JsonException) { return "refused"; }
     }
 
     /// <summary>At connect: when the switch is on and the agent is behind, it is updated (at most every <see cref="AutoCooldown"/> per host).</summary>

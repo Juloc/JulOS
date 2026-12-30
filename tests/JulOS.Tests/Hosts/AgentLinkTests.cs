@@ -109,6 +109,28 @@ public class AgentLinkTests
         Assert.Equal(HttpStatusCode.NotFound, other.Status);
     }
 
+    [Theory]
+    [InlineData("unsigned", "no signature for the agent file")]
+    [InlineData("bad_signature", "does not fit the file")]
+    [InlineData("no_ssh_keygen", "openssh-client")]
+    [InlineData("verify_failed", "could not check the signature")]
+    [InlineData("made-up <b>word</b>", "The agent refused the update")]
+    public async Task The_page_says_why_the_agent_did_not_install_and_shows_nothing_else_the_agent_sent(string code, string said)
+    {
+        await using var h = await HostsHost.StartAsync();
+        var host = await h.AddHostAsync(h.Alice.Id, "Test Desktop");
+        var token = await h.AddAgentAsync(h.Alice.Id, host);
+        using var ws = await OpenAsync(h, token, "0.7.1");
+
+        var post = h.PostAsync($"/hosts/{host}", h.Alice, ("do", "update"));
+        var order = (await HostsHost.ReceiveAsync(ws))!.Value;
+        await HostsHost.SendAsync(ws, new { t = "res", id = order.GetProperty("id").GetInt32(), status = 422, body = new { error = "text of the agent", code } });
+        var page = await post;
+        Assert.Contains(said, page.Html);
+        Assert.DoesNotContain("text of the agent", page.Html);
+        Assert.DoesNotContain("made-up", page.Html);
+    }
+
     [Fact]
     public async Task An_agent_with_the_automatic_update_on_is_ordered_when_it_connects_behind()
     {

@@ -28,6 +28,12 @@ public sealed partial class AgentRelease(string? directory = null)
     /// <summary>Die Dateien, die der Server fuer die Ziel-Maschine ausliefert (GET /agent-files/&lt;Name&gt;); nichts anderes aus dem Ordner.</summary>
     public static readonly string[] Files = ["julos-agent.py", "julos-agent-helper.py", "julos-clip.py", "install-agent.sh", "install-linux-agent.sh", "install-host-agent.sh"];
 
+    /// <summary>The signature beside a served file. An agent (0.16.0 and later) installs an update only with it; the release workflow makes it, an image built without the key has none.</summary>
+    public const string SignatureSuffix = ".sig";
+
+    /// <summary>Whether <c>/agent-files/</c> serves this name: the files of <see cref="Files"/> and their signatures.</summary>
+    public static bool Serves(string name) => Files.Contains(name) || (name.EndsWith(SignatureSuffix, StringComparison.Ordinal) && Files.Contains(name[..^SignatureSuffix.Length]));
+
     /// <summary>Der Name der Pruefsummen-Datei (<c>sha256sum</c>-Format), die der Host-Installer gegen seinen Download prueft.</summary>
     public const string SumsName = "SHA256SUMS";
 

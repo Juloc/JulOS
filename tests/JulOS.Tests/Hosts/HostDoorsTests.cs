@@ -54,6 +54,11 @@ public class HostDoorsTests
         foreach (var name in new[] { "julos-agent-helper.py", "secret.key", "..%2Fsecret.key", "install-agent.sh.bak", "nothing" })
             Assert.Equal(HttpStatusCode.NotFound, (await h.Kit.Client.GetAsync("/agent-files/" + name)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await h.Kit.Client.GetAsync("/agent-files/")).StatusCode);
+        // the signature beside a served file, and beside nothing else
+        foreach (var name in new[] { "julos-agent.py.sig", "secret.key.sig", "julos-agent.py.sig.sig" }) await File.WriteAllTextAsync(Path.Combine(h.Files, name), "made-up signature " + name);
+        Assert.Equal("made-up signature julos-agent.py.sig", await h.Kit.Client.GetStringAsync("/agent-files/julos-agent.py.sig"));
+        foreach (var name in new[] { "secret.key.sig", "julos-agent.py.sig.sig", "install-agent.sh.sig" })
+            Assert.Equal(HttpStatusCode.NotFound, (await h.Kit.Client.GetAsync("/agent-files/" + name)).StatusCode);
     }
 
     [Fact]

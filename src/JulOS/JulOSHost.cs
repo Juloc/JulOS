@@ -168,6 +168,7 @@ public static class JulOSHost
         desk.Bind(app.Services.GetRequiredService<TextCatalog>(), app.Services.GetRequiredService<IHttpContextAccessor>());
         app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(30) });          // the agents' link (decision 47)
         app.UseBase();
+        app.UsePeopleOwnerRule();          // only the pinned owner gives the role admin or touches the owner and the administrators at /people (decisions 18, 122, 131)
         app.Use(JulOS.People.PeopleRedirects.Run);          // the old addresses of the people lead to /persons
         app.MapBase();
         app.MapIssuerDoors();          // the sign-in centre's doors outside /api (IssuerPaths.RawDoors)

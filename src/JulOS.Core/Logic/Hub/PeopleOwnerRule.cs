@@ -9,8 +9,8 @@ namespace JulOS.Hub;
 public sealed record PeopleStep(Guid? Target, bool GivesRole, string Kind = "");
 
 /// <summary>
-/// The owner rule of decisions 18 and 122 for the base's <c>/people</c> pages of the sign-in service (decision 131, docs/SIGNIN-SERVICE.md): an administrator who is not the pinned owner (<see cref="IssuerOwner"/>) is never enough for the steps that hand
-/// out or take the administrator's power. In JulOS the centre and the strong rights of a link are the owner's alone; the service has neither, so what is left to guard is the base role <c>admin</c> and the owner's own account. Pure; the middleware
+/// The owner rule of decisions 18 and 122 for the base's <c>/people</c> pages, in JulOS and in the sign-in service (decision 131, docs/SIGNIN-SERVICE.md): an administrator who is not the pinned owner (<see cref="IssuerOwner"/>) is never enough for the steps that hand
+/// out or take the administrator's power. The centre and the strong rights of a link are guarded by their own services (the owner's alone); what is left to guard at these pages is the base role <c>admin</c> and the owner's own account. Pure; the middleware
 /// (<c>PeopleOwnerGuard</c>) asks it for every post under <c>/people</c>.
 /// <list type="bullet">
 /// <item>Only the owner gives the role <c>admin</c> (a new person with it, or the change of a role to it).</item>

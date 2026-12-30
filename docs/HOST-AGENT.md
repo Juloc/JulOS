@@ -111,7 +111,7 @@ The old commands keep working: `install-host-agent.sh` and `install-linux-agent.
 The host installation, step by step:
 
 1. creates the system user `julos-agent` (no login shell, home `/var/lib/julos-agent`),
-2. downloads `julos-agent.py` **from your own JulOS server only** (`/agent-files/`, no redirects, at most 2 MB), checks it against `/agent-files/SHA256SUMS` and as valid Python, installs it in `/opt/julos-agent`,
+2. downloads `julos-agent.py` **from your own JulOS server only** (`/agent-files/`, no redirects, at most 2 MB), checks it against `/agent-files/SHA256SUMS`, its release signature (see [Signed updates](#signed-updates-agent-0160)) and as valid Python, installs it in `/opt/julos-agent`,
 3. creates `/etc/julos-agent/permissions` (owned by root, see [Security](#security)); it is **empty of words** unless you named some with `--allow`,
 4. enrols the agent with the code (as `julos-agent`; the token lands in `/var/lib/julos-agent/.config/julos/agent.json`, mode 0600),
 5. installs and starts the systemd service `julos-agent` (`Restart=on-failure`, `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome=read-only`, `PrivateTmp`, no capabilities, only `/var/lib/julos-agent` and `/opt/julos-agent` writable),
@@ -193,7 +193,7 @@ the proxy must allow `POST /containers/<id>/start|stop|restart`, `GET /container
 | GET | `/api/hosts/{id}/audit?limit=` | the history (audit) of this host, newest first, at most 200 |
 | PUT | `/api/hosts/{id}/agent/control` | `{level}`: `read` (default, no actions), `updates` (updates and logs) or `full` |
 | PUT | `/api/host-actions/pause` | `{paused}`: the pause switch (below) |
-| GET | `/agent-files/install-agent.sh` (and the thin callers `install-host-agent.sh`, `install-linux-agent.sh`), `/agent-files/julos-agent-helper.py`, `/agent-files/SHA256SUMS` | public like the other agent files; `SHA256SUMS` is `sha256sum` format over exactly the served bytes |
+| GET | `/agent-files/install-agent.sh` (and the thin callers `install-host-agent.sh`, `install-linux-agent.sh`), `/agent-files/julos-agent-helper.py`, `/agent-files/SHA256SUMS`, `/agent-files/<file>.sig` | public like the other agent files; `SHA256SUMS` is `sha256sum` format over exactly the served bytes |
 
 Answer shape: `{"state", "at", "stale", "error"?, "info"|"updates"|"services"|"docker"?}`. `state` is `ok`, `offline` (agent enrolled, not connected), `no_agent`, `unsupported` (the agent lacks the capability: the agent is not even asked) or `error`
 (`error` is a short code such as `timeout`, `apt_failed`, `invalid_answer`; free text of the agent is never passed on). On `offline` and `error` the last good data is still returned with `stale: true`.
@@ -208,6 +208,19 @@ Answer shape: `{"state", "at", "stale", "error"?, "info"|"updates"|"services"|"d
 - **`GET /api/hosts`** gains, inside `agent`: `kind` (`host` or `desktop`: the platform), `caps` (the words above: `desktop`, `host`, `sysinfo`, ...), `allow` (what the agent allows locally for actions), `control` (the server-side level), `hostSupport` (`yes`, `update`, `none`, `unknown`, see "One agent per machine"); at the top `actionsPaused`. Old fields are unchanged.
   **Ask `caps`, not `kind`**: a desktop agent 0.7.0 has `kind: desktop` and also `caps: [host, sysinfo, ...]`; everything the app shows for the host abilities (values, updates, actions) follows the words.
 - **Migration 017** adds `agents.control` (`read`, `updates`, `full`; default `read`); **migration 018** adds the table `host_audit` (016 is an intentional gap).
+
+## Signed updates (agent 0.16.0)
+
+An agent installs an update only when the new file carries a signature made on GitHub when the version was released. The server holds no private key, so it cannot make one.
+
+- **Signing:** the release workflow signs every file of `src/JulOS/AgentFiles` with `ssh-keygen -Y sign` (OpenSSH signatures, no own cryptography) through `scripts/sign-agent-files.py`, with the private key from the repository secret `AGENT_SIGNING_KEY`.
+  The namespace names the file (`julos-agent-update:<file name>`), so the signature of one file is none for another. `FILE.sig` goes into the image beside the file. A build without the secret (a fork, a local `docker build`) has no signatures.
+- **Checking:** the agent fetches the file, compares the SHA-256, fetches `<address>.sig` and runs `ssh-keygen -Y verify` (`/usr/bin/ssh-keygen` or `/usr/local/bin/ssh-keygen`, fixed arguments, 20 s limit) against the public keys built into it (`UPDATE_KEYS`).
+  The checked bytes are the bytes written. The name (`AGENT_NAME`) and the version inside the file must fit, and the version must be higher than the running one.
+- **Refused:** the file is not replaced, the running agent goes on and tells JulOS (the host page says what to do) one fixed word: `unsigned` (the server has no signature), `bad_signature`, `no_ssh_keygen` (none, or older than OpenSSH 8.1: install `openssh-client`) or `verify_failed`.
+- **The first hop:** an agent older than 0.16.0 does not know signatures and takes this one version without one. Every version after it must be signed.
+- **The installer** checks the signature of what it downloads when `ssh-keygen` is there, and says so when it cannot (no `ssh-keygen`, or a server without signatures); a signature that does not fit ends it. A first install still trusts your server: the installer itself comes from it.
+- **A new key:** release a version whose `UPDATE_KEYS` names the old and the new public key (and the same list in `install-agent.sh`), let every machine take it, then change the secret; a later version drops the old key.
 
 ## Security
 

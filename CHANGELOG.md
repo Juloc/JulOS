@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- The agent on your machines installs an update only when it is signed for a released version (agent 0.16.0); older agents take this one version as before, and a machine without OpenSSH keeps its agent and the host page says what to do
 - Several accounts on one computer: switch between them from the desk; every app shows only the person at the desk
 - Several accounts on one browser: "Switch account" on the desk and in the person menu; the account that leaves is signed out of the connected apps, and an app that cannot be reached stays closed until it is
 - A turned phone keeps the phone view, ways out of an app stay inside the desk, an open page notices a new version

@@ -98,7 +98,7 @@ What the agent does (all checks before anything is replaced; any failure leaves 
 
 1. `path` must be exactly `/agent-files/julos-agent.py`. The URL is built by the agent from **its own configured server address** plus that path, never taken from the message, so a message cannot name another host.
    Plain `http://` is refused as for enrolment (except localhost or `--allow-http`); redirects are not followed.
-2. Download into a temp file in the folder of the agent file (at most 1 MB), SHA-256 compared with `sha256` (`422` on mismatch).
+2. Download into a temp file in the folder of the agent file (at most 1 MB), SHA-256 compared with `sha256` (`422` on mismatch). Then `<path>.sig` is fetched and checked: without a fitting release signature nothing is replaced (`422` with `code`, see [HOST-AGENT.md](HOST-AGENT.md#signed-updates-agent-0160)).
 3. The file must compile as Python and its `AGENT_VERSION` must equal `version` and be newer than the running one (never a downgrade; equal or older answers `200` with `restarting:false`).
 4. `fsync`, same file mode, then `os.replace` (atomic: the agent is never half replaced). Reply, then `exec` of the new file in the same process (same PID, service and autostart notice nothing).
 

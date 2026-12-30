@@ -85,6 +85,19 @@ public class AccessEndedTests
     }
 
     [Fact]
+    public async Task An_app_switched_off_for_a_person_asks_first_and_then_tells_the_app()
+    {
+        await using var host = await IssuerHost.StartAsync();
+        await OwnerPostsAsync(host, $"/persons/{OldInstall.MemberId}", ("do", "app"), ("app", OldInstall.AppId.ToString()), ("default", "member"));
+        Assert.Empty(await ToldAsync(host));          // the switch only leads to the question
+
+        await OwnerPostsAsync(host, $"/persons/{OldInstall.MemberId}/apps/{OldInstall.AppId}/off");
+        var (url, token) = Assert.Single(await ToldAsync(host));
+        Assert.Equal(OldInstall.AppBackchannel, url);
+        Assert.True(Ended(token));
+    }
+
+    [Fact]
     public async Task A_block_tells_every_connected_app()
     {
         await using var host = await IssuerHost.StartAsync();

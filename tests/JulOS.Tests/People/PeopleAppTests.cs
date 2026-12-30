@@ -34,7 +34,7 @@ public class PeopleAppTests
         var session = await a.Host.SessionOfAsync(guest);
         await AskAsync(a, session);
 
-        var pages = new[] { "/persons", Person(guest), Person(OldInstall.OwnerId), Person(guest) + "/history" };
+        var pages = new[] { "/persons", Person(guest), Person(OldInstall.OwnerId), Person(guest) + "/history", PersonAppOffPage.Address(guest, AccessHost.SecondId) };
         var posts = new (string, (string, string)[])[]
         {
             ("/persons", Answer("allow", guest, AccessHost.SecondId)),
@@ -95,9 +95,15 @@ public class PeopleAppTests
         Assert.StartsWith(AccessHost.SecondReturn + "?code=", await a.ToSecondAppAsync(a.Member));
         Assert.Contains("role=\"switch\"", (await a.GetAsync(Person(OldInstall.MemberId), a.Owner)).Html);
 
+        // off asks first: nothing is taken until the question is answered
         var off = await a.OwnerPostAsync(Person(OldInstall.MemberId), Switch(AccessHost.SecondId, "viewer", false));
-        Assert.Equal(HttpStatusCode.SeeOther, off.Status);
+        var question = PersonAppOffPage.Address(OldInstall.MemberId, AccessHost.SecondId);
+        Assert.Equal(question, off.Location);
+        Assert.Equal(before.Append("Second App=viewer").Order(), await a.RolesOfAsync("test-member"));
+        Assert.Equal(HttpStatusCode.OK, (await a.GetAsync(question, a.Owner)).Status);
+        Assert.Equal(HttpStatusCode.SeeOther, (await a.OwnerPostAsync(question)).Status);
         Assert.Equal(before, await a.RolesOfAsync("test-member"));
+        Assert.Equal(HttpStatusCode.SeeOther, (await a.GetAsync(question, a.Owner)).Status);          // nothing left to take: back to the person
         Assert.StartsWith("/oidc/no-access", await a.ToSecondAppAsync(a.Member));
         Assert.Equal(1, await a.Host.CountAsync("select count(*) from account_audit where event = 'oidc.role.remove'"));
     }

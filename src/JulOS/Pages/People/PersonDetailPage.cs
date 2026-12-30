@@ -63,9 +63,10 @@ public sealed class PersonDetailPage(ReadPersonAccess access, ListPeople list, R
             case "app":
                 if (!Guid.TryParse(form.Get("app"), out var app)) return PageResult.Fail(Error.NotFound());
                 // the switch is the whole answer: off takes the role away; on gives the chosen role, else the app's default
-                var role = form.Get("on") == "1" ? form.Get("role") is { Length: > 0 } chosen ? chosen : form.Get("default") : null;
+                if (form.Get("on") != "1") return PageResult.Redirect(PersonAppOffPage.Address(id, app));          // taking access away ends keys and links for good: it asks first, and says what ends
+                var role = form.Get("role") is { Length: > 0 } chosen ? chosen : form.Get("default");
                 var set = await c.Run(setRole, new AppRoleInput(app, id, role));
-                if (set.Ok && role is not null) await RequestNoticeWorker.ResolveAsync(notifier, c.Caller.UserId, app, id, c.Ct);          // a role given answers a waiting request
+                if (set.Ok) await RequestNoticeWorker.ResolveAsync(notifier, c.Caller.UserId, app, id, c.Ct);          // a role given answers a waiting request
                 return Done(set.Error, "persons.saved");
             case "end":
                 if (!Guid.TryParse(form.Get("session"), out var session)) return PageResult.Fail(Error.NotFound());
@@ -109,7 +110,7 @@ public sealed class PersonDetailPage(ReadPersonAccess access, ListPeople list, R
 
     /// <summary>
     /// One app's form: the role where the app has more than one, and the switch (its words are for a screen reader: the tile says which app). It saves at once and swaps the person's part of the page in place (without script: its own button).
-    /// The press is the confirmation of the role step (AUTH-15, decision 465).
+    /// The press is the confirmation of the role step (AUTH-15, decision 465); switching OFF leads to the question first (<see cref="PersonAppOffPage"/>).
     /// </summary>
     private Form Switch(PersonApp app, string? role)
     {

@@ -34,3 +34,8 @@ err.access.invite_outdated = This invitation is out of date: the roles it was ma
 err.access.invite_not_yours = This invitation is not yours to make.
 notice.access_ended.title = An app does not know yet that an access ended
 notice.access_ended.body = {app} did not take that the access of {person} ended. Block the person there yourself: their keys keep working otherwise.
+# The base's questions before a block and a delete say what ends (C-33): in JulOS also in the connected apps.
+#! override
+people.block_text = Every device is signed out; keys (such as the one of the drive), share links and the connections between apps this person allowed end. JulOS tells every connected app, so it ends the same there. The person cannot get in until they are unblocked; keys and links do not come back then.
+#! override
+people.delete_text = The person, their devices and their settings are removed. Signed-in devices, keys (such as the one of the drive), share links and the connections between apps they allowed end, and JulOS tells every connected app, so it ends the same there. This cannot be undone.

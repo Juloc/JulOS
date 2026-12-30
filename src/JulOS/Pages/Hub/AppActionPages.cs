@@ -115,6 +115,7 @@ public sealed class AppRolePage(ReadApp read, SetAppRole set, Base.Web.Notificat
     private AppView _app = default!;
     private AppPerson _person = default!;
     private string _role = "";
+    private bool _hears;
 
     private static Guid IdOf(PageContext c) => c.RouteGuid("id") ?? Guid.Empty;
 
@@ -127,6 +128,7 @@ public sealed class AppRolePage(ReadApp read, SetAppRole set, Base.Web.Notificat
         var user = UserOf(c);
         if (result.Value.People.FirstOrDefault(p => p.Id == user) is not { Owner: false } person) { c.Fail(CentreErrors.PersonMissing); return; }
         _app = result.Value.Shown;
+        _hears = result.Value.HearsAccessEnd;
         _person = person;
         _role = result.Value.Assignments.FirstOrDefault(a => a.UserId == user)?.Role ?? "";
     }
@@ -148,6 +150,7 @@ public sealed class AppRolePage(ReadApp read, SetAppRole set, Base.Web.Notificat
             [
                 new ProblemNotice(Form.Problem),
                 new Muted(new Say("centre.role_of", ("name", _person.Name), ("app", _app.Name))),
+                .. _role.Length == 0 ? Array.Empty<IComponent>() : [new Muted(new Say(_hears ? "centre.role_ends" : "centre.role_ends_login", ("app", _app.Name)))],
                 new Form($"/centre/apps/{_app.Id}/roles/{_person.Id}", new FormSelect("role", "centre.col.role", Form, choices, _role)) { Id = id },
             ],
             [], [new LinkButton($"/centre/apps/{_app.Id}", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("common.save") { FormId = id, IconName = Ic.Check }], size: 's'));

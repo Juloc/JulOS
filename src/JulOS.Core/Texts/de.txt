@@ -34,3 +34,8 @@ err.access.invite_outdated = Diese Einladung ist veraltet: Die Rollen, für die 
 err.access.invite_not_yours = Diese Einladung kannst du nicht machen.
 notice.access_ended.title = Eine App weiß noch nichts vom Ende des Zugangs
 notice.access_ended.body = {app} hat nicht angenommen, dass der Zugang von {person} endet. Sperre die Person dort selbst: Ihre Schlüssel gelten sonst weiter.
+# Die Fragen der Basis vor dem Sperren und Löschen sagen, was endet (C-33): in JulOS auch in den verbundenen Apps.
+#! override
+people.block_text = Alle Geräte werden abgemeldet; Schlüssel (etwa fürs Laufwerk), Freigabe-Links und die von der Person erlaubten Verbindungen zwischen Apps enden. JulOS sagt es jeder verbundenen App, damit sie das auch bei sich beendet. Die Person kommt erst wieder hinein, wenn sie entsperrt wird; Schlüssel und Links kommen dann nicht zurück.
+#! override
+people.delete_text = Die Person, ihre Geräte und ihre Einstellungen werden entfernt. Angemeldete Geräte, Schlüssel (etwa fürs Laufwerk), Freigabe-Links und die von ihr erlaubten Verbindungen zwischen Apps enden, und JulOS sagt es jeder verbundenen App, damit sie das auch bei sich beendet. Das lässt sich nicht rückgängig machen.

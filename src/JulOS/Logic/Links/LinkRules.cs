@@ -58,9 +58,9 @@ public static class LinkRules
 
     /// <summary>
     /// The rights only the owner of the centre gives on the consent page (decision 123): the strong ones (<c>agent</c>, <c>hosts</c>, <c>vault</c>, <c>aihost</c>, <c>google</c>, <c>updates</c>; <see cref="JulOS.Store.StoreRules.IsStrong"/>) reach a person's machines and secrets, and <c>ai</c> makes an entry at the AI app. Another
-    /// administrator may connect an app and give it every other right. An install code the owner made and the owner's tap in the store carry these rights as before; they are not a consent.
+    /// administrator may connect an app and give it every other right. <c>install</c> is the owner's too (decision 166): its key asks for install codes, and a code makes a sign-in client and an AI entry. An install code the owner made and the owner's tap in the store carry these rights as before; they are not a consent.
     /// </summary>
-    public static readonly string[] OwnerOnly = [Agent, Hosts, Vault, AiHost, Google, Updates, Ai];
+    public static readonly string[] OwnerOnly = [Agent, Hosts, Vault, AiHost, Google, Updates, Ai, Install];
 
     public static bool IsOwnerOnly(string scope) => OwnerOnly.Contains(scope);
 

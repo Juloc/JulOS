@@ -18,3 +18,5 @@ shots/
 core.[0-9]*
 docker-compose.override.yml
 pki/
+# signatures of the agent files are made at release time only
+src/JulOS/AgentFiles/*.sig

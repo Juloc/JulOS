@@ -940,12 +940,14 @@ class ThirdRound(SecondRound.__bases__[0]):
 
         def download(url, sha256, dest, opener=None):
             tmp = os.path.join(dest, "new.part")
-            data = b'AGENT_VERSION = "9.0.0"\n'
+            data = b'AGENT_VERSION = "9.0.0"\nAGENT_NAME = "julos-agent"\n'
             with open(tmp, "wb") as f:
                 f.write(data)
             self.agent.RETURN_LOCK.acquire()      # a repair starts during the download
             return tmp, data
         self.agent.fetch_verified = download
+        self.agent.fetch_signature = lambda url, opener=None: b""          # the signature itself is test_julos_agent_signing.py
+        self.agent.verify_signature = lambda data, signature, name: None
         self.agent.SCRIPT = script
         link, replies = self.link()
         link.do_update(1, {"sha256": "0" * 64, "version": "9.0.0", "path": "/agent-files/julos-agent.py"})

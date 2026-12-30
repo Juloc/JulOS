@@ -131,7 +131,7 @@ internal sealed class SignInPage(OpenerPaths openerPaths, ReadDoorState doorStat
         {
             var last = _kept[^1];
             body.Add(new Form(AccountSwitchPage.Path, new HiddenField("do", "switch"), new HiddenField("id", last.SessionId.ToString("D")),
-                new Button("accounts.back", ButtonKind.Neutral) { Wide = true, IconName = Ic.Left, Words = [("name", last.Name)] }) { Layout = "auth-form", Native = true });
+                new Button("accounts.back", ButtonKind.Neutral) { Wide = true, IconName = Ic.Left, Words = [("name", Short(last.Name))] }) { Layout = "auth-form", Native = true });
             if (_kept.Count > 1) body.Add(new El(Tag.Div, new QuietLink(AccountSwitchPage.Path, "accounts.others") { IconName = Ic.Users }).Class("auth-aside"));
         }
         if (_canRegister) body.Add(new El(Tag.Div, new QuietLink("/register", "auth.register") { IconName = Ic.Plus }).Class("auth-aside"));
@@ -147,6 +147,9 @@ internal sealed class SignInPage(OpenerPaths openerPaths, ReadDoorState doorStat
 
     private Form HubForm(string? next) =>
         new(HubPaths.Begin, [.. next is null ? [] : new IComponent[] { new HiddenField("next", next) }, new Button("auth.hub", ButtonKind.Neutral) { Wide = true, IconName = Ic.Globe, Words = [("name", _hub)] }]) { Layout = "auth-form" };
+
+    // a button does not break its words: a long name is cut, so the card stays as wide as the phone
+    private static string Short(string name) => name.Length > 18 ? name[..17] + "…" : name;
 
     private Form OidcForm(string? next) =>
         new(OidcPaths.Begin, [.. next is null ? [] : new IComponent[] { new HiddenField("next", next) }, new Button("auth.oidc", ButtonKind.Neutral) { Wide = true, IconName = Ic.Key, Words = [("name", _oidc)] }]) { Layout = "auth-form" };

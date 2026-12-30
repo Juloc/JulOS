@@ -1,5 +1,4 @@
-// Several accounts on one browser (decision 1156): a page of an account that left must not stay open, and what it kept in this browser is not the next one's.
-// The switch itself clears the browser (Clear-Site-Data); this catches the other tabs, and a browser that ignores the header (plain http).
+// Several accounts on one browser (decision 1156): a page of an account that left must not stay open. What it kept in this browser is cleared by the next page (Person.first.js).
 // a window of the desk may not load the whole page itself (its sandbox allows no top navigation): it asks the desk, which takes only this one word, from its own origin
 window.addEventListener('message', (e) => { if (window.parent === window && e.origin === location.origin && e.data === 'base.switch-account') location.assign('/account-switch'); });
 document.addEventListener('click', (e) => {
@@ -11,11 +10,6 @@ document.addEventListener('click', (e) => {
 const key = document.querySelector('a[data-account]');
 if (key) {
   const me = key.dataset.account;
-  try {
-    const last = localStorage.getItem('base.account');
-    if (last && last !== me) { localStorage.clear(); sessionStorage.clear(); }
-    localStorage.setItem('base.account', me);
-  } catch { /* storage is off: nothing is kept */ }
   if (typeof BroadcastChannel !== 'undefined') {
     const channel = new BroadcastChannel('base.account');
     channel.addEventListener('message', (e) => { if (e.data !== me) location.replace('/'); });

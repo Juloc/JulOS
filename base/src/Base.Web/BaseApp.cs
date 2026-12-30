@@ -407,6 +407,7 @@ public static class BaseApp
             return next(ctx);
         });
         app.UseMiddleware<DoorGuard>();        // an own door under /api (SEC-07) answers by its own check, before anything else looks at the request
+        app.UseMiddleware<DeskAsDoor>();       // a desk with several accounts names the person it opens the app for (decision 1156)
         app.UseResponseCompression();
         // the app's own files in its wwwroot (its icon, its worker): the base maps no endpoint for a name the app brings itself (Pwa.MapPwa), so these serve it; the browser asks every time (ETag)
         if (services.GetRequiredService<IWebHostEnvironment>().WebRootPath is { } webRoot && Directory.Exists(webRoot))

@@ -61,8 +61,8 @@ internal sealed class AccountSwitchPage(ReadKeptAccounts read, MoveKeptAccount m
         if (joinCookies.Read(c.Request) is { } waiting) await c.Run(dropJoin, waiting);
         joinCookies.Clear(ctx);
         AccountCookies.ForgetPerson(ctx, app);
-        if (result.Value.Token is not { } token) return PageResult.SignedOut("/sign-in");          // "another account": as a sign-out of this browser, only the session stays
-        ctx.Response.Headers["Clear-Site-Data"] = "\"cache\", \"storage\"";          // as a sign-out (decision 615); the next page is a whole load of the start
+        if (result.Value.Token is not { } token) return PageResult.LeftAccount("/sign-in");          // "another account": as a sign-out, only the session and the device's worker and push stay
+        ctx.Response.Headers["Clear-Site-Data"] = "\"cache\"";          // never "storage": it would remove the device's worker and push subscription; the next page clears the keys by the mark of the person
         return PageResult.SignedIn("/", token);
     }
 

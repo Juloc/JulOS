@@ -106,7 +106,7 @@ public sealed class KeptSessions(NpgsqlDataSource db, AuditStore audit, IAccount
 
     // the row lock makes two presses at once take turns: the second finds the session kept already and changes nothing
     private static async Task<bool> ParkAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid sessionId, string token, string browser, CancellationToken ct) =>
-        await conn.ExecAsync(tx, "update sessions set parked = $2, hash = $3, prev_hash = null, prev_until = null, last_seen = now() where id = $1 and parked is null", ct, sessionId, browser, SessionTokens.Hash(token)) == 1;
+        await conn.ExecAsync(tx, "update sessions set parked = $2, hash = $3, prev_hash = null, prev_until = null, confirmed_at = null, last_seen = now() where id = $1 and parked is null", ct, sessionId, browser, SessionTokens.Hash(token)) == 1;
 
     private async Task EndDoublesAsync(IEnumerable<KeptAccount> doubles, CancellationToken ct)
     {

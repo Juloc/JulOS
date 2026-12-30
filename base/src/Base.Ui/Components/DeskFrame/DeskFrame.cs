@@ -148,6 +148,11 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
     /// <summary>The words of the app search (<c>?q=</c>) the page came back with: the start popover and the drawer of the launcher show, filtered on the server.</summary>
     public string? Query { get; init; }
 
+    /// <summary>
+    /// The person the desk opens the apps for, as they know them (the hub: the <c>sub</c>), set only while this browser holds more than one account (decision 1156): every app window, widget and tile of another origin is opened with <c>desk_as</c>, and the app ends a session of anybody else. Null: nothing is added.
+    /// </summary>
+    public string? As { get; init; }
+
     /// <summary>What the person must know before going on, as words over the desk that stay until closed (the hub: an app it keeps closed, decision 1156).</summary>
     public IReadOnlyList<IComponent> Alerts { get; init; } = [];
 
@@ -315,6 +320,7 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         for (var i = 0; i < Windows.Count; i++) { Windows[i].Front = at < 0 ? null : i == at; Windows[i].Page = i == at && !Windows[i].Own ? front!.PageFor(Windows[i].Href, action) : null; }
         h.Open(Tag.BDesk); h.Class("d-desk"u8); if (at >= 0) h.Class("sw-app"u8);
         if (SaveTo is { } save) h.Set(DataSave, save);
+        if (As is not null) { h.Set(Attr.Data("desk-as"), As); h.Set(Attr.Data("desk-apps"), string.Join(' ', AsOrigins(shown))); }       // DeskAs.js adds the word to what these origins are asked for
         h.Set(Attr.Data("icons"), h.Icons.File); if (h.Icons.Filled) h.Set(Attr.Data("pack"), "filled");       // the marks of the machines are drawn by the script (ServerMark.js)
         if (state.Machines is { Count: > 0 } machines) h.Set(Attr.Data("machines"), System.Text.Json.JsonSerializer.Serialize(machines, System.Text.Json.JsonSerializerOptions.Web));
         if (Base.Service.RequestChecks.IsOwnImagePath(RemoteImage)) h.Set(Attr.Data("remote-icon"), RemoteImage!);
@@ -331,6 +337,11 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         if (WidgetCatalog.Count > 0 || shown.Count > 0) new ContextMenu("desk", DeskMenus.Desk(action, WidgetCatalog.Count > 0), new Inline(static (ref Html _) => { })) { Class = "d-wall" }.Write(ref h);
         else { h.Open(Tag.Div); h.Class("d-wall"u8); h.Close(Tag.Div); }
         var tiles = WidgetTiles.Resolve(state, WidgetCatalog);
+        if (As is { } asked)
+        {
+            var apart = AsOrigins(shown);
+            tiles = [.. tiles.Select(t => DeskFrames.OriginOf(t.Entry.Src) is { } o && apart.Contains(o) ? (t.Entry with { Also = "&desk_as=" + Uri.EscapeDataString(asked) }, t.Size) : t)];
+        }
         h.Open(Tag.Main); h.Class("d-work"u8); h.Set(Attr.Id, "main"); h.Set(Attr.Tabindex, "-1");
         WriteIcons(ref h, shown, byId, tiles, origins);
         foreach (var window in Windows) window.Write(ref h, Framed(window));
@@ -356,6 +367,10 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         ZoneReporter.Write(ref h, caller);
         WriteAlerts(ref h);
     }
+
+    // the origins of the apps the desk opens: what a window may frame, what a tile leads to and where a widget comes from
+    private List<string> AsOrigins(IReadOnlyList<AppEntry> shown) =>
+        [.. Origins.Concat(shown.Select(a => DeskFrames.OriginOf(a.Href))).Concat(WidgetCatalog.Select(w => DeskFrames.OriginOf(w.Src))).OfType<string>().Distinct(StringComparer.Ordinal)];
 
     // the toasts that stay until the person closes them, over the desk
     private void WriteAlerts(ref Html h)

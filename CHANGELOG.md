@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- Whoever loses access loses it everywhere at once, and the question says what ends; only the owner touches the owner
 - Losing access ends everything in the apps: when a person loses their role in an app, is blocked or deleted, JulOS tells every app, and apps on base 2.0.1-dev.189 end their sessions, keys (such as the drive's) and links. The question before says what ends; if an app does not take it, the owner gets a notice.
 - Only the owner: another administrator can no longer block, lower or delete the owner, and cannot get a new key with the owner's rights by reconnecting an app. The right to ask for install codes is the owner's too (base 2.0.1-dev.189).
 - Several accounts on one computer: switch between them from the desk; every app shows only the person at the desk

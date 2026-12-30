@@ -13,7 +13,7 @@ namespace JulOS.Tests.Links;
 /// </summary>
 public class OwnerRightsTests
 {
-    private static readonly string[] OwnerOnly = ["agent", "hosts", "vault", "aihost", "google", "updates", "ai"];
+    private static readonly string[] OwnerOnly = ["agent", "hosts", "vault", "aihost", "google", "updates", "ai", "install"];
 
     private static string Str(JsonElement e, params string[] path) { foreach (var p in path) e = e.GetProperty(p); return e.GetString()!; }
 
@@ -40,7 +40,7 @@ public class OwnerRightsTests
     {
         Assert.Equal(OwnerOnly.Order(), LinkRules.OwnerOnly.Order());
         foreach (var scope in LinkRules.Scopes.Select(s => s.Key).Where(StoreRules.IsStrong)) Assert.True(LinkRules.IsOwnerOnly(scope), scope);
-        foreach (var plain in new[] { "signin", "tools", "notify", "install", "report" }) Assert.False(LinkRules.IsOwnerOnly(plain), plain);
+        foreach (var plain in new[] { "signin", "tools", "notify", "report" }) Assert.False(LinkRules.IsOwnerOnly(plain), plain);
         await Task.CompletedTask;
     }
 
@@ -87,7 +87,7 @@ public class OwnerRightsTests
         Assert.StartsWith("cak_", Str(answer, "key"));
         Assert.Single(h.Ai.Entries);
         // and each one alone, for a second app of the owner
-        foreach (var right in OwnerOnly)
+        foreach (var right in OwnerOnly.Except(["install"]))          // the docker app's own, at its address alone
         {
             var app = await h.ConnectAsync("tools," + right);
             Assert.Contains(right, app.GetProperty("scopes").EnumerateArray().Select(x => x.GetString()));
@@ -95,20 +95,31 @@ public class OwnerRightsTests
     }
 
     [Fact]
-    public async Task A_reconnect_by_another_administrator_that_adds_no_owner_only_right_keeps_what_the_owner_gave()
+    public async Task A_second_administrator_gets_no_key_with_the_owners_rights_by_a_reconnect_and_the_old_key_stays()
     {
         await using var h = await HostAsync();
         var first = await h.ConnectAsync("tools,hosts");          // the owner gives hosts
         Assert.Contains("hosts", first.GetProperty("scopes").EnumerateArray().Select(x => x.GetString()));
-        // the member reconnects the same app and asks for tools alone: nothing owner-only is added, so it goes through and the owner's right stays
-        var (code, exchange, body) = await ConsentAsync(h, h.Member, OldInstall.MemberId, "tools");
+        async Task<string?> KeyAsync() => await h.Centre.Data.ScalarAsync<string>("select key_hash from connected_apps where key_hash is not null and revoked_at is null", CancellationToken.None);
+        var key = await KeyAsync();
+        // the member reconnects the same app with a proof of their own and asks for tools alone: the new key would hold hosts too
+        var (code, exchange, _) = await ConsentAsync(h, h.Member, OldInstall.MemberId, "tools");
         Assert.NotNull(code);
+        Assert.NotEqual(HttpStatusCode.OK, exchange);
+        Assert.Equal(key, await KeyAsync());
+        // the owner reconnects it as before
+        var again = await h.ConnectAsync("tools");
+        Assert.Contains("hosts", again.GetProperty("scopes").EnumerateArray().Select(x => x.GetString()));
+    }
+
+    [Fact]
+    public async Task A_second_administrator_still_reconnects_an_app_that_holds_no_owner_only_right()
+    {
+        await using var h = await HostAsync();
+        await h.ConnectAsync("tools");
+        var (_, exchange, body) = await ConsentAsync(h, h.Member, OldInstall.MemberId, "tools", "notify");
         Assert.Equal(HttpStatusCode.OK, exchange);
-        Assert.Contains("hosts", body.GetProperty("scopes").EnumerateArray().Select(x => x.GetString()));
-        // asking for a right it did not hold is still the owner's
-        var (_, again, _) = await ConsentAsync(h, h.Member, OldInstall.MemberId, "tools", "agent");
-        Assert.NotEqual(HttpStatusCode.OK, again);
-        Assert.DoesNotContain("agent", await h.Centre.Data.ScalarAsync<string[]>("select scopes from connected_apps where key_hash is not null", CancellationToken.None) ?? []);
+        Assert.Equal(["notify", "tools"], body.GetProperty("scopes").EnumerateArray().Select(x => x.GetString()!).Order().ToArray());
     }
 
     [Fact]

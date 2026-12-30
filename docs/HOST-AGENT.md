@@ -199,7 +199,7 @@ Answer shape: `{"state", "at", "stale", "error"?, "info"|"updates"|"services"|"d
 (`error` is a short code such as `timeout`, `apt_failed`, `invalid_answer`; free text of the agent is never passed on). On `offline` and `error` the last good data is still returned with `stale: true`.
 
 - **Cache, and one small exception to "no polling".** The server asks the agent when a browser asks it (someone is looking), keeps each answer in memory for **60 seconds** per host and kind, and lets simultaneous requests share one question.
-  **Exception (since [SHELL-UMBAU.md](SHELL-UMBAU.md) item 15):** for the curves of the hosts overview, a sampler asks every **connected** host agent with `sysinfo` once every **5 minutes** for its system values (one request, through the same 60-second cache, so it costs nothing while someone looks anyway). It keeps 24 hours per host (288 points: CPU load per core, RAM, main disk, highest temperature) **in memory only**; nothing is written to disk, and after a restart the curves start empty. Hosts without a connected agent are skipped; a host whose agent fails waits 1, 2, 4, 8 and at most 12 rounds (one hour). It never asks for updates, services or Docker on its own.
+  **Exception (since SHELL-UMBAU.md (git history) item 15):** for the curves of the hosts overview, a sampler asks every **connected** host agent with `sysinfo` once every **5 minutes** for its system values (one request, through the same 60-second cache, so it costs nothing while someone looks anyway). It keeps 24 hours per host (288 points: CPU load per core, RAM, main disk, highest temperature) **in memory only**; nothing is written to disk, and after a restart the curves start empty. Hosts without a connected agent are skipped; a host whose agent fails waits 1, 2, 4, 8 and at most 12 rounds (one hour). It never asks for updates, services or Docker on its own.
   `?fresh=1` (the "Neu lesen" button) may read again, but not more often than every **15 seconds**. The browser asks only while the Hosts view or the Server page is drawn.
 - **Allowlist.** The server sends exactly four paths (`/v1/host/sysinfo|updates|services|docker`), chosen by the endpoint, never by the browser, and only when the agent announced the capability.
 - **Limits.** Answers are at most 600 kB (link limit), packages 500, containers 100, other lists 64 entries. Every field is read one by one: texts are cut and stripped of control characters, numbers clamped, wrong types dropped,
@@ -241,7 +241,7 @@ The design follows INTEGRATIONS.md (git history) section 3. For this agent speci
 
 ## Actions (stage 3)
 
-**Second factor (0.18):** `actions/prepare` (the first step) needs a fresh authenticator code of the session (`403 step_up_required`, window 10 minutes by default, see [SECURITY-REVIEW.md](SECURITY-REVIEW.md), "Second factor for actions"); the confirmation and `run` stay as described below. The same applies to the control level, agent codes, agent update and removal.
+**Second factor (0.18):** `actions/prepare` (the first step) needs a fresh authenticator code of the session (`403 step_up_required`, window 10 minutes by default, see SECURITY-REVIEW.md (git history), "Second factor for actions"); the confirmation and `run` stay as described below. The same applies to the control level, agent codes, agent update and removal.
 
 Actions are the first thing in JulOS that changes a machine, so they are built to be hard to trigger by accident, by a stolen browser tab, or by a hostile agent.
 

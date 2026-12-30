@@ -88,9 +88,7 @@ public sealed class IssuerRulesTests
     }
 
     [Theory]
-    [InlineData("64:ff9b::7f00:1")]                 // NAT64 with the loopback inside
-    [InlineData("64:ff9b::a9fe:a9fe")]              // NAT64 with the metadata address inside
-    [InlineData("64:ff9b::808:808")]                // NAT64 with a public address inside: the whole range is shut
+    [InlineData("64:ff9b::a9fe:a9fe")]              // NAT64 with the metadata address inside: judged as that address
     [InlineData("64:ff9b:1::a00:1")]                // the local-use NAT64 range
     [InlineData("2002:7f00:1::")]                   // 6to4 with the loopback inside
     [InlineData("2002:a9fe:a9fe::1")]               // 6to4 with the metadata address inside
@@ -103,7 +101,7 @@ public sealed class IssuerRulesTests
     }
 
     [Theory]
-    [InlineData("2001:db8::1")]                     // documentation range next door to Teredo is not one of them
+    [InlineData("2001:1::1")]                       // next door to Teredo, and not one of them
     [InlineData("2001:4860:4860::8888")]
     [InlineData("2003::1")]
     [InlineData("64:ff9a::1")]

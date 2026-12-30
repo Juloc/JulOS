@@ -110,4 +110,15 @@ public static class AppRegistry
     /// <summary>Puts the sessions of an app into the queue of the logout tokens (<paramref name="userId"/> null: of everybody), so the apps hear that they end; the same statement as the flow's (<see cref="IssuerFlow.EnqueueSql"/>).</summary>
     public static ValueTask<int> EndSessionsAsync(SqlTx tx, Guid appId, Guid? userId, string reason, DateTimeOffset now, CancellationToken ct) =>
         tx.ExecAsync(IssuerFlow.EnqueueSql, ct, appId, null, userId, reason, now);
+
+    /// <summary>A person's role in an app went (taken, or the app no longer offers it): their sessions there end, and when no other right lets them in the app is told that the access ENDED.</summary>
+    public static async ValueTask EndAccessAsync(SqlTx tx, Guid appId, Guid userId, DateTimeOffset now, CancellationToken ct)
+    {
+        await EndSessionsAsync(tx, appId, userId, "role_removed", now, ct);
+        await TellAccessLostAsync(tx, appId, userId, now, ct);
+    }
+
+    /// <summary>Tells the app that the person's access ended, when they may not use it now (<see cref="IssuerFlow.AccessLostSql"/>); else nothing.</summary>
+    public static async ValueTask TellAccessLostAsync(SqlTx tx, Guid appId, Guid userId, DateTimeOffset now, CancellationToken ct) =>
+        await tx.ExecAsync(IssuerFlow.AccessLostSql, ct, appId, userId, "role_removed", now);
 }

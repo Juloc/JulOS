@@ -66,7 +66,7 @@ public static class StandardClients
         {
             await tx.ExecAsync("update oidc_apps set roles = $2 where id = $1", ct, id, cleanRoles);
             foreach (var person in await tx.QueryAsync("delete from oidc_roles where app_id = $1 and not (role = any($2)) returning user_id", r => r.GetGuid(0), ct, id, cleanRoles))
-                await AppRegistry.EndSessionsAsync(tx, id, person, "role_removed", now, ct);
+                await AppRegistry.EndAccessAsync(tx, id, person, now, ct);
         }
         // another algorithm: what was signed with the old one is not carried over, so the people sign in again (their sessions in the app end, the refresh tokens and access tokens go)
         if (rows[0].Alg != alg)

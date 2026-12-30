@@ -82,7 +82,7 @@ public sealed class AppEditPage(ReadApp read, UpdateApp update) : Page
     {
         const string id = "app-edit-form";
         page.Title("centre.edit_title").AddDialog(new DialogCard("centre.edit_title", $"/centre/apps/{_app.Id}",
-            [new ProblemNotice(Form.Problem), new Form($"/centre/apps/{_app.Id}/edit", AppFields.Controls(Form, _app)) { Id = id }],
+            [new ProblemNotice(Form.Problem), new Form($"/centre/apps/{_app.Id}/edit", AppFields.Controls(Form, _app)) { Id = id }, new Muted("centre.edit_roles_ends")],
             [], [new LinkButton($"/centre/apps/{_app.Id}", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("common.save") { FormId = id, IconName = Ic.Check }]));
     }
 }

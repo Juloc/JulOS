@@ -24,7 +24,7 @@ public sealed class ReopenAppRequest(AuditStore audit, TimeProvider clock) : Ser
         if (c.In.WasAllowed)
         {
             if (await AppRegistry.SetRoleAsync(c.Tx, app.Id, c.In.UserId, null, c.Ct))
-                await AppRegistry.EndSessionsAsync(c.Tx, app.Id, c.In.UserId, "role_removed", clock.GetUtcNow(), c.Ct);
+                await AppRegistry.EndAccessAsync(c.Tx, app.Id, c.In.UserId, clock.GetUtcNow(), c.Ct);
         }
         else await c.Tx.ExecAsync("delete from app_request_refusals where user_id = $1 and app_id = $2", c.Ct, c.In.UserId, app.Id);
         await c.Tx.ExecAsync("insert into app_requests (user_id, app_id, notified) values ($1, $2, true) on conflict (user_id, app_id) do nothing", c.Ct, c.In.UserId, app.Id);

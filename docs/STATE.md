@@ -1,24 +1,31 @@
 # State
 
-As of 27 Dec 2026.
+As of 30 Dec 2026.
 
 ## What runs
 
-- v1.0.1-dev.45, since 26 Dec 2026.
-- Desk with windows and dock, sign-in for the linked apps, store, updates door, backup, machines, Google set up once, AI switches per app.
+- Latest version built on `dev`: see the newest tag and `Directory.Build.props`. Last recorded on the server: v1.0.1-dev.45 (26 Dec 2026).
+- Desk with windows and dock, several accounts on one browser, sign-in for the linked apps, store, updates door, backup, machines, Google set up once, the person's settings and AI switches in every app.
+- Losing access (role taken, blocked, deleted) is told to the apps (`access_ended`), and the question before says what ends. An app ends keys and links only with base 2.0.1-dev.189 or newer.
 
 ## Open: faults first
+
+As recorded on 27 Dec, not checked since:
 
 - On the phone: keep the app bar, apps vanishing after turning, "no connection" staying.
 - After a reload on the phone JulOS loads instead of the open app.
 - Store, pictures and "connect with JulOS" lead out of the window.
-- Language: every app has its own setting; the one in JulOS applies to JulOS only.
 - Notifications do not arrive: no device is registered.
 
 ## Next
 
 - All updates in one place (apps, machines, JulOS itself).
-- Search over everything, account switching and family, windows like on a desktop, full screen when installed, new icons, own wallpaper.
+- Search over everything, family, windows like on a desktop, full screen when installed, new icons, own wallpaper.
+- The first-start guide installs the docker app and Caddy itself (needs the docker app's core program).
+
+## Questions for the owner
+
+- Should refusing a request for an app also remove the account that never got a role?
 
 ## Follow-ups
 

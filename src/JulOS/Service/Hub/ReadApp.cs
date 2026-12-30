@@ -19,11 +19,16 @@ public sealed class ReadApp(JulOS.Desktop.DeskMemory desk) : Service<Guid, AppDe
         var roles = batch.Add(AppRegistry.AssignmentsSql + " where app_id = $1", AppRegistry.ReadAssignment, c.In);
         var requests = batch.Add(AppRegistry.RequestsSql, AppRegistry.ReadRequest, c.In);
         var link = batch.Add(JulOS.Links.LinkStore.ViewSql, JulOS.Links.LinkStore.ReadView, c.In);          // where the app came from, when it is linked (step 4)
+        var foreign = batch.Add("select 1 from oidc_apps where id = $1 and kind = 'standard'", static r => r.GetInt32(0), c.In);
         await batch.RunAsync(c.Ct);
 
         if (!people.Items.Any(p => p.Owner && p.Id == c.UserId)) return CentreErrors.OwnerOnly;
         if (app.Items.Count == 0) return CentreErrors.AppMissing;
         var view = app.Items[0];
-        return new AppDetail(view, people.Items, roles.Items, requests.Items, link.Items.FirstOrDefault()) { Shown = view with { Name = desk.NameOf(view.Id, view.Name, c.Caller) } };
+        return new AppDetail(view, people.Items, roles.Items, requests.Items, link.Items.FirstOrDefault())
+        {
+            Shown = view with { Name = desk.NameOf(view.Id, view.Name, c.Caller) },
+            HearsAccessEnd = foreign.Items.Count == 0 && view.BackchannelUri is not null,
+        };
     }
 }

@@ -1,16 +1,18 @@
 using Base.Accounts;
 using Base.Core;
 using Base.Service;
+using Base.Ui;
+using Base.Web.Notifications;
 
 namespace JulOS.Hub;
 
 /// <summary>
 /// One round of the back-channel logout (OpenID Connect Back-Channel Logout 1.0; moved from the old <c>OidcLogoutService</c>). When a session of JulOS ends, every app that got a token for it receives a signed logout token at its registered address (and only there).
 /// The way: every grant whose session is not valid any more is put into the queue (it does not matter how the session ended), every entry that is due is delivered (<see cref="LogoutDelivery"/>), a failure is tried again after 10 s, 1 min, 5 min and 30 min (five tries in
-/// all), and the result stands in the security history. The apps are served at the same time, within one app one after another and only up to the first failure: a dead or slow app holds no other back. The entries are taken fairly across the apps (<see cref="IssuerFlow.DueLogoutsAsync"/>), and when an app was not reached the rest of its due entries wait as long as the failed one (<see cref="IssuerFlow.PushBackAppAsync"/>), so a dead app is not asked again and again with every entry it has. Now and then it cleans up.
+/// all), and the result stands in the security history. An entry that says "access ended" and is given up (or may not be sent) also becomes a notice to the owner of the centre. The apps are served at the same time, within one app one after another and only up to the first failure: a dead or slow app holds no other back. The entries are taken fairly across the apps (<see cref="IssuerFlow.DueLogoutsAsync"/>), and when an app was not reached the rest of its due entries wait as long as the failed one (<see cref="IssuerFlow.PushBackAppAsync"/>), so a dead app is not asked again and again with every entry it has. Now and then it cleans up.
 /// System: the worker of the host calls it (<c>IssuerLogoutWorker</c>), no person and no address. Execute: it calls other servers and must not sit in a transaction or hold a connection (<see cref="Op.Execute"/>). Gives the number of deliveries tried.
 /// </summary>
-public sealed class DeliverLogoutTokens(IssuerFlow flow, IssuerKeys keys, IssuerCentre centre, LogoutDelivery delivery, AuditStore audit, TimeProvider clock, Npgsql.NpgsqlDataSource db, ILogger<DeliverLogoutTokens> log) : Service<None, int>
+public sealed class DeliverLogoutTokens(IssuerFlow flow, IssuerKeys keys, IssuerCentre centre, LogoutDelivery delivery, AuditStore audit, Notifier notifier, TextCatalog texts, TimeProvider clock, Npgsql.NpgsqlDataSource db, ILogger<DeliverLogoutTokens> log) : Service<None, int>
 {
     /// <summary>The wait after the n-th failed try; after that it is over.</summary>
     public static readonly TimeSpan[] Backoff = [TimeSpan.FromSeconds(10), TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(30)];
@@ -57,6 +59,7 @@ public sealed class DeliverLogoutTokens(IssuerFlow flow, IssuerKeys keys, Issuer
             case DeliveryOutcome.Skipped:
                 await flow.FinishLogoutAsync(job.Id, result, now, ct);
                 if (result != "no_uri") await AuditAsync(job, job.Settings ? "oidc.settings.failed" : "oidc.logout.failed", $"{job.AppName}: {job.UserName} (address not allowed)");
+                if (job.AccessEnded) await TellOwnerAsync(job, ct);
                 return (true, default);
             case DeliveryOutcome.NotReady:
                 log.LogWarning("OIDC: the logout token for {App} waits, the issuer or the signing key is missing.", job.AppName);
@@ -79,8 +82,27 @@ public sealed class DeliverLogoutTokens(IssuerFlow flow, IssuerKeys keys, Issuer
                 }
                 await flow.FinishLogoutAsync(job.Id, result, now, ct);
                 await AuditAsync(job, job.Settings ? "oidc.settings.failed" : "oidc.logout.failed", $"{job.AppName}: {job.UserName}");
+                if (job.AccessEnded) await TellOwnerAsync(job, ct);          // the app still takes the person's keys: somebody has to know
                 return (reached, Backoff[0]);
         }
+    }
+
+    public const string NoticeKind = "access-ended";
+
+    /// <summary>An entry that says "access ended" is given up: the owner of the centre gets a notice that names the app and the person, so they can block the person there.</summary>
+    private async Task TellOwnerAsync(LogoutJob job, CancellationToken ct)
+    {
+        try
+        {
+            if (await flow.OwnerAsync(ct) is not { } owner) return;
+            var set = texts.For(owner.Language);
+            string Text(string key) => System.Text.Encoding.UTF8.GetString(set.Get(key));          // the values of a text set are HTML encoded, the notice takes plain text
+            static string Plain(string s) => new([.. s.Where(c => !char.IsControl(c))]);
+            var body = System.Net.WebUtility.HtmlDecode(Text("notice.access_ended.body")).Replace("{person}", Plain(job.UserName)).Replace("{app}", Plain(job.AppName));
+            await notifier.SendAsync(owner.Id, new NotificationDraft(NoticeKind, System.Net.WebUtility.HtmlDecode(Text("notice.access_ended.title")),
+                body.Length > NotificationRules.MaxBody ? body[..NotificationRules.MaxBody] : body, $"/centre/apps/{job.AppId:D}", "warn", job.AppId.ToString("N") + job.Sub.ToString("N")), ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException) { log.LogError(e, "The owner could not be told that {App} did not take the end of an access", job.AppName); }
     }
 
     private async Task AuditAsync(LogoutJob job, string evt, string detail)

@@ -10,7 +10,7 @@ namespace JulOS.Hub;
 /// The middleware of the owner rule on the base's <c>/people</c> pages (<see cref="PeopleOwnerRule"/>, decisions 18 and 122, decision 131). The base has no hook before a change of a person (<c>IPersonChanged</c> comes after the commit and
 /// <c>PeopleService</c> is sealed), so the guard stands in front of the pages, between <c>UseBase</c> and <c>MapBase</c>: a POST under <c>/people</c> that gives the role admin or touches the owner or an administrator is answered 403 for anybody
 /// who is not the pinned owner, and the owner's own account is held to the same (no lowering of their role, no block, no deletion of themself), before the page, the "Really?" step or any service runs. The session is read the way a second process reads it (<see cref="SessionReader"/>: no rotation, no cookie). A body that is no small form is refused for
-/// a person who is not the owner (the base's own limit for these pages is 4 kB). Only the sign-in service calls it; JulOS behaves as before.
+/// a person who is not the owner (the base's own limit for these pages is 4 kB). JulOS and the sign-in service both call it: what only the owner may do is the same at both doors.
 /// </summary>
 public static class PeopleOwnerGuard
 {

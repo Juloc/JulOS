@@ -66,7 +66,7 @@ public sealed class ExchangeAuthorizationCode(IssuerCentre centre, IssuerApps ap
         if (await apps.RoleOfAsync(app, session.UserId, c.Ct) is not { } role) return await Burn("No access to this app.");
 
         var scopes = row.Scope.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var sid = await IssuerFlow.UpsertGrantAsync(tx, row.SessionId, app.Id, session.UserId, session.Sub, session.UserName, now, c.Ct);
+        var sid = await IssuerFlow.UpsertGrantAsync(tx, row.SessionId, app.Id, session.UserId, session.Sub, session.UserName, now, c.Ct, row.Browser);
         MintedTokens tokens;
         try { tokens = await mint.MintAsync(tx, app, issuer, session, row.SessionId, role, scopes, sid, row.Nonce, row.AuthTime, now, codeHash, c.Ct); }
         catch (IssuerKeysUnusableException) { return Err(503, "temporarily_unavailable", "Signing in through JulOS is not set up."); }

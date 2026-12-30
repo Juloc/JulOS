@@ -48,9 +48,9 @@ public sealed class IssuerFlow(NpgsqlDataSource db)
     }
 
     /// <summary>Notes that this session gave the app a token, in the redeeming transaction. Gives the "sid" (the same for a session and an app; not the value of the cookie).</summary>
-    public static async ValueTask<string> UpsertGrantAsync(SqlTx tx, Guid sessionId, Guid appId, Guid userId, Guid sub, string userName, DateTimeOffset now, CancellationToken ct = default) =>
-        (await tx.QueryAsync("insert into oidc_grants (session_id, app_id, user_id, sub, user_name, sid, issued_at) values ($1, $2, $3, $4, $5, $6, $7) on conflict (session_id, app_id) do update set issued_at = excluded.issued_at returning sid",
-            r => r.GetString(0), ct, sessionId, appId, userId, sub, userName, IssuerRules.NewSid(), now))[0];
+    public static async ValueTask<string> UpsertGrantAsync(SqlTx tx, Guid sessionId, Guid appId, Guid userId, Guid sub, string userName, DateTimeOffset now, CancellationToken ct = default, string? browser = null) =>
+        (await tx.QueryAsync("insert into oidc_grants (session_id, app_id, user_id, sub, user_name, sid, issued_at, browser) values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict (session_id, app_id) do update set issued_at = excluded.issued_at, browser = coalesce(excluded.browser, oidc_grants.browser) returning sid",
+            r => r.GetString(0), ct, sessionId, appId, userId, sub, userName, IssuerRules.NewSid(), now, browser))[0];
 
     public static ValueTask<int> AddAccessTokenAsync(SqlTx tx, string tokenHash, Guid appId, Guid userId, Guid sessionId, string codeHash, string scope, DateTimeOffset expires, CancellationToken ct = default) =>
         tx.ExecAsync("insert into oidc_tokens (hash, app_id, user_id, session_id, code_hash, scope, expires_at) values ($1, $2, $3, $4, $5, $6, $7)", ct, tokenHash, appId, userId, sessionId, codeHash, scope, expires);
@@ -142,10 +142,10 @@ public sealed class IssuerFlow(NpgsqlDataSource db)
         db.ExecAsync($@"with ended as (
               delete from oidc_grants g
               where not exists (select 1 from sessions s join users u on u.id = s.user_id where s.id = g.session_id and {Valid})
-              returning g.app_id, g.sub, g.user_name, g.sid, g.session_id),
+              returning g.app_id, g.sub, g.user_name, g.sid, g.session_id, g.browser),
             gone as (delete from oidc_refresh f where not exists (select 1 from sessions s join users u on u.id = s.user_id where s.id = f.session_id and {Valid}))
             insert into oidc_logouts (app_id, sub, user_name, sid, reason, created_at, next_at, browser)
-              select e.app_id, e.sub, e.user_name, e.sid, 'session_ended', $1, $1, (select s.parked from sessions s where s.id = e.session_id) from ended e", ct, now);
+              select e.app_id, e.sub, e.user_name, e.sid, 'session_ended', $1, $1, coalesce((select s.parked from sessions s where s.id = e.session_id), e.browser) from ended e", ct, now);
 
     // ---- several accounts on one browser (the base's decision 1156) ----
 
@@ -165,8 +165,8 @@ public sealed class IssuerFlow(NpgsqlDataSource db)
             await conn.ExecAsync(tx, "delete from oidc_codes where session_id = $1", ct, sessionId);
             await conn.ExecAsync(tx, "delete from oidc_tokens where session_id = $1", ct, sessionId);
             await conn.ExecAsync(tx, "delete from oidc_refresh where session_id = $1", ct, sessionId);
-            await conn.ExecAsync(tx, @"insert into oidc_logouts (app_id, sub, user_name, sid, reason, created_at, next_at)
-                select app_id, sub, user_name, sid, 'account_switched', $2, $3 from oidc_grants where session_id = $1 and issued_at > $4", ct, sessionId, now, now + SecondTell, now - FreshGrant);
+            await conn.ExecAsync(tx, @"insert into oidc_logouts (app_id, sub, user_name, sid, reason, created_at, next_at, browser)
+                select app_id, sub, user_name, sid, 'account_switched', $2, $3, $5::text from oidc_grants where session_id = $1 and issued_at > $4", ct, sessionId, now, now + SecondTell, now - FreshGrant, browser);
             return await conn.ExecAsync(tx, @"with moved as (delete from oidc_grants where session_id = $1 returning app_id, sub, user_name, sid)
                 insert into oidc_logouts (app_id, sub, user_name, sid, reason, created_at, next_at, browser) select app_id, sub, user_name, sid, 'account_switched', $3, $3, $2::text from moved", ct, sessionId, browser, now);
         }, ct);
@@ -186,9 +186,9 @@ public sealed class IssuerFlow(NpgsqlDataSource db)
     /// <summary>The statement behind <see cref="EnqueueLogoutsAsync(Guid, Guid?, Guid?, string, DateTimeOffset, CancellationToken)"/>; the administration runs it inside its own transaction (<see cref="AppRegistry"/>), with the same parameters.</summary>
     public const string EnqueueSql = @"with moved as (
               delete from oidc_grants where app_id = $1 and ($2::uuid is null or session_id = $2) and ($3::uuid is null or user_id = $3)
-              returning app_id, sub, user_name, sid),
+              returning app_id, sub, user_name, sid, browser),
             gone as (delete from oidc_refresh where app_id = $1 and ($2::uuid is null or session_id = $2) and ($3::uuid is null or user_id = $3))
-            insert into oidc_logouts (app_id, sub, user_name, sid, reason, created_at, next_at) select app_id, sub, user_name, sid, $4, $5, $5 from moved";
+            insert into oidc_logouts (app_id, sub, user_name, sid, reason, created_at, next_at, browser) select app_id, sub, user_name, sid, $4, $5, $5, browser from moved";
 
     public Task<int> EnqueueLogoutsAsync(Guid appId, Guid? sessionId, Guid? userId, string reason, DateTimeOffset now, CancellationToken ct = default) =>
         db.ExecAsync(EnqueueSql, ct, appId, sessionId, userId, reason, now);

@@ -80,7 +80,11 @@ Base decision 1156 (`SeveralAccounts`): each account signs in once with its own 
 3. The queue is sent at once; the person waits at most 3 seconds. Each app ends the sessions of that `sid` and the next silent sign-in is the next person.
 4. An app that did not take its token: the desk on this browser keeps its windows, widgets and tile closed for every other person and says why. Such a token is never given up (every 30 minutes after the fifth try). It opens again when the token arrived, when the person it belongs to is back, or when the app signed in anew on this browser. An app without a back-channel address stays closed for other persons there as long as a session can live (180 days).
 
-Not covered: a session an app made with its own password or passkey; what an app keeps in the browser under its own address; a link from a notice or a bookmark that opens a closed app in a tab of its own.
+5. While the browser holds more than one account the desk adds `desk_as=<sub>` to what it opens; an app on this base ends a session of anybody else, also one of its own password or passkey. An app that names an older base stays closed meanwhile. Every grant remembers its browser, so a logout token queued by any way (role lost, app blocked, session ran out) keeps the app closed there.
+
+Which answers to a logout token count as what: base decision 1156.
+
+Not covered: a session an app made with its own password or passkey when the app is opened by its own address or from another site than the desk; a link from a notice or a bookmark that opens a closed app in a tab of its own.
 
 ## Keys
 

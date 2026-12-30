@@ -129,6 +129,9 @@ public class AccountSwitchTests
         Assert.Equal(1, await host.CountAsync("select count(*) from oidc_logouts where browser is not null and result = 'ok'"));
         Assert.Equal(HttpStatusCode.BadRequest, (await host.TokenAsync(waiting)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await UserInfoAsync(host, first.AccessToken)).StatusCode);
+        // a grant this young is told a second time, and the app stays closed until that token is there too
+        host.Clock.Advance(IssuerFlow.SecondTell + TimeSpan.FromSeconds(1));
+        await host.DeliverAsync();
         Assert.Empty(await ClosedForAsync(host, OldInstall.OwnerId));
 
         // the silent sign-in of the app gives the second person
@@ -265,5 +268,119 @@ public class AccountSwitchTests
         Assert.Equal("/account-switch", out1.Headers.Location!.OriginalString);
         await browser.SwitchToAsync(OldInstall.MemberId);
         Assert.Equal([OldInstall.AppId], await ClosedForAsync(host, OldInstall.MemberId));
+    }
+
+    // ---- grants that another way queued, refusals, the second token (second reader, 30 Dec) ----
+
+    [Fact]
+    public async Task A_grant_queued_by_a_lost_role_or_by_the_sweep_keeps_the_app_closed_for_the_next_person()
+    {
+        foreach (var sweep in new[] { false, true })
+        {
+            var (host, browser) = await StartAsync();
+            await using var _ = host;
+            await browser.SignInAsync();
+            host.AppAnswer = () => new HttpResponseMessage(HttpStatusCode.InternalServerError);
+            var flow = host.Kit.App.Services.GetRequiredService<IssuerFlow>();
+            if (sweep)
+            {
+                // the session ran out without a sign-out: only the sweep sees it
+                await host.Data.ExecAsync("update sessions set last_seen = now() - interval '40 days' where user_id = $1", CancellationToken.None, OldInstall.MemberId);
+                await host.DeliverAsync();
+            }
+            else await flow.EnqueueLogoutsAsync(OldInstall.AppId, OldInstall.MemberId, "role", host.Clock.GetUtcNow());
+            Assert.Equal(0, await host.CountAsync("select count(*) from oidc_grants"));
+            Assert.Equal([OldInstall.AppId], await ClosedForAsync(host, OldInstall.OwnerId));
+        }
+    }
+
+    private static async Task<IssuerHost> TwoQueuedAsync()
+    {
+        var (host, browser) = await StartAsync();
+        await browser.SignInAsync();
+        browser.Session = await host.SessionOfAsync(OldInstall.MemberId);
+        await browser.SignInAsync();
+        await host.Kit.App.Services.GetRequiredService<IssuerFlow>().EnqueueLogoutsAsync(OldInstall.AppId, OldInstall.MemberId, "role", host.Clock.GetUtcNow());
+        return host;
+    }
+
+    [Fact]
+    public async Task A_token_an_app_refuses_holds_up_no_other_and_only_an_app_that_cannot_be_reached_is_held_back()
+    {
+        foreach (var (status, sent) in new[] { (HttpStatusCode.BadRequest, 2), (HttpStatusCode.Forbidden, 2), (HttpStatusCode.InternalServerError, 1), (HttpStatusCode.TooManyRequests, 1) })
+        {
+            await using var host = await TwoQueuedAsync();
+            var first = true;
+            host.AppAnswer = () => { var answer = new HttpResponseMessage(first ? status : HttpStatusCode.NoContent); first = false; return answer; };
+            await host.DeliverAsync();
+            Assert.True(sent == host.Posted.Count, $"{status}: {host.Posted.Count} sent");
+            Assert.Equal(1, await host.CountAsync("select count(*) from oidc_logouts where done_at is null and attempts = 1"));
+        }
+    }
+
+    [Fact]
+    public async Task An_app_that_says_the_session_is_unknown_has_nothing_left_to_end()
+    {
+        foreach (var (status, body, done) in new[] { (HttpStatusCode.Gone, "", true), (HttpStatusCode.BadRequest, "{\"error\":\"unknown_sid\"}", true), (HttpStatusCode.NotFound, "", false), (HttpStatusCode.BadRequest, "{\"error\":\"invalid_request\"}", false) })
+        {
+            await using var host = await TwoQueuedAsync();
+            host.AppAnswer = () => new HttpResponseMessage(status) { Content = new StringContent(body) };
+            await host.DeliverAsync();
+            Assert.True((done ? 2 : 0) == await host.CountAsync("select count(*) from oidc_logouts where result = 'ok'"), status + " " + body);
+        }
+    }
+
+    [Fact]
+    public async Task The_second_token_of_a_young_grant_keeps_the_app_closed_until_it_is_there()
+    {
+        var (host, browser) = await StartAsync();
+        await using var _ = host;
+        await browser.SignInAsync();
+        await browser.AddAsync(OldInstall.OwnerId);
+        Assert.Equal([OldInstall.AppId], await ClosedForAsync(host, OldInstall.OwnerId));
+        host.Clock.Advance(IssuerFlow.SecondTell + TimeSpan.FromSeconds(1));
+        await host.DeliverAsync();
+        Assert.Empty(await ClosedForAsync(host, OldInstall.OwnerId));
+    }
+
+    // ---- the word desk_as, and apps on an older base ----
+
+    [Fact]
+    public async Task The_desk_names_the_person_to_the_apps_only_while_several_accounts_are_kept()
+    {
+        var (host, browser) = await StartAsync();
+        await using var _ = host;
+        await browser.AddAsync(OldInstall.OwnerId);          // one kept: the member
+        var desk = await browser.DeskAsync();
+        Assert.Contains($"data-desk-as=\"{OldInstall.OwnerSub}\"", desk);
+        Assert.Contains("data-desk-apps=\"", desk);
+        Assert.Contains("https://app.example.com", desk);
+        var kept = await host.Data.ScalarAsync<Guid>("select id from sessions where parked is not null", CancellationToken.None);
+        using var removed = await browser.PostAsync("/account-switch", ("do", "remove"), ("id", kept.ToString("D")));
+        Assert.DoesNotContain("data-desk-as", await browser.DeskAsync());
+    }
+
+    private sealed class AboutStub(string about) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(about, System.Text.Encoding.UTF8, "application/json") });
+    }
+
+    [Theory]
+    [InlineData("{\"base\":\"2.0.1-dev.186\",\"embed\":{\"hub\":true}}", true)]
+    [InlineData("{\"base\":\"2.0.1-dev.188\",\"embed\":{\"hub\":true,\"deskAs\":true}}", false)]
+    [InlineData("{\"name\":\"another platform\"}", false)]
+    public async Task An_app_known_to_be_too_old_for_the_word_stays_closed_while_several_accounts_are_kept(string about, bool closed)
+    {
+        var (host, browser) = await StartAsync();
+        await using var _ = host;
+        var client = new AboutClient(new AboutHttp { Create = _ => new HttpClient(new AboutStub(about)) }, null);
+        await host.Kit.App.Services.GetRequiredService<AboutMemory>().RefreshAsync(client, ["https://app.example.com"], CancellationToken.None);
+        Assert.DoesNotContain("app.example.com/\" data-closed", await browser.DeskAsync());
+        Assert.DoesNotContain("until it is updated", await browser.DeskAsync());          // one account alone: every app is open
+        await browser.AddAsync(OldInstall.OwnerId);
+        var desk = await browser.DeskAsync();
+        Assert.Equal(closed, desk.Contains("until it is updated"));
+        Assert.Equal(!closed, desk.Contains("https://app.example.com"));
     }
 }

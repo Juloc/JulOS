@@ -1515,3 +1515,4 @@ aiapps.no_ai = noch keine KI-App verbunden
 aiapps.open = Öffnen
 history.ai.choice.set = KI einer App umgestellt
 desktop.app_closed = {app} bleibt hier zu, bis dort die Abmeldung des anderen Kontos angekommen ist.
+desktop.app_old = {app} bleibt zu, solange mehrere Konten angemeldet sind, bis die App aktualisiert ist.

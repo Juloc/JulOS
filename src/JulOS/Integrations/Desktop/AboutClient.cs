@@ -28,6 +28,17 @@ public sealed class AboutClient(AboutHttp http, IssuerSettings? settings)
     }
 
     /// <summary>
+    /// The widgets of the app at <paramref name="origin"/> and whether it is known to be too old for a desk with several accounts: it names its base and does not say <c>embed.deskAs</c> (base decision 1156). Null when it could not be read.
+    /// </summary>
+    public async Task<(JsonElement Widgets, bool TooOld)?> DeskAboutAsync(string origin, CancellationToken ct)
+    {
+        if (await ReadAsync(origin, ct) is not { } root) return null;
+        var widgets = root.TryGetProperty("widgets", out var w) && w.ValueKind == JsonValueKind.Array ? w.Clone() : JsonDocument.Parse("[]").RootElement.Clone();
+        var takes = root.TryGetProperty("embed", out var embed) && embed.ValueKind == JsonValueKind.Object && embed.TryGetProperty("deskAs", out var word) && word.ValueKind == JsonValueKind.True;
+        return (widgets, !takes && (root.TryGetProperty("base", out _) || root.TryGetProperty("baseVersion", out _)));
+    }
+
+    /// <summary>
     /// How the app at <paramref name="origin"/> wants to be connected (<c>connect</c> of its about, base decision 772), or null when it answers no such block or a bad one (the caller then keeps its own values). The same bounded, guarded read as the widgets: 5 seconds, 64 kB, no
     /// redirect, never loopback or link-local. What is in the block is checked by <see cref="ParseConnect"/>; nothing of it is trusted before.
     /// </summary>

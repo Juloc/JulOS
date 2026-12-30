@@ -1515,3 +1515,4 @@ aiapps.no_ai = no AI app connected yet
 aiapps.open = Open
 history.ai.choice.set = Changed the AI of an app
 desktop.app_closed = {app} stays closed here until the other account is signed out there.
+desktop.app_old = {app} stays closed while several accounts are signed in, until it is updated.

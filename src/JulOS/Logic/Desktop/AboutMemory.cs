@@ -16,6 +16,13 @@ public sealed class AboutMemory(TimeProvider time)
     private readonly Lock _gate = new();
     private Dictionary<string, (JsonElement Widgets, DateTimeOffset At)> _byOrigin = [];
     private Dictionary<string, (bool Answered, DateTimeOffset At)> _reach = [];
+    private HashSet<string> _old = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Whether the app at <paramref name="origin"/> was, at its last answer, too old for a desk with several accounts. Kept without an age: an app that stopped answering stays as it was known.</summary>
+    public bool TooOld(string origin)
+    {
+        lock (_gate) return _old.Contains(origin);
+    }
 
     /// <summary>Notes whether the app at <paramref name="origin"/> answered its last read (the diagnose page counts an app that does not).</summary>
     public void Reached(string origin, bool answered)
@@ -43,6 +50,7 @@ public sealed class AboutMemory(TimeProvider time)
         {
             _byOrigin = _byOrigin.Where(e => keep.Contains(e.Key, StringComparer.OrdinalIgnoreCase)).ToDictionary(e => e.Key, e => e.Value, StringComparer.OrdinalIgnoreCase);
             _reach = _reach.Where(e => keep.Contains(e.Key, StringComparer.OrdinalIgnoreCase)).ToDictionary(e => e.Key, e => e.Value, StringComparer.OrdinalIgnoreCase);
+            _old = _old.Where(o => keep.Contains(o, StringComparer.OrdinalIgnoreCase)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         }
     }
 
@@ -52,9 +60,11 @@ public sealed class AboutMemory(TimeProvider time)
         Forget(origins);
         foreach (var origin in origins)
         {
-            var widgets = await client.WidgetsAsync(origin, ct);
-            Reached(origin, widgets is not null);
-            if (widgets is { } w) Set(origin, w);
+            var about = await client.DeskAboutAsync(origin, ct);
+            Reached(origin, about is not null);
+            if (about is not { } a) continue;
+            Set(origin, a.Widgets);
+            lock (_gate) _old = a.TooOld ? new HashSet<string>(_old, _old.Comparer) { origin } : new HashSet<string>(_old.Where(o => !o.Equals(origin, StringComparison.OrdinalIgnoreCase)), _old.Comparer);
         }
     }
 

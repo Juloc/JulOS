@@ -11,8 +11,10 @@ namespace JulOS.Desktop;
 /// read by <see cref="ReadDesk"/> (the one service call); the apps and the origins a window may show come from memory (<see cref="DeskMemory"/>), and so do the widgets of the linked apps (<see cref="AboutMemory"/>, decision 68), so the page asks no further question. Without script the grid is a list of links and every change of the desk is a form
 /// that comes to <see cref="Post"/> and is handed to <see cref="ChangeDesk"/> (PAGE-01). A window shows only an app the person has a tile for, at the address JulOS holds for it, never one the stored layout names (SEC-02).
 /// </summary>
+// with accounts kept on the browser one more check, at most five sessions and the person's sub (base decision 1156)
+[Budget(Calls = 4, Trips = 10)]
 [Page("/", Permissions.Session, Workspace = Workspace.Desktop, MaxBody = 8192)]
-public sealed class DesktopPage(ReadDesk readDesk, ChangeDesk changeDesk, DeskMemory memory, AboutMemory about, DeskFrames frames, BaseAppOptions options, Base.Accounts.PasskeySite site, ReadClosedApps readClosed) : Page
+public sealed class DesktopPage(ReadDesk readDesk, ChangeDesk changeDesk, DeskMemory memory, AboutMemory about, DeskFrames frames, BaseAppOptions options, Base.Accounts.PasskeySite site, ReadClosedApps readClosed, ReadDeskPerson readPerson, AppId app) : Page
 {
     private DeskState _desk = DeskState.Empty;
     private IReadOnlyList<AppEntry> _apps = [];
@@ -22,6 +24,8 @@ public sealed class DesktopPage(ReadDesk readDesk, ChangeDesk changeDesk, DeskMe
     private string? _open;
     private IReadOnlyList<string> _closed = [];          // the addresses of the apps kept closed here (several accounts)
     private IReadOnlyList<string> _closedNames = [];
+    private IReadOnlyList<string> _oldNames = [];          // closed because they are too old to be told who is meant
+    private string? _as;          // the person the apps are opened for, while several accounts are kept
 
     public override async ValueTask Load(PageContext c)
     {
@@ -32,12 +36,19 @@ public sealed class DesktopPage(ReadDesk readDesk, ChangeDesk changeDesk, DeskMe
         var closed = await c.Run(readClosed, default);
         if (!closed.Ok) { c.Fail(closed.Error!); return; }
         _closed = memory.AddressesOf(closed.Value.Apps);
-        if (_closed.Count > 0)
+        if (Cookies.ReadKept(app, c.Request) is { Length: > 0 } tokens)
         {
-            // an app that has not signed the other person out is no window, no widget and no way out: its tile stays on the desk and leads back to the desk, which says why
-            _closedNames = [.. _apps.Where(a => Closed(a.Href)).Select(a => a.Name).Distinct()];
-            _apps = [.. _apps.Select(a => Closed(a.Href) ? a with { Href = "/" } : a)];
+            var person = await c.Run(readPerson, tokens);
+            if (!person.Ok) { c.Fail(person.Error!); return; }
+            _as = person.Value.Sub;
         }
+        // while several accounts are kept, an app that cannot be told who is meant stays closed too
+        IReadOnlyList<string> old = _as is null ? [] : [.. _apps.Select(a => DeskFrames.OriginOf(a.Href)).OfType<string>().Distinct().Where(about.TooOld).Select(o => o + "/")];
+        _closedNames = [.. _apps.Where(a => Under(a.Href, _closed)).Select(a => a.Name).Distinct()];
+        _oldNames = [.. _apps.Where(a => !Under(a.Href, _closed) && Under(a.Href, old)).Select(a => a.Name).Distinct()];
+        _closed = [.. _closed, .. old];
+        // a closed app is no window, no widget and no way out: its tile stays on the desk and leads back to the desk, which says why
+        if (_closed.Count > 0) _apps = [.. _apps.Select(a => Closed(a.Href) ? a with { Href = "/" } : a)];
         _query = c.Query("q");
         _pick = c.Query("widgets") == "1";
         _open = c.Query("open");        // a visit to /hosts from the address bar comes back as /?open=/hosts (decisions 502 and 503 of the base)
@@ -55,7 +66,9 @@ public sealed class DesktopPage(ReadDesk readDesk, ChangeDesk changeDesk, DeskMe
         return result.Ok ? PageResult.Redirect("/") : PageResult.Fail(result.Error!);
     }
 
-    private bool Closed(string href) => _closed.Any(a => href.StartsWith(a, StringComparison.Ordinal));
+    private bool Closed(string href) => Under(href, _closed);
+
+    private static bool Under(string href, IReadOnlyList<string> addresses) => addresses.Any(a => href.StartsWith(a, StringComparison.Ordinal));
 
     private IReadOnlyList<string> Origins() => _closed.Count == 0 ? [.. frames.Origins()] : [.. frames.Origins().Where(o => !Closed(o.TrimEnd('/') + "/"))];
 
@@ -90,7 +103,8 @@ public sealed class DesktopPage(ReadDesk readDesk, ChangeDesk changeDesk, DeskMe
             Windows = windows,
             WidgetCatalog = _widgets,
             WidgetsOpen = _pick,
-            Alerts = [.. _closedNames.Select(n => new Say("desktop.app_closed", ("app", n)))],
+            Alerts = [.. _closedNames.Select(n => new Say("desktop.app_closed", ("app", n))), .. _oldNames.Select(n => new Say("desktop.app_old", ("app", n)))],
+            As = _as,
             Places = places,        // JulOS's own pages open as windows of the desk (the owner's rule: no ordinary page but the sign-in)
             Open = _open,
             RemoteApp = remote,          // its sessions stand in the taskbar as one group

@@ -12,7 +12,7 @@ namespace JulOS.Desktop;
 /// that comes to <see cref="Post"/> and is handed to <see cref="ChangeDesk"/> (PAGE-01). A window shows only an app the person has a tile for, at the address JulOS holds for it, never one the stored layout names (SEC-02).
 /// </summary>
 [Page("/", Permissions.Session, Workspace = Workspace.Desktop, MaxBody = 8192)]
-public sealed class DesktopPage(ReadDesk readDesk, ChangeDesk changeDesk, DeskMemory memory, AboutMemory about, DeskFrames frames, BaseAppOptions options, Base.Accounts.PasskeySite site) : Page
+public sealed class DesktopPage(ReadDesk readDesk, ChangeDesk changeDesk, DeskMemory memory, AboutMemory about, DeskFrames frames, BaseAppOptions options, Base.Accounts.PasskeySite site, ReadClosedApps readClosed) : Page
 {
     private DeskState _desk = DeskState.Empty;
     private IReadOnlyList<AppEntry> _apps = [];
@@ -20,6 +20,8 @@ public sealed class DesktopPage(ReadDesk readDesk, ChangeDesk changeDesk, DeskMe
     private string? _query;
     private bool _pick;
     private string? _open;
+    private IReadOnlyList<string> _closed = [];          // the addresses of the apps kept closed here (several accounts)
+    private IReadOnlyList<string> _closedNames = [];
 
     public override async ValueTask Load(PageContext c)
     {
@@ -27,11 +29,20 @@ public sealed class DesktopPage(ReadDesk readDesk, ChangeDesk changeDesk, DeskMe
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _desk = DeskRedirect.Apply(result.Value, memory.MachinesAppFor(c.Caller!.UserId));
         _apps = memory.AppsFor(c.Caller!);
+        var closed = await c.Run(readClosed, default);
+        if (!closed.Ok) { c.Fail(closed.Error!); return; }
+        _closed = memory.AddressesOf(closed.Value.Apps);
+        if (_closed.Count > 0)
+        {
+            // an app that has not signed the other person out is no window, no widget and no way out: its tile stays on the desk and leads back to the desk, which says why
+            _closedNames = [.. _apps.Where(a => Closed(a.Href)).Select(a => a.Name).Distinct()];
+            _apps = [.. _apps.Select(a => Closed(a.Href) ? a with { Href = "/" } : a)];
+        }
         _query = c.Query("q");
         _pick = c.Query("widgets") == "1";
         _open = c.Query("open");        // a visit to /hosts from the address bar comes back as /?open=/hosts (decisions 502 and 503 of the base)
         // the widgets of this server, and those the apps with a tile tell in their /api/about, only for an app whose address a window may frame (the frame is their one way in, SHELL-04)
-        _widgets = [.. WidgetCatalog.Own(options, c), .. about.Entries(_apps, frames.Origins(), memory.LanguageOf(c.Caller!))];
+        _widgets = [.. WidgetCatalog.Own(options, c), .. about.Entries(_apps, Origins(), memory.LanguageOf(c.Caller!))];
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -44,9 +55,13 @@ public sealed class DesktopPage(ReadDesk readDesk, ChangeDesk changeDesk, DeskMe
         return result.Ok ? PageResult.Redirect("/") : PageResult.Fail(result.Error!);
     }
 
+    private bool Closed(string href) => _closed.Any(a => href.StartsWith(a, StringComparison.Ordinal));
+
+    private IReadOnlyList<string> Origins() => _closed.Count == 0 ? [.. frames.Origins()] : [.. frames.Origins().Where(o => !Closed(o.TrimEnd('/') + "/"))];
+
     public override void Define(PageBody page)
     {
-        var origins = frames.Origins();
+        var origins = Origins();
         var windows = new List<DeskWin>();
         var places = new AppEntry("julos", "JulOS", DeskPlaces.IconHref, "/", Symbol: "home");
         foreach (var w in _desk.Windows)
@@ -75,6 +90,7 @@ public sealed class DesktopPage(ReadDesk readDesk, ChangeDesk changeDesk, DeskMe
             Windows = windows,
             WidgetCatalog = _widgets,
             WidgetsOpen = _pick,
+            Alerts = [.. _closedNames.Select(n => new Say("desktop.app_closed", ("app", n)))],
             Places = places,        // JulOS's own pages open as windows of the desk (the owner's rule: no ordinary page but the sign-in)
             Open = _open,
             RemoteApp = remote,          // its sessions stand in the taskbar as one group

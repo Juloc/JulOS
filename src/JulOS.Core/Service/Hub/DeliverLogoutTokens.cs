@@ -68,6 +68,13 @@ public sealed class DeliverLogoutTokens(IssuerFlow flow, IssuerKeys keys, Issuer
                     await flow.RetryLogoutAsync(job.Id, now + Backoff[job.Attempts], result, ct);
                     return (false, Backoff[job.Attempts]);
                 }
+                // a token that keeps an app closed on a browser is never given up: it goes on at the last wait until the app takes it
+                if (job.Closes)
+                {
+                    await flow.RetryLogoutAsync(job.Id, now + Backoff[^1], result, ct);
+                    if (job.Attempts == Backoff.Length) await AuditAsync(job, "oidc.logout.failed", $"{job.AppName}: {job.UserName}");
+                    return (false, Backoff[^1]);
+                }
                 await flow.FinishLogoutAsync(job.Id, result, now, ct);
                 await AuditAsync(job, job.Settings ? "oidc.settings.failed" : "oidc.logout.failed", $"{job.AppName}: {job.UserName}");
                 return (false, Backoff[0]);

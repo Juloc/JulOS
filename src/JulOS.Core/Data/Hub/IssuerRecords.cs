@@ -66,14 +66,14 @@ public sealed record SignOutLook(SignOutHint? Hint, string? BackName, string? Ba
 public sealed record RefreshRow(Guid Family, Guid UserId, Guid SessionId, string Scope, DateTimeOffset AuthTime, DateTimeOffset ExpiresAt, DateTimeOffset? UsedAt);
 
 /// <summary>An unredeemed code with what it is bound to (used by the exchange).</summary>
-public sealed record AuthorizationCode(Guid UserId, Guid SessionId, string RedirectUri, string CodeChallenge, string? Nonce, string Scope, DateTimeOffset AuthTime);
+public sealed record AuthorizationCode(Guid UserId, Guid SessionId, string RedirectUri, string CodeChallenge, string? Nonce, string Scope, DateTimeOffset AuthTime, string? Browser = null);
 
 /// <summary>A session of JulOS that is still valid, as the sign-in centre needs it: who, the sub the apps know them by, when they last proved who they are (auth_time) and how the session began.</summary>
 public sealed record IssuerSession(Guid UserId, string UserName, Guid Sub, DateTimeOffset AuthTime, string Strength = "password");
 
 public sealed record IssuerAccessToken(Guid AppId, Guid UserId, Guid SessionId, string Scope);
 
-public sealed record LogoutJob(long Id, Guid AppId, string AppName, string ClientId, string? Uri, Guid Sub, string UserName, string Sid, string Reason, int Attempts, bool AllowPrivate = false, string Alg = IssuerTokens.Alg)
+public sealed record LogoutJob(long Id, Guid AppId, string AppName, string ClientId, string? Uri, Guid Sub, string UserName, string Sid, string Reason, int Attempts, bool AllowPrivate = false, string Alg = IssuerTokens.Alg, bool Closes = false)
 {
     /// <summary>The entry is a settings event (decision 165), not a logout.</summary>
     public bool Settings => Reason == "settings";

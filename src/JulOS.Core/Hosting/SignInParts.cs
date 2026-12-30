@@ -26,6 +26,7 @@ public static class SignInParts
         services.AddSingleton<IssuerKeys>();
         services.AddSingleton<IssuerApps>();
         services.AddSingleton<IssuerFlow>();
+        services.AddSingleton<IAccountSwitch, EndAppSessionsOfAccount>();          // after AddBase: it replaces the base's own, which does nothing
         services.AddSingleton<TokenMint>();
         services.AddSingleton<IssuerCentre>();
         services.AddSingleton<ToolSigner>();

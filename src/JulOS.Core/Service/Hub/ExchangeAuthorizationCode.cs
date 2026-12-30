@@ -58,6 +58,8 @@ public sealed class ExchangeAuthorizationCode(IssuerCentre centre, IssuerApps ap
         if (q.RedirectUri is null || !string.Equals(q.RedirectUri, row.RedirectUri, StringComparison.Ordinal) || !IssuerRules.VerifierMatches(q.Verifier, row.CodeChallenge))
             return await Burn("redirect_uri or code_verifier do not match.");
 
+        // held until the grant is committed: a switch of the account waits for it and then ends it
+        if (!await IssuerFlow.HoldSessionAsync(tx, row.SessionId, c.Ct)) return await Burn("The session at JulOS is not valid any more.");
         // the session must still be valid and the person must still have a role (the code is seconds old, but both can have changed)
         var session = await flow.SessionAsync(row.SessionId, c.Ct);
         if (session is null || session.UserId != row.UserId) return await Burn("The session at JulOS is not valid any more.");
@@ -72,6 +74,7 @@ public sealed class ExchangeAuthorizationCode(IssuerCentre centre, IssuerApps ap
         var refresh = app.Standard && scopes.Contains(IssuerRules.OfflineAccess)
             ? await IssuerFlow.AddRefreshAsync(tx, Guid.NewGuid(), app.Id, session.UserId, row.SessionId, row.Scope, row.AuthTime, now, c.Ct) : null;
         await tx.CommitAsync(c.Ct);
+        if (row.Browser is { } browser) await flow.OpenAgainAsync(browser, app.Id, session.Sub, c.Ct);
         return new TokenResult(200, Body: new TokenBody(tokens.AccessToken, tokens.IdToken, (int)IssuerRules.TokenLifetime.TotalSeconds, row.Scope, refresh));
     }
 

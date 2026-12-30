@@ -41,7 +41,8 @@ internal static class IssuerDoors
     {
         var scope = ctx.RequestServices.GetRequiredService<RequestScope>();
         scope.Enter();
-        scope.SetClient(ctx.RequestServices.GetRequiredService<IClientReader>().Read(ctx));
+        // the mark of the browser, as the pages read it: a code notes it (several accounts)
+        scope.SetClient(ctx.RequestServices.GetRequiredService<IClientReader>().Read(ctx) with { Device = DeviceMark.Read(ctx.Request, ctx.RequestServices.GetRequiredService<AppId>()) });
         return scope;
     }
 

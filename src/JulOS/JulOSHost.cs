@@ -49,6 +49,8 @@ public static class JulOSHost
         Settings = [JulOS.Setup.SetupRules.AddressRule, JulOS.Setup.SetupRules.DomainRule, IssuerSettings.Rule, IssuerOwner.Rule, ToolSettings.Rule, ToolCards.Rule, StoreSettings.DockerRule, StoreSettings.InnerRule, .. BackupSettings.Rules],
         // the door of the AI app's tool calls (decisions 22 to 27): the AI app connects to JulOS with the scope tools (the base's connect, CONTRACT-03) and its key opens the own door /api/tools/v1 (SEC-07)
         // how people come into an app (decisions 28 and 29, AUTH-11 of the base): a person who comes in by themselves is a member of JulOS with a role in ONE app; the hook writes it in the transaction. The roles of the apps are the centre's, the owner's alone
+        // several accounts on one browser, switched in one press (base decision 1156); what the account that leaves had given to the apps ends then (EndAppSessionsOfAccount)
+        SeveralAccounts = true,
         Registration = new RegistrationOptions { Role = "member" },
         // the apps that connect to JulOS (decisions 32 to 36): tools, signin, notify and ai; the hooks make the sign-in client and the entry at the AI app inside the base's grant, and take them away again when a right ends; an install code of the owner (or of the store) links an app at its first start
         Connect = links.Options(),

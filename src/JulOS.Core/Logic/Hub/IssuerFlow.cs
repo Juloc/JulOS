@@ -17,13 +17,23 @@ public sealed class IssuerFlow(NpgsqlDataSource db)
     /// The condition of a valid session of the base (the same as <c>SessionStore.Valid</c>, which is internal to the base: idle time, longest life, the person is active and has finished their set-up), with <c>s</c> the session and <c>u</c> the person.
     /// A test (<c>IssuerSessionRuleTests</c>) keeps it equal to what the base accepts.
     /// </summary>
-    internal static readonly string Valid = $"s.created_at > now() - interval '{SessionStore.MaxDays} days' and s.last_seen > now() - interval '{SessionStore.IdleDays} days' and u.state = 'active' and (u.totp_confirmed or u.hub_sub is not null)";
+    internal static readonly string Valid = $"s.created_at > now() - interval '{SessionStore.MaxDays} days' and s.last_seen > now() - interval '{SessionStore.IdleDays} days' and u.state = 'active' and (u.totp_confirmed or u.hub_sub is not null) and s.parked is null";
 
     // ---- codes ----
 
-    public async Task IssueCodeAsync(string codeHash, Guid appId, Guid userId, Guid sessionId, string redirectUri, string challenge, string? nonce, string scope, DateTimeOffset authTime, DateTimeOffset expires, CancellationToken ct = default) =>
-        await db.ExecAsync("insert into oidc_codes (hash, app_id, user_id, session_id, redirect_uri, code_challenge, nonce, scope, auth_time, expires_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)", ct,
-            codeHash, appId, userId, sessionId, redirectUri, challenge, nonce, scope, authTime, expires);
+    /// <summary>
+    /// Stores a code, only while its session is valid: the row of the session is held for it, so a switch of the account at the same moment waits and then takes the code with it, or comes first and no code is made (false).
+    /// </summary>
+    public async Task<bool> IssueCodeAsync(string codeHash, Guid appId, Guid userId, Guid sessionId, string redirectUri, string challenge, string? nonce, string scope, DateTimeOffset authTime, DateTimeOffset expires, CancellationToken ct = default, string? browser = null) =>
+        await db.ExecAsync($@"insert into oidc_codes (hash, app_id, user_id, session_id, redirect_uri, code_challenge, nonce, scope, auth_time, expires_at, browser)
+            select $1, $2::uuid, $3::uuid, s.id, $5, $6, $7::text, $8, $9::timestamptz, $10::timestamptz, $11::text from sessions s join users u on u.id = s.user_id where s.id = $4 and {Valid} for share of s", ct,
+            codeHash, appId, userId, sessionId, redirectUri, challenge, nonce, scope, authTime, expires, browser) == 1;
+
+    /// <summary>
+    /// Holds the valid session for the caller's transaction, which is about to give an app a grant of it: a switch of the account waits until the grant is there and then ends it. False: the session is over or left its browser.
+    /// </summary>
+    public static async ValueTask<bool> HoldSessionAsync(SqlTx tx, Guid sessionId, CancellationToken ct = default) =>
+        (await tx.QueryAsync($"select 1 from sessions s join users u on u.id = s.user_id where s.id = $1 and {Valid} for share of s", r => r.GetInt32(0), ct, sessionId)).Count == 1;
 
     /// <summary>
     /// Redeems a code inside the caller's transaction (SVC-01: the caller opens it, this never does): exactly once (atomic), only for the app it belongs to, and only before it expires. Afterwards it is used up even when the caller still refuses the address or PKCE (a guessed code cannot be tried again and again):
@@ -32,8 +42,8 @@ public sealed class IssuerFlow(NpgsqlDataSource db)
     /// </summary>
     public static async ValueTask<AuthorizationCode?> BeginRedeemAsync(SqlTx tx, string codeHash, Guid appId, DateTimeOffset now, CancellationToken ct = default)
     {
-        var rows = await tx.QueryAsync("update oidc_codes set used_at = $3 where hash = $1 and app_id = $2 and used_at is null and expires_at > $3 returning user_id, session_id, redirect_uri, code_challenge, nonce, scope, auth_time",
-            r => new AuthorizationCode(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.TextOrNull(4), r.GetString(5), r.Time(6)), ct, codeHash, appId, now);
+        var rows = await tx.QueryAsync("update oidc_codes set used_at = $3 where hash = $1 and app_id = $2 and used_at is null and expires_at > $3 returning user_id, session_id, redirect_uri, code_challenge, nonce, scope, auth_time, browser",
+            r => new AuthorizationCode(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.TextOrNull(4), r.GetString(5), r.Time(6), r.TextOrNull(7)), ct, codeHash, appId, now);
         return rows.Count == 0 ? null : rows[0];
     }
 
@@ -132,9 +142,45 @@ public sealed class IssuerFlow(NpgsqlDataSource db)
         db.ExecAsync($@"with ended as (
               delete from oidc_grants g
               where not exists (select 1 from sessions s join users u on u.id = s.user_id where s.id = g.session_id and {Valid})
-              returning g.app_id, g.sub, g.user_name, g.sid),
+              returning g.app_id, g.sub, g.user_name, g.sid, g.session_id),
             gone as (delete from oidc_refresh f where not exists (select 1 from sessions s join users u on u.id = s.user_id where s.id = f.session_id and {Valid}))
-            insert into oidc_logouts (app_id, sub, user_name, sid, reason, created_at, next_at) select app_id, sub, user_name, sid, 'session_ended', $1, $1 from ended", ct, now);
+            insert into oidc_logouts (app_id, sub, user_name, sid, reason, created_at, next_at, browser)
+              select e.app_id, e.sub, e.user_name, e.sid, 'session_ended', $1, $1, (select s.parked from sessions s where s.id = e.session_id) from ended e", ct, now);
+
+    // ---- several accounts on one browser (the base's decision 1156) ----
+
+    /// <summary>A grant this young may still be on its way into the app (the app makes its session after it got the tokens), so it is told a second time.</summary>
+    public static readonly TimeSpan FreshGrant = TimeSpan.FromSeconds(30);
+
+    /// <summary>When the second token of a young grant is due.</summary>
+    public static readonly TimeSpan SecondTell = TimeSpan.FromSeconds(20);
+
+    /// <summary>
+    /// The account of this session left the browser: its grants go into the queue (with the mark of the browser, so the apps stay closed there until they took the token), its codes, access tokens and refresh tokens go. The session stays.
+    /// Gives the number of apps to tell.
+    /// </summary>
+    public Task<int> LeaveAsync(Guid sessionId, string browser, DateTimeOffset now, CancellationToken ct = default) =>
+        db.InTransactionAsync(async (conn, tx) =>
+        {
+            await conn.ExecAsync(tx, "delete from oidc_codes where session_id = $1", ct, sessionId);
+            await conn.ExecAsync(tx, "delete from oidc_tokens where session_id = $1", ct, sessionId);
+            await conn.ExecAsync(tx, "delete from oidc_refresh where session_id = $1", ct, sessionId);
+            await conn.ExecAsync(tx, @"insert into oidc_logouts (app_id, sub, user_name, sid, reason, created_at, next_at)
+                select app_id, sub, user_name, sid, 'account_switched', $2, $3 from oidc_grants where session_id = $1 and issued_at > $4", ct, sessionId, now, now + SecondTell, now - FreshGrant);
+            return await conn.ExecAsync(tx, @"with moved as (delete from oidc_grants where session_id = $1 returning app_id, sub, user_name, sid)
+                insert into oidc_logouts (app_id, sub, user_name, sid, reason, created_at, next_at, browser) select app_id, sub, user_name, sid, 'account_switched', $3, $3, $2::text from moved", ct, sessionId, browser, now);
+        }, ct);
+
+    /// <summary>The statement of <see cref="ClosedAppsAsync"/>; the desk reads it on the request's own connection.</summary>
+    public const string ClosedSql = "select distinct app_id from oidc_logouts where browser = $1 and (done_at is null or result <> 'ok') and sub is distinct from (select sub from person_sub where user_id = $2)";
+
+    /// <summary>The apps this browser keeps closed for this person: they have not taken the logout token of ANOTHER person who was signed in here (on the way, given up, or the app has no address for it).</summary>
+    public async Task<IReadOnlyList<Guid>> ClosedAppsAsync(string browser, Guid userId, CancellationToken ct = default) =>
+        await db.QueryAsync(ClosedSql, r => r.GetGuid(0), ct, browser, userId);
+
+    /// <summary>The app signed in anew on this browser, so its session there is this person's: what was owed for somebody else keeps it closed no longer. The tokens are still delivered.</summary>
+    public Task OpenAgainAsync(string browser, Guid appId, Guid sub, CancellationToken ct = default) =>
+        db.ExecAsync("update oidc_logouts set browser = null where browser = $1 and app_id = $2 and sub <> $3", ct, browser, appId, sub);
 
     /// <summary>Ends the sessions of an app (it was blocked, or a person lost their role): the grants go into the queue. <paramref name="userId"/> null: all people; <paramref name="sessionId"/> null: all sessions.</summary>
     /// <summary>The statement behind <see cref="EnqueueLogoutsAsync(Guid, Guid?, Guid?, string, DateTimeOffset, CancellationToken)"/>; the administration runs it inside its own transaction (<see cref="AppRegistry"/>), with the same parameters.</summary>
@@ -154,10 +200,10 @@ public sealed class IssuerFlow(NpgsqlDataSource db)
     /// the other apps out of it; one app alone still gets the whole window. Within an app the entries stay in the order of their ids.
     /// </summary>
     public Task<List<LogoutJob>> DueLogoutsAsync(DateTimeOffset now, int limit, CancellationToken ct = default) =>
-        db.QueryAsync(@"select l.id, l.app_id, a.name, a.client_id, a.backchannel_uri, l.sub, l.user_name, l.sid, l.reason, l.attempts, a.backchannel_private, a.id_token_signed_response_alg
+        db.QueryAsync(@"select l.id, l.app_id, a.name, a.client_id, a.backchannel_uri, l.sub, l.user_name, l.sid, l.reason, l.attempts, a.backchannel_private, a.id_token_signed_response_alg, l.browser is not null
             from (select d.*, row_number() over (partition by d.app_id order by d.id) as turn from oidc_logouts d where d.done_at is null and d.next_at <= $1) l
             join oidc_apps a on a.id = l.app_id order by l.turn, l.id limit $2",
-            r => new LogoutJob(r.GetInt64(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.TextOrNull(4), r.GetGuid(5), r.GetString(6), r.GetString(7), r.GetString(8), r.GetInt32(9), r.GetBoolean(10), r.GetString(11)), ct, now, limit);
+            r => new LogoutJob(r.GetInt64(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.TextOrNull(4), r.GetGuid(5), r.GetString(6), r.GetString(7), r.GetString(8), r.GetInt32(9), r.GetBoolean(10), r.GetString(11), r.GetBoolean(12)), ct, now, limit);
 
     /// <summary>
     /// After an app was not reached: the other entries of that app that are due now wait until <paramref name="next"/> too, without counting a try (the failed entry has its own wait and count). So a dead app is tried once per wait and holds nothing else back. Gives how many moved.
@@ -180,6 +226,7 @@ public sealed class IssuerFlow(NpgsqlDataSource db)
     {
         await db.ExecAsync("delete from oidc_codes where expires_at < $1", ct, now - CodeKeep);
         await db.ExecAsync("delete from oidc_tokens where expires_at < $1", ct, now);
-        await db.ExecAsync("delete from oidc_logouts where done_at is not null and done_at < $1", ct, now - TimeSpan.FromDays(7));
+        // one that still keeps an app closed on a browser stays as long as a session can
+        await db.ExecAsync("delete from oidc_logouts where done_at is not null and done_at < $1 and (browser is null or result = 'ok' or done_at < $2)", ct, now - TimeSpan.FromDays(7), now - TimeSpan.FromDays(SessionStore.MaxDays));
     }
 }

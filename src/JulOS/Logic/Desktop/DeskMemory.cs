@@ -93,6 +93,9 @@ public sealed class DeskMemory
     public IReadOnlySet<string> StorePictures { get; set; } = new HashSet<string>();
 
     /// <summary>Where the icon door of the base (<c>DeskOptions.AppIcons</c>, the base's decision 414) fetches the real icon of an app: the origin from memory, never from a request. Null for an id that is no app of the desk (the base then answers 404).</summary>
+    /// <summary>The addresses (each an origin and a slash) of the apps with these sign-in clients.</summary>
+    public IReadOnlyList<string> AddressesOf(IReadOnlyCollection<Guid> apps) => [.. _snapshot.Apps.Where(a => apps.Contains(a.Id)).Select(a => a.Href)];
+
     public ForeignAppIcon? IconFor(string id)
     {
         if (!Guid.TryParse(id, out var guid)) return null;

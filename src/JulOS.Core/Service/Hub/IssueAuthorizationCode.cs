@@ -29,7 +29,8 @@ public sealed class IssueAuthorizationCode(IssuerCentre centre, IssuerApps apps,
             return v.Silent ? new AuthorizeIssue.Error(Failure("access_denied", "No access to this app.")) : new AuthorizeIssue.NoAccess();
 
         var code = IssuerRules.NewCode();
-        await flow.IssueCodeAsync(IssuerRules.Hash(code), app.Id, session.UserId, c.Caller.SessionId, v.RedirectUri, v.CodeChallenge, v.Nonce, string.Join(' ', v.Scopes), session.AuthTime, clock.GetUtcNow() + IssuerRules.CodeLifetime, c.Ct);
+        if (!await flow.IssueCodeAsync(IssuerRules.Hash(code), app.Id, session.UserId, c.Caller.SessionId, v.RedirectUri, v.CodeChallenge, v.Nonce, string.Join(' ', v.Scopes), session.AuthTime, clock.GetUtcNow() + IssuerRules.CodeLifetime, c.Ct, c.Client.Device))
+            return Error.Unauthorized();          // the account was switched away in between
         return new AuthorizeIssue.Issued(IssuerRules.WithQuery(v.RedirectUri, ("code", code), ("state", v.State), ("iss", issuer)));
     }
 }

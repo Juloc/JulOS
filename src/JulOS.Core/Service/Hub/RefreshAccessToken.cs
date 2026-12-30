@@ -68,6 +68,7 @@ public sealed class RefreshAccessToken(IssuerCentre centre, IssuerApps apps, Iss
             await flow.RevokeFamilyAsync(row.Family, app.Id, row.SessionId, logout: true, now, c.Ct);          // lost the race to another presentation of the same token: that is a reuse
             return Gone();
         }
+        if (!await IssuerFlow.HoldSessionAsync(tx, row.SessionId, c.Ct)) return Gone();
         var sid = await IssuerFlow.UpsertGrantAsync(tx, row.SessionId, app.Id, session.UserId, session.Sub, session.UserName, now, c.Ct);
         MintedTokens tokens;
         try { tokens = await mint.MintAsync(tx, app, issuer, session, row.SessionId, role, asked, sid, null, row.AuthTime, now, IssuerFlow.FamilyKey(row.Family), c.Ct); }

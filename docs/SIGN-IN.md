@@ -71,6 +71,17 @@ The same ES256 key signs two other tokens that are neither ID tokens nor hints: 
 - **The target address** is checked when it is entered **and at every connection after the name is resolved** (`IssuerNet`): `https` (or `http` only in development), never loopback, link-local or reserved ranges; addresses of the local network only with the app's tick "App on the local network".
 - **End-session** (`GET /oidc/end-session`). With a valid `id_token_hint` (we signed it, an app that is **on**, `sid` and person fit **this** session: `ConfirmSignOutHint`) the session ends at once. Otherwise the door sends the browser to the page `/oidc/end-session/confirm`, a form that carries the base's one-time form token bound to the session (SEC-04) and posts to that same page; only that post signs out. Afterwards the browser goes back to `post_logout_redirect_uri` only for a valid hint of an app that is on and an address that is entered exactly (`IssuerRules.PostLogoutTarget`, one place for door and page); in every other case to `/oidc/signed-out`, which offers a link back only for an app that is on and has exactly one address entered. A logout token or a tool statement is never a hint.
 
+## Several accounts on one browser
+
+Base decision 1156 (`SeveralAccounts`): each account signs in once with its own password or passkey and is then switched in one press; a kept session answers nothing, at the centre either. When an account leaves the active place (switch, another account, sign-out):
+
+1. Its session is marked as kept aside; from then on it gives no code, no grant, no userinfo.
+2. Its grants move into the logout queue, its codes, access and refresh tokens go. A code exchange under way holds the session row, so the switch waits and then ends that grant too; a grant younger than 30 seconds is told a second time after 20 seconds (the app may not have made its session yet).
+3. The queue is sent at once; the person waits at most 3 seconds. Each app ends the sessions of that `sid` and the next silent sign-in is the next person.
+4. An app that did not take its token: the desk on this browser keeps its windows, widgets and tile closed for every other person and says why. Such a token is never given up (every 30 minutes after the fifth try). It opens again when the token arrived, when the person it belongs to is back, or when the app signed in anew on this browser. An app without a back-channel address stays closed for other persons there as long as a session can live (180 days).
+
+Not covered: a session an app made with its own password or passkey; what an app keeps in the browser under its own address; a link from a notice or a bookmark that opens a closed app in a tab of its own.
+
 ## Keys
 
 ES256 (P-256). The private part lies in the database only sealed (`SecretBox`, the row's id as associated data) and only for the active key. A rotation (`/centre/keys/rotate`) retires the old key: its private part is deleted at once, its public part stays in the JWKS for 10 minutes (token life plus 5) and in the database for 30 days (for hints). The key objects are cached for 30 seconds; a reload keeps the objects of unchanged rows and disposes the ones it dropped one reload later. **A wrong server key** (`JULOS_SECRET_KEY` or `secret.key`): the active key cannot be opened, the centre answers 503, and nothing is deleted or replaced; with the right key it goes on. "Renew" is the owner's deliberate step.

@@ -30,7 +30,7 @@ Other settings: `JULOS_FILES_MAX_MB` (largest file and largest operation, defaul
 
 ## Security model
 
-**Second factor (0.18):** every write and every root read starts with `POST /api/files/remote/prepare`, and that step needs a fresh authenticator code of the session (`403 step_up_required`); the second step with the token needs nothing more. Reading, listing and downloading on non-root places are unchanged. See [SECURITY-REVIEW.md](SECURITY-REVIEW.md), "Second factor for actions".
+**Second factor (0.18):** every write and every root read starts with `POST /api/files/remote/prepare`, and that step needs a fresh authenticator code of the session (`403 step_up_required`); the second step with the token needs nothing more. Reading, listing and downloading on non-root places are unchanged. See SECURITY-REVIEW.md (git history), "Second factor for actions".
 
 | Rule | How |
 |---|---|

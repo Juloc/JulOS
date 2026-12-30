@@ -12,7 +12,7 @@ The owner moved the order: first the shared base of the app family ([BASE.md](ar
 
 ## Done and live (0.18 to 0.23, 2026-11-20 to 2026-11-22)
 
-- **Security** (0.18, 0.20): trusted proxies and allowed hosts in the app, backup key apart from the dump, second factor (TOTP), confirmations in three levels ([SECURITY-REVIEW.md](SECURITY-REVIEW.md)).
+- **Security** (0.18, 0.20): trusted proxies and allowed hosts in the app, backup key apart from the dump, second factor (TOTP), confirmations in three levels (SECURITY-REVIEW.md (git history)).
 - **Push messages without AI** (PUSH.md (git history)).
 - **Files** (0.21, 0.22): explorer with an address bar like the Windows Explorer, one *Home* and *Root* per host, connections grouped by host, "write files" as a switch in the app, reasons for files that cannot be read, preview of images, video, audio, PDF, Word, Excel and csv, an editor with CodeMirror 6 (FILES-EXPLORER.md (git history), FILES-VIEWER.md (git history)).
 - **Dialogs and confirmations as movable windows** (0.22, phone keeps its sheets).
@@ -63,7 +63,7 @@ For JulOS:
 - **Update overview of all hosts** and a **maintenance window** with a report (opt-in, never silent).
 - **One SSH key per host** instead of stored passwords (JulOS makes the key, the agent installs it).
 - **Backup:** encryption with a passphrase, a second target outside the Docker VM.
-- **Sign-in:** a client certificate at the proxy (passkeys came with 0.28.0, [PASSKEYS.md](PASSKEYS.md)) ([SECURITY-REVIEW.md](SECURITY-REVIEW.md), recommendations).
+- **Sign-in:** a client certificate at the proxy (passkeys came with 0.28.0, [PASSKEYS.md](PASSKEYS.md)) (SECURITY-REVIEW.md (git history), recommendations).
 - **Windows agent and Windows management**, reminders.
 - **A Home Assistant add-on** instead of an agent (the appliance cannot run an agent).
 - **A mascot in the progress panel** of the Claude mod (parked on request).

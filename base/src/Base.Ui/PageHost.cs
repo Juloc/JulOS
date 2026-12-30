@@ -770,7 +770,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         foreach (var file in ownFiles) uses.Add(file);
         uses.Workspace = info.Workspace;
         var icons = new IconSet(assets.Url("icons.svg"), shell?.FilledIcons ?? false, assets.Url);
-        var b = new Html(content, set, caller?.FormToken, icons, uses, FormatFor(ctx, caller), page.PostedForm) { Forms = shell?.Look.Forms ?? PartForms.Default };
+        var b = new Html(content, set, caller?.FormToken, icons, uses, FormatFor(ctx, caller), page.PostedForm) { Forms = shell?.Look.Forms ?? PartForms.Default, AccountMark = shell?.SeveralAccounts == true ? caller?.UserId.ToString("N") : null };
         b.Open(Tag.Body);
         var here = RequestChecks.LocalOrNull(ctx.Request.Path.ToUriComponent() + ctx.Request.QueryString.ToUriComponent()) ?? "/";
         uses.Here = here;

@@ -148,6 +148,9 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
     /// <summary>The words of the app search (<c>?q=</c>) the page came back with: the start popover and the drawer of the launcher show, filtered on the server.</summary>
     public string? Query { get; init; }
 
+    /// <summary>What the person must know before going on, as words over the desk that stay until closed (the hub: an app it keeps closed, decision 1156).</summary>
+    public IReadOnlyList<IComponent> Alerts { get; init; } = [];
+
     /// <summary>Set by the page host from the services (the base fills the symbols of foreign apps itself, decision 468); none: the entries stay as the page gave them.</summary>
     internal IAppSymbols? Symbols { get; set; }
 
@@ -351,6 +354,24 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         if (WidgetCatalog.Count > 0) WidgetTiles.WritePicker(ref h, state, WidgetCatalog, action, WidgetsOpen);
         NotifyHost.Write(ref h);
         ZoneReporter.Write(ref h, caller);
+        WriteAlerts(ref h);
+    }
+
+    // the toasts that stay until the person closes them, over the desk
+    private void WriteAlerts(ref Html h)
+    {
+        if (Alerts.Count == 0) return;
+        h.Use("c/Toast.css");
+        h.Open(Tag.Div); h.Class("toasts"u8); h.Set(Attr.Role, "region"); h.AttrT(Attr.AriaLabel, "toast.region");
+        foreach (var alert in Alerts)
+        {
+            h.Open(Tag.Div); h.Class("toast"u8); h.Class("danger"u8); h.Set(Attr.Role, "alert");
+            Toast.Sign(ref h, Ic.Alert, false);
+            h.Open(Tag.Span); h.Class("toast-text"u8); alert.Write(ref h); h.Close(Tag.Span);
+            Toast.CloseKey(ref h);
+            h.Close(Tag.Div);
+        }
+        h.Close(Tag.Div);
     }
 
     /// <summary>
@@ -554,6 +575,7 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         h.Close(Tag.A);
         if (personName is { Length: > 0 })
         {
+            AccountKey.Write(ref h, "d-sf"u8);
             Form.Begin(ref h, "/sign-out", "");
             h.Open(Tag.Button); h.Class("d-sf"u8); h.Class("d-sf-icon"u8); h.Set(Attr.Type, "submit"); h.AttrT(Attr.AriaLabel, "shell.sign_out"); h.AttrT(Attr.Title, "shell.sign_out");
             Icon.WriteSmall(ref h, Ic.Logout);

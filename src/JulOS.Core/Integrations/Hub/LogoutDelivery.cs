@@ -40,7 +40,7 @@ public sealed class LogoutDelivery(IssuerKeys keys, IssuerHttp http, ILogger<Log
             // the same way for both events, each with its own token and its own form field (decision 165)
             var (field, token) = job.Settings
                 ? ("settings_token", IssuerTokens.CreateSettingsToken(new SettingsTokenClaims(issuer, job.ClientId, job.Sub.ToString(), now, IssuerRules.NewJti(), look ?? new Dictionary<string, string>()), signing))
-                : ("logout_token", IssuerTokens.CreateLogoutToken(new LogoutTokenClaims(issuer, job.ClientId, job.Sub.ToString(), job.Sid, now, IssuerRules.NewJti()), signing));
+                : ("logout_token", IssuerTokens.CreateLogoutToken(new LogoutTokenClaims(issuer, job.ClientId, job.Sub.ToString(), job.Sid, now, IssuerRules.NewJti(), job.AccessEnded), signing));
             using var client = http.Create(IssuerNetPolicy.For(job.AllowPrivate, issuer));
             using var body = new FormUrlEncodedContent([new(field, token)]);
             using var request = new HttpRequestMessage(HttpMethod.Post, job.Uri) { Content = body };

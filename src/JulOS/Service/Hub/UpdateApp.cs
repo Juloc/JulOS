@@ -29,7 +29,7 @@ public sealed class UpdateApp(AuditStore audit, TimeProvider clock) : Service<Ap
         if (!AppRules.BackchannelAgainstIssuer(app, await IssuerAddress.ReadAsync(c.Tx, c.Ct))) return CentreErrors.Field("backchannel_uri", "hub.address");
         if (await AppRegistry.NameTakenAsync(c.Tx, app.Name, c.In.AppId, c.Ct)) return CentreErrors.Field("name", "hub.name_taken");
         if (await AppRegistry.UpdateAsync(c.Tx, c.In.AppId, app, c.Ct) is not { } dropped) return CentreErrors.AppMissing;
-        foreach (var person in dropped) await AppRegistry.EndSessionsAsync(c.Tx, c.In.AppId, person, "role_removed", clock.GetUtcNow(), c.Ct);
+        foreach (var person in dropped) await AppRegistry.EndAccessAsync(c.Tx, c.In.AppId, person, clock.GetUtcNow(), c.Ct);
         await audit.AddAsync(c.Tx, c.Caller.Name, "oidc.app.update", c.Client.Address, dropped.Count > 0 ? $"{app.Name} ({dropped.Count} role(s) dropped)" : app.Name, c.Ct);
         return new None();
     }

@@ -84,7 +84,7 @@ public static class LinkStore
         if (current is not null)
         {
             var dropped = await AppRegistry.UpdateAsync(tx, current.Id, clean, ct) ?? throw new InvalidOperationException("The sign-in client is gone.");
-            foreach (var user in dropped) await AppRegistry.EndSessionsAsync(tx, current.Id, user, "role_removed", now, ct);
+            foreach (var user in dropped) await AppRegistry.EndAccessAsync(tx, current.Id, user, now, ct);
             var renewed = await AppRegistry.NewSecretAsync(tx, current.Id, now, ct) ?? throw new InvalidOperationException("The sign-in client is gone.");
             await AppRegistry.SetEnabledAsync(tx, current.Id, true, ct);
             await AppRegistry.EndSessionsAsync(tx, current.Id, null, "app_relinked", now, ct);          // a session that holds the old secret ends

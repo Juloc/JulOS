@@ -32,3 +32,5 @@ err.access.ask_refused = Der Besitzer hat deine letzte Anfrage abgewiesen. Du da
 err.access.invite_no_app = Diese Einladung gilt für keine App. Bitte um eine neue.
 err.access.invite_outdated = Diese Einladung ist veraltet: Die Rollen, für die sie gemacht wurde, gibt es nicht mehr. Bitte um eine neue.
 err.access.invite_not_yours = Diese Einladung kannst du nicht machen.
+notice.access_ended.title = Eine App weiß noch nichts vom Ende des Zugangs
+notice.access_ended.body = {app} hat nicht angenommen, dass der Zugang von {person} endet. Sperre die Person dort selbst: Ihre Schlüssel gelten sonst weiter.

@@ -190,6 +190,25 @@ public sealed class IssuerFlow(NpgsqlDataSource db)
             gone as (delete from oidc_refresh where app_id = $1 and ($2::uuid is null or session_id = $2) and ($3::uuid is null or user_id = $3))
             insert into oidc_logouts (app_id, sub, user_name, sid, reason, created_at, next_at, browser) select app_id, sub, user_name, sid, $4, $5, $5, browser from moved";
 
+    // ---- access ended (the role taken, the person blocked or deleted) ----
+
+    /// <summary>
+    /// One entry per app and person that says the access ENDED (no session: <c>sid</c> empty), for every app of the family with an address for logout tokens ($1 null) or one ($1), also where the person has no grant: they may hold keys without a session.
+    /// A person without a <c>sub</c> never signed in to any app, so no app knows them. An entry that still waits is not made twice.
+    /// </summary>
+    private const string AccessEndedInsert = @"insert into oidc_logouts (app_id, sub, user_name, sid, reason, created_at, next_at, access_ended)
+            select a.id, p.sub, u.name, '', $3, $4::timestamptz, $4::timestamptz, true from oidc_apps a cross join users u join person_sub p on p.user_id = u.id
+            where u.id = $2 and ($1::uuid is null or a.id = $1) and a.kind = 'base' and a.backchannel_uri is not null          -- a foreign app knows no such claim
+              and not exists (select 1 from oidc_logouts o where o.app_id = a.id and o.sub = p.sub and o.access_ended and o.done_at is null)";
+
+    /// <summary>The person is blocked or deleted: every app is told, whatever roles the person held.</summary>
+    public const string AccessOverSql = AccessEndedInsert;
+
+    /// <summary>A role went: the app is told only when the person may not use it now (no role the app offers, and not the owner of the centre).</summary>
+    public static readonly string AccessLostSql = AccessEndedInsert + $@"
+              and u.id is distinct from ({IssuerOwner.IdSql})
+              and not exists (select 1 from oidc_roles r where r.app_id = a.id and r.user_id = u.id and r.role = any(a.roles))";
+
     public Task<int> EnqueueLogoutsAsync(Guid appId, Guid? sessionId, Guid? userId, string reason, DateTimeOffset now, CancellationToken ct = default) =>
         db.ExecAsync(EnqueueSql, ct, appId, sessionId, userId, reason, now);
 
@@ -200,10 +219,10 @@ public sealed class IssuerFlow(NpgsqlDataSource db)
     /// the other apps out of it; one app alone still gets the whole window. Within an app the entries stay in the order of their ids.
     /// </summary>
     public Task<List<LogoutJob>> DueLogoutsAsync(DateTimeOffset now, int limit, CancellationToken ct = default) =>
-        db.QueryAsync(@"select l.id, l.app_id, a.name, a.client_id, a.backchannel_uri, l.sub, l.user_name, l.sid, l.reason, l.attempts, a.backchannel_private, a.id_token_signed_response_alg, l.browser is not null
+        db.QueryAsync(@"select l.id, l.app_id, a.name, a.client_id, a.backchannel_uri, l.sub, l.user_name, l.sid, l.reason, l.attempts, a.backchannel_private, a.id_token_signed_response_alg, l.browser is not null, l.access_ended
             from (select d.*, row_number() over (partition by d.app_id order by d.id) as turn from oidc_logouts d where d.done_at is null and d.next_at <= $1) l
             join oidc_apps a on a.id = l.app_id order by l.turn, l.id limit $2",
-            r => new LogoutJob(r.GetInt64(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.TextOrNull(4), r.GetGuid(5), r.GetString(6), r.GetString(7), r.GetString(8), r.GetInt32(9), r.GetBoolean(10), r.GetString(11), r.GetBoolean(12)), ct, now, limit);
+            r => new LogoutJob(r.GetInt64(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.TextOrNull(4), r.GetGuid(5), r.GetString(6), r.GetString(7), r.GetString(8), r.GetInt32(9), r.GetBoolean(10), r.GetString(11), r.GetBoolean(12), r.GetBoolean(13)), ct, now, limit);
 
     /// <summary>
     /// After an app was not reached: the other entries of that app that are due now wait until <paramref name="next"/> too, without counting a try (the failed entry has its own wait and count). So a dead app is tried once per wait and holds nothing else back. Gives how many moved.
@@ -220,6 +239,10 @@ public sealed class IssuerFlow(NpgsqlDataSource db)
     /// <summary>Moves an entry without counting an attempt (delivery was not possible at all: the issuer or the key is missing).</summary>
     public Task DeferLogoutAsync(long id, DateTimeOffset next, string result, CancellationToken ct = default) =>
         db.ExecAsync("update oidc_logouts set next_at = $2, result = $3 where id = $1", ct, id, next, result);
+
+    /// <summary>The owner of the centre and their language, for a notice of the queue; null when there is no owner.</summary>
+    public Task<OwnerLang?> OwnerAsync(CancellationToken ct = default) =>
+        db.FirstAsync($"select u.id, (select value #>> '{{}}' from user_settings s where s.user_id = u.id and s.key = 'lang') from users u where u.id = ({IssuerOwner.IdSql})", r => new OwnerLang(r.GetGuid(0), r.TextOrNull(1)), ct);
 
     /// <summary>Cleans up: expired codes and tokens, finished logouts after a week.</summary>
     public async Task PurgeAsync(DateTimeOffset now, CancellationToken ct = default)

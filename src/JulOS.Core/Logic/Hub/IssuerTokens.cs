@@ -20,8 +20,8 @@ public sealed record IdTokenClaims(string Issuer, string ClientId, string Subjec
 /// <summary>What the signed access token of a standard client says (RFC 9068): <c>aud</c> is the client id, <c>jti</c> names the row that lets userinfo and a revocation reach it.</summary>
 public sealed record AccessTokenClaims(string Issuer, string ClientId, string Subject, string Sid, DateTimeOffset IssuedAt, string Scope, string Jti, string? Role, RoleSet? Roles);
 
-/// <summary>What a logout token says (OIDC Back-Channel Logout 1.0).</summary>
-public sealed record LogoutTokenClaims(string Issuer, string ClientId, string Subject, string Sid, DateTimeOffset IssuedAt, string Jti);
+/// <summary>What a logout token says (OIDC Back-Channel Logout 1.0). <see cref="Sid"/> empty: every session of the person. <see cref="AccessEnded"/>: the person may no longer use the app (base claim <c>access_ended</c>).</summary>
+public sealed record LogoutTokenClaims(string Issuer, string ClientId, string Subject, string Sid, DateTimeOffset IssuedAt, string Jti, bool AccessEnded = false);
 
 /// <summary>The event that a person's settings changed (decision 165): the app, the person and every value they have set (what is missing is cleared at the app).</summary>
 public sealed record SettingsTokenClaims(string Issuer, string ClientId, string Subject, DateTimeOffset IssuedAt, string Jti, IReadOnlyDictionary<string, string> Look);
@@ -137,7 +137,7 @@ public static class IssuerTokens
         return Handler.CreateToken(payload, new SigningCredentials(signingKey, AlgOf(signingKey)), new Dictionary<string, object> { ["typ"] = AccessType });
     }
 
-    /// <summary>The logout token: type logout+jwt, iss, aud, iat, exp, jti, events, sid and sub, no nonce (OIDC Back-Channel Logout 1.0, section 2.4).</summary>
+    /// <summary>The logout token: type logout+jwt, iss, aud, iat, exp, jti, events, sid (when it names a session) and sub, access_ended (only when the access ended), no nonce (OIDC Back-Channel Logout 1.0, section 2.4).</summary>
     public static string CreateLogoutToken(LogoutTokenClaims c, SecurityKey signingKey)
     {
         var payload = Json(w =>
@@ -148,8 +148,9 @@ public static class IssuerTokens
             w.WriteNumber("exp", c.IssuedAt.Add(IssuerRules.LogoutTokenLifetime).ToUnixTimeSeconds());
             w.WriteString("jti", c.Jti);
             w.WriteStartObject("events"); w.WriteStartObject(IssuerRules.BackchannelEvent); w.WriteEndObject(); w.WriteEndObject();
-            w.WriteString("sid", c.Sid);
+            if (c.Sid.Length > 0) w.WriteString("sid", c.Sid);
             w.WriteString("sub", c.Subject);
+            if (c.AccessEnded) w.WriteBoolean("access_ended", true);          // never false: an ordinary sign-out says nothing about access
         });
         return Handler.CreateToken(payload, new SigningCredentials(signingKey, AlgOf(signingKey)), new Dictionary<string, object> { ["typ"] = LogoutType });
     }

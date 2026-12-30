@@ -32,3 +32,5 @@ err.access.ask_refused = The owner turned your last request away. You may ask ag
 err.access.invite_no_app = This invitation is not for an app. Ask for a new one.
 err.access.invite_outdated = This invitation is out of date: the roles it was made for do not exist any more. Ask for a new one.
 err.access.invite_not_yours = This invitation is not yours to make.
+notice.access_ended.title = An app does not know yet that an access ended
+notice.access_ended.body = {app} did not take that the access of {person} ended. Block the person there yourself: their keys keep working otherwise.

@@ -40,6 +40,7 @@ public static class SignInParts
         services.AddSingleton<AppInvites>();
         services.AddSingleton<AppJoin>();
         services.AddSingleton<IRegistrationHook, JoinHook>();
+        services.AddSingleton<IAccessEnding, TellAppsAccessOver>();          // a block or a delete is told to the apps (access_ended)
         return services;
     }
 

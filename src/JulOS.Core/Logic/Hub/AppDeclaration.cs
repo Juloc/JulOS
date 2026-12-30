@@ -33,7 +33,7 @@ public static class AppDeclaration
         if (Check(roles, permissions) is { } problem) return problem;
         if (await tx.ExecAsync("update oidc_apps set roles = $2 where id = $1", ct, appId, roles) == 0) return CentreErrors.AppMissing;
         var dropped = await tx.QueryAsync("delete from oidc_roles where app_id = $1 and not (role = any($2)) returning user_id", r => r.GetGuid(0), ct, appId, roles);
-        foreach (var person in dropped) await AppRegistry.EndSessionsAsync(tx, appId, person, "role_removed", now, ct);
+        foreach (var person in dropped) await AppRegistry.EndAccessAsync(tx, appId, person, now, ct);
         await tx.ExecAsync("delete from oidc_app_permissions where app_id = $1", ct, appId);
         foreach (var p in permissions) await tx.ExecAsync("insert into oidc_app_permissions (app_id, key, roles) values ($1, $2, $3)", ct, appId, p.Key, p.Roles);
         return dropped;

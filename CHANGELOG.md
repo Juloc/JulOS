@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- The icon of the app is the family's picture everywhere, and the bar over its window has the page's colour (base 2.0.1-dev.192)
 - The agent on your machines installs only updates signed at release
 - Whoever loses access loses it everywhere at once, and the question says what ends; only the owner touches the owner
 - Losing access ends everything in the apps: when a person loses their role in an app, is blocked or deleted, JulOS tells every app, and apps on base 2.0.1-dev.189 end their sessions, keys (such as the drive's) and links. The question before says what ends; if an app does not take it, the owner gets a notice.

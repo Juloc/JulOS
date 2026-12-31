@@ -35,7 +35,7 @@ public static class UpdateStore
 
     /// <summary>Every agent of every machine of an active person, the host role first: a machine waits when any of its agents is behind (the worker's read, never a door's).</summary>
     public static async ValueTask<List<AgentCandidate>> AgentsAsync(ISqlRead sql, CancellationToken ct) =>
-        await sql.QueryAsync("select h.id, h.user_id, h.name, a.version from hosts h join agents a on a.host_id = h.id join users u on u.id = h.user_id and u.state = 'active' order by h.id, a.role desc",
+        await sql.QueryAsync("select h.id, h.user_id, h.name, a.version from hosts h join agents a on a.host_id = h.id join users u on u.id = h.user_id and u.state = 'active' and u.hub_ended_at is null order by h.id, a.role desc",
             r => new AgentCandidate(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.TextOrNull(3)), ct);
 
     /// <summary>

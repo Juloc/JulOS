@@ -13,7 +13,7 @@ public static class PersonSubs
     /// <summary>The sub of a person by their id, as the apps know them (null rows: they never signed in to an app).</summary>
     public const string OfSql = "select sub from person_sub where user_id = $1";
 
-    private const string Sql = "select p.user_id from person_sub p join users u on u.id = p.user_id and u.state = 'active' where p.sub = $1";
+    private const string Sql = "select p.user_id from person_sub p join users u on u.id = p.user_id and u.state = 'active' and u.hub_ended_at is null where p.sub = $1";
 
     /// <summary>
     /// The same, but the person must also hold a role in the calling app (the sign-in client of its link, enabled, a role the app still offers): the doors that reach a person's machines serve nobody else. A person without such a role is answered like an unknown one.

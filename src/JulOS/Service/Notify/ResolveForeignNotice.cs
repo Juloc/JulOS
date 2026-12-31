@@ -21,7 +21,7 @@ public sealed class ResolveForeignNotice(ILogger<ResolveForeignNotice> log) : Se
     private static readonly string Sql = $"""
         select u.id, p.sub
         from oidc_apps a
-        join users u on u.state = 'active'
+        join users u on u.state = 'active' and u.hub_ended_at is null
         left join person_sub p on p.user_id = u.id
         where a.id = $1 and a.enabled and ($3::uuid is null or p.sub = $3)
           and (u.id = ({IssuerOwner.IdSql}) or exists (select 1 from oidc_roles r where r.app_id = a.id and r.user_id = u.id and r.role = any(a.roles) and ($2 <> 'admins' or r.role = a.roles[1])))

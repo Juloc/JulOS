@@ -17,7 +17,7 @@ public sealed class IssuerFlow(NpgsqlDataSource db)
     /// The condition of a valid session of the base (the same as <c>SessionStore.Valid</c>, which is internal to the base: idle time, longest life, the person is active and has finished their set-up), with <c>s</c> the session and <c>u</c> the person.
     /// A test (<c>IssuerSessionRuleTests</c>) keeps it equal to what the base accepts.
     /// </summary>
-    internal static readonly string Valid = $"s.created_at > now() - interval '{SessionStore.MaxDays} days' and s.last_seen > now() - interval '{SessionStore.IdleDays} days' and u.state = 'active' and (u.totp_confirmed or u.hub_sub is not null) and s.parked is null";
+    internal static readonly string Valid = $"s.created_at > now() - interval '{SessionStore.MaxDays} days' and s.last_seen > now() - interval '{SessionStore.IdleDays} days' and u.state = 'active' and u.hub_ended_at is null and (u.totp_confirmed or u.hub_sub is not null) and s.parked is null";
 
     // ---- codes ----
 

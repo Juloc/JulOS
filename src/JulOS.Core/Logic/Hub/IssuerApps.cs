@@ -38,7 +38,7 @@ public sealed class IssuerApps(NpgsqlDataSource db)
     public async Task<string?> RoleOfAsync(IssuerApp app, Guid userId, CancellationToken ct = default)
     {
         await EnsurePinnedAsync(ct);
-        var row = await db.FirstAsync($"select coalesce(u.id = ({IssuerOwner.IdSql}), false), (select role from oidc_roles where app_id = $1 and user_id = u.id) from users u where u.id = $2 and u.state = 'active'",
+        var row = await db.FirstAsync($"select coalesce(u.id = ({IssuerOwner.IdSql}), false), (select role from oidc_roles where app_id = $1 and user_id = u.id) from users u where u.id = $2 and u.state = 'active' and u.hub_ended_at is null",
             r => new RoleRow(r.GetBoolean(0), r.TextOrNull(1)), ct, app.Id, userId);
         if (row is null) return null;
         // the owner has admin in a base app; a standard client has its own roles and may not know "admin": the owner holds its most powerful one (the first of its declaration)

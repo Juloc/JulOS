@@ -20,7 +20,7 @@ public sealed class ResolveNotice : Service<NotifyAsk, DoorAnswer<NoticePlan>>
     // the role of each active person in the app: a row of oidc_roles the app still offers, and for the owner of the centre (who has no row) admin in a base app or the first role of a standard client, as at the sign-in (IssuerApps.RoleAsync)
     private static readonly string From = $"""
         from oidc_apps a
-        join users u on u.state = 'active'
+        join users u on u.state = 'active' and u.hub_ended_at is null
         left join person_sub p on p.user_id = u.id
         cross join lateral (select case when u.id = ({IssuerOwner.IdSql}) then (case when a.kind = 'standard' and cardinality(a.roles) > 0 then a.roles[1] else 'admin' end)
             else (select x.role from oidc_roles x where x.app_id = a.id and x.user_id = u.id and x.role = any(a.roles)) end as role) r

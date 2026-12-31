@@ -20,7 +20,7 @@ public sealed class SetCentreOwner(AuditStore audit, TimeProvider clock, OwnerMe
     {
         if (!await AppRegistry.IsOwnerAsync(c.Tx, c.UserId, c.Ct)) return CentreErrors.OwnerOnly;
         if (c.In == c.UserId) return new None();
-        var name = (await c.Tx.QueryAsync("select name from users where id = $1 and state = 'active' and 'admin' = any(roles)", r => r.GetString(0), c.Ct, c.In)).FirstOrDefault();
+        var name = (await c.Tx.QueryAsync("select name from users where id = $1 and state = 'active' and hub_ended_at is null and 'admin' = any(roles)", r => r.GetString(0), c.Ct, c.In)).FirstOrDefault();
         if (name is null || !await AppRegistry.SetOwnerAsync(c.Tx, c.In, c.Ct)) return CentreErrors.Field("person", "hub.owner_target");
         var now = clock.GetUtcNow();
         foreach (var appId in await c.Tx.QueryAsync("select id from oidc_apps", r => r.GetGuid(0), c.Ct))

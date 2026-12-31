@@ -23,7 +23,7 @@ public sealed class ApproveAppRequest(AuditStore audit, TimeProvider clock) : Se
         if (!await AppRegistry.IsOwnerAsync(c.Tx, c.UserId, c.Ct)) return CentreErrors.OwnerOnly;
         if (await AccessStore.AppAsync(c.Tx, c.In.AppId, c.Ct) is not { } app) return CentreErrors.AppMissing;
         if (!app.Roles.Contains(c.In.Role!)) return CentreErrors.Field("role", "hub.role_unknown");
-        var name = (await c.Tx.QueryAsync("select name from users where id = $1 and state = 'active'", r => r.GetString(0), c.Ct, c.In.UserId)).FirstOrDefault();
+        var name = (await c.Tx.QueryAsync("select name from users where id = $1 and state = 'active' and hub_ended_at is null", r => r.GetString(0), c.Ct, c.In.UserId)).FirstOrDefault();
         if (name is null || !await AccessStore.DropRequestAsync(c.Tx, c.In.UserId, c.In.AppId, c.Ct)) return AccessErrors.RequestMissing;
         // a person who was given a role meanwhile (an invitation) and now gets another: their sessions in the app end, as on the role page, so the app sees the new role at the next sign-in
         var had = (await c.Tx.QueryAsync("select true from oidc_roles where app_id = $1 and user_id = $2", r => r.GetBoolean(0), c.Ct, c.In.AppId, c.In.UserId)).Count > 0;

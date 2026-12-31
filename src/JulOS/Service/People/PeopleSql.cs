@@ -30,7 +30,7 @@ internal static class PeopleSql
     public const string Requests = """
         select q.app_id, q.user_id, a.name, u.name, q.created_at, (select s.value #>> '{}' from user_settings s where s.user_id = u.id and s.key = 'lang')
         from app_requests q join oidc_apps a on a.id = q.app_id join users u on u.id = q.user_id
-        where a.enabled and u.state = 'active' order by q.created_at, lower(u.name)
+        where a.enabled and u.state = 'active' and u.hub_ended_at is null order by q.created_at, lower(u.name)
         """;
 
     public static WaitingRequest ReadRequest(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.Time(4), r.TextOrNull(5));

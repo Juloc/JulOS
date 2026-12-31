@@ -20,20 +20,20 @@ public static class IssuerOwner
     /// <summary>One statement, one value: the id of the owner or NULL. With a pinned person that person if they are an active administrator, else nobody; without a pin the oldest active administrator (<see cref="PinSql"/> makes that permanent at the first use).</summary>
     public const string IdSql = """
         select case when exists (select 1 from instance_settings where key = 'oidc.owner')
-            then (select u.id from instance_settings s join users u on u.id::text = (s.value #>> '{}') where s.key = 'oidc.owner' and u.state = 'active' and 'admin' = any(u.roles))
-            else (select id from users where state = 'active' and 'admin' = any(roles) order by created_at, id limit 1) end
+            then (select u.id from instance_settings s join users u on u.id::text = (s.value #>> '{}') where s.key = 'oidc.owner' and u.state = 'active' and u.hub_ended_at is null and 'admin' = any(u.roles))
+            else (select id from users where state = 'active' and hub_ended_at is null and 'admin' = any(roles) order by created_at, id limit 1) end
         """;
 
     /// <summary>Pins the oldest active administrator when nobody was ever pinned. Does nothing when a row exists (also when its person is gone: that is a decision, not a gap).</summary>
     public const string PinSql = """
         insert into instance_settings (key, value)
-        select 'oidc.owner', to_jsonb(id::text) from users where state = 'active' and 'admin' = any(roles) order by created_at, id limit 1
+        select 'oidc.owner', to_jsonb(id::text) from users where state = 'active' and hub_ended_at is null and 'admin' = any(roles) order by created_at, id limit 1
         on conflict (key) do nothing
         """;
 
     /// <summary>Makes a person the owner: only an active administrator can be. Gives true when it was done.</summary>
     public const string SetSql = """
-        insert into instance_settings (key, value) select 'oidc.owner', to_jsonb(id::text) from users where id = $1 and state = 'active' and 'admin' = any(roles)
+        insert into instance_settings (key, value) select 'oidc.owner', to_jsonb(id::text) from users where id = $1 and state = 'active' and hub_ended_at is null and 'admin' = any(roles)
         on conflict (key) do update set value = excluded.value, updated_at = now()
         """;
 }

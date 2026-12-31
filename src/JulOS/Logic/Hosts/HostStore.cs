@@ -37,7 +37,7 @@ public static class HostStore
 
     /// <summary>The agent of a token; null when unknown or when its person is blocked (a blocked person's agents stay out until the person is active again). The token's hash is the only thing compared; the row's owner is the person the link then belongs to, its role the place it takes.</summary>
     public static async ValueTask<AgentRow?> FindByTokenAsync(SqlScope sql, string token, CancellationToken ct) =>
-        (await sql.QueryAsync("select a.host_id, a.user_id, a.created_at, a.last_seen, a.version, a.platform, a.caps, a.allow, a.auto_update, a.control, a.role, a.legacy from agents a join users u on u.id = a.user_id and u.state = 'active' where a.token_hash = $1",
+        (await sql.QueryAsync("select a.host_id, a.user_id, a.created_at, a.last_seen, a.version, a.platform, a.caps, a.allow, a.auto_update, a.control, a.role, a.legacy from agents a join users u on u.id = a.user_id and u.state = 'active' and u.hub_ended_at is null where a.token_hash = $1",
             r => new AgentRow(r.GetGuid(0), r.GetGuid(1), r.GetFieldValue<DateTimeOffset>(2), r.IsDBNull(3) ? null : r.GetFieldValue<DateTimeOffset>(3), r.IsDBNull(4) ? null : r.GetString(4), r.IsDBNull(5) ? null : r.GetString(5),
                 r.GetFieldValue<string[]>(6), r.GetFieldValue<string[]>(7), r.GetBoolean(8), r.GetString(9), r.GetString(10), r.GetBoolean(11)), ct, AgentCredentials.HashToken(token))).FirstOrDefault();
 

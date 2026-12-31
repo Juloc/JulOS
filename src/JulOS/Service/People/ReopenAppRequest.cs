@@ -19,7 +19,7 @@ public sealed class ReopenAppRequest(AuditStore audit, TimeProvider clock) : Ser
     {
         if (!await AppRegistry.IsOwnerAsync(c.Tx, c.UserId, c.Ct)) return CentreErrors.OwnerOnly;
         if (await AccessStore.AppAsync(c.Tx, c.In.AppId, c.Ct) is not { } app) return CentreErrors.AppMissing;
-        var name = (await c.Tx.QueryAsync("select name from users where id = $1 and state = 'active'", r => r.GetString(0), c.Ct, c.In.UserId)).FirstOrDefault();
+        var name = (await c.Tx.QueryAsync("select name from users where id = $1 and state = 'active' and hub_ended_at is null", r => r.GetString(0), c.Ct, c.In.UserId)).FirstOrDefault();
         if (name is null) return CentreErrors.PersonMissing;
         if (c.In.WasAllowed)
         {

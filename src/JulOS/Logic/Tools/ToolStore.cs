@@ -47,7 +47,7 @@ public static class ToolStore
             select g.app_id, g.name, g.origin, g.tool_app, u.id
             from ({TargetsSql}) g
             join person_sub p on p.sub = $2
-            join users u on u.id = p.user_id and u.state = 'active'
+            join users u on u.id = p.user_id and u.state = 'active' and u.hub_ended_at is null
             where lower(g.origin) = lower($1)
               and (u.id = ({IssuerOwner.IdSql}) or exists (select 1 from oidc_roles r where r.app_id = g.app_id and r.user_id = u.id))
             """, r => new ToolTarget(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetGuid(4)), ct, origin, sub);

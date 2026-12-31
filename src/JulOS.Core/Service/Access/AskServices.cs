@@ -39,7 +39,7 @@ public sealed class RequestAppAccess(AppJoin join, Hits hits, TimeProvider clock
         if (!IssuerRules.LooksLikeClientId(c.In)) return AskErrors.Closed;
         var facts = (await c.Tx.QueryAsync(AccessStore.AskSql, AccessStore.ReadAsk, c.Ct, c.In!, c.UserId)).FirstOrDefault();
         if (facts is null) return AskErrors.Closed;
-        var name = (await c.Tx.QueryAsync("select name from users where id = $1 and state = 'active'", r => r.GetString(0), c.Ct, c.UserId)).FirstOrDefault();
+        var name = (await c.Tx.QueryAsync("select name from users where id = $1 and state = 'active' and hub_ended_at is null", r => r.GetString(0), c.Ct, c.UserId)).FirstOrDefault();
         if (name is null) return AskErrors.Closed;
         switch (AskRules.State(facts, clock.GetUtcNow()))
         {

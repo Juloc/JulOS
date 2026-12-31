@@ -26,7 +26,7 @@ public static class AppRegistry
         r.GetBoolean(7), r.Time(8), r.Time(9), r.GetBoolean(10), r.GetInt32(11), r.GetString(12), r.TextOrNull(13));
 
     /// <summary>The active people (the owner is marked, and first), who may be given a role.</summary>
-    public static readonly string PeopleSql = $"select u.id, u.name, coalesce(u.id = ({IssuerOwner.IdSql}), false), 'admin' = any(u.roles) from users u where u.state = 'active' order by 3 desc, lower(u.name), u.id";
+    public static readonly string PeopleSql = $"select u.id, u.name, coalesce(u.id = ({IssuerOwner.IdSql}), false), 'admin' = any(u.roles) from users u where u.state = 'active' and u.hub_ended_at is null order by 3 desc, lower(u.name), u.id";
 
     public static AppPerson ReadPerson(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetBoolean(2), r.GetBoolean(3));
 

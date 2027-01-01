@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- A page for people on GitHub, with pictures; installs from one file
 - The icon of the app is the family's picture everywhere, and the bar over its window has the page's colour (base 2.0.1-dev.192)
 - The agent on your machines installs only updates signed at release
 - Whoever loses access loses it everywhere at once, and the question says what ends; only the owner touches the owner

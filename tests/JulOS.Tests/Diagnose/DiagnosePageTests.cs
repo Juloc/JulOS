@@ -142,7 +142,7 @@ public partial class DiagnosePageTests
         Assert.DoesNotContain("1 Dinge", two);
         Assert.DoesNotMatch(TwelveHour(), two);
         Assert.DoesNotMatch(@"\d{4}-\d{2}-\d{2},", two);          // never the ISO date, the short one of the family
-        Assert.Matches(@"\d{2}\.\d{2}\., <time[^>]*>\d{2}:\d{2}</time>", two);
+        Assert.Matches(@"\d{2}\.\d{2}\.(\d{4}|\d{2})?, <time[^>]*>\d{2}:\d{2}</time>", two);          // a day of last year carries its year
 
         // the backup ran well: the owner has nothing to do, the head says so
         await h.Data.ExecAsync("delete from connected_apps", CancellationToken.None);

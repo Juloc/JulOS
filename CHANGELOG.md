@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`. The old J
 
 ## Unreleased
 
+- After switching the account every app opens again: apps that had been connected by hand were never told that the other person had left, and stayed closed for good. One notice for all of them instead of one each
 - Long windows scroll on a phone, a loading bar in the JulOS window, right click wherever there is a menu, no letter behind app pictures
 - A page for people on GitHub, with pictures; installs from one file
 - The icon of the app is the family's picture everywhere, and the bar over its window has the page's colour (base 2.0.1-dev.192)

@@ -164,7 +164,7 @@ public class AccountSwitchTests
 
         Assert.Equal([OldInstall.AppId], await ClosedForAsync(host, OldInstall.MemberId));
         var desk = await browser.DeskAsync();
-        Assert.Contains("stays closed here until the other account is signed out there", desk);
+        Assert.Contains("Still closed because the other account is signed in there: ", desk);
         Assert.DoesNotContain("https://app.example.com", desk);
         Assert.Empty(await ClosedForAsync(host, OldInstall.OwnerId));          // the person the app holds may go there
 
@@ -178,7 +178,7 @@ public class AccountSwitchTests
         host.Clock.Advance(TimeSpan.FromHours(1));
         await host.DeliverAsync();
         Assert.Empty(await ClosedForAsync(host, OldInstall.MemberId));
-        Assert.DoesNotContain("stays closed here", await browser.DeskAsync());
+        Assert.DoesNotContain("Still closed because", await browser.DeskAsync());
     }
 
     [Fact]
@@ -269,6 +269,48 @@ public class AccountSwitchTests
         await browser.SwitchToAsync(OldInstall.MemberId);
         Assert.Equal([OldInstall.AppId], await ClosedForAsync(host, OldInstall.MemberId));
     }
+
+    [Fact]
+    public async Task An_app_of_the_family_without_an_address_for_logout_tokens_gets_it_and_opens_again()
+    {
+        var (host, browser) = await StartAsync();
+        await using var _ = host;
+        await browser.AddAsync(OldInstall.OwnerId);
+        await browser.SignInAsync();
+        await host.Data.ExecAsync("update oidc_apps set backchannel_uri = null", CancellationToken.None);          // registered by hand, as the apps of the old JulOS were
+        await browser.SwitchToAsync(OldInstall.MemberId);
+        host.Clock.Advance(TimeSpan.FromMinutes(1));
+        await host.DeliverAsync();
+        Assert.Empty(host.Posted);
+        Assert.Equal([OldInstall.AppId], await ClosedForAsync(host, OldInstall.MemberId));          // for good: nothing would ever be sent
+
+        await host.Data.ExecAsync("update oidc_apps set redirect_uris = array['https://other.example.com/cb', 'https://app.example.com/api/auth/hub/callback'] where id = $1", CancellationToken.None, OldInstall.AppId);
+        await host.Data.ExecAsync(Migration036(), CancellationToken.None);
+
+        Assert.Equal("https://app.example.com/api/auth/hub/backchannel-logout", await host.Data.ScalarAsync<string>("select backchannel_uri from oidc_apps where id = $1", CancellationToken.None, OldInstall.AppId));
+        Assert.Null(await host.Data.ScalarAsync<string>("select backchannel_uri from oidc_apps where id = $1", CancellationToken.None, OldInstall.BlockedAppId));          // not at the family's path: nothing is guessed
+        host.Clock.Advance(TimeSpan.FromMinutes(1));
+        await host.DeliverAsync();
+        Assert.NotEmpty(host.Posted);
+        Assert.Empty(await ClosedForAsync(host, OldInstall.MemberId));
+    }
+
+    private static string Migration036()
+    {
+        using var s = typeof(DeskMemory).Assembly.GetManifestResourceStream("migrations/julos/036_signout_address.sql")!;
+        using var r = new StreamReader(s);
+        return r.ReadToEnd();
+    }
+
+    [Theory]
+    [InlineData("https://app.example.com/api/auth/hub/callback", "https://app.example.com/api/auth/hub/backchannel-logout")]
+    [InlineData("https://app.example.com:8443/api/auth/hub/callback", "https://app.example.com:8443/api/auth/hub/backchannel-logout")]
+    [InlineData("http://app.example.com/api/auth/hub/callback", null)]
+    [InlineData("https://app.example.com/api/auth/hub/callback?x=1", null)]
+    [InlineData("https://app.example.com/x/api/auth/hub/callback", null)]
+    [InlineData("https://app.example.com/cb", null)]
+    public void The_address_for_logout_tokens_follows_from_the_sign_in_address_of_the_family_only(string redirect, string? back) =>
+        Assert.Equal(back, AppRules.FamilyBackchannel(["https://other.example.com/cb", redirect]));
 
     // ---- grants that another way queued, refusals, the second token (second reader, 30 Dec) ----
 

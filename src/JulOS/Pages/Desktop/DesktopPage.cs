@@ -66,6 +66,9 @@ public sealed class DesktopPage(ReadDesk readDesk, ChangeDesk changeDesk, DeskMe
         return result.Ok ? PageResult.Redirect("/") : PageResult.Fail(result.Error!);
     }
 
+    /// <summary>One notice for all closed apps, not one each: on a phone five of them covered the desk.</summary>
+    private IEnumerable<Say> ClosedAlert() => _closedNames.Count == 0 ? [] : [new Say("desktop.app_closed", ("app", string.Join(", ", _closedNames)))];
+
     private bool Closed(string href) => Under(href, _closed);
 
     private static bool Under(string href, IReadOnlyList<string> addresses) => addresses.Any(a => href.StartsWith(a, StringComparison.Ordinal));
@@ -103,7 +106,7 @@ public sealed class DesktopPage(ReadDesk readDesk, ChangeDesk changeDesk, DeskMe
             Windows = windows,
             WidgetCatalog = _widgets,
             WidgetsOpen = _pick,
-            Alerts = [.. _closedNames.Select(n => new Say("desktop.app_closed", ("app", n))), .. _oldNames.Select(n => new Say("desktop.app_old", ("app", n)))],
+            Alerts = [.. ClosedAlert(), .. _oldNames.Select(n => new Say("desktop.app_old", ("app", n)))],
             As = _as,
             Places = places,        // JulOS's own pages open as windows of the desk (the owner's rule: no ordinary page but the sign-in)
             Open = _open,

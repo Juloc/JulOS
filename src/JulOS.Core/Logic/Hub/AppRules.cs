@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Base.Core;
+using Base.Web;
 
 namespace JulOS.Hub;
 
@@ -38,10 +39,19 @@ public static partial class AppRules
             back = input.BackchannelUri.Trim();
             if (IssuerRules.UriProblem(back) is not null) v.Fail("backchannel_uri", "hub.address");
         }
+        else back = FamilyBackchannel(redirects);
         var roles = SplitRoles(input.Roles);
         if (roles.Length is 0 or > MaxRoles || roles.Any(r => !IssuerRules.RoleOk(r)) || roles.Distinct().Count() != roles.Length) v.Fail("roles", "hub.roles");
         return new CleanApp(name, redirects, post, back, roles, input.BackchannelPrivate);
     }
+
+    /// <summary>
+    /// The address for logout tokens of an app of the family, from the address of its sign-in (both paths are the base's, <see cref="HubPaths"/>); null for any other app. Without it nobody tells the app that a session ended, and it stays closed for the next
+    /// person on a browser with several accounts. The migration 036 says the same for the apps that were here before.
+    /// </summary>
+    public static string? FamilyBackchannel(IEnumerable<string> redirects) =>
+        redirects.FirstOrDefault(r => Uri.TryCreate(r, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps && u.PathAndQuery == HubPaths.Callback && u.Fragment.Length == 0) is { } found
+            ? new Uri(new Uri(found), HubPaths.BackChannelLogout).AbsoluteUri : null;
 
     private static void Addresses(Validator v, string field, string[] list, bool required)
     {
